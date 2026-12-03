@@ -17,8 +17,8 @@ What a payer needs on a claim is its data (the payer's ``needs_*`` ticks, from t
 bills a drug by its GTIN, Abu Dhabi's Shafafiya wants dose and frequency per line, Ghana's NHIA claim form the member
 number and card serial (`Pharmacy_Regulatory_Matrix.md` §SA, §AE, §GH). A claim missing what its payer needs is
 *Incomplete* and is never put in a file: the claims clerk fills it on the Desk first. A line's dose is the sale line's
-own line detail *Dose* (the counter-rules app's, typed on the till's line), and its frequency the directions for use the
-sale carries (free text, as the prescription words them): a payer that needs them structured is a partner's format.
+own line detail *Dose* (the counter-rules app's, typed on the till's line), and its frequency the line's own line
+detail *Frequency* where the store has made one: a payer that needs them structured is a partner's format.
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
 
 
 def line_no(line: dict):
-    """A claim line as the clerk and the payer read it: its position on the sale (a claim made before 1.0.8 has none,
+    """A claim line as the clerk and the payer read it: its position on the sale (a claim made before 0.5.4 has none,
     and keeps the sale line's own row)."""
     return line.get("line_no") or line.get("line_id")
 
@@ -207,13 +207,12 @@ def settle(claim: dict, paid, rejected: bool = False, reason: str | None = None)
 
 
 def match_remittance(lines: list[dict], claims: dict[str, dict]) -> list[dict]:
-    """A remittance's lines {claim_ref, paid, rejected?, reason?} against the claims (by the reference the file gave
-    each, its sale's number, or the claim's own): each line's
+    """A remittance's lines {claim_ref, paid, rejected?, reason?} against the claims (by reference): each line's
     claim, what was expected (the claim's payer share less returns and what earlier remittances paid), what was
     paid, and what that makes the claim (FR-K4-06). An unknown reference is kept as *Unmatched*, never dropped."""
-    out, by_file = [], {file_ref(c): c for c in claims.values()}
+    out = []
     for r in lines:
-        c = claims.get(r.get("claim_ref")) or by_file.get(r.get("claim_ref"))
+        c = claims.get(r.get("claim_ref"))
         paid = D(r.get("paid"))
         if not c:
             out.append({"claim_ref": r.get("claim_ref"), "expected": "0", "paid": str(paid), "result": "Unmatched"})

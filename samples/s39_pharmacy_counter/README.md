@@ -57,6 +57,7 @@ ivn try
 
 - **The prescriber's address.** A prescription has a *Prescriber's address* box, and at Pay the dispensary's check fills the sale detail *PP RXC Prescriber Address* from it, as it fills the prescriber and the licence, so a register book that lists the address (Kenya's Prescription Book) prints the line whole without the pharmacist typing it at the till. It never fills over an address the pharmacist typed, nor beside a prescriber they typed, nor when the sale's prescriptions give two addresses. The Desk's sales order, delivery and sales invoice get a *Prescriber's address* field of the same name, which the register reads on a Desk sale.
 - The dispensary's check has a new address (`/rxc/dispensary/fills-address`), listing the new detail to fill; a site still on 1.2.3 keeps calling the old one and is answered as before. Its manifest is now 0.2.4.
+- **Updating to 0.2.4:** move the service first (it answers 1.2.3's tills as before), then update the app: the dispensary's check calls the new address, and a service that does not have it yet refuses every dispensary sale at Pay. The update names the new address and the detail it fills, and asks one consent.
 
 ### 1.2.3
 

@@ -393,8 +393,8 @@ class Service:
         duplicate the shop refuses), then marked done."""
         t0, made, reduced, skipped, failed = time.monotonic(), 0, 0, 0, 0
         ours = {r["name"] for r in self._list(shop, self.dt("Payer"), ["name"])}
-        page = None
-        while time.monotonic() - t0 < PRESS_BY:
+        page, more = None, False
+        while True:
             got = self.api.feed(shop["url"], shop["key"], "events", {"limit": FEED_PAGE} | ({"page": page} if page
                                                                                               else {}))
             events, page = got.get("events") or [], got.get("page")
@@ -402,6 +402,9 @@ class Service:
                 break
             done, payer_legs = [], self.payer_legs(shop, events)
             for ev in events:
+                if time.monotonic() - t0 >= PRESS_BY:   # the Desk waits 10 s: what is not done waits for the next press
+                    more = True
+                    break
                 doctype = SALES.get(ev.get("event"))
                 try:
                     if doctype and ev.get("doc_type") == doctype and (doctype, ev.get("doc_name")) in payer_legs:
@@ -412,11 +415,12 @@ class Service:
                     failed += 1
                     self.api.feed(shop["url"], shop["key"], "failed", {"id": ev.get("id"), "error": type(e).__name__})
             self.api.feed(shop["url"], shop["key"], "done", {"ids": done})
-            if not page:
+            more = more or bool(page and time.monotonic() - t0 >= PRESS_BY)
+            if more or not page:
                 break
-        more = " More sales are waiting: press again." if time.monotonic() - t0 >= PRESS_BY else ""
-        return {"made": made, "reduced": reduced, "not_ours": skipped, "failed": failed, "more": bool(more),
-                "text": f"{made} claims made, {reduced} reduced by returns, {failed} failed.{more}"}
+        return {"made": made, "reduced": reduced, "not_ours": skipped, "failed": failed, "more": more,
+                "text": f"{made} claims made, {reduced} reduced by returns, {failed} failed."
+                        + (" More sales are waiting: press again." if more else "")}
 
     def payer_legs(self, shop, events) -> set:
         """The page's sales that carry a payer leg (they name their payer record), in one read per record type: a
@@ -522,7 +526,7 @@ class Service:
         for r in rows:
             per.setdefault(r.get("claim_ref"), []).append(r)
         for ref, mine in per.items():
-            c = self._one(shop, self.dt("Claim"), ref) or self.claim_of_sale(shop, ref, remit.get("payer"))
+            c = self._one(shop, self.dt("Claim"), ref)
             if not c or c.get("payer") != remit.get("payer"):   # an unknown reference, or another payer's claim
                 for r in mine:
                     r.update(expected="0", result="Unmatched")
@@ -539,13 +543,6 @@ class Service:
         self.api.update(shop["url"], shop["key"], self.dt("Remittance"), remit_name, {
             "status": "Matched" if not unknown else "Partly matched", "lines": K.rows(rows)})
         return {"text": f"{len(rows) - unknown} of {len(rows)} lines matched."}
-
-    def claim_of_sale(self, shop, sale, payer) -> dict | None:
-        """The payer's claim the file named by its sale's own number (1.0.8 on), or None."""
-        if not sale:
-            return None
-        rows = self._list(shop, self.dt("Claim"), ["name"], [["sale", "=", sale], ["payer", "=", payer]])
-        return self._one(shop, self.dt("Claim"), rows[0]["name"]) if len(rows) == 1 else None
 
     def move_claim(self, shop, claim_name, to) -> dict:
         """The clerk's two moves (a claim's status is never typed): Ready once complete (a rejected one corrected goes

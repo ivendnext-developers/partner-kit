@@ -320,6 +320,8 @@ CANARIES = [
      '"/rxc/dispensary/fills": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE),',
      '"/rxc/dispensary/fills": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE, rxrules.ADDRESS),',
      S + "TillFill.test_a_prescription_with_no_address_fills_the_rest_and_the_old_addresses_never_ask_for_one"),
+    ("two prescribers fill no address", RX, "and len(who) == 1 and len(where) == 1", "and len(where) == 1",
+     S + "TillFill.test_two_prescribers_at_one_address_fill_no_address"),
     ("two addresses fill none", RX, "and len(where) == 1", "and where",
      S + "TillFill.test_two_addresses_for_one_prescriber_fill_none_of_them"),
     ("the sweep resolves a booked sale", SV, "                    new = rxrules.resolve(d, states)\n                    if new != d[\"status\"]:\n                        changed[d[\"name\"]] = new\n            some",

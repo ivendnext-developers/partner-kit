@@ -493,6 +493,8 @@ class Claims(Base):
     def test_one_press_reads_a_busy_days_ordinary_sales_and_makes_the_insured_ones_claim(self):
         # PH-AF-KIT (the A6 walk): after 430 ordinary sales the press said "0 claims made ... press again" 17 times;
         # now only the sales that carry a payer leg are read whole, and one press reads the day through
+        page, app.FEED_PAGE = app.FEED_PAGE, 100            # five pages, so the press follows the feed's page token
+        self.addCleanup(setattr, app, "FEED_PAGE", page)
         for i in range(430):
             self.shop.ordinary(f"WLD-26-{i:06d}")
         self.shop.ordinary("ACC-SINV-1", "Sales Invoice")
@@ -503,7 +505,8 @@ class Claims(Base):
         whole = [c for c in self.shop.calls if c[0] == "one" and c[1] in ("POS Invoice", "Sales Invoice")]
         self.assertEqual(whole, [("one", "POS Invoice", "WLD-26-000430")])
         lists = [c for c in self.shop.calls if c[0] == "list" and c[1] in ("POS Invoice", "Sales Invoice")]
-        self.assertEqual(len(lists), 6)                 # 431 POS sales in fives of a hundred names, one Desk invoice
+        self.assertEqual(len(lists), 6)                 # a POS read per page of a hundred, the last page's Desk invoice too
+        self.assertEqual(len([c for c in self.shop.calls if c == ("feed", "events")]), 5)
         self.assertTrue(all(len(c[2][0][2]) <= app.NAMES_PER_READ for c in lists))
 
     def test_the_claim_carries_each_lines_position_dose_and_frequency_from_the_sales_line_details(self):
@@ -539,17 +542,26 @@ class Claims(Base):
         self.assertEqual(sum(Decimal(r["payer_share"]) for r in rows), Decimal(c["payer_share"]))
         self.assertEqual(len(doc["items"]), 2)
 
-    def test_a_remittance_naming_the_sale_number_the_file_gave_matches_its_claim(self):
-        self.booked("WLD-26-000070")
-        self.booked("WLD-26-000071")
-        self.build()
-        self.call("/icp/press/file", press("PP ICP Payer", "GEN-INS"), "file")
-        self.shop.add("PP ICP Remittance", name="REM-9", payer="GEN-INS", lines=[
-            {"name": "l1", "claim_ref": "WLD-26-000070", "paid": "228.80"},            # as the file named it
-            {"name": "l2", "claim_ref": "GEN-INS-WLD-26-000071", "paid": "228.80"}])   # a claim filed before 1.0.8
-        code, out = self.call("/icp/press/remit", press("PP ICP Remittance", "REM-9"), "remit")
-        self.assertEqual(out["message"]["body"], "2 of 2 lines matched.")
-        self.assertEqual({c["status"] for c in self.shop.rows("PP ICP Claim")}, {"Paid"})
+    def test_a_press_stops_inside_a_page_before_the_desk_stops_waiting_and_the_next_press_goes_on(self):
+        # a page is 500 sales and an insured one takes five reads and writes: the press stops between two sales once
+        # PRESS_BY has passed, marks done only what it handled, and the next press takes the rest
+        for n in ("A", "B", "C"):
+            self.booked(n)
+        clock, handle = [0.0], self.svc.handle_sale
+
+        def slow(*a, **k):
+            clock[0] += 5.0                         # each insured sale takes five seconds on a slow site
+            return handle(*a, **k)
+        self.svc.handle_sale = slow
+        real, app.time.monotonic = app.time.monotonic, lambda: clock[0]
+        try:
+            self.assertEqual(self.build()[1]["message"]["body"],
+                             "2 claims made, 0 reduced by returns, 0 failed. More sales are waiting: press again.")
+            self.assertEqual(len(self.shop.done), 2)
+            self.assertEqual(self.build()[1]["message"]["body"], "1 claims made, 0 reduced by returns, 0 failed.")
+        finally:
+            app.time.monotonic = real
+        self.assertEqual(len(self.shop.rows("PP ICP Claim")), 3)
 
     def test_an_incomplete_claim_names_its_line_by_position(self):
         self.shop.find("PP ICP Payer", "GEN-INS")["needs_dose_frequency"] = 1

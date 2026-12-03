@@ -603,6 +603,15 @@ class TillFill(Base):
         self.assertEqual(out["fill"][f"{P} Prescriber"], "Dr Who")
         self.assertNotIn(f"{P} Prescriber Address", out["fill"])
 
+    def test_two_prescribers_at_one_address_fill_no_address(self):
+        # the address goes only with the one prescriber it fills: two doctors fill none of the three
+        self.shop.rows(f"{P} Prescription")[-1]["prescriber_address"] = "Parklands Family Clinic, Nairobi"
+        self.shop.prescription("RX2", "Ann", "PARA", 7, written="2026-10-19", directions="one a day",
+                               address="Parklands Family Clinic, Nairobi")
+        self.shop.rows(f"{P} Prescription")[-1]["prescriber"] = "Dr Ade"
+        out = self.sell(("AMOX", "Rx", 21), ("PARA", "Rx", 7), rx="RX1, RX2", route="/rxc/dispensary/fills-address")[1]
+        self.assertEqual(out.get("fill"), {f"{P} Rx Date": "2026-10-19"})
+
     def test_two_prescribers_on_one_sale_fill_neither(self):
         self.shop.prescription("RX2", "Ann", "AMOX", 7, written="2026-10-19", directions="one a day")
         self.shop.rows(f"{P} Prescription")[-1]["prescriber"] = "Dr Ade"

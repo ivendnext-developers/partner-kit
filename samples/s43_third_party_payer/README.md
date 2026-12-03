@@ -54,7 +54,7 @@ ivn try
 
 ### 0.5.4
 
-- **The claims file names each claim by its sale's own number** (the receipt's, such as `WLD-26-000070`) and each line by its position on the sale (1, 2, …), where it named the till's long reference and the sale line's internal row. A payer's remittance may name the claim by that sale number (or by the claim's own reference, as before). The claim keeps its own reference, which the payer door and the receipt share, and every amount is the one the door booked.
+- **The claims file names each claim by its sale's own number** (the receipt's, such as `WLD-26-000070`) and each line by its position on the sale (1, 2, …), where it named the till's long reference and the sale line's internal row. A clerk matching a remittance types the sale number in its *Claim* box and picks the claim (the claim is found by its sale). The claim keeps its own reference, which the payer door and the receipt share, and every amount is the one the door booked.
 - **Dose and frequency** fill from the sale's line details: the counter-rules app's *Dose*, typed on the till's line for the dispensing label, and *Frequency* where the store has made a line detail of that name. A Desk sale has no line details: the clerk types them on the claim where the payer needs them.
 - **One press of *Build claims* reads a busy day.** It reads 500 sales at a time and opens only those that carry a payer leg, where it opened every sale: after 430 ordinary sales it took 17 presses to reach one insured sale; now it takes one. An incomplete claim names its line by position.
 
