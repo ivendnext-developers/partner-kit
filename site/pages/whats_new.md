@@ -4,6 +4,31 @@ One entry for each iVendNext POS build, newest first: what you can now do, or me
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
+## Build 2.1.0.742 · 30 November
+
+- **A sale in another currency than its price list carries converted line prices.** At a store selling in another currency than its price list, each line's price is the list's price converted into the sale's money (the list price × the list's rate ÷ the sale's rate, as the back office converts it), online and in a sale taken offline and sent later. An app that reads a line's price or its base figure reads the converted price, not the list's own number or 0.00.
+- **A round-up taken from the basket's quick Cash or Card key is booked as one taken at Pay:** the same *Round-up* journal entry beside the sale, so an app that reads round-ups needs no change.
+- Nothing else new for developers: the other changes in this build are on the till's own screens.
+
+## Build 2.1.0.738 · 28 November
+
+- **A split payment can carry the round-up.** A split payment's last cash, card or *Custom* payment may carry the customer's round-up for a charity (a split a third-party payer pays part of takes none): that payment's own amount, sent to the card machine or on the bank's slip, includes it, and it is booked as the same *Round-up* journal entry as at Pay; on a *Custom* payment, such as a room charge, it is booked from that payment's own account. An app that reads a split sale's payments finds the round-up on exactly one of them.
+- Nothing else new for developers: editing a saved quote changed the till's own screen only.
+
+## Build 2.1.0.737 · 28 November
+
+- **A sale can carry a round-up for a charity beside its tip**, where the POS Profile ticks *Offer a Round-up at Pay*, at a till selling in the company's currency. The sale stays the bill; the round-up is its own journal entry to the account set on the POS Profile. The sale's round-up figure is the POS Invoice field `custom_mpos_roundup_amount`, which an app can read, and it is never inside the sale's total, tax, promotions or loyalty.
+- Nothing else new for developers: the day's close screens now show a payment method's round-ups beside its tips, and at a store selling in another currency than its company's, its count grids and shortfall show the store's own currency sign.
+
+## Build 2.1.0.734 · 28 November
+
+- **A till sale's exchange rates are the ones the engine settles.** A sale the till prices leaves both of its exchange rates to the engine, so an app that reads a till sale's rate reads the one set for the sale's price list and currency, as in Desk, including for a customer on their own price list in another currency.
+- **A new site's *iVendNext POS* shortcut opens the till.** On a fresh site, unless it keeps the classic POS interface, the shortcut on the Retail workspace opens the till from the install itself, so cashiers on a partner's sandbox or a new customer's site land on the till on day one.
+
+## Build 2.1.0.732 · 26 November
+
+- **An installed app's own user keeps its API key when it is saved again**, as when a retailer opens a new store or a demo pack refreshes its apps, so an app hosted outside the site keeps calling it. On a site where an app had already stopped, press **Connect again** once on that app's package in Desk, or install it again. The install's own key now leaves that user as Desk's *Generate Keys* does.
+
 ## Build 2.1.0.728 · 23 November
 
 - **Check refuses two save rules before the install does.** A `required_when` rule with no condition or more than three, and a `derived` rule that writes a booked sale's standard field, a total of rows or days between into a standard field (or into a field of your own record type), or a field a total is computed from, are refused at Check, in the save's own words for most cases, so you learn at Check what used to surface on the retailer's install day. A label in a manifest that is not text no longer stops Check with a server error.
@@ -33,7 +58,7 @@ A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.7
 
 Nothing new for developers: no extension page, contract, check or `v1` read changed.
 
-No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.728 is the reference.
+No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.742 is the reference.
 
 ## Build 2.1.0.717 · 17 November
 

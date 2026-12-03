@@ -55,6 +55,7 @@ Read your hotel system's own "do not post" flag: some do not enforce it on the A
 ## Limits
 
 - **The tip** reaches the folio once, on the hotel's tip code. From POS build `2.1.0.697` the server rings it on the till's tip chip: the till books it from the clearing account to Tips payable, the close names it, and the worker posts that leg's own tip, read from the leg's tip journal. A **Tip** typed in the detail is posted only when no chip tip was rung, so the guest is never charged twice. On a split, a card payer's tip stays on the card.
+- **A round-up for a charity** (from POS build `2.1.0.737`, where the POS Profile ticks *Offer a Round-up at Pay*) that rides a Room Charge payment is booked by the till as its own journal from that payment's clearing account (`custom_reference_2` *Round-up*). This sample does not post it to the folio yet, so the **Clearing** column below falls short of the clearing account by those round-ups. Until it does, leave round-ups off on a store that charges rooms, or read the *Round-up* journals as the worker reads the *Tip* ones.
 - **The tile is online only,** as the till's Custom tiles are. Offline, the server takes cash or a card, or writes the room on a paper slip for the front desk.
 - **The hotel call** is capped at 1.5 seconds, inside the check's 3.
 - **One room per sale.** A sale carries one Room and one Guest, and all its Room Charge rows go to that folio. When a table splits across rooms, ring each room as its own sale.
