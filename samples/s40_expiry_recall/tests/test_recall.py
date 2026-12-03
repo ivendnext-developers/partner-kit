@@ -194,10 +194,11 @@ class Quarantine(unittest.TestCase):
     def test_q1_each_stores_stock_moves_to_quarantine_and_the_lot_stays_blocked(self):
         code, out = self.move()
         self.assertEqual((code, out["message"]["level"]), (200, "success"), out)
-        moved = {b["from_warehouse"]: [(r["batch_no"], r["qty"], r["t_warehouse"], r["use_serial_batch_fields"])
-                                       for r in b["items"]] for b, _ in self.shop.stock_entries}
+        (entry, _), = self.shop.stock_entries                     # one company, one transfer: one post
+        moved = [(r["s_warehouse"], r["batch_no"], r["qty"], r["t_warehouse"], r["use_serial_batch_fields"])
+                 for r in entry["items"]]
         # the dispensary's ledger holds 35, of which a till sale whose day is still open handed 3 over
-        self.assertEqual(moved, {DISP: [("AMOX-A", 32, QUAR, 1)], FRONT: [("AMOX-A", 9, QUAR, 1)]})
+        self.assertEqual(moved, [(DISP, "AMOX-A", 32, QUAR, 1), (FRONT, "AMOX-A", 9, QUAR, 1)])
         self.assertTrue(all(b["company"] == "iStore" and b["docstatus"] == 1 and "PPB/RC/2026/0415" in b["remarks"]
                             for b, _ in self.shop.stock_entries))
         self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
@@ -209,22 +210,86 @@ class Quarantine(unittest.TestCase):
         self.assertEqual((pr[FRONT]["qty_found"], pr[FRONT]["qty_quarantined"], pr[FRONT]["status"],
                           pr[FRONT]["done_on"]), (0, 9, "Done", "2026-10-22"))
         self.assertEqual((pr[DISP]["qty_found"], pr[DISP]["qty_quarantined"], pr[DISP]["status"]), (3, 32, "To do"))
-        self.assertIn(f"{FRONT} 9 to {QUAR}", out["message"]["body"])
+        self.assertEqual(out["message"]["body"], "Moved 41 to quarantine from 2 stores (MAT-STE-00001). Sold on a till "
+                                                 f"day still open, so left in place: {DISP} 3. Press again after the day's close.")
 
-    def test_q2_a_second_press_moves_nothing_more(self):
+    def test_q2_a_second_press_moves_nothing_more_and_after_the_close_settles_the_store(self):
         self.move()
         n = len(self.shop.stock_entries)
         code, out = self.move()
         self.assertEqual(len(self.shop.stock_entries), n)
-        self.assertIn("No stock of these lots is left outside quarantine", out["message"]["body"])
+        self.assertIn(f"left in place: {DISP} 3", out["message"]["body"])
+        # the day closes: the till sale's lot record moves onto the merged invoice, which takes the 3 from the store
+        b2 = next(b for b in self.shop.bundles if b["name"] == "B2")
+        b2.update(voucher_type="Sales Invoice", voucher_no="SI-MERGED-2")
+        code, out = self.move()
+        self.assertEqual(out["message"]["body"], "No stock of these lots is left outside quarantine.")
+        self.assertEqual((self.progress()[DISP]["qty_found"], self.progress()[DISP]["status"]), (0, "Done"))
 
     def test_q3_a_refused_transfer_is_named_and_the_lot_is_blocked_again(self):
         self.shop.refuse_transfer = DISP
         code, out = self.move()
         self.assertEqual(out["message"]["level"], "warning")
-        self.assertIn(f"Not moved: {DISP}: the shop refused the transfer; move it by hand", out["message"]["body"])
-        self.assertEqual([b["from_warehouse"] for b, _ in self.shop.stock_entries], [FRONT])
+        self.assertIn(f"Not moved: {DISP}: the transfer was refused or not answered; press Move to quarantine again",
+                      out["message"]["body"])
+        self.assertEqual(self.shop.stock_entries, [])
         self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+        self.shop.refuse_transfer = None                         # pressed again: the ledger is read again
+        self.move()
+        self.assertEqual(len(self.shop.stock_entries), 1)
+
+    def test_q3b_a_till_return_on_an_open_day_is_not_moved(self):
+        """A pack brought back to the till today is not on the ledger yet: moving it would ask for more than the store
+        holds, and the shop would refuse the whole transfer."""
+        self.shop.bundles.append({"name": "B14", "voucher_type": "POS Invoice", "voucher_no": "POS-RET", "warehouse": FRONT,
+                                  "docstatus": 1, "is_cancelled": 0, "entries": [{"batch_no": "AMOX-A", "qty": 2}]})
+        code, out = self.move()
+        self.assertEqual(out["message"]["level"], "success", out)
+        (entry, _), = self.shop.stock_entries
+        self.assertEqual({r["s_warehouse"]: r["qty"] for r in entry["items"]}, {DISP: 32, FRONT: 9})
+
+    def test_q4b_the_lots_are_blocked_again_when_the_app_may_not_post_the_transfer(self):
+        orig = self.shop.create
+
+        def refused(doctype, body, timeout=None):
+            if doctype == "Stock Entry":
+                raise app.TenantError("POST Stock Entry -> HTTP 403", 403, "PermissionError")
+            return orig(doctype, body, timeout)
+        self.shop.create = refused
+        code, out = self.move()
+        self.assertEqual(out["message"]["body"], app.REFUSED)
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+
+    def test_q4c_a_lot_unblocked_before_another_refused_its_unblock_is_blocked_again(self):
+        call(self.svc, "/press/block", press_body(NOTICE, "RCL-00001", notice_fields(["AMOX-A", "TRAM-A"])))
+        self.assertEqual(self.shop.lots["TRAM-A"]["disabled"], 1)
+        self.shop.stale_lot = "TRAM-A"                          # its unblock is refused: changed meanwhile
+        code, out = self.move(("AMOX-A", "TRAM-A"))
+        self.assertEqual(self.shop.stock_entries, [])
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+        self.assertEqual(out["message"]["level"], "warning")
+
+    def test_q4e_a_lot_not_blocked_again_is_said_even_when_the_transfer_failed(self):
+        self.shop.refuse = None
+        orig = self.shop.create
+
+        def refused(doctype, body, timeout=None):
+            raise app.TenantError("POST Stock Entry -> HTTP 403", 403, "PermissionError")
+        self.shop.create = refused
+        self.shop.fail_reblock = {"AMOX-A"}
+        code, out = self.move()
+        self.assertTrue(out["message"]["body"].startswith("Lot AMOX-A is not blocked again"), out["message"]["body"])
+
+    def test_q4d_the_problems_come_first_so_desks_280_characters_never_cut_them(self):
+        for i in range(6):
+            store = f"Westlands branch number {i} - ICG"
+            self.shop.warehouses[store] = "iStore"
+            self.shop.bundles.append({"name": f"X{i}", "voucher_type": "Stock Entry", "voucher_no": f"STE-X{i}",
+                                      "warehouse": store, "docstatus": 1, "is_cancelled": 0,
+                                      "entries": [{"batch_no": "AMOX-A", "qty": 1}]})
+        self.shop.refuse_transfer = FRONT
+        code, out = self.move()
+        self.assertTrue(out["message"]["body"].startswith(f"Not moved: "), out["message"]["body"])
 
     def test_q4_a_lot_the_app_cannot_block_again_is_said_first(self):
         self.shop.fail_reblock = {"AMOX-A"}
@@ -247,7 +312,7 @@ class Quarantine(unittest.TestCase):
         self.assertIn(f"{DISP}: name its quarantine store on its progress record", out["message"]["body"])
         self.progress()[DISP]["quarantine_store"] = "Quarantine 2 - ICG"
         self.move()
-        self.assertEqual([(b["from_warehouse"], b["to_warehouse"]) for b, _ in self.shop.stock_entries],
+        self.assertEqual([(r["s_warehouse"], r["t_warehouse"]) for b, _ in self.shop.stock_entries for r in b["items"]],
                          [(DISP, "Quarantine 2 - ICG")])
 
     def test_q7_the_moved_stock_can_then_be_disposed_of_from_quarantine(self):

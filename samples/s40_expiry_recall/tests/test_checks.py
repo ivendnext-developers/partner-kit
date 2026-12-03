@@ -21,7 +21,7 @@ def receipt(lines, **kw):
     out.update(kw)
     for ln in lines:
         out["items"].append(dict({"item_code": "PARA", "qty": 10000, "batch_no": None, "serial_and_batch_bundle": None,
-                                  "pp_rcl_pack_expiry": None, "pp_rcl_lou": 0, "pp_rcl_lou_days": None}, **ln))
+                                  "pp_rcl_pack_expiry": None, "pp_rcl_lou_days": None}, **ln))
     return out
 
 
@@ -60,7 +60,8 @@ class Receipt(unittest.TestCase):
 
     def test_c5_a_tick_with_no_days_is_no_letter(self):
         out = self.check(receipt([{"batch_no": "PARA-A", "pp_rcl_lou": 1, "pp_rcl_lou_days": 0}]))
-        self.assertIn("Type the Letter of Undertaking's days on the line, or reject the goods", out["reason"])
+        self.assertIn("Record the Letter of Undertaking's days on the receipt's line in Desk, or reject the goods",
+                      out["reason"])
 
     def test_c6_an_expired_lot_is_refused_even_exempt_or_with_a_letter(self):
         self.shop.items["TRAM"]["pp_rcl_shelf_life_exempt"] = 1
@@ -83,6 +84,18 @@ class Receipt(unittest.TestCase):
             self.assertEqual(self.check(receipt([{"item_code": "AMOX", "batch_no": lot}])), {"verdict": "allow"}, lot)
         self.add_lot("AMOX-S", "AMOX", day(30), day(-700))
         self.assertIn("lot AMOX-S has 30 days left", self.check(receipt([{"item_code": "AMOX", "batch_no": "AMOX-S"}]))["reason"])
+
+    def test_c9b_a_handheld_receipt_is_allowed(self):
+        """What the Handheld sends (PH-AF2B A5): the lot in a bundle, no Pack expiry, the supplier's number typed."""
+        self.add_lot("CD-GIN", "TRAM", day(540), day(0))
+        self.shop.bundles.append({"name": "HH-1", "voucher_type": "Purchase Receipt", "voucher_no": "PR-HH", "warehouse": DISP,
+                                  "docstatus": 0, "is_cancelled": 0, "entries": [{"batch_no": "CD-GIN", "qty": 5}]})
+        line = {"item_code": "TRAM", "qty": 5000, "serial_and_batch_bundle": "HH-1"}
+        line.pop("pp_rcl_pack_expiry", None)
+        fields = receipt([line])
+        for row in fields["items"]:
+            row.pop("pp_rcl_pack_expiry"), row.pop("pp_rcl_lou_days")
+        self.assertEqual(self.check(fields), {"verdict": "allow"})
 
     def test_c9d_a_backdated_receipt_counts_from_today(self):
         out = self.check(receipt([{"item_code": "TRAM", "batch_no": "TRAM-X"}], posting_date=day(-400)))

@@ -60,6 +60,14 @@
      "description": "The users your ERP connector posts receipts as, and nobody's own login: their receipts are not refused for what they hold, the problems are written in the receipt's Receiving check field instead."
     },
     {
+     "fieldname": "pack_expiry_required",
+     "fieldtype": "Check",
+     "label": "Pack expiry required where the item has a shelf life",
+     "default": "0",
+     "hidden": 1,
+     "description": "No longer read: a receipt judges the lot's own expiry, and the pack's when it is typed."
+    },
+    {
      "fieldname": "expiry_section",
      "fieldtype": "Section Break",
      "label": "Expiry"
@@ -915,7 +923,8 @@
      "fieldname": "near",
      "fieldtype": "Table",
      "label": "Near expiry",
-     "options": "PP RCL Worklist Lot"
+     "options": "PP RCL Worklist Lot",
+     "description": "To mark a lot down, open its lot and press Mark down (with the Expiry markdown app installed)."
     },
     {
      "fieldname": "gap_section",
@@ -1036,6 +1045,7 @@
    "fieldtype": "Int",
    "label": "Letter of Undertaking (days)",
    "insert_after": "pp_rcl_lou",
+   "depends_on": "item_code",
    "in_list_view": 1,
    "columns": 1,
    "description": "For short-dated stock the supplier undertakes for: type the days the letter names. The lot is accepted with at least that many days left."
@@ -1068,6 +1078,8 @@
  ],
  "property_setters": [
   {"doc_type": "Purchase Receipt Item", "field_name": "batch_no", "property": "in_list_view", "value": 1, "property_type": "Check"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "net_amount", "property": "in_list_view", "value": 0, "property_type": "Check"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "warehouse", "property": "in_list_view", "value": 0, "property_type": "Check"},
   {"doc_type": "Purchase Receipt Item", "field_name": "custom_serial_expiry_date", "property": "depends_on", "value": "eval:doc.custom_has_serial_expiry", "property_type": "Data"},
   {"doc_type": "Purchase Receipt Item", "field_name": "batch_no", "property": "columns", "value": 2, "property_type": "Int"},
   {"doc_type": "Purchase Receipt Item", "field_name": "item_code", "property": "columns", "value": 2, "property_type": "Int"},

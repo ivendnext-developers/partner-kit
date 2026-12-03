@@ -97,12 +97,12 @@ class Tenant:
     def __init__(self, base: str, key: str, secret: str, timeout: float = 4):
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
 
-    def _open(self, method: str, url: str, body, label: str) -> dict:
+    def _open(self, method: str, url: str, body, label: str, timeout: float | None = None) -> dict:
         req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
                                      headers={"Authorization": self._auth, "Accept": "application/json",
                                               "Content-Type": "application/json"})
         try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=self.timeout) as r:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout or self.timeout) as r:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             kind = _kind(e)
@@ -111,12 +111,13 @@ class Tenant:
         except (OSError, ValueError, http.client.HTTPException) as e:
             raise TenantError(f"{method} {label} -> {type(e).__name__}") from None
 
-    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None):
+    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None,
+              timeout: float | None = None):
         url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
         if query:
             url += "?" + urllib.parse.urlencode({k: json.dumps(v) if not isinstance(v, (str, int)) else v
                                                  for k, v in query.items()})
-        out = self._open(method, url, body, path.split("/")[0])
+        out = self._open(method, url, body, path.split("/")[0], timeout)
         return out.get("data") if isinstance(out, dict) else None
 
     def doc(self, doctype: str, name: str) -> dict:
@@ -132,13 +133,8 @@ class Tenant:
         return [r for r in d if isinstance(r, dict)]
 
     def create(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
-        if timeout is None:
-            return self._call("POST", doctype, body) or {}
-        was, self.timeout = self.timeout, timeout          # a stock transfer is submitted as it is made: slower
-        try:
-            return self._call("POST", doctype, body) or {}
-        finally:
-            self.timeout = was
+        """``timeout``: a stock transfer is submitted as it is made, so it may take longer than a read."""
+        return self._call("POST", doctype, body, timeout=timeout) or {}
 
     def update(self, doctype: str, name: str, body: dict) -> dict:
         return self._call("PUT", f"{doctype}/{name}", body) or {}
@@ -280,17 +276,20 @@ class Service:
         return recall.block_answer(outcomes, len({s for s, _ in stock}), len({p["customer"] or p["document"] for p in sold}),
                                    depth, sales=len({(p["document_type"], p["document"]) for p in sold}))
 
-    def progress(self, door, notice: str, stock: dict, moved: dict | None = None, today: str | None = None):
+    def progress(self, door, notice: str, stock: dict, moved: dict | None = None, today: str | None = None,
+                 settle: bool = False):
         """One Store Progress record per selling store holding a recalled lot (a quarantine store is where the stock goes,
         not a store to work); a store's found quantity follows the ledger, and what the store wrote (its status, who,
         what it quarantined) is never touched, except by *Move to quarantine* (``moved``: store → quantity it moved):
-        that adds to the quantity quarantined and, when the store holds none, marks it done."""
+        that adds to the quantity quarantined and, when the store holds none, marks it done (``settle``: also a store
+        that holds none now and had stock quarantined, once its till day closed)."""
         moved = moved or {}
         per = {}
         for (store, _), q in stock.items():
             per[store] = per.get(store, 0.0) + q
         dt = recall.t("Recall Store Progress")
-        have = {r["store"]: r for r in door.rows(dt, ["name", "store", "qty_found", "qty_quarantined", "modified"],
+        have = {r["store"]: r for r in door.rows(dt, ["name", "store", "qty_found", "qty_quarantined", "status",
+                                                      "modified"],
                                                  [["notice", "=", notice]]) if r.get("store")}
         for store in sorted(set(per) | set(have)):
             q = round(per.get(store, 0.0), 6)
@@ -301,8 +300,9 @@ class Service:
                 except TenantError as e:
                     if e.code != 409:       # a second press made it meanwhile
                         raise
-            elif store in moved:
-                body = {"qty_found": q, "qty_quarantined": round((r.get("qty_quarantined") or 0) + moved[store], 6),
+            elif store in moved or (settle and q <= 1e-9 and (r.get("qty_quarantined") or 0) > 0
+                                    and r.get("status") != "Done"):
+                body = {"qty_found": q, "qty_quarantined": round((r.get("qty_quarantined") or 0) + moved.get(store, 0), 6),
                         "modified": r.get("modified")}
                 if q <= 1e-9:
                     body.update(status="Done", done_on=today)
@@ -327,8 +327,8 @@ class Service:
                           ["is_cancelled", "=", 0]])
 
     def quarantine(self, door, fields: dict, notice_name: str) -> dict:
-        """Each selling store's stock of the notice's lots, moved into its quarantine store by one stock transfer per
-        store. The shop refuses any stock move of a blocked (disabled) lot, so the press unblocks the lots it moves for
+        """Each selling store's stock of the notice's lots, moved into its quarantine store, by one stock transfer per
+        company (one post, so the lots are unblocked for one short call, inside Desk's ten seconds). The shop refuses any stock move of a blocked (disabled) lot, so the press unblocks the lots it moves for
         its own transfers only and blocks them again at once, whatever happened; a lot it cannot block again is said
         first. The notice's stock and each store's progress follow the ledger afterwards."""
         settings = self.settings(door) or {}
@@ -337,8 +337,6 @@ class Service:
             return _warning("List your quarantine stores in Expiry and recall settings, then press again.")
         lots = recall.lots_of(fields)
         move = recall.movable(self.ledger(door, lots), lots, q_stores)
-        if not move:
-            return recall.quarantine_answer([], [], [])
         stores = sorted({s for s, _ in move})
         houses = {r["name"]: r.get("company") for r in door.rows("Warehouse", ["name", "company"],
                                                                  [["name", "in", stores + sorted(q_stores)]])}
@@ -347,39 +345,48 @@ class Service:
                                                                          [["notice", "=", notice_name]])}
         got = self.batches(door, sorted({b for _, b in move}), ["item", "disabled", "modified"])
         codes = sorted({b.get("item") for b in got.values() if b.get("item")})
-        uom = {r["name"]: r.get("stock_uom") for r in door.rows("Item", ["name", "stock_uom"], [["name", "in", codes]])}
+        uom = {r["name"]: r.get("stock_uom") for r in door.rows("Item", ["name", "stock_uom"], [["name", "in", codes]])} \
+            if codes else {}
         plan, left = {}, []
         for store in stores:
             dest = recall.quarantine_for(store, chosen.get(store), houses, q_stores)
             if dest is None:
-                left.append((store, "name its quarantine store on its progress record"))
+                named = chosen.get(store)
+                left.append((store, f"list {named} as a quarantine store in the settings" if named else
+                             "name its quarantine store on its progress record"))
                 continue
             plan[store] = dest
-        lifted, moved, unblocked = [], [], []
+        lifted, moved, unblocked, err = [], [], [], None
         try:
             for lot in sorted({b for s, b in move if s in plan}):
                 b = got.get(lot) or {}
                 if b.get("disabled"):
+                    lifted.append(lot)          # first: a PUT that times out may still have been applied
                     door.update("Batch", lot, {"disabled": 0, "modified": b.get("modified")})
-                    lifted.append(lot)
-            for store, dest in plan.items():
+            for company in sorted({houses.get(s) or "" for s in plan}):      # one transfer per company: one post
+                mine = [s for s in sorted(plan) if (houses.get(s) or "") == company]
                 rows = [{"item_code": got[b]["item"], "qty": q, "uom": uom.get(got[b]["item"]),
-                         "stock_uom": uom.get(got[b]["item"]), "conversion_factor": 1, "s_warehouse": store,
-                         "t_warehouse": dest, "batch_no": b, "use_serial_batch_fields": 1}
-                        for (s, b), q in sorted(move.items()) if s == store and (got.get(b) or {}).get("item")]
+                         "stock_uom": uom.get(got[b]["item"]), "conversion_factor": 1, "s_warehouse": s,
+                         "t_warehouse": plan[s], "batch_no": b, "use_serial_batch_fields": 1}
+                        for (s, b), q in sorted(move.items()) if s in mine and (got.get(b) or {}).get("item")]
                 try:
                     se = door.create("Stock Entry", {
                         "stock_entry_type": "Material Transfer", "purpose": "Material Transfer",
-                        "company": houses.get(store), "from_warehouse": store, "to_warehouse": dest, "items": rows,
+                        "company": company or None, "items": rows,
                         "remarks": recall.fit(f"Recall {fields.get('notice_ref') or notice_name}: moved to quarantine "
                                               "by Expiry and recall.", 140),
                         "docstatus": 1}, timeout=POST_S)
                 except TenantError as e:
                     if e.code in (401, 403):
                         raise
-                    left.append((store, "the shop refused the transfer; move it by hand"))
+                    left += [(s, "the transfer was refused or not answered; press Move to quarantine again")
+                             for s in mine]
                     continue
-                moved.append((store, dest, round(sum(r["qty"] for r in rows), 6), se.get("name") or ""))
+                for s in mine:
+                    moved.append((s, plan[s], round(sum(r["qty"] for r in rows if r["s_warehouse"] == s), 6),
+                                  se.get("name") or ""))
+        except TenantError as e:                # said after the lots are blocked again, below
+            err = e
         finally:
             for lot in lifted:                  # blocked again whatever happened above
                 try:
@@ -387,6 +394,10 @@ class Service:
                     door.update("Batch", lot, {"disabled": 1, "modified": now.get("modified")})
                 except TenantError:
                     unblocked.append(lot)
+        if err is not None:
+            if unblocked:                       # the one thing the officer must hear: never lost behind the error
+                return recall.quarantine_answer([], [], unblocked)
+            raise err
         entries = self.ledger(door, lots)
         stock = recall.stock_by_store(entries, lots)
         notice = door.doc(recall.t("Recall Notice"), notice_name)
@@ -396,8 +407,13 @@ class Service:
             "modified": notice.get("modified")})
         self.progress(door, notice_name, {k: q for k, q in stock.items() if k[0] not in q_stores},
                       moved={s: q for s, _, q, _ in moved},
-                      today=recall.today_at(settings.get("hours_from_utc"), self.now).isoformat())
-        return recall.quarantine_answer(moved, left, unblocked)
+                      today=recall.today_at(settings.get("hours_from_utc"), self.now).isoformat(), settle=True)
+        named = {s for s, _ in left}
+        open_day = {}
+        for (s, _), q in stock.items():
+            if s not in q_stores and s not in named:     # left behind: a till sale whose day is still open
+                open_day[s] = round(open_day.get(s, 0.0) + q, 6)
+        return recall.quarantine_answer(moved, left, unblocked, open_day)
 
     # ── Refresh (the worklist) ──
     def refresh(self, door, fields: dict, name: str) -> dict:
@@ -457,7 +473,7 @@ class Service:
             if e.code in (401, 403, 417):
                 return recall.receipt_answer([CHECK_REFUSED], erp)
             raise
-        return recall.receipt_answer(recall.judge_receipt(fields, items, got, bl, settings, today, erp), erp)
+        return recall.receipt_answer(recall.judge_receipt(fields, items, got, bl, settings, today), erp)
 
     def _witness_reads(self, door, settings: dict, lines: list):
         """The lots of the lines (bundles and lots) and, under the schedule rule, each item's whole record."""
@@ -515,7 +531,7 @@ class Service:
             got2 = self.batches(door, {x.get("batch_no") for x in incoming} | {lot for v in bl.values() for lot in v},
                                 ["expiry_date"])
             problems = recall.judge_receipt({"posting_date": fields.get("posting_date"), "items": incoming}, items, got2,
-                                            bl, dict(settings, supplier_note_required=0), today, erp=True) + problems
+                                            bl, dict(settings, supplier_note_required=0), today) + problems
         return recall.erp_stock_answer(problems)
 
     def items_for_receipt(self, door, lines: list) -> dict:

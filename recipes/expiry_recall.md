@@ -48,6 +48,7 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
 ## Limits to tell the customer
 
 - **A Desk document naming a blocked lot by hand is refused from POS version 2.1.0.666.** The online till never offers a disabled lot, and from 2.1.0.666 the POS app refuses a disabled lot, and an expired one while *Allow Selling an Expired Batch* is off, on every outgoing stock document (chapter 9, *A lot that may not leave the shop*); a Material Issue, a move into a quarantine store and a return to the supplier still pass, so the disposal check still guards them. On an older POS app such a Desk document still submits.
+- **An expiry the site worked out is judged as it stands.** A lot made with no expiry, for an item with a shelf life, gets its manufacturing date plus the shelf life: type the pack's date on the lot, or in *Pack expiry* on the receipt's line, when they differ.
 - **An offline till keeps a blocked lot until it syncs.** Press again after the tills sync: a sale they made offline is then traced.
 - **A schedule set only on an item group is not read.** Give each controlled item its own schedule, or choose *Every disposal*.
 - **A refused draft submitted again unchanged within 5 minutes gets the same answer** (the document check's *asked once*): after the visit is recorded, the clerk submits the issue again after 5 minutes.
@@ -66,6 +67,7 @@ In the one settings record, *Default*: the hours from UTC at the store, the mini
 
 ### What was proven where
 
-- **Laptop:** S40's 98 tests and 63 canaries.
+- **Laptop:** S40's 124 tests and 74 canaries.
 - **Our Pharmacy test bench** (2026-10-22, POS app at `84185344`), two full runs, each green: the install; a recall of two lots across two stores and three customers (a till sale whose day closed, a Desk invoice, a delivery); the till then offering no blocked lot and booking a good one; the quarantine move, a disposal refused without a record and with an unrecorded visit, and submitted once the visit was recorded, the record then locked; short-dated receipts refused and passed with a Letter of Undertaking; a worked-out expiry refused until the pack's was typed; the ERP's receipt flagged; both checks with the service down.
+- **Our partner test bench** (2026-12-03, the App library's copy, update 1.0.9 → 1.0.10): the update keeps the receipt grid's new columns and *Letter of Undertaking (days)* shown; *Move to quarantine*, as the app's own user, moved 16 packs from two stores into a quarantine store not ticked *Is Rejected Warehouse* in one transfer (2.5 s), the lot blocked again after, both stores *Done*; the same move typed by hand was refused by the POS app's lot fence.
 - **Not proven:** Handheld's receiving path (not installed on the bench).

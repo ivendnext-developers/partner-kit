@@ -196,8 +196,7 @@ class FakeTenant:
     def _transfer(self, body):
         """A submitted Material Transfer, as the shop books it: refused for a disabled lot (the shop's own lot fence) or
         for more than the store holds; else its bundle rows move the stock."""
-        store = body.get("from_warehouse")
-        if store == self.refuse_transfer:
+        if any(r["s_warehouse"] == self.refuse_transfer for r in body["items"]):
             raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError")
         assert body.get("docstatus") == 1 and body.get("purpose") == "Material Transfer"
         for row in body["items"]:

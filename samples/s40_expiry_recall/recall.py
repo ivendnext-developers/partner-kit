@@ -221,7 +221,8 @@ def stock_by_store(entries: list[dict], lots: list[str]) -> dict:
 
 def movable(entries: list[dict], lots: list[str], q_stores: set) -> dict:
     """``{(store, lot): quantity}`` a quarantine transfer may take from each selling store: the ledger's stock less what
-    a till sale whose day is still open has handed over (its own bundle books no stock until the day's sales are merged,
+    a till sale whose day is still open has handed over (a till return that day is not counted: it is not on the
+    ledger either) (its own bundle books no stock until the day's sales are merged,
     and the merge then takes it from the store: moving it too would leave the merge short). Quarantine stores and
     nothing left are dropped."""
     out = dict(stock_by_store(entries, lots))
@@ -230,8 +231,8 @@ def movable(entries: list[dict], lots: list[str], q_stores: set) -> dict:
             continue
         q = r.get("qty")
         k = (r.get("warehouse"), r.get("batch_no"))
-        if isinstance(q, (int, float)) and not isinstance(q, bool) and k in out:
-            out[k] += q                       # a sale is negative
+        if isinstance(q, (int, float)) and not isinstance(q, bool) and q < 0 and k in out:
+            out[k] += q                       # a sale is negative; a till return (positive) is not yet on the ledger
     return {k: round(q, 6) for k, q in out.items() if q > 1e-9 and k[0] not in q_stores}
 
 
@@ -342,14 +343,14 @@ def stock_qty_of(line: dict) -> float:
 
 
 def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, settings: dict,
-                  today: datetime.date, erp: bool = False) -> list[str]:
+                  today: datetime.date) -> list[str]:
     """The receipt's problems, in line order, the missing supplier's note last, as short sentences (empty: it may submit). ``items``: item → its
     ``has_expiry_date`` and the app's two Item fields; ``batches``: lot → ``expiry_date``; ``bundle_lots``: bundle →
     {its lot: quantity}. The lot's own expiry is the one judged; a *Pack expiry* typed on the line must match it, and
     one left blank asks for nothing (the Handheld has no such box, and the lot holds its date). A Letter of
     Undertaking is its days on the line: the fewest days left the letter accepts. Days left are counted from the later
     of the shop's ``today`` and the posting date, so a backdated receipt never lets an expired or short-dated lot in.
-    ``erp`` is kept for the callers; the ERP's receipt is judged the same."""
+    The ERP's receipt is judged the same; only its answer differs (``receipt_answer``)."""
     out = []
     posting = date_of(fields.get("posting_date"))
     since = max(today, posting) if posting else today
@@ -399,8 +400,8 @@ def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, s
                 if left < lou:
                     out.append(f"Row {i}: lot {lot} has {left} days left; the Letter of Undertaking accepts {lou}.")
                 continue
-            out.append(f"Row {i}: lot {lot} has {left} days left, under {least}. Type the Letter of Undertaking's "
-                       f"days on the line, or reject the goods.")
+            out.append(f"Row {i}: lot {lot} has {left} days left, under {least}. Record the Letter of Undertaking's "
+                       f"days on the receipt's line in Desk, or reject the goods.")
     return out + note
 
 
@@ -654,17 +655,24 @@ def units(q: float) -> str:
     return f"{q:g}"
 
 
-def quarantine_answer(moved: list[tuple], left: list[tuple], unblocked: list[str]) -> dict:
-    """*Moved to quarantine: Front - WP 9 (MAT-STE-…). Not moved: Nyali: name its quarantine store on its progress
-    record.* ``moved``: (store, quarantine store, quantity, stock entry) · ``left``: (store, why) · ``unblocked``: lots the
-    app could not block again after its own transfer (said first: the till would sell them)."""
+def quarantine_answer(moved: list[tuple], left: list[tuple], unblocked: list[str], open_day: dict | None = None) -> dict:
+    """*Not moved: Nyali: … Moved 41 to quarantine from 2 stores (MAT-STE-00001).* What needs a person comes first, so
+    Desk's 280 characters never cut it: ``unblocked`` (lots the app could not block again: the till would sell them),
+    ``left`` (store, why), ``open_day`` (store → what a till sale on a day still open holds back). ``moved``: (store,
+    quarantine store, quantity, stock entry)."""
     words = []
     if unblocked:
         words.append(f"Lot {', '.join(unblocked)} is not blocked again: press Block these batches now.")
-    if moved:
-        words.append("Moved to quarantine: " + "; ".join(f"{s} {units(q)} to {d} ({e})" for s, d, q, e in moved) + ".")
     if left:
         words.append("Not moved: " + "; ".join(f"{s}: {why}" for s, why in left) + ".")
+    if moved:
+        n, stores = sum(q for _, _, q, _ in moved), len({s for s, _, _, _ in moved})
+        entries = ", ".join(sorted({e for _, _, _, e in moved if e}))
+        words.append(f"Moved {units(n)} to quarantine from {stores} store{'s' if stores != 1 else ''}"
+                     + (f" ({entries})" if entries else "") + ".")
+    if open_day:
+        words.append("Sold on a till day still open, so left in place: " + "; ".join(
+            f"{s} {units(q)}" for s, q in sorted(open_day.items())) + ". Press again after the day's close.")
     if not words:
         words.append("No stock of these lots is left outside quarantine.")
     level = "warning" if unblocked or left else "success"

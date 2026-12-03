@@ -15,7 +15,9 @@ class ManifestTest(unittest.TestCase):
         field = {f["fieldname"]: f for f in st["fields"]}
         self.assertEqual(field["witness_rule"]["default"], "No disposal")
         self.assertEqual(field["supplier_note_required"]["default"], "0")
-        self.assertNotIn("pack_expiry_required", field)          # the lot's own expiry is judged: no tick to set
+        self.assertEqual(field["pack_expiry_required"].get("hidden"), 1)   # the lot's own expiry is judged: kept, never read
+        with open(os.path.join(os.path.dirname(MANIFEST), "recall.py")) as f:
+            self.assertNotIn("pack_expiry_required", f.read())
         for n in (1, 2, 3):
             for k in ("start_hours", "days", "depth"):
                 self.assertNotIn("default", field[f"class_{n}_{k}"])
@@ -68,25 +70,40 @@ class ManifestTest(unittest.TestCase):
         self.assertFalse(any(p["write"] for p in rec["permissions"] if p["role"] == "PP RCL Integration"))
 
     def test_the_receipt_grid_shows_lot_pack_expiry_and_the_letters_days_beside_the_quantity(self):
-        """The walk (PH-AF2B A1 job 1): lot, expiry and the Letter of Undertaking sat deep in the line editor. Desk draws
-        a grid's columns while their widths add up to 10: the four the shop shows are narrowed to make room."""
-        width = {"item_code": 3, "qty": 2, "rejected_qty": 1, "rate": 2, "amount": 2}   # the shop's own grid, as it ships
-        shown = set(width)
+        """The walk (PH-AF2B A1 job 1): lot, expiry and the Letter of Undertaking sat deep in the line editor. Desk's
+        grid (version 15) starts its width count at 1 and draws columns in field order until one would take it past 11;
+        the walk saw the first five and lost *Net Amount* that way. The shop's line, as it ships: (field, width, shown),
+        in its field order, then the app's fields after the lot."""
+        line = [("item_code", 3, 1), ("qty", 2, 1), ("rejected_qty", 1, 1), ("rate", 2, 1), ("amount", 2, 1),
+                ("net_amount", 2, 1), ("warehouse", 2, 1), ("batch_no", 2, 0),
+                ("pp_rcl_pack_expiry", 2, 0), ("pp_rcl_lou", 2, 0), ("pp_rcl_lou_days", 2, 0)]
+        width, shown = {f: w for f, w, _ in line}, {f for f, _, s in line if s}
         for p in self.m["property_setters"]:
-            if p.get("doc_type") == "Purchase Receipt Item" and p["property"] == "columns":
+            if p.get("doc_type") != "Purchase Receipt Item":
+                continue
+            if p["property"] == "columns":
                 width[p["field_name"]] = p["value"]
-            if p.get("doc_type") == "Purchase Receipt Item" and p["property"] == "in_list_view" and p["value"]:
+            if p["property"] == "in_list_view":
                 self.assertEqual(p["property_type"], "Check")
-                shown.add(p["field_name"])
+                (shown.add if p["value"] else shown.discard)(p["field_name"])
         for c in self.m["custom_fields"]:
-            if c["dt"] == "Purchase Receipt Item" and c.get("in_list_view"):
+            if c["dt"] == "Purchase Receipt Item" and c.get("in_list_view") and not c.get("hidden"):
                 shown.add(c["fieldname"])
                 width[c["fieldname"]] = c["columns"]
-        self.assertEqual(shown, {"item_code", "qty", "rejected_qty", "rate", "amount", "batch_no", "pp_rcl_pack_expiry",
-                                 "pp_rcl_lou_days"})
-        self.assertEqual(sum(width[k] for k in shown), 10)
+        drawn, total = [], 1
+        for f, _, _ in line:
+            if f in shown:
+                if total + width[f] > 11:
+                    break
+                total += width[f]
+                drawn.append(f)
+        self.assertEqual(drawn, ["item_code", "qty", "rejected_qty", "rate", "amount", "batch_no", "pp_rcl_pack_expiry",
+                                 "pp_rcl_lou_days"])
         lou = next(c for c in self.m["custom_fields"] if c["fieldname"] == "pp_rcl_lou")
         self.assertEqual(lou.get("hidden"), 1)                      # the days are the letter: one box, not a tick then a box
+        days = next(c for c in self.m["custom_fields"] if c["fieldname"] == "pp_rcl_lou_days")
+        # an update keeps a property the new version leaves out: the old depends_on (the now hidden tick) is replaced
+        self.assertEqual(days.get("depends_on"), "item_code")
 
     def test_a_recall_notice_is_found_by_the_regulators_reference(self):
         """The walk: the disposal record's *Recall notice* box found nothing for PPB/RC/2026/0415."""
