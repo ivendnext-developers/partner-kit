@@ -34,9 +34,10 @@ class ManifestTest(unittest.TestCase):
         rights = {r["role"]: r["rights"] for r in MANIFEST["role_rights"] if r.get("doctype") == "Retail Label Layout"}
         self.assertEqual(rights, {"PP RXC Pharmacist": ["print"], "PP RXC Pharmacist in Charge": ["print"]})
 
-    def test_seven_services_with_the_designs_down_answers(self):
+    def test_eight_services_with_the_designs_down_answers(self):
         self.assertEqual({k: (s["point"], s.get("down_answer")) for k, s in SUBS.items()},
                          {"dispensary": ("check", "refuse"), "front": ("check", "allow_and_flag"),
+                          "dose": ("capture", "allow_and_flag"),
                           "desk_order": ("doccheck", "refuse"), "desk_delivery": ("doccheck", "refuse"),
                           "desk_invoice": ("doccheck", "refuse"),
                           "list_due": ("desk_action", None), "erase": ("desk_action", None)})
@@ -61,7 +62,8 @@ class ManifestTest(unittest.TestCase):
         import app
         for key, s in SUBS.items():
             path = "/" + s["endpoint_url"].split("/", 3)[3]
-            self.assertEqual(app.PRESSES[path] if s["point"] == "desk_action" else app.ROUTES[path][0], key)
+            self.assertEqual(app.PRESSES[path] if s["point"] == "desk_action" else
+                             app.CAPTURES[path] if s["point"] == "capture" else app.ROUTES[path][0], key)
         self.assertEqual(sorted(MANIFEST["allowed_urls"]), sorted(s["endpoint_url"] for s in SUBS.values()))
         self.assertEqual(len({u.split("/")[2] for u in MANIFEST["allowed_urls"]}), 1)
 
@@ -217,6 +219,18 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("{uom}", t)                               # the line's unit, from a basket line
         self.assertNotIn("{barcode", t)                         # a part pack's unit has no barcode of its own
         self.assertNotIn("<style", t)                           # braces in a style block read as placeholders
+
+    def test_the_dose_is_asked_at_the_scan_of_a_medicine_the_label_prints(self):
+        # 0.2.5 (RXC-DOSE-FROM-RX): a scan service whose filter is the field every medicine on the dispensing label has
+        # (its Strength: an own Item field holding a value, at level 0); the line detail it fills is the label's
+        import rxrules
+        dose = SUBS["dose"]
+        self.assertEqual(dose["settings"], {"event": "scan", "item_field": f"{PF}_strength"})
+        own = {c["fieldname"]: c for c in MANIFEST["custom_fields"] if c["dt"] == "Item"}
+        self.assertEqual((own[f"{PF}_strength"]["fieldtype"], own[f"{PF}_strength"].get("permlevel", 0)), ("Data", 0))
+        self.assertLessEqual(dose["timeout_seconds"], 3)          # a scan's time to answer
+        (lay,) = MANIFEST["label_layouts"]
+        self.assertIn("{detail.%s}" % rxrules.DOSE, lay["template"])
 
     def test_the_erasure_is_the_records_officers_act_and_its_record_is_changed_by_nobody(self):
         officer, integ = f"{P} Records Officer", f"{P} Integration"

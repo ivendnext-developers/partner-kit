@@ -1,6 +1,6 @@
 # S40 — Expiry and recall (`pp_rcl`): recalls, disposal on the record, goods-in
 
-For a pharmacy, a grocery or any retailer that sells lots with an expiry date. A Recall Officer enters the regulator's notice and presses **Block these batches**: each lot is switched off at every till and store at once, each store's stock of it is found, and so are the customers it reached. **Move to quarantine** then moves every store's stock of those lots into its quarantine store in one press. Where the customer chooses a witness rule, recalled or expired stock is disposed of only against a **Disposal Record** carrying the regulator's visit. An **Expiry Worklist** lists the lots near expiry per store, and a goods receipt is refused when a lot has too few days left, unless its line carries the days of a **Letter of Undertaking**.
+For a pharmacy, a grocery or any retailer that sells lots with an expiry date. A Recall Officer enters the regulator's notice and presses **Block these batches**: each lot is switched off at every till and store at once, each store's stock of it is found, and so are the customers it reached. **Move to quarantine** then moves every store's stock of those lots into its quarantine store in one press, and **Prepare the disposal** opens a **Disposal Record** already filled with the quarantine store, the reason and each lot with its count. Once the regulator's visit is recorded on it, **Make stock entry** takes the destroyed packs off the stock. Where the customer chooses a witness rule, recalled or expired stock is disposed of only against a Disposal Record carrying the regulator's visit. An **Expiry Worklist** lists the lots near expiry per store, with each lot's own price where it is marked down, and a goods receipt is refused when a lot has too few days left, unless its line carries the days of a **Letter of Undertaking**.
 
 **Industries:** Grocery, Pharmacy
 
@@ -29,7 +29,7 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/expiry_recall.md).
 
-**The customer sets:** the *Expiry and recall settings* (`PP RCL Settings`) record **Default** (the quarantine stores, each ticked *Is Rejected Warehouse* on its Warehouse, the ERP connector's own users, the minimum shelf life and the clocks) and the role *Recall officer* (`PP RCL Recall Officer`) for whoever runs recalls (and, in Desk's *Edit* on the *Stock* workspace, shortcuts to *Expiry worklist* and *Recall notice*: an app's own workspace is not in the menu): the role shows **Block these batches** and **Move to quarantine**, which the site's administrator also sees, so the first recall needs no grant. The customers supplied are health data, so give the role with care.
+**The customer sets:** the *Expiry and recall settings* (`PP RCL Settings`) record **Default** (the quarantine stores, each ticked *Is Rejected Warehouse* on its Warehouse, the ERP connector's own users, the minimum shelf life and the clocks) and the role *Recall officer* (`PP RCL Recall Officer`) for whoever runs recalls (and, in Desk's *Edit* on the *Stock* workspace, shortcuts to *Expiry worklist* and *Recall notice*: an app's own workspace is not in the menu): the role shows **Block these batches**, **Move to quarantine**, **Prepare the disposal** and **Make stock entry**, which the site's administrator also sees, so the first recall needs no grant. The customers supplied are health data, so give the role with care.
 
 ## Run it
 
@@ -46,6 +46,27 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.0
+
+From the recall officer's and the stock officer's cold walks on a Kenyan pharmacy's demo site (manifest 0.4.0):
+
+- **Prepare the disposal**, on a blocked recall notice, makes one disposal record per quarantine store holding the notice's lots: its store, *Reason* *Recalled*, and a line per lot with its item and the store's whole count from the stock ledger, and opens it. Its answer says to set each count to what was destroyed (0 for a lot not destroyed) before recording the visit: the counts lock at *Record the visit*. The recalled lot is filled in, never searched for: Desk's search hides a blocked lot, so the walk's record was saved without it. A store whose record (one naming the notice's lots) is still waiting for its stock entry gets no second one; where its counts differ from what the store now holds, the answer says both, and it says when the visit is recorded. After a part was taken off, a new press makes a record of what is left.
+- **Make stock entry**, on a disposal record in *Visit recorded*, takes its lines off its store's stock with one submitted material issue naming the record (the disposal check then finds the visit), unblocking the lots only around that post and blocking them again whatever happens. It takes a lot's count off that store and lot only, and never more than the store holds of it (read from the stock ledger first: where the shop allows negative stock it would book). A line counted 0 is left out. A line with no lot, of an item tracked by lot, or more than the store holds, is refused before anything moves. A wrong line after the visit: your administrator deletes this record, then press Prepare the disposal again (the lock does not refuse a delete). Not answered in time, it says the stock may not have been taken off and to press again, which checks; pressed again after it booked, it names the stock entry. The record lists its stock entry under *Connections* (*Stock*).
+- The notice's *Stock found per store* and the record's lines say to start a disposal with *Prepare the disposal*.
+- *Move to quarantine*'s question points at *Stock found per store*; its answer names each store, its count and where it went (*Moved 9 from Westlands - WP, 10 from Nyali - WP into Quarantine - WP*, then *and 2 more stores*).
+- *Signed form* says on the form that it is needed before *Record the visit*.
+- The expiry worklist's *Refresh* shows each lot's own selling price valid today and its last day (*KES 680.00 until 23 Dec 2026*): the one on the shop's default selling list (Selling Settings), else the lowest in that list's currency. It sets *Action* to *Marked down* itself; a row set to *Marked down* by hand with no price goes back to *To check*. *Days left* leaves the grid to make room (the row still holds it); the store's column is narrower. The hint says what to do on a site without *Mark down*. The app's role reads Item Price, Price List and Selling Settings.
+- Both new buttons are answered by one new service, `dispose` (`/press/dispose`): a partner adds its address to `allowed_urls`.
+
+Not done, and why:
+
+- Two services for the two buttons: two more secrets, addresses and consent lines; the record type sent says which button it is.
+- *Make stock entry* on the workflow's *Record the visit*: a transition calls no service.
+- Refilling a waiting record's lines: the app's role would need write on a record the officer edits; it creates records only, and reopens the waiting one.
+- *Signed form* required once the officer is typed: one more refusal on a draft; its description says it instead.
+- The price and its last day as two columns: the grid has no room for both.
+- A preset *Reason* for a record made by hand: *Prepare the disposal* fills it; the options stay as they are.
 
 ### 1.2.0
 

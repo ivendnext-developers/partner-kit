@@ -9,7 +9,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fakeshop import DISP, FRONT, QUAR, FakeTenant, call, day, press_body, service  # noqa: E402
+from fakeshop import DISP, FRONT, QUAR, FakeTenant, call, check_body, day, press_body, service  # noqa: E402
 
 import app  # noqa: E402
 import recall  # noqa: E402
@@ -210,8 +210,9 @@ class Quarantine(unittest.TestCase):
         self.assertEqual((pr[FRONT]["qty_found"], pr[FRONT]["qty_quarantined"], pr[FRONT]["status"],
                           pr[FRONT]["done_on"]), (0, 9, "Done", "2026-10-22"))
         self.assertEqual((pr[DISP]["qty_found"], pr[DISP]["qty_quarantined"], pr[DISP]["status"]), (3, 32, "To do"))
-        self.assertEqual(out["message"]["body"], "Moved 41 to quarantine from 2 stores (MAT-STE-00001). Sold on a till "
-                                                 f"day still open, so left in place: {DISP} 3. Press again after the day's close.")
+        self.assertEqual(out["message"]["body"], f"Moved 32 from {DISP}, 9 from {FRONT} into {QUAR} (MAT-STE-00001). Sold "
+                                                 f"on a till day still open, so left in place: {DISP} 3. Press again after "
+                                                 "the day's close.")
 
     def test_q2_a_second_press_moves_nothing_more_and_after_the_close_settles_the_store(self):
         self.move()
@@ -325,6 +326,16 @@ class Quarantine(unittest.TestCase):
         self.assertEqual({r["s_warehouse"]: r["t_warehouse"] for b, _ in self.shop.stock_entries for r in b["items"]},
                          {DISP: QUAR, FRONT: "Quarantine 2 - ICG"})
 
+    def test_q6c_the_answer_names_each_store_its_count_and_where_it_went_in_140_characters(self):
+        """The walk (PH-AF2C A4): *Moved 29 to quarantine from 3 stores* named neither the stores nor where."""
+        moved = [(f"Branch {i} - WP", "Quarantine - WP", 9 + i, "MAT-STE-00001") for i in range(8)]
+        words = recall.moved_words(moved)
+        self.assertLessEqual(len(words), 140)
+        self.assertTrue(words.startswith("Moved 9 from Branch 0 - WP, 10 from Branch 1 - WP"), words)
+        self.assertRegex(words, r" into Quarantine - WP, and \d more stores$")
+        two = recall.moved_words([("Nyali", "Quarantine - MB", 10, ""), ("Westlands", "Quarantine - WP", 9, "")])
+        self.assertEqual(two, "Moved 10 from Nyali into Quarantine - MB; 9 from Westlands into Quarantine - WP")
+
     def test_q7_the_moved_stock_can_then_be_disposed_of_from_quarantine(self):
         """The walk's next stop: the disposal entry found no stock of the lot in Quarantine."""
         self.move()
@@ -336,6 +347,293 @@ class Quarantine(unittest.TestCase):
         f = {"name": "RCL-00001", "lots": [{"batch": "AMOX-A"}]}
         raw = press_body(NOTICE, "RCL-00001", f)
         self.assertEqual(call(self.svc, "/press/quarantine", raw, "s40-block")[0], 401)
+
+
+DISPOSAL = "PP RCL Disposal Record"
+
+
+class Disposal(unittest.TestCase):
+    """*Prepare the disposal* on a recall notice and *Make stock entry* on its disposal record (the Kenyan walk, PH-AF2C
+    A4: the recalled lot could not be chosen on the record, and after *Record the visit* nothing took the destroyed
+    packs off the stock). Driven as Desk sends the presses, after *Block these batches* and *Move to quarantine*; the
+    issue passes the app's own disposal check, called as the shop calls it before the issue books."""
+
+    def setUp(self):
+        self.shop = FakeTenant()
+        self.shop.put_own("Recall Notice", "RCL-00001", {"notice_ref": "PPB/RC/2026/0415", "recall_class": "Class I",
+                                                          "status": "Open", "lots": []})
+        self.svc = service(self.shop)
+        self.shop.issue_check = self.check
+        call(self.svc, "/press/block", press_body(NOTICE, "RCL-00001", notice_fields(["AMOX-A"])))
+
+    def check(self, body):
+        """The shop's call of the disposal check on the app's own issue: the subscription's fields, in thousandths."""
+        fields = {"name": body["name"], "purpose": body["purpose"], "posting_date": day(0),
+                  "pp_rcl_disposal_record": body.get("pp_rcl_disposal_record"),
+                  "items": [{"item_code": r["item_code"], "qty": r["qty"] * 1000, "transfer_qty": r["qty"] * 1000,
+                             "s_warehouse": r["s_warehouse"], "t_warehouse": None, "batch_no": r.get("batch_no"),
+                             "serial_and_batch_bundle": None} for r in body["items"]]}
+        code, out = call(self.svc, "/check/disposal", check_body("Stock Entry", fields, user="officer@shop"))
+        self.verdicts.append(out)
+        return out["verdict"]
+
+    verdicts: list
+
+    def move(self):
+        f = {"name": "RCL-00001", "notice_ref": "PPB/RC/2026/0415", "lots": [{"batch": "AMOX-A"}]}
+        return call(self.svc, "/press/quarantine", press_body(NOTICE, "RCL-00001", f))
+
+    def prepare(self):
+        self.verdicts = []
+        f = {"name": "RCL-00001", "notice_ref": "PPB/RC/2026/0415", "lots": [{"batch": "AMOX-A"}]}
+        return call(self.svc, "/press/dispose", press_body(NOTICE, "RCL-00001", f))
+
+    def record_visit(self, name="DSP-00001"):
+        """The officer, with the inspector there: the visit's four fields, then *Record the visit*."""
+        self.shop.get_own("Disposal Record", name).update(
+            workflow_state="PP RCL Visit recorded", officer_name="J. Mwangi", authority="PPB", visit_date=day(0),
+            signed_form="/private/files/ppb-form.pdf")
+
+    def issue(self, name="DSP-00001"):
+        self.verdicts = []
+        return call(self.svc, "/press/dispose", press_body(DISPOSAL, name, {"name": name}))
+
+    def held(self, store=QUAR, lot="AMOX-A"):
+        return sum(e["qty"] for b in self.shop.bundles if b["warehouse"] == store and b["docstatus"] == 1
+                   for e in b["entries"] if e["batch_no"] == lot)
+
+    def test_p1_one_record_per_quarantine_store_filled_from_the_notice_and_opened(self):
+        self.move()
+        code, out = self.prepare()
+        self.assertEqual(code, 200)
+        rec = self.shop.get_own("Disposal Record", "DSP-00001")
+        self.assertEqual((rec["store"], rec["notice"], rec["reason"], rec["lines"]),
+                         (QUAR, "RCL-00001", "Recalled", [{"item": "AMOX", "batch": "AMOX-A", "qty": 41}]))
+        self.assertEqual(out["open_record"], {"doctype": DISPOSAL, "name": "DSP-00001"})
+        self.assertEqual(out["message"]["body"], "DSP-00001 is open: set each line's count to what was destroyed (the "
+                                                 "counts lock at Record the visit), record the regulator's visit, then "
+                                                 f"press Make stock entry. Prepared DSP-00001 ({QUAR}: 41 of lot AMOX-A).")
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)            # the lot is filled, never unblocked
+
+    def test_p2_a_second_press_makes_no_second_record_while_its_stock_entry_is_not_made(self):
+        self.move()
+        self.prepare()
+        self.record_visit()
+        code, out = self.prepare()
+        self.assertEqual(sum(1 for dt, _ in self.shop.own if dt == DISPOSAL), 1)
+        self.assertEqual(out["open_record"]["name"], "DSP-00001")
+        self.assertEqual(out["message"]["body"], "DSP-00001 is open: its visit is recorded, so press Make stock entry. "
+                                                 f"Already prepared, its stock entry not yet made: DSP-00001 ({QUAR}; "
+                                                 "visit recorded).")
+
+    def test_p3_each_quarantine_store_gets_its_own_record_for_its_own_stores_disposal_check(self):
+        self.shop.warehouses["Quarantine 2 - ICG"] = "iStore"
+        self.shop.parents.update({DISP: "Nairobi - ICG", QUAR: "Nairobi - ICG", FRONT: "Mombasa - ICG",
+                                  "Quarantine 2 - ICG": "Mombasa - ICG"})
+        self.move()
+        code, out = self.prepare()
+        recs = {r["store"]: r["lines"][0]["qty"] for (dt, _), r in self.shop.own.items() if dt == DISPOSAL}
+        self.assertEqual(recs, {QUAR: 32, "Quarantine 2 - ICG": 9})
+        self.assertEqual(out["open_record"]["name"], "DSP-00001")
+        self.record_visit()
+        code, out = self.issue()
+        self.assertEqual(out["message"]["level"], "success", out)
+        self.assertEqual((self.held(), self.held("Quarantine 2 - ICG")), (0, 9))      # the other store's stays
+
+    def test_p4_before_the_move_nothing_is_prepared_and_the_next_step_is_named(self):
+        code, out = self.prepare()
+        self.assertEqual(out["message"]["level"], "warning")
+        self.assertIn("press Move to quarantine first", out["message"]["body"])
+        self.assertFalse(any(dt == DISPOSAL for dt, _ in self.shop.own))
+
+    def test_i1_make_stock_entry_takes_the_destroyed_packs_off_and_the_lot_stays_blocked(self):
+        self.move()
+        self.prepare()
+        self.record_visit()
+        writes = len([w for w in self.shop.writes if w[1] == "Batch"])
+        code, out = self.issue()
+        self.assertEqual((code, out["message"]["level"]), (200, "success"), out)
+        (body, name), = [e for e in self.shop.stock_entries if e[0]["purpose"] == "Material Issue"]
+        self.assertEqual((body["stock_entry_type"], body["company"], body["pp_rcl_disposal_record"], body["docstatus"]),
+                         ("Material Issue", "iStore", "DSP-00001", 1))
+        self.assertEqual([(r["item_code"], r["batch_no"], r["qty"], r["s_warehouse"], r["use_serial_batch_fields"])
+                          for r in body["items"]], [("AMOX", "AMOX-A", 41, QUAR, 1)])
+        self.assertEqual(self.verdicts, [{"verdict": "allow"}])           # the witness rule's own check let it through
+        self.assertEqual(self.held(), 0)                                   # Quarantine falls by the destroyed packs
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+        self.assertEqual([w[3]["disabled"] for w in self.shop.writes if w[1] == "Batch"][writes:], [0, 1])
+        self.assertEqual(out["message"]["body"], f"Took 41 of lot AMOX-A off the stock of {QUAR} ({name}).")
+        self.assertTrue(out["refresh"])
+
+    def test_i2_a_second_press_issues_nothing_more(self):
+        self.move()
+        self.prepare()
+        self.record_visit()
+        self.issue()
+        n = len(self.shop.stock_entries)
+        code, out = self.issue()
+        self.assertEqual(len(self.shop.stock_entries), n)
+        self.assertEqual(out["message"]["body"], "Already taken off the stock by MAT-STE-00002.")
+        code, out = self.prepare()                                        # and nothing is left to prepare
+        self.assertIn("None of these lots is in a quarantine store", out["message"]["body"])
+
+    def test_i3_a_refused_issue_is_said_and_the_lot_is_blocked_again(self):
+        self.move()
+        self.prepare()
+        self.record_visit()
+        self.shop.lock_rule_on = False                                     # the disposal check now refuses it
+        code, out = self.issue()
+        self.assertEqual(out["message"]["level"], "warning")
+        self.assertIn("iVendNext refused to take it off the stock", out["message"]["body"])
+        self.assertEqual(self.verdicts[0]["verdict"], "refuse")
+        self.assertEqual((self.held(), self.shop.lots["AMOX-A"]["disabled"]), (41, 1))
+
+    def test_i4_a_lot_the_app_cannot_block_again_is_said_first(self):
+        self.move()
+        self.prepare()
+        self.record_visit()
+        self.shop.fail_reblock = {"AMOX-A"}
+        code, out = self.issue()
+        self.assertTrue(out["message"]["body"].startswith("Lot AMOX-A is not blocked again"), out["message"]["body"])
+        self.assertEqual(out["message"]["level"], "warning")
+
+    def test_i5_a_line_counted_0_is_left_out_and_a_record_with_no_count_is_never_issued(self):
+        """A lot on the record that was not destroyed is counted 0: it stays in quarantine."""
+        call(self.svc, "/press/block", press_body(NOTICE, "RCL-00001", notice_fields(["AMOX-A", "TRAM-A"])))
+        f = {"name": "RCL-00001", "notice_ref": "PPB/RC/2026/0415", "lots": [{"batch": "AMOX-A"}, {"batch": "TRAM-A"}]}
+        call(self.svc, "/press/quarantine", press_body(NOTICE, "RCL-00001", f))
+        call(self.svc, "/press/dispose", press_body(NOTICE, "RCL-00001", f))
+        rec = self.shop.get_own("Disposal Record", "DSP-00001")
+        for line in rec["lines"]:
+            line["qty"] = 0
+        self.record_visit()
+        code, out = self.issue()
+        self.assertTrue(out["message"]["body"].startswith("DSP-00001 cannot be issued: no line has a count above 0."),
+                        out["message"]["body"])
+        self.assertFalse([e for e in self.shop.stock_entries if e[0]["purpose"] == "Material Issue"])
+        rec["lines"][1]["qty"] = 4                                          # TRAM-A: 4 destroyed, AMOX-A none
+        code, out = self.issue()
+        (body, _), = [e for e in self.shop.stock_entries if e[0]["purpose"] == "Material Issue"]
+        self.assertEqual([(r["batch_no"], r["qty"]) for r in body["items"]], [("TRAM-A", 4)])
+        self.assertEqual((self.held(), self.held(lot="TRAM-A")), (41, 6))
+        self.assertEqual((self.shop.lots["AMOX-A"]["disabled"], self.shop.lots["TRAM-A"]["disabled"]), (1, 1))
+
+    def test_i8_the_lots_count_comes_off_its_own_store_and_lot_only(self):
+        """Quarantine holds 29 of the recalled lot and 7 of another lot of the item; the front store still holds some
+        of the recalled lot. 9 destroyed: Quarantine's recalled lot falls to 20, nothing else moves."""
+        self.shop.lots["AMOX-C"] = {"item": "AMOX", "expiry_date": day(450), "disabled": 0, "batch_qty": 7,
+                                    "modified": "2026-10-20 10:00:00.000001"}
+        self.shop.bundles.append({"name": "BQ", "voucher_type": "Purchase Receipt", "voucher_no": "PR-Q", "warehouse": QUAR,
+                                  "docstatus": 1, "is_cancelled": 0,
+                                  "entries": [{"batch_no": "AMOX-A", "qty": 29}, {"batch_no": "AMOX-C", "qty": 7}]})
+        self.shop.create(DISPOSAL, {"store": QUAR, "notice": "RCL-00001", "reason": "Recalled",
+                                    "lines": [{"item": "AMOX", "batch": "AMOX-A", "qty": 9}]})
+        self.record_visit()
+        front = self.held(FRONT)
+        code, out = self.issue()
+        self.assertEqual(out["message"]["level"], "success", out)
+        self.assertEqual((self.held(), self.held(lot="AMOX-C"), self.held(FRONT)), (20, 7, front))
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+
+    def test_i9_never_more_than_the_store_holds_even_where_the_shop_allows_negative_stock(self):
+        """Where the shop allows negative stock the engine skips its lot check, so an issue of more than the store
+        holds would book: the app reads the ledger first and refuses it, the lot never unblocked."""
+        self.shop.negative_stock = True
+        self.move()
+        self.prepare()
+        self.shop.get_own("Disposal Record", "DSP-00001")["lines"][0]["qty"] = 50
+        self.record_visit()
+        writes = len([w for w in self.shop.writes if w[1] == "Batch"])
+        code, out = self.issue()
+        self.assertEqual(out["message"]["body"], f"DSP-00001 cannot be issued: {QUAR} holds 41 of lot AMOX-A, not 50. "
+                                                 + recall.WAY_OUT)
+        self.assertFalse([e for e in self.shop.stock_entries if e[0]["purpose"] == "Material Issue"])
+        self.assertEqual(len([w for w in self.shop.writes if w[1] == "Batch"]), writes)
+        self.assertEqual(self.held(), 41)
+
+    def test_i10_the_shop_refusing_the_apps_user_is_said_and_the_lot_is_blocked_again(self):
+        self.move()
+        self.prepare()
+        self.record_visit()
+        orig = self.shop.create
+
+        def refused(doctype, body, timeout=None):
+            if doctype == "Stock Entry":
+                raise app.TenantError("POST Stock Entry -> HTTP 403", 403, "PermissionError")
+            return orig(doctype, body, timeout)
+        self.shop.create = refused
+        code, out = self.issue()
+        self.assertEqual(out["message"]["body"], app.REFUSED)
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+        self.assertEqual([w[3]["disabled"] for w in self.shop.writes if w[1] == "Batch"][-2:], [0, 1])
+
+    def test_p5_a_hand_made_record_with_no_lot_is_not_this_notices_and_is_never_issued(self):
+        """The walk's DSP-00021: opened from the notice by hand, the recalled lot could not be chosen, so it was saved
+        with its store, item and count, no lot, and its visit recorded."""
+        self.move()
+        self.shop.create(DISPOSAL, {"store": QUAR, "notice": "RCL-00001", "reason": "Expired",
+                                    "lines": [{"item": "AMOX", "batch": None, "qty": 9}]})
+        self.record_visit("DSP-00001")
+        code, out = self.prepare()
+        rec = self.shop.get_own("Disposal Record", "DSP-00002")
+        self.assertEqual((out["open_record"]["name"], rec["reason"], rec["lines"]),
+                         ("DSP-00002", "Recalled", [{"item": "AMOX", "batch": "AMOX-A", "qty": 41}]))
+        code, out = self.issue("DSP-00001")
+        self.assertEqual(out["message"]["level"], "warning")
+        self.assertEqual(out["message"]["body"], "DSP-00001 cannot be issued: line 1 names no lot of AMOX. A wrong line "
+                                                 "after the visit: your administrator deletes this record, then press "
+                                                 "Prepare the disposal again.")
+        self.assertFalse([e for e in self.shop.stock_entries if e[0]["purpose"] == "Material Issue"])
+        self.assertEqual(self.held(), 41)
+
+    def test_p6_a_waiting_records_count_set_to_what_was_destroyed_is_said_beside_the_stores(self):
+        self.move()
+        self.prepare()
+        self.shop.get_own("Disposal Record", "DSP-00001")["lines"][0]["qty"] = 30      # the inspector saw 30 destroyed
+        code, out = self.prepare()
+        self.assertIn(f"DSP-00001 ({QUAR}: lists 30, the store now holds 41)", out["message"]["body"])
+        self.record_visit()
+        code, out = self.issue()
+        self.assertEqual((out["message"]["body"], self.held()),
+                         (f"Took 30 of lot AMOX-A off the stock of {QUAR} (MAT-STE-00002).", 11))
+        code, out = self.prepare()                          # what is left gets a record of its own
+        self.assertEqual(out["open_record"]["name"], "DSP-00002")
+        self.assertEqual(self.shop.get_own("Disposal Record", "DSP-00002")["lines"],
+                         [{"item": "AMOX", "batch": "AMOX-A", "qty": 11}])
+
+    def test_p7_a_notice_of_several_lots_gives_one_record_a_line_per_lot_issued_together(self):
+        call(self.svc, "/press/block", press_body(NOTICE, "RCL-00001", notice_fields(["AMOX-A", "TRAM-A"])))
+        f = {"name": "RCL-00001", "notice_ref": "PPB/RC/2026/0415", "lots": [{"batch": "AMOX-A"}, {"batch": "TRAM-A"}]}
+        call(self.svc, "/press/quarantine", press_body(NOTICE, "RCL-00001", f))
+        self.verdicts = []
+        code, out = call(self.svc, "/press/dispose", press_body(NOTICE, "RCL-00001", f))
+        rec = self.shop.get_own("Disposal Record", "DSP-00001")
+        self.assertEqual(rec["lines"], [{"item": "AMOX", "batch": "AMOX-A", "qty": 41},
+                                        {"item": "TRAM", "batch": "TRAM-A", "qty": 10}])
+        self.assertIn(f"({QUAR}: 51 of 2 lots)", out["message"]["body"])
+        self.record_visit()
+        code, out = self.issue()
+        self.assertEqual(out["message"]["body"], f"Took 51 of 2 lots off the stock of {QUAR} (MAT-STE-00002).")
+        self.assertEqual((self.held(), self.held(lot="TRAM-A")), (0, 0))
+        self.assertEqual((self.shop.lots["AMOX-A"]["disabled"], self.shop.lots["TRAM-A"]["disabled"]), (1, 1))
+
+    def test_i7_a_post_not_answered_in_time_is_said_and_a_second_press_checks(self):
+        self.move()
+        self.prepare()
+        self.record_visit()
+        self.shop.issue_times_out = True                    # it booked; its answer never came
+        code, out = self.issue()
+        self.assertEqual((code, out["message"]["level"]), (200, "warning"))
+        self.assertEqual(out["message"]["body"], "iVendNext did not answer in time, so it may not have been taken off the "
+                                                 "stock. Press Make stock entry again to check.")
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+        self.shop.issue_times_out = False
+        code, out = self.issue()
+        self.assertEqual(out["message"]["body"], "Already taken off the stock by MAT-STE-00002.")
+
+    def test_i6_the_two_buttons_answer_on_their_own_secret(self):
+        raw = press_body(DISPOSAL, "DSP-00001", {"name": "DSP-00001"})
+        self.assertEqual(call(self.svc, "/press/dispose", raw, "s40-quarantine")[0], 401)
 
 
 class Worklist(unittest.TestCase):
@@ -378,10 +676,56 @@ class Worklist(unittest.TestCase):
 
     def test_w3_the_pharmacists_action_is_kept_across_a_refresh(self):
         self.press()
-        self.shop.get_own("Expiry Worklist", "EXW-00001")["near"][1]["action"] = "Marked down"
+        self.shop.get_own("Expiry Worklist", "EXW-00001")["near"][1]["action"] = "Returned to supplier"
         self.press()
         self.assertEqual({r["batch"]: r["action"] for r in self.doc()["near"]},
-                         {"TRAM-X": "To check", "PARA-A": "Marked down"})
+                         {"TRAM-X": "To check", "PARA-A": "Returned to supplier"})
+
+    def price(self, rate, lot="PARA-A", frm=-1, upto=30, **kw):
+        self.shop.prices.append(dict({"name": f"IP-{len(self.shop.prices)}", "batch_no": lot, "price_list_rate": rate,
+                                      "currency": "KES", "selling": 1, "valid_from": day(frm),
+                                      "valid_upto": day(upto) if upto is not None else None}, **kw))
+
+    def test_w6_a_marked_down_lot_shows_its_price_and_end_and_reads_marked_down(self):
+        """The walk (PH-AF2C A5a): after Mark down the worklist still read *To check*, even after Refresh, and showed no
+        price. Each lot's own selling price valid today is read from the shop's prices (whoever wrote it)."""
+        self.price(700, price_list="Members")                   # another list's: the lowest of today's is shown
+        self.price(680)
+        self.price(650, frm=-10, upto=-1)                       # ended yesterday: not today's
+        self.price(600, frm=2)                                  # starts after today: not today's
+        self.price(500, buying=1, selling=0)                    # a buying price is never the lot's selling price
+        code, out = self.press()
+        rows = {r["batch"]: r for r in self.doc()["near"]}
+        mon = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        end = recall.date_of(day(30))
+        self.assertEqual((rows["PARA-A"]["price"], rows["PARA-A"]["action"]),
+                         (f"KES 680.00 until {end.day} {mon[end.month - 1]} {end.year}", "Marked down"))
+        self.assertEqual((rows["TRAM-X"]["price"], rows["TRAM-X"]["action"]), ("", "To check"))
+        self.assertIn(("rows", "Item Price", '[["batch_no", "in", ["PARA-A", "TRAM-X"]], ["selling", "=", 1]]'),
+                      self.shop.reads)
+
+    def test_w6b_the_shops_own_selling_list_first_then_the_lowest_in_its_currency(self):
+        self.shop.selling = "Standard Selling"
+        self.price(650, price_list="Members")
+        self.price(5, price_list="Dollar list", currency="USD")          # another currency: never compared
+        self.price(680, price_list="Standard Selling")
+        self.press()
+        self.assertTrue({r["batch"]: r for r in self.doc()["near"]}["PARA-A"]["price"].startswith("KES 680.00"))
+        self.shop.prices = [p for p in self.shop.prices if p["price_list"] != "Standard Selling"]
+        self.press()
+        self.assertTrue({r["batch"]: r for r in self.doc()["near"]}["PARA-A"]["price"].startswith("KES 650.00"))
+
+    def test_w7_marked_down_by_hand_with_no_price_goes_back_to_to_check(self):
+        """The walk: the Action could be set to *Marked down* with no price changed."""
+        self.press()
+        self.shop.get_own("Expiry Worklist", "EXW-00001")["near"][1]["action"] = "Marked down"
+        self.press()
+        self.assertEqual({r["batch"]: r["action"] for r in self.doc()["near"]}["PARA-A"], "To check")
+        self.price(680, upto=None)                              # a price with no last day
+        self.shop.get_own("Expiry Worklist", "EXW-00001")["near"][1]["action"] = "Moved to quarantine"
+        self.press()
+        row = {r["batch"]: r for r in self.doc()["near"]}["PARA-A"]
+        self.assertEqual((row["price"], row["action"]), ("KES 680.00", "Moved to quarantine"))   # the person's choice
 
     def test_w4_medicine_lots_with_no_expiry_listed_and_others_not(self):
         self.press()

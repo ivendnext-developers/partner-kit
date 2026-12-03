@@ -669,5 +669,40 @@ class Shapes(unittest.TestCase):
             R.sale_context(self.body(sale_ref=""))
 
 
+class DoseFromPrescription(unittest.TestCase):
+    """0.2.5: the scan's answer, from the customer's prescriptions as the service read them."""
+    HEADS = [{"name": "RX1", "date_written": "2026-09-01", "status": "Active", "prescriber": "Dr Who"},
+             {"name": "RX2", "date_written": "2026-10-20", "status": "Active", "prescriber": ""},
+             {"name": "RX3", "date_written": "2026-10-21", "status": "Active", "prescriber": ""}]
+
+    def test_the_newest_listing_the_item_gives_its_own_directions(self):
+        items = [{"parent": "RX1", "item_code": "AMOX", "directions": "1 a day"},
+                 {"parent": "RX2", "item_code": "AMOX", "directions": "2 a day"},
+                 {"parent": "RX3", "item_code": "PARA", "directions": "as needed"}]     # the newest lists another item
+        out = R.dose_answer(self.HEADS, items, "AMOX")
+        self.assertEqual(out["line_attributes"], [{"name": R.DOSE, "value": "2 a day"}])
+        self.assertEqual(out["message"], "Directions from prescription RX2 of 20 Oct 2026.")
+        self.assertEqual(R.dose_answer(self.HEADS, items, "BREAD"), {"verdict": "allow"})
+
+    def test_a_cancelled_prescription_never_gives_a_dose(self):
+        heads = [dict(self.HEADS[1], status="Cancelled")]
+        self.assertEqual(R.dose_answer(heads, [{"parent": "RX2", "item_code": "AMOX", "directions": "x"}], "AMOX"),
+                         {"verdict": "allow"})
+
+    def test_markup_in_directions_is_never_put_on_a_label(self):
+        out = R.dose_answer(self.HEADS, [{"parent": "RX2", "item_code": "AMOX", "directions": "<b>2</b> a day"}], "AMOX")
+        self.assertNotIn("line_attributes", out)
+
+    def test_only_a_scan_names_an_item(self):
+        ctx = {"v": 1, "event": "scan", "customer": "Ann", "line": {"item_code": "AMOX"}}
+        self.assertEqual(R.scan_context({"point": "capture/1", "context": dict(ctx, operator="ph@shop")}),
+                         {"event": "scan", "customer": "Ann", "operator": "ph@shop", "item": "AMOX"})
+        for event in ("qty_change", "customer_select", "customer_add"):
+            self.assertEqual(R.scan_context({"point": "capture/1", "context": dict(ctx, event=event)})["item"], "")
+        for bad in ({"point": "check/1", "context": ctx}, {"point": "capture/1", "context": dict(ctx, line={})}):
+            with self.assertRaises(ValueError):
+                R.scan_context(bad)
+
+
 if __name__ == "__main__":
     unittest.main()

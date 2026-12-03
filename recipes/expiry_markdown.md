@@ -10,7 +10,7 @@ A grocery, bakery or pharmacy marks down stock whose expiry date is near, so it 
 
 ## What the manager and the cashier see
 
-1. The manager filters the **Batch** list on *Expiry Date* (this week), ticks the lots and presses **Mark down**, then confirms: *"Mark down these lots by your item groups' steps? Each lot's own price changes until its expiry date."*
+1. The manager filters the **Batch** list on *Expiry Date* (this week), ticks the lots and presses **Mark down**, then confirms: *"Lower the price of each lot you chose by its item group's first markdown, or its last one nearer expiry, until the lot expires?"*
 
    ![Three lots ticked in the Batch list on a demo site, and Mark down in the Actions menu](../samples/s38_expiry_markdown/screenshots/05_batch_list_mark_down.png)
 2. *Mark down — Marked down 2 lots. 2 lots not yet due.*, then each marked lot's name, item and price now: *MILK-L1 (Fresh milk 1 l): USD 2.99 until 26 Oct 2026.* (as many as fit; the rest are counted). The list reloads. Each marked lot now has its own price on the retailer's selling price list: the item's price less the step's percent, rounded down to the currency's smallest unit, valid from today until the lot's expiry date, noted *PP EXM: 25% off until it expires* (the library's copy writes *IVENDNEXT EXM: …*). Every other selling price list in that currency that prices the item (a member, regional, trade or payer list) gets the lot's own price too, the same step's percent off that list's own price: the till prices a customer's sale from the customer's own list only, so without it a member would pay their full member price for a marked-down lot.
@@ -46,7 +46,7 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
    "desk_actions": [
      {"record_type": "Batch", "label": "Mark down", "placement": "both", "service": "markdown", "roles": ["Item Manager", "<PREFIX> Markdown"],
       "on_draft": 1, "on_submitted": 0, "send_fields": "name, item, expiry_date",
-      "confirm_text": "Mark down these lots by your item groups' steps? Each lot's own price changes until its expiry date."}]
+      "confirm_text": "Lower the price of each lot you chose by its item group's first markdown, or its last one nearer expiry, until the lot expires?"}]
    ```
 
 4. **Add a feed registration** for the app's user: name no user: from POS version 2.1.0.667 the install makes the app's own user and names it, and a hosted service that serves many retailers is handed that user's key by the retailer's site after the install or an update (*Connect again* only if the site could not reach the app, or a key was lost or changed).

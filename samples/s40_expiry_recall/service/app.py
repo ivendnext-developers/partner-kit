@@ -3,6 +3,8 @@
     POST /press/block      Block these batches, on a Recall Notice (``desk_action/1``)  → 200 {"message", "refresh"}
     POST /press/quarantine Move to quarantine, on a Recall Notice (``desk_action/1``)   → 200 {"message", "refresh"}
     POST /press/worklist   Refresh, on an Expiry Worklist (``desk_action/1``)            → 200 {"message", "refresh"}
+    POST /press/dispose    Prepare the disposal, on a Recall Notice, and Make stock entry, on a Disposal Record whose
+                           visit is recorded (``desk_action/1``)          → 200 {"message", "open_record" | "refresh"}
     POST /check/receipt    a Purchase Receipt's submit (``doccheck/1``)                  → 200 {"verdict", …}
     POST /check/disposal   a Stock Entry's submit (``doccheck/1``)                       → 200 {"verdict", …}
     POST /check/count      a Stock Reconciliation's submit (``doccheck/1``)              → 200 {"verdict", …}
@@ -19,12 +21,15 @@ found per store and, at consumer depth, the customers supplied, fills the clocks
 none, and makes or updates one Store Progress record per store holding stock. A repeated press finds the lots blocked
 and writes the same tables again. **Refresh** rewrites a worklist's two tables, keeping the action chosen on each lot.
 **Move to quarantine** moves each selling store's stock of the notice's lots into its quarantine store, one stock transfer
-per company, unblocking the lots only around its own transfers. The three checks read items, lots and bundles and answer;
-they write nothing.
+per company, unblocking the lots only around its own transfers. **Prepare the disposal** makes one disposal record per
+quarantine store holding the notice's lots, filled from the ledger, and opens it; **Make stock entry**, once the
+regulator's visit is recorded on it, issues its lines from its store, unblocking the lots only around that one post.
+The three checks read items, lots and bundles and answer; they write nothing.
 
 ONE SHOP (an env file):
-    PP_BASE, PP_KEY, PP_SECRET (the integration user) and the six subscriptions' secrets handed back at install:
-    PP_SECRET_BLOCK, PP_SECRET_QUARANTINE, PP_SECRET_WORKLIST, PP_SECRET_RECEIPT, PP_SECRET_DISPOSAL, PP_SECRET_COUNT
+    PP_BASE, PP_KEY, PP_SECRET (the integration user) and the seven subscriptions' secrets handed back at install:
+    PP_SECRET_BLOCK, PP_SECRET_QUARANTINE, PP_SECRET_WORKLIST, PP_SECRET_DISPOSE, PP_SECRET_RECEIPT, PP_SECRET_DISPOSAL,
+    PP_SECRET_COUNT
     (pp_rcl:sub:block, …);
     PP_PORT (8151)
 MANY SHOPS: IVN_LIBRARY_APP (ivendnext_rcl), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
@@ -58,12 +63,13 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-ROUTES = {"/press/block": "block", "/press/quarantine": "quarantine", "/press/worklist": "worklist", "/check/receipt": "receipt",
+ROUTES = {"/press/block": "block", "/press/quarantine": "quarantine", "/press/worklist": "worklist",
+          "/press/dispose": "dispose", "/check/receipt": "receipt",
           "/check/disposal": "disposal", "/check/count": "count"}                 # route -> the manifest's extension_subscriptions[].key
 STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``modified`` is not the row's own
 ENTRY = "`tabSerial and Batch Entry`"   # a bundle's lot rows, read beside the bundle (the record API's child columns)
 APP_NAME = "Expiry and recall"
-PRESSES = ("block", "quarantine", "worklist")
+PRESSES = ("block", "quarantine", "worklist", "dispose")
 POST_S = 7                    # a transfer submitted as it is made, inside the press's 10 seconds
 NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
@@ -318,6 +324,27 @@ class Service:
                     if e.kind != STALE:     # the store saved it meanwhile; the next press sets the count
                         raise
 
+    # ── a recalled lot's own stock entry: the shop refuses any stock move of a blocked (disabled) lot ──
+    def lift(self, door, got: dict, lots, lifted: list):
+        """Unblock each blocked lot of ``lots`` (``got``: lot → ``disabled``, ``modified``) for the app's own stock entry
+        only; each goes into ``lifted`` before its write, as a write that times out may still have been applied."""
+        for lot in sorted(set(lots)):
+            b = got.get(lot) or {}
+            if b.get("disabled"):
+                lifted.append(lot)
+                door.update("Batch", lot, {"disabled": 0, "modified": b.get("modified")})
+
+    def reblock(self, door, lifted: list) -> list:
+        """Block again every lot ``lift`` unblocked, whatever happened meanwhile; the lots it could not (said first)."""
+        unblocked = []
+        for lot in lifted:
+            try:
+                now = self.batches(door, [lot], ["modified"]).get(lot) or {}
+                door.update("Batch", lot, {"disabled": 1, "modified": now.get("modified")})
+            except TenantError:
+                unblocked.append(lot)
+        return unblocked
+
     # ── Move to quarantine ──
     def ledger(self, door, lots: list) -> list:
         """The submitted, uncancelled bundle rows that moved the lots (a till sale whose day is open included)."""
@@ -358,11 +385,7 @@ class Service:
             plan[store] = dest
         lifted, moved, unblocked, err = [], [], [], None
         try:
-            for lot in sorted({b for s, b in move if s in plan}):
-                b = got.get(lot) or {}
-                if b.get("disabled"):
-                    lifted.append(lot)          # first: a PUT that times out may still have been applied
-                    door.update("Batch", lot, {"disabled": 0, "modified": b.get("modified")})
+            self.lift(door, got, {b for s, b in move if s in plan}, lifted)
             company_of = {s: (houses.get(s) or {}).get("company") or "" for s in plan}
             for company in sorted(set(company_of.values())):      # one transfer per company: one post
                 mine = [s for s in sorted(plan) if company_of[s] == company]
@@ -389,12 +412,7 @@ class Service:
         except TenantError as e:                # said after the lots are blocked again, below
             err = e
         finally:
-            for lot in lifted:                  # blocked again whatever happened above
-                try:
-                    now = self.batches(door, [lot], ["modified"]).get(lot) or {}
-                    door.update("Batch", lot, {"disabled": 1, "modified": now.get("modified")})
-                except TenantError:
-                    unblocked.append(lot)
+            unblocked = self.reblock(door, lifted)      # blocked again whatever happened above
         if err is not None:
             if unblocked:                       # the one thing the officer must hear: never lost behind the error
                 return recall.quarantine_answer([], [], unblocked)
@@ -416,6 +434,87 @@ class Service:
                 open_day[s] = round(open_day.get(s, 0.0) + q, 6)
         return recall.quarantine_answer(moved, left, unblocked, open_day)
 
+    # ── Prepare the disposal (on a recall notice) ──
+    def prepare(self, door, fields: dict, notice_name: str) -> dict:
+        """One disposal record per quarantine store holding the notice's lots (its store, *Recalled*, a line per lot with
+        its item and count from the ledger), the first opened for the officer. A store that already has one for this
+        notice whose stock entry is not yet made gets no second."""
+        settings = self.settings(door) or {}
+        q_stores = recall.quarantines(settings)
+        if not q_stores:
+            return _warning("List your quarantine stores in Expiry and recall settings, then press again.")
+        lots = recall.lots_of(fields)
+        held = {k: q for k, q in recall.stock_by_store(self.ledger(door, lots), lots).items() if k[0] in q_stores}
+        if not held:
+            return _warning("None of these lots is in a quarantine store yet: press Move to quarantine first.")
+        per_store = recall.disposal_lines(held, self.batches(door, sorted({b for _, b in held}), ["item"]))
+        dt, key = recall.t("Disposal Record"), recall.f("disposal_record")
+        have = door.rows(dt, ["name", "store"], [["notice", "=", notice_name]])
+        made = {r.get(key) for r in door.rows("Stock Entry", ["name", key],
+                                              [[key, "in", sorted(r["name"] for r in have)], ["docstatus", "=", 1]])} \
+            if have else set()
+        waiting = {}            # store → (record, the count its lines list of the notice's lots)
+        for r in sorted(have, key=lambda r: r["name"]):
+            if r["name"] in made or not r.get("store") or r["store"] in waiting:
+                continue
+            doc = door.doc(dt, r["name"])
+            mine = [x for x in doc.get("lines") or [] if isinstance(x, dict)
+                    and x.get("batch") in lots]            # a record naming none of the lots (hand-made) is not this one
+            if mine:
+                waiting[r["store"]] = (r["name"], sum(x.get("qty") or 0 for x in mine), recall.visit_recorded(doc))
+        out = []
+        for store, rows in sorted(per_store.items()):
+            holds = sum(x["qty"] for x in rows)
+            if store in waiting:
+                out.append((waiting[store][0], store, rows, False, waiting[store][1], holds, waiting[store][2]))
+                continue
+            rec = door.create(dt, {"store": store, "notice": notice_name, "reason": "Recalled", "lines": rows})
+            out.append((rec.get("name") or "", store, rows, True, holds, holds, False))
+        return recall.prepare_answer(out, dt)
+
+    # ── Make stock entry (on a disposal record whose visit is recorded) ──
+    def issue(self, door, name: str) -> dict:
+        """The record's lines issued from its store by one submitted Material Issue naming the record, so the disposal
+        check finds its visit; the lines' blocked lots are unblocked only around that one post and blocked again
+        whatever happens. A record whose issue is made already is said, never issued twice."""
+        key = recall.f("disposal_record")
+        done = door.rows("Stock Entry", ["name"], [[key, "=", name], ["docstatus", "=", 1]])
+        if done:
+            return recall.message("Make stock entry", f"Already taken off the stock by {done[0]['name']}.", "info")
+        rec = door.doc(recall.t("Disposal Record"), name)
+        codes = sorted({x.get("item") for x in rec.get("lines") or [] if isinstance(x, dict) and x.get("item")})
+        items = {r["name"]: r for r in door.rows("Item", ["name", "stock_uom", "has_batch_no"],
+                                                 [["name", "in", codes]])} if codes else {}
+        lines, problems = recall.issue_lines(rec, {c for c, r in items.items() if r.get("has_batch_no")})
+        store = rec.get("store") or ""
+        lots = sorted({x["batch"] for x in lines if x["batch"]})
+        if lots and not problems:           # what each lot holds in the store: never more taken than it holds
+            problems = recall.over_held(lines, store, recall.stock_by_store(self.ledger(door, lots), lots))
+        if problems:
+            return _warning(f"{name} cannot be issued: {'; '.join(problems)}. {recall.WAY_OUT}")
+        got = self.batches(door, lots, ["item", "disabled", "modified"]) if lots else {}
+        uom = {c: r.get("stock_uom") for c, r in items.items()}
+        house = door.rows("Warehouse", ["name", "company"], [["name", "=", store]])
+        rows = [dict({"item_code": x["item"], "qty": x["qty"], "uom": uom.get(x["item"]), "stock_uom": uom.get(x["item"]),
+                      "conversion_factor": 1, "s_warehouse": store},
+                     **({"batch_no": x["batch"], "use_serial_batch_fields": 1} if x["batch"] else {})) for x in lines]
+        lifted, entry, err = [], None, None
+        try:
+            self.lift(door, got, lots, lifted)
+            entry = door.create("Stock Entry", {
+                "stock_entry_type": "Material Issue", "purpose": "Material Issue",
+                "company": (house[0] if house else {}).get("company") or None, key: name, "items": rows,
+                "remarks": recall.fit(f"Disposal {name}: issued by Expiry and recall.", 140), "docstatus": 1},
+                timeout=POST_S)
+        except TenantError as e:                # said after the lots are blocked again, below
+            err = e
+        finally:
+            unblocked = self.reblock(door, lifted)
+        if err is not None and not unblocked and (err.code in (401, 403) or err.kind == STALE):
+            raise err                           # not allowed, or a lot changed meanwhile: said by call()
+        return recall.issue_answer(store, (entry or {}).get("name"), lines, unblocked, refused=err is not None,
+                                   timed_out=err is not None and err.code is None)
+
     # ── Refresh (the worklist) ──
     def refresh(self, door, fields: dict, name: str) -> dict:
         settings = self.settings(door) or {}
@@ -436,8 +535,14 @@ class Service:
         doc = door.doc(recall.t("Expiry Worklist"), name)
         kept = {(r.get("batch"), r.get("store") or ""): r.get("action") for r in doc.get("near") or []
                 if isinstance(r, dict) and r.get("action") in recall.ACTIONS[1:]}
+        shown = sorted({s.get("batch_no") for s in stock if (batches.get(s.get("batch_no")) or {}).get("expiry_date")})
+        prices = []
+        for part in _chunks(shown):         # each lot's own selling price: engine data, whoever marked it down
+            prices += door.rows("Item Price", ["name", "batch_no", "price_list", "price_list_rate", "currency",
+                                               "valid_from", "valid_upto"], [["batch_no", "in", part], ["selling", "=", 1]])
+        home, currency = self.home_list(door) if prices else (None, None)
         rows, missing = recall.worklist([s for s in stock if s.get("batch_no") in batches], batches, items, store,
-                                        window, today, kept)
+                                        window, today, kept, recall.lot_prices(prices, today, home, currency))
         recalled = set()        # a lot a recall names stays blocked: the pharmacist enters its date, never enables it
         lot_dt = recall.t("Recall Lot")
         for part in _chunks(sorted({m["batch"] for m in missing})):
@@ -451,6 +556,17 @@ class Service:
             "modified": doc.get("modified")})
         where = f" in {store}" if store else ""
         return recall.message("Worklist", recall.worklist_words(len(rows), window, where, len(missing)), "success")
+
+    def home_list(self, door) -> tuple:
+        """(the shop's default selling price list, its currency), from Selling Settings; (None, None) when it names none
+        or the app may not read it (the worklist then shows each lot's lowest price)."""
+        try:
+            home = door.doc("Selling Settings", "Selling Settings").get("selling_price_list") or None
+            return (home, door.doc("Price List", home).get("currency") or None) if home else (None, None)
+        except TenantError as e:
+            if e.code in (403, 404):
+                return None, None
+            raise
 
     def door_stock(self, door, args: dict) -> list:
         out = door.method("get_batch_qty", args)
@@ -574,6 +690,16 @@ class Service:
                                          "again.")
             elif sub == "worklist":
                 name, fields, _ = recall.press_of(body, recall.t("Expiry Worklist"))
+            elif sub == "dispose":              # two buttons, one service: the record type says which
+                kind = recall.record_type_of(body)
+                name, fields, _ = recall.press_of(body, kind if kind == recall.t("Disposal Record")
+                                                  else recall.t("Recall Notice"))
+                if kind != recall.t("Disposal Record"):
+                    try:
+                        recall.lots_of(fields)
+                    except ValueError:
+                        return 200, _warning("Add the lots the regulator names (1 to 100) to the notice, save it, then "
+                                             "press again.")
             else:
                 ctx = recall.check_of(body, {"receipt": "Purchase Receipt", "disposal": "Stock Entry",
                                              "count": "Stock Reconciliation"}[sub])
@@ -592,6 +718,11 @@ class Service:
                     return 200, self.quarantine(door, fields, name)
             if sub == "worklist":
                 return 200, self.refresh(door, fields, name)
+            if sub == "dispose":
+                with self._lock:
+                    if kind == recall.t("Disposal Record"):
+                        return 200, self.issue(door, name)
+                    return 200, self.prepare(door, fields, name)
             if sub == "receipt":
                 return 200, self.check_receipt(door, ctx)
             if sub == "count":
@@ -680,7 +811,7 @@ def main():
     elif all(oneshop.value(conf, k) for k in ("PP_BASE", "PP_KEY", "PP_SECRET")):
         svc = Service(conf, Tenant(conf["PP_BASE"], conf["PP_KEY"], conf["PP_SECRET"]))
     else:
-        raise SystemExit("set PP_BASE, PP_KEY, PP_SECRET and the six PP_SECRET_* (one shop), or IVN_LIBRARY_APP with a "
+        raise SystemExit("set PP_BASE, PP_KEY, PP_SECRET and the seven PP_SECRET_* (one shop), or IVN_LIBRARY_APP with a "
                          "store (many shops)")
     srv = ThreadingHTTPServer(("0.0.0.0", int(conf.get("PP_PORT") or conf.get("PORT") or 8151)), make_handler(svc))
     print(f"s40 expiry and recall on :{srv.server_port} ({'many shops, ' + svc.app if svc.app else 'one shop'}, "

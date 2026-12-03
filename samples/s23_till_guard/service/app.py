@@ -18,6 +18,11 @@ rules read are used for up to ten minutes (``SETTINGS_STALE``); after that the s
 the subscription's down answer (``allow_and_flag`` in this manifest: the sale goes on and is flagged). No record yet =
 every rule off. The service writes nothing to the shop.
 
+*Question to ask at Pay for a walk-in sale* (a question in the settings record; blank = off) asks that question at the
+check of a sale that every other rule allows, when its customer is the store's walk-in: the warehouse's cash customer or the
+POS Profile's customer, read from the shop (Warehouse and POS Profile, kept one minute). When those cannot be read the sale is
+allowed: it is a reminder, not a gate. A named customer is never asked.
+
 *Lowest prices* (the settings record names one of the retailer's price lists) reads the shop at a check that sells a
 priced line and is not refused: that list's Item Price rows of the basket's items in the sale's currency that name no
 customer, supplier or batch, about ``PRICE_CHUNK`` bytes of item codes a call, none started once less than ``READ_LEAST`` is left of
@@ -74,6 +79,7 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 
 SETTINGS_TTL, SETTINGS_STALE, READ_TIMEOUT = 60, 600, 1.0   # each step of the read inside the scan's 1.5 s (per step, not a wall clock)
+WALK_TTL = 60                                 # the store's walk-in names, kept a minute
 SCAN_BUDGET, EXPIRY_TTL, EXPIRY_MAX = 1.0, 86400, 5000       # the shelf-life answer's whole time; a batch's expiry, kept a day
 PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from", "valid_upto"]
 PRICE_CHUNK = 2000                            # the item codes' bytes per read, as sent (a request line stays under 4 KB)
@@ -163,6 +169,25 @@ def read_lowest(url: str, key: str, price_list: str, items: list[str], currency:
     return [r for r in rows if isinstance(r, dict)]
 
 
+def read_walk_in(url: str, key: str, store: str, profile: str, left=lambda: READ_TIMEOUT) -> tuple[str, str]:
+    """The store's walk-in names, as the till decides them: ``(the warehouse's cash customer, the POS Profile's customer)``,
+    each ``""`` when blank or when the shop's record has no such field. ``left()`` is the time the check has left, asked
+    again before each read, so both reads share one deadline. The integration user needs read on Warehouse and POS Profile
+    (the manifest's ``role_rights`` give it)."""
+    def one(doctype: str, name: str, field: str) -> str:
+        if not name:
+            return ""
+        time_left = left()
+        if time_left < READ_LEAST:
+            raise ShopUnreadable("the walk-in took too long")
+        path = "/api/resource/" + urllib.parse.quote(doctype) + "/" + urllib.parse.quote(name, safe="")
+        data = _get(url, key, path, min(time_left, READ_TIMEOUT)).get("data")
+        if type(data) is not dict:
+            raise ShopUnreadable("the shop's record is not an object")
+        return str(data.get(field) or "")
+    return one("Warehouse", store, "custom_cash_customer"), one("POS Profile", profile, "customer")
+
+
 def utc_today() -> str:
     return time.strftime("%Y-%m-%d", time.gmtime())
 
@@ -183,12 +208,13 @@ def _chunks(items: list[str]):
 
 class Service:
     def __init__(self, conf: dict, store=None, reader=read_settings, clock=time.monotonic,
-                 batches=read_batches, expiry=read_expiry, prices=read_lowest, today=utc_today):
+                 batches=read_batches, expiry=read_expiry, prices=read_lowest, today=utc_today, walk=read_walk_in):
         self.prefix = (conf.get("TGR_PREFIX") or "PP TGR").strip()
         self.app = oneshop.value(conf, oneshop.MANY)
         self.reader, self.clock, self.cache, self.lock = reader, clock, {}, threading.Lock()
         self.batches, self.expiry, self.expiries = batches, expiry, {}
         self.prices, self.today, self.lowest_cache = prices, today, {}
+        self.walk, self.walk_cache = walk, {}
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one shop, from the settings
@@ -267,6 +293,34 @@ class Service:
                     rows += hits[it][1]
         return guard.lowest_prices(rows, ctx.get("currency") or "", self.today())
 
+    def reminder(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:
+        """*Question to ask at Pay for a walk-in sale*, for a sale the other rules allow. The store's walk-in is read once a
+        minute per store and profile. FAIL-SAFE: a reminder is not a gate, so when the walk-in cannot be read (the shop is
+        down, the key is gone, the time is spent) the answer is allow, never a refusal and never a 503."""
+        customer = ctx.get("customer") or ""
+        try:
+            if customer:
+                store, profile, now = ctx.get("store") or "", ctx.get("pos_profile") or "", self.clock()
+                key = (name, store, profile)
+                with self.lock:
+                    hit = self.walk_cache.get(key)
+                if hit and now - hit[0] < WALK_TTL:
+                    names = hit[1]
+                else:
+                    if not shop:
+                        return {"verdict": "allow"}
+                    names = self.walk(shop["url"], shop["key"], store, profile, lambda: CHECK_BUDGET - (self.clock() - t0))
+                    with self.lock:
+                        if len(self.walk_cache) >= EXPIRY_MAX:
+                            self.walk_cache.clear()
+                        self.walk_cache[key] = (now, names)
+            else:
+                names = ("", "")
+            return guard.walk_in_question(ctx, rules, guard.is_walk_in(customer, *names))
+        except Exception as e:                      # whatever goes wrong with the walk-in: allow, it is a reminder
+            print(json.dumps({"route": "/tgr/check", "walk_in": "unread", "error": type(e).__name__}), flush=True)
+            return {"verdict": "allow"}
+
     def shelf(self, name: str, shop: dict, ctx: dict, t0: float) -> dict:
         """*Warn of a shorter-dated batch*: read the store's batches and their expiry dates inside SCAN_BUDGET, counted
         from ``t0``; when the shop cannot be read in time the answer is allow (the item goes on, nothing is shown)."""
@@ -335,7 +389,10 @@ class Service:
                 if plain["verdict"] != "allow":
                     return 200, plain
                 return 503, {"error": "the shop's lowest prices cannot be read"}
-            return 200, guard.on_check(ctx, rules, lowest)
+            out = guard.on_check(ctx, rules, lowest)
+            if out["verdict"] == "allow" and rules["walk_in_question"] and ctx["stage"] == "sale":
+                return 200, self.reminder(name, shop, ctx, rules, t0)     # last: after every refusal and approval
+            return 200, out
         return 200, decide(ctx, rules)
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:

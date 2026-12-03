@@ -214,6 +214,92 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.reader.calls[-1][2], "IVENDNEXT TGR")
 
 
+class WalkInReminder(unittest.TestCase):
+    """*Question to ask at Pay for a walk-in sale*: the check's last word, for a sale nothing else stops."""
+    Q = "Walk-in sale. Yes: pay as walk-in. No: go back and add the member."
+
+    def setUp(self):
+        self.clock, self.reads, self.down = Clock(), [], False
+        self.reader = Reader({"https://shop.example": dict(SETTINGS, approval_from=0, walk_in_question=self.Q)})
+        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, walk=self.walk)
+
+    def walk(self, url, key, store, profile, left):
+        self.reads.append((store, profile))
+        if self.down:
+            raise app.ShopUnreadable("down")
+        return ("Walk-in", "")
+
+    def check(self, lines=None, stage="sale", **over):
+        ctx = dict(context(lines, stage=stage), **over)
+        raw = raw_of("check/1", ctx)
+        return call(self.svc, "/tgr/check", raw, signed(raw, CHECK))
+
+    def test_a_walk_in_sale_gets_the_question_and_a_members_does_not(self):
+        self.assertEqual(self.check(customer="Walk-in"), (200, {"verdict": "ask", "question": self.Q}))
+        self.assertEqual(self.check(customer="Mercy"), (200, {"verdict": "allow"}))
+        self.assertEqual(self.reads, [("Main - S", "Mall")])             # read once, kept for a minute
+
+    def test_the_walk_in_is_read_again_after_a_minute(self):
+        self.check(customer="Walk-in")
+        self.clock.t += 61
+        self.check(customer="Walk-in")
+        self.assertEqual(len(self.reads), 2)
+
+    def test_the_two_reads_share_one_deadline(self):
+        times = iter([1.5, 0.1])
+        orig, app._get = app._get, lambda *a: {"data": {"customer": "x"}}
+        try:
+            with self.assertRaises(app.ShopUnreadable):
+                app.read_walk_in("u", "k", "S", "P", lambda: next(times))
+        finally:
+            app._get = orig
+
+    def test_the_setting_off_says_nothing_and_reads_nothing(self):
+        self.reader.by_url = {"https://shop.example": dict(SETTINGS, approval_from=0)}
+        self.clock.t += 61
+        self.assertEqual(self.check(customer="Walk-in"), (200, {"verdict": "allow"}))
+        self.assertEqual(self.reads, [])
+
+    def test_a_walk_in_that_cannot_be_read_is_allowed_never_a_503(self):
+        self.down = True
+        self.assertEqual(self.check(customer="Walk-in"), (200, {"verdict": "allow"}))
+
+    def test_an_answer_of_the_wrong_shape_is_allowed(self):
+        self.svc.walk = lambda *a: None
+        self.assertEqual(self.check(customer="Walk-in"), (200, {"verdict": "allow"}))
+
+    def test_a_refusal_comes_first(self):
+        code, out = self.check(customer="Walk-in", lines=[line(1, "PEN-01", rate=1)])
+        self.assertEqual(out["verdict"], "refuse")
+        self.assertEqual(self.reads, [])
+
+    def test_the_managers_rule_is_not_lost(self):
+        self.reader.by_url = {"https://shop.example": dict(SETTINGS, walk_in_question=self.Q)}
+        self.assertEqual(self.check(customer="Walk-in", lines=[line(1, rate=900000)]), (200, {
+            "verdict": "approve", "reason": "Sales of 5,000.00 AED or more need a manager's approval."}))
+        self.assertEqual(self.reads, [])
+
+    def test_a_return_is_not_asked(self):
+        self.assertEqual(self.check(customer="Walk-in", stage="return"), (200, {"verdict": "allow"}))
+
+    def test_no_customer_named_is_the_walk_ins(self):
+        self.assertEqual(self.check(customer=None)[1]["verdict"], "ask")
+        self.assertEqual(self.reads, [])
+
+    def test_the_reads_are_the_shops_warehouse_and_profile(self):
+        seen = []
+
+        def get(url, key, path, timeout):
+            seen.append(path)
+            return {"data": {"custom_cash_customer": "Walk-in", "customer": "Till customer"}}
+        orig, app._get = app._get, get
+        try:
+            self.assertEqual(app.read_walk_in("https://shop.example", "k:s", "Main - S", "Mall"), ("Walk-in", "Till customer"))
+        finally:
+            app._get = orig
+        self.assertEqual(seen, ["/api/resource/Warehouse/Main%20-%20S", "/api/resource/POS%20Profile/Mall"])
+
+
 class LowestPrices(unittest.TestCase):
     """1.3.0's *Lowest prices*: one read of the list's rows for the basket's priced items, kept a minute, standing in for
     ten while the shop is down, then 503 (the till's down answer); no read when the list is blank or nothing is priced."""

@@ -1,6 +1,6 @@
 # S23 — Till guard rules (a check before payment and a capture on scan, one app)
 
-The common checks a retailer wants before money is taken, in one app: no line at a placeholder price, the most of one item on a line, the most lines on one sale, a line below its lowest price, a large sale needing a yes or a manager's approval, and a question or a shelf-life warning when a flagged item is scanned. Each rule is off until the retailer sets it, in the app's settings record in Desk. At the till the cashier meets a refusal in the app's own words, a question, or a manager's sign-in.
+The common checks a retailer wants before money is taken, in one app: no line at a placeholder price, the most of one item on a line, the most lines on one sale, a line below its lowest price, a large sale needing a yes or a manager's approval, a question at Pay for a walk-in sale, and a question or a shelf-life warning when a flagged item is scanned. Each rule is off until the retailer sets it, in the app's settings record in Desk. At the till the cashier meets a refusal in the app's own words, a question, or a manager's sign-in.
 
 ![The settings record with Warn of a shorter-dated batch instead of asking ticked](screenshots/till-guard-rules-settings.png)
 
@@ -19,14 +19,14 @@ ivn new acme_guard --from s23
 What a partner usually changes:
 
 - **The rules:** `on_check` and `on_scan` in `guard.py`, and the retailer's settings read by `settings_of`.
-- **The settings:** the fields of `PP TGR Settings` in `manifest.json` (`max_qty_per_line`, `max_lines_per_sale`, `lowest_unit_price`, `lowest_price_list`, `approval_from`, `approval_answer`, `confirm_question`, `warn_shorter_shelf_life`).
+- **The settings:** the fields of `PP TGR Settings` in `manifest.json` (`max_qty_per_line`, `max_lines_per_sale`, `lowest_unit_price`, `lowest_price_list`, `approval_from`, `approval_answer`, `walk_in_question`, `confirm_question`, `warn_shorter_shelf_life`).
 - **Which items are asked about at the scan:** the field `pp_tgr_confirm_at_scan` on Item in `manifest.json`.
 - **The words the cashier reads:** the messages in `guard.py`.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 
 More: the [recipe](../../recipes/till_guard.md).
 
-**The customer sets:** the rules it wants in the `Default` record of *Till guard settings* (`PP TGR Settings`) (0 or blank is off), the items to confirm at the scan, a price list of lowest prices, and, for a manager's approval, who may approve.
+**The customer sets:** the rules it wants (among them the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*) in the `Default` record of *Till guard settings* (`PP TGR Settings`) (0 or blank is off), the items to confirm at the scan, a price list of lowest prices, and, for a manager's approval, who may approve.
 
 ## Run it
 
@@ -42,6 +42,10 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.5.0
+
+- A new setting, *Question to ask at Pay for a walk-in sale*: a question of the shop's own, blank = off. At Pay, when the sale's customer is the store's walk-in (the warehouse's cash customer or the till's default customer), the cashier is asked it. Word it so each button is plain, for example *Walk-in sale. Yes: pay as walk-in. No: go back and add the member.* Yes goes on; No goes back to the basket. A named customer is not asked, nor is a return or an exchange. A walk-in sale that needs a manager (a large sale, or a line below its lowest price) gets the manager's question instead of this one: one answer for each press of Pay, and the manager's rule is kept. If the walk-in cannot be read, the sale goes on: it is a reminder, not a gate. The app's user gains read on Warehouse and POS Profile (`role_rights`). Manifest 0.6.0.
 
 ### 1.4.3
 

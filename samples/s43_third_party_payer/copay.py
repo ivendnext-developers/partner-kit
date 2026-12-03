@@ -36,9 +36,13 @@ Two departures from that add-on, on purpose:
    shares from the claim, in proportion to the quantity returned.
 
 The price-list rule is one a pharmacy customer ran (a third party's add-on: we know the rule, not its code): when the plan names a price list, an
-item it does not carry, or carries at zero, is *not sellable on this cover* (BRD VR-29, VR-36). It is read from the
-plan's list itself (``list_prices``), never from the line's rate: the till re-prices a missing or zero row from the
-store's list without a word (``ivendnext_mpos`` business_logic/mpos_cart.py), so a rate on the line proves nothing.
+item it does not carry, or carries at zero, is *not the plan's* (BRD VR-29, VR-36). The add-on refused the sale; here
+the customer pays that line in full on the same sale (``covered`` false, payer share 0, its reason and a message
+saying so) and the plan pays its share of the others, so one prescription stays one sale. A sale with no line the plan
+covers pays nothing, and is *no cover*. The rule is read from the plan's list itself (``list_prices``), never from
+the line's rate: the till ignores a zero row on the plan's list, and leaves a line the list does not carry, or carries
+at zero, at the price it would have without the plan (the customer's own default list, else the store's), so a rate
+on the line proves nothing.
 """
 from __future__ import annotations
 
@@ -51,15 +55,15 @@ BEFORE_DISCOUNT, AFTER_DISCOUNT = "Before the discount", "After the discount"
 FORMULARY_ONLY, EVERY_ITEM = "Formulary items", "Every item"
 ZERO = Decimal(0)
 
-# what a line or a sale is refused for, and the words the till shows (BRD §7; ⟨…⟩ filled in)
+# what a sale is refused for, why a line is the customer's, and the words the till shows (BRD §7; ⟨…⟩ filled in)
 WORDS = {
     "barred": "{customer} cannot buy on {payer}.",                              # VR-30
     "no_member": "{customer} has no cover with {payer} today.",
     "plan_off": "{plan} is not active today.",
     "plan_currency": "{plan} is priced in another currency than this sale.",
     "plan_list": "{plan} prices its sales on {plan_list}: pick the cover again, or put the invoice on that list.",
-    "not_on_list": "{item} is not covered by {payer}'s price list.",          # VR-29
-    "zero_on_list": "{item} has no price on {payer}'s price list.",           # VR-36
+    "not_on_list": "{item} is not on {payer}'s list: the customer pays it.",       # VR-29, informational
+    "zero_on_list": "{item} has no price on {payer}'s list: the customer pays it.",  # VR-36, informational
     "not_covered": "{item} is not covered by {plan}: the customer pays it.",  # informational, never a refusal
     "over_limit": "{plan} covers {limit} of {item} on one sale: the customer pays the rest.",
     "partial_return": "A sale {payer} paid part of is returned whole: return every line of it.",
@@ -136,8 +140,8 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
     list_prices: {line_id or item_code: price or None} read from the plan's price list (only when the plan names one):
       a line's own entry first (its unit), then its item's.
 
-    answer: "cover" (every line sellable on the cover), "refuse" (a line is not sellable on it: the door refuses an
-    insured Pay until the line goes), or "no_cover" (the sale cannot be paid by this payer at all).
+    answer: "cover" (every line sellable on the cover; a line the plan does not pay, its list's included, is the
+    customer's in full), or "no_cover" (the sale cannot be paid by this payer at all).
     """
     today = request.get("date") or ""
     places = int(request.get("precision", 2))
@@ -173,7 +177,6 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
     cap = D(plan.get("max_patient_amount"))
     every = plan.get("covers", FORMULARY_ONLY) == EVERY_ITEM
     out, cov = [], []
-    refused = False
     for line in request.get("lines") or []:
         item = line.get("item_code")
         net = D(line.get("amount"))
@@ -186,9 +189,8 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
             lp = list_prices or {}
             price = lp[line.get("line_id")] if line.get("line_id") in lp else lp.get(item)
             code = "not_on_list" if price is None else ("zero_on_list" if D(price) <= 0 else None)
-            if code:
-                refused = True
-                res.update(sellable=False, reason=code, message=WORDS[code].format(item=item, **names))
+            if code:                                    # off the plan's list: the customer's, on the same sale
+                res.update(reason=code, message=WORDS[code].format(item=item, **names))
                 out.append((res, net, ZERO, ZERO, ZERO))
                 continue
         covered = (row is not None and int(row.get("covered", 1) or 0)) or (every and (row is None or
@@ -244,9 +246,7 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
         res["payer_share"] = str(shares[i])
         res["patient_share"] = str(_q(net, places) - shares[i])
         lines.append(res)
-    answer = "refuse" if refused else "cover"
-    msg = next((r["message"] for r in lines if not r["sellable"]), None)
-    return dict(base, answer=answer, code="not_sellable" if refused else None, message=msg, lines=lines,
+    return dict(base, answer="cover", code=None, message=None, lines=lines,
                 totals={"payer_share": str(payer_total), "patient_share": str(total - payer_total),
                         "total": str(total)},
                 rules={"copay_percent": str(D(plan.get("copay_percent"))), "invoice_upper_limit": str(limit),
@@ -318,22 +318,18 @@ def door_coverage(context: dict, plan: dict | None, member: dict | None, custome
     head = {k: out[k] for k in ("payer", "plan", "member", "claim_ref") if out.get(k)}
     unit = {l["line_id"]: D(l.get("conversion_factor")) or Decimal(1) for l in asked}
 
-    def line(r, shares):
+    def line(r):
         cf = unit[r["line_id"]]
-        x = {"line_id": r["line_id"], "covered": bool(r["covered"]), "sellable": bool(r["sellable"]),
-             "reason": r["reason"], "message": _message(r["message"]),
-             "covered_qty": float(D(r["covered_qty"]) / cf),
-             "qty_limit": None if r["qty_limit"] is None else float(D(r["qty_limit"]) / cf)}
-        if shares:
-            x.update(payer_share_minor=minor(r["payer_share"]), patient_share_minor=minor(r["patient_share"]))
-        return x
+        return {"line_id": r["line_id"], "covered": bool(r["covered"]), "sellable": bool(r["sellable"]),
+                "reason": r["reason"], "message": _message(r["message"]),
+                "covered_qty": float(D(r["covered_qty"]) / cf),
+                "qty_limit": None if r["qty_limit"] is None else float(D(r["qty_limit"]) / cf),
+                "payer_share_minor": minor(r["payer_share"]), "patient_share_minor": minor(r["patient_share"])}
 
-    if out["answer"] == "refuse":
-        return dict(head, answer="refuse", lines=[line(r, False) for r in out["lines"]])
     if minor(out["totals"]["payer_share"]) <= 0:
         names = {"plan": (plan or {}).get("title") or (plan or {}).get("name") or "The plan"}
         return {"answer": "no_cover", "code": "pays_nothing", "message": _message(WORDS["pays_nothing"].format(**names))}
-    rows = [line(r, True) for r in out["lines"]]
+    rows = [line(r) for r in out["lines"]]
     pay = sum(r["payer_share_minor"] for r in rows)
     return dict(head, answer="cover", no_partial_refund=out["no_partial_refund"], lines=rows,
                 totals={"payer_share_minor": pay, "patient_share_minor": sum(r["patient_share_minor"] for r in rows),

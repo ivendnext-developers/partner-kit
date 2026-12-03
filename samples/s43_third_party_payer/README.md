@@ -37,6 +37,8 @@ Then tick **Enabled** and save. Only one payer service may answer a POS Profile:
 
 **A discount on the whole sale:** on prices without tax the service asks the till for each line's net (`line_net` in `manifest.json`) and puts the discount on the amount's basis with the line's own ratio, so the plan is billed to the cent. This is exact when every tax on the line is a percentage of its net; a fixed charge's share over-states the discount's tax. A till that does not send the net gets the older reading, which under-reads the discount's tax by up to the co-pay on it.
 
+**A medicine the plan does not list:** when the plan names a price list, an item the list does not carry, or carries at zero, is the customer's to pay in full, on the same sale: the plan's leg shows the plan's share of the lines it lists, and the rest, the co-pay and any medicine off the list, stays as the customer's balance on the same sale, paid with their own tender. No screen names which medicine is off the list today. The till keeps that line at the price it gives it without the plan (the customer's own default list, else the store's). A sale with no line on the list is *no cover*: sell it without the payer. On a plan *Returned whole or not at all*, a return takes back every line of the sale, the line the customer paid in full too. The off-list line lives under the payer sale's rules: on a plan *Returned whole* the customer cannot return it alone; a plan that switches the store's promotions off switches them off for that line too; and a tender with a payment discount is refused on a payer sale.
+
 ## Run it
 
 ```bash
@@ -51,6 +53,10 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.5.5
+
+- **A medicine off the plan's list no longer stops the cover.** Where the payer refused the whole sale (*The payer won't cover these lines*) and the pharmacist voided the medicine and rang it again as a second sale, typing the customer, the prescription and the policy twice, the plan now pays its share of the medicines it lists and the customer pays the unlisted one in full on the same sale: the plan's leg shows the plan's share, and the rest stays as the customer's balance. A medicine at zero on the list is the same. A sale with no medicine on the list is *no cover*, as before. The claim bills only the listed lines, as the door booked them. On a plan returned whole or not at all, a return takes back the unlisted line too.
 
 ### 0.5.4
 

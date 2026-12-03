@@ -8,7 +8,8 @@ Two extension points, one app:
   lines), refuses a sale selling more lines than the shop allows, and asks the cashier (``ask``, the default) — or calls
   a manager (``approve``), if the shop chose it — for a line priced below its item's lowest price (the retailer's own
   price list of lowest prices, per item and unit: ``lowest_prices``) or a sale at or above the shop's approval amount.
-  Otherwise it allows.
+  Otherwise, if the shop set a question for the walk-in (``walk_in_question``) and the sale's customer is the store's walk-in,
+  it asks that (``ask``); else it allows.
 - **a capture on scan** (``capture/1``): the product calls it only for an item whose *Confirm at the till when scanned*
   field is ticked (the manifest's filter), before its line goes on the sale. ``on_scan`` answers ``confirm`` with the
   shop's question: a beep and a yes/no. If the shop switched on *Warn of a shorter-dated batch* instead,
@@ -37,7 +38,7 @@ TEXT_MAX = 140        # every sentence the till shows: plain text, 1 to 140 char
 LINES_SEEN = 500      # the check is sent at most this many lines: a most-lines rule above LINES_SEEN - 1 could never refuse
 QUESTION = "Check this item before it goes on the sale. Add it?"
 NO_RULES = {"max_qty": 0.0, "lowest_price": 0.0, "approval_from": 0.0, "approval_answer": "ask", "question": QUESTION,
-            "shelf_warning": False, "max_lines": 0, "lowest_list": ""}
+            "shelf_warning": False, "max_lines": 0, "lowest_list": "", "walk_in_question": ""}
 
 
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
@@ -101,7 +102,8 @@ def settings_of(doc: dict | None) -> dict:
             "question": plain(doc.get("confirm_question") or "") or QUESTION,
             "shelf_warning": str(doc.get("warn_shorter_shelf_life") or "0").strip() in ("1", "True", "true"),
             "max_lines": min(int(_number(doc.get("max_lines_per_sale"))), LINES_SEEN - 1),
-            "lowest_list": str(doc.get("lowest_price_list") or "").strip()}
+            "lowest_list": str(doc.get("lowest_price_list") or "").strip(),
+            "walk_in_question": plain(doc.get("walk_in_question") or "")}
 
 
 def plain(text, n: int = TEXT_MAX) -> str:
@@ -234,6 +236,25 @@ def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: bool
     if why and unchecked:
         why.append("Its lowest prices could not be checked.")
     return _approval(rules, " ".join(why)) if why else {"verdict": "allow"}
+
+
+def is_walk_in(customer, cash_customer, profile_customer) -> bool:
+    """Whether the sale's customer is the store's walk-in, as the till decides it: the store's warehouse's *cash customer*,
+    or the POS Profile's own default customer. A sale naming no customer is nobody's, so the walk-in's. A member, or any
+    other named customer, is not."""
+    if not customer:
+        return True
+    return customer in {c for c in (cash_customer, profile_customer) if c}
+
+
+def walk_in_question(ctx: dict, rules: dict, walk_in: bool) -> dict:
+    """*Question to ask at Pay for a walk-in sale*: the shop's own question, once, when the sale is a sale (never a return)
+    and its customer is the walk-in. A reminder: it comes after every refusal and every approval, so a sale is asked one
+    question at a time and the manager's rule is never replaced. The cashier's *No* goes back to the basket, so the
+    question should be worded so that each button is plain (*Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*): *Yes* goes on, *No* goes back."""
+    if rules["walk_in_question"] and walk_in and ctx["stage"] == "sale":
+        return {"verdict": "ask", "question": rules["walk_in_question"]}
+    return {"verdict": "allow"}
 
 
 def on_scan(ctx: dict, rules: dict) -> dict:

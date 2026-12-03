@@ -25,7 +25,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP, PREFIX, FPREFIX, VERSION = "pp_rsr", "PP RSR", "pp_rsr_", "0.3.0"
+APP, PREFIX, FPREFIX, VERSION = "pp_rsr", "PP RSR", "pp_rsr_", "0.3.1"
 ROLE = "PP RSR Register Approver"
 LINE, STATE, PERIOD = "Retail Register Line", "Retail Register State", "Retail Register Period"  # the door's record types
 # The line's own columns (the door's REGISTER_LINE_COLUMNS). Routing and layouts may name only these, or a declared detail.
@@ -457,8 +457,9 @@ def print_format(ds):
 
 def slips(ds, b):
     """The purchaser's slip of a book that asks for one (purchaser_slip: 1): the sale's entries in that book, read through
-    ivn_rows, with a line for the purchaser's signature. The till prints no slip of its own: print it from the sale in
-    Desk, on the till's sale (POS Invoice) or the Desk's (Sales Invoice)."""
+    ivn_rows, with a line for the purchaser's signature. Print it from the sale in Desk, on the till's sale (POS Invoice)
+    or the Desk's (Sales Invoice). It lists only what the person printing may read: anyone whose role the customer gives
+    read on Retail Register Line at level 0 (the columns it prints) prints it whole."""
     data = {"ref": book_ref(ds, b), "title": b["title"], "form": b.get("form", ""), "cite": b["cite"],
             "certified": ds["certified"]}
     html = "{%- set book = " + _literal(data) + " -%}\n" + _layout("purchaser_slip.html")
@@ -505,16 +506,13 @@ CHART = {"name": f"{PREFIX} Register entries a day", "document_type": LINE, "cha
 DASHBOARD = {"name": f"{PREFIX} Register", "charts": [CHART["name"]], "cards": [c["name"] for c in CARDS]}
 
 WORKSPACE_TEXT = (
-    "Open tasks: search Desk for the dashboard Register, whose cards count the entries entered late, incomplete "
-    "or below zero, the counts due after a loss and the periods not yet signed off (a return is sent for each); each "
-    "card opens its list. The saved lists: Register entries, Losses and disposals, Counts due after a loss and Periods "
-    "open (search Desk for each; filter a list by book, store and dates). The "
-    "books are on Retail Register Book: switch on your market's books, map their register stores before the first sale, "
-    "and count each item's opening balance before its first receipt or sale. At each sale of a book that asks for it, "
-    "print the purchaser's slip from the sale for the purchaser to sign. Each day at close, print the day's pages of "
-    "each book (Print book on the book, today's dates) and keep them at the store, for an outage. Once a book's "
-    "retention has passed, Erase persons' details on the book erases a person's details from the entries then due "
-    "and says what still waits; it has no preview.")
+    "Each month end, count each regulated item on Register counts. Each day at close, print the day's pages of each book: "
+    "open it on Register books and press Print book; keep the pages at the store.")
+# below the shortcuts: what no other manifest kind can carry (the lists a workspace cannot link, and an erasure date)
+WORKSPACE_MORE = (
+    "The saved lists: Register entries, Losses and disposals, Counts due after a loss and Periods open (search Desk for "
+    "each). The dashboard Register counts the entries entered late, incomplete or below zero. Once a book's retention has "
+    "passed, Erase persons' details on the book erases a person's details from the entries then due.")
 
 
 def build_manifest(sets=None, books=None):
@@ -566,7 +564,8 @@ def build_manifest(sets=None, books=None):
             "blocks": [
                 {"type": "header", "data": {"text": "<span class=\"h4\">Regulated stock register</span>", "col": 12}},
                 {"type": "paragraph", "data": {"text": WORKSPACE_TEXT, "col": 12}},
-            ] + [{"type": "shortcut", "data": {"shortcut_name": s["label"], "col": 3}} for s in SHORTCUTS],
+            ] + [{"type": "shortcut", "data": {"shortcut_name": s["label"], "col": 3}} for s in SHORTCUTS]
+              + [{"type": "paragraph", "data": {"text": WORKSPACE_MORE, "col": 12}}],
             "shortcuts": SHORTCUTS,
         }],
         "translations": [{"language": "en", "words": plain_words()}],

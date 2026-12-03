@@ -80,7 +80,7 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
     lines = []
     for l in sale.get("lines") or []:
         if D(l.get("payer_share")) <= 0:
-            continue                      # an uncovered or refused line is the patient's: never on a claim
+            continue                      # an uncovered line (one off the plan's list too) is the patient's: never on a claim
         lines.append({k: l.get(k) for k in LINE_FIELDS})
     claim = {
         "name": sale["claim_ref"], "claim_ref": sale["claim_ref"], "payer": sale["payer"], "plan": sale.get("plan"),
