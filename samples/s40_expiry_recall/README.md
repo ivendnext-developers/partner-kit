@@ -51,12 +51,22 @@ ivn try
 
 From the recall officer's and the stock officer's cold walks on a Kenyan pharmacy's demo site (manifest 0.4.0):
 
-- **Prepare the disposal**, on a blocked recall notice, makes one disposal record per quarantine store holding the notice's lots: its store, *Reason* *Recalled*, and a line per lot with its item and count from the stock ledger, and opens it. The recalled lot is filled in, never searched for: Desk's search hides a blocked lot, so the record was saved without it. A store whose record is still waiting for its stock entry gets no second one.
-- **Make stock entry**, on a disposal record in *Visit recorded*, takes its lines off its store's stock with one submitted material issue naming the record (the disposal check then finds the visit), unblocking the lots only around that post and blocking them again whatever happens. Pressed again, it says the stock entry already made. The record lists its stock entry under *Connections* (*Stock*). After *Record the visit* nothing took the destroyed packs off the stock.
-- *Move to quarantine*'s question points at the notice's *Stock found per store*, which lists each store and its count.
+- **Prepare the disposal**, on a blocked recall notice, makes one disposal record per quarantine store holding the notice's lots: its store, *Reason* *Recalled*, and a line per lot with its item and the store's whole count from the stock ledger, and opens it. Its answer says to set each count to what was destroyed before recording the visit. The recalled lot is filled in, never searched for: Desk's search hides a blocked lot, so the walk's record was saved without it. A store whose record (one naming the notice's lots) is still waiting for its stock entry gets no second one; where its counts differ from what the store now holds, the answer says both.
+- **Make stock entry**, on a disposal record in *Visit recorded*, takes its lines off its store's stock with one submitted material issue naming the record (the disposal check then finds the visit), unblocking the lots only around that post and blocking them again whatever happens. A line with no lot, of an item tracked by lot, is refused before anything moves, with what to do next. Not answered in time, it says the stock may not have been taken off and to press again, which checks; pressed again after it booked, it names the stock entry. The record lists its stock entry under *Connections* (*Stock*).
+- The notice's *Stock found per store* and the record's lines say to start a disposal with *Prepare the disposal*.
+- *Move to quarantine*'s question points at *Stock found per store*; its answer names each store, its count and where it went (*Moved 9 from Westlands - WP, 10 from Nyali - WP into Quarantine - WP*, then *and 2 more stores*).
 - *Signed form* says on the form that it is needed before *Record the visit*.
-- The expiry worklist's *Refresh* shows each lot's own selling price valid today and its last day (*KES 680.00 until 23 Dec 2026*; the lowest where several price lists price it), and sets *Action* to *Marked down* itself; a row set to *Marked down* by hand with no price goes back to *To check*. *Days left* leaves the grid to make room (the row still holds it); the store's column is narrower. The app's role reads Item Price.
+- The expiry worklist's *Refresh* shows each lot's own selling price valid today and its last day (*KES 680.00 until 23 Dec 2026*): the one on the shop's default selling list (Selling Settings), else the lowest in that list's currency. It sets *Action* to *Marked down* itself; a row set to *Marked down* by hand with no price goes back to *To check*. *Days left* leaves the grid to make room (the row still holds it); the store's column is narrower. The hint says what to do on a site without *Mark down*. The app's role reads Item Price, Price List and Selling Settings.
 - Both new buttons are answered by one new service, `dispose` (`/press/dispose`): a partner adds its address to `allowed_urls`.
+
+Not done, and why:
+
+- Two services for the two buttons: two more secrets, addresses and consent lines; the record type sent says which button it is.
+- *Make stock entry* on the workflow's *Record the visit*: a transition calls no service.
+- Refilling a waiting record's lines: the app's role would need write on a record the officer edits; it creates records only, and reopens the waiting one.
+- *Signed form* required once the officer is typed: one more refusal on a draft; its description says it instead.
+- The price and its last day as two columns: the grid has no room for both.
+- A preset *Reason* for a record made by hand: *Prepare the disposal* fills it; the options stay as they are.
 
 ### 1.2.0
 

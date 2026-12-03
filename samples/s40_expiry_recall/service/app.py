@@ -453,17 +453,22 @@ class Service:
         made = {r.get(key) for r in door.rows("Stock Entry", ["name", key],
                                               [[key, "in", sorted(r["name"] for r in have)], ["docstatus", "=", 1]])} \
             if have else set()
-        waiting = {}
+        waiting = {}            # store → (record, the count its lines list of the notice's lots)
         for r in sorted(have, key=lambda r: r["name"]):
-            if r["name"] not in made and r.get("store"):
-                waiting.setdefault(r["store"], r["name"])
+            if r["name"] in made or not r.get("store") or r["store"] in waiting:
+                continue
+            mine = [x for x in door.doc(dt, r["name"]).get("lines") or [] if isinstance(x, dict)
+                    and x.get("batch") in lots]            # a record naming none of the lots (hand-made) is not this one
+            if mine:
+                waiting[r["store"]] = (r["name"], sum(x.get("qty") or 0 for x in mine))
         out = []
         for store, rows in sorted(per_store.items()):
+            holds = sum(x["qty"] for x in rows)
             if store in waiting:
-                out.append((waiting[store], store, rows, False))
+                out.append((waiting[store][0], store, rows, False, waiting[store][1], holds))
                 continue
             rec = door.create(dt, {"store": store, "notice": notice_name, "reason": "Recalled", "lines": rows})
-            out.append((rec.get("name") or "", store, rows, True))
+            out.append((rec.get("name") or "", store, rows, True, holds, holds))
         return recall.prepare_answer(out, dt)
 
     # ── Make stock entry (on a disposal record whose visit is recorded) ──
@@ -476,14 +481,16 @@ class Service:
         if done:
             return recall.message("Make stock entry", f"Already taken off the stock by {done[0]['name']}.", "info")
         rec = door.doc(recall.t("Disposal Record"), name)
-        lines, problems = recall.issue_lines(rec)
+        codes = sorted({x.get("item") for x in rec.get("lines") or [] if isinstance(x, dict) and x.get("item")})
+        items = {r["name"]: r for r in door.rows("Item", ["name", "stock_uom", "has_batch_no"],
+                                                 [["name", "in", codes]])} if codes else {}
+        lines, problems = recall.issue_lines(rec, {c for c, r in items.items() if r.get("has_batch_no")})
         if problems:
             return _warning(f"{name} cannot be issued: {'; '.join(problems)}.")
         store = rec.get("store") or ""
         lots = sorted({x["batch"] for x in lines if x["batch"]})
         got = self.batches(door, lots, ["item", "disabled", "modified"]) if lots else {}
-        codes = sorted({x["item"] for x in lines})
-        uom = {r["name"]: r.get("stock_uom") for r in door.rows("Item", ["name", "stock_uom"], [["name", "in", codes]])}
+        uom = {c: r.get("stock_uom") for c, r in items.items()}
         house = door.rows("Warehouse", ["name", "company"], [["name", "=", store]])
         rows = [dict({"item_code": x["item"], "qty": x["qty"], "uom": uom.get(x["item"]), "stock_uom": uom.get(x["item"]),
                       "conversion_factor": 1, "s_warehouse": store},
@@ -500,9 +507,10 @@ class Service:
             err = e
         finally:
             unblocked = self.reblock(door, lifted)
-        if err is not None and not unblocked and (err.code is None or err.code in (401, 403) or err.kind == STALE):
-            raise err                           # not answered, not allowed, or changed meanwhile: said by call()
-        return recall.issue_answer(store, (entry or {}).get("name"), lines, unblocked, refused=err is not None)
+        if err is not None and not unblocked and (err.code in (401, 403) or err.kind == STALE):
+            raise err                           # not allowed, or a lot changed meanwhile: said by call()
+        return recall.issue_answer(store, (entry or {}).get("name"), lines, unblocked, refused=err is not None,
+                                   timed_out=err is not None and err.code is None)
 
     # ── Refresh (the worklist) ──
     def refresh(self, door, fields: dict, name: str) -> dict:
@@ -527,10 +535,11 @@ class Service:
         shown = sorted({s.get("batch_no") for s in stock if (batches.get(s.get("batch_no")) or {}).get("expiry_date")})
         prices = []
         for part in _chunks(shown):         # each lot's own selling price: engine data, whoever marked it down
-            prices += door.rows("Item Price", ["name", "batch_no", "price_list_rate", "currency", "valid_from",
-                                               "valid_upto"], [["batch_no", "in", part], ["selling", "=", 1]])
+            prices += door.rows("Item Price", ["name", "batch_no", "price_list", "price_list_rate", "currency",
+                                               "valid_from", "valid_upto"], [["batch_no", "in", part], ["selling", "=", 1]])
+        home, currency = self.home_list(door) if prices else (None, None)
         rows, missing = recall.worklist([s for s in stock if s.get("batch_no") in batches], batches, items, store,
-                                        window, today, kept, recall.lot_prices(prices, today))
+                                        window, today, kept, recall.lot_prices(prices, today, home, currency))
         recalled = set()        # a lot a recall names stays blocked: the pharmacist enters its date, never enables it
         lot_dt = recall.t("Recall Lot")
         for part in _chunks(sorted({m["batch"] for m in missing})):
@@ -544,6 +553,17 @@ class Service:
             "modified": doc.get("modified")})
         where = f" in {store}" if store else ""
         return recall.message("Worklist", recall.worklist_words(len(rows), window, where, len(missing)), "success")
+
+    def home_list(self, door) -> tuple:
+        """(the shop's default selling price list, its currency), from Selling Settings; (None, None) when it names none
+        or the app may not read it (the worklist then shows each lot's lowest price)."""
+        try:
+            home = door.doc("Selling Settings", "Selling Settings").get("selling_price_list") or None
+            return (home, door.doc("Price List", home).get("currency") or None) if home else (None, None)
+        except TenantError as e:
+            if e.code in (403, 404):
+                return None, None
+            raise
 
     def door_stock(self, door, args: dict) -> list:
         out = door.method("get_batch_qty", args)

@@ -54,11 +54,11 @@ WAREHOUSES = {DISP: "iStore", FRONT: "iStore", QUAR: "iStore", "Quarantine 2 - I
 
 
 def items():
-    return {"AMOX": {"has_expiry_date": 1, "stock_uom": "Box", "shelf_life_in_days": 730, "item_group": "Prescription Medicines",
+    return {"AMOX": {"has_expiry_date": 1, "has_batch_no": 1, "stock_uom": "Box", "shelf_life_in_days": 730, "item_group": "Prescription Medicines",
                      "pp_rxc_schedules": [{"schedule": "POM", "effective_from": day(-900)}]},
-            "PARA": {"has_expiry_date": 1, "shelf_life_in_days": 0, "item_group": "Over-the-Counter Medicines",
+            "PARA": {"has_expiry_date": 1, "has_batch_no": 1, "shelf_life_in_days": 0, "item_group": "Over-the-Counter Medicines",
                      "pp_rxc_schedules": []},
-            "TRAM": {"has_expiry_date": 1, "shelf_life_in_days": 0, "item_group": "Controlled Medicines",
+            "TRAM": {"has_expiry_date": 1, "has_batch_no": 1, "shelf_life_in_days": 0, "item_group": "Controlled Medicines",
                      "pp_rxc_schedules": [{"schedule": "CD Schedule 2", "effective_from": day(-900)}]},
             "SOAP": {"has_expiry_date": 0, "shelf_life_in_days": 0, "item_group": "Toiletries", "pp_rxc_schedules": []}}
 
@@ -131,6 +131,9 @@ class FakeTenant:
         self.lock_rule_edit = {}
         self.prices = []                # Item Price rows, as the record API lists them
         self.issue_check = None         # the shop's disposal check, run on the app's own issue before it books
+        self.issue_times_out = False    # the issue books, but its answer never reaches the app
+        self.selling = None             # Selling Settings' default selling price list (None: the app may not read it)
+        self.price_lists = {"Standard Selling": "KES", "Members": "KES", "Dollar list": "USD"}
 
     def put_own(self, kind: str, name: str, rec: dict):
         self.own[(f"{self.p.upper().replace('_', ' ')} {kind}", name)] = dict(rec, name=name, modified=STAMP)
@@ -145,6 +148,12 @@ class FakeTenant:
 
     def doc(self, doctype, name):
         self._gate(("doc", doctype, name))
+        if doctype == "Selling Settings":
+            if self.selling is None:
+                raise app.TenantError("GET -> HTTP 403", 403, "PermissionError")
+            return {"name": name, "selling_price_list": self.selling}
+        if doctype == "Price List":
+            return {"name": name, "currency": self.price_lists[name]}
         if doctype.endswith(" Settings"):
             if self.settings is None or name != "Default":
                 raise app.TenantError("GET -> HTTP 404", 404)
@@ -254,6 +263,8 @@ class FakeTenant:
                                  "serial_and_batch_bundle": None})
         self.stock_entries.append((copy.deepcopy(body), name))
         self.writes.append(("create", "Stock Entry", name, body))
+        if self.issue_times_out:
+            raise app.TenantError("POST Stock Entry -> TimeoutError")
         return {"name": name, "docstatus": 1}
 
     def update(self, doctype, name, body):

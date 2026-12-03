@@ -162,9 +162,24 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(table, q)
         self.assertLessEqual(len(q), 140)
 
+    def test_a_disposal_starts_from_the_notice_and_counts_what_was_destroyed(self):
+        """The review: the prepared count is the store's whole stock; the inspector may see fewer destroyed."""
+        a = {d["label"]: d for d in self.m["desk_actions"]}
+        self.assertIn("what was destroyed", a["Make stock entry"]["confirm_text"])
+        notice = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Recall Notice")
+        rec = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Disposal Record")
+        for d, f in ((notice, "stock"), (rec, "lines")):
+            self.assertIn("Prepare the disposal", next(x for x in d["fields"] if x["fieldname"] == f)["description"])
+        reason = next(x for x in rec["fields"] if x["fieldname"] == "reason")["options"]
+        self.assertEqual(reason, "Expired\nRecalled\nDamaged\nPatient return\nOther")        # left as it was
+
     def test_the_worklist_reads_each_lots_own_price(self):
         rights = {r["doctype"]: r["rights"] for r in self.m["role_rights"] if r["role"] == "PP RCL Integration"}
         self.assertEqual(rights["Item Price"], ["read"])
+        self.assertEqual((rights["Selling Settings"], rights["Price List"]), (["read"], ["read"]))
+        hint = next(x for x in next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Expiry Worklist")["fields"]
+                    if x["fieldname"] == "near")["description"]
+        self.assertIn("if your site has the Expiry markdown app; if not,", hint)
         lot = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Worklist Lot")
         f = {x["fieldname"]: x for x in lot["fields"]}
         self.assertTrue(f["price"].get("in_list_view") and f["price"].get("read_only"))
