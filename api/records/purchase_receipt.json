@@ -2833,6 +2833,6 @@
    ]
   }
  },
- "why": "recipe expiry_recall; sample S22; sample S40; sample S41; sample S62; the feed client; the kit's tool manifest; retail core",
+ "why": "recipe check_by_workflow; recipe expiry_recall; sample S22; sample S40; sample S41; sample S62; the feed client; the kit's tool manifest; retail core",
  "written_elsewhere": ""
 }

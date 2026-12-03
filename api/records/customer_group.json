@@ -237,6 +237,6 @@
    ]
   }
  },
- "why": "guide chapter 04; recipe configure_no_code; recipe coupon_rules; recipe customer_code_check; recipe customer_owned_loyalty; recipe customers_by_store; recipe gift_card_on_spend; recipe lucky_draw; recipe payment_method_rules; recipe required_sale_details; recipe rule_guard; sample S18; sample S22; sample S32; sample S44; sample S46; sample S47; sample S48; sample S5; sample S50; retail core",
+ "why": "contract package_install; guide chapter 04; guide chapter 07; recipe configure_no_code; recipe coupon_rules; recipe customer_code_check; recipe customers_by_store; recipe lucky_draw; recipe manifest; recipe payment_method_rules; recipe required_sale_details; sample S18; sample S22; sample S32; sample S44; sample S46; sample S47; sample S48; sample S5; sample S50; sample S54; sample S64; the kit's tool manifest; retail core",
  "written_elsewhere": ""
 }

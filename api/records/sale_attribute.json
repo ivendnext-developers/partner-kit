@@ -56,6 +56,18 @@
   {
    "added": 0,
    "choices": [],
+   "description": "The Sales Invoice field this detail fills when the sale posts, e.g. po_no (Customer's Purchase Order). A Sales Invoice made from several sales lists each different value once, comma separated.",
+   "fieldname": "sales_invoice_field",
+   "hidden": 0,
+   "label": "Sales Invoice Field",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Autocomplete"
+  },
+  {
+   "added": 0,
+   "choices": [],
    "description": "",
    "fieldname": "sequence",
    "hidden": 0,
@@ -121,6 +133,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "recipe required_sale_details; sample S50",
+ "why": "recipe required_sale_details; sample S50; the kit's tool manifest",
  "written_elsewhere": ""
 }

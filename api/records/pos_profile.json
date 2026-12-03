@@ -903,7 +903,7 @@
   {
    "added": 1,
    "choices": [],
-   "description": "Which printer is each station's at this register. Empty: the till has no Send to kitchen.",
+   "description": "Which printer is each station's at this register. A station listed with no printer sends to its kitchen screen only. Empty: the till has no Send to kitchen.",
    "fieldname": "custom_mpos_kitchen_printers",
    "hidden": 0,
    "label": "Kitchen Printers",
@@ -1057,6 +1057,42 @@
   {
    "added": 1,
    "choices": [],
+   "description": "Pay offers to round the amount up to the next whole amount for a charity. The difference is booked to the Round-up account below, never to sales, tax or loyalty.",
+   "fieldname": "custom_mpos_roundup",
+   "hidden": 0,
+   "label": "Offer a Round-up at Pay",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 1,
+   "choices": [],
+   "description": "An Income account when the donations are your own (a charity's own stores), or a Liability account when you collect them for another charity.",
+   "fieldname": "custom_mpos_roundup_account",
+   "hidden": 0,
+   "label": "Round-up Account",
+   "links_to": "Account",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 1,
+   "choices": [],
+   "description": "What Pay asks, for example Round up for our mission? Empty means Round up for charity?",
+   "fieldname": "custom_mpos_roundup_prompt",
+   "hidden": 0,
+   "label": "Round-up Question",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Small Text"
+  },
+  {
+   "added": 1,
+   "choices": [],
    "description": "How the POS looks on till, tablet and phone. The Desk POS keeps its own Theme setting.",
    "fieldname": "custom_mpos_theme",
    "hidden": 0,
@@ -1077,6 +1113,22 @@
    "read_only": 0,
    "required": 0,
    "type": "Table"
+  },
+  {
+   "added": 1,
+   "choices": [
+    "Where the customer receives the goods",
+    "The store taking the order",
+    "The store the goods leave from"
+   ],
+   "description": "The tax an order takes when the customer gets the goods somewhere other than this store. Each store's POS Profile needs its own tax category or template for the first and third choices. Change it only if your tax rules say otherwise.",
+   "fieldname": "order_tax_basis",
+   "hidden": 0,
+   "label": "Tax orders by",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
   },
   {
    "added": 1,
@@ -1333,7 +1385,7 @@
     {
      "added": 0,
      "choices": [],
-     "description": "Or the name of a printer cabled to a till, printed by its print agent. That till only.",
+     "description": "Or the name of a printer cabled to a till, printed by its print agent. That till only. No printer: the station has a kitchen screen only.",
      "fieldname": "counter_printer",
      "hidden": 0,
      "label": "Till Printer",
@@ -1415,6 +1467,6 @@
    ]
   }
  },
- "why": "openapi.yaml; contract receipt; guide chapter 04; recipe approvals_stores; recipe configure_no_code; recipe connected_app; recipe customers_by_store; recipe guest_ordering; recipe lucky_draw; recipe post_sale_feedback; recipe receipt_format; recipe required_sale_details; sample S14; sample S2; sample S24; sample S3; sample S39; sample S4; sample S44; sample S45; sample S47; sample S48; sample S49; sample S50; sample S55; sample S56; sample S8; the MCP server; the kit's tool moneykit; the kit's tool sandbox_check; the request collection; retail core",
+ "why": "openapi.yaml; contract receipt; guide chapter 04; recipe approvals_stores; recipe configure_no_code; recipe connected_app; recipe customers_by_store; recipe guest_ordering; recipe kitchen_screen; recipe lucky_draw; recipe post_sale_feedback; recipe receipt_format; recipe required_sale_details; sample S14; sample S2; sample S24; sample S3; sample S39; sample S4; sample S44; sample S45; sample S47; sample S48; sample S49; sample S50; sample S54; sample S55; sample S56; sample S59; sample S64; sample S8; the MCP server; the kit's tool moneykit; the kit's tool sandbox_check; the request collection; retail core",
  "written_elsewhere": ""
 }

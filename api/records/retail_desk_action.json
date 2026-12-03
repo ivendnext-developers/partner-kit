@@ -5,7 +5,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "The shop record whose form (and list) shows the button, for example Sales Order.",
+   "description": "The record whose form (and list) shows the button, for example Sales Order.",
    "fieldname": "record_type",
    "hidden": 0,
    "label": "Record type",

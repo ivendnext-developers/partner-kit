@@ -5,7 +5,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "The shop record whose list rows carry the mark, for example Item. Not a submitted record type, and not one with a workflow.",
+   "description": "The record whose list rows carry the mark, for example Item. Not a submitted record type, and not one with a workflow.",
    "fieldname": "record_type",
    "hidden": 0,
    "label": "Record type",
@@ -141,6 +141,6 @@
    ]
   }
  },
- "why": "contract list_mark",
+ "why": "contract list_mark; the kit's tool manifest",
  "written_elsewhere": ""
 }

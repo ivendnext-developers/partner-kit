@@ -178,7 +178,7 @@ RECORDS = [
     ("Retail Kitchen Order", "Till sales", False,
      "What one sale sent to the kitchen, ticket by ticket. Written by the till."),
     ("Retail Kitchen Ticket", "Till sales", False,
-     "One kitchen station's ticket from a till's Send or a Sales Order: its lines and its state (started, ready, bumped). Moved only through the station ticket's calls."),
+     "One kitchen station's ticket from a till's Send or a Sales Order, and its state: started, ready, bumped."),
     ("Retail Item Availability", "Till sales", False,
      "An item marked sold out, for one store or for every store, which the till and a kitchen screen read."),
     ("POS Terminal", "Till sales", False,
@@ -354,6 +354,7 @@ WRITTEN_ELSEWHERE = {
     "Workflow Action": "iVendNext writes it with each workflow step (`apply_workflow`).",
     "Retail Partner Code": "iVendNext writes it from your service's answer to fulfil at sale.",
     "Retail Kitchen Order": "the till writes it.",
+    "Retail Kitchen Ticket": "a till's Send or `sales_order_to_kitchen` makes it; `station_ticket_move` moves its state.",
 }
 
 # The product's own apps: an added field or a change is kept only when its module belongs to one of these, so a sample, a

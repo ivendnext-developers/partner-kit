@@ -90,6 +90,30 @@
    "read_only": 0,
    "required": 0,
    "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "A bookings app or a back-office user sets these. The floor reads booked from the start of this day.",
+   "fieldname": "held_from",
+   "hidden": 0,
+   "label": "Held From",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Datetime"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "A bookings app or a back-office user sets these. The floor reads booked until this time.",
+   "fieldname": "held_to",
+   "hidden": 0,
+   "label": "Held To",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Datetime"
   }
  ],
  "lede": "One table or seat on the floor, where a check is opened.",
@@ -99,6 +123,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "recipe front_of_house; recipe guest_ordering; sample S55; sample S56",
+ "why": "contract open_check; recipe front_of_house; recipe guest_ordering; sample S45; sample S55; sample S56",
  "written_elsewhere": ""
 }

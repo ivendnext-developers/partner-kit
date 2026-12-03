@@ -159,6 +159,6 @@
    ]
   }
  },
- "why": "contract label_layout",
+ "why": "contract label_layout; recipe production_station; sample S64",
  "written_elsewhere": ""
 }

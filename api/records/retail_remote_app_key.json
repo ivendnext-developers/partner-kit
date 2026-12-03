@@ -140,7 +140,7 @@
    "description": "What the till sends to this address at each press: sale_ref (the till's own id for the sale) · store · pos_profile · company · currency · operator (the signed-in cashier's user id, personal data) · customer (the customer's id when one is on the sale, personal data) · lines (item_code, qty, uom and the line's own id for each item). No price, total, payment, serial or batch is sent.",
    "fieldname": "consent_given",
    "hidden": 0,
-   "label": "The shop agrees to send these sale details to this address",
+   "label": "The chain agrees to send these sale details to this address",
    "links_to": "",
    "read_only": 0,
    "required": 0,
