@@ -3,7 +3,7 @@
  "app": "pp_icp",
  "prefix": "PP ICP",
  "title": "Third-party payer",
- "version": "0.5.4",
+ "version": "0.5.5",
  "publisher": "Partner Programme sample",
  "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
  "allowed_urls": [
@@ -324,7 +324,7 @@
      "fieldtype": "Link",
      "label": "Price list",
      "options": "Price List",
-     "description": "When set, a sale on this plan is priced on it, and an item it does not carry, or carries at zero, cannot be sold on the plan."
+     "description": "When set, a sale on this plan is priced on it. An item it does not carry, or carries at zero, the plan does not pay: the customer pays it in full on the same sale."
     },
     {
      "fieldname": "covers",
@@ -386,7 +386,8 @@
     {
      "fieldname": "no_partial_refund",
      "fieldtype": "Check",
-     "label": "Returned whole or not at all"
+     "label": "Returned whole or not at all",
+     "description": "On: a sale this plan paid part of is returned with every line, the lines the customer paid in full too."
     },
     {
      "fieldname": "promotions_apply",

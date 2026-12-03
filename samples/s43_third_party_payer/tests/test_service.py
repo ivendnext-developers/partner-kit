@@ -117,21 +117,29 @@ class Calls(Base):
             self.assertEqual(set(l), {"line_id", "covered", "sellable", "payer_share_minor", "patient_share_minor",
                                       "covered_qty", "qty_limit", "reason", "message"})
 
-    def test_an_item_off_the_insurers_list_is_not_sellable_on_the_cover(self):
+    def test_an_item_off_the_insurers_list_is_the_customers_on_the_same_sale(self):
         code, out = self.coverage(lines=LINES + [{"line_id": "r3", "item_code": "PHD-VITC", "qty": 1, "amount": 30}])
-        self.assertEqual((out["answer"], out["lines"][2]["reason"]), ("refuse", "not_on_list"))
+        self.assertEqual((code, out["answer"]), (200, "cover"))
+        self.assertEqual(out["lines"][2], {"line_id": "r3", "covered": False, "sellable": True, "reason": "not_on_list",
+                                           "message": "PHD-VITC is not on Generic Insurer's list: the customer pays it.",
+                                           "covered_qty": 0.0, "qty_limit": None, "payer_share_minor": 0,
+                                           "patient_share_minor": 3000})
 
-    def test_an_item_at_zero_on_the_list_is_not_sellable_whatever_the_line_says(self):
-        code, out = self.coverage(lines=[{"line_id": "r1", "item_code": "PHD-TRAM-50", "qty": 1, "amount": 180}])
-        self.assertEqual((out["answer"], out["lines"][0]["reason"]), ("refuse", "zero_on_list"))
+    def test_an_item_at_zero_on_the_list_is_the_customers_whatever_the_line_says(self):
+        code, out = self.coverage(lines=[LINES[0], {"line_id": "r3", "item_code": "PHD-TRAM-50", "qty": 1,
+                                                    "amount": 180}])
+        self.assertEqual((out["answer"], out["lines"][1]["reason"]), ("cover", "zero_on_list"))
+        self.assertEqual((out["lines"][1]["payer_share_minor"], out["lines"][1]["patient_share_minor"]), (0, 18000))
 
     def test_a_list_row_counts_only_as_the_engine_applies_it(self):
         # the plan's list carries the item only in another unit, for another customer, or for a batch: not listed
+        para = {"item_code": "PHD-PARA-500", "price_list": "Generic Insurer Prices", "price_list_rate": 25}
         for extra in ({"uom": "Box"}, {"customer": "C9"}, {"batch_no": "LOT-1"}):
             self.shop.tables["Item Price"] = [dict({"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices",
-                                                    "price_list_rate": 120}, **extra)]
-            out = self.coverage(lines=[dict(LINES[0])])[1]
-            self.assertEqual((out["answer"], out["lines"][0]["reason"]), ("refuse", "not_on_list"), extra)
+                                                    "price_list_rate": 120}, **extra), dict(para)]
+            out = self.coverage()[1]
+            self.assertEqual((out["answer"], out["lines"][0]["reason"], out["lines"][0]["payer_share_minor"]),
+                             ("cover", "not_on_list", 0), extra)
         self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices",
                                            "price_list_rate": 120, "customer": "C1"}]
         self.assertEqual(self.coverage(lines=[dict(LINES[0])])[1]["answer"], "cover")   # this customer's own row
@@ -155,8 +163,10 @@ class Calls(Base):
         out = self.coverage(lines=[dict(LINES[0], uom="Box", conversion_factor=10, qty=1, amount=120)])[1]
         self.assertEqual((out["answer"], out["lines"][0]["reason"]), ("cover", None))
         self.shop.tables["Item Price"][0]["price_list_rate"] = 0
+        self.shop.tables["Item Price"].append({"item_code": "PHD-PARA-500", "price_list": "Generic Insurer Prices",
+                                               "uom": "Nos", "price_list_rate": 25})
         self.assertEqual(self.coverage(lines=[dict(LINES[0], uom="Box", conversion_factor=10, qty=1,
-                                                   amount=120)])[1]["lines"][0]["reason"], "zero_on_list")
+                                                   amount=120), LINES[1]])[1]["lines"][0]["reason"], "zero_on_list")
 
     def test_a_line_not_at_the_sales_precision_or_a_repeated_line_id_is_refused(self):
         self.assertEqual(self.coverage(lines=[dict(door_line(LINES[0]), amount_minor=3333.0)], total_minor=3333)[0], 400)
@@ -222,13 +232,13 @@ class Door(Base):
                                "pos_profile": "PHD", "operator": "o"})[1]]
         for a in answers:
             self.assertEqual(contract_errors("covers_answer", a), [], a)
-        for kw in ({}, {"lines": LINES + [{"line_id": "r3", "item_code": "PHD-VITC", "qty": 1, "amount": 30}]},
-                   {"currency": "USD"}, {"member": "m2"}):
+        vitc = {"line_id": "r3", "item_code": "PHD-VITC", "qty": 1, "amount": 30}
+        asks = ({}, {"lines": LINES + [vitc]}, {"lines": [vitc]}, {"currency": "USD"}, {"member": "m2"})
+        for kw in asks:
             out = self.coverage(**kw)[1]
             self.assertEqual(contract_errors("coverage_answer", out), [], (kw, out))
-        self.assertEqual([self.coverage(**kw)[1]["answer"] for kw in ({}, {"lines": LINES + [
-            {"line_id": "r3", "item_code": "PHD-VITC", "qty": 1, "amount": 30}]}, {"member": "m2"})],
-                         ["cover", "refuse", "no_cover"])
+        self.assertEqual([self.coverage(**kw)[1]["answer"] for kw in asks],
+                         ["cover", "cover", "no_cover", "no_cover", "no_cover"])
 
     def test_a_cover_answers_each_line_once_its_shares_adding_up_to_the_line(self):
         ask = self.coverage()[1]
@@ -861,6 +871,103 @@ class Claims(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MixedSale(Base):
+    """ICP-KE-MIXED-SALE: one insured sale with a medicine on the plan's list and one off it. The plan pays its share of
+    the listed line exactly as if it were sold alone; the off-list line is the customer's in full, on the same sale;
+    every figure to the minor unit, through the door's own handler and into the claim."""
+
+    VITC = {"line_id": "r3", "item_code": "PHD-VITC", "qty": 1, "amount": 30}     # on no list of the insurer
+    build = Claims.build
+
+    def shares(self, out):
+        return [(l["line_id"], l["payer_share_minor"], l["patient_share_minor"]) for l in out["lines"]]
+
+    def test_the_listed_lines_split_as_before_and_the_off_list_line_is_all_the_customers(self):
+        for base in ([LINES[0]], LINES):
+            alone = self.coverage(lines=base)[1]
+            code, mixed = self.coverage(lines=base + [self.VITC])
+            self.assertEqual((code, mixed["answer"]), (200, "cover"))
+            self.assertEqual(self.shares(mixed), self.shares(alone) + [("r3", 0, 3000)])
+            self.assertEqual(mixed["totals"], {"payer_share_minor": alone["totals"]["payer_share_minor"],
+                                               "patient_share_minor": alone["totals"]["patient_share_minor"] + 3000,
+                                               "total_minor": alone["totals"]["total_minor"] + 3000})
+            self.assertEqual(mixed["totals"]["payer_share_minor"], sum(l[1] for l in self.shares(mixed)))
+            self.assertEqual(mixed["totals"]["patient_share_minor"], sum(l[2] for l in self.shares(mixed)))
+            self.assertEqual(mixed["totals"]["total_minor"], sum(door_line(l)["amount_minor"] for l in base + [self.VITC]))
+            self.assertEqual(contract_errors("coverage_answer", mixed), [])
+        self.assertEqual(self.shares(self.coverage(lines=[LINES[0], self.VITC])[1]), [("r1", 19200, 4800), ("r3", 0, 3000)])
+
+    def test_zero_on_the_list_splits_the_sale_exactly_as_off_the_list(self):
+        off = self.coverage(lines=LINES + [self.VITC])[1]
+        self.shop.add("Item Price", item_code="PHD-VITC", price_list="Generic Insurer Prices", uom="Nos", price_list_rate=0)
+        zero = self.coverage(lines=LINES + [self.VITC])[1]
+        self.assertEqual((off["lines"][2]["reason"], zero["lines"][2]["reason"]), ("not_on_list", "zero_on_list"))
+        self.assertEqual((self.shares(off), off["totals"]), (self.shares(zero), zero["totals"]))
+
+    def test_the_payer_never_takes_more_than_the_rounded_total_with_a_line_off_the_list(self):
+        plan = self.shop.find("PP ICP Plan", "Generic Silver")
+        plan.update(copay_percent=0, invoice_upper_limit=0)
+        self.shop.find("PP ICP Formulary", plan["formulary"])["rows"] = [{"item_group": "Prescription Medicines",
+                                                                         "covered": 1}]
+        lines = [dict(LINES[0], amount=240.03), dict(self.VITC, amount=0.01)]
+        out = self.coverage(lines=lines, rounding_minor=-4)[1]          # the till rounds 240.04 to 240.00
+        self.assertEqual(self.shares(out), [("r1", 24000, 3), ("r3", 0, 1)])
+        self.assertEqual(out["totals"], {"payer_share_minor": 24000, "patient_share_minor": 4, "total_minor": 24004})
+        self.assertEqual(contract_errors("coverage_answer", out), [])
+
+    def test_a_whole_sale_discount_with_a_line_off_the_list_bills_the_plan_to_the_cent(self):
+        # the measured Sandton sale (Door, above) plus a 10.00 line off the list with its 20% of the sale's discount:
+        # the two listed lines answer exactly as without it; the off-list line, its discount and tax, is the customer's
+        Door.whole_sale_discount_plan(self)
+        listed = [Door.sale_line("r1", "PHD-AMOX-500", 2500, 500, 2300, 2000),
+                  Door.sale_line("r2", "PHD-PARA-500", 3000, 600, 2760, 2400)]
+        off = Door.sale_line("r3", "PHD-VITC", 1000, 200, 920, 800)
+        alone = self.coverage(lines=listed, tax_included=False)[1]
+        mixed = self.coverage(lines=listed + [off], tax_included=False)[1]
+        self.assertEqual(alone["totals"], {"payer_share_minor": 3795, "patient_share_minor": 1265, "total_minor": 5060})
+        self.assertEqual(self.shares(mixed), self.shares(alone) + [("r3", 0, 920)])
+        self.assertEqual(mixed["totals"], {"payer_share_minor": 3795, "patient_share_minor": 2185, "total_minor": 5980})
+
+    def test_a_sale_with_no_line_on_the_list_is_no_cover(self):
+        for lines in ([self.VITC], [self.VITC, {"line_id": "r4", "item_code": "PHD-TRAM-50", "qty": 1, "amount": 180}]):
+            code, out = self.coverage(lines=lines)
+            self.assertEqual((code, out["answer"], out["code"]), (200, "no_cover", "pays_nothing"))
+            self.assertEqual(contract_errors("coverage_answer", out), [])
+
+    def book_mixed(self, name="WLD-26-000075"):
+        out = self.coverage(sale_ref=name, lines=[LINES[0], self.VITC])[1]
+        lines = door_lines(dict(out, lines=out["lines"][:1]))
+        lines.append({"name": "r3", "item_code": "PHD-VITC", "qty": 1, "stock_qty": 1, "uom": "Nos",
+                      "warehouse": "Pharmacy Dispensary", "payer_share": "0.00", "patient_share": "30.00",
+                      "payer_covered_qty": 0})
+        self.shop.book(name, lines)
+        return out
+
+    def test_the_claim_bills_only_the_listed_lines_share_the_door_booked(self):
+        out = self.book_mixed()
+        self.assertEqual(self.build()[1]["message"]["body"], "1 claims made, 0 reduced by returns, 0 failed.")
+        (c,) = self.shop.rows("PP ICP Claim")
+        self.assertEqual([(l["line_no"], l["item_code"], l["payer_share"]) for l in c["lines"]],
+                         [(1, "PHD-AMOX-500", "192.00")])
+        self.assertEqual((c["payer_share"], c["total"]), ("192.00", "240.00"))
+        self.assertEqual(Decimal(c["payer_share"]) * 100, out["totals"]["payer_share_minor"])
+        self.call("/icp/press/file", press("PP ICP Payer", "GEN-INS"), "file")
+        rows = list(csv.DictReader(io.StringIO(self.shop.rows("PP ICP Claim Batch")[0]["csv"])))
+        self.assertEqual([(r["line"], r["item_code"], r["payer_share"]) for r in rows], [("1", "PHD-AMOX-500", "192.00")])
+
+    def test_returning_the_whole_mixed_sale_gives_the_plan_back_its_share_only(self):
+        # with no partial refunds the door demands every line back, the off-list line too; it gave the plan nothing
+        self.book_mixed()
+        self.build()
+        self.shop.book("WLD-26-000075-RET", [
+            {"name": "x1", "item_code": "PHD-AMOX-500", "qty": -2, "pos_invoice_item": "r1", "payer_back": "-192.00"},
+            {"name": "x2", "item_code": "PHD-VITC", "qty": -1, "pos_invoice_item": "r3", "payer_back": "0"}],
+            is_return=1, return_against="WLD-26-000075", payer_claim_ref="GEN-INS-WLD-26-000075")
+        self.assertEqual(self.build()[1]["message"]["body"], "0 claims made, 1 reduced by returns, 0 failed.")
+        c = self.shop.find("PP ICP Claim", "GEN-INS-WLD-26-000075")
+        self.assertEqual((c["payer_share"], c["status"]), ("0.00", "Returned"))
 
 
 class ManyShops(unittest.TestCase):

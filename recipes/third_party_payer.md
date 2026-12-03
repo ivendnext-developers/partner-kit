@@ -87,10 +87,13 @@ use the till's own *On Account* tender instead: there is nothing to split.
    `total_minor`; your share never more than the sale's rounded total. Keep `claim_ref` the same on every ask for
    one `sale_ref`. Answer one of three: `cover`; `refuse`, a line not sellable on this cover, with its reason and
    message; or `no_cover`. **Split the sale, never re-price it** (`copay.py`): spread your share over the covered
-   lines to the minor unit, and refuse a line your plan's list does not carry, or carries at zero (`not_on_list`,
-   `zero_on_list`), by **reading your list itself**, never from `rate_minor`: the till keeps the price it would otherwise give a
-   line the list does not carry (the customer's own default list, else the store's). An answer that breaks any of these rules is refused whole, and reads as a service
-   that is down.
+   lines to the minor unit. A line your plan's list does not carry, or carries at zero, is the customer's in full on
+   the same sale: answer it `covered: false`, `sellable: true`, its reason (`not_on_list`, `zero_on_list`), a message
+   saying the customer pays it, and a payer share of 0, so one prescription stays one sale (a sale with no line on
+   the list pays nothing: answer `no_cover`). Judge it by **reading your list itself**, never from `rate_minor`: the
+   till keeps the price it would otherwise give a line the list does not carry (the customer's own default list, else
+   the store's). With `no_partial_refund`, a return takes back that line too. An answer that breaks any of these
+   rules is refused whole, and reads as a service that is down.
 6. **Make claims from the feed** (`claims.py`): the door books your share as a payment row on the shop's clearing
    mode and, in the same transaction, a journal moving it to `payer_customer`; the sale's payer record stores your
    answer and each line's shares (payer page §4b). On each booked sale the feed names, read the POS Invoice (never

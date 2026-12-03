@@ -181,37 +181,58 @@ class EveryCombination(unittest.TestCase):
 
 
 class PriceList(unittest.TestCase):
-    """A pharmacy's insurer rule: on a plan with a price list, an item off it or at zero on it is not sellable on the cover."""
+    """A pharmacy's insurer rule: on a plan with a price list, an item off it or at zero on it is not the plan's: the
+    customer pays it in full on the same sale, and the plan pays its share of the others."""
 
-    def answer(self, prices):
-        return C.coverage(shaped_sale(), plan(price_list="Generic Insurer Prices"), MEMBER, False, prices,
+    def answer(self, prices, **pkw):
+        return C.coverage(shaped_sale(), plan(price_list="Generic Insurer Prices", **pkw), MEMBER, False, prices,
                           {"title": "Generic Insurer", "active": 1})
 
     def test_both_items_listed_and_priced_is_covered(self):
         self.assertEqual(self.answer({"A": 100, "B": 80})["answer"], "cover")
 
-    def test_an_item_off_the_list_is_refused_in_the_payers_words(self):
+    def test_an_item_off_the_list_is_the_customers_in_the_payers_words(self):
         a = self.answer({"A": 100})
-        self.assertEqual(a["answer"], "refuse")
+        self.assertEqual(a["answer"], "cover")
         b = a["lines"][1]
-        self.assertEqual((b["sellable"], b["reason"]), (False, "not_on_list"))
-        self.assertEqual(b["message"], "B is not covered by Generic Insurer's price list.")       # VR-29
+        self.assertEqual((b["covered"], b["sellable"], b["reason"]), (False, True, "not_on_list"))
+        self.assertEqual(b["message"], "B is not on Generic Insurer's list: the customer pays it.")       # VR-29
+        self.assertEqual((b["payer_share"], b["patient_share"]), ("0", "360.00"))
 
-    def test_an_item_at_zero_on_the_list_is_refused(self):
+    def test_an_item_at_zero_on_the_list_is_the_customers(self):
         a = self.answer({"A": 100, "B": 0})
-        self.assertEqual((a["answer"], a["lines"][1]["reason"]), ("refuse", "zero_on_list"))
-        self.assertEqual(a["lines"][1]["message"], "B has no price on Generic Insurer's price list.")  # VR-36
+        self.assertEqual((a["answer"], a["lines"][1]["reason"]), ("cover", "zero_on_list"))
+        self.assertEqual(a["lines"][1]["message"], "B has no price on Generic Insurer's list: the customer pays it.")
+        self.assertEqual((a["lines"][1]["payer_share"], a["lines"][1]["patient_share"]), ("0", "360.00"))
 
     def test_the_lines_own_rate_never_counts(self):
-        # the till re-prices a zero row from the store's list: the line carries 360, the payer's list says 0
-        self.assertEqual(self.answer({"A": 100, "B": 0})["lines"][1]["sellable"], False)
+        # the till keeps the line's price when the plan's list has a zero row: the line carries 360, the list says 0
+        self.assertEqual(self.answer({"A": 100, "B": 0})["lines"][1]["covered"], False)
 
-    def test_a_refused_line_pays_nothing_from_the_payer(self):
-        a = self.answer({"A": 100})
-        self.assertEqual(a["lines"][1]["payer_share"], "0")
+    def test_the_listed_line_is_split_exactly_as_if_it_were_alone(self):
+        # A alone: the plan pays 540 less 20% of 600 (the co-pay before the discount), the customer 120; B is all hers
+        alone = C.coverage(shaped_sale(lines=shaped_sale()["lines"][:1]), plan(price_list="Generic Insurer Prices",
+                           copay_percent=20), MEMBER, False, {"A": 100})
+        mixed = self.answer({"A": 100}, copay_percent=20)
+        self.assertEqual((alone["lines"][0]["payer_share"], alone["lines"][0]["patient_share"]), ("420.00", "120.00"))
+        self.assertEqual([(l["payer_share"], l["patient_share"]) for l in mixed["lines"]],
+                         [("420.00", "120.00"), ("0", "360.00")])
+        self.assertEqual(mixed["totals"], {"payer_share": "420.00", "patient_share": "480.00", "total": "900.00"})
 
-    def test_a_plan_without_a_price_list_never_refuses_on_price(self):
-        self.assertEqual(C.coverage(shaped_sale(), plan(), MEMBER, False, {})["answer"], "cover")
+    def test_off_list_and_zero_on_list_split_the_same(self):
+        off, zero = self.answer({"A": 100}, copay_percent=20), self.answer({"A": 100, "B": 0}, copay_percent=20)
+        self.assertEqual([(l["payer_share"], l["patient_share"]) for l in off["lines"]],
+                         [(l["payer_share"], l["patient_share"]) for l in zero["lines"]])
+        self.assertEqual(off["totals"], zero["totals"])
+
+    def test_a_sale_with_no_line_on_the_list_pays_nothing(self):
+        a = self.answer({})
+        self.assertEqual((a["answer"], a["totals"]["payer_share"], a["totals"]["patient_share"]),
+                         ("cover", "0.00", "900.00"))      # the door's answer turns this into no_cover (test_service)
+
+    def test_a_plan_without_a_price_list_never_judges_the_list(self):
+        self.assertEqual([l["reason"] for l in C.coverage(shaped_sale(), plan(), MEMBER, False, {})["lines"]],
+                         [None, None])
 
 
 class WhoMayBuyOnCover(unittest.TestCase):
