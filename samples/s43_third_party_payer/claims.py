@@ -2,7 +2,8 @@
 
     build_claim(sale, payer, member)        a claim from a sale the payer door booked (payer.md §4b: what it stores)
     apply_return(claim, split)              a return's give-back on its claim's lines
-    claims_file(claims, payer)              the generic payer's claims file (CSV), one row per claim line
+    claims_file(claims, payer)              the generic payer's claims file (CSV), one row per claim line, each claim
+                                            named by its sale's own number and each line by its position on the sale
     move(claim, to, **why)                  a status change, refused in words when the flow does not allow it
     match_remittance(lines, claims)         a payer's remittance against its claims: expected against received
 
@@ -15,8 +16,9 @@ re-calculated here (the door stored the split it booked); a return reduces each 
 What a payer needs on a claim is its data (the payer's ``needs_*`` ticks, from the data set), never code: Saudi's NPHIES
 bills a drug by its GTIN, Abu Dhabi's Shafafiya wants dose and frequency per line, Ghana's NHIA claim form the member
 number and card serial (`Pharmacy_Regulatory_Matrix.md` §SA, §AE, §GH). A claim missing what its payer needs is
-*Incomplete* and is never put in a file: the claims clerk fills it on the Desk first. ⚠ The counter-rules app (K1)
-keeps a prescription's directions as free text, with no structured dose or frequency, so the clerk types them.
+*Incomplete* and is never put in a file: the claims clerk fills it on the Desk first. A line's dose is the sale line's
+own line detail *Dose* (the counter-rules app's, typed on the till's line), and its frequency the line's own line
+detail *Frequency* where the store has made one: a payer that needs them structured is a partner's format.
 """
 from __future__ import annotations
 
@@ -59,6 +61,8 @@ FLOW = {
     BILLED: (),
     RETURNED: (),
 }
+LINE_FIELDS = ("line_id", "line_no", "item_code", "gtin", "qty", "uom", "amount", "payer_share", "patient_share", "dose",
+               "frequency")
 FILE_COLUMNS = ("claim_ref", "sale_date", "store", "member_number", "card_serial", "policy_number", "prescription",
                 "prescriber", "prescriber_licence", "line", "item_code", "gtin", "qty", "uom", "dose", "frequency",
                 "amount", "payer_share", "patient_share")
@@ -69,15 +73,15 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
 
     sale (the door's record of the sale, payer.md §4b): {doctype, name, posting_date, store, customer, claim_ref,
       payer, plan, member, prescription, prescriber, prescriber_licence, is_return,
-      lines: [{line_id, item_code, gtin, qty, uom, amount, payer_share, patient_share, dose?, frequency?}]}
+      lines: [{line_id, line_no, item_code, gtin, qty, uom, amount, payer_share, patient_share, dose?, frequency?}]}
+      (line_id: the sale line's own row, which a return names; line_no: its position on the sale, which the file names)
     payer: the payer record (its needs_* ticks); member: the member record.
     """
     lines = []
     for l in sale.get("lines") or []:
         if D(l.get("payer_share")) <= 0:
             continue                      # an uncovered or refused line is the patient's: never on a claim
-        lines.append({k: l.get(k) for k in ("line_id", "item_code", "gtin", "qty", "uom", "amount", "payer_share",
-                                             "patient_share", "dose", "frequency")})
+        lines.append({k: l.get(k) for k in LINE_FIELDS})
     claim = {
         "name": sale["claim_ref"], "claim_ref": sale["claim_ref"], "payer": sale["payer"], "plan": sale.get("plan"),
         "member": sale.get("member"), "customer": sale.get("customer"), "sale_doctype": sale["doctype"],
@@ -95,6 +99,17 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
     return claim
 
 
+def line_no(line: dict):
+    """A claim line as the clerk and the payer read it: its position on the sale (a claim made before 0.5.4 has none,
+    and keeps the sale line's own row)."""
+    return line.get("line_no") or line.get("line_id")
+
+
+def file_ref(claim: dict) -> str:
+    """The claim as the payer's file names it: its sale's own number (the receipt's), else its reference."""
+    return claim.get("sale") or claim["claim_ref"]
+
+
 def what_is_missing(claim: dict, payer: dict) -> list[str]:
     """What the claim's payer needs that the claim does not carry, in words."""
     miss = []
@@ -106,9 +121,9 @@ def what_is_missing(claim: dict, payer: dict) -> list[str]:
         miss.append("the prescription")
     for l in claim.get("lines") or []:
         if int(payer.get("needs_gtin") or 0) and not l.get("gtin"):
-            miss.append(f"the GTIN of line {l['line_id']} ({l['item_code']})")
+            miss.append(f"the GTIN of line {line_no(l)} ({l['item_code']})")
         if int(payer.get("needs_dose_frequency") or 0) and not (l.get("dose") and l.get("frequency")):
-            miss.append(f"the dose and frequency of line {l['line_id']} ({l['item_code']})")
+            miss.append(f"the dose and frequency of line {line_no(l)} ({l['item_code']})")
     if not claim.get("lines"):
         miss.append("a line the payer pays part of")
     return miss
@@ -168,8 +183,9 @@ def claims_file(claims: list[dict], payer: dict) -> str:
             share = D(l["payer_share"]) - D(l.get("payer_back"))
             if share <= 0:
                 continue
-            row = dict(c, line=l["line_id"], **{k: l.get(k) for k in ("item_code", "gtin", "qty", "uom", "dose",
-                                                                       "frequency", "amount", "patient_share")})
+            row = dict(c, claim_ref=file_ref(c), line=line_no(l),
+                       **{k: l.get(k) for k in ("item_code", "gtin", "qty", "uom", "dose", "frequency", "amount",
+                                                "patient_share")})
             row["payer_share"] = str(share)
             w.writerow([row.get(k) for k in FILE_COLUMNS])
     return out.getvalue()

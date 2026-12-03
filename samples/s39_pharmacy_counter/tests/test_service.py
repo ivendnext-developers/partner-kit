@@ -558,6 +558,60 @@ class TillFill(Base):
         self.assertEqual(self.sell(("AMOX", "Rx", 21), rx="RX1", route="/rxc/dispensary/fill")[1]["fill"],
                          {f"{P} Rx Date": "2026-10-19"})
 
+    def test_the_0_2_4_address_fills_the_prescribers_address_too_so_kenyas_book_line_prints_whole(self):
+        # PH-AF-KIT (KE-BOOK-DETAILS b): the walk's Prescription Book read "Incomplete: Prescriber's address" on every
+        # line the pharmacist did not type it on; the address is now kept on the prescription and filled at Pay
+        self.shop.rows(f"{P} Prescription")[-1].update(prescriber_address="Parklands Family Clinic, Nairobi",
+                                                        fills_authorised=3)     # three sales below, one fill each
+        route = "/rxc/dispensary/fills-address"
+        want = {f"{P} Rx Date": "2026-10-19", f"{P} Prescriber": "Dr Who", f"{P} Prescriber Licence": "MDCN/12345",
+                f"{P} Prescriber Address": "Parklands Family Clinic, Nairobi"}
+        first = self.sell(("AMOX", "Rx", 21), rx="RX1", route=route)
+        self.assertEqual(first, (200, {"verdict": "allow", "fill": want}))
+        reads = [c for c in self.shop.calls if c[0] == "list" and c[1] == f"{P} Prescription"]
+        self.assertTrue(reads and all("prescriber_address" in c[3] for c in reads))
+        # the till writes the fill and asks again on the filled sale: what it holds stays (the date is answered again,
+        # as at 0.1.6), one reservation
+        again = self.sell(("AMOX", "Rx", 21), rx="RX1", route=route, details={k.split(" ", 2)[2]: v for k, v in want.items()})
+        self.assertEqual(again, (200, {"verdict": "allow", "fill": {f"{P} Rx Date": "2026-10-19"}}))
+        self.assertEqual(len(self.shop.dispensings()), 1)
+        # an address the pharmacist typed is kept, the rest still fills; a typed prescriber stops the address too
+        typed = self.sell(("AMOX", "Rx", 21), rx="RX1", route=route, sale_ref="sale-2",
+                          details={"Prescriber Address": "Ward 4, Kenyatta Hospital"})[1]["fill"]
+        self.assertEqual(typed, {k: v for k, v in want.items() if k != f"{P} Prescriber Address"})
+        locum = self.sell(("AMOX", "Rx", 21), rx="RX1", route=route, sale_ref="sale-3", details={"Prescriber": "Dr Ade"})
+        self.assertEqual(locum[1]["fill"], {f"{P} Rx Date": "2026-10-19"})
+
+    def test_a_prescription_with_no_address_fills_the_rest_and_the_old_addresses_never_ask_for_one(self):
+        # a shop still on 0.2.3 has no prescriber_address field and calls 0.1.6's address: never asked for it there
+        route = "/rxc/dispensary/fills-address"
+        out = self.sell(("AMOX", "Rx", 21), rx="RX1", route=route)[1]
+        self.assertNotIn(f"{P} Prescriber Address", out["fill"])
+        self.assertEqual(out["fill"][f"{P} Prescriber"], "Dr Who")
+        self.shop.calls.clear()
+        self.shop.rows(f"{P} Prescription")[-1]["prescriber_address"] = "Parklands Family Clinic, Nairobi"
+        old = self.sell(("AMOX", "Rx", 21), rx="RX1", route="/rxc/dispensary/fills", sale_ref="sale-9")[1]
+        self.assertNotIn(f"{P} Prescriber Address", old["fill"])
+        reads = [c for c in self.shop.calls if c[0] == "list" and c[1] == f"{P} Prescription"]
+        self.assertTrue(reads and not any("prescriber_address" in c[3] for c in reads))
+
+    def test_two_addresses_for_one_prescriber_fill_none_of_them(self):
+        self.shop.rows(f"{P} Prescription")[-1]["prescriber_address"] = "Parklands Family Clinic, Nairobi"
+        self.shop.prescription("RX2", "Ann", "PARA", 7, written="2026-10-19", directions="one a day",
+                               address="Westlands Medical Centre, Nairobi")
+        out = self.sell(("AMOX", "Rx", 21), ("PARA", "Rx", 7), rx="RX1, RX2", route="/rxc/dispensary/fills-address")[1]
+        self.assertEqual(out["fill"][f"{P} Prescriber"], "Dr Who")
+        self.assertNotIn(f"{P} Prescriber Address", out["fill"])
+
+    def test_two_prescribers_at_one_address_fill_no_address(self):
+        # the address goes only with the one prescriber it fills: two doctors fill none of the three
+        self.shop.rows(f"{P} Prescription")[-1]["prescriber_address"] = "Parklands Family Clinic, Nairobi"
+        self.shop.prescription("RX2", "Ann", "PARA", 7, written="2026-10-19", directions="one a day",
+                               address="Parklands Family Clinic, Nairobi")
+        self.shop.rows(f"{P} Prescription")[-1]["prescriber"] = "Dr Ade"
+        out = self.sell(("AMOX", "Rx", 21), ("PARA", "Rx", 7), rx="RX1, RX2", route="/rxc/dispensary/fills-address")[1]
+        self.assertEqual(out.get("fill"), {f"{P} Rx Date": "2026-10-19"})
+
     def test_two_prescribers_on_one_sale_fill_neither(self):
         self.shop.prescription("RX2", "Ann", "AMOX", 7, written="2026-10-19", directions="one a day")
         self.shop.rows(f"{P} Prescription")[-1]["prescriber"] = "Dr Ade"

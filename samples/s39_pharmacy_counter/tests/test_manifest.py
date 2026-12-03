@@ -67,7 +67,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_sale_details_are_the_ones_the_service_reads_and_never_required(self):
         import rxrules
-        want = [f"{P} {s}" for s in (rxrules.RX, rxrules.PRESCRIBER, rxrules.LICENCE, rxrules.DIRECTIONS, rxrules.RX_DATE)]
+        want = [f"{P} {s}" for s in (rxrules.RX, rxrules.PRESCRIBER, rxrules.LICENCE, rxrules.DIRECTIONS, rxrules.RX_DATE,
+                                      rxrules.ADDRESS)]
         self.assertEqual([a for a in MANIFEST["sale_attributes"]], [{"name": n} for n in want])
 
     def test_the_desk_fields_are_the_ones_the_service_reads_on_each_document(self):
@@ -190,7 +191,8 @@ class ManifestTest(unittest.TestCase):
         import rxrules
         disp, front = SUBS["dispensary"], SUBS["front"]
         # 0.1.6 (PH-K5): the prescriber and the licence too, at 0.1.6's own address; its list is the address's exactly
-        listed = [f"{P} {x}" for x in (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE)]
+        # 0.2.4 (PH-AF-KIT): and the prescriber's address, at 0.2.4's own address (a shop on 0.1.6 keeps its list)
+        listed = [f"{P} {x}" for x in (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE, rxrules.ADDRESS)]
         self.assertEqual(disp["settings"], {"fill_attributes": listed})
         path = "/" + disp["endpoint_url"].split("/", 3)[3]
         self.assertEqual([f"{P} {x}" for x in app.FILLS[path]], listed)

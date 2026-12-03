@@ -88,7 +88,8 @@ SWEEP_DAYS = 3         # the reservations of these last days are swept; an older
 SWEEP_MAX = 50         # reservations read per shop and sweep, the newest first
 SWEEP_WRITES = 25      # statuses written per shop and sweep; the next sweep writes the rest
 #        route                   (secret key, point)
-ROUTES = {"/rxc/dispensary/fills": ("dispensary", "check"),    # 0.1.6's: the date, the prescriber and the licence
+ROUTES = {"/rxc/dispensary/fills-address": ("dispensary", "check"),   # 0.2.4's: and the prescriber's address
+          "/rxc/dispensary/fills": ("dispensary", "check"),    # 0.1.6's: the date, the prescriber and the licence
           "/rxc/dispensary/fill": ("dispensary", "check"),     # 0.1.4's address: its subscription lists the date to fill
           "/rxc/dispensary": ("dispensary", "check"),          # 0.1.3's: a fill there would be refused whole (its list is empty)
           "/rxc/front": ("front", "check"),
@@ -97,7 +98,8 @@ ROUTES = {"/rxc/dispensary/fills": ("dispensary", "check"),    # 0.1.6's: the da
           "/rxc/desk/invoice": ("desk_invoice", "doccheck")}
 # the sale details each address's subscription lists to fill (a fill naming any other is refused whole by the till)
 FILLS = {"/rxc/dispensary/fill": (rxrules.RX_DATE,),
-         "/rxc/dispensary/fills": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE)}
+         "/rxc/dispensary/fills": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE),
+         "/rxc/dispensary/fills-address": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE, rxrules.ADDRESS)}
 PRESSES = {"/rxc/erasure/list": "list_due", "/rxc/erasure/erase": "erase"}     # route → secret key (desk_action/1)
 PRESS_BY = 7.0         # seconds a press works before it answers what it did (its button waits 10)
 PRESS_READ = 5.0       # each read or delete in a press waits at most this
@@ -315,7 +317,8 @@ class Service:
             record = pool.submit(self._list, shop, self.dt("Patient"), ["name", "customer"], mine) if ids else None
             has = {f: {k: pool.submit(self._list, shop, self.dt("Patient"), ["name", "customer"], mine + c)
                        for k, c in a.items()} for f, a in asks.items()}
-            rx = pool.submit(self._rx_headers, shop, refs, cust) if refs else None
+            rx = pool.submit(self._rx_headers, shop, refs, cust,
+                             rxrules.ADDRESS in (ctx.get("fill_names") or ())) if refs else None
             disp = pool.submit(self._dispensings, shop, [["customer", "=", cust]])
             sent = pool.submit(self.sent_sales, shop, ctx) if ctx["source"] == "till" and ctx["stage"] == "sale" else None
             if not known.result():
@@ -393,9 +396,11 @@ class Service:
         return {"active": rxrules._flag(row.get("active")), "valid_until": rxrules._date(row.get("valid_until")),
                 "delegate": rxrules._flag(row.get("delegate")), "full_name": rxrules._text(row.get("full_name"))} if row else None
 
-    def _rx_headers(self, shop, refs, customer):
+    def _rx_headers(self, shop, refs, customer, address=False):
+        # the prescriber's address only at 0.2.4's filling address: a shop still on an earlier version has no such field
+        # and would refuse a list naming it
         fields = ["name", "reference", "customer", "date_written", "fills_authorised", "retained", "status", "prescriber",
-                  "prescriber_licence"]
+                  "prescriber_licence"] + (["prescriber_address"] if address else [])
         by_name = self._list(shop, self.dt("Prescription"), fields, [["name", "in", refs]])
         by_ref = self._list(shop, self.dt("Prescription"), fields, [["reference", "in", refs], ["customer", "=", customer]])
         seen = {r["name"] for r in by_name}

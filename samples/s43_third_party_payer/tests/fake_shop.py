@@ -91,9 +91,10 @@ class FakeShop:
 
     def feed(self, url, key, call, body):
         self._down(("feed", call))
-        if call == "events":
-            return {"events": [e for e in self.events if e["id"] not in self.done][: body.get("limit", 50)],
-                    "page": None}
+        if call == "events":                   # the oldest not done, up to the limit; a page token while more wait
+            waiting = [e for e in self.events if e["id"] not in self.done]
+            limit = body.get("limit", 100)
+            return {"events": waiting[:limit], "page": "more" if len(waiting) > limit else None}
         if call == "done":
             self.done.update(body["ids"])
             return {"done": len(body["ids"])}
@@ -108,6 +109,12 @@ class FakeShop:
             return {"refused": self.refuse}
         self.billed.append(body)
         return {"journal": f"JV-{len(self.billed)}"}
+
+    def ordinary(self, name, doctype="POS Invoice"):
+        """A sale no payer pays part of (no payer record), with its feed event: a chain's day is mostly these."""
+        self.add(doctype, name=name, docstatus=1, customer="Walk-in", is_return=0, items=[{"idx": 1, "name": f"{name}-1"}])
+        ev = {"POS Invoice": "sale.booked", "Sales Invoice": "invoice.booked"}[doctype]
+        self.events.append({"id": f"ev-{len(self.events) + 1}", "event": ev, "doc_type": doctype, "doc_name": name})
 
     # ── a shop with the generic insurer set up ────────────────────────────────
 

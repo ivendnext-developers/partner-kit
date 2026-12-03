@@ -70,8 +70,9 @@ REFUSAL_MAX = 250       # the door's words in a press's answer, whose body the d
 SKEW_S = 300
 READ_TIMEOUT = 2.0      # the door waits at most 5 s for an answer; each read here waits at most this
 ANSWER_BY = 4.0         # past it the service answers 503 (the door says the payer cannot be reached) rather than late
-FEED_PAGE = 50          # events read per press of *Build claims*; a press past PRESS_BY seconds stops and says so
-PRESS_BY = 8.0
+FEED_PAGE = 500         # events read at a time by *Build claims* (the feed's most); a press past PRESS_BY seconds stops
+PRESS_BY = 8.0          # and says so (a Desk button waits 10 s)
+NAMES_PER_READ = 100    # sales asked for by name in one list read (the names travel in the address)
 LINES_MAX = 200
 #        route                   (secret key, point)
 ROUTES = {"/icp/payer": ("payer", "payer"),
@@ -92,6 +93,9 @@ DOOR = {"payer": "payer_code", "plan": "plan", "member": "member", "claim_ref": 
         "prescription": "prescription", "prescriber": "prescriber", "prescriber_licence": "prescriber_licence",
         "line_payer": "payer_share", "line_patient": "patient_share", "line_qty": "covered_qty", "line_gtin": "gtin",
         "line_back": "back", "journal": "journal"}
+# the till's line details on a sale (one row per detail, naming its line by position): the counter-rules app's *Dose*,
+# typed on the line for the dispensing label, and a *Frequency* where the store made one
+LINE_DETAILS, DOSE, FREQUENCY = "custom_pos_invoice_transaction_item_attribute", "Dose", "Frequency"
 NO_END = "9999-12-31"   # a cover with no end date: the door takes a date
 SALES = {"sale.booked": "POS Invoice", "return.booked": "POS Invoice", "invoice.booked": "Sales Invoice"}
 
@@ -364,13 +368,19 @@ class Service:
                 it.get("pos_invoice") for it in doc.get("items") or [])):
             return None         # the till sale's own posting: its claim is the POS sale's, made from that record
         by_line = {ln.get("line"): ln for ln in rec.get("lines") or []}
+        said = {}
+        for x in doc.get(LINE_DETAILS) or []:
+            said.setdefault(str(x.get("row_no_ref")), {})[x.get("transaction_item_attribute")] = x.get("attribute_value")
         rows = [(it, by_line.get(it.get("idx") or i) or {}) for i, it in enumerate(doc.get("items") or [], 1)]
-        lines = [{"line_id": it.get("name"), "item_code": it.get("item_code"), "gtin": ln.get(DOOR["line_gtin"]) or it.get("barcode") or None,
+        lines = [{"line_id": it.get("name"), "line_no": it.get("idx") or i, "item_code": it.get("item_code"), "gtin": ln.get(DOOR["line_gtin"]) or it.get("barcode") or None,
                   "qty": ln.get(DOOR["line_qty"]) or it.get("qty"), "uom": it.get("uom"),
                   "amount": str(C.D(ln.get(DOOR["line_payer"])) + C.D(ln.get(DOOR["line_patient"]))),
                   "payer_share": ln.get(DOOR["line_payer"]), "patient_share": ln.get(DOOR["line_patient"]),
                   "payer_back": ln.get(DOOR["line_back"]), "returned_line": it.get("pos_invoice_item")
-                  or it.get("sales_invoice_item"), "back_qty": abs(C.D(it.get("qty")))} for it, ln in rows]
+                  or it.get("sales_invoice_item"), "back_qty": abs(C.D(it.get("qty"))),
+                  "dose": said.get(str(it.get("idx") or i), {}).get(DOSE) or None,
+                  "frequency": said.get(str(it.get("idx") or i), {}).get(FREQUENCY) or None}
+                 for i, (it, ln) in enumerate(rows, 1)]
         return {"doctype": doctype, "name": doc["name"], "posting_date": doc.get("posting_date"),
                 "store": doc.get("set_warehouse") or (doc.get("items") or [{}])[0].get("warehouse"),
                 "customer": doc.get("customer"), "is_return": int(doc.get("is_return") or 0),
@@ -383,18 +393,21 @@ class Service:
         duplicate the shop refuses), then marked done."""
         t0, made, reduced, skipped, failed = time.monotonic(), 0, 0, 0, 0
         ours = {r["name"] for r in self._list(shop, self.dt("Payer"), ["name"])}
-        page = None
-        while time.monotonic() - t0 < PRESS_BY:
+        page, more = None, False
+        while True:
             got = self.api.feed(shop["url"], shop["key"], "events", {"limit": FEED_PAGE} | ({"page": page} if page
                                                                                               else {}))
             events, page = got.get("events") or [], got.get("page")
             if not events:
                 break
-            done = []
+            done, payer_legs = [], self.payer_legs(shop, events)
             for ev in events:
+                if time.monotonic() - t0 >= PRESS_BY:   # the Desk waits 10 s: what is not done waits for the next press
+                    more = True
+                    break
                 doctype = SALES.get(ev.get("event"))
                 try:
-                    if doctype and ev.get("doc_type") == doctype:
+                    if doctype and ev.get("doc_type") == doctype and (doctype, ev.get("doc_name")) in payer_legs:
                         r = self.handle_sale(shop, doctype, ev.get("doc_name"), ours)
                         made, reduced, skipped = made + (r == "made"), reduced + (r == "reduced"), skipped + (r == "-")
                     done.append(ev["id"])
@@ -402,11 +415,25 @@ class Service:
                     failed += 1
                     self.api.feed(shop["url"], shop["key"], "failed", {"id": ev.get("id"), "error": type(e).__name__})
             self.api.feed(shop["url"], shop["key"], "done", {"ids": done})
-            if not page:
+            more = more or bool(page and time.monotonic() - t0 >= PRESS_BY)
+            if more or not page:
                 break
-        more = " More sales are waiting: press again." if time.monotonic() - t0 >= PRESS_BY else ""
-        return {"made": made, "reduced": reduced, "not_ours": skipped, "failed": failed, "more": bool(more),
-                "text": f"{made} claims made, {reduced} reduced by returns, {failed} failed.{more}"}
+        return {"made": made, "reduced": reduced, "not_ours": skipped, "failed": failed, "more": more,
+                "text": f"{made} claims made, {reduced} reduced by returns, {failed} failed."
+                        + (" More sales are waiting: press again." if more else "")}
+
+    def payer_legs(self, shop, events) -> set:
+        """The page's sales that carry a payer leg (they name their payer record), in one read per record type: a
+        chain's day is hundreds of sales and a handful on a payer, and only those are read whole."""
+        out = set()
+        for doctype in sorted(set(SALES.values())):
+            names = sorted({ev.get("doc_name") for ev in events if SALES.get(ev.get("event")) == doctype
+                            and ev.get("doc_type") == doctype and ev.get("doc_name")})
+            for i in range(0, len(names), NAMES_PER_READ):
+                some = names[i:i + NAMES_PER_READ]
+                rows = self._list(shop, doctype, ["name", LINK], [["name", "in", some]], limit=len(some))
+                out |= {(doctype, r.get("name")) for r in rows if r.get(LINK)}
+        return out
 
     def handle_sale(self, shop, doctype, name, ours) -> str:
         doc = self._one(shop, doctype, name) or {}
@@ -436,8 +463,7 @@ class Service:
         member = self._one(shop, self.dt("Member"), sale["member"]) or {}
         claim = K.build_claim(sale, payer, member)
         doc = {k: v for k, v in claim.items() if k != "name"}
-        doc["lines"] = [{k: l.get(k) for k in ("line_id", "item_code", "gtin", "qty", "uom", "amount", "payer_share",
-                                               "patient_share", "dose", "frequency")} for l in claim["lines"]]
+        doc["lines"] = [{k: l.get(k) for k in K.LINE_FIELDS} for l in claim["lines"]]
         out = self.api.insert(shop["url"], shop["key"], self.dt("Claim"), doc)
         if out.get("duplicate"):
             held = self._one(shop, self.dt("Claim"), claim["claim_ref"]) or {}
