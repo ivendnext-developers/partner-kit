@@ -177,6 +177,10 @@ RECORDS = [
      "One step in a check's life (opened, lines added, sent, paid), written by the open check's calls."),
     ("Retail Kitchen Order", "Till sales", False,
      "What one sale sent to the kitchen, ticket by ticket. Written by the till."),
+    ("Retail Kitchen Ticket", "Till sales", False,
+     "One kitchen station's ticket from a till's Send or a Sales Order: its lines and its state (started, ready, bumped). Moved only through the station ticket's calls."),
+    ("Retail Item Availability", "Till sales", False,
+     "An item marked sold out, for one store or for every store, which the till and a kitchen screen read."),
     ("POS Terminal", "Till sales", False,
      "A till device at a store, with its hardware and its cash drawers."),
     ("Gift Card Balance", "Gift cards", False,
@@ -224,6 +228,8 @@ RECORDS = [
      "One state a workflow can put a record in."),
     ("Workflow Action", "The retailer's setup", False,
      "A step taken in a workflow: who took it, with which role, on which record."),
+    ("Authorization Rule", "The retailer's setup", False,
+     "A rule that a document over an amount needs a named person's or role's approval, made in the back office with no app."),
     ("Role", "The retailer's setup", False,
      "A role: a set of rights given to users. The install makes your app's own."),
     ("Network Printer Settings", "The retailer's setup", False,
@@ -315,6 +321,11 @@ SKIP = {
     "Role Permission for Page and Report": "a Desk tool that gives a role a report; a setup step, not a business record",
     "Stock Entry Type": "the kind of a stock entry (Material Receipt, Material Transfer), which a sample's role selects to post "
                         "one; configuration the site's setup makes, not yet fetched into this reference",
+    "Bank": A_LABEL, "Project": A_LABEL,
+    "Tag": "a sample's own record type (PP PST Tag), named by its short name in the sample's code",
+    "Payment Reconciliation": "a Desk tool where the accountant allocates a payment to an invoice; not a record an app writes",
+    "Language": "the site's list of languages, which a package's translations are checked against; configuration",
+    "Translation": "the shop's own corrections to words, made on a Desk screen; a package's translations are its own files",
     "System Settings": "the site's own settings, which a sample's role reads for the site's time zone; configuration, not a "
                        "business record",
 }
