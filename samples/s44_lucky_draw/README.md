@@ -39,11 +39,17 @@ ivn try
 ## Try it at the till
 
 - In Desk, make a campaign that runs today.
+- Tell the customer at every register: on its POS Profile, *Receipt Footer*, write the rule, such as *One entry in this month's draw for every 2,000 spent on your name.* A walk-in sale is never an entry, and the till does not say how many entries a sale earned.
 - Sell more than the spend for one entry to a customer in the campaign's group.
-- In Desk, press Count entries on the campaign; the sale is counted.
+- In Desk, press Count entries on the campaign; the sale is counted, and while the campaign runs the answer says from which day to draw.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.1.4
+
+- *Draw winners*' confirm says the draw runs only after the campaign's last day, and a press before then says *Nothing was drawn* and the day to draw from, written *1 Jan 2027* (it read *2026-12-31*). *Count entries* while the campaign runs names that day too. On the Kenyan pharmacy walk the manager confirmed *Draw now?* and was refused after *Yes*: Desk opens the confirm before the service is asked, and no button condition reads today's date.
+- The install text tells the shop to print the rule on each register's receipt footer. Manifest 0.2.4.
 
 ### 1.1.3
 

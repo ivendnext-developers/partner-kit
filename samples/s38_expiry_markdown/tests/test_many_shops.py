@@ -213,7 +213,8 @@ class AsAFunction(unittest.TestCase):
             raw = body()
             out = self.entry(self.event("/press/markdown", raw, dict(signed(raw, "md-a"), **{shops.SITE_HEADER: A}), b64=b64))
             bodies.append((out["statusCode"], json.loads(out["body"])["message"]["body"]))
-        self.assertEqual(bodies, [(200, "Marked down 1 lot."), (200, "1 lot already marked down.")])
+        self.assertEqual(bodies, [(200, "Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 2.99 until 26 Oct 2026."),
+                                  (200, "1 lot already marked down. MILK-L1 (Fresh milk 1 l): AED 2.99 until 26 Oct 2026.")])
         raw = body()
         out = self.entry(self.event("/press/markdown", raw, dict(signed(raw, "md-b"), **{shops.SITE_HEADER: A})))
         self.assertEqual(out["statusCode"], 401)

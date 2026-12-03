@@ -10,11 +10,11 @@ A retailer runs a *shop and win* campaign: every so much a customer spends at it
 
 ## What the manager sees
 
-1. The manager makes a campaign: its company, its first and last days, the spend for one entry, the most entries a sale may give, the tills and the customer groups that take part (none listed: all), the winners, the reserves, and the prize in the retailer's words.
+1. The manager makes a campaign: its company, its first and last days, the spend for one entry, the most entries a sale may give, the tills and the customer groups that take part (none listed: all), the winners, the reserves, and the prize in the retailer's words. The till does not say how many entries a sale earned, and a walk-in sale is never an entry, so the manager writes the rule in each register's *Receipt Footer* on its POS Profile (*One entry in this month's draw for every 2,000 spent on your name.*).
 
    <a id="the-campaign"></a>
-2. **Count entries**, any time: *"412 sales by 297 customers: 1,036 entries so far."* The counts are written on the campaign.
-3. **Draw winners**, after the last day (by the campaign's own *hours from UTC*): *"Drew 3 winners and 2 reserves from 1,036 entries. The results are on the campaign."* The campaign now reads *Drawn*; its results list each winner and reserve with their name, mobile and e-mail from the retailer's own customer record, their entries, the entry number drawn and the sale holding it. Its rule can no longer change, and the button is gone.
+2. **Count entries**, any time: *"412 sales by 297 customers: 1,036 entries so far."*, and while the campaign runs, *"Draw winners from 1 Jan 2027."* The counts are written on the campaign.
+3. **Draw winners**, after the last day (by the campaign's own *hours from UTC*): *"Drew 3 winners and 2 reserves from 1,036 entries. The results are on the campaign."* The campaign now reads *Drawn*; its results list each winner and reserve with their name, mobile and e-mail from the retailer's own customer record, their entries, the entry number drawn and the sale holding it. Its rule can no longer change, and the button is gone. Desk asks *Draw the winners and reserves now? Only after the campaign's last day. …* before the service is asked (a button's conditions cannot read today's date), so a press before the end is answered *The campaign runs until 31 Dec 2026. Nothing was drawn. Draw winners from 1 Jan 2027, …*: write a date as *31 Dec 2026*, which reads the same in every date format.
 4. The manager calls the winners, hands over the prizes and ticks *Handed over* on each row.
 
 ![A campaign made by its manager on a demo site](../samples/s44_lucky_draw/screenshots/03_campaign.png)
@@ -43,7 +43,7 @@ A retailer runs a *shop and win* campaign: every so much a customer spends at it
      {"record_type": "PP LDW Campaign", "label": "Draw winners", "placement": "form", "service": "draw",
       "roles": ["PP LDW Manager"], "on_draft": 1, "on_submitted": 0, "send_fields": "name",
       "conditions": [{"field": "status", "operator": "!=", "value": "Drawn"}],
-      "confirm_text": "Draw the winners and reserves now? A draw is never repeated, and the campaign's rule can no longer change."}]
+      "confirm_text": "Draw the winners and reserves now? Only after the campaign's last day. A draw is never repeated, and its rule is then fixed."}]
    ```
 
 3. **Add a feed registration** for the app's user (its description at most 140 characters, the retailer's own limit): name no user: from POS version 2.1.0.667 the install makes the app's own user and names it, and a hosted service that serves many retailers is handed that user's key by the retailer's site after the install or an update (*Connect again* only if the site could not reach the app, or a key was lost or changed).

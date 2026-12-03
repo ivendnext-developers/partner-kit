@@ -113,6 +113,10 @@ CANARIES = [
      '        if path == "/press/markdown":\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path == "/press/markdown":\n',
      "test_service.TestCall.test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404"),
+    ("the answer names each lot's price now", S, "                shown.append(", "                (",
+     T + "test_s1c_the_answer_names_the_price_the_lot_now_rings_at"),
+    ("a price that does not fit is counted, never cut", R, '            parts.append(f"And {len(lines) - i} more.")\n',
+     "", T + "test_s1d_prices_that_do_not_fit_are_counted_never_cut"),
 ]
 
 def run(name, path, anchor, mutant, test) -> tuple[str, str]:

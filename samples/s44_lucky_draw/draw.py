@@ -259,13 +259,27 @@ def message(body: str, level: str = "success", refresh: bool = False, title: str
     return out
 
 
-def count_answer(entries) -> dict:
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def day_text(d: datetime.date) -> str:
+    """A date as every reader of every date format reads it: 31 Dec 2026 (the campaign's form shows the site's own)."""
+    return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
+
+
+def draw_from(end: datetime.date) -> str:
+    return f" Draw winners from {day_text(end + datetime.timedelta(days=1))}."
+
+
+def count_answer(entries, draw_day_of: datetime.date | None = None) -> dict:
+    """The count; ``draw_day_of`` is the campaign's last day while it still runs, so the answer says when to draw."""
     sales, customers, n = _stats(entries)
+    after = draw_from(draw_day_of) if draw_day_of else ""
     if not n:
         return message("No entries yet: no sale in the campaign's days, tills and customer groups reaches the spend for "
-                       "one entry. A sale on a till's walk-in customer is never an entry.", "info", refresh=True)
+                       "one entry. A sale on a till's walk-in customer is never an entry." + after, "info", refresh=True)
     return message(f"{_n(sales, 'sale', 'sales')} by {_n(customers, 'customer', 'customers')}: "
-                   f"{_n(n, 'entry', 'entries')} so far.", refresh=True)
+                   f"{_n(n, 'entry', 'entries')} so far." + after, refresh=True)
 
 
 def draw_answer(results: list[dict], winners: int, reserves: int, entries) -> dict:

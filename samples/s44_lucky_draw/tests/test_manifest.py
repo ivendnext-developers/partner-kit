@@ -21,6 +21,10 @@ class ManifestTest(unittest.TestCase):
         self.types = {d["name"]: d for d in self.m["doctypes"]}
         self.c = {f["fieldname"]: f for f in self.types["PP LDW Campaign"]["fields"]}
 
+    def test_the_install_text_puts_the_rule_on_the_registers_receipt_footer(self):
+        # PH-AF2B A3: a walk-in's entries are lost unseen and the till never says how many a sale earned
+        self.assertIn("each register's Receipt Footer (on its POS Profile)", self.m["description"])
+
     def test_one_campaign_and_three_tables(self):
         self.assertEqual(sorted(self.types), ["PP LDW Campaign", "PP LDW Campaign Group", "PP LDW Campaign Till",
                                               "PP LDW Result"])
@@ -37,6 +41,9 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(drawn["conditions"], [{"field": "status", "operator": "!=", "value": "Drawn"}])
         self.assertNotIn("conditions", count)
         self.assertLessEqual(len(drawn["confirm_text"]), 140)
+        # Desk opens this confirm before the service is asked, and no condition reads today's date: the confirm itself
+        # says the draw runs only after the last day (PH-AF2B A3: "it asked me to confirm something it then refused")
+        self.assertIn("Only after the campaign's last day.", drawn["confirm_text"])
         subs = {s["key"]: s for s in self.m["extension_subscriptions"]}
         self.assertEqual({k: (s["point"], s["timeout_seconds"]) for k, s in subs.items()},
                          {"count": ("desk_action", 10), "draw": ("desk_action", 10)})

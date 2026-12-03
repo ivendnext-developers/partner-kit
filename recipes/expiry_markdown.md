@@ -13,7 +13,7 @@ A grocery, bakery or pharmacy marks down stock whose expiry date is near, so it 
 1. The manager filters the **Batch** list on *Expiry Date* (this week), ticks the lots and presses **Mark down**, then confirms: *"Mark down these lots by your item groups' steps? Each lot's own price changes until its expiry date."*
 
    ![Three lots ticked in the Batch list on a demo site, and Mark down in the Actions menu](../samples/s38_expiry_markdown/screenshots/05_batch_list_mark_down.png)
-2. *Mark down — Marked down 2 lots. 2 lots not yet due.* The list reloads. Each marked lot now has its own price on the retailer's selling price list: the item's price less the step's percent, rounded down to the currency's smallest unit, valid from today until the lot's expiry date, noted *PP EXM: 25% off until it expires* (the library's copy writes *IVENDNEXT EXM: …*). Every other selling price list in that currency that prices the item (a member, regional, trade or payer list) gets the lot's own price too, the same step's percent off that list's own price: the till prices a customer's sale from the customer's own list only, so without it a member would pay their full member price for a marked-down lot.
+2. *Mark down — Marked down 2 lots. 2 lots not yet due.*, then each marked lot's name, item and price now: *MILK-L1 (Fresh milk 1 l): USD 2.99 until 26 Oct 2026.* (as many as fit; the rest are counted). The list reloads. Each marked lot now has its own price on the retailer's selling price list: the item's price less the step's percent, rounded down to the currency's smallest unit, valid from today until the lot's expiry date, noted *PP EXM: 25% off until it expires* (the library's copy writes *IVENDNEXT EXM: …*). Every other selling price list in that currency that prices the item (a member, regional, trade or payer list) gets the lot's own price too, the same step's percent off that list's own price: the till prices a customer's sale from the customer's own list only, so without it a member would pay their full member price for a marked-down lot.
 
    ![The answer on a demo site: Marked down 2 lots. 1 lot not yet due.](../samples/s38_expiry_markdown/screenshots/07_marked_down.png)
 
@@ -37,14 +37,14 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
 
 2. **Add a settings record type** whose record *Default* names the selling price list the tills sell from, and the retailer's hours from UTC (the retailer's own day decides how many days a lot has left). See the sample's `manifest.json`.
 
-3. **Add the button on Batch**, form and list, for the engine's role that reads Batch (*Item Manager*: iVendNext re-checks at every press that the user may read each ticked lot), sending each lot's name, item and expiry date, and the service that answers it ([Desk action recipe](desk_action.md)):
+3. **Add the button on Batch**, form and list, for the engine's roles that read Batch and do the near-expiry check (*Item Manager*, *Stock Manager*, *Stock User*: iVendNext re-checks at every press that the user may read each ticked lot), sending each lot's name, item and expiry date, and the service that answers it ([Desk action recipe](desk_action.md)):
 
    ```json
    "extension_subscriptions": [
      {"key": "markdown", "point": "desk_action", "label": "Mark down service",
       "endpoint_url": "https://your-service.example/press/markdown", "timeout_seconds": 10}],
    "desk_actions": [
-     {"record_type": "Batch", "label": "Mark down", "placement": "both", "service": "markdown", "roles": ["Item Manager"],
+     {"record_type": "Batch", "label": "Mark down", "placement": "both", "service": "markdown", "roles": ["Item Manager", "Stock Manager", "Stock User"],
       "on_draft": 1, "on_submitted": 0, "send_fields": "name, item, expiry_date",
       "confirm_text": "Mark down these lots by your item groups' steps? Each lot's own price changes until its expiry date."}]
    ```
@@ -58,7 +58,7 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
    - a lot with a price the retailer typed (no note of yours): leave it and say so;
    - a lot past its date, with no stock, outside every step, or whose item has no price: delete your own row for it, if any;
    - otherwise write the lot's own row (`POST /api/resource/Item Price` with `batch_no`, `price_list_rate`, `valid_from` today, `valid_upto` the expiry date and your `note`), or change your row when the step moved (`PUT` with the row's `modified` as read); write nothing when it is already right; do the same on each other selling list in that currency that prices the item, from that list's own price, and take your row off a list that no longer prices it;
-   - stop starting new lots after 6 seconds (iVendNext waits 10), then delete up to 20 of your rows whose date has passed, anywhere, and answer `{"refresh": true, "message": …}` with a count per outcome.
+   - stop starting new lots after 6 seconds (iVendNext waits 10), then delete up to 20 of your rows whose date has passed, anywhere, and answer `{"refresh": true, "message": …}` with a count per outcome and each marked lot's own price now, in the item's stock unit, until its expiry date (whole lines only, within the 280 characters; the rest counted), so the person who pressed sees what the lot rings at.
 
 6. **Check it before it reaches a retailer:** `python3 tools/check/check.py samples/s38_expiry_markdown` (iVendNext's checker and its install's two extra refusals).
 
