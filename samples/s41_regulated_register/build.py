@@ -2,7 +2,7 @@
 vertical's) books a data set in datasets/, never code.
 
     python3 build.py                        # checks every data set, then writes manifest.json
-    python3 build.py --sets ke_pharmacy --out ../my_register   # a shop's copy: only the named data sets' books
+    python3 build.py --sets ke_pharmacy,ke_npp --out ../my_register   # a shop's copy: only the named data sets' books
 
   manifest.json           everything the app installs, on the POS app's register door: the Desk fields and the till's
                           sale details that carry the register's own columns (one per "own" detail of every data set),
@@ -376,7 +376,8 @@ def set_html(ds):
     another data set's book finds none, and the layout says which print to choose."""
     books = {book_ref(ds, b): book_data(ds, b) for b in ds["books"]}
     return ("{%- set books = " + _literal(books) + " -%}\n{%- set set_title = " + _literal(ds["title"])
-            + " -%}\n{%- set book = books[doc.book] if doc.book in books else none -%}\n" + _layout("register.html"))
+            + " -%}\n{%- set print_prefix = " + _literal(PREFIX) + " -%}"
+            + "\n{%- set book = books[doc.book] if doc.book in books else none -%}\n" + _layout("register.html"))
 
 
 def _all_checked(sets):

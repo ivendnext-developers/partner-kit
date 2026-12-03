@@ -499,7 +499,7 @@ class Manifest(unittest.TestCase):
         for a, b in (("PP RSR ", "IVENDNEXT RSR "), ("pp_rsr_", "ivendnext_rsr_"), ("PP RXC ", "IVENDNEXT RXC "),
                      ("pp_rxc_", "ivendnext_rxc_")):
             m = m.replace(a, b)
-        self.assertLess(len(m.encode()), 256 * 1024 * 9 // 10)  # a tenth to spare for the next market
+        self.assertLess(len(m.encode()), 256 * 1024 * 9 // 10)  # fails at 90% of the cap: room left for a market or two
         self.assertEqual(len(build.build_manifest()["print_formats"]),
                          len(build.datasets()) + sum(2 for ds in build.datasets() for b in ds["books"] if b.get("purchaser_slip")))
 
@@ -895,7 +895,7 @@ class KenyaLayouts(unittest.TestCase):
     def test_a_period_of_another_book_is_not_printed_in_this_layout(self):
         out, calls = render(KE, "poisons", period("ke_npp.npp_ledger"), [line(1)])
         self.assertIn("This layout prints the books of Kenya: Poisons Book and Prescription Book; this period is of "
-                      "ke_npp.npp_ledger. Choose the print format of that book&#39;s market", out.replace("'", "&#39;"))
+                      "ke_npp.npp_ledger. Print it with the print format PP RSR ke_npp, or leave", out)
         self.assertEqual(calls, [])  # the door's print is never asked for another book
 
     def test_it_prints_only_this_book_store_and_dates_as_the_door_reads_them(self):

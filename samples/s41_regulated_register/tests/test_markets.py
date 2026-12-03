@@ -89,7 +89,8 @@ class EveryMarket(unittest.TestCase):
 
     def test_no_market_adds_a_till_detail_of_its_own(self):
         # every own column of a data set is a Desk field and a till detail in every shop: the markets after Kenya add
-        # one Desk-only column (Nigeria's ingredients) and reuse Kenya's prescriber's address
+        # one Desk-only column (Nigeria's ingredients); Egypt's and Mexico's prescriber's address is the register's own
+        # (Kenya's reads the counter rules' since 0.3.0)
         own = build.own_details(build.datasets())
         self.assertEqual([k for k in own if k not in load("ke_pharmacy")["details"]], ["rx_ingredients"])
         self.assertEqual(own["rx_ingredients"].get("till"), 0)

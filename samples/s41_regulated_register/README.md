@@ -20,7 +20,7 @@ ivn new acme_register --from s41
 
 What a partner usually changes:
 
-- another market or another trade: copy `datasets/ke_pharmacy.json`, read the market's instrument and write its books; run `build.py` and the tests; build a retailer's copy with `build.py --sets <id> --out <folder>`;
+- another market or another trade: copy `datasets/ke_pharmacy.json` (`datasets/ke_npp.json` for a book that keeps a balance and reads a receipt's number), read the market's instrument and write its books (a line has six detail slots: books that need more than six between them go in two data sets, as Kenya's do); run `build.py` and the tests; build a retailer's copy with `build.py --sets <id> --out <folder>`;
 - certify a layout: set `certified: 1` in the data set once checked against the market's instrument, and change its `notice`;
 - the printed layouts: `layouts/register.html` and `layouts/purchaser_slip.html`.
 
@@ -28,7 +28,7 @@ Name the pharmacy counter app's drug schedules and their axes exactly as each da
 
 More: the [recipe](../../recipes/regulated_register.md).
 
-**The customer sets:** its own market's books to switch on, the register stores on each book before the first sale, each item's opening count, and who holds the role **PP RSR Register Approver**. Install the pharmacy counter app (0.2.4 or later) first: the books read its drug schedules, prescriptions and patient records, and Kenya's Prescription Book the prescriber's address it keeps. To print a book in its market's layout, choose the print format named by its data set (*PP RSR ke_pharmacy*).
+**The customer sets:** its own market's books to switch on, the register stores on each book before the first sale, each item's opening count, and who holds the role **PP RSR Register Approver**. Install the pharmacy counter app (0.2.4 or later) first: the books read its drug schedules, prescriptions and patient records, and Kenya's Prescription Book the prescriber's address it keeps. To print a book in its market's layout, choose the print format named by its data set: *PP RSR ke_pharmacy* for Kenya's Poisons Book and Prescription Book, *PP RSR ke_npp* for its NPP Ledger Book.
 
 ## Run it
 
@@ -50,7 +50,9 @@ ivn try
 - One print format per data set, which prints each of its books, where there was one per book: every market's books now fit the App library's 256 KB, so the library can list Kenya's beside Mexico's, Nigeria's and Ghana's. Print a book with its data set's print format.
 - Kenya's NPP Ledger Book is a data set of its own, `ke_npp`, with a *Note* slot read from the document's Remarks and printed in its *Remarks* column: a loss written off by a stock entry prints its reason.
 - Kenya's Prescription Book reads the prescriber's address that the pharmacy counter app (0.2.4) keeps on the prescription and fills at Pay, so its lines are no longer marked incomplete for want of it.
-- Kenya's books take new ids: `ke_pharmacy.poisons`, `ke_pharmacy.prescriptions`, `ke_npp.npp_ledger`. An update may change nothing of an installed book but add a detail slot, so a site that kept Kenya's 0.2.3 books finds them switched off by the update, with their entries, and switches on the new ones: map their register stores and count the ledger's opening balances first.
+- Kenya's books take new ids: `ke_pharmacy.poisons`, `ke_pharmacy.prescriptions`, `ke_npp.npp_ledger`. An update may change nothing of an installed book but add a detail slot, so a site that kept Kenya's 0.2.3 books finds them switched off by the update, with their entries, and switches on the new ones right after it (sales in between enter no book): map their register stores and count the ledger's opening balances first. A Kenyan copy is built with `--sets ke_pharmacy,ke_npp`.
+- Every market: update the pharmacy counter app to 0.2.4 before this version. The update installs Kenya's books, switched off, on every site, and the site checks each book's sources, the counter app's *Prescriber Address* among them.
+- An update keeps 0.2.3's print formats, one per book: each still prints its own book (Kenya's old books with them), and they go at uninstall.
 
 ### 0.2.3
 
