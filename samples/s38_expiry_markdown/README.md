@@ -44,6 +44,11 @@ ivn try
 
 ## Versions
 
+### 1.1.8
+
+- *Mark down*'s question says in a stock officer's words what the press does, for one lot or many: *Lower the price of each lot you chose by its item group's first markdown, or its last one nearer expiry, until the lot expires?* It read *these lots* for one lot, and *steps* where the item group says *First markdown* and *Last markdown*. The question is fixed text, so the answer still names each lot's price and its last day. Manifest 0.2.6; the service is unchanged.
+- *Expiry and recall*'s worklist (S40 1.3.0) reads each lot's own price itself and shows it with its last day, its row reading *Marked down*.
+
 ### 1.1.7
 
 - The answer names each marked-down lot's price now, in the item's stock unit, until its expiry date (*VIT-001 (Vitamin C 1000 mg): KES 637.50 until 22 Dec 2026.*), as many as fit; the rest are counted. A stock officer on the Kenyan pharmacy walk set a near-expiry lot to *Marked down* and found no screen showing its price.

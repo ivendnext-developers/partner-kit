@@ -35,6 +35,20 @@ class ManifestTest(unittest.TestCase):
         sub, = self.m["extension_subscriptions"]
         self.assertEqual((sub["point"], sub["key"], sub["timeout_seconds"]), ("desk_action", a["service"], 10))
 
+    def test_the_question_says_what_the_press_does_for_one_lot_or_many(self):
+        """The walk (PH-AF2C A5a): *Mark down these lots by your item groups' steps?* for one lot, and *steps* is not
+        the stock officer's word; the item group's own boxes say *First markdown* and *Last markdown*."""
+        a, = self.m["desk_actions"]
+        q = a["confirm_text"]
+        self.assertLessEqual(len(q), 140)
+        self.assertIn("each lot you chose", q)
+        self.assertIn("item group's first markdown", q)
+        self.assertIn("last one nearer expiry", q)
+        self.assertNotIn("these lots", q)
+        self.assertNotIn("steps", q)
+        labels = {c["label"].split(":")[0].split(" (")[0].lower() for c in self.m["custom_fields"]}
+        self.assertLessEqual({"first markdown", "last markdown"}, labels)
+
     def test_the_settings_name_a_price_list_and_the_apps_role_only_reads_them(self):
         d, = self.m["doctypes"]
         price = {f["fieldname"]: f for f in d["fields"]}["price_list"]
