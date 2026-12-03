@@ -10,7 +10,7 @@ Pharmacies, liquor stores and duty-free stores must keep a legal register of reg
 
 | Who | Where | What |
 |---|---|---|
-| cashier | the till | nothing new on a normal sale: the line is written as the sale is saved. A sale that would take a book's balance below zero is stopped before the tender, naming who settles it |
+| cashier | the till | nothing new on a normal sale: the line is written as the sale is saved. From POS build 2.1.0.748 the till also asks at Pay for a book's empty required details that a till sale detail fills (it never stops the sale for one), and after an online sale the receipt screen offers the book's purchaser's slip to someone who may read the book's lines. A sale that would take a book's balance below zero is stopped before the tender, naming who settles it |
 | goods-in clerk, Desk staff | a receipt, a delivery, a stock entry | the same: one line per book the movement enters. A person's Desk submit is refused for a required column left empty or a balance below zero |
 | the book's count role (the pharmacist in charge, the licensee) | the book's form and list in Desk | the opening count, later counts, *Print book*, *Verify book*, the period's *Sign off* |
 | an inspector | the printed book | the book in the market's layout, with the law it cites, each entry's number, and whether the chain of entries is whole |

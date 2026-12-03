@@ -4,6 +4,15 @@ One entry for each iVendNext POS build, newest first: what you can now do, or me
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
+## Build 2.1.0.748 · 3 December
+
+- **A receipt print format of your own can print the coupons a sale used and a payment's reference.** Two new print helpers, beside the ones the seeded receipt already uses: `coupons_used(doc)` (a row of `code` and `amount` for each coupon: its code and the money it took off; none on a return) and `payment_reference(p)` (a cheque's number, as *Cheque number*, or a reference such as a mobile-money code, in the store's own words for that box, else *Transaction number*; empty where a payment has none). The stored *mPOS Receipt* is reseeded to print them, and a delivery visit's payment reference; a receipt format of your own is not touched.
+- **A register book's app can ship a purchaser's slip:** a print format on POS Invoice named `⟨prefix⟩ ⟨data set⟩ ⟨book⟩ slip till`. The till's receipt screen offers it after an online sale that wrote a line in the book, to anyone who may read the book's lines; a sale taken offline has none at the till.
+- **A register book's `required` columns that a till sale detail fills are asked at Pay**, on one sheet naming the book (*Save and pay*, *Pay without them*). A missing detail never stops the sale: a sale paid without them writes its line flagged, as before.
+- **A register count's *Register store* is picked from the book's own register stores**, on the count and in the book's *Print book*, *Official book page* and *Erase persons' details* dialogs, and the form shows each row's balance before it is saved. The field's type is now *Autocomplete* (it was *Data*); the value is still the store's name.
+- **`receipt_tax_detail` leaves out a rate line that reads 0.00** before it counts the lines, so a sale left with one rate line (an exempt sale's three 0.00 lines, or one taxed rate beside a 0.00 one) gets no list and prints the single *Tax* line; a print format that prints per-rate tax from it needs no change.
+- Nothing else new for developers: offline prices, points, on account, Discounts, lots and markdowns, Returns, End of day and Start the day changed the till's own screens and reads only.
+
 ## Build 2.1.0.742 · 30 November
 
 - **A sale in another currency than its price list carries converted line prices.** At a store selling in another currency than its price list, each line's price is the list's price converted into the sale's money (the list price × the list's rate ÷ the sale's rate, as the back office converts it), online and in a sale taken offline and sent later. An app that reads a line's price or its base figure reads the converted price, not the list's own number or 0.00.
@@ -58,7 +67,7 @@ A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.7
 
 Nothing new for developers: no extension page, contract, check or `v1` read changed.
 
-No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.742 is the reference.
+No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.748 is the reference.
 
 ## Build 2.1.0.717 · 17 November
 
