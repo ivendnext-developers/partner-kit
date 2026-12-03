@@ -2,7 +2,7 @@
 
 A regulator recalls a batch; a delivery arrives with six weeks of shelf life; expired stock must be destroyed in front of an inspector. This recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, building expiry and recall for a pharmacy, a grocery or any retailer that sells lots with an expiry date.
 
-**Reference implementation:** `samples/s40_expiry_recall/` — *Expiry and recall*: two Desk buttons, three document checks (a goods receipt, a stock entry, a stock count), five record types, one small service. Its App library copy is *Expiry and recall* (`ivendnext_rcl`).
+**Reference implementation:** `samples/s40_expiry_recall/` — *Expiry and recall*: five Desk buttons, three document checks (a goods receipt, a stock entry, a stock count), five record types, one small service. Its App library copy is *Expiry and recall* (`ivendnext_rcl`).
 
 **The four rules, here.** Your service's code never runs inside the retailer's iVendNext: Desk calls it when a button is pressed, and iVendNext asks it before a document is submitted. Your service writes only the app's own records and one field of the retailer's (a lot's `disabled`), with its own key and its own rights. It never touches money.
 
@@ -10,15 +10,15 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
 
 | Who | Where | What |
 |---|---|---|
-| Recall Officer | a **Recall Notice**: the regulator's reference, class, depth, when it was received, the lots | **Block these batches**: the lots switched off at every till at once; each store's stock found; the customers supplied listed; a **Store Progress** record per store; the clock filled from the class. Then **Move to quarantine**: every store's stock of the lots moved into its quarantine store |
+| Recall Officer | a **Recall Notice**: the regulator's reference, class, depth, when it was received, the lots | **Block these batches**: the lots switched off at every till at once; each store's stock found; the customers supplied listed; a **Store Progress** record per store; the clock filled from the class. Then **Move to quarantine**: every store's stock of the lots moved into its quarantine store. Then **Prepare the disposal**: a **Disposal Record** per quarantine store, filled with the store, *Recalled* and each lot with its count, opened |
 | each store's stock keeper | its **Store Progress** | the quantity found and what *Move to quarantine* moved (*Done* when the store holds none); what it moves by hand, it writes there |
-| Recall Officer | a **Disposal Record**, then the regulator's visit | the record locks once the visit is recorded; the disposal issue goes through only naming it |
-| pharmacist | an **Expiry Worklist** | **Refresh**: lots near expiry per store, and medicine lots with no expiry date |
+| Recall Officer | a **Disposal Record**, then the regulator's visit | the record locks once the visit is recorded; **Make stock entry** then takes its lines off the store's stock, by one issue naming the record |
+| pharmacist | an **Expiry Worklist** | **Refresh**: lots near expiry per store, each lot's own price and its last day where it has one (the row then reads *Marked down*), and medicine lots with no expiry date |
 | goods-in clerk | a **Purchase Receipt** | the lot, *Pack expiry* and the Letter of Undertaking's days in the grid; refused when short-dated, unless the line carries the letter's days |
 
 ## Steps
 
-1. **Declare the doors in your manifest** (sample S40's `manifest.json`): three `desk_action` services and their buttons, on your own record types (a record type that is never submitted ticks *on a draft*), and two `doccheck` services:
+1. **Declare the doors in your manifest** (sample S40's `manifest.json`): four `desk_action` services and their five buttons (one service may answer two buttons: the record type sent says which), on your own record types (a record type that is never submitted ticks *on a draft*), and two `doccheck` services:
 
    ```json
    {"key": "receipt", "point": "doccheck", "endpoint_url": "https://your.server/check/receipt", "timeout_seconds": 6,
@@ -30,6 +30,7 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
    A field you add to a retailer's table (`acme_rcl_pack_expiry` on the receipt's lines) may be sent; `fill_fields` names only fields on the record itself.
 2. **Block with the row as read.** Write `{"disabled": 1, "modified": <the lot's modified as read>}`, so an edit made meanwhile is never written over. **Never save a lot with no expiry date:** with *Has Expiry Date* on and a shelf life set, iVendNext fills it from the manufacturing date plus the shelf life, a guess.
 3. **Move to quarantine in one press.** A blocked (disabled) lot cannot be picked on a Desk transfer, and version 16 refuses any move of it, so the service moves the stock itself: one Material Transfer per company, a row per selling store and lot (`use_serial_batch_fields: 1`, `batch_no`, submitted as it is made), unblocking the lots only around its own transfers and blocking them again in a `finally`. Move the ledger's stock less what a till sale whose day is still open handed over: the day's close takes that from the store. The app's role needs create and submit on Stock Entry and on Serial and Batch Bundle.
+   **Fill the disposal, then issue it.** A blocked lot is hidden from Desk's search, so the officer cannot pick it on a disposal record: *Prepare the disposal* makes the record from the ledger (one per quarantine store, a line per lot with its count; the app's role creates the record and never edits it). A workflow transition calls no service, so *Make stock entry* is a button shown in the *Visit recorded* state (`"states"` on the button): one Material Issue naming the record, the lots unblocked only around that post, as for the move. A `links` row from the record to Stock Entry (`link_fieldname` the Stock Entry's field naming the record) lists it under *Connections*.
 4. **Trace from the stock ledger, not the lot read.** The retailer's lot read (`/api/method/ivendnext_mpos.api.v1.get_batch_qty`) leaves out a disabled lot, so after the block it reads nothing. Read the bundles instead, with their lot rows:
 
    ```python
@@ -67,7 +68,7 @@ In the one settings record, *Default*: the hours from UTC at the store, the mini
 
 ### What was proven where
 
-- **Laptop:** S40's 124 tests and 74 canaries.
+- **Laptop:** S40's 141 tests and 90 canaries.
 - **Our Pharmacy test bench** (2026-10-22, POS app at `84185344`), two full runs, each green: the install; a recall of two lots across two stores and three customers (a till sale whose day closed, a Desk invoice, a delivery); the till then offering no blocked lot and booking a good one; the quarantine move, a disposal refused without a record and with an unrecorded visit, and submitted once the visit was recorded, the record then locked; short-dated receipts refused and passed with a Letter of Undertaking; a worked-out expiry refused until the pack's was typed; the ERP's receipt flagged; both checks with the service down.
 - **Our partner test bench** (2026-12-03, the App library's copy, update 1.0.9 → 1.0.10): the update keeps the receipt grid's new columns and *Letter of Undertaking (days)* shown; *Move to quarantine*, as the app's own user, moved 16 packs from two stores into a quarantine store not ticked *Is Rejected Warehouse* in one transfer (2.5 s), the lot blocked again after, both stores *Done*; the same move typed by hand was refused by the POS app's lot fence.
 - **Not proven:** Handheld's receiving path (not installed on the bench).
