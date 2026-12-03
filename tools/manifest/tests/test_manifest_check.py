@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/tests/test_manifest_check.py,
-# at development dfe04e5658aa8dedeab1a97a88ebf25cc2bba42d; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
+# at development 9240a0f51a5c7b9878c31de4614f5b405018531c; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
 # report it with the Kit defect form (feedback/README.md).
 """Validator tests: stdlib only, no bench. Every fixture passes; each kept gate, planted into a good
 manifest, is refused with its own reason and nothing else; what Desk allows the shop's administrator
