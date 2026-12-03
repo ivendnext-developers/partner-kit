@@ -36,10 +36,15 @@ ivn try
 ## Try it at the till
 
 - In Desk, open *Gift card on spend settings*, make the record `Default`, tick *Enabled (sales earn cards)*, and set the currency, *Spend that earns a card*, *Value of each card* and *Gift card item*.
+- Tell the customer at every register: on its POS Profile, *Receipt Footer*, add a line with the rule, such as *Spend 5,000 or more in one sale, on your name: a 250 gift card, usable the next day.* The till does not say whether a sale earned a card (the card is made from the sale after it is booked), so the receipt carries the rule.
 - Ring a sale over that spend for a named customer, not the walk-in. Within about a minute the card shows under the sale's *Gift cards* in Desk.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.5
+
+- The install text and *Try it at the till* tell the shop to add a line with the rule to each register's receipt footer: on the Kenyan pharmacy walk a customer asked *Do I get the gift card?* and nothing at the till said. A walk-in still earns none (the shop's own *Walk-in customers* setting). The service is unchanged. Manifest 0.2.3.
 
 ### 1.2.4
 

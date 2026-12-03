@@ -69,7 +69,8 @@ GONE = "This campaign was not found. Open it again from the list."
 
 
 def too_soon(end: datetime.date) -> str:
-    return f"The campaign runs until {end.isoformat()}. Draw after it ends, once every till has sent its sales."
+    return (f"The campaign runs until {draw.day_text(end)}. Nothing was drawn. Draw winners from "
+            f"{draw.day_text(end + datetime.timedelta(days=1))}, once every till has sent its sales.")
 
 
 class TenantError(Exception):
@@ -221,7 +222,8 @@ class Service:
         rules = draw.rules_of(c)
         if isinstance(rules, str):
             return _warning(rules)
-        if sub == "draw" and draw.today_at(c.get("hours_from_utc"), now) <= rules.end:
+        running = draw.today_at(c.get("hours_from_utc"), now) <= rules.end
+        if sub == "draw" and running:
             return _warning(too_soon(rules.end))
         entries = self.entries(door, rules, t0)
         self.left(t0)                   # out of time after the reads: nothing is written
@@ -230,7 +232,7 @@ class Service:
         body = {"counted_on": _now_text(now), "sales_counted": sales, "customers_counted": customers,
                 "entries_counted": n, "count_fingerprint": mark, "modified": c.get("modified")}
         if sub == "count":              # a count after the draw writes the counts only: the draw's record stands
-            answer = draw.count_answer(entries)
+            answer = draw.count_answer(entries, rules.end if running else None)
         else:
             if not n:
                 return draw.count_answer(entries)       # nothing to draw from: nothing written, the button stays

@@ -79,7 +79,7 @@ CANARIES = [
      R + "Rules.test_a_rule_is_read_or_named_in_a_sentence"),
     ("a press out of time writes nothing", S, "        self.left(t0)                   # out of time after the reads: nothing is written\n", "",
      T + "test_s22_a_press_out_of_time_writes_nothing"),
-    ("no draw before the campaign ends", S, '        if sub == "draw" and draw.today_at(c.get("hours_from_utc"), now) <= rules.end:',
+    ("no draw before the campaign ends", S, '        if sub == "draw" and running:',
      "        if False:", T + "test_s7_a_draw_before_the_last_day_ends_at_the_shop_is_refused_and_writes_nothing"),
     ("the shop's day, not UTC", D, "    return (t + datetime.timedelta(hours=hours if", "    return (t + datetime.timedelta(hours=0 if",
      R + "Rules.test_the_shops_day_is_utc_moved_by_its_hours"),
@@ -118,6 +118,8 @@ CANARIES = [
      '        if path in ROUTES:\n            return self.press(ROUTES[path], headers, raw)\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path in ROUTES:\n            return self.press(ROUTES[path], headers, raw)\n',
      "test_service.TestCall.test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404"),
+    ("a count before the end names the draw day", S, "answer = draw.count_answer(entries, rules.end if running else None)",
+     "answer = draw.count_answer(entries)", T + "test_s7b_the_refusal_and_a_count_before_the_end_name_the_draw_day_as_people_read_it"),
 ]
 
 def run(name, path, anchor, mutant, test) -> tuple[str, str]:

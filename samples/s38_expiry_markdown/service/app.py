@@ -246,12 +246,13 @@ class Service:
         got = {r["name"]: r for r in door.rows("Batch", ["name", "item", "expiry_date", "batch_qty", "disabled"],
                                                [["name", "in", lots]]) if isinstance(r, dict) and r.get("name")}
         items = sorted({r.get("item") for r in got.values() if r.get("item")})
-        item_rows = {r["name"]: r for r in door.rows("Item", ["name", "item_group"], [["name", "in", items]])
+        item_rows = {r["name"]: r for r in door.rows("Item", ["name", "item_group", "item_name", "stock_uom"],
+                                                     [["name", "in", items]])
                      if isinstance(r, dict) and r.get("name")} if items else {}
         groups = markdown.groups_of(door.rows("Item Group", ["name", "lft", "rgt", *markdown.DAYS, *markdown.PCT], []))
         prices = door.rows("Item Price", PRICE_FIELDS, [["price_list", "in", [price_list, *others]],
                                                         ["item_code", "in", items]]) if items else []
-        outcomes, done = {}, 0
+        outcomes, done, shown = {}, 0, []
         for name in lots:
             if done and self.clock() - t0 > BUDGET_S:
                 break
@@ -265,6 +266,11 @@ class Service:
                     break
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
             done += 1
+            item = item_rows.get(lot.get("item")) or {}
+            now = markdown.shown_price(name, prices, writes, price_list, item.get("stock_uom")) \
+                if outcome in ("marked", "already") else None
+            if now:         # what the lot rings at now, so the person who pressed sees the price, not just a count
+                shown.append((name, item.get("item_name") or lot.get("item") or "", *now))
         swept = 0
         if self.clock() - t0 <= BUDGET_S:
             old = door.rows("Item Price", ["name", "note", "valid_upto"],
@@ -274,7 +280,7 @@ class Service:
                     break
                 if not self.write(door, ("delete", r)):
                     swept += 1
-        return markdown.answer(outcomes, done, len(lots), swept)
+        return markdown.answer(outcomes, done, len(lots), swept, shown, pl.get("currency") or "", exponent)
 
     def timed(self, door, lots: list[str]) -> dict:
         """``mark_down`` with every site call sharing one deadline, ``PRESS_S`` from now."""

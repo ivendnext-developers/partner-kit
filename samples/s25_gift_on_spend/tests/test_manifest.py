@@ -23,6 +23,10 @@ FIELDS = {n: {f["fieldname"]: f for f in d["fields"]} for n, d in DT.items()}
 
 
 class Manifest(unittest.TestCase):
+    def test_the_install_text_puts_the_rule_on_the_registers_receipt_footer(self):
+        # PH-AF2B A3: "Do I get the gift card?" and nothing at the till said; the card is made after the sale is booked
+        self.assertIn("each register's Receipt Footer (on its POS Profile)", M["description"])
+
     def test_the_kits_checker_finds_it_valid(self):
         out = subprocess.run([sys.executable, str(KIT / "tools" / "manifest" / "validate.py"), str(SAMPLE / "manifest.json")],
                              capture_output=True, text=True)

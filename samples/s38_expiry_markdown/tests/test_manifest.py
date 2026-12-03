@@ -27,7 +27,10 @@ class ManifestTest(unittest.TestCase):
         a, = self.m["desk_actions"]
         self.assertEqual((a["record_type"], a["placement"], a["on_draft"], a["on_submitted"]), ("Batch", "both", 1, 0))
         self.assertEqual([x.strip() for x in a["send_fields"].split(",")], ["name", "item", "expiry_date"])
-        self.assertEqual(a["roles"], ["Item Manager"])     # the shop role that reads Batch (a press re-checks the read)
+        # the engine lets Item Manager alone read Batch; the app's own role reads it too, for the stock officers who do the
+        # weekly near-expiry check (PH-AF2B A1); a press re-checks the read, so the role must hold it
+        self.assertEqual(a["roles"], ["Item Manager", "PP EXM Markdown"])
+        self.assertIn({"doctype": "Batch", "role": "PP EXM Markdown", "rights": ["read"]}, self.m["role_rights"])
         self.assertLessEqual(len(a["confirm_text"]), 140)
         sub, = self.m["extension_subscriptions"]
         self.assertEqual((sub["point"], sub["key"], sub["timeout_seconds"]), ("desk_action", a["service"], 10))

@@ -211,6 +211,15 @@ class ServiceTest(unittest.TestCase):
         t2 = FakeTenant(campaign(hours_from_utc=7))              # 01:00 the next day at the shop: the draw runs
         self.assertIn("Drew 2 winners", self.press(self.service(t2, now=LAST_EVENING), "draw", now=LAST_EVENING)["message"]["body"])
 
+    def test_s7b_the_refusal_and_a_count_before_the_end_name_the_draw_day_as_people_read_it(self):  # PH-AF2B A3
+        out = self.press(self.service(FakeTenant(), now=LAST_EVENING), "draw", now=LAST_EVENING)
+        self.assertEqual(out["message"]["body"], "The campaign runs until 31 Oct 2026. Nothing was drawn. Draw winners from "
+                                                 "1 Nov 2026, once every till has sent its sales.")
+        out = self.press(self.service(FakeTenant(), now=LAST_EVENING), "count", now=LAST_EVENING)
+        self.assertEqual(out["message"]["body"], "4 sales by 3 customers: 9 entries so far. Draw winners from 1 Nov 2026.")
+        out = self.press(self.service(FakeTenant()), "count")       # after the end: the draw is the next step, no date
+        self.assertEqual(out["message"]["body"], "4 sales by 3 customers: 9 entries so far.")
+
     def test_s8_the_draw_writes_winners_then_reserves_each_customer_once_and_its_record(self):
         t = FakeTenant()
         # the entries in order: S1 C1 1-3, S5 C1 4, S8 C6 5-6, S7 C5 7-9. Pick the pool's 4th (S5: C1), then with C1's
