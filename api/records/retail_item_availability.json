@@ -99,7 +99,7 @@
    "type": "Time"
   }
  ],
- "lede": "An item marked sold out, for one store or for every store, which the till and a kitchen screen read.",
+ "lede": "An item marked sold out, or sold only between two times, for one store or for every store, which the till and a kitchen screen read.",
  "name": "Retail Item Availability",
  "single": 0,
  "slug": "retail_item_availability",

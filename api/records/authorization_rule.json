@@ -166,7 +166,7 @@
    "type": "Link"
   }
  ],
- "lede": "A rule that a document over an amount needs a named person's or role's approval, made in the back office with no app.",
+ "lede": "Only a named person or role may submit a document above a value (its total or a discount); anyone else is refused. Set in the back office, with no app; till sales are not covered.",
  "name": "Authorization Rule",
  "single": 0,
  "slug": "authorization_rule",
