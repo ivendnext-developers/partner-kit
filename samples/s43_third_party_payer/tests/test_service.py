@@ -493,7 +493,7 @@ class Claims(Base):
     def test_one_press_reads_a_busy_days_ordinary_sales_and_makes_the_insured_ones_claim(self):
         # PH-AF-KIT (the A6 walk): after 430 ordinary sales the press said "0 claims made ... press again" 17 times;
         # now only the sales that carry a payer leg are read whole, and one press reads the day through
-        page, app.FEED_PAGE = app.FEED_PAGE, 100            # five pages, so the press follows the feed's page token
+        page, app.FEED_PAGE = app.FEED_PAGE, 250            # two pages, so the press follows the feed's page token
         self.addCleanup(setattr, app, "FEED_PAGE", page)
         for i in range(430):
             self.shop.ordinary(f"WLD-26-{i:06d}")
@@ -505,8 +505,8 @@ class Claims(Base):
         whole = [c for c in self.shop.calls if c[0] == "one" and c[1] in ("POS Invoice", "Sales Invoice")]
         self.assertEqual(whole, [("one", "POS Invoice", "WLD-26-000430")])
         lists = [c for c in self.shop.calls if c[0] == "list" and c[1] in ("POS Invoice", "Sales Invoice")]
-        self.assertEqual(len(lists), 6)                 # a POS read per page of a hundred, the last page's Desk invoice too
-        self.assertEqual(len([c for c in self.shop.calls if c == ("feed", "events")]), 5)
+        self.assertEqual(len(lists), 6)                 # 250 POS names in three reads, 181 in two, one Desk invoice
+        self.assertEqual(len([c for c in self.shop.calls if c == ("feed", "events")]), 2)
         self.assertTrue(all(len(c[2][0][2]) <= app.NAMES_PER_READ for c in lists))
 
     def test_the_claim_carries_each_lines_position_dose_and_frequency_from_the_sales_line_details(self):

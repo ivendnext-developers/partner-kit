@@ -718,7 +718,8 @@
   {
    "name": "PP ICP Claim",
    "autoname": "field:claim_ref",
-   "title_field": "claim_ref",
+   "title_field": "sale",
+   "show_title_field_in_link": 1,
    "search_fields": "sale,payer,customer,status",
    "sort_field": "sale_date",
    "sort_order": "DESC",
