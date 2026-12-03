@@ -20,6 +20,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RC, CK, M, S, C = "test_recall.Recall.", "test_checks.", "test_many_shops.ManyShops.", "service/app.py", "recall.py"
 W = "test_recall.Worklist."
+Q = "test_recall.Quarantine."
 
 CANARIES = [
     # the lot fence
@@ -53,14 +54,14 @@ CANARIES = [
      CK + "Receipt.test_c2_a_short_dated_lot_is_refused"),
     ("an LOU covers only its own days", C, "                if left < lou:", "                if False:",
      CK + "Receipt.test_c4_a_letter_of_undertaking_for_more_days_than_the_lot_has_is_refused"),
-    ("an LOU needs its days", C, '        if line.get(f("lou")) and (whole(line.get(f("lou_days"))) or 0) <= 0:', "        if False:",
-     CK + "Receipt.test_c5_a_letter_of_undertaking_with_no_days_is_refused"),
+    ("a tick with no days is no letter", C, "            if lou > 0:", "            if line.get(f(\"lou\")) or lou > 0:",
+     CK + "Receipt.test_c5_a_tick_with_no_days_is_no_letter"),
     ("an expired lot is refused before any exemption", C, "            if left <= 0:\n                out.append(f\"Row {i}: lot {lot} expired on {exp}.\")\n                continue\n", "",
      CK + "Receipt.test_c6_an_expired_lot_is_refused_even_exempt_or_with_a_letter"),
-    ("the pack's date is asked for where the tick is on", C, "            if pack_asked and pack is None and life > 0:", "            if False:",
-     CK + "Receipt.test_c9_an_expiry_the_shop_may_have_worked_out_asks_for_the_packs"),
-    ("with the tick off no pack date is asked for", C, "            if pack_asked and pack is None and life > 0:", "            if pack is None and life > 0:",
-     CK + "Receipt.test_c9c_with_the_tick_off_no_pack_date_is_asked_for"),
+    ("a blank pack date asks for nothing", C, "            if pack is not None and pack != exp:", "            if pack != exp:",
+     CK + "Receipt.test_c9_the_lots_own_expiry_is_judged_when_no_pack_date_is_typed"),
+    ("every reason that fits is shown", C, "        shown.append(p)", "        break",
+     CK + "Receipt.test_c14c_every_reason_that_fits_is_shown_never_a_bare_plus_one_more"),
     ("days left count from today", C, "    since = max(today, posting) if posting else today", "    since = posting or today",
      CK + "Receipt.test_c9d_a_backdated_receipt_counts_from_today"),
     ("a line rejected whole is not judged", C, '        if isinstance(line.get("qty"), (int, float)) and line["qty"] <= 0 and line.get("rejected_qty"):\n            continue',
@@ -77,7 +78,7 @@ CANARIES = [
      CK + "Receipt.test_c16_the_erps_own_receipt_is_flagged_never_refused"),
     ("the supplier's number when the settings ask", C, '    if settings.get("supplier_note_required") and not', "    if False and not",
      CK + "Receipt.test_c14_the_suppliers_number_is_required_when_the_settings_say_so"),
-    ("the supplier's number comes after the shelf life", C, "    return out + later + note\n", "    return note + out + later\n",
+    ("the supplier's number comes after the shelf life", C, "    return out + note\n", "    return note + out\n",
      CK + "Receipt.test_c14b_a_short_dated_lot_comes_before_the_missing_suppliers_number"),
     # disposal
     ("a recalled lot moved to a store is left to the till's refusal", C,
@@ -140,8 +141,27 @@ CANARIES = [
      CK + "Disposal.test_d8l_earlier_draws_are_read_in_units_and_this_entry_never_counts_against_itself"),
     ("the ERP's stock entry is flagged", S, "        if not erp:\n            return recall.disposal_answer(problems)", "        if True:\n            return recall.disposal_answer(problems)",
      CK + "Disposal.test_d8m_the_erps_stock_entries_are_flagged_never_refused"),
-    ("the ERP's flag names the lot's worst first", C, "                    later.append(msg)", "                    out.append(msg)",
-     CK + "Receipt.test_c9h_the_erps_receipt_is_never_asked_for_a_pack_date_and_still_flags_an_expired_lot"),
+    ("the lot fits the receipt grid", "manifest.json", '  {"doc_type": "Purchase Receipt Item", "field_name": "net_amount", "property": "in_list_view", "value": 0, "property_type": "Check"},\n', "",
+     "test_manifest.ManifestTest.test_the_receipt_grid_shows_lot_pack_expiry_and_the_letters_days_beside_the_quantity"),
+    ("an open-day till return is not moved", C, " and q < 0 and k in out:", " and k in out:",
+     Q + "test_q3b_a_till_return_on_an_open_day_is_not_moved"),
+    ("a lot not blocked again is said even when the transfer failed", S, "            if unblocked:                       # the one thing", "            if False:                       # the one thing",
+     Q + "test_q4e_a_lot_not_blocked_again_is_said_even_when_the_transfer_failed"),
+    ("the problems come first", C, "    if moved:\n        n, stores", "    if False:\n        n, stores",
+     Q + "test_q1_each_stores_stock_moves_to_quarantine_and_the_lot_stays_blocked"),
+    ("of several, the store's own parent", C, '    if len(same) > 1 and me.get("parent_warehouse"):', "    if False:",
+     Q + "test_q6b_of_a_companys_quarantine_stores_the_one_under_the_stores_own_parent_is_used"),
+    # Move to quarantine (PH-AF2B A1 job 3)
+    ("a till sale whose day is open is not moved", C, "            out[k] += q                       # a sale is negative; a till return (positive) is not yet on the ledger", "            pass",
+     Q + "test_q1_each_stores_stock_moves_to_quarantine_and_the_lot_stays_blocked"),
+    ("the lot is blocked again whatever happened", S, "        finally:\n            for lot in lifted:", "        finally:\n            for lot in []:",
+     Q + "test_q3_a_refused_transfer_is_named_and_the_lot_is_blocked_again"),
+    ("a lot not blocked again is said", S, "                except TenantError:\n                    unblocked.append(lot)", "                except TenantError:\n                    pass",
+     Q + "test_q4_a_lot_the_app_cannot_block_again_is_said_first"),
+    ("a store with two quarantine stores is named, never guessed", C, "    return same[0] if len(same) == 1 else None", "    return same[0] if same else None",
+     Q + "test_q6_a_company_with_two_quarantine_stores_names_one_on_the_stores_progress"),
+    ("a quarantine store is never a store to empty", C, " if q > 1e-9 and k[0] not in q_stores}", " if q > 1e-9}",
+     Q + "test_q2_a_second_press_moves_nothing_more_and_after_the_close_settles_the_store"),
     ("another depth never wipes customers", S, '        if depth == "Consumer":         # a press at another depth', '        if True:         # a press at another depth',
      RC + "test_r15_a_press_at_another_depth_never_wipes_customers_already_traced"),
     ("only the listed schedules", C, "    return bool(have) and (not wanted or any(s in wanted for s in have))", "    return bool(have)",

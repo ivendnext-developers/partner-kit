@@ -14,7 +14,10 @@ class ManifestTest(unittest.TestCase):
         (st,) = [d for d in self.m["doctypes"] if d["name"] == "PP RCL Settings"]
         field = {f["fieldname"]: f for f in st["fields"]}
         self.assertEqual(field["witness_rule"]["default"], "No disposal")
-        self.assertEqual((field["supplier_note_required"]["default"], field["pack_expiry_required"]["default"]), ("0", "0"))
+        self.assertEqual(field["supplier_note_required"]["default"], "0")
+        self.assertEqual(field["pack_expiry_required"].get("hidden"), 1)   # the lot's own expiry is judged: kept, never read
+        with open(os.path.join(os.path.dirname(MANIFEST), "recall.py")) as f:
+            self.assertNotIn("pack_expiry_required", f.read())
         for n in (1, 2, 3):
             for k in ("start_hours", "days", "depth"):
                 self.assertNotIn("default", field[f"class_{n}_{k}"])
@@ -65,6 +68,67 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("lines", lock["locked_fields"])
         rec = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Disposal Record")
         self.assertFalse(any(p["write"] for p in rec["permissions"] if p["role"] == "PP RCL Integration"))
+
+    def test_the_receipt_grid_shows_lot_pack_expiry_and_the_letters_days_beside_the_quantity(self):
+        """The walk (PH-AF2B A1 job 1): lot, expiry and the Letter of Undertaking sat deep in the line editor. Desk's
+        grid (version 15) starts its width count at 1 and draws columns in field order until one would take it past 11;
+        the walk saw the first five and lost *Net Amount* that way. The shop's line, as it ships: (field, width, shown),
+        in its field order, then the app's fields after the lot."""
+        line = [("item_code", 3, 1), ("qty", 2, 1), ("rejected_qty", 1, 1), ("rate", 2, 1), ("amount", 2, 1),
+                ("net_amount", 2, 1), ("warehouse", 2, 1), ("batch_no", 2, 0),
+                ("pp_rcl_pack_expiry", 2, 0), ("pp_rcl_lou", 2, 0), ("pp_rcl_lou_days", 2, 0)]
+        width, shown = {f: w for f, w, _ in line}, {f for f, _, s in line if s}
+        for p in self.m["property_setters"]:
+            if p.get("doc_type") != "Purchase Receipt Item":
+                continue
+            if p["property"] == "columns":
+                width[p["field_name"]] = p["value"]
+            if p["property"] == "in_list_view":
+                self.assertEqual(p["property_type"], "Check")
+                (shown.add if p["value"] else shown.discard)(p["field_name"])
+        for c in self.m["custom_fields"]:
+            if c["dt"] == "Purchase Receipt Item" and c.get("in_list_view") and not c.get("hidden"):
+                shown.add(c["fieldname"])
+                width[c["fieldname"]] = c["columns"]
+        drawn, total = [], 1
+        for f, _, _ in line:
+            if f in shown:
+                if total + width[f] > 11:
+                    break
+                total += width[f]
+                drawn.append(f)
+        self.assertEqual(drawn, ["item_code", "qty", "rejected_qty", "rate", "amount", "batch_no", "pp_rcl_pack_expiry",
+                                 "pp_rcl_lou_days"])
+        lou = next(c for c in self.m["custom_fields"] if c["fieldname"] == "pp_rcl_lou")
+        self.assertEqual(lou.get("hidden"), 1)                      # the days are the letter: one box, not a tick then a box
+        days = next(c for c in self.m["custom_fields"] if c["fieldname"] == "pp_rcl_lou_days")
+        # an update keeps a property the new version leaves out: the old depends_on (the now hidden tick) is replaced
+        self.assertEqual(days.get("depends_on"), "item_code")
+
+    def test_a_recall_notice_is_found_by_the_regulators_reference(self):
+        """The walk: the disposal record's *Recall notice* box found nothing for PPB/RC/2026/0415."""
+        n = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Recall Notice")
+        self.assertEqual((n["title_field"], n["show_title_field_in_link"]), ("notice_ref", 1))
+        self.assertIn("notice_ref", n["search_fields"].split(","))
+
+    def test_move_to_quarantine_is_on_a_blocked_notice_for_who_blocks_it(self):
+        a = {d["label"]: d for d in self.m["desk_actions"]}
+        q = a["Move to quarantine"]
+        self.assertEqual((q["record_type"], q["service"], q["roles"]),
+                         ("PP RCL Recall Notice", "quarantine", a["Block these batches"]["roles"]))
+        self.assertEqual(q["conditions"], [{"field": "status", "operator": "=", "value": "Blocked"}])
+        self.assertIn("lots(batch)", q["send_fields"])
+        rights = {r["doctype"]: set(r["rights"]) for r in self.m["role_rights"]}
+        for dt in ("Stock Entry", "Serial and Batch Bundle"):
+            self.assertLessEqual({"create", "submit"}, rights[dt])
+        self.assertIn("read", rights["Warehouse"])
+
+    def test_the_worklist_rows_name_the_product_and_expiry_and_only_the_action_is_typed(self):
+        lot = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Worklist Lot")
+        f = {x["fieldname"]: x for x in lot["fields"]}
+        self.assertTrue(f["item_name"].get("in_list_view") and f["expiry_date"].get("in_list_view"))
+        self.assertEqual(sorted(k for k, x in f.items() if not x.get("read_only")), ["action"])
+        self.assertEqual(sum(x.get("columns", 0) for x in f.values() if x.get("in_list_view")), 10)
 
     def test_the_one_origin_is_the_services(self):
         subs = self.m["extension_subscriptions"]

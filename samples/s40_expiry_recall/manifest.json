@@ -3,11 +3,12 @@
  "app": "pp_rcl",
  "prefix": "PP RCL",
  "title": "Expiry and recall",
- "version": "0.2.5",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Expiry and recall for a pharmacy, a grocery or any store that sells lots with an expiry date. A recall notice (the regulator's reference, its class, depth and clock) lists the lots; Block these batches, shown to a Recall Officer and the site's administrator, switches each lot off at every till and store at once (Batch disabled), reads the stock ledger to find each store's stock, and, at consumer depth, the customers already supplied from the sales that moved the lot, writes both onto the notice and makes a Store Progress record per store for its staff. A lot with no expiry date is never saved by the app (the store would write a guessed date into it): it is listed instead. Recalled and expired stock moves to a quarantine store by the store's own transfer; where the store chooses a witness rule, a stock entry that disposes of a witnessed item (an issue, or stock leaving quarantine, or a blocked or expired lot, for anywhere but quarantine; a recalled lot moved to a store is left to the POS app's lot fence, which refuses it) is refused unless it names a Disposal Record for that store with the regulator's visit recorded (officer, authority, date, signed form) and locked, whose lines still cover it; a stock count may not dispose of such stock. An Expiry Worklist lists lots expiring within the store's window, per store, and medicine lots with no expiry date. A goods receipt is refused when a lot has fewer days left (from today, or the posting date if later) than the store's minimum, unless its line has a Letter of Undertaking with its days; an expired lot always; a lot of an item with a shelf life until the pack's expiry is typed on the line, when the settings ask for it; and a receipt with no supplier's invoice number when the settings ask for one. Receipts and stock entries posted by the ERP connector's own user are not refused for what they hold (SAP brings its receipts and disposals as stock entries): the problems are written into the receipt's Receiving check field or the entry's ERP check field. While the service does not answer, receipts, stock entries and stock counts go on and are flagged; the store may choose to refuse them instead, and then the ERP connector's sync stops too. an offline till keeps a blocked lot until it syncs. Sent to the service: a notice's name, class, depth, dates and lots; a worklist's name, store and window; a receipt's name, supplier, date, return flag, supplier's note and its lines' item, quantities, lot, bundle, pack expiry and Letter of Undertaking; a stock entry's name, purpose, date, disposal record and its lines' item, quantities, stores, lot and bundle; a stock count's name, purpose, date and its lines' item, store, quantities, lot and bundles. The install makes the roles PP RCL Integration and PP RCL Recall Officer; the install gives the integration role to the app's own user and, from role_rights, read on Item, Serial and Batch Bundle, POS Invoice, Sales Invoice, Delivery Note, Stock Entry and Retail Save Rule, and read and write on Batch. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Expiry and recall for a pharmacy, a grocery or any store that sells lots with an expiry date. A recall notice (the regulator's reference, its class, depth and clock) lists the lots; Block these batches, shown to a Recall Officer and the site's administrator, switches each lot off at every till and store at once (Batch disabled), reads the stock ledger to find each store's stock, and, at consumer depth, the customers already supplied from the sales that moved the lot, writes both onto the notice and makes a Store Progress record per store for its staff. A lot with no expiry date is never saved by the app (the store would write a guessed date into it): it is listed instead. Move to quarantine, on a blocked notice, moves each store's stock of its lots into the store's quarantine store with one stock transfer per company (the lots are unblocked only around its own transfer), and expired stock moves there by the store's own transfer; where the store chooses a witness rule, a stock entry that disposes of a witnessed item (an issue, or stock leaving quarantine, or a blocked or expired lot, for anywhere but quarantine; a recalled lot moved to a store is left to the POS app's lot fence, which refuses it) is refused unless it names a Disposal Record for that store with the regulator's visit recorded (officer, authority, date, signed form) and locked, whose lines still cover it; a stock count may not dispose of such stock. An Expiry Worklist lists lots expiring within the store's window, per store, and medicine lots with no expiry date. A goods receipt is refused when a lot has fewer days left (from today, or the posting date if later) than the store's minimum, unless its line has the days of a Letter of Undertaking; an expired lot always; a lot whose expiry differs from the pack's expiry typed on the line; and a receipt with no supplier's invoice number when the settings ask for one. Receipts and stock entries posted by the ERP connector's own user are not refused for what they hold (SAP brings its receipts and disposals as stock entries): the problems are written into the receipt's Receiving check field or the entry's ERP check field. While the service does not answer, receipts, stock entries and stock counts go on and are flagged; the store may choose to refuse them instead, and then the ERP connector's sync stops too. an offline till keeps a blocked lot until it syncs. Sent to the service: a notice's name, reference, class, depth, dates and lots; a worklist's name, store and window; a receipt's name, supplier, date, return flag, supplier's note and its lines' item, quantities, lot, bundle, pack expiry and Letter of Undertaking days; a stock entry's name, purpose, date, disposal record and its lines' item, quantities, stores, lot and bundle; a stock count's name, purpose, date and its lines' item, store, quantities, lot and bundles. The install makes the roles PP RCL Integration and PP RCL Recall Officer; the install gives the integration role to the app's own user and, from role_rights, read on Item, Warehouse, POS Invoice, Sales Invoice, Delivery Note and Retail Save Rule, read, write, create and submit on Stock Entry and Serial and Batch Bundle (the quarantine transfers and their lots), and read and write on Batch. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8137/press/block",
+  "https://host.docker.internal:8137/press/quarantine",
   "https://host.docker.internal:8137/press/worklist",
   "https://host.docker.internal:8137/check/receipt",
   "https://host.docker.internal:8137/check/disposal",
@@ -43,14 +44,14 @@
      "fieldname": "min_shelf_days",
      "fieldtype": "Int",
      "label": "Minimum shelf life at receipt (days)",
-     "description": "A lot received with fewer days left is refused unless its line has a Letter of Undertaking. An item may set its own. Blank or 0: no minimum (an expired lot is still refused)."
+     "description": "A lot received with fewer days left is refused unless its line has the days of a Letter of Undertaking. An item may set its own. Blank or 0: no minimum (an expired lot is still refused)."
     },
     {
      "fieldname": "supplier_note_required",
      "fieldtype": "Check",
      "label": "Supplier's invoice or credit-note number required",
      "default": "0",
-     "description": "Tick it if Supplier Delivery Note must be filled on every receipt and return. Leave it off if you receive on Handheld, whose receipt cannot send it."
+     "description": "Tick it if Supplier Delivery Note must be filled on every receipt and return. iVendNext Handheld sends it from version 2.1.1; leave it off if you receive on an older Handheld."
     },
     {
      "fieldname": "erp_users",
@@ -63,7 +64,8 @@
      "fieldtype": "Check",
      "label": "Pack expiry required where the item has a shelf life",
      "default": "0",
-     "description": "With a shelf life set, the store can work a lot's expiry out from its manufacturing date. Tick it if the line must carry the date printed on the pack. Leave it off if you receive on Handheld, which cannot send it."
+     "hidden": 1,
+     "description": "No longer read: a receipt judges the lot's own expiry, and the pack's when it is typed."
     },
     {
      "fieldname": "expiry_section",
@@ -325,6 +327,9 @@
    "name": "PP RCL Recall Notice",
    "autoname": "format:RCL-{#####}",
    "track_changes": 1,
+   "title_field": "notice_ref",
+   "show_title_field_in_link": 1,
+   "search_fields": "notice_ref,regulator",
    "fields": [
     {
      "fieldname": "notice_ref",
@@ -505,7 +510,15 @@
     {
      "fieldname": "qty_quarantined",
      "fieldtype": "Float",
-     "label": "Quantity moved to quarantine"
+     "label": "Quantity moved to quarantine",
+     "description": "Move to quarantine on the notice adds what it moved: a blocked lot moves only that way."
+    },
+    {
+     "fieldname": "quarantine_store",
+     "fieldtype": "Link",
+     "label": "Quarantine store",
+     "options": "Warehouse",
+     "description": "Where Move to quarantine sends this store's stock. Blank: the company's quarantine store in the settings, or, of several, the one under the same parent warehouse."
     },
     {
      "fieldname": "progress_col",
@@ -773,47 +786,68 @@
    "permissions": [],
    "fields": [
     {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Product",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
      "fieldname": "batch",
      "fieldtype": "Link",
      "label": "Lot",
      "options": "Batch",
-     "in_list_view": 1
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
     },
     {
      "fieldname": "item",
      "fieldtype": "Data",
-     "label": "Item"
+     "label": "Item",
+     "read_only": 1
     },
     {
      "fieldname": "store",
      "fieldtype": "Link",
      "label": "Store",
      "options": "Warehouse",
-     "in_list_view": 1
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
     },
     {
      "fieldname": "qty",
      "fieldtype": "Float",
      "label": "Quantity",
-     "in_list_view": 1
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "expiry_date",
      "fieldtype": "Date",
-     "label": "Expires"
+     "label": "Expires",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "days_left",
      "fieldtype": "Int",
      "label": "Days left",
-     "in_list_view": 1
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "action",
      "fieldtype": "Select",
      "label": "Action",
      "options": "\nTo check\nMarked down\nReturned to supplier\nMoved to quarantine",
-     "in_list_view": 1
+     "in_list_view": 1,
+     "columns": 1
     }
    ]
   },
@@ -889,7 +923,8 @@
      "fieldname": "near",
      "fieldtype": "Table",
      "label": "Near expiry",
-     "options": "PP RCL Worklist Lot"
+     "options": "PP RCL Worklist Lot",
+     "description": "Press Refresh to fill this list. To mark a lot down, open its lot and press Mark down (with the Expiry markdown app installed)."
     },
     {
      "fieldname": "gap_section",
@@ -991,7 +1026,9 @@
    "fieldtype": "Date",
    "label": "Pack expiry",
    "insert_after": "batch_no",
-   "description": "The expiry date printed on the pack. Needed when the lot's expiry could have been worked out from its manufacturing date and shelf life."
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "The expiry printed on the pack, checked against the lot's own. Blank: the lot's expiry is used."
   },
   {
    "dt": "Purchase Receipt Item",
@@ -999,15 +1036,19 @@
    "fieldtype": "Check",
    "label": "Letter of Undertaking",
    "insert_after": "pp_rcl_pack_expiry",
-   "description": "The supplier undertakes for short-dated stock: the lot is accepted if it has at least the days below left."
+   "hidden": 1,
+   "description": "No longer read: the days of the letter, beside it, are the letter."
   },
   {
    "dt": "Purchase Receipt Item",
    "fieldname": "pp_rcl_lou_days",
    "fieldtype": "Int",
-   "label": "Letter of Undertaking: days",
+   "label": "Letter of Undertaking (days)",
    "insert_after": "pp_rcl_lou",
-   "depends_on": "pp_rcl_lou"
+   "depends_on": "item_code",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "For short-dated stock the supplier undertakes for: type the days the letter names. The lot is accepted with at least that many days left."
   },
   {
    "dt": "Purchase Receipt",
@@ -1036,6 +1077,15 @@
   }
  ],
  "property_setters": [
+  {"doc_type": "Purchase Receipt Item", "field_name": "batch_no", "property": "in_list_view", "value": 1, "property_type": "Check"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "net_amount", "property": "in_list_view", "value": 0, "property_type": "Check"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "warehouse", "property": "in_list_view", "value": 0, "property_type": "Check"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "custom_serial_expiry_date", "property": "depends_on", "value": "eval:doc.custom_has_serial_expiry", "property_type": "Data"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "batch_no", "property": "columns", "value": 2, "property_type": "Int"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "item_code", "property": "columns", "value": 2, "property_type": "Int"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "qty", "property": "columns", "value": 1, "property_type": "Int"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "rate", "property": "columns", "value": 1, "property_type": "Int"},
+  {"doc_type": "Purchase Receipt Item", "field_name": "amount", "property": "columns", "value": 1, "property_type": "Int"},
   {
    "doc_type": "PP RCL Settings",
    "property": "documentation",
@@ -1277,6 +1327,13 @@
    "timeout_seconds": 10
   },
   {
+   "key": "quarantine",
+   "point": "desk_action",
+   "label": "Quarantine service",
+   "endpoint_url": "https://host.docker.internal:8137/press/quarantine",
+   "timeout_seconds": 10
+  },
+  {
    "key": "worklist",
    "point": "desk_action",
    "label": "Expiry worklist service",
@@ -1291,7 +1348,7 @@
    "timeout_seconds": 6,
    "settings": {
     "record_type": "Purchase Receipt",
-    "send_fields": "name, supplier, posting_date, is_return, supplier_delivery_note, items(item_code, qty, stock_qty, rejected_qty, batch_no, serial_and_batch_bundle, pp_rcl_pack_expiry, pp_rcl_lou, pp_rcl_lou_days)",
+    "send_fields": "name, supplier, posting_date, is_return, supplier_delivery_note, items(item_code, qty, stock_qty, rejected_qty, batch_no, serial_and_batch_bundle, pp_rcl_pack_expiry, pp_rcl_lou_days)",
     "on_validate": false,
     "fill_fields": [
      "pp_rcl_short_dated"
@@ -1343,6 +1400,23 @@
    "confirm_text": "Block every lot on this notice at every till and store, and trace its stock and customers?"
   },
   {
+   "record_type": "PP RCL Recall Notice",
+   "label": "Move to quarantine",
+   "placement": "form",
+   "service": "quarantine",
+   "roles": [
+    "PP RCL Recall Officer",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "conditions": [
+    {"field": "status", "operator": "=", "value": "Blocked"}
+   ],
+   "send_fields": "name, notice_ref, lots(batch)",
+   "confirm_text": "Move every store's stock of these lots into its quarantine store now?"
+  },
+  {
    "record_type": "PP RCL Expiry Worklist",
    "label": "Refresh",
    "placement": "form",
@@ -1359,11 +1433,15 @@
  ],
  "role_rights": [
   {"doctype": "Item", "role": "PP RCL Integration", "rights": ["read"]},
-  {"doctype": "Serial and Batch Bundle", "role": "PP RCL Integration", "rights": ["read"]},
+  {"doctype": "Serial and Batch Bundle", "role": "PP RCL Integration", "rights": ["read", "write", "create", "submit"]},
   {"doctype": "POS Invoice", "role": "PP RCL Integration", "rights": ["read"]},
   {"doctype": "Sales Invoice", "role": "PP RCL Integration", "rights": ["read"]},
   {"doctype": "Delivery Note", "role": "PP RCL Integration", "rights": ["read"]},
-  {"doctype": "Stock Entry", "role": "PP RCL Integration", "rights": ["read"]},
+  {"doctype": "Stock Entry", "role": "PP RCL Integration", "rights": ["read", "write", "create", "submit"]},
+  {"doctype": "Stock Entry Type", "role": "PP RCL Integration", "rights": ["select"]},
+  {"doctype": "Warehouse", "role": "PP RCL Integration", "rights": ["read"]},
+  {"doctype": "Company", "role": "PP RCL Integration", "rights": ["select"]},
+  {"doctype": "UOM", "role": "PP RCL Integration", "rights": ["select"]},
   {"doctype": "Retail Save Rule", "role": "PP RCL Integration", "rights": ["read"]},
   {"doctype": "Batch", "role": "PP RCL Integration", "rights": ["read", "write"]}
  ],

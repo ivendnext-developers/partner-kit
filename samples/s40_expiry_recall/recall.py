@@ -1,8 +1,9 @@
 """S40 — *Expiry and recall*: the pure core (no framework, no network), shared by the service and its tests.
 
-Five doors call one service, each signed with its own subscription's secret:
+Six doors call one service, each signed with its own subscription's secret:
 
     desk_action/1   Block these batches   on a Recall Notice   {"records": [{"doctype", "name", "fields": {…, "lots": [{"batch"}]}}]}
+    desk_action/1   Move to quarantine    on a Recall Notice   the same shape
     desk_action/1   Refresh               on an Expiry Worklist {"records": [{"doctype", "name", "fields": {"store", "window_days"}}]}
     doccheck/1      a Purchase Receipt's submit                 {"doctype", "event", "name", "user", "fields": {…, "items": […]}}
     doccheck/1      a Stock Entry's submit                      the same shape
@@ -218,6 +219,37 @@ def stock_by_store(entries: list[dict], lots: list[str]) -> dict:
     return {k: round(v, 6) for k, v in out.items() if v > 1e-9}
 
 
+def movable(entries: list[dict], lots: list[str], q_stores: set) -> dict:
+    """``{(store, lot): quantity}`` a quarantine transfer may take from each selling store: the ledger's stock less what
+    a till sale whose day is still open has handed over (a till return that day is not counted: it is not on the
+    ledger either) (its own bundle books no stock until the day's sales are merged,
+    and the merge then takes it from the store: moving it too would leave the merge short). Quarantine stores and
+    nothing left are dropped."""
+    out = dict(stock_by_store(entries, lots))
+    for r in entries if isinstance(entries, list) else []:
+        if not isinstance(r, dict) or r.get("voucher_type") != "POS Invoice" or r.get("batch_no") not in lots:
+            continue
+        q = r.get("qty")
+        k = (r.get("warehouse"), r.get("batch_no"))
+        if isinstance(q, (int, float)) and not isinstance(q, bool) and q < 0 and k in out:
+            out[k] += q                       # a sale is negative; a till return (positive) is not yet on the ledger
+    return {k: round(q, 6) for k, q in out.items() if q > 1e-9 and k[0] not in q_stores}
+
+
+def quarantine_for(store: str, chosen: str | None, houses: dict, q_stores: set) -> str | None:
+    """Where one store's recalled stock goes: the quarantine store named on its progress record, else its company's one
+    quarantine store, else, of several, the one under the store's own parent warehouse (a chain keeps one per store).
+    ``houses``: store → ``company``, ``parent_warehouse``. None: the person names it on the progress record."""
+    if chosen and chosen in q_stores:
+        return chosen
+    me = houses.get(store) or {}
+    same = sorted(q for q in q_stores if (houses.get(q) or {}).get("company") and
+                  (houses.get(q) or {}).get("company") == me.get("company"))
+    if len(same) > 1 and me.get("parent_warehouse"):
+        same = [q for q in same if (houses.get(q) or {}).get("parent_warehouse") == me["parent_warehouse"]]
+    return same[0] if len(same) == 1 else None
+
+
 def customers(entries: list[dict], docs: dict, lots: list[str]) -> list[dict]:
     """The customers a recalled lot reached: one row per sales document and lot, its quantity handed over (a return
     shows as a negative quantity). ``docs`` maps ``(type, name)`` to the document's ``customer``, ``customer_name`` and
@@ -271,7 +303,8 @@ def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, w
         left = (exp - today).days
         if left > window:
             continue
-        near.append({"batch": r["batch_no"], "item": b.get("item") or "", "store": r.get("warehouse") or "",
+        near.append({"batch": r["batch_no"], "item": b.get("item") or "", "item_name": fit(str(b.get("item_name") or b.get("item") or ""), 140),
+                     "store": r.get("warehouse") or "",
                      "qty": q, "expiry_date": exp.isoformat(), "days_left": left,
                      "action": kept.get((r["batch_no"], r.get("warehouse") or "")) or "To check"})
     near.sort(key=lambda x: (x["days_left"], x["store"], x["batch"]))
@@ -282,6 +315,12 @@ def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, w
         gaps.append({"batch": name, "item": b.get("item") or "", "qty": b.get("batch_qty") or 0,
                      "disabled": 1 if b.get("disabled") else 0})
     return near, gaps
+
+
+def worklist_words(near: int, window: int, where: str, gaps: int) -> str:
+    """*1 lot expires within 90 days in Front. 0 medicine lots have no expiry date.*"""
+    return (f"{near} lot{' expires' if near == 1 else 's expire'} within {window} days{where}. "
+            f"{gaps} medicine lot{' has' if gaps == 1 else 's have'} no expiry date.")
 
 
 def lots_on(line: dict, bundle_lots: dict) -> dict:
@@ -309,28 +348,25 @@ def stock_qty_of(line: dict) -> float:
 
 
 def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, settings: dict,
-                  today: datetime.date, erp: bool = False) -> list[str]:
+                  today: datetime.date) -> list[str]:
     """The receipt's problems, in line order, the missing supplier's note last, as short sentences (empty: it may submit). ``items``: item → its
-    ``has_expiry_date``, ``shelf_life_in_days`` and the app's two Item fields; ``batches``: lot → ``expiry_date``,
-    ``manufacturing_date``; ``bundle_lots``: bundle → {its lot: quantity}. Days left are counted from the later of the
-    shop's ``today`` and the posting date, so a backdated receipt never lets an expired or short-dated lot in (Good
-    Life's rule counted from today)."""
+    ``has_expiry_date`` and the app's two Item fields; ``batches``: lot → ``expiry_date``; ``bundle_lots``: bundle →
+    {its lot: quantity}. The lot's own expiry is the one judged; a *Pack expiry* typed on the line must match it, and
+    one left blank asks for nothing (the Handheld has no such box, and the lot holds its date). A Letter of
+    Undertaking is its days on the line: the fewest days left the letter accepts. Days left are counted from the later
+    of the shop's ``today`` and the posting date, so a backdated receipt never lets an expired or short-dated lot in.
+    The ERP's receipt is judged the same; only its answer differs (``receipt_answer``)."""
     out = []
     posting = date_of(fields.get("posting_date"))
     since = max(today, posting) if posting else today
     note = []                                              # last, so the check's title and the reason shown agree
     if settings.get("supplier_note_required") and not str(fields.get("supplier_delivery_note") or "").strip():
-        note.append("Type the supplier's invoice or credit-note number in Supplier Delivery Note.")
+        note.append("Type the supplier's invoice number in Supplier Delivery Note.")
     if fields.get("is_return"):
         return note
     floor = whole(settings.get("min_shelf_days")) or 0
-    pack_asked = settings.get("pack_expiry_required", 0) not in (0, "0", False)
-    later = []
     for i, line in enumerate(fields.get("items") if isinstance(fields.get("items"), list) else [], 1):
         if not isinstance(line, dict):
-            continue
-        if line.get(f("lou")) and (whole(line.get(f("lou_days"))) or 0) <= 0:
-            out.append(f"Row {i}: a Letter of Undertaking needs its days.")      # whenever it is ticked
             continue
         if isinstance(line.get("qty"), (int, float)) and line["qty"] <= 0 and line.get("rejected_qty"):
             continue                                       # every unit rejected: nothing of the lot is received
@@ -343,29 +379,18 @@ def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, s
             continue
         lots = lots_on(line, bundle_lots)
         if not lots:
-            out.append(f"Row {i}: name the lot of {code} before you submit, with the expiry printed on the pack.")
+            out.append(f"Row {i}: name the lot of {code} in Batch No.")
             continue
         pack = date_of(line.get(f("pack_expiry")))
-        life = whole(item.get("shelf_life_in_days")) or 0
         for lot in lots:
             b = batches.get(lot)
             exp = date_of((b or {}).get("expiry_date"))
             if exp is None:
-                out.append(f"Row {i}: lot {lot} has no expiry date. Enter the date printed on the pack.")
+                out.append(f"Row {i}: lot {lot} has no expiry date. Enter the date printed on the pack on the lot.")
                 continue
             if pack is not None and pack != exp:
                 out.append(f"Row {i}: lot {lot} expires {exp}, the pack says {pack}. Correct the lot.")
                 continue
-            if pack_asked and pack is None and life > 0:
-                # with a shelf life set the shop can work a lot's expiry out (manufacturing date + shelf life), and a
-                # later edit of either leaves no trace on the lot: where the setting is on, the pack's own date is asked for
-                msg = f"Row {i}: type the expiry printed on lot {lot}'s pack in Pack expiry."
-                if not erp:
-                    out.append(msg)
-                    continue
-                made = date_of((b or {}).get("manufacturing_date"))     # an ERP sends none: flagged when the date was worked out
-                if made is None or made + datetime.timedelta(days=life) == exp:
-                    later.append(msg)   # the ERP's flag says first what else is wrong with the lot
             left = (exp - since).days
             if left <= 0:
                 out.append(f"Row {i}: lot {lot} expired on {exp}.")
@@ -375,14 +400,14 @@ def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, s
             least = whole(item.get(f("min_shelf_days"))) or floor
             if left >= least:
                 continue
-            if line.get(f("lou")):
-                lou = whole(line.get(f("lou_days"))) or 0
+            lou = whole(line.get(f("lou_days"))) or 0
+            if lou > 0:
                 if left < lou:
-                    out.append(f"Row {i}: lot {lot} has {left} days left; the Letter of Undertaking covers {lou}.")
+                    out.append(f"Row {i}: lot {lot} has {left} days left; the Letter of Undertaking accepts {lou}.")
                 continue
-            out.append(f"Row {i}: lot {lot} has {left} days left, under {least}. Tick Letter of Undertaking with its "
-                       f"days, or refuse the goods.")
-    return out + later + note
+            out.append(f"Row {i}: lot {lot} has {left} days left, under {least}: fill Letter of Undertaking (days), "
+                       f"or reject.")
+    return out + note
 
 
 def is_erp(user, settings: dict) -> bool:
@@ -390,15 +415,29 @@ def is_erp(user, settings: dict) -> bool:
     return isinstance(user, str) and user.strip().lower() in {u.lower() for u in lines(settings.get("erp_users"))}
 
 
+def every_reason(problems: list[str], most: int = TEXT_MAX) -> str:
+    """As many of the problems as the shop shows in one reason (140 characters), in order, and how many more: a person
+    reads every reason they can fix at once, never a *(+1 more)* they cannot open while there is room."""
+    shown = [problems[0]]
+    for p in problems[1:]:
+        rest = len(problems) - len(shown) - 1
+        tail = f" (+{rest} more)" if rest else ""
+        if len(" ".join(shown + [p])) + len(tail) > most:
+            break
+        shown.append(p)
+    rest = len(problems) - len(shown)
+    tail = f" (+{rest} more)" if rest else ""
+    return fit(" ".join(shown), most - len(tail)) + tail
+
+
 def receipt_answer(problems: list[str], erp: bool) -> dict:
-    """The check's answer: allow · refuse (the first problem, and how many more) · for the ERP's own user, fill the
+    """The check's answer: allow · refuse (every problem that fits, and how many more) · for the ERP's own user, fill the
     receipt's *Receiving check* field instead, so an ERP-posted receipt is flagged, never stopped for what it holds."""
     if not problems:
         return {"verdict": "allow"}
-    more = f" (+{len(problems) - 1} more)" if len(problems) > 1 else ""
     if erp:
-        return {"verdict": "fill", "fields": {f("short_dated"): fit(problems[0], TEXT_MAX - len(more)) + more}}
-    return {"verdict": "refuse", "reason": fit(problems[0], TEXT_MAX - len(more)) + more}
+        return {"verdict": "fill", "fields": {f("short_dated"): every_reason(problems)}}
+    return {"verdict": "refuse", "reason": every_reason(problems)}
 
 
 # ── disposal ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -553,8 +592,7 @@ def erp_stock_answer(problems: list[str]) -> dict:
     in the background): never refused, its problems written into the entry's *ERP check* field."""
     if not problems:
         return {"verdict": "allow"}
-    more = f" (+{len(problems) - 1} more)" if len(problems) > 1 else ""
-    return {"verdict": "fill", "fields": {f("erp_check"): fit(problems[0], TEXT_MAX - len(more)) + more}}
+    return {"verdict": "fill", "fields": {f("erp_check"): every_reason(problems)}}
 
 
 def judge_count(fields: dict, item_docs: dict, batches: dict, bundle_lots: dict, settings: dict,
@@ -590,8 +628,7 @@ def judge_count(fields: dict, item_docs: dict, batches: dict, bundle_lots: dict,
 def disposal_answer(problems: list[str]) -> dict:
     if not problems:
         return {"verdict": "allow"}
-    more = f" (+{len(problems) - 1} more)" if len(problems) > 1 else ""
-    return {"verdict": "refuse", "reason": fit(problems[0], TEXT_MAX - len(more)) + more}
+    return {"verdict": "refuse", "reason": every_reason(problems)}
 
 
 # ── a press's answer (the Desk action's closed vocabulary) ────────────────────────────────────────────────────────
@@ -617,3 +654,31 @@ def block_answer(outcomes: dict, stores: int, people: int, depth: str, sales: in
            if depth == "Consumer" else f"customers not traced at {depth.lower()} depth")
     level = "warning" if any(outcomes.get(k) for k in ("no_expiry", "not_found", "refused", "changed")) else "success"
     return message("Recall", ". ".join(words) + f". {found}; {who}.", level)
+
+
+def units(q: float) -> str:
+    return f"{q:g}"
+
+
+def quarantine_answer(moved: list[tuple], left: list[tuple], unblocked: list[str], open_day: dict | None = None) -> dict:
+    """*Not moved: Nyali: … Moved 41 to quarantine from 2 stores (MAT-STE-00001).* What needs a person comes first, so
+    Desk's 280 characters never cut it: ``unblocked`` (lots the app could not block again: the till would sell them),
+    ``left`` (store, why), ``open_day`` (store → what a till sale on a day still open holds back). ``moved``: (store,
+    quarantine store, quantity, stock entry)."""
+    words = []
+    if unblocked:
+        words.append(f"Lot {', '.join(unblocked)} is not blocked again: press Block these batches now.")
+    if left:
+        words.append("Not moved: " + "; ".join(f"{s}: {why}" for s, why in left) + ".")
+    if moved:
+        n, stores = sum(q for _, _, q, _ in moved), len({s for s, _, _, _ in moved})
+        entries = ", ".join(sorted({e for _, _, _, e in moved if e}))
+        words.append(f"Moved {units(n)} to quarantine from {stores} store{'s' if stores != 1 else ''}"
+                     + (f" ({entries})" if entries else "") + ".")
+    if open_day:
+        words.append("Sold on a till day still open, so left in place: " + "; ".join(
+            f"{s} {units(q)}" for s, q in sorted(open_day.items())) + ". Press again after the day's close.")
+    if not words:
+        words.append("No stock of these lots is left outside quarantine.")
+    level = "warning" if unblocked or left else "success"
+    return message("Move to quarantine", " ".join(words), level)

@@ -10,26 +10,27 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
 
 | Who | Where | What |
 |---|---|---|
-| Recall Officer | a **Recall Notice**: the regulator's reference, class, depth, when it was received, the lots | **Block these batches**: the lots switched off at every till at once; each store's stock found; the customers supplied listed; a **Store Progress** record per store; the clock filled from the class |
-| each store's stock keeper | its **Store Progress** | the quantity found; moves it to quarantine (the retailer's own transfer), writes what it moved, marks it *Done* |
+| Recall Officer | a **Recall Notice**: the regulator's reference, class, depth, when it was received, the lots | **Block these batches**: the lots switched off at every till at once; each store's stock found; the customers supplied listed; a **Store Progress** record per store; the clock filled from the class. Then **Move to quarantine**: every store's stock of the lots moved into its quarantine store |
+| each store's stock keeper | its **Store Progress** | the quantity found and what *Move to quarantine* moved (*Done* when the store holds none); what it moves by hand, it writes there |
 | Recall Officer | a **Disposal Record**, then the regulator's visit | the record locks once the visit is recorded; the disposal issue goes through only naming it |
 | pharmacist | an **Expiry Worklist** | **Refresh**: lots near expiry per store, and medicine lots with no expiry date |
-| goods-in clerk | a **Purchase Receipt** | refused when short-dated, unless the line carries a Letter of Undertaking with its days |
+| goods-in clerk | a **Purchase Receipt** | the lot, *Pack expiry* and the Letter of Undertaking's days in the grid; refused when short-dated, unless the line carries the letter's days |
 
 ## Steps
 
-1. **Declare the doors in your manifest** (sample S40's `manifest.json`): two `desk_action` services and their buttons, on your own record types (a record type that is never submitted ticks *on a draft*), and two `doccheck` services:
+1. **Declare the doors in your manifest** (sample S40's `manifest.json`): three `desk_action` services and their buttons, on your own record types (a record type that is never submitted ticks *on a draft*), and two `doccheck` services:
 
    ```json
    {"key": "receipt", "point": "doccheck", "endpoint_url": "https://your.server/check/receipt", "timeout_seconds": 6,
     "settings": {"record_type": "Purchase Receipt",
-                 "send_fields": "name, supplier, posting_date, is_return, supplier_delivery_note, items(item_code, qty, batch_no, serial_and_batch_bundle, acme_rcl_pack_expiry, acme_rcl_lou, acme_rcl_lou_days)",
+                 "send_fields": "name, supplier, posting_date, is_return, supplier_delivery_note, items(item_code, qty, batch_no, serial_and_batch_bundle, acme_rcl_pack_expiry, acme_rcl_lou_days)",
                  "on_validate": false, "fill_fields": ["acme_rcl_short_dated"]}}
    ```
 
    A field you add to a retailer's table (`acme_rcl_pack_expiry` on the receipt's lines) may be sent; `fill_fields` names only fields on the record itself.
 2. **Block with the row as read.** Write `{"disabled": 1, "modified": <the lot's modified as read>}`, so an edit made meanwhile is never written over. **Never save a lot with no expiry date:** with *Has Expiry Date* on and a shelf life set, iVendNext fills it from the manufacturing date plus the shelf life, a guess.
-3. **Trace from the stock ledger, not the lot read.** The retailer's lot read (`/api/method/ivendnext_mpos.api.v1.get_batch_qty`) leaves out a disabled lot, so after the block it reads nothing. Read the bundles instead, with their lot rows:
+3. **Move to quarantine in one press.** A blocked (disabled) lot cannot be picked on a Desk transfer, and version 16 refuses any move of it, so the service moves the stock itself: one Material Transfer per company, a row per selling store and lot (`use_serial_batch_fields: 1`, `batch_no`, submitted as it is made), unblocking the lots only around its own transfers and blocking them again in a `finally`. Move the ledger's stock less what a till sale whose day is still open handed over: the day's close takes that from the store. The app's role needs create and submit on Stock Entry and on Serial and Batch Bundle.
+4. **Trace from the stock ledger, not the lot read.** The retailer's lot read (`/api/method/ivendnext_mpos.api.v1.get_batch_qty`) leaves out a disabled lot, so after the block it reads nothing. Read the bundles instead, with their lot rows:
 
    ```python
    rows("Serial and Batch Bundle", ["name", "voucher_type", "voucher_no", "warehouse",
@@ -38,15 +39,16 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
    ```
 
    Leave a POS sale's own bundle out of the stock (it books nothing until the day's sales are merged). For the customers, keep both: when a POS day closes iVendNext moves the sale's bundle onto the day's merged invoice, so a till sale is listed under its POS sale before the close and under the merged invoice after it, never twice (a walk-in sale's merged invoice names the walk-in customer).
-4. **Judge a receipt by the pack, not the lot, and from today.** With a shelf life set, iVendNext can work a lot's expiry out from its manufacturing date, and a later edit of either date leaves no trace: where the retailer ticks *Pack expiry required*, ask for the date printed on the pack on the line (`acme_rcl_pack_expiry`) and refuse a lot that does not match it. Count days left from the later of today and the posting date, so a backdated receipt lets nothing older in. An expired lot is refused before any exemption or letter, and a line rejected whole is not judged.
-5. **Flag the ERP, refuse the Desk.** The check is not told who called it through which door; the settings name the ERP connector's own users (never a person's login; compared without case), and for them the answer is `fill` (the problems in one field, at most 140 characters) instead of `refuse`. When there is no settings record the app allows, because the customer has turned nothing on; when it cannot read one it cannot tell them apart, and refuses.
-6. **Where the retailer chooses a witness rule, a disposal needs the visit, once.** Treat as a disposal any material issue of a witnessed item, and any stock leaving a quarantine store, or a blocked or expired lot, for anywhere but a quarantine store, whatever the purpose. Refuse it unless it names a record for the line's store whose workflow state is *Visit recorded*, with the officer, authority, date (not after the posting date) and signed form, and whose lines still cover the lot and quantity, in the stock unit, after what earlier submitted issues naming the same record drew on it. If the item has no field for its schedules, refuse loudly. Subscribe a third check on Stock Reconciliation: a count may not lower such stock.
-7. **Lock the record, and check the lock.** A workflow's *allow edit* does not stop a save; the `locked_in_state` save rule does, and it is on from the install. The disposal check reads that rule and refuses every disposal if someone switches it off.
-8. **Test it** on your laptop (S40's tests and canaries), then on a sandbox: install, the app's user and its rights, the consent, then the scenario below.
+5. **Judge a receipt by the lot's own expiry, from today.** The lot holds its expiry, typed where it was made (Desk's lot, the Handheld's new lot). A date printed on the pack and typed on the line (`acme_rcl_pack_expiry`) must match it; a blank one asks for nothing, since the Handheld has no such box. Put the lot, the pack's date and the Letter of Undertaking's days in the receipt's grid (`in_list_view` with `columns`, and a property setter for `batch_no`): Desk draws columns while their widths add up to 10. Show every reason that fits in a refusal's 140 characters. Count days left from the later of today and the posting date, so a backdated receipt lets nothing older in. An expired lot is refused before any exemption or letter, and a line rejected whole is not judged.
+6. **Flag the ERP, refuse the Desk.** The check is not told who called it through which door; the settings name the ERP connector's own users (never a person's login; compared without case), and for them the answer is `fill` (the problems in one field, at most 140 characters) instead of `refuse`. When there is no settings record the app allows, because the customer has turned nothing on; when it cannot read one it cannot tell them apart, and refuses.
+7. **Where the retailer chooses a witness rule, a disposal needs the visit, once.** Treat as a disposal any material issue of a witnessed item, and any stock leaving a quarantine store, or a blocked or expired lot, for anywhere but a quarantine store, whatever the purpose. Refuse it unless it names a record for the line's store whose workflow state is *Visit recorded*, with the officer, authority, date (not after the posting date) and signed form, and whose lines still cover the lot and quantity, in the stock unit, after what earlier submitted issues naming the same record drew on it. If the item has no field for its schedules, refuse loudly. Subscribe a third check on Stock Reconciliation: a count may not lower such stock.
+8. **Lock the record, and check the lock.** A workflow's *allow edit* does not stop a save; the `locked_in_state` save rule does, and it is on from the install. The disposal check reads that rule and refuses every disposal if someone switches it off.
+9. **Test it** on your laptop (S40's tests and canaries), then on a sandbox: install, the app's user and its rights, the consent, then the scenario below.
 
 ## Limits to tell the customer
 
 - **A Desk document naming a blocked lot by hand is refused from POS version 2.1.0.666.** The online till never offers a disabled lot, and from 2.1.0.666 the POS app refuses a disabled lot, and an expired one while *Allow Selling an Expired Batch* is off, on every outgoing stock document (chapter 9, *A lot that may not leave the shop*); a Material Issue, a move into a quarantine store and a return to the supplier still pass, so the disposal check still guards them. On an older POS app such a Desk document still submits.
+- **An expiry the site worked out is judged as it stands.** A lot made with no expiry, for an item with a shelf life, gets its manufacturing date plus the shelf life: type the pack's date on the lot, or in *Pack expiry* on the receipt's line, when they differ.
 - **An offline till keeps a blocked lot until it syncs.** Press again after the tills sync: a sale they made offline is then traced.
 - **A schedule set only on an item group is not read.** Give each controlled item its own schedule, or choose *Every disposal*.
 - **A refused draft submitted again unchanged within 5 minutes gets the same answer** (the document check's *asked once*): after the visit is recorded, the clerk submits the issue again after 5 minutes.
@@ -65,6 +67,7 @@ In the one settings record, *Default*: the hours from UTC at the store, the mini
 
 ### What was proven where
 
-- **Laptop:** S40's 98 tests and 63 canaries.
+- **Laptop:** S40's 124 tests and 74 canaries.
 - **Our Pharmacy test bench** (2026-10-22, POS app at `84185344`), two full runs, each green: the install; a recall of two lots across two stores and three customers (a till sale whose day closed, a Desk invoice, a delivery); the till then offering no blocked lot and booking a good one; the quarantine move, a disposal refused without a record and with an unrecorded visit, and submitted once the visit was recorded, the record then locked; short-dated receipts refused and passed with a Letter of Undertaking; a worked-out expiry refused until the pack's was typed; the ERP's receipt flagged; both checks with the service down.
+- **Our partner test bench** (2026-12-03, the App library's copy, update 1.0.9 → 1.0.10): the update keeps the receipt grid's new columns and *Letter of Undertaking (days)* shown; *Move to quarantine*, as the app's own user, moved 16 packs from two stores into a quarantine store not ticked *Is Rejected Warehouse* in one transfer (2.5 s), the lot blocked again after, both stores *Done*; the same move typed by hand was refused by the POS app's lot fence.
 - **Not proven:** Handheld's receiving path (not installed on the bench).

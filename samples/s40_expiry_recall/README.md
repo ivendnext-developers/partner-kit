@@ -1,6 +1,6 @@
 # S40 — Expiry and recall (`pp_rcl`): recalls, disposal on the record, goods-in
 
-For a pharmacy, a grocery or any retailer that sells lots with an expiry date. A Recall Officer enters the regulator's notice and presses **Block these batches**: each lot is switched off at every till and store at once, each store's stock of it is found, and so are the customers it reached. Where the customer chooses a witness rule, recalled or expired stock is disposed of only against a **Disposal Record** carrying the regulator's visit. An **Expiry Worklist** lists the lots near expiry per store, and a goods receipt is refused when a lot has too few days left, unless its line carries a **Letter of Undertaking**.
+For a pharmacy, a grocery or any retailer that sells lots with an expiry date. A Recall Officer enters the regulator's notice and presses **Block these batches**: each lot is switched off at every till and store at once, each store's stock of it is found, and so are the customers it reached. **Move to quarantine** then moves every store's stock of those lots into its quarantine store in one press. Where the customer chooses a witness rule, recalled or expired stock is disposed of only against a **Disposal Record** carrying the regulator's visit. An **Expiry Worklist** lists the lots near expiry per store, and a goods receipt is refused when a lot has too few days left, unless its line carries the days of a **Letter of Undertaking**.
 
 **Industries:** Grocery, Pharmacy
 
@@ -29,7 +29,7 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/expiry_recall.md).
 
-**The customer sets:** the *Expiry and recall settings* (`PP RCL Settings`) record **Default** (the quarantine stores, each ticked *Is Rejected Warehouse* on its Warehouse, the ERP connector's own users, the minimum shelf life and the clocks) and the role *Recall officer* (`PP RCL Recall Officer`) for whoever runs recalls: the role shows **Block these batches**, which the site's administrator also sees, so the first recall needs no grant. The customers supplied are health data, so give the role with care.
+**The customer sets:** the *Expiry and recall settings* (`PP RCL Settings`) record **Default** (the quarantine stores, each ticked *Is Rejected Warehouse* on its Warehouse, the ERP connector's own users, the minimum shelf life and the clocks) and the role *Recall officer* (`PP RCL Recall Officer`) for whoever runs recalls (and, in Desk's *Edit* on the *Stock* workspace, shortcuts to *Expiry worklist* and *Recall notice*: an app's own workspace is not in the menu): the role shows **Block these batches** and **Move to quarantine**, which the site's administrator also sees, so the first recall needs no grant. The customers supplied are health data, so give the role with care.
 
 ## Run it
 
@@ -46,6 +46,17 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.0
+
+From the stock officer's cold walk on a Kenyan pharmacy's demo site and the Handheld's (manifest 0.3.0):
+
+- **Move to quarantine** on a blocked recall notice moves each selling store's stock of its lots into the store's quarantine store, one stock transfer per company: a blocked lot cannot be picked on a Desk transfer, so the recall stopped there. The app unblocks the lots only around its own transfers and blocks them again whatever happens; what a till sale whose day is still open has handed over is left for the day's close. Each store's progress record counts what was moved and reads *Done* when the store holds none; where a company has several quarantine stores, each store's stock goes to the one under the same parent warehouse, or to the one named on its progress record (*Quarantine store*).
+- A goods receipt judges the lot's own expiry. *Pack expiry* is checked only when typed, so the Handheld, which has no such box, is no longer asked for it; the settings' *Pack expiry required* is hidden and no longer read (an update keeps a field's values, so it stays).
+- The receipt's grid shows the lot, *Pack expiry* and *Letter of Undertaking (days)* beside the quantity (*Net Amount* and the line's *Accepted Warehouse* leave the grid to make room; the header keeps the warehouse). The days are the letter: the tick before them is hidden. *Serial Expiry Date* shows only for an item whose serial numbers carry an expiry.
+- A check's refusal shows every reason that fits in the 140 characters Desk shows, not one and *(+1 more)*.
+- An expiry worklist's rows show the product's name and its expiry, and only *Action* can be typed; its message reads *1 lot expires*.
+- A disposal record finds its recall notice by the regulator's reference (*PPB/RC/2026/0415*), and the notice shows that reference wherever it is linked.
 
 ### 1.1.6
 
