@@ -18,7 +18,7 @@ import recall  # noqa: E402
 
 NOW = datetime.datetime(2026, 10, 22, 6, 0, tzinfo=datetime.timezone.utc).timestamp()   # 09:00 in Nairobi
 TODAY = datetime.date(2026, 10, 22)
-SECRETS = {"block": "s40-block", "worklist": "s40-worklist", "receipt": "s40-receipt", "disposal": "s40-disposal",
+SECRETS = {"block": "s40-block", "quarantine": "s40-quarantine", "worklist": "s40-worklist", "receipt": "s40-receipt", "disposal": "s40-disposal",
            "count": "s40-count"}
 DISP, FRONT, QUAR = "Dispensary - ICG", "Front - ICG", "Quarantine - ICG"
 STAMP = "2026-10-20 10:00:00.000001"
@@ -30,7 +30,7 @@ def day(n: int) -> str:
 
 def settings():
     return {"hours_from_utc": 3, "min_shelf_days": 180, "supplier_note_required": 1, "erp_users": "sap@shop\n",
-            "near_expiry_days": 90, "quarantine_stores": QUAR + "\nQuarantine 2 - ICG", "pack_expiry_required": 1,
+            "near_expiry_days": 90, "quarantine_stores": QUAR + "\nQuarantine 2 - ICG",
             "class_1_start_hours": 24, "class_1_days": 14, "class_1_depth": "Consumer",
             "class_2_start_hours": 72, "class_2_days": 21, "class_2_depth": "Retail",
             "class_3_start_hours": 120, "class_3_days": 28, "class_3_depth": "Wholesale",
@@ -50,8 +50,11 @@ def lots():
             "SOAP-N": {"item": "SOAP", "expiry_date": None, "manufacturing_date": None, "disabled": 0, "batch_qty": 9}}
 
 
+WAREHOUSES = {DISP: "iStore", FRONT: "iStore", QUAR: "iStore", "Quarantine 2 - ICG": "Other Co"}
+
+
 def items():
-    return {"AMOX": {"has_expiry_date": 1, "shelf_life_in_days": 730, "item_group": "Prescription Medicines",
+    return {"AMOX": {"has_expiry_date": 1, "stock_uom": "Box", "shelf_life_in_days": 730, "item_group": "Prescription Medicines",
                      "pp_rxc_schedules": [{"schedule": "POM", "effective_from": day(-900)}]},
             "PARA": {"has_expiry_date": 1, "shelf_life_in_days": 0, "item_group": "Over-the-Counter Medicines",
                      "pp_rxc_schedules": []},
@@ -120,6 +123,10 @@ class FakeTenant:
         self.writes, self.reads = [], []
         self.entries = []               # submitted stock entries naming a disposal record: rows as the record API lists them
         self.lock_rule_on = True
+        self.warehouses = dict(WAREHOUSES)
+        self.stock_entries = []         # what the record API was asked to make: (body, the shop's answer)
+        self.refuse_transfer = None     # a store whose transfer the shop refuses
+        self.fail_reblock = set()       # lots the shop will not let the app block again
         self.lock_rule_edit = {}
 
     def put_own(self, kind: str, name: str, rec: dict):
@@ -159,6 +166,8 @@ class FakeTenant:
             out = [dict(v, name=k) for k, v in self.sales[doctype].items()]
         elif doctype == "Stock Entry":
             out = [dict(r) for r in self.entries]
+        elif doctype == "Warehouse":
+            out = [{"name": k, "company": v} for k, v in self.warehouses.items()]
         elif doctype == "Retail Save Rule":
             P = self.p.upper().replace('_', ' ')
             out = [dict({"name": "r1", "rule_name": f"{P} disposal locked once the visit is recorded",
@@ -173,8 +182,10 @@ class FakeTenant:
             out = [r for r in out if _match(r, flt)]
         return copy.deepcopy(out)
 
-    def create(self, doctype, body):
+    def create(self, doctype, body, timeout=None):
         self._gate(("create", doctype))
+        if doctype == "Stock Entry":
+            return self._transfer(body)
         name = f"{body.get('notice')}--{body.get('store')}" if doctype.endswith("Recall Store Progress") else body["name"]
         if (doctype, name) in self.own:
             raise app.TenantError("POST -> HTTP 409", 409, "DuplicateEntryError")
@@ -182,9 +193,37 @@ class FakeTenant:
         self.writes.append(("create", doctype, name, body))
         return self.own[(doctype, name)]
 
+    def _transfer(self, body):
+        """A submitted Material Transfer, as the shop books it: refused for a disabled lot (the shop's own lot fence) or
+        for more than the store holds; else its bundle rows move the stock."""
+        store = body.get("from_warehouse")
+        if store == self.refuse_transfer:
+            raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError")
+        assert body.get("docstatus") == 1 and body.get("purpose") == "Material Transfer"
+        for row in body["items"]:
+            lot = self.lots[row["batch_no"]]
+            if lot["disabled"]:
+                raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError")
+            held = sum(e["qty"] for b in self.bundles if b["docstatus"] == 1 and not b["is_cancelled"]
+                       and b["warehouse"] == row["s_warehouse"] and b["voucher_type"] != "POS Invoice"
+                       for e in b["entries"] if e["batch_no"] == row["batch_no"])
+            if row["qty"] > held + 1e-9:
+                raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "NegativeStockError")
+        name = f"MAT-STE-{len(self.stock_entries) + 1:05d}"
+        for i, row in enumerate(body["items"]):
+            for wh, sign in ((row["s_warehouse"], -1), (row["t_warehouse"], 1)):
+                self.bundles.append({"name": f"{name}-{i}-{sign}", "voucher_type": "Stock Entry", "voucher_no": name,
+                                     "warehouse": wh, "docstatus": 1, "is_cancelled": 0,
+                                     "entries": [{"batch_no": row["batch_no"], "qty": sign * row["qty"]}]})
+        self.stock_entries.append((copy.deepcopy(body), name))
+        self.writes.append(("create", "Stock Entry", name, body))
+        return {"name": name, "docstatus": 1}
+
     def update(self, doctype, name, body):
         self._gate(("update", doctype, name))
         if doctype == "Batch":
+            if body.get("disabled") == 1 and name in self.fail_reblock:
+                raise app.TenantError("PUT -> HTTP 417", 417, "ValidationError")
             if name == self.stale_lot or body.get("modified") != self.lots[name]["modified"]:
                 raise app.TenantError("PUT -> HTTP 417", 417, "TimestampMismatchError")
             self.lots[name].update({k: v for k, v in body.items() if k != "modified"})

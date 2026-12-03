@@ -48,21 +48,23 @@ class Receipt(unittest.TestCase):
         self.assertIn("lot PARA-A has 30 days left, under 180", out["reason"])
         self.assertLessEqual(len(out["reason"]), 140)
 
-    def test_c3_a_letter_of_undertaking_with_its_days_lets_it_in(self):
+    def test_c3_a_letter_of_undertaking_is_its_days_on_the_line(self):
+        """The walk (PH-AF2B A1): one box in the grid, the days the letter names; no tick to find first."""
+        self.assertEqual(self.check(receipt([{"batch_no": "PARA-A", "pp_rcl_lou_days": 30}])), {"verdict": "allow"})
         self.assertEqual(self.check(receipt([{"batch_no": "PARA-A", "pp_rcl_lou": 1, "pp_rcl_lou_days": 30}])),
                          {"verdict": "allow"})
 
     def test_c4_a_letter_of_undertaking_for_more_days_than_the_lot_has_is_refused(self):
-        out = self.check(receipt([{"batch_no": "PARA-A", "pp_rcl_lou": 1, "pp_rcl_lou_days": 60}]))
-        self.assertIn("the Letter of Undertaking covers 60", out["reason"])
+        out = self.check(receipt([{"batch_no": "PARA-A", "pp_rcl_lou_days": 60}]))
+        self.assertIn("the Letter of Undertaking accepts 60", out["reason"])
 
-    def test_c5_a_letter_of_undertaking_with_no_days_is_refused(self):
+    def test_c5_a_tick_with_no_days_is_no_letter(self):
         out = self.check(receipt([{"batch_no": "PARA-A", "pp_rcl_lou": 1, "pp_rcl_lou_days": 0}]))
-        self.assertIn("needs its days", out["reason"])
+        self.assertIn("Type the Letter of Undertaking's days on the line, or reject the goods", out["reason"])
 
     def test_c6_an_expired_lot_is_refused_even_exempt_or_with_a_letter(self):
         self.shop.items["TRAM"]["pp_rcl_shelf_life_exempt"] = 1
-        out = self.check(receipt([{"item_code": "TRAM", "batch_no": "TRAM-X", "pp_rcl_lou": 1, "pp_rcl_lou_days": 1}]))
+        out = self.check(receipt([{"item_code": "TRAM", "batch_no": "TRAM-X", "pp_rcl_lou_days": 1}]))
         self.assertIn("lot TRAM-X expired on", out["reason"])
 
     def test_c7_an_exempt_item_skips_the_minimum(self):
@@ -73,26 +75,14 @@ class Receipt(unittest.TestCase):
         self.shop.items["PARA"]["pp_rcl_min_shelf_days"] = 20
         self.assertEqual(self.check(receipt([{"batch_no": "PARA-A"}])), {"verdict": "allow"})
 
-    def test_c9_an_expiry_the_shop_may_have_worked_out_asks_for_the_packs(self):
-        """Made today, expiring today + shelf life: what the shop writes when nobody typed an expiry."""
-        self.add_lot("AMOX-G", "AMOX", day(730), day(0))
-        out = self.check(receipt([{"item_code": "AMOX", "batch_no": "AMOX-G"}]))
-        self.assertIn("type the expiry printed on lot AMOX-G's pack", out["reason"])
-        ok = self.check(receipt([{"item_code": "AMOX", "batch_no": "AMOX-G", "pp_rcl_pack_expiry": day(730)}]))
-        self.assertEqual(ok, {"verdict": "allow"})
-
-    def test_c9b_with_a_shelf_life_the_packs_date_is_needed_even_when_the_lots_dates_were_edited(self):
-        """A manufacturing date corrected or blanked after the guess leaves the guessed expiry on the lot."""
-        self.add_lot("AMOX-E", "AMOX", day(730), day(-10))       # made-date edited later: no longer adds up
-        self.add_lot("AMOX-F", "AMOX", day(730), None)           # made-date blanked
-        for lot in ("AMOX-E", "AMOX-F"):
-            self.assertIn("Pack expiry", self.check(receipt([{"item_code": "AMOX", "batch_no": lot}]))["reason"])
-
-    def test_c9c_with_the_tick_off_no_pack_date_is_asked_for(self):
-        self.shop.settings["pack_expiry_required"] = 0
-        for lot, made in (("AMOX-E", day(-10)), ("AMOX-G", day(0)), ("AMOX-H", None)):      # edited, worked out, no made date
+    def test_c9_the_lots_own_expiry_is_judged_when_no_pack_date_is_typed(self):
+        """The Handheld walk (PH-AF2B A5): the Handheld has no Pack expiry box and the lot holds its date, so a blank pack
+        date asks for nothing, whatever the item's shelf life or the lot's made date."""
+        for lot, made in (("AMOX-G", day(0)), ("AMOX-E", day(-10)), ("AMOX-H", None)):     # worked out, edited, no made date
             self.add_lot(lot, "AMOX", day(730), made)
             self.assertEqual(self.check(receipt([{"item_code": "AMOX", "batch_no": lot}])), {"verdict": "allow"}, lot)
+        self.add_lot("AMOX-S", "AMOX", day(30), day(-700))
+        self.assertIn("lot AMOX-S has 30 days left", self.check(receipt([{"item_code": "AMOX", "batch_no": "AMOX-S"}]))["reason"])
 
     def test_c9d_a_backdated_receipt_counts_from_today(self):
         out = self.check(receipt([{"item_code": "TRAM", "batch_no": "TRAM-X"}], posting_date=day(-400)))
@@ -103,9 +93,9 @@ class Receipt(unittest.TestCase):
         self.assertEqual(self.check(receipt([{"batch_no": "PARA-A", "qty": 0, "rejected_qty": 10000}])),
                          {"verdict": "allow"})
 
-    def test_c9f_a_letter_with_no_days_is_refused_whenever_ticked(self):
-        out = self.check(receipt([{"batch_no": "PARA-B", "pp_rcl_lou": 1, "pp_rcl_lou_days": 0}]))
-        self.assertIn("needs its days", out["reason"])
+    def test_c9f_a_tick_left_on_a_long_dated_lot_asks_for_nothing(self):
+        self.assertEqual(self.check(receipt([{"batch_no": "PARA-B", "pp_rcl_lou": 1, "pp_rcl_lou_days": 0}])),
+                         {"verdict": "allow"})
 
     def test_c9h_the_erps_receipt_is_never_asked_for_a_pack_date_and_still_flags_an_expired_lot(self):
         out = self.check(receipt([{"item_code": "TRAM", "batch_no": "TRAM-X"}]), user="sap@shop")
@@ -140,10 +130,21 @@ class Receipt(unittest.TestCase):
         self.assertEqual(self.check(receipt([{"batch_no": "PARA-B"}], supplier_delivery_note="")), {"verdict": "allow"})
 
     def test_c14b_a_short_dated_lot_comes_before_the_missing_suppliers_number(self):
-        """The check's title is *Goods receipt check*: the reason shown is the shelf-life one, the note counted after."""
+        """The check's title is *Goods receipt check*: the reason shown is the shelf-life one, the note after it."""
         out = self.check(receipt([{"batch_no": "PARA-A"}], supplier_delivery_note=""))
         self.assertTrue(out["reason"].startswith("Row 1: lot PARA-A has 30 days left"), out["reason"])
-        self.assertTrue(out["reason"].endswith("(+1 more)"), out["reason"])
+        self.assertLessEqual(len(out["reason"]), 140)
+
+    def test_c14c_every_reason_that_fits_is_shown_never_a_bare_plus_one_more(self):
+        """Both walks (PH-AF2B A1, A5) met *(+1 more)* with no way to open it: two reasons that fit are both shown,
+        and only what does not fit is counted."""
+        out = self.check(receipt([{"item_code": "AMOX"}], supplier_delivery_note=""))
+        self.assertEqual(out["reason"], "Row 1: name the lot of AMOX in Batch No. Type the supplier's invoice number in "
+                                        "Supplier Delivery Note.")
+        out = self.check(receipt([{"batch_no": "PARA-A"}, {"batch_no": "PARA-A"}, {"item_code": "AMOX"}],
+                                 supplier_delivery_note=""))
+        self.assertTrue(out["reason"].startswith("Row 1: lot PARA-A has 30 days left"), out["reason"])
+        self.assertRegex(out["reason"], r"\(\+[123] more\)$")
         self.assertLessEqual(len(out["reason"]), 140)
 
     def test_c15_a_return_is_not_judged_for_shelf_life(self):
@@ -168,9 +169,8 @@ class Receipt(unittest.TestCase):
         self.shop.settings = None
         self.assertEqual(self.check(receipt([{"batch_no": "PARA-A"}])), {"verdict": "allow"})
 
-    def test_c18b_ticks_left_off_ask_for_no_supplier_number_and_no_pack_date(self):
+    def test_c18b_ticks_left_off_ask_for_no_supplier_number(self):
         self.shop.settings.pop("supplier_note_required")
-        self.shop.settings.pop("pack_expiry_required")
         self.add_lot("AMOX-E", "AMOX", day(730), day(-10))
         self.assertEqual(self.check(receipt([{"item_code": "AMOX", "batch_no": "AMOX-E"}], supplier_delivery_note="")),
                          {"verdict": "allow"})

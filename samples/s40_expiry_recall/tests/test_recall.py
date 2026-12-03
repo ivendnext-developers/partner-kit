@@ -172,6 +172,97 @@ class Recall(unittest.TestCase):
         self.assertEqual(len(self.notice()["customers"]), 4)
 
 
+class Quarantine(unittest.TestCase):
+    """*Move to quarantine* (the Kenyan walk, PH-AF2B A1 job 3: a blocked lot could not reach Quarantine from Desk; the
+    shop refuses any stock move of a disabled lot). Driven as Desk sends the press, after *Block these batches*."""
+
+    def setUp(self):
+        self.shop = FakeTenant()
+        self.shop.put_own("Recall Notice", "RCL-00001", {"notice_ref": "PPB/RC/2026/0415", "recall_class": "Class I",
+                                                          "status": "Open", "lots": []})
+        self.svc = service(self.shop)
+        call(self.svc, "/press/block", press_body(NOTICE, "RCL-00001", notice_fields(["AMOX-A"])))
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+
+    def move(self, lots=("AMOX-A",)):
+        f = {"name": "RCL-00001", "notice_ref": "PPB/RC/2026/0415", "lots": [{"batch": b} for b in lots]}
+        return call(self.svc, "/press/quarantine", press_body(NOTICE, "RCL-00001", f))
+
+    def progress(self):
+        return {r["store"]: r for (d, _), r in self.shop.own.items() if d == "PP RCL Recall Store Progress"}
+
+    def test_q1_each_stores_stock_moves_to_quarantine_and_the_lot_stays_blocked(self):
+        code, out = self.move()
+        self.assertEqual((code, out["message"]["level"]), (200, "success"), out)
+        moved = {b["from_warehouse"]: [(r["batch_no"], r["qty"], r["t_warehouse"], r["use_serial_batch_fields"])
+                                       for r in b["items"]] for b, _ in self.shop.stock_entries}
+        # the dispensary's ledger holds 35, of which a till sale whose day is still open handed 3 over
+        self.assertEqual(moved, {DISP: [("AMOX-A", 32, QUAR, 1)], FRONT: [("AMOX-A", 9, QUAR, 1)]})
+        self.assertTrue(all(b["company"] == "iStore" and b["docstatus"] == 1 and "PPB/RC/2026/0415" in b["remarks"]
+                            for b, _ in self.shop.stock_entries))
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+        lot_writes = [w[3]["disabled"] for w in self.shop.writes if w[1] == "Batch"]
+        self.assertEqual(lot_writes, [1, 0, 1])                    # blocked, unblocked for the transfers, blocked again
+        self.assertEqual({(r["store"], r["qty"]) for r in self.shop.get_own("Recall Notice", "RCL-00001")["stock"]},
+                         {(DISP, 3), (QUAR, 41)})
+        pr = self.progress()
+        self.assertEqual((pr[FRONT]["qty_found"], pr[FRONT]["qty_quarantined"], pr[FRONT]["status"],
+                          pr[FRONT]["done_on"]), (0, 9, "Done", "2026-10-22"))
+        self.assertEqual((pr[DISP]["qty_found"], pr[DISP]["qty_quarantined"], pr[DISP]["status"]), (3, 32, "To do"))
+        self.assertIn(f"{FRONT} 9 to {QUAR}", out["message"]["body"])
+
+    def test_q2_a_second_press_moves_nothing_more(self):
+        self.move()
+        n = len(self.shop.stock_entries)
+        code, out = self.move()
+        self.assertEqual(len(self.shop.stock_entries), n)
+        self.assertIn("No stock of these lots is left outside quarantine", out["message"]["body"])
+
+    def test_q3_a_refused_transfer_is_named_and_the_lot_is_blocked_again(self):
+        self.shop.refuse_transfer = DISP
+        code, out = self.move()
+        self.assertEqual(out["message"]["level"], "warning")
+        self.assertIn(f"Not moved: {DISP}: the shop refused the transfer; move it by hand", out["message"]["body"])
+        self.assertEqual([b["from_warehouse"] for b, _ in self.shop.stock_entries], [FRONT])
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+
+    def test_q4_a_lot_the_app_cannot_block_again_is_said_first(self):
+        self.shop.fail_reblock = {"AMOX-A"}
+        code, out = self.move()
+        self.assertTrue(out["message"]["body"].startswith("Lot AMOX-A is not blocked again: press Block these batches now."),
+                        out["message"]["body"])
+        self.assertEqual(out["message"]["level"], "warning")
+
+    def test_q5_no_quarantine_store_in_the_settings_is_said_and_nothing_moves(self):
+        self.shop.settings["quarantine_stores"] = ""
+        code, out = self.move()
+        self.assertIn("List your quarantine stores", out["message"]["body"])
+        self.assertEqual(self.shop.stock_entries, [])
+        self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
+
+    def test_q6_a_company_with_two_quarantine_stores_names_one_on_the_stores_progress(self):
+        self.shop.warehouses["Quarantine 2 - ICG"] = "iStore"
+        code, out = self.move()
+        self.assertEqual(self.shop.stock_entries, [])
+        self.assertIn(f"{DISP}: name its quarantine store on its progress record", out["message"]["body"])
+        self.progress()[DISP]["quarantine_store"] = "Quarantine 2 - ICG"
+        self.move()
+        self.assertEqual([(b["from_warehouse"], b["to_warehouse"]) for b, _ in self.shop.stock_entries],
+                         [(DISP, "Quarantine 2 - ICG")])
+
+    def test_q7_the_moved_stock_can_then_be_disposed_of_from_quarantine(self):
+        """The walk's next stop: the disposal entry found no stock of the lot in Quarantine."""
+        self.move()
+        held = sum(e["qty"] for b in self.shop.bundles if b["warehouse"] == QUAR for e in b["entries"]
+                   if e["batch_no"] == "AMOX-A")
+        self.assertEqual(held, 41)
+
+    def test_q8_the_press_is_signed_with_its_own_secret(self):
+        f = {"name": "RCL-00001", "lots": [{"batch": "AMOX-A"}]}
+        raw = press_body(NOTICE, "RCL-00001", f)
+        self.assertEqual(call(self.svc, "/press/quarantine", raw, "s40-block")[0], 401)
+
+
 class Worklist(unittest.TestCase):
     def setUp(self):
         self.shop = FakeTenant()
@@ -191,6 +282,18 @@ class Worklist(unittest.TestCase):
         got = [(r["batch"], r["store"], r["qty"], r["days_left"]) for r in self.doc()["near"]]
         self.assertEqual(got, [("TRAM-X", DISP, 4, -3), ("PARA-A", DISP, 20, 30)])
         self.assertEqual(self.doc()["window_days"], 90)
+
+    def test_w1b_each_row_names_the_product_and_its_expiry_and_the_message_reads_right(self):
+        """The walk (PH-AF2B A1 job 2): rows showed only a lot code; *1 lot expire*."""
+        self.shop.lots["PARA-A"]["item_name"] = "Paracetamol 500 mg tablets"
+        code, out = self.press(window=40)
+        row = next(r for r in self.doc()["near"] if r["batch"] == "PARA-A")
+        self.assertEqual((row["item_name"], row["expiry_date"]), ("Paracetamol 500 mg tablets", day(30)))
+        tram = next(r for r in self.doc()["near"] if r["batch"] == "TRAM-X")
+        self.assertEqual(tram["item_name"], "TRAM")                  # a lot with no name read shows its item code
+        self.assertEqual(out["message"]["body"], "2 lots expire within 40 days. 1 medicine lot has no expiry date.")
+        self.assertEqual(recall.worklist_words(1, 90, " in Front", 0),
+                         "1 lot expires within 90 days in Front. 0 medicine lots have no expiry date.")
 
     def test_w2_a_narrower_window_and_one_store(self):
         self.press(window=10)
