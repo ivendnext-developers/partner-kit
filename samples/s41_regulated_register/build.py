@@ -459,7 +459,7 @@ def slips(ds, b):
     """The purchaser's slip of a book that asks for one (purchaser_slip: 1): the sale's entries in that book, read through
     ivn_rows, with a line for the purchaser's signature. Print it from the sale in Desk, on the till's sale (POS Invoice)
     or the Desk's (Sales Invoice). It lists only what the person printing may read: anyone whose role the customer gives
-    read on Retail Register Line at level 0 (the columns it prints); the approver role reads the persons' details too."""
+    read on Retail Register Line at level 0 (the columns it prints) prints it whole."""
     data = {"ref": book_ref(ds, b), "title": b["title"], "form": b.get("form", ""), "cite": b["cite"],
             "certified": ds["certified"]}
     html = "{%- set book = " + _literal(data) + " -%}\n" + _layout("purchaser_slip.html")
