@@ -88,9 +88,11 @@ use the till's own *On Account* tender instead: there is nothing to split.
    one `sale_ref`. Answer one of three: `cover`; `refuse`, a line not sellable on this cover, with its reason and
    message; or `no_cover`. **Split the sale, never re-price it** (`copay.py`): spread your share over the covered
    lines to the minor unit. A line your plan's list does not carry, or carries at zero, is the customer's in full on
-   the same sale: answer it `covered: false`, `sellable: true`, its reason (`not_on_list`, `zero_on_list`), a message
-   saying the customer pays it, and a payer share of 0, so one prescription stays one sale (a sale with no line on
-   the list pays nothing: answer `no_cover`). Judge it by **reading your list itself**, never from `rate_minor`: the
+   the same sale. The door takes either answer for such a line: `refuse`, or `cover` with the line `covered: false`,
+   its reason (`not_on_list`, `zero_on_list`) and a payer share of 0; this sample answers the second, so one
+   prescription stays one sale (a sale with no line on the list pays nothing: answer `no_cover`). On a `cover` the
+   till shows totals only: the plan's leg shows your share, and the rest, the co-pay and any line off the list, stays
+   as the customer's balance on the same sale; no screen names the line off the list today. Judge it by **reading your list itself**, never from `rate_minor`: the
    till keeps the price it would otherwise give a line the list does not carry (the customer's own default list, else
    the store's). With `no_partial_refund`, a return takes back that line too. An answer that breaks any of these
    rules is refused whole, and reads as a service that is down.

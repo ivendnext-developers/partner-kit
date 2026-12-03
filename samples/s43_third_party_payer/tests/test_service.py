@@ -869,8 +869,6 @@ class Claims(Base):
         self.assertEqual(self.shop.billed, [])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class MixedSale(Base):
@@ -930,6 +928,16 @@ class MixedSale(Base):
         self.assertEqual(self.shares(mixed), self.shares(alone) + [("r3", 0, 920)])
         self.assertEqual(mixed["totals"], {"payer_share_minor": 3795, "patient_share_minor": 2185, "total_minor": 5980})
 
+    def test_the_invoice_limit_binds_on_the_listed_lines_only(self):
+        # Generic Silver: 20% co-pay, the limit compared before the discount; the limit set to 100.00. Worked by hand:
+        # amoxicillin 240.00 is listed, the plan covers 100.00 of it, the customer's 20% of that is 20.00, so the plan
+        # pays 80.00; the customer pays 20.00 + the 140.00 over the limit = 160.00 on it, and the 30.00 off the list
+        self.shop.find("PP ICP Plan", "Generic Silver").update(invoice_upper_limit=100)
+        out = self.coverage(lines=[LINES[0], self.VITC])[1]
+        self.assertEqual(self.shares(out), [("r1", 8000, 16000), ("r3", 0, 3000)])
+        self.assertEqual(out["totals"], {"payer_share_minor": 8000, "patient_share_minor": 19000, "total_minor": 27000})
+        self.assertEqual(contract_errors("coverage_answer", out), [])
+
     def test_a_sale_with_no_line_on_the_list_is_no_cover(self):
         for lines in ([self.VITC], [self.VITC, {"line_id": "r4", "item_code": "PHD-TRAM-50", "qty": 1, "amount": 180}]):
             code, out = self.coverage(lines=lines)
@@ -938,10 +946,9 @@ class MixedSale(Base):
 
     def book_mixed(self, name="WLD-26-000075"):
         out = self.coverage(sale_ref=name, lines=[LINES[0], self.VITC])[1]
-        lines = door_lines(dict(out, lines=out["lines"][:1]))
-        lines.append({"name": "r3", "item_code": "PHD-VITC", "qty": 1, "stock_qty": 1, "uom": "Nos",
-                      "warehouse": "Pharmacy Dispensary", "payer_share": "0.00", "patient_share": "30.00",
-                      "payer_covered_qty": 0})
+        lines = door_lines(out, [LINES[0], self.VITC])        # each row's shares from the handler's own answer
+        lines[1].update(qty=self.VITC["qty"], stock_qty=self.VITC["qty"])    # the sold quantity; none of it covered
+        self.assertEqual((lines[1]["payer_share"], lines[1]["patient_share"]), ("0.00", "30.00"))
         self.shop.book(name, lines)
         return out
 
@@ -1059,3 +1066,7 @@ class TestCall(unittest.TestCase):
         for wrong in ("/point/nothing", path + "/extra", path.rsplit("/", 1)[0] + "/nothing"):
             with self.subTest(wrong):
                 self.assertEqual(self.call(wrong, self.BAD, secret)[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
