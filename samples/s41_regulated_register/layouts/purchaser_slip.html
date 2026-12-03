@@ -1,5 +1,6 @@
 {#- The purchaser's slip of a book whose law asks the purchaser to sign the entry (purchaser_slip: 1 in the data set):
-    printed from the sale (the till's POS Invoice or the Desk's Sales Invoice) in Desk, it lists this sale's entries in
+    offered by the till's receipt screen from POS build 2.1.0.748 (the POS Invoice, after an online sale), or printed from the
+    sale in Desk (an older build, an offline sale or the Desk's Sales Invoice), it lists this sale's entries in
     that book, read through ivn_rows as the person printing may read them, with a line for the purchaser's signature. The
     shop keeps the signed slip with the book's printed pages. build.py writes the book's data above this line. Only the
     sale's own entries (kind Sale): a cancel's correction, a return and a cancelled or returned sale get no slip. -#}

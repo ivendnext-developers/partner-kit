@@ -24,7 +24,7 @@
    "links_to": "",
    "read_only": 0,
    "required": 1,
-   "type": "Data"
+   "type": "Autocomplete"
   },
   {
    "added": 0,

@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/register_books.md @ 9240a0f51a5c, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/register_books.md @ 36ef159653ba, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Register books
 
 **Contract:** [`register_book.v1.schema.json`](../extension_contracts/register_book.v1.schema.json)
@@ -150,6 +150,14 @@ document is not submitted, and no number is used.
   save or for its operator (the Delivery Note of a sale with a line to deliver) and any other background job's post (the ERP
   path's stock entries) are never refused: their lines are written flagged (`incomplete`,
   `below_zero`), an open task. A correction is never refused.
+- **The till asks for the details first.** At Pay, a sale whose line in a book would leave a
+  `required` column empty that a till sale detail fills (a detail slot's `pos_sale_detail`, an
+  `authority` source) opens one sheet naming the book and those details, with *Save and pay* and
+  *Pay without them*: the till never refuses, and a sale paid without them writes its line
+  flagged as above. A detail a check service fills is never asked. After the sale, the receipt
+  screen offers the book's **purchaser's slip** where the app installed one: a print format on
+  POS Invoice named `⟨prefix⟩ ⟨data set⟩ ⟨book⟩ slip till` (the book's own name is
+  `⟨data set⟩.⟨book⟩`), offered only to a person who may read the book's lines.
 - **A late line.** A sale drained from the offline queue is entered when it drains, numbered then,
   dated when the till captured it, with `booked_late` set and the remark *Entered late*.
 - **Numbering.** The next number in the line's sequence (per book and register store, or per book,
@@ -306,8 +314,12 @@ kit's prints to them.
 ## 7. The count, the period and the print
 
 - **The count.** A *Retail Register Count* counts a book's items at one register store against the
-  book's own balance, not the stock ledger's (a book that keeps no balance is not counted). Each item
-  on one row; its save shows the balance it is counted against and the difference. Approved (submitted)
+  book's own balance, not the stock ledger's (a book that keeps no balance is not counted). Its
+  *Register store* is picked from the book's own register stores (its mapped names, then the enabled
+  warehouses it does not map, those already holding the book's lines first), as in the book's *Print
+  book*, *Official book page* and *Erase persons' details*. Each item on one row; the form shows the
+  balance it is counted against and the difference as the row is filled, and the save reads them
+  again. A *Count* whose rows all agree says it writes no line in the book. Approved (submitted)
   only by the book's count role; where the book declares `count_witness`, a second user holding that
   role, named on the count, signs it first (*Sign as witness*); only that action writes the signature,
   and a change to what was counted (the book, the store, the kind or a row) takes it away. Its submit writes a `Count` line for each item whose count differs, so the

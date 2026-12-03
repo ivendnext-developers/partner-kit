@@ -327,6 +327,8 @@ def print_name(ds):
 
 def slip_names(ds, b):
     """A book's purchaser's slip: one print format on the till's sale, one on the Desk's (a print format has one type).
+    The till's name (`<prefix> <data set> <book> slip till`) is the one the POS till's receipt screen looks for: from POS build
+    2.1.0.748 it offers the slip after a sale that wrote a line in the book, to a person who may read the book's lines.
     Named by the data set's and the book's ids, so a corrected book (a new id: an update may change nothing of a
     book but add a detail slot, so the old book is dropped, kept switched off with its lines) never takes the old one's."""
     if not b.get("purchaser_slip"):
@@ -457,8 +459,9 @@ def print_format(ds):
 
 def slips(ds, b):
     """The purchaser's slip of a book that asks for one (purchaser_slip: 1): the sale's entries in that book, read through
-    ivn_rows, with a line for the purchaser's signature. Print it from the sale in Desk, on the till's sale (POS Invoice)
-    or the Desk's (Sales Invoice). It lists only what the person printing may read: anyone whose role the customer gives
+    ivn_rows, with a line for the purchaser's signature. The till's receipt screen offers the till's one (POS Invoice) from POS
+    build 2.1.0.748, after an online sale; on an older build, for a sale taken offline or for a Desk sale (Sales Invoice),
+    print it from the sale in Desk. It lists only what the person printing may read: anyone whose role the customer gives
     read on Retail Register Line at level 0 (the columns it prints) prints it whole."""
     data = {"ref": book_ref(ds, b), "title": b["title"], "form": b.get("form", ""), "cite": b["cite"],
             "certified": ds["certified"]}
