@@ -376,7 +376,7 @@ def set_html(ds):
     another data set's book finds none, and the layout says which print to choose."""
     books = {book_ref(ds, b): book_data(ds, b) for b in ds["books"]}
     return ("{%- set books = " + _literal(books) + " -%}\n{%- set set_title = " + _literal(ds["title"])
-            + " -%}\n{%- set print_prefix = " + _literal(PREFIX) + " -%}"
+            + " -%}\n{%- set set_id = " + _literal(ds["id"]) + " -%}\n{%- set print_prefix = " + _literal(PREFIX) + " -%}"
             + "\n{%- set book = books[doc.book] if doc.book in books else none -%}\n" + _layout("register.html"))
 
 

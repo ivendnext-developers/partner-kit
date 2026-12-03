@@ -896,6 +896,11 @@ class KenyaLayouts(unittest.TestCase):
         out, calls = render(KE, "poisons", period("ke_npp.npp_ledger"), [line(1)])
         self.assertIn("This layout prints the books of Kenya: Poisons Book and Prescription Book; this period is of "
                       "ke_npp.npp_ledger. Print it with the print format PP RSR ke_npp, or leave", out)
+        # a corrected book's old id (Kenya's 0.2.3 books, kept switched off with their entries) prints with its own
+        # print of the version that declared it, which an update keeps
+        out, calls = render(KE, "poisons", period("ke_pharmacy.poisons_book"), [line(1)])
+        self.assertIn("Print it with the print format PP RSR ke_pharmacy poisons_book, or leave", out)
+        self.assertEqual(calls, [])
         self.assertEqual(calls, [])  # the door's print is never asked for another book
 
     def test_it_prints_only_this_book_store_and_dates_as_the_door_reads_them(self):
