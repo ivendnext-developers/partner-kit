@@ -45,6 +45,10 @@ ivn try
 
 ## Versions
 
+### 0.3.1
+
+- The register's page opens on two lines: count each regulated item at month end, and print the day's pages with *Print book* on each book at close. The purchaser's slip's readers are the customer's grant (above).
+
 ### 0.3.0
 
 - One print format per data set, which prints each of its books, where there was one per book: every market's books now fit the App library's 256 KB, so the library can list Kenya's beside Mexico's, Nigeria's and Ghana's. Print a book with its data set's print format.

@@ -258,7 +258,7 @@ class Manifest(unittest.TestCase):
     def test_the_manifest_is_the_build_of_the_data_sets(self):
         m = json.loads((SAMPLE / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(m, build.build_manifest())
-        self.assertEqual(m["version"], "0.3.0")
+        self.assertEqual(m["version"], "0.3.1")
         self.assertFalse((SAMPLE / "door_declaration.json").exists())  # 0.2.0 installs the books: one file
         # the catalogue: every data set's books, switched off (the shop switches its own market's on)
         self.assertEqual({b["data_set"] for b in m["register_books"]}, {ds["id"] for ds in build.datasets()})
@@ -285,8 +285,12 @@ class Manifest(unittest.TestCase):
         self.assertEqual(m["reports"][3]["filters"], [["count_due_by", "is", "set"]])  # the count a loss makes due
 
     def test_the_workspace_says_what_no_manifest_kind_can_carry(self):
-        text = build.build_manifest()["workspaces"][0]["blocks"][1]["data"]["text"]
-        self.assertIn("Each day at close, print the day's pages of each book", text)  # the daily print (no reminder kind)
+        blocks = build.build_manifest()["workspaces"][0]["blocks"]
+        first = blocks[1]["data"]["text"]
+        self.assertIn("Each day at close, print the day's pages of each book", first)  # the daily print (no reminder kind)
+        self.assertIn("Print book", first)  # a book's pages come from Print book on the book (RSR-PAGE-WORDS)
+        self.assertLess(len(first), 200)    # the page opens on two lines
+        text = " ".join(x["data"].get("text", "") for x in blocks if x["type"] == "paragraph")
         self.assertIn("Erase persons' details", text)  # entries due for erasure (a date no filter can carry)
         self.assertIn("The saved lists: Register entries, Losses and disposals", text)  # the lists, which a workspace cannot link
         # by the plain names Desk shows (the manifest's translations), never the prefixed ones
