@@ -21,8 +21,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CANARIES = [
     ("a member is never asked the walk-in's question", "guard.py", "return customer in {c for c in (cash_customer, profile_customer) if c}",
      "return True", "test_guard.WalkIn.test_who_is_the_walk_in"),
-    ("a walk-in that cannot be read is allowed", "service/app.py", "        except Exception:                           # whatever goes wrong with the walk-in: allow, it is a reminder\n            return {\"verdict\": \"allow\"}",
-     "        except ShopUnreadable:\n            raise", "test_service.WalkInReminder.test_an_answer_of_the_wrong_shape_is_allowed"),
+    ("a walk-in that cannot be read is allowed", "service/app.py", "        except Exception as e:                      # whatever goes wrong with the walk-in: allow, it is a reminder\n",
+     "        except ShopUnreadable:\n            raise\n        except KeyError as e:\n", "test_service.WalkInReminder.test_an_answer_of_the_wrong_shape_is_allowed"),
     ("the signature is checked", "service/app.py", "if not secrets or all(guard.verify(ts, sig, raw, s) for s in secrets):",
      "if not secrets:", "test_service.OneShop.test_each_route_takes_only_its_own_secret"),
     ("each route takes its own secret (one shop)", "service/app.py", 'return "-", [self.secrets[route_key]], self.shop',

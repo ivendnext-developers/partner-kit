@@ -18,7 +18,7 @@ rules read are used for up to ten minutes (``SETTINGS_STALE``); after that the s
 the subscription's down answer (``allow_and_flag`` in this manifest: the sale goes on and is flagged). No record yet =
 every rule off. The service writes nothing to the shop.
 
-*Ask at Pay when the sale is the walk-in's* (a question in the settings record; blank = off) asks that question at the
+*Question to ask at Pay for a walk-in sale* (a question in the settings record; blank = off) asks that question at the
 check of a sale that every other rule allows, when its customer is the store's walk-in: the warehouse's cash customer or the
 POS Profile's customer, read from the shop (Warehouse and POS Profile, kept one minute). When those cannot be read the sale is
 allowed: it is a reminder, not a gate. A named customer is never asked.
@@ -169,14 +169,19 @@ def read_lowest(url: str, key: str, price_list: str, items: list[str], currency:
     return [r for r in rows if isinstance(r, dict)]
 
 
-def read_walk_in(url: str, key: str, store: str, profile: str, timeout: float = READ_TIMEOUT) -> tuple[str, str]:
+def read_walk_in(url: str, key: str, store: str, profile: str, left=lambda: READ_TIMEOUT) -> tuple[str, str]:
     """The store's walk-in names, as the till decides them: ``(the warehouse's cash customer, the POS Profile's customer)``,
-    each ``""`` when blank or when the shop's record has no such field. The integration user needs read on Warehouse and POS
-    Profile (the manifest's ``role_rights`` give it)."""
+    each ``""`` when blank or when the shop's record has no such field. ``left()`` is the time the check has left, asked
+    again before each read, so both reads share one deadline. The integration user needs read on Warehouse and POS Profile
+    (the manifest's ``role_rights`` give it)."""
     def one(doctype: str, name: str, field: str) -> str:
         if not name:
             return ""
-        data = _get(url, key, "/api/resource/" + urllib.parse.quote(doctype) + "/" + urllib.parse.quote(name, safe=""), timeout).get("data")
+        time_left = left()
+        if time_left < READ_LEAST:
+            raise ShopUnreadable("the walk-in took too long")
+        path = "/api/resource/" + urllib.parse.quote(doctype) + "/" + urllib.parse.quote(name, safe="")
+        data = _get(url, key, path, min(time_left, READ_TIMEOUT)).get("data")
         if type(data) is not dict:
             raise ShopUnreadable("the shop's record is not an object")
         return str(data.get(field) or "")
@@ -289,7 +294,7 @@ class Service:
         return guard.lowest_prices(rows, ctx.get("currency") or "", self.today())
 
     def reminder(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:
-        """*Ask at Pay when the sale is the walk-in's*, for a sale the other rules allow. The store's walk-in is read once a
+        """*Question to ask at Pay for a walk-in sale*, for a sale the other rules allow. The store's walk-in is read once a
         minute per store and profile. FAIL-SAFE: a reminder is not a gate, so when the walk-in cannot be read (the shop is
         down, the key is gone, the time is spent) the answer is allow, never a refusal and never a 503."""
         customer = ctx.get("customer") or ""
@@ -302,10 +307,9 @@ class Service:
                 if hit and now - hit[0] < WALK_TTL:
                     names = hit[1]
                 else:
-                    left = CHECK_BUDGET - (self.clock() - t0)
-                    if not shop or left < READ_LEAST:
+                    if not shop:
                         return {"verdict": "allow"}
-                    names = self.walk(shop["url"], shop["key"], store, profile, min(left, READ_TIMEOUT))
+                    names = self.walk(shop["url"], shop["key"], store, profile, lambda: CHECK_BUDGET - (self.clock() - t0))
                     with self.lock:
                         if len(self.walk_cache) >= EXPIRY_MAX:
                             self.walk_cache.clear()
@@ -313,7 +317,8 @@ class Service:
             else:
                 names = ("", "")
             return guard.walk_in_question(ctx, rules, guard.is_walk_in(customer, *names))
-        except Exception:                           # whatever goes wrong with the walk-in: allow, it is a reminder
+        except Exception as e:                      # whatever goes wrong with the walk-in: allow, it is a reminder
+            print(json.dumps({"route": "/tgr/check", "walk_in": "unread", "error": type(e).__name__}), flush=True)
             return {"verdict": "allow"}
 
     def shelf(self, name: str, shop: dict, ctx: dict, t0: float) -> dict:

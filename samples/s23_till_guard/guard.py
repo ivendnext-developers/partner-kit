@@ -248,10 +248,10 @@ def is_walk_in(customer, cash_customer, profile_customer) -> bool:
 
 
 def walk_in_question(ctx: dict, rules: dict, walk_in: bool) -> dict:
-    """*Ask at Pay when the sale is the walk-in's*: the shop's own question, once, when the sale is a sale (never a return)
+    """*Question to ask at Pay for a walk-in sale*: the shop's own question, once, when the sale is a sale (never a return)
     and its customer is the walk-in. A reminder: it comes after every refusal and every approval, so a sale is asked one
     question at a time and the manager's rule is never replaced. The cashier's *No* goes back to the basket, so the
-    question should be worded so that *Yes* goes on (*Asked for their club number?*)."""
+    question should be worded so that each button is plain (*Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*): *Yes* goes on, *No* goes back."""
     if rules["walk_in_question"] and walk_in and ctx["stage"] == "sale":
         return {"verdict": "ask", "question": rules["walk_in_question"]}
     return {"verdict": "allow"}

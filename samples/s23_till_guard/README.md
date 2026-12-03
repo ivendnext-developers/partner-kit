@@ -1,6 +1,6 @@
 # S23 — Till guard rules (a check before payment and a capture on scan, one app)
 
-The common checks a retailer wants before money is taken, in one app: no line at a placeholder price, the most of one item on a line, the most lines on one sale, a line below its lowest price, a large sale needing a yes or a manager's approval, a reminder question at Pay when the sale is the walk-in's, and a question or a shelf-life warning when a flagged item is scanned. Each rule is off until the retailer sets it, in the app's settings record in Desk. At the till the cashier meets a refusal in the app's own words, a question, or a manager's sign-in.
+The common checks a retailer wants before money is taken, in one app: no line at a placeholder price, the most of one item on a line, the most lines on one sale, a line below its lowest price, a large sale needing a yes or a manager's approval, a question at Pay for a walk-in sale, and a question or a shelf-life warning when a flagged item is scanned. Each rule is off until the retailer sets it, in the app's settings record in Desk. At the till the cashier meets a refusal in the app's own words, a question, or a manager's sign-in.
 
 ![The settings record with Warn of a shorter-dated batch instead of asking ticked](screenshots/till-guard-rules-settings.png)
 
@@ -26,7 +26,7 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/till_guard.md).
 
-**The customer sets:** the rules it wants (among them the question to ask at Pay when the sale is the walk-in's, for example *Asked for their club number?*) in the `Default` record of *Till guard settings* (`PP TGR Settings`) (0 or blank is off), the items to confirm at the scan, a price list of lowest prices, and, for a manager's approval, who may approve.
+**The customer sets:** the rules it wants (among them the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*) in the `Default` record of *Till guard settings* (`PP TGR Settings`) (0 or blank is off), the items to confirm at the scan, a price list of lowest prices, and, for a manager's approval, who may approve.
 
 ## Run it
 
@@ -45,7 +45,7 @@ ivn try
 
 ### 1.5.0
 
-- A new setting, *Ask at Pay when the sale is the walk-in's*: a question of the shop's own, blank = off. At Pay, when no other rule stops the sale and its customer is the store's walk-in (the warehouse's cash customer, else the till's default customer), the cashier is asked it. A sale with a named customer is not asked; a return never is. *No* goes back to the basket, so word it so that *Yes* goes on (*Asked for their club number?*). It comes after every refusal and approval, so a sale gets one question at a time and the manager's rule stays. If the walk-in cannot be read, the sale goes on: it is a reminder, not a gate. The app's user gains read on Warehouse and POS Profile (`role_rights`). Manifest 0.6.0.
+- A new setting, *Question to ask at Pay for a walk-in sale*: a question of the shop's own, blank = off. At Pay, when the sale's customer is the store's walk-in (the warehouse's cash customer or the till's default customer), the cashier is asked it. Word it so each button is plain, for example *Walk-in sale. Yes: pay as walk-in. No: go back and add the member.* Yes goes on; No goes back to the basket. A named customer is not asked, nor is a return or an exchange. A walk-in sale that needs a manager (a large sale, or a line below its lowest price) gets the manager's question instead of this one: one answer for each press of Pay, and the manager's rule is kept. If the walk-in cannot be read, the sale goes on: it is a reminder, not a gate. The app's user gains read on Warehouse and POS Profile (`role_rights`). Manifest 0.6.0.
 
 ### 1.4.3
 

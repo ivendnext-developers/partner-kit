@@ -215,15 +215,15 @@ class OneShop(unittest.TestCase):
 
 
 class WalkInReminder(unittest.TestCase):
-    """*Ask at Pay when the sale is the walk-in's*: the check's last word, for a sale nothing else stops."""
-    Q = "Asked for their club number?"
+    """*Question to ask at Pay for a walk-in sale*: the check's last word, for a sale nothing else stops."""
+    Q = "Walk-in sale. Yes: pay as walk-in. No: go back and add the member."
 
     def setUp(self):
         self.clock, self.reads, self.down = Clock(), [], False
         self.reader = Reader({"https://shop.example": dict(SETTINGS, approval_from=0, walk_in_question=self.Q)})
         self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, walk=self.walk)
 
-    def walk(self, url, key, store, profile, timeout):
+    def walk(self, url, key, store, profile, left):
         self.reads.append((store, profile))
         if self.down:
             raise app.ShopUnreadable("down")
@@ -238,6 +238,21 @@ class WalkInReminder(unittest.TestCase):
         self.assertEqual(self.check(customer="Walk-in"), (200, {"verdict": "ask", "question": self.Q}))
         self.assertEqual(self.check(customer="Mercy"), (200, {"verdict": "allow"}))
         self.assertEqual(self.reads, [("Main - S", "Mall")])             # read once, kept for a minute
+
+    def test_the_walk_in_is_read_again_after_a_minute(self):
+        self.check(customer="Walk-in")
+        self.clock.t += 61
+        self.check(customer="Walk-in")
+        self.assertEqual(len(self.reads), 2)
+
+    def test_the_two_reads_share_one_deadline(self):
+        times = iter([1.5, 0.1])
+        orig, app._get = app._get, lambda *a: {"data": {"customer": "x"}}
+        try:
+            with self.assertRaises(app.ShopUnreadable):
+                app.read_walk_in("u", "k", "S", "P", lambda: next(times))
+        finally:
+            app._get = orig
 
     def test_the_setting_off_says_nothing_and_reads_nothing(self):
         self.reader.by_url = {"https://shop.example": dict(SETTINGS, approval_from=0)}

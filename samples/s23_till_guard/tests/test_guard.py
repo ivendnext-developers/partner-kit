@@ -40,7 +40,7 @@ def scan(code="PEN-01"):
 
 
 class WalkIn(unittest.TestCase):
-    Q = "Asked for their club number?"
+    Q = "Walk-in sale. Yes: pay as walk-in. No: go back and add the member."
     on = guard.settings_of(dict(SETTINGS, walk_in_question=Q))
 
     def test_the_setting_is_off_when_blank_and_plain_when_set(self):
