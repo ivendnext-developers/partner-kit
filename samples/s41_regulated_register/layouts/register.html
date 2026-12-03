@@ -1,11 +1,13 @@
-{#- One book of the regulated stock register, printed from its register period. build.py writes the book's own data
-    above this line ({% set book = … %}: its title, form, citation, notice and columns), so every book of every data set
-    prints from this one template. Everything else is the register door's print, ivn_register_print(doc): its pages (a
+{#- One book of the regulated stock register, printed from its register period. build.py writes a data set's books above
+    this line (books: each one's title, form, citation, notice and columns; set_title, set_id: the data set's title and id;
+    print_prefix: the app's prefix, which names each data set's print) and picks the
+    period's own book from them (book; none for another data set's book), so every book of every data set prints from
+    this one template, one print format a data set. Everything else is the register door's print, ivn_register_print(doc): its pages (a
     page per item in a book that keeps a balance), each line as a row or a note by the book's correction mode, an
     official book's sheets at the authority's page and line, the balance before a line, a person's details erased or
     hidden from this reader, the period's close, all read as the person printing may read them. Its words are the door's
     own (_("…")), so they print in the print's language, right to left in Arabic. -#}
-{%- set data = ivn_register_print(doc) if doc.book == book.ref else {} -%}
+{%- set data = ivn_register_print(doc) if book else {} -%}
 <style>
   @page { size: A4 landscape; }
   /* on screen, the landscape page's width (the core's print view is portrait unless told) */
@@ -38,10 +40,13 @@
   {%- endif -%}
 {%- endmacro -%}
 {%- set official = data.book and data.book.medium == "official_book" -%}
-{%- set span = book.columns|length + (2 if official else 1) -%}
+{%- set span = (book.columns|length if book else 0) + (2 if official else 1) -%}
 <div class="rsr" dir="{{ 'rtl' if is_rtl() else 'ltr' }}">
-{%- if doc.book != book.ref -%}
-  <p>This layout prints the {{ book.title|e }}; this period is of {{ doc.book|e }}. Choose that book's print format.</p>
+{%- if not book -%}
+  {#- another data set's book prints with that data set's print; a book this data set no longer declares (a corrected
+      book's old id) with its own print of the version that declared it, which an update keeps -#}
+  {%- set of = (doc.book or "").split(".")[0] -%}
+  <p>This layout prints the books of {{ set_title|e }}; this period is of {{ doc.book|e }}. Print it with the print format {{ print_prefix|e }} {{ ((doc.book or "").split(".")|join(" ") if of == set_id else of)|e }}, or leave Print format empty for the plain print.</p>
 {%- elif not data.book -%}
   <p>{{ _("No register book named {0} exists.").format(doc.book)|e }}</p>
 {%- else -%}

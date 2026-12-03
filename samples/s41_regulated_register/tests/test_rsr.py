@@ -42,12 +42,13 @@ K1_MANIFEST = next((p for p in (SAMPLE.parent / "s39_pharmacy_counter" / "manife
 NEED_K1 = unittest.skipUnless(K1_MANIFEST, "the counter-rules app's manifest (samples/s39_pharmacy_counter) is not in this "
                                            "repository: the checks against it did not run")
 KE = json.loads((SAMPLE / "datasets" / "ke_pharmacy.json").read_text(encoding="utf-8"))
+KE_NPP = json.loads((SAMPLE / "datasets" / "ke_npp.json").read_text(encoding="utf-8"))  # Kenya's NPP Ledger Book
 LIQUOR = json.loads((HERE / "fixtures" / "liquor_one_book.json").read_text(encoding="utf-8"))
 
 
 def line(n, **kw):
     """A line as the door writes it (the register books page, §5)."""
-    base = dict(number=n, book="ke_pharmacy.poisons_book", register_store="Pharmacy Dispensary - ICG", item="PHD-TRAM-50",
+    base = dict(number=n, book="ke_pharmacy.poisons", register_store="Pharmacy Dispensary - ICG", item="PHD-TRAM-50",
                 item_name="Tramadol 50 mg capsules", item_class="KE Part I Poison", direction="Out", kind="Sale", qty=10,
                 uom="Nos", balance=None, movement_date="2026-10-20", entry_date="2026-10-20",
                 entered_at="2026-10-20 10:00:00", counterparty="A. Buyer", counterparty_address="1 Moi Avenue, Nairobi",
@@ -232,7 +233,7 @@ def render(ds, book_id, doc, lines, states=(), rtl=False, html=None, **extra):
     decl = build.declaration(ds, b)
     calls.clear()
     env = shop_env()
-    out = env.from_string(html or build.book_html(ds, b)).render(
+    out = env.from_string(html or build.set_html(ds)).render(
         doc=doc, ivn_register_print=lambda d: door_print(decl, d, lines, states, **extra),
         _=lambda s, **k: s, is_rtl=lambda: rtl)
     return out, list(calls)
@@ -257,7 +258,7 @@ class Manifest(unittest.TestCase):
     def test_the_manifest_is_the_build_of_the_data_sets(self):
         m = json.loads((SAMPLE / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(m, build.build_manifest())
-        self.assertEqual(m["version"], "0.2.3")
+        self.assertEqual(m["version"], "0.3.0")
         self.assertFalse((SAMPLE / "door_declaration.json").exists())  # 0.2.0 installs the books: one file
         # the catalogue: every data set's books, switched off (the shop switches its own market's on)
         self.assertEqual({b["data_set"] for b in m["register_books"]}, {ds["id"] for ds in build.datasets()})
@@ -322,12 +323,9 @@ class Manifest(unittest.TestCase):
         self.assertEqual((validate.validate(m), validate.warnings(m)), ([], []))
         names = [p["name"] for p in d["print_formats"]]
         slips = [n for n in names if " slip " in n]
-        self.assertEqual(slips, ["PP RSR ke_pharmacy poisons_book slip till", "PP RSR ke_pharmacy poisons_book slip Desk"])
-        self.assertEqual(len(names) - len(slips), sum(len(ds["books"]) for ds in build.datasets()))  # a print per book
-        # named by ids, never titles: a corrected book (a new id, the old kept with its entries) never takes the old one's
-        self.assertLessEqual({"PP RSR ke_pharmacy poisons_book", "PP RSR ke_pharmacy prescription_book",
-                              "PP RSR ke_pharmacy npp_ledger", "PP RSR jo_pharmacy form_9",
-                              "PP RSR ng_pharmacy part_b_morphine"}, set(names))
+        self.assertEqual(slips, ["PP RSR ke_pharmacy poisons slip till", "PP RSR ke_pharmacy poisons slip Desk"])
+        # one print a data set, named by its id, never its title: each prints every book of its data set
+        self.assertEqual([n for n in names if " slip " not in n], [f"PP RSR {ds['id']}" for ds in build.datasets()])
         self.assertTrue(all(p["doc_type"] == "Retail Register Period" for p in d["print_formats"] if " slip " not in p["name"]))
         self.assertEqual([p["doc_type"] for p in d["print_formats"] if " slip " in p["name"]], ["POS Invoice", "Sales Invoice"])
         arabic = {p["name"] for p in d["print_formats"] if p.get("default_print_language") == "ar"}
@@ -352,7 +350,7 @@ class Manifest(unittest.TestCase):
             self.assertEqual(m[k], whole[k])
         self.assertEqual({b["data_set"] for b in m["register_books"]}, {"ke_pharmacy"})
         self.assertEqual({b["enabled"] for b in m["register_books"]}, {0})  # switched off too: no build flips a book
-        self.assertEqual((len(m["register_books"]), len(m["print_formats"])), (3, 5))  # three books, the slip twice
+        self.assertEqual((len(m["register_books"]), len(m["print_formats"])), (2, 3))  # two books, one print, the slip twice
         self.assertEqual(m["notifications"], [])
         self.assertEqual(validate.validate(m), [])
         two = build.build_files(["sa_pharmacy", "ae_abu_dhabi_pharmacy"])
@@ -437,22 +435,73 @@ class Manifest(unittest.TestCase):
                                "record": {"doctype": "PP RXC Patient", "match": "customer_link", "field": "birth_date"}})
 
     def test_the_declaration_names_where_the_receipt_columns_come_from(self):
-        d = declared("ke_pharmacy.npp_ledger")
+        d = declared("ke_npp.npp_ledger")
         self.assertEqual(d["columns_from"]["Stock Entry"], {"reference_no": "custom_external_reference_no"})  # the ERP path
         self.assertEqual(d["columns_from"]["Purchase Receipt"], {"reference_no": "supplier_delivery_note"})  # no bill_no
 
     def test_a_loss_line_prints_its_documents_note_where_a_slot_is_free(self):
         # a loss written off by a stock entry prints the entry's Remarks in the plain print's Particulars (the reason,
         # broken). A sale left without a remark, at the till or on the Desk, carries the engine's "No Remarks", and the
-        # plain print shows that too: the register door's print, not this app's layouts. Kenya's six slots are taken
+        # plain print shows that too: the register door's print. Kenya's NPP Ledger Book is a data set of its own (0.3.0),
+        # since the Poisons Book's details take all six slots of the Kenyan books
         for ds in ("ng_pharmacy", "gh_pharmacy", "jo_pharmacy", "eg_pharmacy", "mx_pharmacy", "sa_pharmacy",
-                   "ae_abu_dhabi_pharmacy"):
+                   "ae_abu_dhabi_pharmacy", "ke_npp"):
             books = [b for b in build.build_manifest()["register_books"] if b["book"].startswith(ds + ".")]
             self.assertTrue(books, ds)
             for b in books:
                 self.assertTrue([d for d in b["details"].values() if d.get("desk_field") == "remarks"
                                  and d["label"] in ("Note", "Nota", "ملاحظة")], b["book"])
-        self.assertNotIn("remarks", json.dumps(declared("ke_pharmacy.poisons_book")["details"]))
+        self.assertNotIn("remarks", json.dumps(declared("ke_pharmacy.poisons")["details"]))
+
+    def test_kenyas_ledger_prints_a_losss_note_in_its_remarks_column(self):
+        # PH-B6: the NPP Ledger Book's one slot is the document's Remarks, printed in its own Remarks column after the
+        # door's own words (a late entry, a correction), so a stock officer's reason for a loss is in the market layout too
+        self.assertEqual(declared("ke_npp.npp_ledger")["details"], {"detail_1": {"label": "Note", "desk_field": "remarks"}})
+        (col,) = [c for c in declared("ke_npp.npp_ledger")["columns"] if c["label"] == "Remarks"]
+        self.assertEqual(col["value"], ["remarks", "detail_1"])
+
+    @NEED_JINJA
+    def test_kenyas_ledger_renders_the_note_of_a_loss(self):
+        b = "ke_npp.npp_ledger"
+        common = dict(book=b, item="PHD-PETH-50", item_name="Pethidine 50 mg", item_class="KE NPP", detail_2=None)
+        st = [{"book": b, "register_store": "Pharmacy Dispensary - ICG", "item": "PHD-PETH-50", "item_name": "Pethidine 50 mg"}]
+        out, _ = render(KE_NPP, "npp_ledger", period(b),
+                        [line(1, kind="Loss", qty=2, balance=98, detail_1="Two ampoules broken in the fridge", **common)], st)
+        self.assertIn("Two ampoules broken in the fridge", cells(out)[0][-1])
+
+    def test_kenyas_prescription_book_reads_the_prescribers_address_the_counter_rules_fill(self):
+        # KE-BOOK-DETAILS: the counter rules keep the address on the prescription and fill their own sale detail at Pay
+        # (and the Desk's field), as they fill the prescriber and the licence; the register no longer asks it of the till
+        d = declared("ke_pharmacy.prescriptions")
+        slot = {s for s, x in d["details"].items() if x["label"] == "Prescriber's address"}
+        self.assertEqual([d["details"][x] for x in slot], [{"label": "Prescriber's address",
+                                                            "pos_sale_detail": "PP RXC Prescriber Address",
+                                                            "desk_field": "pp_rxc_prescriber_address"}])
+        self.assertIn(slot.pop(), d["required"])
+
+    @NEED_K1
+    def test_every_sale_detail_and_desk_field_a_book_reads_of_the_counter_rules_is_installed_by_them(self):
+        # the door refuses, at the book's save, a detail naming a sale detail or a field the site does not have
+        k1 = json.loads(K1_MANIFEST.read_text(encoding="utf-8"))
+        details = {a["name"] for a in k1["sale_attributes"]}
+        fields = {f["fieldname"] for f in k1["custom_fields"] if f["dt"] in ("Sales Invoice", "Delivery Note")}
+        for b in build.build_manifest()["register_books"]:
+            for x in b["details"].values():
+                if x.get("pos_sale_detail", "").startswith("PP RXC "):
+                    self.assertIn(x["pos_sale_detail"], details, b["book"])
+                if x.get("desk_field", "").startswith("pp_rxc_"):
+                    self.assertIn(x["desk_field"], fields, b["book"])
+
+    def test_every_market_fits_the_app_librarys_one_manifest(self):
+        # the till takes a manifest of at most 256 KB from the App library (its own cap, not this app's). One print a
+        # data set (0.3.0), not one a book, so every market's books fit under the library's longer names, written compact
+        m = json.dumps(build.build_manifest(), ensure_ascii=False, separators=(",", ":"))
+        for a, b in (("PP RSR ", "IVENDNEXT RSR "), ("pp_rsr_", "ivendnext_rsr_"), ("PP RXC ", "IVENDNEXT RXC "),
+                     ("pp_rxc_", "ivendnext_rxc_")):
+            m = m.replace(a, b)
+        self.assertLess(len(m.encode()), 256 * 1024 * 9 // 10)  # fails at 90% of the cap: room left for a market or two
+        self.assertEqual(len(build.build_manifest()["print_formats"]),
+                         len(build.datasets()) + sum(2 for ds in build.datasets() for b in ds["books"] if b.get("purchaser_slip")))
 
     def test_desk_names_the_registers_pages_in_plain_words(self):
         m = build.build_manifest()
@@ -465,25 +514,25 @@ class Manifest(unittest.TestCase):
         self.assertFalse([w for w in tr["words"].values() if "PP RSR" in w])
 
     def test_the_declaration_names_every_detail_by_its_slot_and_its_sources(self):
-        d = declared("ke_pharmacy.poisons_book")
+        d = declared("ke_pharmacy.poisons")
         self.assertEqual(d["details"]["detail_1"], {"label": "Business, trade or occupation", "person": 1,
                                                     "pos_sale_detail": "PP RSR Occupation", "desk_field": "pp_rsr_occupation"})
         # the purchaser's occupation and purpose and the certificate's giver are a person's
         self.assertEqual([s for s, x in d["details"].items() if x.get("person")], ["detail_1", "detail_2", "detail_4"])
         self.assertEqual(d["details"]["detail_3"]["type"], "Date")  # the door routes it as a date
-        self.assertEqual((d["medium"], declared("ke_pharmacy.npp_ledger")["medium"]), ("printed_book", "system_of_record"))
+        self.assertEqual((d["medium"], declared("ke_npp.npp_ledger")["medium"]), ("printed_book", "system_of_record"))
         self.assertEqual(d["required"], ["counterparty", "counterparty_address", "detail_1", "detail_2"])
         self.assertEqual(d["class_source"], {"item_table": "pp_rxc_schedules", "class_field": "schedule",
                                              "from_field": "effective_from", "group_field": "pp_rxc_schedule",
                                              "axis": "KE Poisons"})
-        self.assertEqual(declared("ke_pharmacy.npp_ledger")["class_source"]["axis"], "KE Controlled")
+        self.assertEqual(declared("ke_npp.npp_ledger")["class_source"]["axis"], "KE Controlled")
 
 
 class DataSetFormat(unittest.TestCase):
     """Each rule of the format, broken once: the check must name it (a canary for each)."""
 
-    def refused(self, mutate, words):
-        ds = copy.deepcopy(KE)
+    def refused(self, mutate, words, base=KE):
+        ds = copy.deepcopy(base)
         mutate(ds)
         bad = build.check(ds)
         self.assertTrue(any(words in b for b in bad), f"{words!r} not in {bad}")
@@ -599,13 +648,14 @@ class DataSetFormat(unittest.TestCase):
         self.refused(lambda d: d["books"][0].pop("class_source"), "class_source")
 
     def test_a_class_table_without_its_axis_is_refused(self):
-        self.refused(lambda d: d["books"][2]["class_source"].pop("axis"), "class_source")
+        self.refused(lambda d: d["books"][1]["class_source"].pop("axis"), "class_source")
 
     def test_a_column_source_for_a_document_the_door_does_not_book_is_refused(self):
-        self.refused(lambda d: d["columns_from"].__setitem__("Quotation", {"reference_no": "name"}), "columns_from")
+        self.refused(lambda d: d["columns_from"].__setitem__("Quotation", {"reference_no": "name"}), "columns_from", KE_NPP)
 
     def test_a_column_source_for_a_column_routing_reads_is_refused(self):
-        self.refused(lambda d: d["columns_from"]["Stock Entry"].__setitem__("authority_no", "remarks"), "columns_from")
+        self.refused(lambda d: d["columns_from"]["Stock Entry"].__setitem__("authority_no", "remarks"), "columns_from",
+                     KE_NPP)
 
     def test_markup_in_a_form_is_refused(self):
         self.refused(lambda d: d["books"][0].__setitem__("form", "<i>16</i>"), "form")
@@ -623,13 +673,13 @@ class DataSetFormat(unittest.TestCase):
         self.refused(lambda d: d.__setitem__("title", "{{ doc.owner }}"), "title")
 
     def test_a_colour_that_is_not_a_colour_is_refused(self):
-        self.refused(lambda d: d["books"][2].__setitem__("in_colour", "red;background:url(x)"), "in_colour")
+        self.refused(lambda d: d["books"][0].__setitem__("in_colour", "red;background:url(x)"), "in_colour", KE_NPP)
 
     def test_the_balance_before_a_line_prints_only_in_a_book_that_keeps_a_balance(self):
         self.refused(lambda d: d["books"][0]["columns"].append({"label": "Before", "value": ["balance_before"]}),
                      "balance_before")
-        ds = copy.deepcopy(KE)
-        ds["books"][2]["columns"].append({"label": "Before", "value": ["balance_before"]})  # the NPP ledger keeps one
+        ds = copy.deepcopy(KE_NPP)
+        ds["books"][0]["columns"].append({"label": "Before", "value": ["balance_before"]})  # the NPP ledger keeps one
         self.assertEqual(build.check(ds), [])
         self.refused(lambda d: d["books"][0]["conditions"].append(
             {"field": "balance_before", "operator": "is set"}), "conditions")  # never routed on
@@ -663,19 +713,23 @@ class KenyaRouting(unittest.TestCase):
     PETH = {"KE Poisons": "KE Part I Poison", "KE Controlled": "KE NPP"}  # one drug, two axes
 
     def enters(self, **kw):
-        return routing.books_for(KE, line(1, **kw))
+        """Kenya's books are two data sets: a new movement is routed by each; a correction, a count, an opening or a return
+        names its own books."""
+        ln = line(1, **kw)
+        ke = routing.books_for(KE, ln)
+        return ke if ln["kind"] in ("Correction", "Count", "Opening", "Return") else ke + routing.books_for(KE_NPP, ln)
 
     def test_a_poison_sold_without_a_prescription_enters_the_poisons_book_only(self):
-        self.assertEqual(self.enters(), ["poisons_book"])
+        self.assertEqual(self.enters(), ["poisons"])
 
     def test_a_poison_sold_on_prescription_enters_the_prescription_book_only(self):
-        self.assertEqual(self.enters(authority_no="RX-0042"), ["prescription_book"])
+        self.assertEqual(self.enters(authority_no="RX-0042"), ["prescriptions"])
 
     def test_a_drug_on_both_axes_sold_on_prescription_enters_the_prescription_book_and_the_ledger(self):
-        self.assertEqual(self.enters(item_classes=self.PETH, authority_no="RX-0043"), ["prescription_book", "npp_ledger"])
+        self.assertEqual(self.enters(item_classes=self.PETH, authority_no="RX-0043"), ["prescriptions", "npp_ledger"])
 
     def test_a_drug_on_both_axes_sold_without_one_enters_the_poisons_book_and_the_ledger(self):
-        self.assertEqual(self.enters(item_classes=self.PETH), ["poisons_book", "npp_ledger"])
+        self.assertEqual(self.enters(item_classes=self.PETH), ["poisons", "npp_ledger"])
 
     def test_a_controlled_drug_on_the_controlled_axis_only_never_enters_the_poisons_books(self):
         self.assertEqual(self.enters(item_classes={"KE Controlled": "KE NPP"}, item_class=None, authority_no="RX-1"),
@@ -697,16 +751,16 @@ class KenyaRouting(unittest.TestCase):
         self.assertEqual(self.enters(item_class="KE Part II Poison"), [])
 
     def test_a_blank_prescription_number_is_not_set(self):
-        self.assertEqual(self.enters(authority_no="   "), ["poisons_book"])
+        self.assertEqual(self.enters(authority_no="   "), ["poisons"])
 
     def test_a_correction_goes_to_the_book_of_the_line_it_concerns(self):
         # a cancelled sale's correction is not a sale; routed, it would leave the Poisons Book
-        self.assertEqual(self.enters(kind="Correction", direction="In", book="poisons_book", correction_of_number=1),
-                         ["poisons_book"])
+        self.assertEqual(self.enters(kind="Correction", direction="In", book="poisons", correction_of_number=1),
+                         ["poisons"])
 
     def test_a_return_follows_the_books_its_sale_entered(self):
-        self.assertEqual(self.enters(kind="Return", direction="In", original_books=["prescription_book", "npp_ledger"]),
-                         ["prescription_book", "npp_ledger"])
+        self.assertEqual(self.enters(kind="Return", direction="In", original_books=["prescriptions", "npp_ledger"]),
+                         ["prescriptions", "npp_ledger"])
 
     def test_a_number_column_compares_as_a_number_as_the_save_rule_form_does(self):
         self.assertTrue(routing.holds({"qty": "10"}, {"field": "qty", "operator": ">", "value": 5}))
@@ -722,7 +776,7 @@ class KenyaRouting(unittest.TestCase):
 @NEED_JINJA
 class KenyaLayouts(unittest.TestCase):
     def test_the_poisons_book_prints_form_16s_columns_in_order(self):
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"), [line(1)])
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons"), [line(1)])
         heads = re.findall(r"<th>(.*?)</th>", out)
         self.assertEqual(heads, ["No.", "Date of sale", "Name and quantity of poison supplied", "Purchaser&#39;s name",
                                  "Address", "Business, trade or occupation", "Purpose for which stated to be required",
@@ -743,15 +797,15 @@ class KenyaLayouts(unittest.TestCase):
             self.assertIn("No entries you may read in this period. A print sent by e-mail", out)  # never just "none"
 
     def test_the_prescription_book_prints_the_prescriber_and_the_prescription(self):
-        ln = line(7, book="ke_pharmacy.prescription_book", authority_no="RX-0042", authority_issuer="Dr. A. Daktari",
+        ln = line(7, book="ke_pharmacy.prescriptions", authority_no="RX-0042", authority_issuer="Dr. A. Daktari",
                   detail_6="Kenyatta Hospital, Nairobi")
-        out, _ = render(KE, "prescription_book", period("ke_pharmacy.prescription_book"), [ln])
+        out, _ = render(KE, "prescriptions", period("ke_pharmacy.prescriptions"), [ln])
         self.assertEqual(cells(out)[0], ["7", "2026-10-20", "Tramadol 50 mg capsules · 10 · Nos",
                                          "A. Buyer · 1 Moi Avenue, Nairobi",
                                          "Dr. A. Daktari · Kenyatta Hospital, Nairobi · RX-0042"])
 
     def test_the_ledger_prints_a_page_per_drug_received_in_red_and_the_balance(self):
-        b = "ke_pharmacy.npp_ledger"
+        b = "ke_npp.npp_ledger"
         lines = [line(1, book=b, item="PHD-PETH-50", item_name="Pethidine 50 mg", item_class="KE NPP", direction="In",
                       kind="Receipt", qty=100, balance=100, counterparty="Kenya Medical Supplies", reference_no="INV-77"),
                  line(2, book=b, item="PHD-PETH-50", item_name="Pethidine 50 mg", item_class="KE NPP", qty=5, balance=95,
@@ -760,7 +814,7 @@ class KenyaLayouts(unittest.TestCase):
                       kind="Receipt", qty=20, balance=20, counterparty="Kenya Medical Supplies", reference_no="INV-78")]
         states = [{"book": b, "register_store": "Pharmacy Dispensary - ICG", "item": "PHD-MORPH-10", "item_name": "Morphine 10 mg"},
                   {"book": b, "register_store": "Pharmacy Dispensary - ICG", "item": "PHD-PETH-50", "item_name": "Pethidine 50 mg"}]
-        out, _ = render(KE, "npp_ledger", period(b), lines, states)
+        out, _ = render(KE_NPP, "npp_ledger", period(b), lines, states)
         self.assertEqual(out.count('class="page"'), 2)
         self.assertLess(out.index("Morphine 10 mg"), out.index("Pethidine 50 mg"))
         peth = cells(out)[-2:]  # the second page: pethidine, in entry order
@@ -772,7 +826,7 @@ class KenyaLayouts(unittest.TestCase):
     def test_a_cancelled_sale_is_struck_through_once_and_never_prints_as_a_second_sale(self):
         lines = [line(1), line(2, kind="Correction", direction="In", correction_of="L-1", correction_of_number=1,
                               signed_by_name="Q. Manager", correction_note="sale cancelled")]
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"), lines)
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons"), lines)
         self.assertEqual(out.count('class="struck"'), 1)
         self.assertRegex(out, r'<tr class="struck">\s*<td class="no">1</td>')
         rows = cells(out)
@@ -784,12 +838,12 @@ class KenyaLayouts(unittest.TestCase):
         self.assertIn("2 entries.", out)
 
     def test_a_cancelled_issue_in_the_ledger_never_prints_as_a_receipt(self):
-        b = "ke_pharmacy.npp_ledger"
+        b = "ke_npp.npp_ledger"
         lines = [line(1, book=b, item_class="KE NPP", qty=5, balance=95),
                  line(2, book=b, item_class="KE NPP", kind="Correction", direction="In", qty=5, balance=100,
                       correction_of="L-1", correction_of_number=1, signed_by_name="P. Pharmacist")]
         st = [{"book": b, "register_store": "Pharmacy Dispensary - ICG", "item": "PHD-TRAM-50", "item_name": "Tramadol"}]
-        out, _ = render(KE, "npp_ledger", period(b), lines, st)
+        out, _ = render(KE_NPP, "npp_ledger", period(b), lines, st)
         self.assertNotIn('style="color: #b00020"', out)
         self.assertEqual(out.count('<tr class="note">'), 1)  # the correction is the note under its original, no row
 
@@ -798,7 +852,7 @@ class KenyaLayouts(unittest.TestCase):
             ds = copy.deepcopy(KE)
             ds["books"][0]["correction"] = mode
             lines = [line(1), line(2, kind="Correction", direction="In", correction_of_number=1, signed_by_name="X")]
-            out, _ = render(ds, "poisons_book", period("ke_pharmacy.poisons_book"), lines)
+            out, _ = render(ds, "poisons", period("ke_pharmacy.poisons"), lines)
             self.assertIn(want, out, mode)
             self.assertNotIn('class="struck"', out, mode)
 
@@ -807,12 +861,12 @@ class KenyaLayouts(unittest.TestCase):
         ds["books"][0]["correction"] = "signed_amendment"
         lines = [line(1), line(2, kind="Correction", direction="In", qty=0, correction_of_number=1, signed_by_name="X",
                               correction_note="address is 2 Moi Avenue")]
-        out, _ = render(ds, "poisons_book", period("ke_pharmacy.poisons_book"), lines)
+        out, _ = render(ds, "poisons", period("ke_pharmacy.poisons"), lines)
         self.assertNotIn('class="struck"', out)
         self.assertIn("Amended by entry 2. address is 2 Moi Avenue Signed X.", out)
 
     def test_the_ledger_carries_its_balance_forward_and_prints_openings_and_counts_as_notes(self):
-        b = "ke_pharmacy.npp_ledger"
+        b = "ke_npp.npp_ledger"
         common = dict(book=b, item="PHD-PETH-50", item_name="Pethidine 50 mg", item_class="KE NPP")
         lines = [line(1, kind="Opening", direction="In", qty=40, balance=40, entry_date="2026-09-01",
                       signed_by_name="P. Pharmacist", **common),
@@ -822,54 +876,60 @@ class KenyaLayouts(unittest.TestCase):
                       kind="Opening", qty=8, balance=8, entry_date="2026-09-01", signed_by_name="P. Pharmacist")]
         st = [{"book": b, "register_store": "Pharmacy Dispensary - ICG", "item": "PHD-MORPH-10", "item_name": "Morphine 10 mg"},
               {"book": b, "register_store": "Pharmacy Dispensary - ICG", "item": "PHD-PETH-50", "item_name": "Pethidine 50 mg"}]
-        out, _ = render(KE, "npp_ledger", period(b), lines, st)
+        out, _ = render(KE_NPP, "npp_ledger", period(b), lines, st)
         self.assertIn("Balance brought forward: 35.", out)
         self.assertIn("Balance brought forward: 8.", out)  # no movement this month, still a page: the stock is held
         self.assertIn("Entry 3: count, -2 Nos. Balance 33. Signed P. Pharmacist.", out)
         self.assertNotIn('style="color: #b00020"', out)  # an opening or a count is never a red receipt
 
     def test_the_period_says_whether_the_entry_chain_holds(self):
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book", chain_status="holds, checked 2026-10-22"),
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons", chain_status="holds, checked 2026-10-22"),
                         [line(1)])
         self.assertIn("Entry chain: holds, checked 2026-10-22", out)
 
     def test_a_late_line_says_when_it_was_entered(self):
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"),
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons"),
                         [line(3, booked_late=1, entered_at="2026-10-21 08:15:00")])
         self.assertIn("Entered late. 2026-10-21 08:15:00", out)
 
     def test_a_period_of_another_book_is_not_printed_in_this_layout(self):
-        out, calls = render(KE, "poisons_book", period("ke_pharmacy.npp_ledger"), [line(1)])
-        self.assertIn("Choose that book&#39;s print format", out.replace("'", "&#39;"))
+        out, calls = render(KE, "poisons", period("ke_npp.npp_ledger"), [line(1)])
+        self.assertIn("This layout prints the books of Kenya: Poisons Book and Prescription Book; this period is of "
+                      "ke_npp.npp_ledger. Print it with the print format PP RSR ke_npp, or leave", out)
+        # a corrected book's old id (Kenya's 0.2.3 books, kept switched off with their entries) prints with its own
+        # print of the version that declared it, which an update keeps
+        out, calls = render(KE, "poisons", period("ke_pharmacy.poisons_book"), [line(1)])
+        self.assertIn("Print it with the print format PP RSR ke_pharmacy poisons_book, or leave", out)
+        self.assertEqual(calls, [])
         self.assertEqual(calls, [])  # the door's print is never asked for another book
 
     def test_it_prints_only_this_book_store_and_dates_as_the_door_reads_them(self):
         lines = [line(n) for n in range(1, 451)] + [line(1, register_store="Other store"), line(9, entry_date="2026-09-30")]
-        out, calls = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"), lines)
-        self.assertEqual(calls, ["ke_pharmacy.poisons_book"])  # one read: the door's print, which pages by itself
+        out, calls = render(KE, "poisons", period("ke_pharmacy.poisons"), lines)
+        self.assertEqual(calls, ["ke_pharmacy.poisons"])  # one read: the door's print, which pages by itself
         self.assertEqual(len(cells(out)), 450)
         self.assertIn("450 entries.", out)
         self.assertNotIn("stopped at its reading limit", out)
 
     def test_a_print_says_what_the_door_could_not_read(self):
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"), [line(1)], cut=True, total=7,
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons"), [line(1)], cut=True, total=7,
                         persons_hidden=True)
         self.assertIn("This print holds 1 of the 7 entries in this period: it is not the whole book.", out)
         self.assertIn("This print stopped at its reading limit", out)
         self.assertIn("A person&#39;s details are not shown: your role may not read them.", out.replace("'", "&#39;"))
 
     def test_an_erased_entry_says_so_and_a_non_sale_entry_names_its_kind(self):
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"),
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons"),
                         [line(1, counterparty=None, counterparty_address=None, erased=True), line(2, kind="Loss")])
         self.assertIn("A person&#39;s details erased after the retention.", out.replace("'", "&#39;"))
         self.assertEqual([r[0] for r in cells(out)], ["1", "2Loss"])
 
     def test_the_door_s_words_go_through_the_translator_and_the_page_turns_right_to_left(self):
         ar = {"No.": "رقم", "Entry chain: {0}": "سلسلة القيود: {0}"}
-        b = next(x for x in KE["books"] if x["id"] == "poisons_book")
+        b = next(x for x in KE["books"] if x["id"] == "poisons")
         decl = build.declaration(KE, b)
-        out = shop_env().from_string(build.book_html(KE, b)).render(
-            doc=period("ke_pharmacy.poisons_book", chain_status="holds"),
+        out = shop_env().from_string(build.set_html(KE)).render(
+            doc=period("ke_pharmacy.poisons", chain_status="holds"),
             ivn_register_print=lambda d: door_print(decl, d, [line(1)]), _=lambda s, **k: ar.get(s, s), is_rtl=lambda: True)
         self.assertIn('dir="rtl"', out)
         self.assertIn("<th>رقم</th>", out)
@@ -877,13 +937,13 @@ class KenyaLayouts(unittest.TestCase):
 
     def test_the_address_prints_as_the_door_gives_its_lines_never_its_stored_markup(self):
         # walk-found on :8117: the core stores an address with <br> breaks, and the layout printed them as text
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"),
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons"),
                         [line(1, counterparty_address="1 Moi Avenue<br>Nairobi<br>Kenya<br>")])
         self.assertEqual(cells(out)[0][4], "1 Moi Avenue, Nairobi, Kenya")
         self.assertNotIn("&lt;br&gt;", out)
 
     def test_a_value_is_printed_as_text_never_as_markup(self):
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"),
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons"),
                         [line(1, counterparty="<script>x()</script>", detail_1="{{ 7*7 }}")])
         self.assertNotIn("<script>x()", out)
         self.assertIn("&lt;script&gt;", out)
@@ -895,22 +955,21 @@ class Canaries(unittest.TestCase):
     """Each guard in the template, removed once: the rendering must then show the harm (a canary for each)."""
 
     def mutant(self, old, new, times=1):
-        b = next(x for x in KE["books"] if x["id"] == "poisons_book")
-        html = build.book_html(KE, b)
+        html = build.set_html(KE)
         self.assertEqual(html.count(old), times, old)
         return html.replace(old, new)
 
     def run_(self, html, lines, doc=None):
-        return render(KE, "poisons_book", doc or period("ke_pharmacy.poisons_book"), lines, html=html)[0]
+        return render(KE, "poisons", doc or period("ke_pharmacy.poisons"), lines, html=html)[0]
 
     def test_without_escaping_a_value_prints_as_markup(self):
         html = self.mutant("{{ cell.s|e }}", "{{ cell.s }}")
         self.assertIn("<script>x()", self.run_(html, [line(1, counterparty="<script>x()</script>")]))
 
     def test_without_the_book_guard_another_books_period_prints_here(self):
-        html = self.mutant("{%- if doc.book != book.ref -%}", "{%- if false -%}")
-        html = html.replace("if doc.book == book.ref else {}", "")
-        out = self.run_(html, [line(1, book="ke_pharmacy.npp_ledger")], period("ke_pharmacy.npp_ledger"))
+        html = self.mutant("{%- set book = books[doc.book] if doc.book in books else none -%}",
+                           '{%- set book = books["ke_pharmacy.poisons"] -%}')
+        out = self.run_(html, [line(1, book="ke_npp.npp_ledger")], period("ke_npp.npp_ledger"))
         self.assertIn("Tramadol", out)
 
     def test_without_the_note_branch_a_cancel_prints_as_a_movement(self):
@@ -919,14 +978,14 @@ class Canaries(unittest.TestCase):
         self.assertNotIn('<tr class="note">', out)  # the strike-through's note printed as a row of its own
 
     def test_without_the_direction_a_sale_prints_in_the_received_half(self):
-        b = "ke_pharmacy.npp_ledger"
-        ds_book = next(x for x in KE["books"] if x["id"] == "npp_ledger")
-        html = build.book_html(KE, ds_book)
+        b = "ke_npp.npp_ledger"
+        ds_book = next(x for x in KE_NPP["books"] if x["id"] == "npp_ledger")
+        html = build.set_html(KE_NPP)
         self.assertEqual(html.count("{%- if not c.when or c.when == l.direction -%}"), 1)
         html = html.replace("{%- if not c.when or c.when == l.direction -%}", "{%- if true -%}")
         st = [{"book": b, "register_store": "Pharmacy Dispensary - ICG", "item": "PHD-TRAM-50", "item_name": "Tramadol"}]
-        good = render(KE, "npp_ledger", period(b), [line(1, book=b, qty=5, balance=95)], st)[0]
-        bad = render(KE, "npp_ledger", period(b), [line(1, book=b, qty=5, balance=95)], st, html=html)[0]
+        good = render(KE_NPP, "npp_ledger", period(b), [line(1, book=b, qty=5, balance=95)], st)[0]
+        bad = render(KE_NPP, "npp_ledger", period(b), [line(1, book=b, qty=5, balance=95)], st, html=html)[0]
         self.assertNotEqual(cells(good), cells(bad))
 
 
@@ -950,13 +1009,13 @@ class ReviewFolds(unittest.TestCase):
         hidden = ("counterparty", "counterparty_address", "correction_note", "detail_1", "detail_2", "detail_3",
                   "detail_4", "detail_5", "detail_6")
         ln = {k: v for k, v in line(1).items() if k not in hidden}
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book"), [ln], persons_hidden=True)
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons"), [ln], persons_hidden=True)
         self.assertNotIn("no such element", out)
         self.assertEqual(cells(out)[0][3:7], ["", "", "", ""])
         self.assertIn("A person&#39;s details are not shown", out.replace("'", "&#39;"))
 
     def slip(self, doc, lines):
-        b = next(x for x in KE["books"] if x["id"] == "poisons_book")
+        b = next(x for x in KE["books"] if x["id"] == "poisons")
         html = build.slips(KE, b)[0]["html"]
         return shop_env().from_string(html).render(doc=doc, ivn_rows=rows_reader(lines), _=lambda s, **k: s,
                                                    is_rtl=lambda: False)
@@ -997,7 +1056,7 @@ class ReviewFolds(unittest.TestCase):
         self.assertNotIn('<tr class="note">', out)
 
     def test_a_signed_off_period_prints_its_close_and_its_seals(self):
-        out, _ = render(KE, "poisons_book", period("ke_pharmacy.poisons_book", name="P-1", status="Signed off"),
+        out, _ = render(KE, "poisons", period("ke_pharmacy.poisons", name="P-1", status="Signed off"),
                         [line(1)], closing=True, sealed=["Pharmacy Dispensary - ICG entry 1: 9f86d081"],
                         signed_off="Signed off by P. Pharmacist on 01-11-2026.")
         self.assertIn("Sealed at sign-off: Pharmacy Dispensary - ICG entry 1: 9f86d081", out)
@@ -1021,7 +1080,7 @@ class FormatFolds(unittest.TestCase):
         self.assertTrue([b for b in build.check(ds) if words in b], (words, build.check(ds)))
 
     def test_an_unknown_key_is_refused_never_left_out(self):
-        self.refused(lambda d: d["books"][2].__setitem__("per_item_pages", 1), "per_item_pages is not a key of a book")
+        self.refused(lambda d: d["books"][1].__setitem__("per_item_pages", 1), "per_item_pages is not a key of a book")
         self.refused(lambda d: d["books"][0].__setitem__("period_month", 6), "period_month is not a key of a book")
         self.refused(lambda d: d.__setitem__("data_sets", []), "data_sets: not a key of a data set")
         self.refused(lambda d: d["books"][0]["columns"][0].__setitem__("colour", "red"), "colour is not a key of a column")
