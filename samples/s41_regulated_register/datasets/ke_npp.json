@@ -1,0 +1,146 @@
+{
+  "format": 1,
+  "id": "ke_npp",
+  "title": "Kenya: NPP Ledger Book",
+  "jurisdiction": "KE",
+  "vertical": "pharmacy",
+  "certified": 0,
+  "notice": "A starting point, not certified for the country. Check each column against the instrument before you rely on it.",
+  "sources": [
+    "Pharmacy and Poisons Board, Guidelines for Management of Narcotics, Psychotropics and Precursor Chemical Substances, CEO/LCU/GUD/089, Oct 2024: s. 8.1 and Annex II",
+    "Pharmacy and Poisons Act, Cap. 244, ss. 30, 31 (FAOLEX ken64184)"
+  ],
+  "details": {
+    "remarks": {
+      "label": "Note",
+      "type": "Data",
+      "desk_field": "remarks"
+    }
+  },
+  "authority": {
+    "pos_sale_details": {
+      "authority_no": "PP RXC Rx Number",
+      "authority_issuer": "PP RXC Prescriber",
+      "authority_issuer_licence": "PP RXC Prescriber Licence"
+    },
+    "desk_fields": {
+      "authority_no": "pp_rxc_rx_number",
+      "authority_issuer": "pp_rxc_prescriber",
+      "authority_issuer_licence": "pp_rxc_prescriber_licence"
+    },
+    "dispenser_licence": {
+      "doctype": "PP RXC Pharmacist",
+      "match": "user",
+      "field": "licence_number"
+    }
+  },
+  "columns_from": {
+    "Purchase Receipt": {
+      "reference_no": "supplier_delivery_note"
+    },
+    "Purchase Invoice": {
+      "reference_no": "bill_no"
+    },
+    "Stock Entry": {
+      "reference_no": "custom_external_reference_no"
+    }
+  },
+  "books": [
+    {
+      "id": "npp_ledger",
+      "title": "NPP Ledger Book",
+      "form": "Annex II",
+      "cite": "PPB NPP Guidelines s. 8.1(h), Annex II; received in red ink, issued in blue or black (s. 8.1(i))",
+      "classes": [
+        "KE NPP"
+      ],
+      "class_source": {
+        "item_table": "pp_rxc_schedules",
+        "class_field": "schedule",
+        "from_field": "effective_from",
+        "group_field": "pp_rxc_schedule",
+        "axis": "KE Controlled"
+      },
+      "conditions": [],
+      "numbering": "book_store_item",
+      "balance": 1,
+      "correction": "signed_strike_through",
+      "retention_years": 5,
+      "medium": "system_of_record",
+      "medium_note": "Records may be kept electronically, manually or both (Guidelines s. 8.1).",
+      "in_colour": "#b00020",
+      "required": [],
+      "columns": [
+        {
+          "label": "Date",
+          "value": [
+            "movement_date"
+          ]
+        },
+        {
+          "label": "Received from",
+          "value": [
+            "counterparty"
+          ],
+          "when": "In"
+        },
+        {
+          "label": "Quantity received",
+          "value": [
+            "qty"
+          ],
+          "when": "In"
+        },
+        {
+          "label": "Invoice no.",
+          "value": [
+            "reference_no"
+          ],
+          "when": "In"
+        },
+        {
+          "label": "Issued to",
+          "value": [
+            "counterparty"
+          ],
+          "when": "Out"
+        },
+        {
+          "label": "Quantity issued",
+          "value": [
+            "qty"
+          ],
+          "when": "Out"
+        },
+        {
+          "label": "Requisition no.",
+          "value": [
+            "authority_no",
+            "reference_no"
+          ],
+          "when": "Out"
+        },
+        {
+          "label": "Balance",
+          "value": [
+            "balance"
+          ]
+        },
+        {
+          "label": "Name and sign. of receiving officer",
+          "value": [
+            "dispenser_name"
+          ],
+          "mark": 1
+        },
+        {
+          "label": "Remarks",
+          "value": [
+            "remarks",
+            "detail:remarks"
+          ]
+        }
+      ]
+    }
+  ]
+}

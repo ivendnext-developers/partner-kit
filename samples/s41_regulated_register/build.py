@@ -6,8 +6,8 @@ vertical's) books a data set in datasets/, never code.
 
   manifest.json           everything the app installs, on the POS app's register door: the Desk fields and the till's
                           sale details that carry the register's own columns (one per "own" detail of every data set),
-                          each book's declaration (the manifest kind register_books), its print format on the register
-                          period, a purchaser's slip where a book asks for one, a reminder before each return's due date,
+                          each book's declaration (the manifest kind register_books), one print format on the register
+                          period for each data set (its books' layout), a purchaser's slip where a book asks for one, a reminder before each return's due date,
                           the register's lists, its open-tasks cards and the register's workspace.
                           This sample's catalogue installs every data set's books switched off: the shop switches its
                           own market's on. A shop's copy, built with --sets into a folder of its own (--out), holds only
@@ -25,7 +25,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP, PREFIX, FPREFIX, VERSION = "pp_rsr", "PP RSR", "pp_rsr_", "0.2.3"
+APP, PREFIX, FPREFIX, VERSION = "pp_rsr", "PP RSR", "pp_rsr_", "0.3.0"
 ROLE = "PP RSR Register Approver"
 LINE, STATE, PERIOD = "Retail Register Line", "Retail Register State", "Retail Register Period"  # the door's record types
 # The line's own columns (the door's REGISTER_LINE_COLUMNS). Routing and layouts may name only these, or a declared detail.
@@ -98,9 +98,9 @@ def _read(path):
 
 
 def _layout(name):
-    """A layout as a print format carries it: its comment blocks and each line's indent left out. Every book carries its
-    own copy, and the App library takes a manifest of at most 256 KB (a shop installs a larger one from a file). Whitespace
-    only: what the print shows is unchanged."""
+    """A layout as a print format carries it: its comment blocks and each line's indent left out. Every data set's print
+    carries its own copy, and the App library takes a manifest of at most 256 KB (a shop installs a larger one from a
+    file). Whitespace only: what the print shows is unchanged."""
     text = re.sub(r"\{#.*?#\}\n?", "", _read(os.path.join("layouts", name)), flags=re.S)
     return "\n".join(line.strip() for line in text.splitlines() if line.strip())
 
@@ -172,6 +172,8 @@ def check(ds):
                                          for dt, m in cf.items())):
         bad.append("columns_from: {document type: {line column: the document's field}}, for "
                    f"{', '.join(SOURCE_COLUMNS)} on {', '.join(SOURCE_TYPES)}")
+    if len(print_name(ds)) > NAME_MAX:
+        bad.append(f"id: its print's name, '{print_name(ds)}', is over {NAME_MAX} characters: shorten the data set's id")
     books = ds.get("books")
     if not (isinstance(books, list) and books):
         return bad + ["books: at least one"]
@@ -228,7 +230,7 @@ def check(ds):
             bad.append(f"{w}.balance: 0 or 1")
         if b.get("purchaser_slip", 0) not in (0, 1):
             bad.append(f"{w}.purchaser_slip: 0 or 1 (1: a slip the purchaser signs, printed from the sale)")
-        for n in [print_name(ds, b)] + slip_names(ds, b):
+        for n in slip_names(ds, b):
             if len(n) > NAME_MAX:
                 bad.append(f"{w}: its print's name, '{n}', is over {NAME_MAX} characters: shorten the data set's or "
                            "the book's id")
@@ -316,17 +318,20 @@ def book_ref(ds, b):
     return f"{ds['id']}.{b['id']}"
 
 
-def print_name(ds, b):
-    """A book's print format: named by the data set's and the book's ids, never by its title, so a corrected book
-    (a new id, the old book kept switched off with its lines) never takes the old book's print."""
-    return f"{PREFIX} {ds.get('id')} {b.get('id')}"
+def print_name(ds):
+    """A data set's print format, which prints each of its books: named by the data set's id, never by its title. One
+    print a data set, not one a book: each book carried its own copy of the layout, and Nigeria's fourteen books alone
+    filled most of the 256 KB the App library takes."""
+    return f"{PREFIX} {ds.get('id')}"
 
 
 def slip_names(ds, b):
-    """A book's purchaser's slip: one print format on the till's sale, one on the Desk's (a print format has one type)."""
+    """A book's purchaser's slip: one print format on the till's sale, one on the Desk's (a print format has one type).
+    Named by the data set's and the book's ids, so a corrected book (a new id: an update may change nothing of a
+    book but add a detail slot, so the old book is dropped, kept switched off with its lines) never takes the old one's."""
     if not b.get("purchaser_slip"):
         return []
-    return [f"{print_name(ds, b)} slip {where}" for where in ("till", "Desk")]
+    return [f"{PREFIX} {ds.get('id')} {b.get('id')} slip {where}" for where in ("till", "Desk")]
 
 
 def _market(ds):
@@ -366,8 +371,12 @@ def _literal(v):
     return json.dumps(v, ensure_ascii=False)
 
 
-def book_html(ds, b):
-    return "{%- set book = " + _literal(book_data(ds, b)) + " -%}\n" + _layout("register.html")
+def set_html(ds):
+    """The data set's print: its books' data, the period's own book chosen from them, then the one layout. A period of
+    another data set's book finds none, and the layout says which print to choose."""
+    books = {book_ref(ds, b): book_data(ds, b) for b in ds["books"]}
+    return ("{%- set books = " + _literal(books) + " -%}\n{%- set set_title = " + _literal(ds["title"])
+            + " -%}\n{%- set book = books[doc.book] if doc.book in books else none -%}\n" + _layout("register.html"))
 
 
 def _all_checked(sets):
@@ -438,9 +447,8 @@ def declaration(ds, b):
     return d
 
 
-def print_format(ds, b):
-    pf = {"name": print_name(ds, b), "doc_type": PERIOD, "print_format_type": "Jinja",
-          "html": book_html(ds, b)}
+def print_format(ds):
+    pf = {"name": print_name(ds), "doc_type": PERIOD, "print_format_type": "Jinja", "html": set_html(ds)}
     if ds.get("print_language"):
         pf["default_print_language"] = ds["print_language"]
     return pf
@@ -542,7 +550,7 @@ def build_manifest(sets=None, books=None):
         "custom_fields": fields,
         "sale_attributes": [{"name": sale_detail(k)} for k, d in own.items() if d.get("till", 1)],
         "register_books": [declaration(ds, b) for ds, b in pairs],
-        "print_formats": [print_format(ds, b) for ds, b in pairs] + [s for ds, b in pairs for s in slips(ds, b)],
+        "print_formats": [print_format(ds) for ds in books] + [s for ds, b in pairs for s in slips(ds, b)],
         "notifications": [reminder(ds, b) for ds, b in pairs if b.get("period_months")],
         "reports": [{
             "name": f"{PREFIX} Stock counts to watch", "ref_doctype": "Stock Reconciliation", "report_type": "Report Builder",

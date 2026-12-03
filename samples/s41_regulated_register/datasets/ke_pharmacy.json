@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "ke_pharmacy",
-  "title": "Kenya: pharmacy registers",
+  "title": "Kenya: Poisons Book and Prescription Book",
   "jurisdiction": "KE",
   "vertical": "pharmacy",
   "certified": 0,
@@ -46,7 +46,8 @@
     "prescriber_address": {
       "label": "Prescriber's address",
       "type": "Data",
-      "own": 1
+      "pos_sale_detail": "PP RXC Prescriber Address",
+      "desk_field": "pp_rxc_prescriber_address"
     }
   },
   "authority": {
@@ -68,7 +69,7 @@
   },
   "books": [
     {
-      "id": "poisons_book",
+      "id": "poisons",
       "title": "Poisons Book",
       "form": "Form 16",
       "cite": "Act s. 30; Rules Schedule VIII Form 16. Not for a supply on prescription (s. 31(2))",
@@ -167,7 +168,7 @@
       "purchaser_slip": 1
     },
     {
-      "id": "prescription_book",
+      "id": "prescriptions",
       "title": "Prescription Book",
       "form": "no form prescribed",
       "cite": "Act s. 31(1)(b): entered within 24 hours; s. 31(2): no Poisons Book entry is then required",
@@ -235,112 +236,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "npp_ledger",
-      "title": "NPP Ledger Book",
-      "form": "Annex II",
-      "cite": "PPB NPP Guidelines s. 8.1(h), Annex II; received in red ink, issued in blue or black (s. 8.1(i))",
-      "classes": [
-        "KE NPP"
-      ],
-      "class_source": {
-        "item_table": "pp_rxc_schedules",
-        "class_field": "schedule",
-        "from_field": "effective_from",
-        "group_field": "pp_rxc_schedule",
-        "axis": "KE Controlled"
-      },
-      "conditions": [],
-      "numbering": "book_store_item",
-      "balance": 1,
-      "correction": "signed_strike_through",
-      "retention_years": 5,
-      "medium": "system_of_record",
-      "medium_note": "Records may be kept electronically, manually or both (Guidelines s. 8.1).",
-      "in_colour": "#b00020",
-      "required": [],
-      "columns": [
-        {
-          "label": "Date",
-          "value": [
-            "movement_date"
-          ]
-        },
-        {
-          "label": "Received from",
-          "value": [
-            "counterparty"
-          ],
-          "when": "In"
-        },
-        {
-          "label": "Quantity received",
-          "value": [
-            "qty"
-          ],
-          "when": "In"
-        },
-        {
-          "label": "Invoice no.",
-          "value": [
-            "reference_no"
-          ],
-          "when": "In"
-        },
-        {
-          "label": "Issued to",
-          "value": [
-            "counterparty"
-          ],
-          "when": "Out"
-        },
-        {
-          "label": "Quantity issued",
-          "value": [
-            "qty"
-          ],
-          "when": "Out"
-        },
-        {
-          "label": "Requisition no.",
-          "value": [
-            "authority_no",
-            "reference_no"
-          ],
-          "when": "Out"
-        },
-        {
-          "label": "Balance",
-          "value": [
-            "balance"
-          ]
-        },
-        {
-          "label": "Name and sign. of receiving officer",
-          "value": [
-            "dispenser_name"
-          ],
-          "mark": 1
-        },
-        {
-          "label": "Remarks",
-          "value": [
-            "remarks"
-          ]
-        }
-      ]
     }
-  ],
-  "columns_from": {
-    "Purchase Receipt": {
-      "reference_no": "supplier_delivery_note"
-    },
-    "Purchase Invoice": {
-      "reference_no": "bill_no"
-    },
-    "Stock Entry": {
-      "reference_no": "custom_external_reference_no"
-    }
-  }
+  ]
 }
