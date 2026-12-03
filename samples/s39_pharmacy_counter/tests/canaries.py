@@ -248,7 +248,7 @@ CANARIES = [
     # the manifest
     ("the dispensary refuses when down", "manifest.json", '"down_answer": "refuse",\n   "settings": {\n    "fill_attributes"',
      '"down_answer": "allow_and_flag",\n   "settings": {\n    "fill_attributes"',
-     M + "test_seven_services_with_the_designs_down_answers"),
+     M + "test_eight_services_with_the_designs_down_answers"),
     ("only the pharmacist-in-charge writes the list", "manifest.json",
      "\"permissions\": [\n    {\n     \"role\": \"PP RXC Pharmacist in Charge\",\n     \"read\": 1,\n     \"write\": 1,\n     \"create\": 1,\n     \"delete\": 1,\n     \"report\": 1,\n     \"export\": 1,\n     \"share\": 0,\n     \"print\": 1,\n     \"email\": 0\n    },\n    {\n     \"role\": \"System Manager\",\n     \"read\": 1,\n     \"write\": 0,\n     \"create\": 0,\n     \"delete\": 0,\n     \"report\": 1,\n     \"export\": 1,\n     \"share\": 0,\n     \"print\": 1,\n     \"email\": 0\n    },\n    {\n     \"role\": \"PP RXC Pharmacist\",\n     \"read\": 1,\n     \"write\": 0,\n     \"create\": 0,\n     \"delete\": 0,\n     \"report\": 1,\n     \"export\": 1,\n     \"share\": 0,\n     \"print\": 1,\n     \"email\": 0\n    },\n    {\n     \"role\": \"PP RXC Integration\",\n     \"read\": 1,\n     \"write\": 0,\n     \"create\": 0,\n     \"delete\": 0,\n     \"report\": 0,\n     \"export\": 0,\n     \"share\": 0,\n     \"print\": 0,\n     \"email\": 0\n    }\n   ",
      "\"permissions\": [\n    {\n     \"role\": \"PP RXC Pharmacist in Charge\",\n     \"read\": 1,\n     \"write\": 1,\n     \"create\": 1,\n     \"delete\": 1,\n     \"report\": 1,\n     \"export\": 1,\n     \"share\": 0,\n     \"print\": 1,\n     \"email\": 0\n    },\n    {\n     \"role\": \"System Manager\",\n     \"read\": 1,\n     \"write\": 1,\n     \"create\": 0,\n     \"delete\": 0,\n     \"report\": 1,\n     \"export\": 1,\n     \"share\": 0,\n     \"print\": 1,\n     \"email\": 0\n    },\n    {\n     \"role\": \"PP RXC Pharmacist\",\n     \"read\": 1,\n     \"write\": 0,\n     \"create\": 0,\n     \"delete\": 0,\n     \"report\": 1,\n     \"export\": 1,\n     \"share\": 0,\n     \"print\": 1,\n     \"email\": 0\n    },\n    {\n     \"role\": \"PP RXC Integration\",\n     \"read\": 1,\n     \"write\": 0,\n     \"create\": 0,\n     \"delete\": 0,\n     \"report\": 0,\n     \"export\": 0,\n     \"share\": 0,\n     \"print\": 0,\n     \"email\": 0\n    }\n   ",
@@ -406,6 +406,19 @@ CANARIES = [
      R + "WhoMaySell.test_the_refusal_says_what_to_do_at_the_till_and_on_the_desk"),
     ("a wrong typed date is refused at the filling address", RX, 'and ctx.get("fillable") and typed in ("", days[0]):',
      'and ctx.get("fillable"):', R + "RxDate.test_a_wrong_typed_date_is_still_refused_at_the_filling_address"),
+    # 0.2.5 (RXC-DOSE-FROM-RX): the dose at the scan, from this customer's prescription for this item, never over a typed one
+    ("a quantity change never fills a line", RX, '    if ctx.get("event") != "scan":\n', "    if False:\n",
+     S + "Dose.test_a_quantity_change_never_fills_so_a_typed_dose_stays"),
+    ("only this customer's prescriptions", SV, '[["customer", "=", ctx["customer"]], ["status", "=", "Active"]', '[["status", "=", "Active"]',
+     S + "Dose.test_a_medicine_on_none_of_the_customers_prescriptions_stays_empty"),
+    ("only a prescription that lists the item", RX, 'listed = {i.get("parent") for i in rx_items if i.get("item_code") == item}',
+     'listed = {i.get("parent") for i in rx_items}', R + "DoseFromPrescription.test_the_newest_listing_the_item_gives_its_own_directions"),
+    ("never an older prescription's dose", RX, '                  if i.get("parent") == rx["name"] and i.get("item_code") == item and',
+     '                  if i.get("item_code") == item and', S + "Dose.test_the_newest_prescription_with_no_directions_gives_no_older_dose"),
+    ("a cancelled prescription gives no dose", RX, 'r.get("name") in listed and _text(r.get("status")) in ("", "Active")',
+     'r.get("name") in listed', R + "DoseFromPrescription.test_a_cancelled_prescription_never_gives_a_dose"),
+    ("directions are never cut short", RX, "    if len(words) > TEXT_MAX or plain(words) != words:", "    if False:",
+     S + "Dose.test_directions_on_two_lines_are_one_and_directions_too_long_are_never_cut"),
 ]
 
 

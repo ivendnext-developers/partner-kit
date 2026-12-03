@@ -162,6 +162,18 @@ answering presses keeps nothing.
    store; and the dose, `{detail.Dose}`. No barcode: a part pack's unit has none, which refuses the label.
    - `{detail.…}` must name an **active Transaction Item Attribute when the layout is saved**, and the install saves
      it, so the install stops without it. No manifest kind makes one: the customer makes *Dose* before installing.
+   - **The dose from the prescription, at the scan** (a `capture` subscription, event `scan`,
+     [partner capture](../contracts/pages/partner_capture.md)). The scan sends the sale's customer and the item, never
+     its sale details, so the prescription number typed later cannot pick the prescription: the service reads the
+     customer's newest active prescription that lists the item and answers *notice* with its directions for that item
+     as the line value `Dose` (`line_attributes`), the sentence naming the prescription. The till shows both on a sheet
+     before the line goes on: one press, *Add with these details*. Filter on the item field the label prints first
+     (`<prefix>_strength`), so only medicines are asked; a field set on more than 2,000 items is refused, and the shop
+     names item groups instead.
+   - A scan's line is new, so a dose typed on the line is never replaced. Never answer a quantity change with a value:
+     its line may carry one. A till key is no better here: its press sends the lines' items but not their values, so it
+     would replace a typed dose. Directions longer than 140 characters are never cut short on a label: say so and add
+     nothing.
    - The layout installs switched on. A label layout cannot change in a later update: ship a changed one under a new
      name.
    - The markets that name a dispensing label's contents: Abu Dhabi (from a bulk pack) and Dubai (a part pack) ask the
@@ -214,6 +226,8 @@ erases after its own retention.
   plan's placement at the till, which fills nothing: type it there.
 - **The dispensing label has no patient name and no dispensing date:** the label door's list has neither. It needs a
   connection, and prints the dose only from a basket line.
+- **The dose fills itself only when the customer is on the sale before the medicine is rung,** from their newest active
+  prescription that lists it. Otherwise, the pharmacist types it on the line.
 - **The prescriptions register prints no age and no price:** a print or report may not read the patient's record yet,
   and the dispensing keeps no price (S39's README).
 - **The till cannot take or show the patient's identity:** enter it on the patient's record on the Desk. A clerk is

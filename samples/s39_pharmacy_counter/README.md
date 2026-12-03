@@ -6,7 +6,7 @@ The app checks these at **Pay** on the till, at a return's confirm, and when a s
 
 Where the pharmacist rings the prescription and a counter assistant takes the money at the dispensary's cash till, the pharmacist presses Pay (the check reserves the fill) and sends the sale to that till (a POS Terminal ticked *Has Cash Drawer*; the pharmacist's is not). Whoever rings it up there pays it in one press: the app judges the sale on the pharmacist who sent it, for no more than they sent, and the dispensing names both. A sent sale the cashier voids at the cash till after pressing Pay gives its fill back at once; one voided before, or from Held sales, keeps it until the pharmacist's POS day closes or the pharmacist in charge releases it.
 
-The dispensary's till fills the prescription's date at Pay, a dispensing label prints from the basket line, and after the keeping period the Records Officer lists the patients due and erases them on a *PP RXC Erasure*, which keeps who did it, when and under which period.
+The dispensary's till fills the prescription's date at Pay, a medicine scanned for a customer takes its dose from that customer's prescription, a dispensing label prints from the basket line, and after the keeping period the Records Officer lists the patients due and erases them on a *PP RXC Erasure*, which keeps who did it, when and under which period.
 
 **Industries:** Pharmacy
 
@@ -32,7 +32,7 @@ More: the [recipe](../../recipes/pharmacy_counter.md).
 
 **Sale details in the shop's words:** the till shows a sale detail by its name (*PP RXC Rx Number*). On the dispensary's till theme, in POS Studio's **Fields** tab, relabel the six on the *Sale details* screen: *Prescription number*, *Prescriber*, *Prescriber's licence*, *Directions*, *Prescription date*, *Prescriber's address*. Hide *Prescriber*, *Prescriber's licence*, *Prescriber's address* and *Directions* where the pharmacists never type over what the prescription says: the check reads them from the prescription. Keep *Prescription date* shown: the check fills it.
 
-The label carries what Abu Dhabi, Dubai and Saudi Arabia ask of a part pack (the lot, expiry and storage). For the label: before installing, the line detail **Dose** (a Transaction Item Attribute, active), or the install stops; the install gives *PP RXC Pharmacist* and *PP RXC Pharmacist in Charge* *Print* on Retail Label Layout (`role_rights`, as the label contract asks; another role that prints it, the retailer gives); each medicine's *Strength*, *Route* and *Storage*. For the erasure: *Keep a patient's records for (years)* in *PP RXC Settings*, the longest period its pharmacy law sets for a prescription or a register, and who gets **PP RXC Records Officer**; afterwards a System Manager deletes the copies the Desk keeps in *Deleted Documents*.
+The label carries what Abu Dhabi, Dubai and Saudi Arabia ask of a part pack (the lot, expiry and storage). For the label: before installing, the line detail **Dose** (a Transaction Item Attribute, active), or the install stops; the install gives *PP RXC Pharmacist* and *PP RXC Pharmacist in Charge* *Print* on Retail Label Layout (`role_rights`, as the label contract asks; another role that prints it, the retailer gives); each medicine's *Strength*, *Route* and *Storage*. The dose's service asks about every medicine with a *Strength* when it is scanned or picked; past 2,000 such items the shop cannot save that filter, so name the medicines' item groups in the service's settings instead. For the erasure: *Keep a patient's records for (years)* in *PP RXC Settings*, the longest period its pharmacy law sets for a prescription or a register, and who gets **PP RXC Records Officer**; afterwards a System Manager deletes the copies the Desk keeps in *Deleted Documents*.
 
 ## Run it
 
@@ -47,11 +47,18 @@ ivn try
 
 - Sell a prescription medicine with no prescription number; the till stops it at Pay.
 - Add the prescription number in Sale details and press Pay again: the prescription's date, the prescriber, the prescriber's licence and (where the prescription has one) the prescriber's address fill themselves.
-- Type the dose on the line and press Print label on it: the dispensing label prints in the line's unit.
+- Put the customer on the sale, then scan the medicine: the till shows the prescription's directions as the line's *Dose*; press *Add with these details*. Press Print label on the line: the dispensing label prints the dose, in the line's unit. A medicine rung before the customer, or on none of their prescriptions, gets no dose: type it on the line.
 - As the pharmacist, press Pay and send the sale to the cash till; sign in there as a cashier who is not a pharmacist, ring it up from Held sales and pay it.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.5
+
+- **The dose from the prescription.** When the pharmacist scans or picks a medicine with a *Strength* on a sale that already has its customer, a new till service (*Dose from the prescription*, a scan capture) reads that customer's newest active prescription that lists the medicine and puts its directions for it on the line as *Dose*, so the dispensing label prints them without her typing them again. The till shows them first, with the prescription's number and prescriber, and she presses *Add with these details* (one press per medicine). A medicine on none of the customer's prescriptions, or whose newest prescription gives no directions, gets nothing; directions longer than a line detail holds are never cut short: the till says to type them. Only a new line is filled, so a dose the pharmacist typed is never replaced. When the service is down, the item goes on with no dose, flagged.
+- Why at the scan: the till sends a kit app the sale's customer and the item when the medicine is rung, but never the sale details, so the prescription number typed later at Pay cannot pick the prescription; a till key could not see a typed dose and would replace it.
+- Its manifest is now 0.2.5: one new subscription (`dose`, extension point `capture`, event `scan`, filter `pp_rxc_strength`, at `/rxc/dose`).
+- **Updating to 0.2.5:** move the service first (a service without the new address leaves every medicine undosed, flagged), then update the app: the update names the new service and what it is sent, and asks one consent. On your own server for one shop, set `IVN_SECRET_DOSE` to the secret the install hands back.
 
 ### 1.2.4
 

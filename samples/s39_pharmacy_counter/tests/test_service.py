@@ -872,6 +872,117 @@ class Desk(Base):
         self.assertEqual(self.call("/rxc/desk/invoice", body), (200, {"verdict": "allow"}))
 
 
+def scan_body(item="AMOX", customer="Ann", event="scan", group="Rx"):
+    """A scan capture (``capture/1``) as the till sends it when the item is scanned or picked: the sale's customer, never
+    its details."""
+    ctx = {"v": 1, "point": "capture", "event": event, "sale_ref": "sale-1", "store": "Dispensary - S",
+           "pos_profile": "Dispensary", "operator": "ph@shop", "customer": customer, "lang": "en",
+           "line": {"item_code": item, "item_group": group, "qty_milli": 1000, "uom": "Nos", "batch_no": "", "serial_no": "",
+                    "scanned_code": item}}
+    if event == "qty_change":
+        ctx["seq"] = 2
+        ctx["line"] = {"line_ref": "q8k2", "item_code": item, "item_group": group, "uom": "Nos",
+                       "qty_milli_answered": 1000, "qty_milli": 2000}
+    return {"point": "capture/1", "context": ctx}
+
+
+class Dose(Base):
+    """0.2.5 (RXC-DOSE-FROM-RX): the line's *Dose*, which the dispensing label prints, from the prescription's own
+    directions for that medicine, at the scan: the pharmacist no longer types it again at every dispensed medicine."""
+    TAKE = "1 tablet twice a day for 5 days"
+
+    def setUp(self):
+        super().setUp()
+        self.svc = app.Service(dict(CONF, IVN_SECRET_DOSE="secret-dose"), api=self.shop, now=lambda: NOW)
+
+    def scan(self, *a, secret="secret-dose", **k):
+        raw = json.dumps(scan_body(*a, **k)).encode()
+        return self.svc.handle("POST", "/rxc/dose", sign(raw, secret), raw)
+
+    def dose(self, out):
+        return [r["value"] for r in out.get("line_attributes") or [] if r["name"] == "Dose"]
+
+    def test_the_scanned_medicine_takes_its_dose_from_the_customers_prescription(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        code, out = self.scan("AMOX")
+        self.assertEqual(code, 200)
+        self.assertEqual(out, {"verdict": "notice", "message": "Directions from prescription RX1, Dr Who.",
+                               "line_attributes": [{"name": "Dose", "value": self.TAKE}]})
+        self.assertFalse([c for c in self.shop.calls if c[0] in ("insert", "update", "delete")])     # it writes nothing
+
+    def test_the_newest_active_prescription_that_lists_the_medicine_gives_the_dose(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, written="2026-09-01", directions="1 tablet a day")
+        self.shop.prescription("RX2", "Ann", "AMOX", 14, written="2026-10-20", directions=self.TAKE)
+        self.shop.prescription("RX3", "Ann", "PARA", 10, written="2026-10-21", directions="2 tablets as needed")
+        self.shop.prescription("RX4", "Ann", "AMOX", 7, written="2026-10-22", directions="stopped", status="Cancelled")
+        self.assertEqual(self.dose(self.scan("AMOX")[1]), [self.TAKE])
+        self.assertEqual(self.dose(self.scan("PARA")[1]), ["2 tablets as needed"])
+
+    def test_a_medicine_on_none_of_the_customers_prescriptions_stays_empty(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        self.shop.prescription("RX2", "Bob", "TRAM", 10, directions="1 at night")
+        self.assertEqual(self.scan("TRAM"), (200, {"verdict": "allow"}))         # Bob's, not Ann's
+        self.assertEqual(self.scan("PARA"), (200, {"verdict": "allow"}))         # on no prescription
+
+    def test_the_newest_prescription_with_no_directions_gives_no_older_dose(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, written="2026-09-01", directions="1 tablet a day")
+        self.shop.prescription("RX2", "Ann", "AMOX", 14, written="2026-10-20", directions="")
+        self.assertEqual(self.scan("AMOX"), (200, {"verdict": "allow"}))
+
+    def test_a_prescription_past_its_life_is_not_read(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, written="2025-01-01", directions=self.TAKE)
+        self.assertEqual(self.scan("AMOX"), (200, {"verdict": "allow"}))
+
+    def test_directions_on_two_lines_are_one_and_directions_too_long_are_never_cut(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions="1 tablet\ntwice a day")
+        self.assertEqual(self.dose(self.scan("AMOX")[1]), ["1 tablet twice a day"])
+        self.shop.prescription("RX2", "Ann", "PARA", 10, directions="take one " * 20)
+        code, out = self.scan("PARA")
+        self.assertEqual((code, out["verdict"], self.dose(out)), (200, "notice", []))
+        self.assertIn("Type them on the line", out["message"])
+
+    def test_no_customer_on_the_sale_yet_reads_nothing(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        self.assertEqual(self.scan("AMOX", customer=None), (200, {"verdict": "allow"}))
+        self.assertFalse(self.shop.calls)
+
+    def test_a_quantity_change_never_fills_so_a_typed_dose_stays(self):
+        # only a scan's line is new; a quantity change's line may carry a dose the pharmacist typed, which a value would
+        # replace: it is never answered with one
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        self.assertEqual(self.scan("AMOX", event="qty_change"), (200, {"verdict": "allow"}))
+        self.assertFalse(self.shop.calls)
+
+    def test_the_check_at_pay_never_touches_a_typed_dose(self):
+        # Pay's check fills sale details only; a dose typed on the line is the pharmacist's, and stays
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        body = till_body([("AMOX", "Rx", 21)], rx="RX1")
+        body["context"]["lines"][0]["line_attributes"] = [{"name": "Dose", "value": "typed by the pharmacist"}]
+        code, out = self.call("/rxc/dispensary/fills-address", body)
+        self.assertEqual((code, out["verdict"]), (200, "allow"))
+        self.assertNotIn("Dose", json.dumps(out))
+        self.assertNotIn("line_attributes", out)
+
+    def test_signed_with_its_own_secret_and_503_when_the_shop_cannot_be_read(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        self.assertEqual(self.scan("AMOX", secret="secret-dispensary")[0], 401)
+        self.shop.fail = True
+        self.assertEqual(self.scan("AMOX")[0], 503)          # the till adds the item, flagged, with no dose
+        self.assertEqual(app.Service(CONF, api=self.shop).handle("POST", "/rxc/dose", {}, b"{}")[0], 401)   # no secret set
+
+    def test_many_shops_take_the_dose_secret_the_site_handed_over(self):
+        import tempfile
+        import shops
+        store = shops.FileStore(tempfile.mkdtemp() + "/shops.json")
+        store.put("a.example.com", {"url": "https://a.example.com",
+                                    "secrets": {"user:svc": "k:s", "ivendnext_rxc:sub:dose": "secret-dose"}})
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_rxc"}, store=store, api=self.shop, now=lambda: NOW)
+        raw = json.dumps(scan_body("AMOX")).encode()
+        h = dict(sign(raw, "secret-dose"), **{shops.SITE_HEADER: "a.example.com"})
+        self.assertEqual(self.dose(svc.handle("POST", "/rxc/dose", h, raw)[1]), [self.TAKE])
+
+
 class WebServer(unittest.TestCase):
     def test_the_real_server_answers_a_signed_call_and_health(self):
         shop = FakeShop().pharmacy()
@@ -903,8 +1014,10 @@ class TestCall(unittest.TestCase):
     def setUp(self):
         self.svc = app.Service(CONF)
         # route -> (the point's key as the site knows it, its secret)
+        self.svc = app.Service(dict(CONF, IVN_SECRET_DOSE="secret-dose"))
         self.routes = {p: (k, f"secret-{k}") for p, (k, _point) in app.ROUTES.items()}
-        self.assertEqual(set(self.routes), set(app.ROUTES))     # every signed point route of the service
+        self.routes.update({p: (k, f"secret-{k}") for p, k in app.CAPTURES.items()})       # 0.2.5's scan
+        self.assertEqual(set(self.routes), set(app.ROUTES) | set(app.CAPTURES))     # every signed point route of the service
 
     def call(self, path, raw, secret, test=True):
         import base64, hashlib, hmac, time

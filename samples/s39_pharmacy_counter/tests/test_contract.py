@@ -72,6 +72,15 @@ class ContractTest(unittest.TestCase):
                 self.assertEqual(check.errors("doccheck", "answer", out), [], out)
         self.assertGreaterEqual(sum(o["verdict"] == "refuse" for o in refusals), 4)
 
+    def test_the_dose_scan_is_a_valid_request_and_every_dose_answer_one_the_till_takes(self):
+        from test_service import scan_body
+        self.assertEqual(check.errors("partner_capture", "scan_request", scan_body()), [])
+        heads = [{"name": "RX1", "date_written": "2026-10-20", "status": "Active", "prescriber": "Dr Who"}]
+        for words in ("1 tablet twice a day for 5 days", "", "take one " * 20, "1 tablet\nat night"):
+            out = rxrules.dose_answer(heads, [{"parent": "RX1", "item_code": "AMOX", "directions": words}], "AMOX")
+            self.assertEqual(check.errors("partner_capture", "scan_answer", out), [], out)
+        self.assertEqual(check.errors("partner_capture", "scan_answer", rxrules.dose_answer([], [], "AMOX")), [])
+
     def test_the_desk_subscriptions_settings_are_ones_the_shop_saves(self):
         for s in MANIFEST["extension_subscriptions"]:
             if s["point"] == "doccheck":
