@@ -714,14 +714,17 @@ def _lots_words(lines_: list) -> str:
 
 def prepare_answer(records: list, record_type: str) -> dict:
     """*DSP-00021 is open: set each count to what was destroyed, … Prepared DSP-00021 (Quarantine - WP: 29 of lot X).*
-    ``records``: (name, store, its lines, made now, the count it lists, the count the store holds now), in store order;
-    the first is opened. A record prepared earlier whose count is not what the store now holds says both."""
+    ``records``: (name, store, its lines, made now, the count it lists, the count the store holds now, its visit
+    recorded), in store order; the first is opened. A record prepared earlier whose count is not what the store now
+    holds says both, and says when its visit is recorded."""
     first = records[0][0]
-    words = [f"{first} is open: set each line's count to what was destroyed, record the regulator's visit, then press "
-             "Make stock entry."]
-    made = [f"{n} ({s}: {_lots_words(ls)})" for n, s, ls, new, _, _ in records if new]
-    kept = [f"{n} ({s}" + (f": lists {units(a)}, the store now holds {units(b)}" if abs(a - b) > 1e-9 else "") + ")"
-            for n, s, _, new, a, b in records if not new]
+    words = [f"{first} is open: its visit is recorded, so press Make stock entry." if records[0][6] else
+             f"{first} is open: set each line's count to what was destroyed (the counts lock at Record the visit), "
+             "record the regulator's visit, then press Make stock entry."]
+    made = [f"{n} ({s}: {_lots_words(ls)})" for n, s, ls, new, *_ in records if new]
+    kept = [f"{n} ({s}" + (f": lists {units(a)}, the store now holds {units(b)}" if abs(a - b) > 1e-9 else "")
+            + ("; visit recorded" if seen else "") + ")"
+            for n, s, _, new, a, b, seen in records if not new]
     if made:
         words.append("Prepared " + ", ".join(made) + ".")
     if kept:
@@ -731,25 +734,41 @@ def prepare_answer(records: list, record_type: str) -> dict:
     return out
 
 
+WAY_OUT = "A wrong line after the visit: your administrator deletes this record, then press Prepare the disposal again."
+
+
 def issue_lines(record: dict, by_lot: set = frozenset()) -> tuple[list, list]:
-    """(the record's lines as ``{"item", "batch", "qty"}``, the problems that stop the stock entry). A line needs its item
-    and a count above 0, and a lot unless its item is not tracked by lot (``by_lot``: the items that are)."""
+    """(the record's lines as ``{"item", "batch", "qty"}``, the problems that stop the stock entry). A line counted 0 (a
+    lot not destroyed) is left out; a line needs its item and a count not below 0, and a lot unless its item is not
+    tracked by lot (``by_lot``: the items that are). A record with no line counted above 0 is a problem."""
     out, problems = [], []
     for i, row in enumerate(record.get("lines") or [], 1):
         if not isinstance(row, dict):
             continue
         q = row.get("qty")
-        if not row.get("item") or not isinstance(q, (int, float)) or isinstance(q, bool) or q <= 0:
+        if not row.get("item") or not isinstance(q, (int, float)) or isinstance(q, bool) or q < 0:
             problems.append(f"line {i} has no item or no count")
             continue
+        if q == 0:
+            continue
         if not row.get("batch") and row["item"] in by_lot:
-            problems.append(f"line {i} names no lot of {row['item']}. Start a new disposal record that names it: "
-                            "Prepare the disposal on the recall notice fills each lot")
+            problems.append(f"line {i} names no lot of {row['item']}")
             continue
         out.append({"item": row["item"], "batch": row.get("batch") or "", "qty": q})
     if not out and not problems:
-        problems.append("it has no lines")
+        problems.append("no line has a count above 0")
     return out, problems
+
+
+def over_held(lines_: list, store: str, held: dict) -> list:
+    """The lots the lines take more of than ``store`` holds (``held``: ``{(store, lot): quantity}`` from the ledger), in
+    words: the shop takes a lot below nothing where it allows negative stock, so the app never asks it to."""
+    want = {}
+    for x in lines_:
+        if x["batch"]:
+            want[x["batch"]] = want.get(x["batch"], 0.0) + x["qty"]
+    return [f"{store} holds {units(held.get((store, lot), 0.0))} of lot {lot}, not {units(q)}"
+            for lot, q in want.items() if q > held.get((store, lot), 0.0) + 1e-9]
 
 
 def issue_answer(store: str, entry: str | None, lines_: list, unblocked: list, refused: bool = False,

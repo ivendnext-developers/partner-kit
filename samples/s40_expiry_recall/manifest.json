@@ -682,7 +682,7 @@
      "label": "What is disposed of",
      "options": "PP RCL Disposal Line",
      "reqd": 1,
-     "description": "For a recall, start from the notice's Prepare the disposal: it fills each lot, which a blocked lot's search does not offer. Set each count to what was destroyed."
+     "description": "For a recall, start from the notice's Prepare the disposal: it fills each lot, which a blocked lot's search does not offer. Set each count to what was destroyed (0 for a lot not destroyed): the counts lock at Record the visit. A wrong line after the visit: your administrator deletes this record, then press Prepare the disposal again."
     },
     {
      "fieldname": "visit_section",

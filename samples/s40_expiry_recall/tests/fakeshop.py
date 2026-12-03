@@ -132,6 +132,7 @@ class FakeTenant:
         self.prices = []                # Item Price rows, as the record API lists them
         self.issue_check = None         # the shop's disposal check, run on the app's own issue before it books
         self.issue_times_out = False    # the issue books, but its answer never reaches the app
+        self.negative_stock = False     # the shop allows negative stock: the engine then skips its lot check
         self.selling = None             # Selling Settings' default selling price list (None: the app may not read it)
         self.price_lists = {"Standard Selling": "KES", "Members": "KES", "Dollar list": "USD"}
 
@@ -251,7 +252,7 @@ class FakeTenant:
             held = sum(e["qty"] for b in self.bundles if b["docstatus"] == 1 and not b["is_cancelled"]
                        and b["warehouse"] == row["s_warehouse"] and b["voucher_type"] != "POS Invoice"
                        for e in b["entries"] if e["batch_no"] == row.get("batch_no"))
-            if row["qty"] > held + 1e-9:
+            if row["qty"] > held + 1e-9 and not self.negative_stock:
                 raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "NegativeStockError")
         key = f"{self.p}_disposal_record"
         for i, row in enumerate(body["items"]):

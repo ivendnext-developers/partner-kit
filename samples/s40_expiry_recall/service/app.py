@@ -457,18 +457,19 @@ class Service:
         for r in sorted(have, key=lambda r: r["name"]):
             if r["name"] in made or not r.get("store") or r["store"] in waiting:
                 continue
-            mine = [x for x in door.doc(dt, r["name"]).get("lines") or [] if isinstance(x, dict)
+            doc = door.doc(dt, r["name"])
+            mine = [x for x in doc.get("lines") or [] if isinstance(x, dict)
                     and x.get("batch") in lots]            # a record naming none of the lots (hand-made) is not this one
             if mine:
-                waiting[r["store"]] = (r["name"], sum(x.get("qty") or 0 for x in mine))
+                waiting[r["store"]] = (r["name"], sum(x.get("qty") or 0 for x in mine), recall.visit_recorded(doc))
         out = []
         for store, rows in sorted(per_store.items()):
             holds = sum(x["qty"] for x in rows)
             if store in waiting:
-                out.append((waiting[store][0], store, rows, False, waiting[store][1], holds))
+                out.append((waiting[store][0], store, rows, False, waiting[store][1], holds, waiting[store][2]))
                 continue
             rec = door.create(dt, {"store": store, "notice": notice_name, "reason": "Recalled", "lines": rows})
-            out.append((rec.get("name") or "", store, rows, True, holds, holds))
+            out.append((rec.get("name") or "", store, rows, True, holds, holds, False))
         return recall.prepare_answer(out, dt)
 
     # ── Make stock entry (on a disposal record whose visit is recorded) ──
@@ -485,10 +486,12 @@ class Service:
         items = {r["name"]: r for r in door.rows("Item", ["name", "stock_uom", "has_batch_no"],
                                                  [["name", "in", codes]])} if codes else {}
         lines, problems = recall.issue_lines(rec, {c for c, r in items.items() if r.get("has_batch_no")})
-        if problems:
-            return _warning(f"{name} cannot be issued: {'; '.join(problems)}.")
         store = rec.get("store") or ""
         lots = sorted({x["batch"] for x in lines if x["batch"]})
+        if lots and not problems:           # what each lot holds in the store: never more taken than it holds
+            problems = recall.over_held(lines, store, recall.stock_by_store(self.ledger(door, lots), lots))
+        if problems:
+            return _warning(f"{name} cannot be issued: {'; '.join(problems)}. {recall.WAY_OUT}")
         got = self.batches(door, lots, ["item", "disabled", "modified"]) if lots else {}
         uom = {c: r.get("stock_uom") for c, r in items.items()}
         house = door.rows("Warehouse", ["name", "company"], [["name", "=", store]])
