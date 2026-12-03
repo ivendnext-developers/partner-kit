@@ -264,13 +264,19 @@ class ServiceTest(unittest.TestCase):
                                                  "26 Oct 2026. BREAD-L1 (White loaf): AED 1.75 until 23 Oct 2026.")
 
     def test_s1d_prices_that_do_not_fit_are_counted_never_cut(self):
-        shown = [(f"LOT-{i:03d}", "Vitamin C 1000 mg, 30 tablets", 637.5, "2026-12-22") for i in range(9)]
+        shown = [(f"VIT-001-MKD-2026120{i}b", "Vitamin C 1000 mg, 30 tablets", 637.5, "2026-12-22", None) for i in range(9)]
         body = markdown.answer({"marked": 9}, 9, 9, 0, shown, "KES", 2)["message"]["body"]
         self.assertLessEqual(len(body), 280)
-        self.assertTrue(body.endswith(" more."), body)
-        self.assertIn("LOT-000 (Vitamin C 1000 mg, 30 tablets): KES 637.50 until 22 Dec 2026.", body)
+        self.assertTrue(body.endswith(" more: press Mark down on one lot to read its price."), body)
+        self.assertIn("VIT-001-MKD-20261200b (Vitamin C 1000 mg, 30 tablets): KES 637.50 until 22 Dec 2026.", body)
         n = body.count("KES 637.50")
-        self.assertIn(f"And {9 - n} more.", body)
+        self.assertGreaterEqual(n, 1)
+        self.assertIn(f"And {9 - n} more:", body)
+
+    def test_s1e_a_lot_priced_only_by_another_unit_names_the_unit(self):
+        self.tenant.items["MILK"]["stock_uom"] = "Litre"         # priced by Nos and Crate only
+        code, out = self.press("MILK-L1")
+        self.assertEqual(out["message"]["body"], "Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 33.75 per Crate until 26 Oct 2026.")
 
     def test_s2_a_lot_in_its_last_step_takes_the_last_percent(self):
         self.press("MILK-L2")

@@ -488,7 +488,7 @@
      "value": "Drawn"
     }
    ],
-   "confirm_text": "Draw the winners and reserves now? Only after the campaign's last day. A draw is never repeated, and its rule is then fixed."
+   "confirm_text": "Draw the winners and reserves now? Only after the campaign's last day. A draw is never repeated, and the campaign's rule is then fixed."
   }
  ],
  "role_rights": [

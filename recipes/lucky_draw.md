@@ -43,7 +43,7 @@ A retailer runs a *shop and win* campaign: every so much a customer spends at it
      {"record_type": "PP LDW Campaign", "label": "Draw winners", "placement": "form", "service": "draw",
       "roles": ["PP LDW Manager"], "on_draft": 1, "on_submitted": 0, "send_fields": "name",
       "conditions": [{"field": "status", "operator": "!=", "value": "Drawn"}],
-      "confirm_text": "Draw the winners and reserves now? Only after the campaign's last day. A draw is never repeated, and its rule is then fixed."}]
+      "confirm_text": "Draw the winners and reserves now? Only after the campaign's last day. A draw is never repeated, and the campaign's rule is then fixed."}]
    ```
 
 3. **Add a feed registration** for the app's user (its description at most 140 characters, the retailer's own limit): name no user: from POS version 2.1.0.667 the install makes the app's own user and names it, and a hosted service that serves many retailers is handed that user's key by the retailer's site after the install or an update (*Connect again* only if the site could not reach the app, or a key was lost or changed).

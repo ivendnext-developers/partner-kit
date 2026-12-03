@@ -26,7 +26,7 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/expiry_markdown.md).
 
-**The customer sets:** the selling price list its tills sell from and its hours from UTC in *Expiry markdown settings* (`PP EXM Settings`), and the steps on each perishable item group.
+**The customer gives** *Expiry markdown user* to the stock officers who mark lots down (Item Manager presses already). **The customer sets:** the selling price list its tills sell from and its hours from UTC in *Expiry markdown settings* (`PP EXM Settings`), and the steps on each perishable item group.
 
 ## Run it
 
@@ -47,7 +47,7 @@ ivn try
 ### 1.1.7
 
 - The answer names each marked-down lot's price now, in the item's stock unit, until its expiry date (*VIT-001 (Vitamin C 1000 mg): KES 637.50 until 22 Dec 2026.*), as many as fit; the rest are counted. A stock officer on the Kenyan pharmacy walk set a near-expiry lot to *Marked down* and found no screen showing its price.
-- *Mark down* is also offered to Stock Manager and Stock User, the roles that work the near-expiry check (Item Manager keeps it). Manifest 0.2.5.
+- *Mark down* is also offered to a new role of the app's own, *PP EXM Markdown* (Desk: *Expiry markdown user*), which the install gives read on Batch: the engine lets Item Manager alone read lots, so a stock officer could neither open the list nor press. Give it to the stock officers who do the near-expiry check. Manifest 0.2.5.
 
 ### 1.1.6
 

@@ -282,8 +282,9 @@ def day_text(v) -> str:
 
 
 def shown_price(name: str, rows: list[dict], writes: list, price_list: str, stock_uom: str | None = None):
-    """``(rate, valid_upto)``: the lot's own price on ``price_list`` once ``writes`` have landed, in the item's stock
-    unit where it has one (else its first unit), so the press can say what the lot now rings at; None when it has none."""
+    """``(rate, valid_upto, unit)``: the lot's own price on ``price_list`` once ``writes`` have landed, in the item's stock
+    unit where it has one (``unit`` None), else in its first unit (``unit`` names it), so the press can say what the lot
+    now rings at; None when it has none."""
     def on_list(r):
         return (r.get("price_list") or price_list) == price_list
     final = [dict(r) for r in rows if r.get("batch_no") == name and on_list(r) and own(r)]
@@ -300,26 +301,33 @@ def shown_price(name: str, rows: list[dict], writes: list, price_list: str, stoc
     if not final:
         return None
     final.sort(key=lambda r: (r.get("uom") != stock_uom, bool(r.get("packing_unit")), str(r.get("uom") or "")))
-    return final[0].get("price_list_rate"), final[0].get("valid_upto")
+    row = final[0]
+    unit = None if row.get("uom") == stock_uom and not row.get("packing_unit") else row.get("uom")
+    return row.get("price_list_rate"), row.get("valid_upto"), unit
 
 
 def price_lines(shown, currency: str, exponent: int) -> list[str]:
     """One line per lot the press left marked down: its name, its item and the price it now rings at, until when."""
     out = []
-    for lot, item, rate, upto in shown:
+    for lot, item, rate, upto, unit in shown:
         if not isinstance(rate, (int, float)) or isinstance(rate, bool):
             continue
         label = f"{lot} ({item})" if item and item != lot else lot
         until = day_text(upto)
         money = f"{currency} {rate:,.{exponent}f}".strip()
-        out.append(f"{label}: {money}" + (f" until {until}." if until else "."))
+        per = f" per {unit}" if unit else ""
+        out.append(f"{label}: {money}{per}" + (f" until {until}." if until else "."))
     return out
+
+
+def _more(n: int) -> str:
+    return f"And {n} more: press Mark down on one lot to read its price."
 
 
 def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), currency: str = "", exponent: int = 2) -> dict:
     """The reply once the press's writes are made: a count per outcome, the lots left for another press, the expired
     markdowns removed, and each marked-down lot's own price now (as many as fit; ``shown`` holds ``(lot, item name,
-    rate, valid_upto)``). ``refresh`` reloads the list or the lot."""
+    rate, valid_upto, unit)``). ``refresh`` reloads the list or the lot."""
     parts = [w.format(_n(outcomes[k], one, many)) for k, w, one, many in WORDS if outcomes.get(k)]
     if done < total:
         parts.insert(0, f"Did {done} of {total} lots. Press Mark down again for the rest.")
@@ -328,9 +336,9 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
     lines = price_lines(shown, currency, exponent)
     for i, line in enumerate(lines):          # whole lines only: what does not fit is counted, never cut mid-price
         rest = len(lines) - i - 1
-        more = f" And {rest} more." if rest else ""
+        more = " " + _more(rest) if rest else ""
         if len(" ".join(parts + [line])) + len(more) > 280:
-            parts.append(f"And {len(lines) - i} more.")
+            parts.append(_more(len(lines) - i))
             break
         parts.append(line)
     warn = done < total or outcomes.get("changed") or outcomes.get("refused") or outcomes.get("no_price")

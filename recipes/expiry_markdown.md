@@ -37,14 +37,14 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
 
 2. **Add a settings record type** whose record *Default* names the selling price list the tills sell from, and the retailer's hours from UTC (the retailer's own day decides how many days a lot has left). See the sample's `manifest.json`.
 
-3. **Add the button on Batch**, form and list, for the engine's roles that read Batch and do the near-expiry check (*Item Manager*, *Stock Manager*, *Stock User*: iVendNext re-checks at every press that the user may read each ticked lot), sending each lot's name, item and expiry date, and the service that answers it ([Desk action recipe](desk_action.md)):
+3. **Add the button on Batch**, form and list, for *Item Manager* (the engine's one role that reads Batch) and a role of your own that `role_rights` gives read on Batch, for the stock officers who do the near-expiry check (iVendNext re-checks at every press that the user may read each ticked lot), sending each lot's name, item and expiry date, and the service that answers it ([Desk action recipe](desk_action.md)):
 
    ```json
    "extension_subscriptions": [
      {"key": "markdown", "point": "desk_action", "label": "Mark down service",
       "endpoint_url": "https://your-service.example/press/markdown", "timeout_seconds": 10}],
    "desk_actions": [
-     {"record_type": "Batch", "label": "Mark down", "placement": "both", "service": "markdown", "roles": ["Item Manager", "Stock Manager", "Stock User"],
+     {"record_type": "Batch", "label": "Mark down", "placement": "both", "service": "markdown", "roles": ["Item Manager", "<PREFIX> Markdown"],
       "on_draft": 1, "on_submitted": 0, "send_fields": "name, item, expiry_date",
       "confirm_text": "Mark down these lots by your item groups' steps? Each lot's own price changes until its expiry date."}]
    ```
@@ -77,6 +77,8 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
    | Item Price | Read, Write, Create, Delete | the item's price, and each lot's own price |
 
    The role reaches every price on every list: it belongs to the app's user alone.
+
+   One more row gives the people's role, `<PREFIX> Markdown`, read on Batch, so a stock officer the retailer gives it to opens the lots and presses *Mark down* (the engine lets Item Manager alone read Batch). It writes no price itself: the app's user does.
 3. **The feed** *PP EXM Markdown feed* is on from the install. A hosted service is connected by the site itself after the install or an update, and handed the user's key (**Connect again** on the app only if the site could not reach the app, or a key was lost or changed). A service for one retailer takes the key the retailer makes on that user (User, **Generate Keys**).
 4. **Fill in the settings** (*Default*: the price list, the hours from UTC) and **give the steps** to the perishable item groups.
 
