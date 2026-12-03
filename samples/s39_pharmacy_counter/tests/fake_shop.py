@@ -154,10 +154,10 @@ class FakeShop:
         return self
 
     def prescription(self, name, customer, item, qty, fills=1, written="2026-10-20", reference="", retained=0,
-                     status="Active", directions=""):
+                     status="Active", directions="", address=None):
         self.add(f"{P} Prescription", name=name, customer=customer, reference=reference or f"PAPER-{name}",
                  date_written=written, fills_authorised=fills, retained=retained, status=status, prescriber="Dr Who",
-                 prescriber_licence="MDCN/12345")
+                 prescriber_licence="MDCN/12345", **({} if address is None else {"prescriber_address": address}))
         self.add(f"{P} Prescription Item", parent=name, item_code=item, qty=qty, directions=directions)
 
     def booked(self, sale_ref, docstatus=1, name=None, is_return=0, key=""):

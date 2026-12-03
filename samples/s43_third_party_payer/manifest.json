@@ -3,7 +3,7 @@
  "app": "pp_icp",
  "prefix": "PP ICP",
  "title": "Third-party payer",
- "version": "0.5.3",
+ "version": "0.5.4",
  "publisher": "Partner Programme sample",
  "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
  "allowed_urls": [
@@ -548,9 +548,17 @@
    "istable": 1,
    "fields": [
     {
+     "fieldname": "line_no",
+     "fieldtype": "Int",
+     "label": "Line",
+     "in_list_view": 1,
+     "read_only": 1,
+     "description": "The line's position on the sale, as the claims file names it."
+    },
+    {
      "fieldname": "line_id",
      "fieldtype": "Data",
-     "label": "Sale line",
+     "label": "Sale line (its own row)",
      "read_only": 1
     },
     {
@@ -711,7 +719,7 @@
    "name": "PP ICP Claim",
    "autoname": "field:claim_ref",
    "title_field": "claim_ref",
-   "search_fields": "payer,customer,status",
+   "search_fields": "sale,payer,customer,status",
    "sort_field": "sale_date",
    "sort_order": "DESC",
    "description": "What a payer owes for one sale: made from the sale the payer door booked, sent in a claims file, followed to payment.",

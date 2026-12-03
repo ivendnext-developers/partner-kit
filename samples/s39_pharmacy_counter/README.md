@@ -30,7 +30,7 @@ More: the [recipe](../../recipes/pharmacy_counter.md).
 
 **The customer sets:** its drug schedules (one per class, each with its rules); who gets **Pharmacist** (`PP RXC Pharmacist`), and the pharmacist in charge, who gets **Pharmacist in charge** (`PP RXC Pharmacist in Charge`), adds each pharmacist with their licence number and *valid until*, and enters the premises licence; and each patient's identity and consent on their *Pharmacy patient* (`PP RXC Patient`) record, entered on the Desk (the till cannot take them). The app's role has its reads from the manifest (`role_rights`); the administrator gives none.
 
-**Sale details in the shop's words:** the till shows a sale detail by its name (*PP RXC Rx Number*). On the dispensary's till theme, in POS Studio's **Fields** tab, relabel the five on the *Sale details* screen: *Prescription number*, *Prescriber*, *Prescriber's licence*, *Directions*, *Prescription date*. Hide *Prescriber*, *Prescriber's licence* and *Directions* where the pharmacists never type over what the prescription says: the check reads them from the prescription. Keep *Prescription date* shown: the check fills it.
+**Sale details in the shop's words:** the till shows a sale detail by its name (*PP RXC Rx Number*). On the dispensary's till theme, in POS Studio's **Fields** tab, relabel the six on the *Sale details* screen: *Prescription number*, *Prescriber*, *Prescriber's licence*, *Directions*, *Prescription date*, *Prescriber's address*. Hide *Prescriber*, *Prescriber's licence*, *Prescriber's address* and *Directions* where the pharmacists never type over what the prescription says: the check reads them from the prescription. Keep *Prescription date* shown: the check fills it.
 
 The label carries what Abu Dhabi, Dubai and Saudi Arabia ask of a part pack (the lot, expiry and storage). For the label: before installing, the line detail **Dose** (a Transaction Item Attribute, active), or the install stops; the install gives *PP RXC Pharmacist* and *PP RXC Pharmacist in Charge* *Print* on Retail Label Layout (`role_rights`, as the label contract asks; another role that prints it, the retailer gives); each medicine's *Strength*, *Route* and *Storage*. For the erasure: *Keep a patient's records for (years)* in *PP RXC Settings*, the longest period its pharmacy law sets for a prescription or a register, and who gets **PP RXC Records Officer**; afterwards a System Manager deletes the copies the Desk keeps in *Deleted Documents*.
 
@@ -46,12 +46,17 @@ ivn try
 ## Try it at the till
 
 - Sell a prescription medicine with no prescription number; the till stops it at Pay.
-- Add the prescription number in Sale details and press Pay again: the prescription's date, the prescriber and the prescriber's licence fill themselves.
+- Add the prescription number in Sale details and press Pay again: the prescription's date, the prescriber, the prescriber's licence and (where the prescription has one) the prescriber's address fill themselves.
 - Type the dose on the line and press Print label on it: the dispensing label prints in the line's unit.
 - As the pharmacist, press Pay and send the sale to the cash till; sign in there as a cashier who is not a pharmacist, ring it up from Held sales and pay it.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.4
+
+- **The prescriber's address.** A prescription has a *Prescriber's address* box, and at Pay the dispensary's check fills the sale detail *PP RXC Prescriber Address* from it, as it fills the prescriber and the licence, so a register book that lists the address (Kenya's Prescription Book) prints the line whole without the pharmacist typing it at the till. It never fills over an address the pharmacist typed, nor beside a prescriber they typed, nor when the sale's prescriptions give two addresses. The Desk's sales order, delivery and sales invoice get a *Prescriber's address* field of the same name, which the register reads on a Desk sale.
+- The dispensary's check has a new address (`/rxc/dispensary/fills-address`), listing the new detail to fill; a site still on 1.2.3 keeps calling the old one and is answered as before. Its manifest is now 0.2.4.
 
 ### 1.2.3
 

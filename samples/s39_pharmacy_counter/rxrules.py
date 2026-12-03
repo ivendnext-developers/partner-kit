@@ -46,8 +46,9 @@ REFS_MAX = 5          # prescription numbers one sale may name
 # the sale details (till) and the fields (Desk) this app reads; "<prefix> <suffix>" and "<prefix>_<field>"
 RX, PRESCRIBER, LICENCE, DIRECTIONS = "Rx Number", "Prescriber", "Prescriber Licence", "Directions"
 RX_DATE = "Rx Date"     # 0.1.3: the date the prescription was written, for a register that books it
+ADDRESS = "Prescriber Address"   # 0.2.4: the prescriber's address, kept on the prescription (Kenya's Prescription Book)
 DESK_FIELDS = {RX: "rx_number", PRESCRIBER: "prescriber", LICENCE: "prescriber_licence", DIRECTIONS: "directions",
-               RX_DATE: "rx_date"}
+               RX_DATE: "rx_date", ADDRESS: "prescriber_address"}
 # the patient's fields a schedule may need set, on their <prefix> Patient record: the schedule's tick → the record's field →
 # the words the cashier reads. The last is the patient's consent to keep their prescription records, dated (who gave it is a field of its own)
 IDENTITY = (("needs_id_number", "id_number", "national or residence ID"),
@@ -374,6 +375,7 @@ def prescriptions_of(records, item_rows) -> dict:
             "date_written": _text(r.get("date_written"))[:10], "fills": _whole(r.get("fills_authorised")) or 1,
             "retained": _flag(r.get("retained")), "active": _text(r.get("status")) in ("", "Active"),
             "prescriber": _text(r.get("prescriber")), "licence": _text(r.get("prescriber_licence")),
+            "address": _text(r.get("prescriber_address")),
             "items": [{"item": _text(i.get("item_code")), "qty": _amount(i.get("qty")),
                        "directions": _text(i.get("directions"))} for i in item_rows if i["parent"] == r["name"]]}
     return out
@@ -688,6 +690,12 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             for key, value in ((PRESCRIBER, doctor), (LICENCE, licence)):
                 if value:
                     fill[f"{prefix} {key}"] = value
+        # 0.2.4: the prescriber's address too, where the address lists it, from that same prescriber's prescriptions
+        # (one address among them), never over what the pharmacist typed, and never beside a prescriber they typed
+        where = {x.get("address") or "" for x in covering} - {""}
+        if ADDRESS in (ctx.get("fill_names") or ()) and len(who) == 1 and len(where) == 1 \
+                and not (detail(PRESCRIBER) or detail(LICENCE) or detail(ADDRESS)):
+            fill[f"{prefix} {ADDRESS}"] = where.pop()
     elif len(days) == 1 and ctx.get("fillable") and rx_lines:
         # a date typed and wrong is refused, as before: at an order's or a layaway's placement a fill is not written, so
         # a wrong typed date would book (on a sale nobody types it now: it is filled)

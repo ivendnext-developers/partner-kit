@@ -120,8 +120,8 @@ class ClaimsFile(unittest.TestCase):
         ready = K.build_claim(booked(answer()), PAYER, MEMBER)
         inc = K.build_claim(booked(answer(sale_ref="X2"), claim_ref="GEN-INS-X2", prescription=None), PAYER, MEMBER)
         rows = list(csv.DictReader(io.StringIO(K.claims_file([ready, inc], PAYER))))
-        self.assertEqual([(r["claim_ref"], r["line"]) for r in rows], [("GEN-INS-PHD-26-0001", "1"),
-                                                                       ("GEN-INS-PHD-26-0001", "2")])
+        # each claim named by its sale's own number, as the receipt prints it (PH-AF-KIT), never the till's reference
+        self.assertEqual([(r["claim_ref"], r["line"]) for r in rows], [("PHD-26-0001", "1"), ("PHD-26-0001", "2")])
         self.assertEqual(sum(Decimal(r["payer_share"]) for r in rows), Decimal("228.80"))
 
     def test_a_claim_is_returned_when_the_payer_is_owed_nothing_whatever_the_units(self):

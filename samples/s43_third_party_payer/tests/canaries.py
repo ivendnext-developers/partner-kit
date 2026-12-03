@@ -200,6 +200,26 @@ CANARIES = [
      '        if path not in ROUTES:\n            return 404, {"error": "not found"}\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path not in ROUTES:\n            return 404, {"error": "not found"}\n',
      "test_service.TestCall.test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404"),
+    # 0.5.4 (PH-AF-KIT): the file names the sale and the line's position; dose and frequency from the line details;
+    # Build claims reads only the sales that carry a payer leg
+    ("the file names the sale's number", CL, "row = dict(c, claim_ref=file_ref(c), line=line_no(l),",
+     "row = dict(c, line=line_no(l),",
+     S + "Claims.test_the_claims_file_names_the_sale_and_its_lines_and_every_amount_is_the_booked_one"),
+    ("the file names the line's position", CL, "row = dict(c, claim_ref=file_ref(c), line=line_no(l),",
+     'row = dict(c, claim_ref=file_ref(c), line=l["line_id"],',
+     S + "Claims.test_the_claims_file_names_the_sale_and_its_lines_and_every_amount_is_the_booked_one"),
+    ("a remittance by the sale's number matches", SV,
+     'c = self._one(shop, self.dt("Claim"), ref) or self.claim_of_sale(shop, ref, remit.get("payer"))',
+     'c = self._one(shop, self.dt("Claim"), ref)',
+     S + "Claims.test_a_remittance_naming_the_sale_number_the_file_gave_matches_its_claim"),
+    ("the dose is the line's own", SV, '"dose": said.get(str(it.get("idx") or i), {}).get(DOSE) or None,',
+     '"dose": None,',
+     S + "Claims.test_the_claim_carries_each_lines_position_dose_and_frequency_from_the_sales_line_details"),
+    ("only payer sales are read whole", SV,
+     'and (doctype, ev.get("doc_name")) in payer_legs:', ":",
+     S + "Claims.test_one_press_reads_a_busy_days_ordinary_sales_and_makes_the_insured_ones_claim"),
+    ("a page of names in one read", SV, "some = names[i:i + NAMES_PER_READ]", "some = names",
+     S + "Claims.test_one_press_reads_a_busy_days_ordinary_sales_and_makes_the_insured_ones_claim"),
 ]
 
 
