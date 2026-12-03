@@ -27,6 +27,18 @@
    "type": "Link"
   },
   {
+   "added": 1,
+   "choices": [],
+   "description": "When the app last read its event feed. Empty: it has not read it yet.",
+   "fieldname": "custom_mpos_last_read",
+   "hidden": 0,
+   "label": "Last Read",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Datetime"
+  },
+  {
    "added": 0,
    "choices": [],
    "description": "",

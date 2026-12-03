@@ -226,7 +226,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "All the app's records and its values on shop records, saved before an update or uninstall.",
+   "description": "All the app's records and its values on your own records, saved before an update or uninstall.",
    "fieldname": "export_file",
    "hidden": 0,
    "label": "Export",
@@ -262,10 +262,34 @@
   {
    "added": 0,
    "choices": [],
+   "description": "",
+   "fieldname": "carries_consent",
+   "hidden": 1,
+   "label": "Asks nothing new",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
    "description": "Written by iVendNext at Check beside \"What it will do\", which stays what is consented to.",
    "fieldname": "summary_parts",
    "hidden": 1,
    "label": "What it will do, in plain words",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Long Text"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Written by iVendNext at Check beside \"What changes from the installed version\", which stays what is consented to.",
+   "fieldname": "changes_parts",
+   "hidden": 1,
+   "label": "What changes, in plain words",
    "links_to": "",
    "read_only": 1,
    "required": 0,

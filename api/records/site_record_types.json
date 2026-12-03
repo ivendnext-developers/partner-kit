@@ -3891,6 +3891,12 @@
   },
   {
    "module": "iVendNext mPOS",
+   "name": "Retail Drawer Spot Count",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "iVendNext mPOS",
    "name": "Retail Extension Install",
    "single": 0,
    "table": 0
@@ -5594,5 +5600,5 @@
    "table": 1
   }
  ],
- "release": "POS 2.1.0.679"
+ "release": "POS 2.1.0.742"
 }

@@ -1,0 +1,178 @@
+{
+ "area": "The retailer's setup",
+ "description": "",
+ "fields": [
+  {
+   "added": 0,
+   "choices": [
+    "Sales Order",
+    "Purchase Order",
+    "Quotation",
+    "Delivery Note",
+    "Sales Invoice",
+    "Purchase Invoice",
+    "Purchase Receipt"
+   ],
+   "description": "",
+   "fieldname": "transaction",
+   "hidden": 0,
+   "label": "Transaction",
+   "links_to": "",
+   "read_only": 0,
+   "required": 1,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [
+    "Grand Total",
+    "Average Discount",
+    "Customerwise Discount",
+    "Itemwise Discount",
+    "Item Group wise Discount",
+    "Not Applicable"
+   ],
+   "description": "",
+   "fieldname": "based_on",
+   "hidden": 0,
+   "label": "Based On",
+   "links_to": "",
+   "read_only": 0,
+   "required": 1,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [
+    "Customer",
+    "Item",
+    "Item Group"
+   ],
+   "description": "",
+   "fieldname": "customer_or_item",
+   "hidden": 1,
+   "label": "Customer or Item",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "master_name",
+   "hidden": 0,
+   "label": "Customer / Item / Item Group",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Dynamic Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "company",
+   "hidden": 0,
+   "label": "Company",
+   "links_to": "Company",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "value",
+   "hidden": 0,
+   "label": "Authorized Value",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Float"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "system_role",
+   "hidden": 0,
+   "label": "Applicable To (Role)",
+   "links_to": "Role",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "to_emp",
+   "hidden": 0,
+   "label": "Applicable To (Employee)",
+   "links_to": "Employee",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "system_user",
+   "hidden": 0,
+   "label": "Applicable To (User)",
+   "links_to": "User",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "to_designation",
+   "hidden": 0,
+   "label": "Applicable To (Designation)",
+   "links_to": "Designation",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "approving_role",
+   "hidden": 0,
+   "label": "Approving Role (above authorized value)",
+   "links_to": "Role",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "approving_user",
+   "hidden": 0,
+   "label": "Approving User (above authorized value)",
+   "links_to": "User",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  }
+ ],
+ "lede": "Only a named person or role may submit a document above a value (its total or a discount); anyone else is refused. Set in the back office, with no app; till sales are not covered.",
+ "name": "Authorization Rule",
+ "single": 0,
+ "slug": "authorization_rule",
+ "submittable": 0,
+ "table": 0,
+ "tables": {},
+ "why": "card approval-by-amount; recipe approvals; sample S11",
+ "written_elsewhere": ""
+}

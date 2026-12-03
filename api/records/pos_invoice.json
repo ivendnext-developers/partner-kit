@@ -2273,6 +2273,18 @@
   {
    "added": 1,
    "choices": [],
+   "description": "The round-up for the charity taken at Pay on top of this sale. It is not part of the sale's total: its journal books it to the store's Round-up account.",
+   "fieldname": "custom_mpos_roundup_amount",
+   "hidden": 0,
+   "label": "Round-up",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Currency"
+  },
+  {
+   "added": 1,
+   "choices": [],
    "description": "Coupons taken offline but refused at sync. The sale stands and the store takes the loss. One line each: coupon, reason.",
    "fieldname": "custom_mpos_coupon_refused",
    "hidden": 0,
@@ -2496,6 +2508,42 @@
      "fieldname": "sales_invoice",
      "hidden": 0,
      "label": "Sales Invoice",
+     "links_to": "Sales Invoice",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "sales_invoice_item",
+     "hidden": 0,
+     "label": "Sales Invoice Item",
+     "links_to": "Sales Invoice Item",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "qty",
+     "hidden": 0,
+     "label": "Qty",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "credit_note",
+     "hidden": 0,
+     "label": "Credit Note",
      "links_to": "Sales Invoice",
      "read_only": 1,
      "required": 0,
@@ -4252,6 +4300,18 @@
      "read_only": 1,
      "required": 0,
      "type": "Data"
+    },
+    {
+     "added": 1,
+     "choices": [],
+     "description": "The Sales Person who sold this line, when a sale has more than one. Each person's share of the sale follows the lines they sold.",
+     "fieldname": "custom_mpos_line_seller",
+     "hidden": 0,
+     "label": "Sold By",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Small Text"
     },
     {
      "added": 1,
@@ -6260,6 +6320,6 @@
    ]
   }
  },
- "why": "openapi.yaml; contract event_feed; contract fiscal_reader; guide chapter 01c; guide chapter 10; recipe customer_history_page; recipe duty_free_allowance; recipe event_feed; recipe front_of_house; recipe gift_card_on_spend; recipe loyalty_provider; recipe lucky_draw; recipe portal; recipe post_sale_feedback; recipe project_quotes; recipe receipt_format; recipe restaurant_back_office; recipe stock_alerts; recipe system_sync; recipe webhook_receiver; sample S1; sample S13; sample S2; sample S22; sample S25; sample S27; sample S28; sample S3; sample S30; sample S32; sample S36; sample S39; sample S4; sample S40; sample S41; sample S42; sample S43; sample S44; sample S45; sample S49; sample S52; sample S53; sample S55; sample S58; sample S60; sample S61; sample S62; sample S7; sample S9; site/pages/starters.md; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; the request collection; retail core",
+ "why": "openapi.yaml; contract event_feed; contract fiscal_reader; guide chapter 01c; guide chapter 10; recipe customer_history_page; recipe duty_free_allowance; recipe event_feed; recipe front_of_house; recipe gift_card_on_spend; recipe loyalty_provider; recipe lucky_draw; recipe optical_prescriptions; recipe portal; recipe post_sale_feedback; recipe project_quotes; recipe receipt_format; recipe restaurant_back_office; recipe shop_reports; recipe stock_alerts; recipe system_sync; recipe webhook_receiver; sample S1; sample S13; sample S2; sample S22; sample S25; sample S27; sample S28; sample S3; sample S30; sample S32; sample S36; sample S39; sample S4; sample S40; sample S41; sample S42; sample S43; sample S44; sample S45; sample S49; sample S52; sample S53; sample S54; sample S55; sample S58; sample S60; sample S61; sample S62; sample S63; sample S64; sample S7; sample S9; site/pages/starters.md; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; the request collection; retail core",
  "written_elsewhere": ""
 }

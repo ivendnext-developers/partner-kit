@@ -56,6 +56,30 @@
    "type": "Select"
   },
   {
+   "added": 1,
+   "choices": [],
+   "description": "The till's words for this tender's reference box. Empty: Transaction number.",
+   "fieldname": "custom_mpos_reference_label",
+   "hidden": 0,
+   "label": "Reference Box Words",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Small Text"
+  },
+  {
+   "added": 1,
+   "choices": [],
+   "description": "The till will not take this tender until the reference box is filled in.",
+   "fieldname": "custom_mpos_require_reference",
+   "hidden": 0,
+   "label": "Require Reference",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
    "added": 0,
    "choices": [],
    "description": "",
@@ -455,6 +479,6 @@
    ]
   }
  },
- "why": "recipe payment_method_rules; recipe refund_rules; sample S22; sample S46; sample S51; sample S61; retail core",
+ "why": "recipe payment_method_rules; recipe refund_rules; sample S22; sample S46; sample S51; sample S61; sample S63; retail core",
  "written_elsewhere": ""
 }

@@ -154,6 +154,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "contract scan_source",
+ "why": "contract scan_source; the kit's tool manifest",
  "written_elsewhere": ""
 }

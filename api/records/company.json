@@ -926,6 +926,42 @@
    "type": "Link"
   },
   {
+   "added": 1,
+   "choices": [],
+   "description": "The unit a new shipment's parcels and a new parcel template are measured in (length, width, height)",
+   "fieldname": "custom_default_parcel_length_uom",
+   "hidden": 0,
+   "label": "Default Parcel Length UOM",
+   "links_to": "UOM",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 1,
+   "choices": [],
+   "description": "The unit a new shipment's parcels and a new parcel template are weighed in",
+   "fieldname": "custom_default_parcel_weight_uom",
+   "hidden": 0,
+   "label": "Default Parcel Weight UOM",
+   "links_to": "UOM",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 1,
+   "choices": [],
+   "description": "The unit a document's Total Net Weight is stated in, and the unit a Net Weight Shipping Rule's bands are read in",
+   "fieldname": "custom_default_weight_uom",
+   "hidden": 0,
+   "label": "Default Weight UOM",
+   "links_to": "UOM",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
    "added": 0,
    "choices": [],
    "description": "",
@@ -1017,6 +1053,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "contract print_template_readers; recipe lucky_draw; sample S24; sample S30; sample S44; sample S45; sample S55; sample S56; sample S59; sample S61; sample S62; the kit's tool sandbox_check; retail core",
+ "why": "contract print_template_readers; recipe lucky_draw; sample S24; sample S30; sample S40; sample S44; sample S45; sample S55; sample S56; sample S59; sample S61; sample S62; sample S64; the kit's tool manifest; the kit's tool sandbox_check; retail core",
  "written_elsewhere": ""
 }

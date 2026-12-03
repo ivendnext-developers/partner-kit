@@ -333,6 +333,18 @@
    "type": "Float"
   },
   {
+   "added": 1,
+   "choices": [],
+   "description": "The unit Total Net Weight is in: each item's weight is converted to it before it is added",
+   "fieldname": "custom_net_weight_uom",
+   "hidden": 0,
+   "label": "Net Weight UOM",
+   "links_to": "UOM",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
    "added": 0,
    "choices": [],
    "description": "",
@@ -3306,6 +3318,6 @@
    ]
   }
  },
- "why": "contract desk_action; contract save_rules; recipe call_centre_orders; recipe click_and_collect; recipe desk_action; recipe project_quotes; sample S16; sample S33; sample S35; sample S39; sample S53; sample S60; site/pages/starters.md; the feed client; the kit's tool manifest; the kit's tool selfcheck; retail core",
+ "why": "card delivery-marketplaces-through-a-delivery-partner; contract desk_action; contract save_rules; recipe call_centre_orders; recipe click_and_collect; recipe desk_action; recipe project_quotes; sample S16; sample S33; sample S35; sample S39; sample S53; sample S60; site/pages/starters.md; the feed client; the kit's tool manifest; the kit's tool selfcheck; retail core",
  "written_elsewhere": ""
 }

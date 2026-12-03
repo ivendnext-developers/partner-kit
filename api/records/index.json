@@ -18,27 +18,27 @@
  "records": [
   {
    "area": "Sales and returns",
-   "fields": 153,
+   "fields": 154,
    "name": "Sales Invoice",
    "single": 0,
    "slug": "sales_invoice",
    "submittable": 1,
    "tables": 10,
-   "why": "openapi.yaml; api/validate.sh; recipe bulk_reads; recipe customer_history_page; recipe price_checker; recipe print_pack; recipe project_quotes; recipe repairs_by_serial; recipe webhook_receiver; sample S1; sample S2; sample S24; sample S28; sample S29; sample S3; sample S30; sample S32; sample S39; sample S40; sample S41; sample S43; sample S45; sample S56; sample S60; sample S61; sample S62; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; the request collection; retail core"
+   "why": "openapi.yaml; api/validate.sh; recipe bulk_reads; recipe customer_history_page; recipe price_checker; recipe print_pack; recipe project_quotes; recipe repairs_by_serial; recipe webhook_receiver; sample S1; sample S2; sample S24; sample S28; sample S29; sample S3; sample S30; sample S32; sample S39; sample S40; sample S41; sample S43; sample S45; sample S60; sample S61; sample S62; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; the request collection; retail core"
   },
   {
    "area": "Sales and returns",
-   "fields": 104,
+   "fields": 105,
    "name": "Sales Order",
    "single": 0,
    "slug": "sales_order",
    "submittable": 1,
    "tables": 7,
-   "why": "contract desk_action; contract save_rules; recipe call_centre_orders; recipe click_and_collect; recipe desk_action; recipe project_quotes; sample S16; sample S33; sample S35; sample S39; sample S53; sample S60; site/pages/starters.md; the feed client; the kit's tool manifest; the kit's tool selfcheck; retail core"
+   "why": "card delivery-marketplaces-through-a-delivery-partner; contract desk_action; contract save_rules; recipe call_centre_orders; recipe click_and_collect; recipe desk_action; recipe project_quotes; sample S16; sample S33; sample S35; sample S39; sample S53; sample S60; site/pages/starters.md; the feed client; the kit's tool manifest; the kit's tool selfcheck; retail core"
   },
   {
    "area": "Sales and returns",
-   "fields": 109,
+   "fields": 110,
    "name": "Delivery Note",
    "single": 0,
    "slug": "delivery_note",
@@ -48,7 +48,7 @@
   },
   {
    "area": "Sales and returns",
-   "fields": 81,
+   "fields": 82,
    "name": "Quotation",
    "single": 0,
    "slug": "quotation",
@@ -68,32 +68,32 @@
   },
   {
    "area": "Till sales",
-   "fields": 202,
+   "fields": 203,
    "name": "POS Invoice",
    "single": 0,
    "slug": "pos_invoice",
    "submittable": 1,
    "tables": 19,
-   "why": "openapi.yaml; contract event_feed; contract fiscal_reader; guide chapter 01c; guide chapter 10; recipe customer_history_page; recipe duty_free_allowance; recipe event_feed; recipe front_of_house; recipe gift_card_on_spend; recipe loyalty_provider; recipe lucky_draw; recipe portal; recipe post_sale_feedback; recipe project_quotes; recipe receipt_format; recipe restaurant_back_office; recipe stock_alerts; recipe system_sync; recipe webhook_receiver; sample S1; sample S13; sample S2; sample S22; sample S25; sample S27; sample S28; sample S3; sample S30; sample S32; sample S36; sample S39; sample S4; sample S40; sample S41; sample S42; sample S43; sample S44; sample S45; sample S49; sample S52; sample S53; sample S55; sample S58; sample S60; sample S61; sample S62; sample S7; sample S9; site/pages/starters.md; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; the request collection; retail core"
+   "why": "openapi.yaml; contract event_feed; contract fiscal_reader; guide chapter 01c; guide chapter 10; recipe customer_history_page; recipe duty_free_allowance; recipe event_feed; recipe front_of_house; recipe gift_card_on_spend; recipe loyalty_provider; recipe lucky_draw; recipe optical_prescriptions; recipe portal; recipe post_sale_feedback; recipe project_quotes; recipe receipt_format; recipe restaurant_back_office; recipe shop_reports; recipe stock_alerts; recipe system_sync; recipe webhook_receiver; sample S1; sample S13; sample S2; sample S22; sample S25; sample S27; sample S28; sample S3; sample S30; sample S32; sample S36; sample S39; sample S4; sample S40; sample S41; sample S42; sample S43; sample S44; sample S45; sample S49; sample S52; sample S53; sample S54; sample S55; sample S58; sample S60; sample S61; sample S62; sample S63; sample S64; sample S7; sample S9; site/pages/starters.md; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; the request collection; retail core"
   },
   {
    "area": "Till sales",
-   "fields": 95,
+   "fields": 99,
    "name": "POS Profile",
    "single": 0,
    "slug": "pos_profile",
    "submittable": 0,
    "tables": 8,
-   "why": "openapi.yaml; contract receipt; guide chapter 04; recipe approvals_stores; recipe configure_no_code; recipe connected_app; recipe customers_by_store; recipe guest_ordering; recipe lucky_draw; recipe post_sale_feedback; recipe receipt_format; recipe required_sale_details; sample S14; sample S2; sample S24; sample S3; sample S39; sample S4; sample S44; sample S45; sample S47; sample S48; sample S49; sample S50; sample S55; sample S56; sample S8; the MCP server; the kit's tool moneykit; the kit's tool sandbox_check; the request collection; retail core"
+   "why": "openapi.yaml; contract receipt; guide chapter 04; recipe approvals_stores; recipe configure_no_code; recipe connected_app; recipe customers_by_store; recipe guest_ordering; recipe kitchen_screen; recipe lucky_draw; recipe post_sale_feedback; recipe receipt_format; recipe required_sale_details; sample S14; sample S2; sample S24; sample S3; sample S39; sample S4; sample S44; sample S45; sample S47; sample S48; sample S49; sample S50; sample S54; sample S55; sample S56; sample S59; sample S64; sample S8; the MCP server; the kit's tool moneykit; the kit's tool sandbox_check; the request collection; retail core"
   },
   {
    "area": "Till sales",
-   "fields": 24,
+   "fields": 25,
    "name": "POS Opening Entry",
    "single": 0,
    "slug": "pos_opening_entry",
    "submittable": 1,
-   "tables": 3,
+   "tables": 4,
    "why": "sample S39; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; retail core"
   },
   {
@@ -114,7 +114,7 @@
    "slug": "retail_open_check",
    "submittable": 0,
    "tables": 1,
-   "why": "retail core"
+   "why": "recipe restaurant_back_office; sample S45; retail core"
   },
   {
    "area": "Till sales",
@@ -128,13 +128,13 @@
   },
   {
    "area": "Till sales",
-   "fields": 7,
+   "fields": 9,
    "name": "Retail Floor Place",
    "single": 0,
    "slug": "retail_floor_place",
    "submittable": 0,
    "tables": 0,
-   "why": "recipe front_of_house; recipe guest_ordering; sample S55; sample S56"
+   "why": "contract open_check; recipe front_of_house; recipe guest_ordering; sample S45; sample S55; sample S56"
   },
   {
    "area": "Items",
@@ -144,7 +144,7 @@
    "slug": "item",
    "submittable": 0,
    "tables": 11,
-   "why": "openapi.yaml; api/README.md; card price-list-with-photos; card products-on-promotion-colour; contract fields; contract list_mark; contract package_install; contract print_template_readers; guide chapter 07; recipe age_check; recipe bulk_reads; recipe consignment_payouts; recipe duty_free_allowance; recipe guest_ordering; recipe integration_user; recipe liquor_excise_returns; recipe optical_prescriptions; recipe print_pack; recipe repairs_by_serial; recipe restaurant_back_office; recipe stock_alerts; recipe system_sync; recipe unit_codes; sample S1; sample S14; sample S16; sample S18; sample S19; sample S2; sample S23; sample S25; sample S27; sample S29; sample S3; sample S30; sample S36; sample S37; sample S38; sample S39; sample S40; sample S42; sample S43; sample S45; sample S5; sample S52; sample S53; sample S54; sample S56; sample S58; sample S61; sample S62; sample S7; sample S8; the MCP server; the feed client; the kit's tool app_template; the kit's tool moneykit; the kit's tool selfcheck; the kit's tool sign_in; the request collection; retail core"
+   "why": "openapi.yaml; api/README.md; card delivery-marketplaces-through-a-delivery-partner; card price-list-with-photos; card products-on-promotion-colour; contract fields; contract list_mark; contract package_install; contract print_template_readers; guide chapter 07; recipe age_check; recipe bulk_reads; recipe consignment_payouts; recipe duty_free_allowance; recipe guest_ordering; recipe integration_user; recipe kitchen_screen; recipe liquor_excise_returns; recipe make_it_your_own; recipe optical_prescriptions; recipe print_pack; recipe repairs_by_serial; recipe restaurant_back_office; recipe stock_alerts; recipe system_sync; recipe unit_codes; sample S1; sample S14; sample S16; sample S18; sample S19; sample S2; sample S23; sample S24; sample S25; sample S27; sample S29; sample S3; sample S30; sample S36; sample S37; sample S38; sample S39; sample S40; sample S42; sample S43; sample S45; sample S5; sample S52; sample S53; sample S54; sample S56; sample S58; sample S59; sample S61; sample S62; sample S64; sample S7; sample S8; the MCP server; the feed client; the kit's tool app_template; the kit's tool manifest; the kit's tool moneykit; the kit's tool selfcheck; the kit's tool sign_in; the request collection; retail core"
   },
   {
    "area": "Items",
@@ -154,7 +154,7 @@
    "slug": "item_group",
    "submittable": 0,
    "tables": 2,
-   "why": "recipe age_check; recipe duty_free_allowance; recipe expiry_markdown; recipe optical_prescriptions; sample S1; sample S18; sample S31; sample S36; sample S37; sample S38; sample S39; sample S42; sample S43; sample S52; sample S54; retail core"
+   "why": "recipe age_check; recipe duty_free_allowance; recipe expiry_markdown; recipe optical_prescriptions; sample S1; sample S18; sample S31; sample S36; sample S37; sample S38; sample S39; sample S42; sample S43; sample S52; sample S54; sample S64; retail core"
   },
   {
    "area": "Items",
@@ -164,7 +164,7 @@
    "slug": "uom",
    "submittable": 0,
    "tables": 0,
-   "why": "sample S43; sample S45; retail core"
+   "why": "sample S16; sample S40; sample S43; sample S45; sample S54; sample S64; retail core"
   },
   {
    "area": "Items",
@@ -184,7 +184,7 @@
    "slug": "item_price",
    "submittable": 0,
    "tables": 0,
-   "why": "card price-list-with-photos; contract print_template_readers; guide chapter 01c; recipe ai_manager; recipe approvals_stores; recipe derived_price_lists; recipe estate_rollout; recipe expiry_markdown; recipe print_pack; recipe system_sync; sample S10; sample S14; sample S23; sample S26; sample S29; sample S30; sample S38; sample S43; sample S5; sample S52; sample S7; sample S8; the kit's tool moneykit; the kit's tool selfcheck; retail core"
+   "why": "card delivery-marketplaces-through-a-delivery-partner; card price-list-with-photos; contract print_template_readers; guide chapter 01c; recipe ai_manager; recipe approvals_stores; recipe derived_price_lists; recipe estate_rollout; recipe expiry_markdown; recipe print_pack; recipe system_sync; sample S10; sample S14; sample S23; sample S24; sample S26; sample S29; sample S30; sample S38; sample S43; sample S5; sample S52; sample S7; sample S8; the kit's tool moneykit; the kit's tool selfcheck; retail core"
   },
   {
    "area": "Prices and price lists",
@@ -214,7 +214,7 @@
    "slug": "customer",
    "submittable": 0,
    "tables": 5,
-   "why": "openapi.yaml; contract fields; contract package_install; contract save_rules; recipe alteration_tickets; recipe click_and_collect; recipe customer_code_check; recipe customer_history_page; recipe donation_intake; recipe front_of_house; recipe loyalty_provider; recipe manifest; recipe optical_prescriptions; recipe print_pack; recipe repairs_by_serial; recipe save_rules; sample S16; sample S22; sample S24; sample S25; sample S28; sample S39; sample S40; sample S41; sample S42; sample S43; sample S44; sample S47; sample S48; sample S49; sample S5; sample S52; sample S53; sample S55; sample S57; sample S58; sample S60; the MCP server; the feed client; the kit's tool manifest; the request collection; retail core"
+   "why": "openapi.yaml; contract fields; contract package_install; contract save_rules; guide chapter 07; recipe alteration_tickets; recipe click_and_collect; recipe customer_code_check; recipe customer_history_page; recipe donation_intake; recipe front_of_house; recipe loyalty_provider; recipe manifest; recipe optical_prescriptions; recipe print_pack; recipe repairs_by_serial; recipe save_rules; sample S16; sample S22; sample S24; sample S25; sample S28; sample S35; sample S39; sample S40; sample S41; sample S42; sample S43; sample S44; sample S48; sample S49; sample S5; sample S52; sample S53; sample S54; sample S55; sample S57; sample S58; sample S60; sample S63; sample S64; the MCP server; the feed client; the kit's tool manifest; the request collection; retail core"
   },
   {
    "area": "Customers and groups",
@@ -224,7 +224,7 @@
    "slug": "customer_group",
    "submittable": 0,
    "tables": 2,
-   "why": "guide chapter 04; recipe configure_no_code; recipe coupon_rules; recipe customer_code_check; recipe customer_owned_loyalty; recipe customers_by_store; recipe gift_card_on_spend; recipe lucky_draw; recipe payment_method_rules; recipe required_sale_details; recipe rule_guard; sample S18; sample S22; sample S32; sample S44; sample S46; sample S47; sample S48; sample S5; sample S50; retail core"
+   "why": "contract package_install; guide chapter 04; guide chapter 07; recipe configure_no_code; recipe coupon_rules; recipe customer_code_check; recipe customers_by_store; recipe lucky_draw; recipe manifest; recipe payment_method_rules; recipe required_sale_details; sample S18; sample S22; sample S32; sample S44; sample S46; sample S47; sample S48; sample S5; sample S50; sample S54; sample S64; the kit's tool manifest; retail core"
   },
   {
    "area": "Customers and groups",
@@ -244,7 +244,7 @@
    "slug": "address",
    "submittable": 0,
    "tables": 1,
-   "why": "guide chapter 04; recipe receipt_format; sample S4; sample S41; the kit's tool manifest; retail core"
+   "why": "guide chapter 04; recipe receipt_format; sample S35; sample S4; sample S41; the kit's tool manifest; retail core"
   },
   {
    "area": "Customers and groups",
@@ -258,13 +258,13 @@
   },
   {
    "area": "Stock and stores",
-   "fields": 31,
+   "fields": 32,
    "name": "Warehouse",
    "single": 0,
    "slug": "warehouse",
    "submittable": 0,
    "tables": 0,
-   "why": "openapi.yaml; guide chapter 04; recipe call_centre_orders; recipe customers_by_store; recipe desk_action; recipe estate_rollout; recipe front_of_house; recipe guest_ordering; recipe kitchen_screen; recipe shop_reports; sample S16; sample S2; sample S22; sample S24; sample S27; sample S30; sample S35; sample S39; sample S40; sample S42; sample S43; sample S45; sample S47; sample S5; sample S53; sample S54; sample S55; sample S56; sample S57; sample S58; sample S59; sample S60; sample S62; sample S8; the MCP server; the kit's tool sandbox_check; the request collection; retail core"
+   "why": "openapi.yaml; guide chapter 04; recipe call_centre_orders; recipe customers_by_store; recipe desk_action; recipe estate_rollout; recipe front_of_house; recipe guest_ordering; recipe kitchen_screen; recipe shop_reports; sample S16; sample S2; sample S22; sample S24; sample S27; sample S30; sample S35; sample S39; sample S40; sample S42; sample S43; sample S45; sample S47; sample S5; sample S53; sample S54; sample S55; sample S56; sample S57; sample S58; sample S59; sample S60; sample S62; sample S63; sample S64; sample S8; the MCP server; the kit's tool sandbox_check; the request collection; retail core"
   },
   {
    "area": "Stock and stores",
@@ -284,7 +284,7 @@
    "slug": "stock_entry",
    "submittable": 1,
    "tables": 2,
-   "why": "openapi.yaml; api/README.md; contract save_rules; recipe connected_app; recipe repairs_by_serial; recipe restaurant_back_office; sample S2; sample S30; sample S40; sample S41; sample S45; sample S5; sample S57; sample S58; sample S62; sample S7; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the request collection; retail core"
+   "why": "openapi.yaml; api/README.md; contract save_rules; recipe connected_app; recipe repairs_by_serial; recipe restaurant_back_office; sample S2; sample S30; sample S40; sample S41; sample S45; sample S5; sample S57; sample S58; sample S62; sample S64; sample S7; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the request collection; retail core"
   },
   {
    "area": "Stock and stores",
@@ -318,13 +318,13 @@
   },
   {
    "area": "Stock and stores",
-   "fields": 83,
+   "fields": 86,
    "name": "Company",
    "single": 0,
    "slug": "company",
    "submittable": 0,
    "tables": 0,
-   "why": "contract print_template_readers; recipe lucky_draw; sample S24; sample S30; sample S44; sample S45; sample S55; sample S56; sample S59; sample S61; sample S62; the kit's tool sandbox_check; retail core"
+   "why": "contract print_template_readers; recipe lucky_draw; sample S24; sample S30; sample S40; sample S44; sample S45; sample S55; sample S56; sample S59; sample S61; sample S62; sample S64; the kit's tool manifest; the kit's tool sandbox_check; retail core"
   },
   {
    "area": "Stock and stores",
@@ -364,7 +364,7 @@
    "slug": "batch",
    "submittable": 0,
    "tables": 0,
-   "why": "contract package_install; recipe expiry_markdown; recipe stock_alerts; recipe unit_codes; sample S19; sample S23; sample S27; sample S30; sample S38; sample S40; retail core"
+   "why": "contract package_install; guide chapter 07; recipe expiry_markdown; recipe manifest; recipe stock_alerts; recipe unit_codes; sample S19; sample S23; sample S27; sample S30; sample S38; sample S40; retail core"
   },
   {
    "area": "Batches and serial numbers",
@@ -384,7 +384,7 @@
    "slug": "serial_and_batch_bundle",
    "submittable": 1,
    "tables": 1,
-   "why": "openapi.yaml; api/README.md; recipe expiry_recall; recipe stock_alerts; sample S1; sample S22; sample S27; sample S30; sample S40; the MCP server; the kit's tool manifest; the request collection; retail core"
+   "why": "openapi.yaml; api/README.md; recipe check_by_workflow; recipe expiry_recall; recipe stock_alerts; sample S1; sample S27; sample S30; sample S40; sample S45; the MCP server; the kit's tool manifest; the request collection; retail core"
   },
   {
    "area": "Loyalty",
@@ -458,13 +458,13 @@
   },
   {
    "area": "Payments and payment methods",
-   "fields": 29,
+   "fields": 31,
    "name": "Mode of Payment",
    "single": 0,
    "slug": "mode_of_payment",
    "submittable": 0,
    "tables": 2,
-   "why": "recipe payment_method_rules; recipe refund_rules; sample S22; sample S46; sample S51; sample S61; retail core"
+   "why": "recipe payment_method_rules; recipe refund_rules; sample S22; sample S46; sample S51; sample S61; sample S63; retail core"
   },
   {
    "area": "Payments and payment methods",
@@ -484,7 +484,7 @@
    "slug": "journal_entry",
    "submittable": 1,
    "tables": 1,
-   "why": "recipe integration_user; the kit's tool manifest; the kit's tool selfcheck; the request collection"
+   "why": "recipe integration_user; sample S63; the kit's tool manifest; the kit's tool selfcheck; the request collection"
   },
   {
    "area": "Purchase and transfer documents",
@@ -494,7 +494,7 @@
    "slug": "supplier",
    "submittable": 0,
    "tables": 3,
-   "why": "contract package_install; sample S22; sample S40; sample S42; retail core"
+   "why": "contract package_install; sample S22; sample S40; sample S42; site/pages/first_app.md; the kit's tool manifest; retail core"
   },
   {
    "area": "Purchase and transfer documents",
@@ -504,7 +504,7 @@
    "slug": "purchase_order",
    "submittable": 1,
    "tables": 5,
-   "why": "card approval-by-amount; contract doccheck; guide chapter 07; recipe approvals; recipe configure_no_code; recipe document_check; sample S11; sample S22; sample S34; site/pages/first_app.md; retail core"
+   "why": "card approval-by-amount; contract doccheck; guide chapter 07; recipe approvals; recipe configure_no_code; recipe document_check; sample S11; sample S22; sample S34; site/pages/first_app.md; the kit's tool manifest; retail core"
   },
   {
    "area": "Purchase and transfer documents",
@@ -514,7 +514,7 @@
    "slug": "purchase_receipt",
    "submittable": 1,
    "tables": 4,
-   "why": "recipe expiry_recall; sample S22; sample S40; sample S41; sample S62; the feed client; the kit's tool manifest; retail core"
+   "why": "recipe check_by_workflow; recipe expiry_recall; sample S22; sample S40; sample S41; sample S62; the feed client; the kit's tool manifest; retail core"
   },
   {
    "area": "Purchase and transfer documents",
@@ -534,7 +534,7 @@
    "slug": "retail_register_book",
    "submittable": 0,
    "tables": 0,
-   "why": "contract register_books; guide chapter 07; recipe manifest; sample S41"
+   "why": "contract register_books; guide chapter 07; recipe manifest; sample S41; the kit's tool manifest"
   },
   {
    "area": "Stock and stores",
@@ -598,6 +598,26 @@
   },
   {
    "area": "Till sales",
+   "fields": 9,
+   "name": "Retail Kitchen Ticket",
+   "single": 0,
+   "slug": "retail_kitchen_ticket",
+   "submittable": 0,
+   "tables": 0,
+   "why": "card delivery-marketplaces-through-a-delivery-partner; the kit's tool manifest"
+  },
+  {
+   "area": "Till sales",
+   "fields": 8,
+   "name": "Retail Item Availability",
+   "single": 0,
+   "slug": "retail_item_availability",
+   "submittable": 0,
+   "tables": 0,
+   "why": "card delivery-marketplaces-through-a-delivery-partner; card kitchen-screen-reads-station-tickets; contract station_ticket; guide chapter 09; recipe kitchen_screen; sample S59"
+  },
+  {
+   "area": "Till sales",
    "fields": 11,
    "name": "POS Terminal",
    "single": 0,
@@ -618,13 +638,13 @@
   },
   {
    "area": "Sales and returns",
-   "fields": 9,
+   "fields": 10,
    "name": "Sale Attribute",
    "single": 0,
    "slug": "sale_attribute",
    "submittable": 0,
    "tables": 0,
-   "why": "recipe required_sale_details; sample S50"
+   "why": "recipe required_sale_details; sample S50; the kit's tool manifest"
   },
   {
    "area": "Sales and returns",
@@ -634,7 +654,7 @@
    "slug": "transaction_item_attribute",
    "submittable": 0,
    "tables": 0,
-   "why": "contract label_layout; guide chapter 04; recipe capture; recipe configure_no_code; sample S20; sample S5"
+   "why": "contract label_layout; guide chapter 04; recipe capture; recipe configure_no_code; sample S20; sample S5; the kit's tool manifest"
   },
   {
    "area": "Sales and returns",
@@ -714,7 +734,7 @@
    "slug": "barcode_mask",
    "submittable": 0,
    "tables": 1,
-   "why": "contract label_layout"
+   "why": "contract label_layout; recipe production_station; sample S64"
   },
   {
    "area": "The retailer's setup",
@@ -734,7 +754,7 @@
    "slug": "currency",
    "submittable": 0,
    "tables": 0,
-   "why": "recipe coupon_rules; recipe desk_action; recipe payment_method_rules; sample S14; sample S22; sample S24; sample S25; sample S26; sample S29; sample S3; sample S32; sample S38; sample S43; sample S44; sample S45; sample S46; sample S55; sample S61"
+   "why": "recipe coupon_rules; recipe desk_action; recipe payment_method_rules; sample S14; sample S22; sample S24; sample S25; sample S26; sample S29; sample S3; sample S32; sample S38; sample S43; sample S44; sample S45; sample S46; sample S55; sample S61; sample S63; sample S64"
   },
   {
    "area": "The retailer's setup",
@@ -744,7 +764,7 @@
    "slug": "print_format",
    "submittable": 0,
    "tables": 0,
-   "why": "contract receipt; recipe receipt_format; sample S4; sample S8; the kit's tool selfcheck"
+   "why": "contract receipt; recipe receipt_format; sample S4; sample S8; the kit's tool manifest; the kit's tool selfcheck"
   },
   {
    "area": "The retailer's setup",
@@ -754,7 +774,7 @@
    "slug": "notification",
    "submittable": 0,
    "tables": 1,
-   "why": "recipe alteration_tickets; recipe configure_no_code; recipe customer_code_check; recipe donation_intake; recipe event_feed; recipe front_of_house; recipe post_sale_feedback; recipe repairs_by_serial; sample S22; sample S48; sample S49"
+   "why": "recipe alteration_tickets; recipe configure_no_code; recipe customer_code_check; recipe donation_intake; recipe event_feed; recipe front_of_house; recipe post_sale_feedback; recipe repairs_by_serial; sample S22; sample S48; sample S49; the kit's tool manifest"
   },
   {
    "area": "The retailer's setup",
@@ -784,7 +804,7 @@
    "slug": "webhook",
    "submittable": 0,
    "tables": 2,
-   "why": "recipe webhook_receiver; the kit's tool deploy; the kit's tool moneykit"
+   "why": "recipe webhook_receiver; the kit's tool deploy; the kit's tool manifest; the kit's tool moneykit"
   },
   {
    "area": "The retailer's setup",
@@ -804,7 +824,7 @@
    "slug": "workflow",
    "submittable": 0,
    "tables": 2,
-   "why": "sample S22"
+   "why": "sample S22; the kit's tool manifest"
   },
   {
    "area": "The retailer's setup",
@@ -814,7 +834,7 @@
    "slug": "workflow_state",
    "submittable": 0,
    "tables": 0,
-   "why": "contract package_install; guide chapter 07; recipe donation_intake; recipe repairs_by_serial; sample S22"
+   "why": "contract package_install; guide chapter 07; recipe donation_intake; recipe repairs_by_serial; sample S22; the kit's tool manifest"
   },
   {
    "area": "The retailer's setup",
@@ -828,13 +848,23 @@
   },
   {
    "area": "The retailer's setup",
+   "fields": 12,
+   "name": "Authorization Rule",
+   "single": 0,
+   "slug": "authorization_rule",
+   "submittable": 0,
+   "tables": 0,
+   "why": "card approval-by-amount; recipe approvals; sample S11"
+  },
+  {
+   "area": "The retailer's setup",
    "fields": 7,
    "name": "Role",
    "single": 0,
    "slug": "role",
    "submittable": 0,
    "tables": 0,
-   "why": "sample S22; sample S8"
+   "why": "sample S22; sample S8; the kit's tool manifest"
   },
   {
    "area": "The retailer's setup",
@@ -878,7 +908,7 @@
   },
   {
    "area": "Your app: its install, its user and its doors",
-   "fields": 28,
+   "fields": 30,
    "name": "Retail Extension Package",
    "single": 0,
    "slug": "retail_extension_package",
@@ -894,17 +924,17 @@
    "slug": "retail_extension_install",
    "submittable": 0,
    "tables": 0,
-   "why": "the kit's tool deploy"
+   "why": "the kit's tool deploy; the kit's tool manifest"
   },
   {
    "area": "Your app: its install, its user and its doors",
-   "fields": 28,
+   "fields": 29,
    "name": "Retail Extension Subscription",
    "single": 0,
    "slug": "retail_extension_subscription",
    "submittable": 0,
    "tables": 2,
-   "why": "contract desk_action; contract partner_capture; contract partner_check; contract partner_fulfil; contract partner_page; contract payer; contract price; guide chapter 09; recipe call_centre_orders; recipe configure_no_code; recipe desk_action; recipe expiry_markdown; recipe rule_guard; the kit's tool deploy; the kit's tool sandbox_check"
+   "why": "contract desk_action; contract partner_capture; contract partner_check; contract partner_fulfil; contract partner_page; contract payer; contract price; guide chapter 09; recipe call_centre_orders; recipe configure_no_code; recipe desk_action; recipe expiry_markdown; recipe rule_guard; sample S37; sample S43; the kit's tool deploy; the kit's tool sandbox_check"
   },
   {
    "area": "Your app: its install, its user and its doors",
@@ -974,7 +1004,7 @@
    "slug": "retail_scan_source",
    "submittable": 0,
    "tables": 0,
-   "why": "contract scan_source"
+   "why": "contract scan_source; the kit's tool manifest"
   },
   {
    "area": "Your app: its install, its user and its doors",
@@ -984,7 +1014,7 @@
    "slug": "retail_list_mark",
    "submittable": 0,
    "tables": 1,
-   "why": "contract list_mark"
+   "why": "contract list_mark; the kit's tool manifest"
   },
   {
    "area": "Your app: its install, its user and its doors",
@@ -994,7 +1024,7 @@
    "slug": "retail_label_layout",
    "submittable": 0,
    "tables": 0,
-   "why": "contract label_layout"
+   "why": "contract label_layout; sample S39; the kit's tool manifest"
   },
   {
    "area": "Your app: its install, its user and its doors",
@@ -1028,13 +1058,13 @@
   },
   {
    "area": "Your app: its install, its user and its doors",
-   "fields": 55,
+   "fields": 56,
    "name": "Retail Permission",
    "single": 0,
    "slug": "retail_permission",
    "submittable": 0,
    "tables": 0,
-   "why": "contract open_check; contract station_ticket; recipe front_of_house; recipe guest_ordering; recipe kitchen_screen; recipe open_check"
+   "why": "contract open_check; contract package_install; contract station_ticket; recipe open_check"
   },
   {
    "area": "Your app: its install, its user and its doors",
@@ -1044,7 +1074,7 @@
    "slug": "user",
    "submittable": 0,
    "tables": 6,
-   "why": "recipe customer_history_page; recipe desk_action; recipe integration_user; sample S16; sample S22; sample S27; sample S28; sample S39; sample S40; sample S45; sample S8; site/pages/first_app.md; the kit's tool sandbox_check"
+   "why": "recipe customer_history_page; recipe desk_action; recipe integration_user; sample S16; sample S27; sample S28; sample S39; sample S40; sample S45; sample S8; site/pages/first_app.md; site/pages/sandbox.md; the kit's tool ivn; the kit's tool sandbox_check"
   },
   {
    "area": "Your app: its install, its user and its doors",
@@ -1068,7 +1098,7 @@
   },
   {
    "area": "Your app: its install, its user and its doors",
-   "fields": 4,
+   "fields": 5,
    "name": "Registered Application",
    "single": 0,
    "slug": "registered_application",
@@ -1097,5 +1127,5 @@
    "why": "recipe shop_reports"
   }
  ],
- "release": "POS 2.1.0.679"
+ "release": "POS 2.1.0.742"
 }

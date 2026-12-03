@@ -1,0 +1,127 @@
+{
+ "area": "Till sales",
+ "description": "Where one kitchen ticket stands on a kitchen screen: started, ready, bumped. Written only by the kitchen screen's calls.",
+ "fields": [
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "kitchen_order",
+   "hidden": 0,
+   "label": "Kitchen Order",
+   "links_to": "Retail Kitchen Order",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "ticket",
+   "hidden": 0,
+   "label": "Ticket",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Int"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "station",
+   "hidden": 0,
+   "label": "Kitchen Station",
+   "links_to": "Retail Kitchen Station",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "store",
+   "hidden": 0,
+   "label": "Store",
+   "links_to": "Warehouse",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [
+    "started",
+    "ready",
+    "bumped"
+   ],
+   "description": "",
+   "fieldname": "state",
+   "hidden": 0,
+   "label": "State",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "started_at",
+   "hidden": 0,
+   "label": "Started",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Datetime"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "ready_at",
+   "hidden": 0,
+   "label": "Ready",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Datetime"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "bumped_at",
+   "hidden": 0,
+   "label": "Bumped",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Datetime"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "changed_by",
+   "hidden": 0,
+   "label": "Changed By",
+   "links_to": "User",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  }
+ ],
+ "lede": "Where one station's ticket stands once a cook moves it: started, ready, bumped. A ticket nobody has started has no record yet; read a station's board with `station_tickets`.",
+ "name": "Retail Kitchen Ticket",
+ "single": 0,
+ "slug": "retail_kitchen_ticket",
+ "submittable": 0,
+ "table": 0,
+ "tables": {},
+ "why": "card delivery-marketplaces-through-a-delivery-partner; the kit's tool manifest",
+ "written_elsewhere": "`station_ticket_move` (`ivendnext_mpos.api.v1`) makes it at a ticket's first step and moves it; read a station's board with `station_tickets` (the station ticket contract)."
+}

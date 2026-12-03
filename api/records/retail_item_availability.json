@@ -1,0 +1,111 @@
+{
+ "area": "Till sales",
+ "description": "An item sold out, or sold only between two times, at one store or at every store. The till refuses to add it while it is unavailable, online and offline. Times are the site's clock.",
+ "fields": [
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "item_code",
+   "hidden": 0,
+   "label": "Item",
+   "links_to": "Item",
+   "read_only": 0,
+   "required": 1,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "item_name",
+   "hidden": 0,
+   "label": "Item Name",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "The store's warehouse, as on its POS Profile. Leave it empty for every store; a store's own row then wins over it. Marked sold out for every store, the item also stops at a store that set its own hours, but not at a store that saved a row with nothing set to keep selling.",
+   "fieldname": "warehouse",
+   "hidden": 0,
+   "label": "Store",
+   "links_to": "Warehouse",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "sold_out",
+   "hidden": 0,
+   "label": "Sold Out",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Leave it empty to keep the item sold out until someone clears it.",
+   "fieldname": "sold_out_until",
+   "hidden": 0,
+   "label": "Sold Out Until",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Datetime"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "limit_hours",
+   "hidden": 0,
+   "label": "Limit Hours",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "available_from",
+   "hidden": 0,
+   "label": "Available From",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Time"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "available_to",
+   "hidden": 0,
+   "label": "Available To",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Time"
+  }
+ ],
+ "lede": "An item marked sold out, or sold only between two times, for one store or for every store, which the till and a kitchen screen read.",
+ "name": "Retail Item Availability",
+ "single": 0,
+ "slug": "retail_item_availability",
+ "submittable": 0,
+ "table": 0,
+ "tables": {},
+ "why": "card delivery-marketplaces-through-a-delivery-partner; card kitchen-screen-reads-station-tickets; contract station_ticket; guide chapter 09; recipe kitchen_screen; sample S59",
+ "written_elsewhere": ""
+}

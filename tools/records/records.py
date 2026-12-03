@@ -177,6 +177,10 @@ RECORDS = [
      "One step in a check's life (opened, lines added, sent, paid), written by the open check's calls."),
     ("Retail Kitchen Order", "Till sales", False,
      "What one sale sent to the kitchen, ticket by ticket. Written by the till."),
+    ("Retail Kitchen Ticket", "Till sales", False,
+     "Where one station's ticket stands once a cook moves it: started, ready, bumped. A ticket nobody has started has no record yet; read a station's board with `station_tickets`."),
+    ("Retail Item Availability", "Till sales", False,
+     "An item marked sold out, or sold only between two times, for one store or for every store, which the till and a kitchen screen read."),
     ("POS Terminal", "Till sales", False,
      "A till device at a store, with its hardware and its cash drawers."),
     ("Gift Card Balance", "Gift cards", False,
@@ -224,6 +228,8 @@ RECORDS = [
      "One state a workflow can put a record in."),
     ("Workflow Action", "The retailer's setup", False,
      "A step taken in a workflow: who took it, with which role, on which record."),
+    ("Authorization Rule", "The retailer's setup", False,
+     "Only a named person or role may submit a document above a value (its total or a discount); anyone else is refused. Set in the back office, with no app; till sales are not covered."),
     ("Role", "The retailer's setup", False,
      "A role: a set of rights given to users. The install makes your app's own."),
     ("Network Printer Settings", "The retailer's setup", False,
@@ -315,6 +321,12 @@ SKIP = {
     "Role Permission for Page and Report": "a Desk tool that gives a role a report; a setup step, not a business record",
     "Stock Entry Type": "the kind of a stock entry (Material Receipt, Material Transfer), which a sample's role selects to post "
                         "one; configuration the site's setup makes, not yet fetched into this reference",
+    "Bank": "an account type the payer recipe names, not the record type",
+    "Project": "the engine's own project record, which the project quotes sample replaces with its own; an app here reads the sample's",
+    "Tag": "a sample's own record type (PP PST Tag), named by its short name in the sample's code",
+    "Payment Reconciliation": "a Desk tool where the accountant allocates a payment to an invoice; not a record an app writes",
+    "Language": "the site's list of languages, which a package's translations are checked against; configuration",
+    "Translation": "the site's words in other languages: a package's install writes its own there, and the shop's corrections stay; configuration, not a business record",
     "System Settings": "the site's own settings, which a sample's role reads for the site's time zone; configuration, not a "
                        "business record",
 }
@@ -343,6 +355,7 @@ WRITTEN_ELSEWHERE = {
     "Workflow Action": "iVendNext writes it with each workflow step (`apply_workflow`).",
     "Retail Partner Code": "iVendNext writes it from your service's answer to fulfil at sale.",
     "Retail Kitchen Order": "the till writes it.",
+    "Retail Kitchen Ticket": "`station_ticket_move` (`ivendnext_mpos.api.v1`) makes it at a ticket's first step and moves it; read a station's board with `station_tickets` (the station ticket contract).",
 }
 
 # The product's own apps: an added field or a change is kept only when its module belongs to one of these, so a sample, a

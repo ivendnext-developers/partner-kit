@@ -461,7 +461,7 @@
   {
    "added": 1,
    "choices": [],
-   "description": "Lets this person change or remove an unsent line they added to a check.",
+   "description": "Lets this person change or remove an unsent line they added, and set the guests, the name and the service mode on a table that is theirs or has no server yet.",
    "fieldname": "custom_mpos_check_edit_own",
    "hidden": 0,
    "label": "May Change Their Own Lines",
@@ -581,7 +581,7 @@
   {
    "added": 1,
    "choices": [],
-   "description": "Lets this person change anyone's unsent line, the party size, the name or the suggested customer.",
+   "description": "Lets this person change anyone's unsent line, and the guests, the name and the service mode on anyone's table.",
    "fieldname": "custom_mpos_check_edit_any",
    "hidden": 0,
    "label": "May Change Any Line",
@@ -641,6 +641,18 @@
   {
    "added": 1,
    "choices": [],
+   "description": "Lets this person print shelf and item labels from the till. On by default.",
+   "fieldname": "custom_mpos_print_labels",
+   "hidden": 0,
+   "label": "Print Labels",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 1,
+   "choices": [],
    "description": "Lets this person remove a service mode's charge from a sale, or approve it in person for a cashier. On for the Manager preset when first installed.",
    "fieldname": "custom_mpos_remove_service_charge",
    "hidden": 0,
@@ -670,6 +682,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "contract open_check; contract station_ticket; recipe front_of_house; recipe guest_ordering; recipe kitchen_screen; recipe open_check",
+ "why": "contract open_check; contract package_install; contract station_ticket; recipe open_check",
  "written_elsewhere": ""
 }

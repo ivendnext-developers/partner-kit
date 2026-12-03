@@ -674,7 +674,7 @@
   {
    "added": 1,
    "choices": [],
-   "description": "Days after the final due date before a manager may forfeit a plan by hand. Default 30.",
+   "description": "Days after the final due date before staff with the layaway right may forfeit a plan by hand. Default 30.",
    "fieldname": "custom_mpos_layaway_forfeit_after_days",
    "hidden": 0,
    "label": "Forfeit After (Days Past Final Due)",
@@ -686,7 +686,7 @@
   {
    "added": 1,
    "choices": [],
-   "description": "Account for forfeited deposits. If empty, plans still forfeit but the income waits for it.",
+   "description": "Income account for kept deposits and cancellation fees. Required when a cancellation fee is set. A plan made while it is empty keeps the money as the customer's credit.",
    "fieldname": "custom_mpos_layaway_forfeiture_income_account",
    "hidden": 0,
    "label": "Forfeiture Income Account",
