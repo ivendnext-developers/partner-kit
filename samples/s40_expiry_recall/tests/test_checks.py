@@ -60,8 +60,7 @@ class Receipt(unittest.TestCase):
 
     def test_c5_a_tick_with_no_days_is_no_letter(self):
         out = self.check(receipt([{"batch_no": "PARA-A", "pp_rcl_lou": 1, "pp_rcl_lou_days": 0}]))
-        self.assertIn("Record the Letter of Undertaking's days on the receipt's line in Desk, or reject the goods",
-                      out["reason"])
+        self.assertIn("fill Letter of Undertaking (days), or reject.", out["reason"])
 
     def test_c6_an_expired_lot_is_refused_even_exempt_or_with_a_letter(self):
         self.shop.items["TRAM"]["pp_rcl_shelf_life_exempt"] = 1
@@ -148,6 +147,13 @@ class Receipt(unittest.TestCase):
         self.assertTrue(out["reason"].startswith("Row 1: lot PARA-A has 30 days left"), out["reason"])
         self.assertLessEqual(len(out["reason"]), 140)
 
+    def test_c14d_the_short_dated_reason_names_the_box_whole_with_a_walk_length_lot(self):
+        """The Kenyan walk's lot names run to 21 characters: the reason must arrive whole, naming the box to fill."""
+        self.add_lot("RX-001-SHD-20261202b", "PARA", day(120), day(-200))
+        out = self.check(receipt([{"batch_no": "RX-001-SHD-20261202b"}]))
+        self.assertEqual(out["reason"], "Row 1: lot RX-001-SHD-20261202b has 120 days left, under 180: fill Letter of "
+                                        "Undertaking (days), or reject.")
+
     def test_c14c_every_reason_that_fits_is_shown_never_a_bare_plus_one_more(self):
         """Both walks (PH-AF2B A1, A5) met *(+1 more)* with no way to open it: two reasons that fit are both shown,
         and only what does not fit is counted."""
@@ -168,7 +174,8 @@ class Receipt(unittest.TestCase):
         out = self.check(receipt([{"batch_no": "PARA-A"}, {"item_code": "TRAM", "batch_no": "TRAM-X"}]), user="sap@shop")
         self.assertEqual(out["verdict"], "fill")
         v = out["fields"]["pp_rcl_short_dated"]
-        self.assertTrue(v.startswith("Row 1: lot PARA-A has 30 days left") and v.endswith("(+1 more)"), v)
+        self.assertTrue(v.startswith("Row 1: lot PARA-A has 30 days left") and v.endswith("Row 2: lot TRAM-X expired on "
+                                                                                          "2026-10-19."), v)
         self.assertLessEqual(len(v), 140)
         self.assertEqual(self.check(receipt([{"batch_no": "PARA-B"}]), user="sap@shop"), {"verdict": "allow"})
 

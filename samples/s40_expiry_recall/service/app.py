@@ -19,7 +19,7 @@ found per store and, at consumer depth, the customers supplied, fills the clocks
 none, and makes or updates one Store Progress record per store holding stock. A repeated press finds the lots blocked
 and writes the same tables again. **Refresh** rewrites a worklist's two tables, keeping the action chosen on each lot.
 **Move to quarantine** moves each selling store's stock of the notice's lots into its quarantine store, one stock transfer
-per store, unblocking the lots only around its own transfers. The three checks read items, lots and bundles and answer;
+per company, unblocking the lots only around its own transfers. The three checks read items, lots and bundles and answer;
 they write nothing.
 
 ONE SHOP (an env file):
@@ -338,8 +338,8 @@ class Service:
         lots = recall.lots_of(fields)
         move = recall.movable(self.ledger(door, lots), lots, q_stores)
         stores = sorted({s for s, _ in move})
-        houses = {r["name"]: r.get("company") for r in door.rows("Warehouse", ["name", "company"],
-                                                                 [["name", "in", stores + sorted(q_stores)]])}
+        houses = {r["name"]: r for r in door.rows("Warehouse", ["name", "company", "parent_warehouse"],
+                                                  [["name", "in", stores + sorted(q_stores)]])}
         dt = recall.t("Recall Store Progress")
         chosen = {r["store"]: r.get("quarantine_store") for r in door.rows(dt, ["store", "quarantine_store"],
                                                                          [["notice", "=", notice_name]])}
@@ -363,8 +363,9 @@ class Service:
                 if b.get("disabled"):
                     lifted.append(lot)          # first: a PUT that times out may still have been applied
                     door.update("Batch", lot, {"disabled": 0, "modified": b.get("modified")})
-            for company in sorted({houses.get(s) or "" for s in plan}):      # one transfer per company: one post
-                mine = [s for s in sorted(plan) if (houses.get(s) or "") == company]
+            company_of = {s: (houses.get(s) or {}).get("company") or "" for s in plan}
+            for company in sorted(set(company_of.values())):      # one transfer per company: one post
+                mine = [s for s in sorted(plan) if company_of[s] == company]
                 rows = [{"item_code": got[b]["item"], "qty": q, "uom": uom.get(got[b]["item"]),
                          "stock_uom": uom.get(got[b]["item"]), "conversion_factor": 1, "s_warehouse": s,
                          "t_warehouse": plan[s], "batch_no": b, "use_serial_batch_fields": 1}

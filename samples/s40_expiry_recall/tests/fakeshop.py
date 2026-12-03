@@ -124,6 +124,7 @@ class FakeTenant:
         self.entries = []               # submitted stock entries naming a disposal record: rows as the record API lists them
         self.lock_rule_on = True
         self.warehouses = dict(WAREHOUSES)
+        self.parents = {}               # store -> its parent warehouse
         self.stock_entries = []         # what the record API was asked to make: (body, the shop's answer)
         self.refuse_transfer = None     # a store whose transfer the shop refuses
         self.fail_reblock = set()       # lots the shop will not let the app block again
@@ -167,7 +168,7 @@ class FakeTenant:
         elif doctype == "Stock Entry":
             out = [dict(r) for r in self.entries]
         elif doctype == "Warehouse":
-            out = [{"name": k, "company": v} for k, v in self.warehouses.items()]
+            out = [{"name": k, "company": v, "parent_warehouse": self.parents.get(k)} for k, v in self.warehouses.items()]
         elif doctype == "Retail Save Rule":
             P = self.p.upper().replace('_', ' ')
             out = [dict({"name": "r1", "rule_name": f"{P} disposal locked once the visit is recorded",

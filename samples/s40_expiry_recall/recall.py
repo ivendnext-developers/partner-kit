@@ -236,12 +236,17 @@ def movable(entries: list[dict], lots: list[str], q_stores: set) -> dict:
     return {k: round(q, 6) for k, q in out.items() if q > 1e-9 and k[0] not in q_stores}
 
 
-def quarantine_for(store: str, chosen: str | None, companies: dict, q_stores: set) -> str | None:
+def quarantine_for(store: str, chosen: str | None, houses: dict, q_stores: set) -> str | None:
     """Where one store's recalled stock goes: the quarantine store named on its progress record, else its company's one
-    quarantine store (a chain with one per store names it once on the record). None: the person names it."""
+    quarantine store, else, of several, the one under the store's own parent warehouse (a chain keeps one per store).
+    ``houses``: store → ``company``, ``parent_warehouse``. None: the person names it on the progress record."""
     if chosen and chosen in q_stores:
         return chosen
-    same = sorted(q for q in q_stores if companies.get(q) and companies.get(q) == companies.get(store))
+    me = houses.get(store) or {}
+    same = sorted(q for q in q_stores if (houses.get(q) or {}).get("company") and
+                  (houses.get(q) or {}).get("company") == me.get("company"))
+    if len(same) > 1 and me.get("parent_warehouse"):
+        same = [q for q in same if (houses.get(q) or {}).get("parent_warehouse") == me["parent_warehouse"]]
     return same[0] if len(same) == 1 else None
 
 
@@ -400,8 +405,8 @@ def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, s
                 if left < lou:
                     out.append(f"Row {i}: lot {lot} has {left} days left; the Letter of Undertaking accepts {lou}.")
                 continue
-            out.append(f"Row {i}: lot {lot} has {left} days left, under {least}. Record the Letter of Undertaking's "
-                       f"days on the receipt's line in Desk, or reject the goods.")
+            out.append(f"Row {i}: lot {lot} has {left} days left, under {least}: fill Letter of Undertaking (days), "
+                       f"or reject.")
     return out + note
 
 

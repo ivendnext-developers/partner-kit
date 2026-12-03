@@ -315,6 +315,16 @@ class Quarantine(unittest.TestCase):
         self.assertEqual([(r["s_warehouse"], r["t_warehouse"]) for b, _ in self.shop.stock_entries for r in b["items"]],
                          [(DISP, "Quarantine 2 - ICG")])
 
+    def test_q6b_of_a_companys_quarantine_stores_the_one_under_the_stores_own_parent_is_used(self):
+        """A chain keeps one quarantine store per store: no one names it on every recall."""
+        self.shop.warehouses["Quarantine 2 - ICG"] = "iStore"
+        self.shop.parents.update({DISP: "Nairobi - ICG", QUAR: "Nairobi - ICG", FRONT: "Mombasa - ICG",
+                                  "Quarantine 2 - ICG": "Mombasa - ICG"})
+        code, out = self.move()
+        self.assertEqual(out["message"]["level"], "success", out)
+        self.assertEqual({r["s_warehouse"]: r["t_warehouse"] for b, _ in self.shop.stock_entries for r in b["items"]},
+                         {DISP: QUAR, FRONT: "Quarantine 2 - ICG"})
+
     def test_q7_the_moved_stock_can_then_be_disposed_of_from_quarantine(self):
         """The walk's next stop: the disposal entry found no stock of the lot in Quarantine."""
         self.move()

@@ -149,6 +149,8 @@ CANARIES = [
      Q + "test_q4e_a_lot_not_blocked_again_is_said_even_when_the_transfer_failed"),
     ("the problems come first", C, "    if moved:\n        n, stores", "    if False:\n        n, stores",
      Q + "test_q1_each_stores_stock_moves_to_quarantine_and_the_lot_stays_blocked"),
+    ("of several, the store's own parent", C, '    if len(same) > 1 and me.get("parent_warehouse"):', "    if False:",
+     Q + "test_q6b_of_a_companys_quarantine_stores_the_one_under_the_stores_own_parent_is_used"),
     # Move to quarantine (PH-AF2B A1 job 3)
     ("a till sale whose day is open is not moved", C, "            out[k] += q                       # a sale is negative; a till return (positive) is not yet on the ledger", "            pass",
      Q + "test_q1_each_stores_stock_moves_to_quarantine_and_the_lot_stays_blocked"),
