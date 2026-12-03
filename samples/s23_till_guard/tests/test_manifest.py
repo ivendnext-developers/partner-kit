@@ -46,6 +46,13 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({k for k, v in row.items() if k != "role" and v}, {"read"})
         self.assertTrue(row["role"].startswith(MANIFEST["prefix"] + " "))   # so the install makes it (the product's install rule)
 
+    def test_the_walk_in_is_read_with_warehouse_and_pos_profile_rights_only(self):
+        rights = {(r["doctype"], tuple(r["rights"])) for r in MANIFEST["role_rights"] if r["role"] == MANIFEST["prefix"] + " Integration"}
+        self.assertLessEqual({("Warehouse", ("read",)), ("POS Profile", ("read",))}, rights)
+        (dt,) = MANIFEST["doctypes"]
+        (f,) = [f for f in dt["fields"] if f["fieldname"] == "walk_in_question"]
+        self.assertEqual((f["fieldtype"], f.get("reqd"), f.get("default")), ("Data", None, None))   # blank: off
+
     def test_the_settings_record_type_opens_its_help(self):
         (ps,) = MANIFEST["property_setters"]
         self.assertEqual((ps["doc_type"], ps["property"]), (MANIFEST["prefix"] + " Settings", "documentation"))

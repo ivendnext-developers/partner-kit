@@ -1,6 +1,6 @@
 {
  "app": "till-guard",
- "version": "1.4.3",
+ "version": "1.5.0",
  "port": 8080,
  "health": "/health",
  "size": "small",

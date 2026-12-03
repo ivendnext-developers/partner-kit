@@ -3,9 +3,9 @@
  "app": "pp_tgr",
  "prefix": "PP TGR",
  "title": "Till guard rules",
- "version": "0.5.2",
+ "version": "0.6.0",
  "publisher": "Partner Programme sample",
- "description": "The common checks before payment, in one app. A check before payment: when the cashier presses Pay, the shop's server sends its priced basket and the service refuses a line priced at or below the shop's placeholder price (a free line is never refused) or a line holding more of one item than the shop allows, or a sale selling more lines than the retailer allows, and asks the cashier (or calls a manager) for a line priced below its item's lowest price, in the retailer's own price list of lowest prices (each item, each unit), or a sale at or above the shop's approval amount. A return is judged only for the items it sells (an exchange), by the line rules; the approval amount reads the total the customer pays. A capture on scan: an item whose 'Confirm at the till when scanned' is ticked beeps and asks a yes/no question before its line goes on the sale. If the shop ticks 'Warn of a shorter-dated batch instead of asking', a ticked item is answered with a notice instead, when the store holds a batch of it that expires sooner: the item goes on with no tap and the till shows which batch to sell first. The rules are the shop's own, in the record 'Default' of PP TGR Settings, each off until set; the service reads that record, and the lowest prices' Item Price rows when that list is set, with the app's integration user and writes nothing. The install makes the role PP TGR Integration and the app's own user that holds it, gives the role read on PP TGR Settings (the record its feed follows) and, from role_rights, read on Item Price and Batch. Both services are on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The common checks before payment, in one app. A check before payment: when the cashier presses Pay, the shop's server sends its priced basket and the service refuses a line priced at or below the shop's placeholder price (a free line is never refused) or a line holding more of one item than the shop allows, or a sale selling more lines than the retailer allows, and asks the cashier (or calls a manager) for a line priced below its item's lowest price, in the retailer's own price list of lowest prices (each item, each unit), or a sale at or above the shop's approval amount; and, if the shop sets a question, asks it for a sale to the store's walk-in that nothing else stops (a sale with a named customer is not asked). A return is judged only for the items it sells (an exchange), by the line rules; the approval amount reads the total the customer pays. A capture on scan: an item whose 'Confirm at the till when scanned' is ticked beeps and asks a yes/no question before its line goes on the sale. If the shop ticks 'Warn of a shorter-dated batch instead of asking', a ticked item is answered with a notice instead, when the store holds a batch of it that expires sooner: the item goes on with no tap and the till shows which batch to sell first. The rules are the shop's own, in the record 'Default' of PP TGR Settings, each off until set; the service reads that record, and the lowest prices' Item Price rows when that list is set, with the app's integration user and writes nothing. The install makes the role PP TGR Integration and the app's own user that holds it, gives the role read on PP TGR Settings (the record its feed follows) and, from role_rights, read on Item Price, Batch, Warehouse and POS Profile (the last two only to know which customer is the store's walk-in, when the shop sets 'Ask at Pay when the sale is the walk-in's'). Both services are on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": ["https://host.docker.internal:8125/tgr/check", "https://host.docker.internal:8125/tgr/scan"],
  "doctypes": [
   {
@@ -24,6 +24,8 @@
     {"fieldname": "approval_from", "fieldtype": "Float", "label": "Sales of this amount or more need a manager (0 = off)", "description": "In the sale's own currency; one number for every currency."},
     {"fieldname": "approval_answer", "fieldtype": "Select", "label": "How a sale needing a manager is checked", "options": "ask\napprove",
      "description": "For a large sale and a line below its lowest price. ask (the default): the cashier answers yes or no. approve: a manager who is not the cashier signs in on the till; it needs 'May ask for a manager's approval' ticked on the check service, else the answer is not used and the sale goes on, flagged."},
+    {"fieldname": "walk_in_question", "fieldtype": "Data", "label": "Ask at Pay when the sale is the walk-in's",
+     "description": "A question the cashier answers at Pay when the sale's customer is the store's walk-in (the store's cash customer, else the till's default customer), such as 'Asked for their club number?'. Yes goes on to payment; No goes back to the basket. A sale with a named customer is not asked. It comes after the other rules, and only when they allow the sale. Blank = off."},
     {"fieldname": "confirm_question", "fieldtype": "Data", "label": "The question on a flagged item",
      "description": "Asked when an item whose 'Confirm at the till when scanned' is ticked is scanned. Blank: 'Check this item before it goes on the sale. Add it?'"},
     {"fieldname": "warn_shorter_shelf_life", "fieldtype": "Check", "label": "Warn of a shorter-dated batch instead of asking",
@@ -54,7 +56,9 @@
  ],
  "role_rights": [
   {"doctype": "Item Price", "role": "PP TGR Integration", "rights": ["read"]},
-  {"doctype": "Batch", "role": "PP TGR Integration", "rights": ["read"]}
+  {"doctype": "Batch", "role": "PP TGR Integration", "rights": ["read"]},
+  {"doctype": "Warehouse", "role": "PP TGR Integration", "rights": ["read"]},
+  {"doctype": "POS Profile", "role": "PP TGR Integration", "rights": ["read"]}
  ],
  "translations": [
   {

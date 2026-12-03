@@ -39,6 +39,37 @@ def scan(code="PEN-01"):
                      "serial_no": "", "scanned_code": code}}
 
 
+class WalkIn(unittest.TestCase):
+    Q = "Asked for their club number?"
+    on = guard.settings_of(dict(SETTINGS, walk_in_question=Q))
+
+    def test_the_setting_is_off_when_blank_and_plain_when_set(self):
+        self.assertEqual(guard.settings_of(SETTINGS)["walk_in_question"], "")
+        self.assertEqual(guard.settings_of(None)["walk_in_question"], "")
+        self.assertEqual(guard.settings_of(dict(SETTINGS, walk_in_question="<b>Club?</b>"))["walk_in_question"], "bClub?/b")
+        self.assertLessEqual(len(guard.settings_of(dict(SETTINGS, walk_in_question="x" * 300))["walk_in_question"]), 140)
+
+    def test_who_is_the_walk_in(self):
+        self.assertTrue(guard.is_walk_in("Walk-in", "Walk-in", ""))
+        self.assertTrue(guard.is_walk_in("Till customer", "", "Till customer"))
+        self.assertTrue(guard.is_walk_in("Till customer", "Walk-in", "Till customer"))
+        self.assertTrue(guard.is_walk_in("", "Walk-in", ""))             # no customer named: nobody's
+        self.assertFalse(guard.is_walk_in("Mercy", "Walk-in", "Till customer"))
+        self.assertFalse(guard.is_walk_in("Mercy", "", ""))              # nothing known to match: a named customer is not asked
+
+    def test_the_walk_in_is_asked_the_shops_question(self):
+        self.assertEqual(guard.walk_in_question(context(), self.on, True), {"verdict": "ask", "question": self.Q})
+
+    def test_a_member_is_not_asked(self):
+        self.assertEqual(guard.walk_in_question(context(), self.on, False), {"verdict": "allow"})
+
+    def test_off_says_nothing(self):
+        self.assertEqual(guard.walk_in_question(context(), guard.settings_of(SETTINGS), True), {"verdict": "allow"})
+
+    def test_a_return_is_never_asked(self):
+        self.assertEqual(guard.walk_in_question(context(stage="return"), self.on, True), {"verdict": "allow"})
+
+
 class CheckRules(unittest.TestCase):
     rules = guard.settings_of(SETTINGS)
 

@@ -19,6 +19,10 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CANARIES = [
+    ("a member is never asked the walk-in's question", "guard.py", "return customer in {c for c in (cash_customer, profile_customer) if c}",
+     "return True", "test_guard.WalkIn.test_who_is_the_walk_in"),
+    ("a walk-in that cannot be read is allowed", "service/app.py", "        except Exception:                           # whatever goes wrong with the walk-in: allow, it is a reminder\n            return {\"verdict\": \"allow\"}",
+     "        except ShopUnreadable:\n            raise", "test_service.WalkInReminder.test_an_answer_of_the_wrong_shape_is_allowed"),
     ("the signature is checked", "service/app.py", "if not secrets or all(guard.verify(ts, sig, raw, s) for s in secrets):",
      "if not secrets:", "test_service.OneShop.test_each_route_takes_only_its_own_secret"),
     ("each route takes its own secret (one shop)", "service/app.py", 'return "-", [self.secrets[route_key]], self.shop',
@@ -69,7 +73,7 @@ CANARIES = [
     ("the function checks the signature too", "service/app.py", "    code, out = svc.handle(method, path, headers, raw)\n",
      "    code, out = (200, {'verdict': 'allow'}) if path != '/health' else svc.handle(method, path, headers, raw)\n",
      "test_service.AsAFunction.test_health_a_signed_check_either_body_form_and_a_refusal"),
-    ("the integration role carries the prefix", "manifest.json", '"role": "PP TGR Integration"', '"role": "PP Integration"',
+    ("the integration role carries the prefix", "manifest.json", '{"role": "PP TGR Integration", "read": 1', '{"role": "PP Integration", "read": 1',
      "test_manifest.ManifestTest.test_the_integration_role_only_reads_the_settings"),
     ("a sale with no sold line reads the shop", "service/app.py", 'and ctx["stage"] != "sale" and not guard.sold_lines(ctx):',
      'and not guard.sold_lines(ctx):', "test_service.OneShop.test_a_sale_with_no_sold_line_still_reads_the_shop"),
