@@ -872,11 +872,11 @@ class Desk(Base):
         self.assertEqual(self.call("/rxc/desk/invoice", body), (200, {"verdict": "allow"}))
 
 
-def scan_body(item="AMOX", customer="Ann", event="scan", group="Rx"):
+def scan_body(item="AMOX", customer="Ann", event="scan", group="Rx", operator="ph@shop"):
     """A scan capture (``capture/1``) as the till sends it when the item is scanned or picked: the sale's customer, never
     its details."""
     ctx = {"v": 1, "point": "capture", "event": event, "sale_ref": "sale-1", "store": "Dispensary - S",
-           "pos_profile": "Dispensary", "operator": "ph@shop", "customer": customer, "lang": "en",
+           "pos_profile": "Dispensary", "operator": operator, "customer": customer, "lang": "en",
            "line": {"item_code": item, "item_group": group, "qty_milli": 1000, "uom": "Nos", "batch_no": "", "serial_no": "",
                     "scanned_code": item}}
     if event == "qty_change":
@@ -906,9 +906,28 @@ class Dose(Base):
         self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
         code, out = self.scan("AMOX")
         self.assertEqual(code, 200)
-        self.assertEqual(out, {"verdict": "notice", "message": "Directions from prescription RX1, Dr Who.",
+        self.assertEqual(out, {"verdict": "notice", "message": "Directions from prescription RX1 of 20 Oct 2026, Dr Who.",
                                "line_attributes": [{"name": "Dose", "value": self.TAKE}]})
         self.assertFalse([c for c in self.shop.calls if c[0] in ("insert", "update", "delete")])     # it writes nothing
+
+    def test_only_an_active_pharmacist_on_the_list_is_shown_a_prescriptions_directions(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        self.shop.add(f"{P} Pharmacist", name="off@shop", user="off@shop", full_name="Off Duty", active=0,
+                      valid_until="2027-10-22")
+        for operator in ("cash@shop", "off@shop", ""):
+            with self.subTest(operator):
+                self.assertEqual(self.scan("AMOX", operator=operator), (200, {"verdict": "allow"}))
+        self.assertEqual(self.dose(self.scan("AMOX", operator="ph@shop")[1]), [self.TAKE])
+
+    def test_a_tapering_dose_listed_twice_on_one_prescription_is_one_dose(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions="2 tablets a day for 3 days")
+        self.shop.add(f"{P} Prescription Item", parent="RX1", item_code="AMOX", qty=3, directions="then 1 a day for 3 days")
+        self.shop.add(f"{P} Prescription Item", parent="RX1", item_code="AMOX", qty=3, directions="then 1 a day for 3 days")
+        self.assertEqual(self.dose(self.scan("AMOX")[1]), ["2 tablets a day for 3 days; then 1 a day for 3 days"])
+        self.shop.add(f"{P} Prescription Item", parent="RX1", item_code="AMOX", qty=3, directions="then half " * 12)
+        code, out = self.scan("AMOX")
+        self.assertEqual((code, self.dose(out)), (200, []))                    # over 140: typed, never cut
+        self.assertIn("Type them on the line", out["message"])
 
     def test_the_newest_active_prescription_that_lists_the_medicine_gives_the_dose(self):
         self.shop.prescription("RX1", "Ann", "AMOX", 21, written="2026-09-01", directions="1 tablet a day")
@@ -1012,9 +1031,8 @@ class TestCall(unittest.TestCase):
     BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
 
     def setUp(self):
-        self.svc = app.Service(CONF)
-        # route -> (the point's key as the site knows it, its secret)
         self.svc = app.Service(dict(CONF, IVN_SECRET_DOSE="secret-dose"))
+        # route -> (the point's key as the site knows it, its secret)
         self.routes = {p: (k, f"secret-{k}") for p, (k, _point) in app.ROUTES.items()}
         self.routes.update({p: (k, f"secret-{k}") for p, k in app.CAPTURES.items()})       # 0.2.5's scan
         self.assertEqual(set(self.routes), set(app.ROUTES) | set(app.CAPTURES))     # every signed point route of the service

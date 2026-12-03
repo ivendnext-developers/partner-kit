@@ -884,7 +884,10 @@ class Service:
 
     def dose(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         """The scan capture: the line's *Dose* from the customer's newest active prescription that lists the item
-        (``rxrules.dose_answer``). Two reads; 503 when the shop cannot be read, so the till adds the item, flagged."""
+        (``rxrules.dose_answer``), only when the operator is an active pharmacist on the app's list (a counter
+        assistant's scan is answered with nothing, so no prescription is shown to them). The operator and the
+        prescriptions are read together, then the prescriptions' rows for the item; 503 when the shop cannot be read,
+        so the till adds the item, flagged."""
         route_key = CAPTURES[path]
         try:
             _name, secrets, shop = self.caller(route_key, headers)
@@ -905,8 +908,14 @@ class Service:
             if not shop:
                 raise ShopUnreadable("the shop has not handed over its integration user's key")
             since = (rxrules.today_at(0, self.now()) - datetime.timedelta(days=rxrules.DOSE_DAYS)).isoformat()
-            heads = self._list(shop, self.dt("Prescription"), ["name", "date_written", "status", "prescriber"],
-                               [["customer", "=", ctx["customer"]], ["status", "=", "Active"], ["date_written", ">=", since]])
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                ph = pool.submit(self._pharmacist_rows, shop, ctx["operator"])
+                rx = pool.submit(self._list, shop, self.dt("Prescription"), ["name", "date_written", "status", "prescriber"],
+                                 [["customer", "=", ctx["customer"]], ["status", "=", "Active"],
+                                  ["date_written", ">=", since]])
+                pharmacist, heads = self._pharmacist(ph.result()), rx.result()
+            if not (pharmacist and pharmacist["active"]):
+                return 200, {"verdict": "allow"}
             rows = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "directions"],
                               [["parent", "in", [r["name"] for r in heads]], ["item_code", "=", ctx["item"]]],
                               parent=self.dt("Prescription")) if heads else []

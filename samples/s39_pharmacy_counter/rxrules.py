@@ -823,52 +823,59 @@ def summary(lines: list) -> str:
 # The scan capture (``capture/1``, event scan) is the one moment a kit app may put a value on a new line, and it sends
 # the sale's customer and the item, never the sale details (the Rx number is typed later, at Pay). So the dose comes
 # from the customer's newest active prescription that lists the item; a line made by a scan is new, so there is never
-# a typed dose under it. The pharmacist sees it on the till's sheet before the line goes on, and can change it there.
+# a typed dose under it. Only a pharmacist on the app's list is answered with one (``Service.dose``). The till shows
+# it on a sheet before the line goes on: *Add with these details* adds both, *Don't add it* leaves the item off. Another
+# dose is typed over the line's *Dose* once the line is on.
 
 DOSE = "Dose"          # the line detail the dispensing label prints ({detail.Dose}); the shop makes it before installing
 DOSE_DAYS = 400        # a prescription written longer ago than this is never read for a dose (a prescription's life)
 
 
 def scan_context(body: dict) -> dict:
-    """A scan capture as the dose reads it (``event``, ``customer``, ``item``), or ``ValueError``. Any other event has
-    nothing to fill: its ``item`` is empty."""
+    """A scan capture as the dose reads it (``event``, ``customer``, ``operator``, ``item``), or ``ValueError``. Any
+    other event has nothing to fill: its ``item`` is empty."""
     if not isinstance(body, dict) or body.get("point") != "capture/1":
         raise ValueError("not a capture/1 call")
     ctx = body.get("context")
     if not isinstance(ctx, dict) or ctx.get("v") != 1:
         raise ValueError("no context")
     if ctx.get("event") != "scan":
-        return {"event": _text(ctx.get("event")), "customer": "", "item": ""}
+        return {"event": _text(ctx.get("event")), "customer": "", "operator": "", "item": ""}
     line = ctx.get("line")
     if not isinstance(line, dict) or not isinstance(line.get("item_code"), str) or not line["item_code"]:
         raise ValueError("the line names no item")
-    if not isinstance(ctx.get("customer") or "", str):
-        raise ValueError("customer is text")
-    return {"event": "scan", "customer": _text(ctx.get("customer")), "item": line["item_code"]}
+    for k in ("customer", "operator"):
+        if not isinstance(ctx.get(k) or "", str):
+            raise ValueError(f"{k} is text")
+    return {"event": "scan", "customer": _text(ctx.get("customer")), "operator": _text(ctx.get("operator")),
+            "item": line["item_code"]}
 
 
 def dose_answer(rx_headers: list, rx_items: list, item: str) -> dict:
     """The scan's answer: the newest active prescription that lists ``item`` gives the line its *Dose*, from its own
-    directions for that item, with a sentence naming the prescription. Nothing when no prescription lists the item, or
-    the newest that does has no directions for it (an older prescription's dose is never put on a newer one's line);
-    a sentence alone when the directions do not fit a line detail whole (never cut short on a label)."""
+    directions for that item (a tapering dose, the item listed twice: each distinct direction, joined by "; "), with a
+    sentence naming the prescription, its date and its prescriber. Nothing when no prescription lists the item, or the
+    newest that does has no directions for it (an older prescription's dose is never put on a newer one's line); a
+    sentence alone when the directions do not fit a line detail whole (never cut short on a label)."""
     listed = {i.get("parent") for i in rx_items if i.get("item_code") == item}
     rxs = sorted((r for r in rx_headers if r.get("name") in listed and _text(r.get("status")) in ("", "Active")),
                  key=lambda r: (_text(r.get("date_written"))[:10], r["name"]), reverse=True)
     if not rxs:
         return {"verdict": "allow"}
     rx = rxs[0]
-    words = next((_text(i.get("directions")) for i in rx_items
-                  if i.get("parent") == rx["name"] and i.get("item_code") == item and _text(i.get("directions"))), "")
-    words = " ".join(words.split())          # the prescription's lines, on one line
+    mine = [i for i in rx_items if i.get("parent") == rx["name"] and i.get("item_code") == item]
+    each = [" ".join(_text(i.get("directions")).split()) for i in mine]       # each row's lines, on one line
+    words = "; ".join(dict.fromkeys(w for w in each if w))
     if not words:
         return {"verdict": "allow"}
     name = plain(rx["name"], 60)
+    written = _date(rx.get("date_written"))
+    name_on = name + (f" of {written.day} {written.strftime('%b %Y')}" if written else "")
     if len(words) > TEXT_MAX or plain(words) != words:
         return {"verdict": "notice", "message": plain(f"The directions on {name} do not fit the line's {DOSE}. "
                                                       "Type them on the line.")}
     who = _text(rx.get("prescriber"))
-    return {"verdict": "notice", "message": plain(f"Directions from prescription {name}" + (f", {who}." if who else ".")),
+    return {"verdict": "notice", "message": plain(f"Directions from prescription {name_on}" + (f", {who}." if who else ".")),
             "line_attributes": [{"name": DOSE, "value": words}]}
 
 

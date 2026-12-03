@@ -681,7 +681,7 @@ class DoseFromPrescription(unittest.TestCase):
                  {"parent": "RX3", "item_code": "PARA", "directions": "as needed"}]     # the newest lists another item
         out = R.dose_answer(self.HEADS, items, "AMOX")
         self.assertEqual(out["line_attributes"], [{"name": R.DOSE, "value": "2 a day"}])
-        self.assertEqual(out["message"], "Directions from prescription RX2.")
+        self.assertEqual(out["message"], "Directions from prescription RX2 of 20 Oct 2026.")
         self.assertEqual(R.dose_answer(self.HEADS, items, "BREAD"), {"verdict": "allow"})
 
     def test_a_cancelled_prescription_never_gives_a_dose(self):
@@ -695,8 +695,8 @@ class DoseFromPrescription(unittest.TestCase):
 
     def test_only_a_scan_names_an_item(self):
         ctx = {"v": 1, "event": "scan", "customer": "Ann", "line": {"item_code": "AMOX"}}
-        self.assertEqual(R.scan_context({"point": "capture/1", "context": ctx}),
-                         {"event": "scan", "customer": "Ann", "item": "AMOX"})
+        self.assertEqual(R.scan_context({"point": "capture/1", "context": dict(ctx, operator="ph@shop")}),
+                         {"event": "scan", "customer": "Ann", "operator": "ph@shop", "item": "AMOX"})
         for event in ("qty_change", "customer_select", "customer_add"):
             self.assertEqual(R.scan_context({"point": "capture/1", "context": dict(ctx, event=event)})["item"], "")
         for bad in ({"point": "check/1", "context": ctx}, {"point": "capture/1", "context": dict(ctx, line={})}):

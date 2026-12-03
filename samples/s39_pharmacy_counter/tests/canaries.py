@@ -413,12 +413,20 @@ CANARIES = [
      S + "Dose.test_a_medicine_on_none_of_the_customers_prescriptions_stays_empty"),
     ("only a prescription that lists the item", RX, 'listed = {i.get("parent") for i in rx_items if i.get("item_code") == item}',
      'listed = {i.get("parent") for i in rx_items}', R + "DoseFromPrescription.test_the_newest_listing_the_item_gives_its_own_directions"),
-    ("never an older prescription's dose", RX, '                  if i.get("parent") == rx["name"] and i.get("item_code") == item and',
-     '                  if i.get("item_code") == item and', S + "Dose.test_the_newest_prescription_with_no_directions_gives_no_older_dose"),
+    ("never an older prescription's dose", RX,
+     'mine = [i for i in rx_items if i.get("parent") == rx["name"] and i.get("item_code") == item]',
+     'mine = [i for i in rx_items if i.get("item_code") == item]', S + "Dose.test_the_newest_prescription_with_no_directions_gives_no_older_dose"),
     ("a cancelled prescription gives no dose", RX, 'r.get("name") in listed and _text(r.get("status")) in ("", "Active")',
      'r.get("name") in listed', R + "DoseFromPrescription.test_a_cancelled_prescription_never_gives_a_dose"),
     ("directions are never cut short", RX, "    if len(words) > TEXT_MAX or plain(words) != words:", "    if False:",
      S + "Dose.test_directions_on_two_lines_are_one_and_directions_too_long_are_never_cut"),
+    ("the newest prescription first", RX, 'key=lambda r: (_text(r.get("date_written"))[:10], r["name"]), reverse=True)',
+     'key=lambda r: (_text(r.get("date_written"))[:10], r["name"]), reverse=False)',
+     S + "Dose.test_the_newest_active_prescription_that_lists_the_medicine_gives_the_dose"),
+    ("only a pharmacist is shown the directions", SV, '            if not (pharmacist and pharmacist["active"]):\n',
+     '            if False:\n', S + "Dose.test_only_an_active_pharmacist_on_the_list_is_shown_a_prescriptions_directions"),
+    ("a tapering dose keeps every step", RX, 'words = "; ".join(dict.fromkeys(w for w in each if w))',
+     'words = next((w for w in each if w), "")', S + "Dose.test_a_tapering_dose_listed_twice_on_one_prescription_is_one_dose"),
 ]
 
 
