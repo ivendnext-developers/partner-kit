@@ -10,7 +10,7 @@ A retailer runs a *shop and win* campaign: every so much a customer spends at it
 
 ## What the manager sees
 
-1. The manager makes a campaign: its company, its first and last days, the spend for one entry, the most entries a sale may give, the tills and the customer groups that take part (none listed: all), the winners, the reserves, and the prize in the retailer's words. The till does not say how many entries a sale earned, and a walk-in sale is never an entry, so the manager writes the rule in each register's *Receipt Footer* on its POS Profile (*One entry in this month's draw for every 2,000 spent on your name.*).
+1. The manager makes a campaign: its company, its first and last days, the spend for one entry, the most entries a sale may give, the tills and the customer groups that take part (none listed: all), the winners, the reserves, and the prize in the retailer's words. The till does not say how many entries a sale earned, and a walk-in sale is never an entry, so the manager adds a line with the rule to each register's *Receipt Footer* on its POS Profile (*One entry in this month's draw for every 2,000 spent on your name.*).
 
    <a id="the-campaign"></a>
 2. **Count entries**, any time: *"412 sales by 297 customers: 1,036 entries so far."*, and while the campaign runs, *"Draw winners from 1 Jan 2027."* The counts are written on the campaign.
