@@ -18,8 +18,8 @@ import recall  # noqa: E402
 
 NOW = datetime.datetime(2026, 10, 22, 6, 0, tzinfo=datetime.timezone.utc).timestamp()   # 09:00 in Nairobi
 TODAY = datetime.date(2026, 10, 22)
-SECRETS = {"block": "s40-block", "quarantine": "s40-quarantine", "worklist": "s40-worklist", "receipt": "s40-receipt", "disposal": "s40-disposal",
-           "count": "s40-count"}
+SECRETS = {"block": "s40-block", "quarantine": "s40-quarantine", "worklist": "s40-worklist", "dispose": "s40-dispose",
+           "receipt": "s40-receipt", "disposal": "s40-disposal", "count": "s40-count"}
 DISP, FRONT, QUAR = "Dispensary - ICG", "Front - ICG", "Quarantine - ICG"
 STAMP = "2026-10-20 10:00:00.000001"
 
@@ -129,6 +129,8 @@ class FakeTenant:
         self.refuse_transfer = None     # a store whose transfer the shop refuses
         self.fail_reblock = set()       # lots the shop will not let the app block again
         self.lock_rule_edit = {}
+        self.prices = []                # Item Price rows, as the record API lists them
+        self.issue_check = None         # the shop's disposal check, run on the app's own issue before it books
 
     def put_own(self, kind: str, name: str, rec: dict):
         self.own[(f"{self.p.upper().replace('_', ' ')} {kind}", name)] = dict(rec, name=name, modified=STAMP)
@@ -167,6 +169,8 @@ class FakeTenant:
             out = [dict(v, name=k) for k, v in self.sales[doctype].items()]
         elif doctype == "Stock Entry":
             out = [dict(r) for r in self.entries]
+        elif doctype == "Item Price":
+            out = [dict(r) for r in self.prices]
         elif doctype == "Warehouse":
             out = [{"name": k, "company": v, "parent_warehouse": self.parents.get(k)} for k, v in self.warehouses.items()]
         elif doctype == "Retail Save Rule":
@@ -186,8 +190,14 @@ class FakeTenant:
     def create(self, doctype, body, timeout=None):
         self._gate(("create", doctype))
         if doctype == "Stock Entry":
-            return self._transfer(body)
-        name = f"{body.get('notice')}--{body.get('store')}" if doctype.endswith("Recall Store Progress") else body["name"]
+            return self._issue(body) if body.get("purpose") == "Material Issue" else self._transfer(body)
+        if doctype.endswith("Recall Store Progress"):
+            name = f"{body.get('notice')}--{body.get('store')}"
+        elif doctype.endswith("Disposal Record") and "name" not in body:       # the shop names it DSP-#####
+            name = f"DSP-{sum(1 for dt, _ in self.own if dt == doctype) + 1:05d}"
+            body = dict(body, workflow_state=f"{self.p.upper().replace('_', ' ')} Draft")
+        else:
+            name = body["name"]
         if (doctype, name) in self.own:
             raise app.TenantError("POST -> HTTP 409", 409, "DuplicateEntryError")
         self.own[(doctype, name)] = dict(body, name=name, modified=STAMP)
@@ -215,6 +225,33 @@ class FakeTenant:
                 self.bundles.append({"name": f"{name}-{i}-{sign}", "voucher_type": "Stock Entry", "voucher_no": name,
                                      "warehouse": wh, "docstatus": 1, "is_cancelled": 0,
                                      "entries": [{"batch_no": row["batch_no"], "qty": sign * row["qty"]}]})
+        self.stock_entries.append((copy.deepcopy(body), name))
+        self.writes.append(("create", "Stock Entry", name, body))
+        return {"name": name, "docstatus": 1}
+
+    def _issue(self, body):
+        """A submitted Material Issue, as the shop books it: refused for a disabled lot (the shop's own lot fence), for
+        more than the store holds, or by the shop's disposal check (``issue_check``: the app's own check, called as the
+        shop calls it); else its bundle rows take the stock and the record API lists its lines."""
+        name = f"MAT-STE-{len(self.stock_entries) + 1:05d}"
+        if self.issue_check and self.issue_check(dict(body, name=name)) != "allow":
+            raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError")
+        for row in body["items"]:
+            if row.get("batch_no") and self.lots[row["batch_no"]]["disabled"]:
+                raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError")
+            held = sum(e["qty"] for b in self.bundles if b["docstatus"] == 1 and not b["is_cancelled"]
+                       and b["warehouse"] == row["s_warehouse"] and b["voucher_type"] != "POS Invoice"
+                       for e in b["entries"] if e["batch_no"] == row.get("batch_no"))
+            if row["qty"] > held + 1e-9:
+                raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "NegativeStockError")
+        key = f"{self.p}_disposal_record"
+        for i, row in enumerate(body["items"]):
+            self.bundles.append({"name": f"{name}-{i}", "voucher_type": "Stock Entry", "voucher_no": name,
+                                 "warehouse": row["s_warehouse"], "docstatus": 1, "is_cancelled": 0,
+                                 "entries": [{"batch_no": row.get("batch_no"), "qty": -row["qty"]}]})
+            self.entries.append({"name": name, key: body.get(key), "docstatus": 1, "item_code": row["item_code"],
+                                 "batch_no": row.get("batch_no"), "transfer_qty": row["qty"],
+                                 "serial_and_batch_bundle": None})
         self.stock_entries.append((copy.deepcopy(body), name))
         self.writes.append(("create", "Stock Entry", name, body))
         return {"name": name, "docstatus": 1}

@@ -21,6 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RC, CK, M, S, C = "test_recall.Recall.", "test_checks.", "test_many_shops.ManyShops.", "service/app.py", "recall.py"
 W = "test_recall.Worklist."
 Q = "test_recall.Quarantine."
+D = "test_recall.Disposal."
 
 CANARIES = [
     # the lot fence
@@ -45,8 +46,18 @@ CANARIES = [
      RC + "test_r8_the_clock_fills_what_the_notice_left_blank_and_never_overwrites"),
     ("a store's own status is kept", S, '{"qty_found": q, "modified": r.get("modified")}', '{"qty_found": q, "status": "To do", "modified": r.get("modified")}',
      RC + "test_r9_a_store_progress_per_store_and_a_stores_own_work_kept"),
-    ("the pharmacist's action is kept", C, '"action": kept.get((r["batch_no"], r.get("warehouse") or "")) or "To check"', '"action": "To check"',
+    ("the pharmacist's action is kept", C, '    return kept or "To check"\n', '    return "To check"\n',
      W + "test_w3_the_pharmacists_action_is_kept_across_a_refresh"),
+    ("a lot with its own price reads Marked down", C, '    if priced and kept in (None, "", "To check", "Marked down"):\n        return "Marked down"\n', "",
+     W + "test_w6_a_marked_down_lot_shows_its_price_and_end_and_reads_marked_down"),
+    ("Marked down by hand with no price goes back", C, '    if not priced and kept == "Marked down":\n        return "To check"\n', "",
+     W + "test_w7_marked_down_by_hand_with_no_price_goes_back_to_to_check"),
+    ("only today's price is the lot's", C, "        if (frm and frm > today) or (upto and upto < today):\n            continue\n        if lot not in out", "        if lot not in out",
+     W + "test_w6_a_marked_down_lot_shows_its_price_and_end_and_reads_marked_down"),
+    ("of several lists, the lowest price", C, " or rate < out[lot][\"price_list_rate\"]:", ":",
+     W + "test_w6_a_marked_down_lot_shows_its_price_and_end_and_reads_marked_down"),
+    ("a buying price is never the lot's selling price", S, ', ["selling", "=", 1]])', "])",
+     W + "test_w6_a_marked_down_lot_shows_its_price_and_end_and_reads_marked_down"),
     ("only medicine lots are listed with no expiry", C, ' or not (items.get(b.get("item")) or {}).get("has_expiry_date")', "",
      W + "test_w4_medicine_lots_with_no_expiry_listed_and_others_not"),
     # receiving
@@ -154,10 +165,32 @@ CANARIES = [
     # Move to quarantine (PH-AF2B A1 job 3)
     ("a till sale whose day is open is not moved", C, "            out[k] += q                       # a sale is negative; a till return (positive) is not yet on the ledger", "            pass",
      Q + "test_q1_each_stores_stock_moves_to_quarantine_and_the_lot_stays_blocked"),
-    ("the lot is blocked again whatever happened", S, "        finally:\n            for lot in lifted:", "        finally:\n            for lot in []:",
+    ("the lot is blocked again whatever happened", S, "        unblocked = []\n        for lot in lifted:", "        unblocked = []\n        for lot in []:",
      Q + "test_q3_a_refused_transfer_is_named_and_the_lot_is_blocked_again"),
-    ("a lot not blocked again is said", S, "                except TenantError:\n                    unblocked.append(lot)", "                except TenantError:\n                    pass",
+    ("a lot not blocked again is said", S, "            except TenantError:\n                unblocked.append(lot)", "            except TenantError:\n                pass",
      Q + "test_q4_a_lot_the_app_cannot_block_again_is_said_first"),
+    # the disposal: prepared from the notice, issued from its record (PH-AF2C A4)
+    ("a disposal's issue blocks its lots again", S, "        finally:\n            unblocked = self.reblock(door, lifted)\n        if err is not None and not unblocked and",
+     "        finally:\n            unblocked = []\n        if err is not None and not unblocked and",
+     D + "test_i1_make_stock_entry_takes_the_destroyed_packs_off_and_the_lot_stays_blocked"),
+    ("a disposal's issue unblocks its lots for its own post", S, "            self.lift(door, got, lots, lifted)\n", "",
+     D + "test_i1_make_stock_entry_takes_the_destroyed_packs_off_and_the_lot_stays_blocked"),
+    ("the issue names its disposal record", S, "key: name, \"items\": rows,", "\"items\": rows,",
+     D + "test_i1_make_stock_entry_takes_the_destroyed_packs_off_and_the_lot_stays_blocked"),
+    ("a disposal is issued once", S, "        if done:\n            return recall.message(\"Make stock entry\"", "        if False:\n            return recall.message(\"Make stock entry\"",
+     D + "test_i2_a_second_press_issues_nothing_more"),
+    ("a refused issue is said, not raised", S, " and (err.code is None or err.code in (401, 403) or err.kind == STALE):", ":",
+     D + "test_i3_a_refused_issue_is_said_and_the_lot_is_blocked_again"),
+    ("a prepared disposal is Recalled", S, '"reason": "Recalled"', '"reason": "Expired"',
+     D + "test_p1_one_record_per_quarantine_store_filled_from_the_notice_and_opened"),
+    ("a waiting record gets no second", S, "            if store in waiting:", "            if False:",
+     D + "test_p2_a_second_press_makes_no_second_record_while_its_stock_entry_is_not_made"),
+    ("one record per quarantine store", C, "            out.setdefault(store, []).append(", "            out.setdefault(\"\", []).append(",
+     D + "test_p3_each_quarantine_store_gets_its_own_record_for_its_own_stores_disposal_check"),
+    ("only quarantine stock is disposed of", S, ".items() if k[0] in q_stores}\n        if not held:", ".items()}\n        if not held:",
+     D + "test_p4_before_the_move_nothing_is_prepared_and_the_next_step_is_named"),
+    ("a line with no count is never issued", C, " or q <= 0:\n            problems.append", ":\n            problems.append",
+     D + "test_i5_a_record_with_a_line_it_cannot_issue_is_said_and_nothing_moves"),
     ("a store with two quarantine stores is named, never guessed", C, "    return same[0] if len(same) == 1 else None", "    return same[0] if same else None",
      Q + "test_q6_a_company_with_two_quarantine_stores_names_one_on_the_stores_progress"),
     ("a quarantine store is never a store to empty", C, " if q > 1e-9 and k[0] not in q_stores}", " if q > 1e-9}",

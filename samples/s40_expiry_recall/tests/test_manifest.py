@@ -130,6 +130,46 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sorted(k for k, x in f.items() if not x.get("read_only")), ["action"])
         self.assertEqual(sum(x.get("columns", 0) for x in f.values() if x.get("in_list_view")), 10)
 
+    def test_the_disposal_is_prepared_from_the_notice_and_issued_from_its_record(self):
+        """The walk (PH-AF2C A4): the recalled lot could not be chosen on the record, and nothing took the destroyed
+        packs off the stock after *Record the visit*."""
+        a = {d["label"]: d for d in self.m["desk_actions"]}
+        prep, issue = a["Prepare the disposal"], a["Make stock entry"]
+        self.assertEqual((prep["record_type"], prep["service"], prep["conditions"], prep["roles"]),
+                         ("PP RCL Recall Notice", "dispose", a["Move to quarantine"]["conditions"],
+                          a["Block these batches"]["roles"]))
+        self.assertIn("lots(batch)", prep["send_fields"])
+        self.assertEqual((issue["record_type"], issue["service"], issue["states"], issue["send_fields"]),
+                         ("PP RCL Disposal Record", "dispose", ["PP RCL Visit recorded"], "name"))
+        wf, = self.m["workflows"]
+        self.assertIn(issue["states"][0], {s["state"] for s in wf["states"]})
+        self.assertLessEqual(len(issue["confirm_text"]), 140)
+        rec = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Disposal Record")
+        me, = [p for p in rec["permissions"] if p["role"] == "PP RCL Integration"]
+        self.assertEqual((me["read"], me["create"], me["write"]), (1, 1, 0))     # it makes the draft, never edits one
+        self.assertIn("Recalled", next(f for f in rec["fields"] if f["fieldname"] == "reason")["options"].split("\n"))
+        self.assertIn({"doctype": "PP RCL Disposal Record", "link_doctype": "Stock Entry",
+                       "link_fieldname": "pp_rcl_disposal_record", "group": "Stock"}, self.m["links"])
+        self.assertIn("pp_rcl_disposal_record", {c["fieldname"] for c in self.m["custom_fields"] if c["dt"] == "Stock Entry"})
+        form = next(f for f in rec["fields"] if f["fieldname"] == "signed_form")
+        self.assertIn("Needed before Record the visit", form["description"])   # said on the form, not at the last press
+
+    def test_move_to_quarantines_question_points_at_the_stock_found_per_store(self):
+        """The walk: the question named no store, count or destination; the notice's table names them."""
+        q = {d["label"]: d for d in self.m["desk_actions"]}["Move to quarantine"]["confirm_text"]
+        notice = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Recall Notice")
+        table = next(f for f in notice["fields"] if f["fieldname"] == "stock")["label"]
+        self.assertIn(table, q)
+        self.assertLessEqual(len(q), 140)
+
+    def test_the_worklist_reads_each_lots_own_price(self):
+        rights = {r["doctype"]: r["rights"] for r in self.m["role_rights"] if r["role"] == "PP RCL Integration"}
+        self.assertEqual(rights["Item Price"], ["read"])
+        lot = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Worklist Lot")
+        f = {x["fieldname"]: x for x in lot["fields"]}
+        self.assertTrue(f["price"].get("in_list_view") and f["price"].get("read_only"))
+        self.assertEqual(f["days_left"].get("in_list_view"), 0)       # said 0, never left out, so an update drops it
+
     def test_the_one_origin_is_the_services(self):
         subs = self.m["extension_subscriptions"]
         self.assertEqual(sorted(self.m["allowed_urls"]), sorted(s["endpoint_url"] for s in subs))

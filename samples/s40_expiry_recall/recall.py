@@ -1,9 +1,11 @@
 """S40 — *Expiry and recall*: the pure core (no framework, no network), shared by the service and its tests.
 
-Six doors call one service, each signed with its own subscription's secret:
+Seven doors call one service, each signed with its own subscription's secret:
 
     desk_action/1   Block these batches   on a Recall Notice   {"records": [{"doctype", "name", "fields": {…, "lots": [{"batch"}]}}]}
     desk_action/1   Move to quarantine    on a Recall Notice   the same shape
+    desk_action/1   Prepare the disposal  on a Recall Notice   the same shape  } one door, ``dispose``: the
+    desk_action/1   Make stock entry      on a Disposal Record {"records": [{"doctype", "name", "fields": {"name"}}]}  } record type says which
     desk_action/1   Refresh               on an Expiry Worklist {"records": [{"doctype", "name", "fields": {"store", "window_days"}}]}
     doccheck/1      a Purchase Receipt's submit                 {"doctype", "event", "name", "user", "fields": {…, "items": […]}}
     doccheck/1      a Stock Entry's submit                      the same shape
@@ -84,6 +86,14 @@ def press_of(body: dict, record_type: str) -> tuple[str, dict, str]:
         raise ValueError(f"not a {record_type}")
     fields = rec.get("fields") if isinstance(rec.get("fields"), dict) else {}
     return rec["name"], fields, ctx.get("user") if isinstance(ctx.get("user"), str) else ""
+
+
+def record_type_of(body) -> str:
+    """The record type a press names (its first record's), ``""`` when it names none: one service answers two buttons."""
+    recs = (body.get("context") or {}).get("records") if isinstance(body, dict) and isinstance(body.get("context"), dict) \
+        else None
+    rec = recs[0] if isinstance(recs, list) and recs else None
+    return rec.get("doctype") or "" if isinstance(rec, dict) and isinstance(rec.get("doctype"), str) else ""
 
 
 def lots_of(fields: dict) -> list[str]:
@@ -283,13 +293,54 @@ def customers(entries: list[dict], docs: dict, lots: list[str]) -> list[dict]:
 ACTIONS = ("", "To check", "Marked down", "Returned to supplier", "Moved to quarantine")
 
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def lot_prices(rows: list[dict], today: datetime.date) -> dict:
+    """lot → its own selling price valid ``today`` (an Item Price naming the lot: ``batch_no``, ``price_list_rate``,
+    ``currency``, ``valid_from``, ``valid_upto``), the lowest where several lists price it. Whoever wrote it (a markdown
+    app, or a person on the item's prices), a lot with a price of its own is a lot marked down."""
+    out = {}
+    for r in rows if isinstance(rows, list) else []:
+        rate, lot = r.get("price_list_rate") if isinstance(r, dict) else None, (r or {}).get("batch_no")
+        if not lot or not isinstance(rate, (int, float)) or isinstance(rate, bool):
+            continue
+        frm, upto = date_of(r.get("valid_from")), date_of(r.get("valid_upto"))
+        if (frm and frm > today) or (upto and upto < today):
+            continue
+        if lot not in out or rate < out[lot]["price_list_rate"]:
+            out[lot] = r
+    return out
+
+
+def price_words(row: dict | None) -> str:
+    """*KES 680.00 until 23 Dec 2026* (the worklist's *Lot's price*); blank for a lot with no price of its own."""
+    if not row:
+        return ""
+    rate = row["price_list_rate"]
+    money = f"{row.get('currency') or ''} {rate:,.{2 if round(rate, 2) == rate else 3}f}".strip()
+    upto = date_of(row.get("valid_upto"))
+    return fit(money + (f" until {upto.day} {MONTHS[upto.month - 1]} {upto.year}" if upto else ""), 140)
+
+
+def action_for(kept, priced: bool) -> str:
+    """A row's *Action*: *Marked down* while the lot has a price of its own (unless the person chose a return or
+    quarantine), and never *Marked down* while it has none; else what the person chose, or *To check*."""
+    if priced and kept in (None, "", "To check", "Marked down"):
+        return "Marked down"
+    if not priced and kept == "Marked down":
+        return "To check"
+    return kept or "To check"
+
+
 def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, window: int, today: datetime.date,
-             kept: dict) -> tuple[list[dict], list[dict]]:
+             kept: dict, prices: dict | None = None) -> tuple[list[dict], list[dict]]:
     """(near-expiry rows, no-expiry rows). ``stock``: the shop's lot read (``batch_no``, ``warehouse``, ``qty``; it
     already leaves out disabled lots); ``batches``: lot → its ``item``, ``expiry_date``, ``disabled``, ``batch_qty``;
     ``items``: item → ``has_expiry_date``; ``kept``: ``(lot, store)`` → the action the pharmacist chose, kept across
-    refreshes. A near-expiry row is a lot with stock in the store whose expiry is within ``window`` days (a lot past its
-    date is listed too, with negative days left). A no-expiry row is a lot of an item with *Has Expiry Date* and no
+    refreshes; ``prices``: lot → its own selling price row (``lot_prices``), shown and read as *Marked down*. A near-expiry
+    row is a lot with stock in the store whose expiry is within ``window`` days (a lot past its date is listed too, with
+    negative days left). A no-expiry row is a lot of an item with *Has Expiry Date* and no
     expiry date, disabled or not (the setup script's sweep disables them)."""
     near = []
     for r in stock if isinstance(stock, list) else []:
@@ -306,7 +357,9 @@ def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, w
         near.append({"batch": r["batch_no"], "item": b.get("item") or "", "item_name": fit(str(b.get("item_name") or b.get("item") or ""), 140),
                      "store": r.get("warehouse") or "",
                      "qty": q, "expiry_date": exp.isoformat(), "days_left": left,
-                     "action": kept.get((r["batch_no"], r.get("warehouse") or "")) or "To check"})
+                     "price": price_words((prices or {}).get(r["batch_no"])),
+                     "action": action_for(kept.get((r["batch_no"], r.get("warehouse") or "")),
+                                          r["batch_no"] in (prices or {}))})
     near.sort(key=lambda x: (x["days_left"], x["store"], x["batch"]))
     gaps = []
     for name, b in sorted(batches.items()):
@@ -629,6 +682,78 @@ def disposal_answer(problems: list[str]) -> dict:
     if not problems:
         return {"verdict": "allow"}
     return {"verdict": "refuse", "reason": every_reason(problems)}
+
+
+# ── the disposal: prepared from a notice, taken off the stock from its record ─────────────────────────────────────────
+
+
+def disposal_lines(held: dict, lots: dict) -> dict:
+    """``{quarantine store: [{"item", "batch", "qty"}]}`` for one disposal record per quarantine store: ``held`` is
+    ``{(store, lot): quantity}`` in the stock unit, ``lots`` lot → its ``item``. A lot whose item could not be read is
+    left out (the record's line needs its item)."""
+    out = {}
+    for (store, lot), q in sorted(held.items()):
+        item = (lots.get(lot) or {}).get("item")
+        if item and q > 1e-9:
+            out.setdefault(store, []).append({"item": item, "batch": lot, "qty": round(q, 6)})
+    return out
+
+
+def _lots_words(lines_: list) -> str:
+    """*29 of lot X* · *41 of 2 lots* · *5 on 2 lines* (a line with no lot: an item not tracked by lot)."""
+    n, lots = units(sum(x["qty"] for x in lines_)), sorted({x["batch"] for x in lines_ if x.get("batch")})
+    if lots and all(x.get("batch") for x in lines_):
+        return f"{n} of lot {lots[0]}" if len(lots) == 1 else f"{n} of {len(lots)} lots"
+    return f"{n} on {len(lines_)} line{'s' if len(lines_) != 1 else ''}"
+
+
+def prepare_answer(records: list, record_type: str) -> dict:
+    """*Prepared DSP-00021 (Quarantine - WP: 29 of lot X). Record the regulator's visit on it, then press Make stock
+    entry.* ``records``: (name, store, its lines, made now), in store order; the first is opened."""
+    made = [f"{n} ({s}: {_lots_words(ls)})" for n, s, ls, new in records if new]
+    kept = [f"{n} ({s})" for n, s, _, new in records if not new]
+    words = []
+    if made:
+        words.append("Prepared " + ", ".join(made) + ".")
+    if kept:
+        words.append("Already prepared, its stock entry not yet made: " + ", ".join(kept) + ".")
+    first = records[0][0]
+    words.append(f"{first} is open: record the regulator's visit on it, then press Make stock entry.")
+    out = message("Prepare the disposal", " ".join(words), "success", refresh=False)
+    out["open_record"] = {"doctype": record_type, "name": first}
+    return out
+
+
+def issue_lines(record: dict) -> tuple[list, list]:
+    """(the record's lines as ``{"item", "batch", "qty"}``, the problems that stop the stock entry). A line needs its item
+    and a count above 0; a lot is left blank only for an item not tracked by lot (the shop refuses it otherwise)."""
+    out, problems = [], []
+    for i, row in enumerate(record.get("lines") or [], 1):
+        if not isinstance(row, dict):
+            continue
+        q = row.get("qty")
+        if not row.get("item") or not isinstance(q, (int, float)) or isinstance(q, bool) or q <= 0:
+            problems.append(f"line {i} has no item or no count")
+            continue
+        out.append({"item": row["item"], "batch": row.get("batch") or "", "qty": q})
+    if not out and not problems:
+        problems.append("it has no lines")
+    return out, problems
+
+
+def issue_answer(store: str, entry: str | None, lines_: list, unblocked: list, refused: bool = False) -> dict:
+    """*Took 9 of lot X off the stock of Quarantine - WP (MAT-STE-00012).* A lot the app could not block again comes
+    first."""
+    words = []
+    if unblocked:
+        words.append(f"Lot {', '.join(unblocked)} is not blocked again: press Block these batches on its notice now.")
+    if refused or not entry:
+        words.append(f"Not taken off the stock: iVendNext refused the issue. Check that {store} still holds each "
+                     f"line's lot and count, then press again.")
+    else:
+        words.append(f"Took {_lots_words(lines_)} off the stock of {store} ({entry}).")
+    level = "warning" if unblocked or refused or not entry else "success"
+    return message("Make stock entry", " ".join(words), level)
 
 
 # ── a press's answer (the Desk action's closed vocabulary) ────────────────────────────────────────────────────────
