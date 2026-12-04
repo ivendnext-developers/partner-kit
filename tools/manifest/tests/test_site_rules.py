@@ -58,6 +58,20 @@ class FeedDescription(unittest.TestCase):
             bad = [r for r in site(json.loads(f.read_text())) if "description" in r["reason"]]
             self.assertEqual(bad, [], f.parent.name)
 
+class ServiceLabel(unittest.TestCase):
+    """A till service's label holds 1 to 40 characters (the installer's own words)."""
+
+    def test_a_label_over_40_characters_is_refused_and_40_passes(self):
+        m = copy.deepcopy(BASE)
+        m["extension_subscriptions"] = [{"key": "k", "point": "check", "label": "x" * 40}]
+        self.assertEqual([r for r in site(m) if "label" in r["reason"]], [])
+        m["extension_subscriptions"][0]["label"] = "x" * 41
+        self.assertTrue(any("1 to 40 characters (41)" in r["reason"] for r in site(m)))
+
+    def test_every_sample_label_fits(self):
+        for f in sorted((HERE.parents[2] / "samples").glob("*/manifest.json")):
+            bad = [r for r in site(json.loads(f.read_text())) if "label" in r["reason"]]
+            self.assertEqual(bad, [], f.parent.name)
 
 if __name__ == "__main__":
     unittest.main()
