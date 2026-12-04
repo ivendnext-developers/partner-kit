@@ -1182,6 +1182,9 @@ PAGE_KEYS = {
 def _extension_subscriptions(v: _V):
     for i, s in enumerate(v.list_of("extension_subscriptions")):
         w, key = f"extension_subscriptions[{i}]", s.get("key")
+        label = s.get("label")
+        if label is not None and not (isinstance(label, str) and 1 <= len(label) <= 40):
+            v.refuse(w, key, "the label must be 1 to 40 characters (the site refuses the install)")
         if "max_discount_percent" in s:
             v.refuse(
                 w,

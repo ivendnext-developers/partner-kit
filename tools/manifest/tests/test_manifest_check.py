@@ -186,6 +186,7 @@ KEPT = [
         "update_field is one of the app's own fields",
     ),
     ("a module's discount", KINDS, _sub(max_discount_percent=10), "the shop's to set"),
+    ("a service label over 40", KINDS, _sub(label="x" * 41), "1 to 40 characters"),
     (
         "a payer's clearing mode",
         KINDS,
