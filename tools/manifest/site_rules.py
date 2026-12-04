@@ -8,6 +8,8 @@ them first, in the words the install would use:
    in a field of 140 characters: *"'Application Description' ... will get truncated, as max characters allowed is 140"*.
 2. **A record type's name holds at most 61 characters.** iVendNext keeps a table for each: *"Doctype name is limited to 61
    characters"*. A long app name with a sample's long names can reach it.
+3. **A till service's label holds 1 to 40 characters.** *"The label must be 1 to 40 characters"*, met on two demo sites on 4 December
+   2026 by the App library's pharmacy counter rules 1.1.9 (S39 manifest 0.3.0); the update was taken back.
 
     python3 tools/manifest/site_rules.py samples/s33_click_and_collect/manifest.json    # exit 0 = none; 1 = refused
 
@@ -23,6 +25,7 @@ import sys
 
 DESCRIPTION_MAX = 140    # Registered Application's description field
 NAME_MAX = 61            # a record type's name
+LABEL_MAX = 40           # an extension subscription's label
 
 
 def _rows(m, kind):
@@ -46,6 +49,11 @@ def refusals(m: dict) -> list[dict]:
             out.append({"where": f"registered_applications[{i}]", "name": r.get("name"),
                         "reason": f"the description is {len(d)} characters; the shop keeps at most {DESCRIPTION_MAX} "
                                   "(CharacterLengthExceededError at install)"})
+    for i, s in enumerate(_rows(m, "extension_subscriptions")):
+        label = s.get("label")
+        if label is not None and not (isinstance(label, str) and 1 <= len(label) <= LABEL_MAX):
+            out.append({"where": f"extension_subscriptions[{i}]", "name": s.get("key"),
+                        "reason": f"The label must be 1 to {LABEL_MAX} characters ({len(label) if isinstance(label, str) else 0})"})
     return out
 
 
