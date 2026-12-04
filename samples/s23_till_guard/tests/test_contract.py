@@ -39,6 +39,13 @@ class ContractTest(unittest.TestCase):
             out = guard.on_scan_shelf(ctx, [later, sooner])
             self.assertEqual((out["verdict"], check.errors("partner_capture", "scan_answer", out)), ("notice", []))
 
+    def test_the_walk_in_question_with_the_shops_buttons_holds(self):    # POS build 2.1.0.749's buttons
+        rules = guard.settings_of(dict(SETTINGS, walk_in_question="Walk-in sale. A club member?",
+                                       walk_in_yes="Pay as walk-in " + "x" * 40, walk_in_no="Add club number"))
+        out = guard.walk_in_question(context(), rules, True)
+        self.assertIn("buttons", out)
+        self.assertEqual(check.errors("partner_check", "answer", out), [], out)
+
     def test_a_bad_answer_is_caught_by_the_contract(self):        # the checker is live
         self.assertTrue(check.errors("partner_check", "answer", {"verdict": "approve"}))
         self.assertTrue(check.errors("partner_capture", "scan_answer", {"verdict": "confirm"}))

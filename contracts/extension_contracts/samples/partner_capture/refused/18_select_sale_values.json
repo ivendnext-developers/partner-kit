@@ -1,0 +1,15 @@
+{
+  "extension_point": "partner_capture",
+  "contract": "select_answer",
+  "about": "A select puts values on lines, never on the sale.",
+  "payload": {
+    "verdict": "allow",
+    "sale_attributes": [
+      {
+        "sale_attribute": "Loyalty Tier",
+        "attribute_value": "Gold"
+      }
+    ]
+  },
+  "expect_refusal": "the answer carries a key allow does not allow here"
+}

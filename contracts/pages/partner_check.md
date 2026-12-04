@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 36ef159653ba, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ bfc78b6ba2d3, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -148,6 +148,7 @@ tick the consent (section 5).
 | allow, some tenders off | `{"verdict":"allow","exclude_tenders":["Gift Certificate"],"reason":"…"}` | those tenders are drawn dimmed with *"Not for this sale: ⟨reason⟩"*: the payment screen's tiles, its gift card and loyalty forms, and a split's legs. On a layaway plan's placement they stay off the plan: its instalments, its final payment and the cash deposit a till takes for it refuse them with the same words; on an order's placement (or a change) they stay off the order: the balance taken at its delivery, and the card push for it, refuse them the same way (a card already charged books and is flagged) |
 | refuse | `{"verdict":"refuse","reason":"…"}` | *"This sale can't be paid"* (on a refund *"This refund can't go ahead"*) and your sentence; back where the payment or refund began |
 | ask | `{"verdict":"ask","question":"…"}` | Yes / No; *No* goes back to the basket |
+| ask, your own two buttons | `{"verdict":"ask","question":"Walk-in sale.","buttons":{"yes":"Pay as walk-in","no":"Add club number"}}` | your two words in place of *Yes* and *No*: `no` is the pale button and goes back, as *No* does; `yes` is the dark one and goes on, as *Yes* does |
 | approve | `{"verdict":"approve","reason":"…"}` | a manager who is not the cashier signs in on the till |
 
 `approve` only for a subscription with **May ask for a manager's approval**; the manager needs **May Approve
@@ -180,11 +181,12 @@ basket, so a fill there is not written and nobody is asked again), or by a modul
 separator, direction-override, private-use or surrogate characters (the marks Arabic and Persian text
 carries are fine); `exclude_tenders` names 1 to 20 different tenders of `offered_tenders` and needs a
 `reason`; `fill` names 1 to 10 sale details, each one your subscription lists, each value plain text of 1
-to 140 characters, and never rides `refuse`. Anything else refuses
+to 140 characters, and never rides `refuse`; `buttons` rides only `ask`, names both `yes` and `no`
+and nothing else, each plain text of 1 to 30 characters. Anything else refuses
 the whole answer, and your down answer applies.
 
 **Several checks** are asked in `sequence`: the first refusal ends the round, exclusions add up, questions
-are asked in turn.
+are asked in turn, each with its own buttons.
 
 ⚠ A card terminal cannot tell a credit card from a debit card before it charges. Excluding the store's
 **first** card method stops card payments at the till and the exchange (the split screen checks the type
@@ -229,7 +231,8 @@ characters"* · *"⟨verdict⟩ needs a reason"* · *"ask needs a question"* · 
 different names"* · *"exclude_tenders names a tender the sheet does not offer"* · *"exclude_tenders needs a
 reason"* · *"allow carries a reason only with exclude_tenders"* · *"this service may not fill a sale detail"* ·
 *"fill must name 1 to 10 sale details"* · *"fill names a sale detail the subscription does not let it fill"* ·
-*"each value filled must be plain text of 1 to 140 characters"*.
+*"each value filled must be plain text of 1 to 140 characters"* · *"buttons must name yes and no"* ·
+*"each button must be plain text of 1 to 30 characters"*.
 
 **When the subscription is saved:** *"Nobody can approve a partner's check yet. A manager needs
 May Approve a Partner's Check on their Retail Permission and write access to Retail Override Request."* ·
@@ -309,7 +312,7 @@ shop, on the server online and on the till offline. It has no network: nothing i
   of steps or writes an answer refused whole takes your down answer. A module never fills: a `fill` from it
 is refused whole, since a fill is priced again on the server, which a till offline cannot do. The till names no tenders offline,
   so `exclude_tenders` there also takes the down answer, and so does `approve` (nobody approves in person
-  offline).
+  offline). An `ask` with `buttons` is drawn with your two words, as it is online.
 - **When it cannot be asked.** A return asks no module. A sale that also pays money back (a returned item
   or a cash-out rung with it) carries a negative amount the encoding cannot write, so the module is not
   asked and your down answer applies in these words: declared `refuse`, *"⟨label⟩ can't check a sale that
@@ -404,7 +407,9 @@ order paid by card."* An order here is one taken at the till (section 3).
 > HMAC-SHA256 of `<timestamp>.<raw body>`) before parsing, refuse a timestamp more than 300 seconds off,
 > and answer within 3 seconds. Read money as integer minor units with `currency_exponent`. Answer one of
 > `allow`, `allow` with `exclude_tenders` and a `reason`, `refuse`, `ask` or `approve`; texts plain, 1 to
-> 140 characters. Never return a price, a line or a payment. `allow`, `ask` and `approve` may carry
+> 140 characters. An `ask` whose two answers are not a plain yes and no may carry `buttons`,
+> `{"yes": "…", "no": "…"}`, each plain text of 1 to 30 characters: `yes` goes on, `no` goes back to the
+> basket. Never return a price, a line or a payment. `allow`, `ask` and `approve` may carry
 > `fill`, an object of the sale details the subscription's `fill_attributes` lists, each to a plain-text
 > value; a sale your fill changes is sent again filled: fill the same values (a changed value is dropped).
 > Nothing is filled on a return, beside a third-party payer, at a placement (an order — a quote converted to

@@ -172,15 +172,24 @@ answering presses keeps nothing.
      dose) takes each distinct direction, joined by `; `. Answer with a value only when the scan's `operator` is an
      active pharmacist on your list: the directions are the patient's, and a counter assistant's scan gets `allow`.
    - Filter on the item field the label prints first (`<prefix>_strength`), so only medicines are asked. The drug
-     schedule cannot be the filter: on Item it is a table, and the filter takes a field holding one value. An item field
-     set on more than 2,000 enabled items stops the install; ship a copy naming the chain's item groups instead. The
-     shop limits the service to the dispensary's POS Profiles after the install.
+     schedule cannot be the filter: on Item it is a table, and the filter takes a field holding one value. Before POS
+     build 2.1.0.749 an item field set on more than 2,000 enabled items stops the install (ship a copy naming the
+     chain's item groups); from it the field may name any number, and offline the till carries the first 2,000 by item
+     code (one past those goes on offline unasked and unflagged). The shop limits the service to the dispensary's POS Profiles after the install.
    - `notice` needs POS build 2.0.0.654 or later; an older build applies the down answer (`allow_and_flag`: the item
      goes on, flagged, with no dose).
    - A scan's line is new, so a dose typed on the line is never replaced. Never answer a quantity change with a value:
      its line may carry one. A till key is no better here: its press sends the lines' items but not their values, so it
      would replace a typed dose. Directions longer than 140 characters are never cut short on a label: say so and add
      nothing.
+   - **The doses when the patient is put on after the medicines** (a second `capture` subscription, event
+     `customer_select`; POS build 2.1.0.749 and later). The select sends the customer and the operator, never the
+     lines, so answer `allow` with `line_attributes` rows `{item_code, name: "Dose", value}` for every medicine on the
+     customer's active prescriptions (the newest prescription that lists each; at most ten rows); the till fills only
+     the rung lines of those items whose *Dose* is empty, after the pharmacist presses *Add with these details*. Only
+     for an active pharmacist on your list, as at the scan. Down answer `allow_and_flag` (a capture takes no plain
+     `allow`); an older till refuses the rows whole. A select service holds Pay until its answer is recorded and a POS
+     Profile takes one, so the shop limits it to the dispensary's tills.
    - The layout installs switched on. A label layout cannot change in a later update: ship a changed one under a new
      name.
    - The markets that name a dispensing label's contents: Abu Dhabi (from a bulk pack) and Dubai (a part pack) ask the
@@ -233,8 +242,9 @@ erases after its own retention.
   plan's placement at the till, which fills nothing: type it there.
 - **The dispensing label has no patient name and no dispensing date:** the label door's list has neither. It needs a
   connection, and prints the dose only from a basket line.
-- **The dose fills itself only when the customer is on the sale before the medicine is rung,** from their newest active
-  prescription that lists it. Otherwise, the pharmacist types it on the line. Train the dispensary's staff to put the
+- **The dose fills itself when the customer is on the sale before the medicine is rung,** from their newest active
+  prescription that lists it, and, from POS build 2.1.0.749, when the customer is put on after (one press for the rung
+  lines; where a customer-add service is on, a customer the cashier just created there is not asked). Otherwise, the pharmacist types it on the line. Train the dispensary's staff to put the
   customer on the sale first, then the medicines, and to press ＋ for more packs rather than scan again (a line with a
   dose is never merged).
 - **The prescriptions register prints no age and no price:** a print or report may not read the patient's record yet,

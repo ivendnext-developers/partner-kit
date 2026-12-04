@@ -1,6 +1,6 @@
 {
  "app": "third-party-payer",
- "version": "0.5.5",
+ "version": "0.5.6",
  "port": 8080,
  "health": "/health",
  "size": "small",

@@ -851,6 +851,19 @@ def scan_context(body: dict) -> dict:
             "item": line["item_code"]}
 
 
+def _newest_first(rx_headers) -> list:
+    """The active prescriptions, the newest written first (the same day: by name)."""
+    return sorted((r for r in rx_headers if _text(r.get("status")) in ("", "Active")),
+                  key=lambda r: (_text(r.get("date_written"))[:10], r["name"]), reverse=True)
+
+
+def _directions(rows) -> str:
+    """One prescription's directions for one medicine: each row's lines on one line, each distinct direction once, joined
+    by "; " (a tapering dose lists the medicine twice)."""
+    each = [" ".join(_text(i.get("directions")).split()) for i in rows]
+    return "; ".join(dict.fromkeys(w for w in each if w))
+
+
 def dose_answer(rx_headers: list, rx_items: list, item: str) -> dict:
     """The scan's answer: the newest active prescription that lists ``item`` gives the line its *Dose*, from its own
     directions for that item (a tapering dose, the item listed twice: each distinct direction, joined by "; "), with a
@@ -858,14 +871,11 @@ def dose_answer(rx_headers: list, rx_items: list, item: str) -> dict:
     newest that does has no directions for it (an older prescription's dose is never put on a newer one's line); a
     sentence alone when the directions do not fit a line detail whole (never cut short on a label)."""
     listed = {i.get("parent") for i in rx_items if i.get("item_code") == item}
-    rxs = sorted((r for r in rx_headers if r.get("name") in listed and _text(r.get("status")) in ("", "Active")),
-                 key=lambda r: (_text(r.get("date_written"))[:10], r["name"]), reverse=True)
+    rxs = _newest_first(r for r in rx_headers if r.get("name") in listed)
     if not rxs:
         return {"verdict": "allow"}
     rx = rxs[0]
-    mine = [i for i in rx_items if i.get("parent") == rx["name"] and i.get("item_code") == item]
-    each = [" ".join(_text(i.get("directions")).split()) for i in mine]       # each row's lines, on one line
-    words = "; ".join(dict.fromkeys(w for w in each if w))
+    words = _directions(i for i in rx_items if i.get("parent") == rx["name"] and i.get("item_code") == item)
     if not words:
         return {"verdict": "allow"}
     name = plain(rx["name"], 60)
@@ -878,6 +888,55 @@ def dose_answer(rx_headers: list, rx_items: list, item: str) -> dict:
     return {"verdict": "notice", "message": plain(f"Directions from prescription {name_on}" + (f", {who}." if who else ".")),
             "line_attributes": [{"name": DOSE, "value": words}]}
 
+
+
+# ── the doses on customer select (1.3.0; POS build 2.1.0.749 and later) ─────
+# A pharmacist rings the medicines first and puts the patient on after: the scan capture above was asked with no customer,
+# so it had no prescription to read. The customer-select capture is asked when the patient is put on; the request names
+# no lines, so the answer names every medicine on the patient's prescriptions by item, and the till fills only the rung
+# lines of those items whose *Dose* is still empty, after the pharmacist sees them (*Add with these details*).
+
+DOSE_ROWS = 10        # a select's answer carries 1 to 10 line values (capture/1, ``line_attributes_by_item``)
+
+
+def select_context(body: dict) -> dict:
+    """A customer-select capture as the doses read it (``event``, ``customer``, ``operator``), or ``ValueError``. Any other
+    event has nothing to answer: its ``customer`` is empty."""
+    if not isinstance(body, dict) or body.get("point") != "capture/1":
+        raise ValueError("not a capture/1 call")
+    ctx = body.get("context")
+    if not isinstance(ctx, dict) or ctx.get("v") != 1:
+        raise ValueError("no context")
+    if ctx.get("event") != "customer_select":
+        return {"event": _text(ctx.get("event")), "customer": "", "operator": ""}
+    who = ctx.get("customer")
+    if not isinstance(who, dict) or not isinstance(who.get("customer") or "", str):
+        raise ValueError("the customer is not named")
+    if not isinstance(ctx.get("operator") or "", str):
+        raise ValueError("operator is text")
+    return {"event": "customer_select", "customer": _text(who.get("customer")), "operator": _text(ctx.get("operator"))}
+
+
+def doses_answer(rx_headers: list, rx_items: list) -> dict:
+    """The select's answer: for each medicine on the patient's active prescriptions, the newest prescription that lists it
+    gives its *Dose*, as ``dose_answer`` reads it (each distinct direction, joined by "; "), named by item; at most
+    DOSE_ROWS medicines, the newest prescriptions' first. A medicine whose newest prescription has no directions for it,
+    or whose directions do not fit a line detail whole, is left out (never an older prescription's dose, never cut
+    short). Nothing to fill: ``allow`` alone, and the till opens nothing."""
+    seen, rows = set(), []
+    for rx in _newest_first(rx_headers):
+        mine = [i for i in rx_items if i.get("parent") == rx["name"] and isinstance(i.get("item_code"), str)]
+        for item in dict.fromkeys(i["item_code"] for i in mine):
+            if item in seen:
+                continue
+            seen.add(item)
+            words = _directions(i for i in mine if i["item_code"] == item)
+            if not words or len(words) > TEXT_MAX or plain(words) != words or not item.strip() or len(item) > TEXT_MAX:
+                continue
+            rows.append({"item_code": item, "name": DOSE, "value": words})
+            if len(rows) == DOSE_ROWS:
+                return {"verdict": "allow", "line_attributes": rows}
+    return {"verdict": "allow", "line_attributes": rows} if rows else {"verdict": "allow"}
 
 # ── after the keeping period (0.1.4) ─────────────────────────────────────────
 # The Records Officer's act, never a timer: on a <prefix> Erasure, *List patients due* puts on it each patient whose

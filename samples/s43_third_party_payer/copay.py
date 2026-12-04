@@ -19,7 +19,7 @@ comments describe), never ported:
   (``Before the limit``) or before it (``After the limit``);
 - **co-pay before or after the discount**: the co-pay % is taken of the amount before the sale's discount (the discount
   is then wholly the payer's) or after it (shared);
-- **no partial refunds**: a sale the plan covers is returned whole or not at all;
+- **no partial refunds**: the lines the plan paid a share of are returned together and whole, or not at all;
 - **a customer barred from sales a third party pays** (Customer ``pp_icp_insurance_barred``).
 
 Two departures from that add-on, on purpose:
@@ -66,7 +66,7 @@ WORDS = {
     "zero_on_list": "{item} has no price on {payer}'s list: the customer pays it.",  # VR-36, informational
     "not_covered": "{item} is not covered by {plan}: the customer pays it.",  # informational, never a refusal
     "over_limit": "{plan} covers {limit} of {item} on one sale: the customer pays the rest.",
-    "partial_return": "A sale {payer} paid part of is returned whole: return every line of it.",
+    "partial_return": "A sale {payer} paid part of is returned whole: return every line it paid for.",
     "pays_nothing": "{plan} pays nothing on this sale: the customer pays it all.",
 }
 MESSAGE_MAX = 140           # the door takes a message of at most 140 characters
@@ -347,10 +347,14 @@ def return_split(claim_lines: list[dict], returned: list[dict], earlier: list[di
                  no_partial_refund: bool = False, places: int = 2) -> dict:
     """What a return gives back.
 
-    claim_lines: the claim's lines {line_id, qty, amount, payer_share} (the sale as it was booked);
+    claim_lines: every line of the sale {line_id, qty, amount, payer_share}, as it was booked, a line the payer paid
+        nothing of with payer_share 0 (a filed claim leaves those out, claims.py: add them back, or a return of one alone
+        reads as unknown_line);
     returned: this return's lines {line_id, qty} (positive quantities);
     earlier: the quantities earlier returns already gave back {line_id, qty}.
-    With ``no_partial_refund`` a return must give back every line still held, in full; anything else is refused.
+    With ``no_partial_refund`` (the plan's *Returned whole*) only the lines the payer paid a share of count, as the POS
+    counts them from build 2.1.0.749: a return that takes any of them must take every one, each in full; a line the
+    payer paid nothing of (kept on the sale as the customer's) comes back alone, or stays. Anything else is refused.
     """
     held = {c["line_id"]: D(c["qty"]) for c in claim_lines}
     for e in earlier or []:
@@ -364,7 +368,8 @@ def return_split(claim_lines: list[dict], returned: list[dict], earlier: list[di
     if over:
         return {"answer": "refuse", "code": "over_return", "message": "More is returned than the sale still holds.",
                 "lines": []}
-    if no_partial_refund and any(back.get(lid, ZERO) != q for lid, q in held.items() if q > 0):
+    shared = {c["line_id"]: D(c["qty"]) for c in claim_lines if D(c["payer_share"]) != 0}
+    if no_partial_refund and set(back) & set(shared) and any(back.get(lid, ZERO) != q for lid, q in shared.items()):
         return {"answer": "refuse", "code": "partial_return", "message": WORDS["partial_return"].format(payer="the payer"),
                 "lines": []}
     lines, pay_back, pat_back = [], ZERO, ZERO

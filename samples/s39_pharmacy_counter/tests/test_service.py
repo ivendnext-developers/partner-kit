@@ -1002,6 +1002,92 @@ class Dose(Base):
         self.assertEqual(self.dose(svc.handle("POST", "/rxc/dose", h, raw)[1]), [self.TAKE])
 
 
+
+def select_body(customer="Ann", operator="ph@shop", event="customer_select"):
+    """A customer-select capture (``capture/1``) as the shop sends it when a customer is put on the sale: no lines."""
+    ctx = {"v": 1, "point": "capture", "event": event, "challenge_id": "c" * 32, "sale_ref": "sale-1",
+           "store": "Dispensary - S", "pos_profile": "Dispensary", "operator": operator, "lang": "en",
+           "customer": {"customer": customer, "customer_name": customer, "phone": "", "email": "", "customer_group": ""}}
+    return {"point": "capture/1", "context": ctx}
+
+
+class Doses(Base):
+    """1.3.0 (Partner KE-POS-ASKS H2, POS build 2.1.0.749 and later): the medicines rung before the patient was put on take
+    their *Dose* when the patient is: the select names no lines, so every medicine on the patient's prescriptions is
+    named by item, and the till fills only the rung lines of those items whose *Dose* is empty."""
+    TAKE = "1 tablet twice a day for 5 days"
+
+    def setUp(self):
+        super().setUp()
+        self.svc = app.Service(dict(CONF, IVN_SECRET_DOSE="secret-dose", IVN_SECRET_DOSES="secret-doses"), api=self.shop,
+                               now=lambda: NOW)
+
+    def select(self, *a, secret="secret-doses", **k):
+        raw = json.dumps(select_body(*a, **k)).encode()
+        return self.svc.handle("POST", "/rxc/doses", sign(raw, secret), raw)
+
+    def test_each_medicine_on_the_patients_prescriptions_is_named_with_its_dose(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, written="2026-10-01", directions=self.TAKE)
+        self.shop.prescription("RX2", "Ann", "PARA", 10, written="2026-10-20", directions="2 tablets as needed")
+        code, out = self.select()
+        self.assertEqual(code, 200)
+        self.assertEqual(out, {"verdict": "allow", "line_attributes": [
+            {"item_code": "PARA", "name": "Dose", "value": "2 tablets as needed"},
+            {"item_code": "AMOX", "name": "Dose", "value": self.TAKE}]})
+        self.assertFalse([c for c in self.shop.calls if c[0] in ("insert", "update", "delete")])     # it writes nothing
+
+    def test_the_newest_prescription_that_lists_a_medicine_decides_and_never_an_older_dose(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, written="2026-09-01", directions="1 tablet a day")
+        self.shop.prescription("RX2", "Ann", "AMOX", 14, written="2026-10-20", directions=self.TAKE)
+        self.shop.prescription("RX3", "Ann", "TRAM", 7, written="2026-09-02", directions="1 at night")
+        self.shop.prescription("RX4", "Ann", "TRAM", 7, written="2026-10-21", directions="")
+        self.shop.prescription("RX5", "Ann", "PARA", 7, written="2026-10-22", directions="stopped", status="Cancelled")
+        self.assertEqual(self.select()[1]["line_attributes"], [{"item_code": "AMOX", "name": "Dose", "value": self.TAKE}])
+
+    def test_only_an_active_pharmacist_on_the_list_is_answered(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        for operator in ("cash@shop", ""):
+            with self.subTest(operator):
+                self.assertEqual(self.select(operator=operator), (200, {"verdict": "allow"}))
+
+    def test_nothing_to_fill_is_allow_alone(self):
+        self.assertEqual(self.select(), (200, {"verdict": "allow"}))                      # no prescription
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions="take one " * 20)    # too long for a line detail
+        self.assertEqual(self.select(), (200, {"verdict": "allow"}))
+        self.shop.prescription("RX2", "Bob", "TRAM", 10, directions="1 at night")         # another patient's
+        self.assertEqual(self.select(), (200, {"verdict": "allow"}))
+
+    def test_directions_the_till_would_refuse_are_left_out_never_sent(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, written="2026-10-01", directions="1 tablet if pain > 5")
+        self.shop.prescription("RX2", "Ann", "PARA", 10, written="2026-10-02", directions="2 tablets as needed")
+        self.assertEqual(self.select()[1]["line_attributes"], [{"item_code": "PARA", "name": "Dose", "value": "2 tablets as needed"}])
+
+    def test_a_row_naming_no_item_is_skipped(self):
+        import rxrules
+        out = rxrules.doses_answer([{"name": "RX1", "date_written": "2026-10-01", "status": "Active"}],
+                                   [{"parent": "RX1", "item_code": None, "directions": "1 a day"},
+                                    {"parent": "RX1", "item_code": "AMOX", "directions": self.TAKE}])
+        self.assertEqual(out["line_attributes"], [{"item_code": "AMOX", "name": "Dose", "value": self.TAKE}])
+
+    def test_at_most_ten_medicines_the_newest_prescriptions_first(self):
+        for n in range(12):
+            self.shop.prescription(f"RX{n:02d}", "Ann", f"MED{n:02d}", 7, written=f"2026-10-{n + 1:02d}", directions=f"dose {n}")
+        rows = self.select()[1]["line_attributes"]
+        self.assertEqual([r["item_code"] for r in rows], [f"MED{n:02d}" for n in range(11, 1, -1)])
+
+    def test_another_event_and_a_missing_customer_read_nothing(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        self.assertEqual(self.select(event="customer_add"), (200, {"verdict": "allow"}))
+        self.assertEqual(self.select(customer=""), (200, {"verdict": "allow"}))
+        self.assertFalse(self.shop.calls)
+
+    def test_signed_with_its_own_secret_and_503_when_the_shop_cannot_be_read(self):
+        self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
+        self.assertEqual(self.select(secret="secret-dose")[0], 401)
+        self.shop.fail = True
+        self.assertEqual(self.select()[0], 503)          # the customer goes on, flagged, with no dose
+        self.assertEqual(app.Service(CONF, api=self.shop).handle("POST", "/rxc/doses", {}, b"{}")[0], 401)   # no secret set
+
 class WebServer(unittest.TestCase):
     def test_the_real_server_answers_a_signed_call_and_health(self):
         shop = FakeShop().pharmacy()
@@ -1031,7 +1117,7 @@ class TestCall(unittest.TestCase):
     BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
 
     def setUp(self):
-        self.svc = app.Service(dict(CONF, IVN_SECRET_DOSE="secret-dose"))
+        self.svc = app.Service(dict(CONF, IVN_SECRET_DOSE="secret-dose", IVN_SECRET_DOSES="secret-doses"))
         # route -> (the point's key as the site knows it, its secret)
         self.routes = {p: (k, f"secret-{k}") for p, (k, _point) in app.ROUTES.items()}
         self.routes.update({p: (k, f"secret-{k}") for p, k in app.CAPTURES.items()})       # 0.2.5's scan

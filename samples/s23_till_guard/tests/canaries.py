@@ -19,6 +19,10 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CANARIES = [
+    ("the shop's two buttons ride the walk-in question", "guard.py", '            out["buttons"] = dict(rules["walk_in_buttons"])',
+     "            pass", "test_guard.WalkIn.test_the_shops_two_buttons_ride_the_question_when_both_are_set"),
+    ("one button alone is never sent", "guard.py", 'return {"yes": yes, "no": no} if yes and no else None',
+     'return {"yes": yes, "no": no} if yes or no else None', "test_guard.WalkIn.test_one_button_alone_or_none_sends_none"),
     ("a member is never asked the walk-in's question", "guard.py", "return customer in {c for c in (cash_customer, profile_customer) if c}",
      "return True", "test_guard.WalkIn.test_who_is_the_walk_in"),
     ("a walk-in that cannot be read is allowed", "service/app.py", "        except Exception as e:                      # whatever goes wrong with the walk-in: allow, it is a reminder\n",

@@ -14,7 +14,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE), str(HERE.parent / "service"), str(R
 import check  # noqa: E402
 import rxrules  # noqa: E402
 from test_rules import line, rule, rx, shop, ctx, decide  # noqa: E402
-from test_service import desk_body, till_body  # noqa: E402
+from test_service import desk_body, select_body, till_body  # noqa: E402
 
 MANIFEST = json.loads((HERE.parent / "manifest.json").read_text())
 RUN = os.environ.get("BENCH_RUN", "/nonexistent")     # a recorded bench scenario (its "received" check contexts)
@@ -28,6 +28,15 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(check.errors("partner_check", "request", body), [])
         body = desk_body("Sales Invoice", "SI-1", [{"item_code": "AMOX", "item_group": "Rx", "stock_qty": 21000}], rx="RX1")
         self.assertEqual(check.errors("doccheck", "request", body), [])
+
+    def test_the_doses_on_customer_select_hold_the_select_contract(self):    # 1.3.0, POS build 2.1.0.749
+        self.assertEqual(check.errors("partner_capture", "select_request", select_body()), [])
+        heads = [{"name": f"RX{n:02d}", "date_written": f"2026-10-{n + 1:02d}", "status": "Active"} for n in range(12)]
+        items = [{"parent": f"RX{n:02d}", "item_code": f"MED{n:02d}", "directions": f"dose {n}"} for n in range(12)]
+        items.append({"parent": "RX11", "item_code": "MED00", "directions": "x" * 141})        # too long: left out
+        for out in (rxrules.doses_answer(heads, items), rxrules.doses_answer(heads[:1], items[:1]),
+                    rxrules.doses_answer([], [])):
+            self.assertEqual(check.errors("partner_capture", "select_answer", out), [], out)
 
     def test_every_refusal_the_rules_give_holds_at_the_till_and_on_the_desk(self):
         long = "X" * 200

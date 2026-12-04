@@ -69,6 +69,24 @@ class WalkIn(unittest.TestCase):
     def test_a_return_is_never_asked(self):
         self.assertEqual(guard.walk_in_question(context(stage="return"), self.on, True), {"verdict": "allow"})
 
+    def test_the_shops_two_buttons_ride_the_question_when_both_are_set(self):   # POS build 2.1.0.749 and later
+        rules = guard.settings_of(dict(SETTINGS, walk_in_question="Walk-in sale. A club member?",
+                                       walk_in_yes="Pay as walk-in", walk_in_no="Add club number"))
+        self.assertEqual(guard.walk_in_question(context(), rules, True),
+                         {"verdict": "ask", "question": "Walk-in sale. A club member?",
+                          "buttons": {"yes": "Pay as walk-in", "no": "Add club number"}})
+
+    def test_one_button_alone_or_none_sends_none(self):   # the till takes both or neither; blank = its own Yes / No
+        for yes, no in (("Pay as walk-in", ""), ("", "Add club number"), ("", ""), (None, None), ("<>", "No")):
+            rules = guard.settings_of(dict(SETTINGS, walk_in_question=self.Q, walk_in_yes=yes, walk_in_no=no))
+            self.assertEqual(guard.walk_in_question(context(), rules, True), {"verdict": "ask", "question": self.Q})
+
+    def test_a_button_is_plain_and_fits_the_tills_thirty_characters(self):
+        b = guard.buttons_of("<b>Pay</b> as walk-in " + "x" * 40, "Add club number")
+        self.assertLessEqual(len(b["yes"]), 30)
+        self.assertNotIn("<", b["yes"])
+        self.assertEqual(guard.buttons_of("Yes", "No"), {"yes": "Yes", "no": "No"})
+
 
 class CheckRules(unittest.TestCase):
     rules = guard.settings_of(SETTINGS)
