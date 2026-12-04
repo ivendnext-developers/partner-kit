@@ -149,8 +149,12 @@ CANARIES = [
     ("the member number masked", SV, '"member_label": "…" + num[-4:],', '"member_label": num,',
      S + "Calls.test_covers_lists_the_customers_cover_with_the_member_number_masked"),
     # returns
-    ("no partial refunds", CP, "    if no_partial_refund and any(", "    if False and any(",
+    ("no partial refunds", CP, "    if no_partial_refund and set(back)", "    if False and set(back)",
      R + "Returns.test_no_partial_refund_refuses_part_of_a_sale"),
+    ("whole counts a paid line's own quantity", CP, 'shared = {c["line_id"]: D(c["qty"]) for c',
+     'shared = {c["line_id"]: held[c["line_id"]] for c', R + "Returns.test_whole_return_counts_only_the_lines_the_plan_paid"),
+    ("a line the plan paid nothing of comes back alone", CP, 'for c in claim_lines if D(c["payer_share"]) != 0}',
+     "for c in claim_lines}", R + "Returns.test_whole_return_counts_only_the_lines_the_plan_paid"),
     ("the last unit takes what is left", CP, "        if q == held_before:", "        if False:",
      R + "Returns.test_three_returns_of_a_third_add_up_to_the_cent"),
     ("over-return", CP, "    over = [lid for lid, q in back.items() if q > held[lid]]", "    over = []",

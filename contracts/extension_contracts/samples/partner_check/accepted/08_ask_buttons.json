@@ -1,0 +1,21 @@
+{
+  "extension_point": "partner_check",
+  "contract": "answer",
+  "about": "A question whose two answers the app names: the buttons read its words, not Yes and No.",
+  "given": {
+    "offered": [
+      "Cash",
+      "Credit Card",
+      "Gift Certificate"
+    ],
+    "may_approve": false
+  },
+  "payload": {
+    "verdict": "ask",
+    "question": "Walk-in sale. Pay without a club number?",
+    "buttons": {
+      "yes": "Pay as walk-in",
+      "no": "Add club number"
+    }
+  }
+}

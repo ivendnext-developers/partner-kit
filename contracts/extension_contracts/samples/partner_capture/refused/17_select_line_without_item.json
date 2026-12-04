@@ -1,0 +1,15 @@
+{
+  "extension_point": "partner_capture",
+  "contract": "select_answer",
+  "about": "A select's line value names no item; the request carries no lines, so it could land on none.",
+  "payload": {
+    "verdict": "allow",
+    "line_attributes": [
+      {
+        "name": "Dose",
+        "value": "1 tablet once a day"
+      }
+    ]
+  },
+  "expect_refusal": "each line attribute row must be exactly {item_code, name, value}"
+}

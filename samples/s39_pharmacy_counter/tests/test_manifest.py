@@ -34,10 +34,10 @@ class ManifestTest(unittest.TestCase):
         rights = {r["role"]: r["rights"] for r in MANIFEST["role_rights"] if r.get("doctype") == "Retail Label Layout"}
         self.assertEqual(rights, {"PP RXC Pharmacist": ["print"], "PP RXC Pharmacist in Charge": ["print"]})
 
-    def test_eight_services_with_the_designs_down_answers(self):
+    def test_nine_services_with_the_designs_down_answers(self):
         self.assertEqual({k: (s["point"], s.get("down_answer")) for k, s in SUBS.items()},
                          {"dispensary": ("check", "refuse"), "front": ("check", "allow_and_flag"),
-                          "dose": ("capture", "allow_and_flag"),
+                          "dose": ("capture", "allow_and_flag"), "doses": ("capture", "allow_and_flag"),
                           "desk_order": ("doccheck", "refuse"), "desk_delivery": ("doccheck", "refuse"),
                           "desk_invoice": ("doccheck", "refuse"),
                           "list_due": ("desk_action", None), "erase": ("desk_action", None)})
@@ -231,6 +231,12 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(dose["timeout_seconds"], 3)          # a scan's time to answer
         (lay,) = MANIFEST["label_layouts"]
         self.assertIn("{detail.%s}" % rxrules.DOSE, lay["template"])
+
+    def test_the_doses_are_asked_when_the_patient_is_put_on_the_sale(self):
+        # 1.3.0 (Partner KE-POS-ASKS H2): a customer-select service, beside the scan's, in a select's time to answer
+        doses = SUBS["doses"]
+        self.assertEqual(doses["settings"], {"event": "customer_select"})
+        self.assertLessEqual(doses["timeout_seconds"], 3)
 
     def test_the_erasure_is_the_records_officers_act_and_its_record_is_changed_by_nobody(self):
         officer, integ = f"{P} Records Officer", f"{P} Integration"

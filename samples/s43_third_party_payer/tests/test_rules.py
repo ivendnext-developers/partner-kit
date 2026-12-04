@@ -306,6 +306,44 @@ class Returns(unittest.TestCase):
         r = C.return_split(CLAIM, [{"line_id": "1", "qty": 6}, {"line_id": "2", "qty": 5}], no_partial_refund=True)
         self.assertEqual(r["answer"], "cover")
 
+    def test_whole_return_counts_only_the_lines_the_plan_paid(self):
+        # POS build 2.1.0.749: a plan's *Returned whole* counts only the lines it paid a share of. Line 3 is a medicine
+        # off the plan's list, paid in full by the customer (payer share 0): it comes back alone, all of it to the customer.
+        claim = CLAIM + [{"line_id": "3", "qty": 2, "amount": "80", "payer_share": "0"}]
+        r = C.return_split(claim, [{"line_id": "3", "qty": 2}], no_partial_refund=True)
+        self.assertEqual(r["answer"], "cover")
+        self.assertEqual(r["totals"], {"payer_back": "0", "patient_back": "80"})
+        r = C.return_split(claim, [{"line_id": "3", "qty": 1}], no_partial_refund=True)
+        self.assertEqual((r["answer"], r["totals"]), ("cover", {"payer_back": "0.00", "patient_back": "40.00"}))
+        # the lines the plan paid, whole, without the customer's own line: every share back, to the cent
+        r = C.return_split(claim, [{"line_id": "1", "qty": 6}, {"line_id": "2", "qty": 5}], no_partial_refund=True)
+        self.assertEqual(r["answer"], "cover")
+        self.assertEqual(r["totals"], {"payer_back": "692.00", "patient_back": "208.00"})
+        # any paid line taken in part, or left behind, refuses the return, the customer's own line with it or not
+        for back in ([{"line_id": "1", "qty": 6}],
+                     [{"line_id": "1", "qty": 6}, {"line_id": "2", "qty": 4}],
+                     [{"line_id": "3", "qty": 2}, {"line_id": "1", "qty": 3}],
+                     [{"line_id": "3", "qty": 2}, {"line_id": "2", "qty": 5}]):
+            r = C.return_split(claim, back, no_partial_refund=True)
+            self.assertEqual((r["answer"], r["code"], r["lines"]), ("refuse", "partial_return", []), back)
+        self.assertEqual(r["message"], "A sale the payer paid part of is returned whole: return every line it paid for.")
+        # everything at once is a whole return too
+        r = C.return_split(claim, [{"line_id": "1", "qty": 6}, {"line_id": "2", "qty": 5}, {"line_id": "3", "qty": 2}],
+                           no_partial_refund=True)
+        self.assertEqual(r["totals"], {"payer_back": "692.00", "patient_back": "288.00"})
+        # the customer's own line back today, the paid lines whole next week: each passes, every share back once
+        earlier = [dict(line_id="3", qty=2, payer_back="0", amount_back="80")]
+        r = C.return_split(claim, [{"line_id": "1", "qty": 6}, {"line_id": "2", "qty": 5}], earlier, no_partial_refund=True)
+        self.assertEqual((r["answer"], r["totals"]), ("cover", {"payer_back": "692.00", "patient_back": "208.00"}))
+        # a paid line already returned in part is not whole any more: the rest of it, with every other paid line, is
+        # refused, as the till refuses it (whole counts the line's own quantity, never what is left of it)
+        earlier = [dict(line_id="1", qty=2, payer_back="142.62", amount_back="180.00")]
+        r = C.return_split(claim, [{"line_id": "1", "qty": 4}, {"line_id": "2", "qty": 5}], earlier, no_partial_refund=True)
+        self.assertEqual((r["answer"], r["code"]), ("refuse", "partial_return"))
+        # without the rule, a part of a paid line comes back in proportion, as before
+        r = C.return_split(claim, [{"line_id": "1", "qty": 3}])
+        self.assertEqual(r["totals"], {"payer_back": "213.93", "patient_back": "56.07"})
+
     def test_more_than_the_sale_holds_is_refused(self):
         earlier = [dict(line_id="1", qty=6, payer_back="427.86", amount_back="540")]
         self.assertEqual(C.return_split(CLAIM, [{"line_id": "1", "qty": 1}], earlier)["code"], "over_return")

@@ -52,6 +52,10 @@ class ManifestTest(unittest.TestCase):
         (dt,) = MANIFEST["doctypes"]
         (f,) = [f for f in dt["fields"] if f["fieldname"] == "walk_in_question"]
         self.assertEqual((f["fieldtype"], f.get("reqd"), f.get("default")), ("Data", None, None))   # blank: off
+        for name in ("walk_in_yes", "walk_in_no"):       # blank: the till's own Yes / No (and no older till is sent them)
+            (b,) = [f for f in dt["fields"] if f["fieldname"] == name]
+            self.assertEqual((b["fieldtype"], b.get("reqd"), b.get("default"), b.get("length")), ("Data", None, None, 30))
+            self.assertIn("2.1.0.749", b["description"])
 
     def test_the_settings_record_type_opens_its_help(self):
         (ps,) = MANIFEST["property_setters"]

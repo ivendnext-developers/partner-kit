@@ -38,7 +38,8 @@ TEXT_MAX = 140        # every sentence the till shows: plain text, 1 to 140 char
 LINES_SEEN = 500      # the check is sent at most this many lines: a most-lines rule above LINES_SEEN - 1 could never refuse
 QUESTION = "Check this item before it goes on the sale. Add it?"
 NO_RULES = {"max_qty": 0.0, "lowest_price": 0.0, "approval_from": 0.0, "approval_answer": "ask", "question": QUESTION,
-            "shelf_warning": False, "max_lines": 0, "lowest_list": "", "walk_in_question": ""}
+            "shelf_warning": False, "max_lines": 0, "lowest_list": "", "walk_in_question": "",
+            "walk_in_buttons": None}
 
 
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
@@ -103,7 +104,18 @@ def settings_of(doc: dict | None) -> dict:
             "shelf_warning": str(doc.get("warn_shorter_shelf_life") or "0").strip() in ("1", "True", "true"),
             "max_lines": min(int(_number(doc.get("max_lines_per_sale"))), LINES_SEEN - 1),
             "lowest_list": str(doc.get("lowest_price_list") or "").strip(),
-            "walk_in_question": plain(doc.get("walk_in_question") or "")}
+            "walk_in_question": plain(doc.get("walk_in_question") or ""),
+            "walk_in_buttons": buttons_of(doc.get("walk_in_yes"), doc.get("walk_in_no"))}
+
+
+BUTTON_MAX = 30       # a button's words on the till's question: plain text, 1 to 30 characters (check/1 ``buttons``)
+
+
+def buttons_of(yes, no) -> dict | None:
+    """*Yes button* and *No button* for the walk-in question (POS build 2.1.0.749 and later): ``{"yes", "no"}`` when the shop
+    set both, else None, and the till shows its own *Yes* / *No*. One alone is not sent: the till takes both or neither."""
+    yes, no = plain(yes or "", BUTTON_MAX), plain(no or "", BUTTON_MAX)
+    return {"yes": yes, "no": no} if yes and no else None
 
 
 def plain(text, n: int = TEXT_MAX) -> str:
@@ -251,9 +263,15 @@ def walk_in_question(ctx: dict, rules: dict, walk_in: bool) -> dict:
     """*Question to ask at Pay for a walk-in sale*: the shop's own question, once, when the sale is a sale (never a return)
     and its customer is the walk-in. A reminder: it comes after every refusal and every approval, so a sale is asked one
     question at a time and the manager's rule is never replaced. The cashier's *No* goes back to the basket, so the
-    question should be worded so that each button is plain (*Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*): *Yes* goes on, *No* goes back."""
+    question carries the shop's own *Yes button* and *No button* when both are set (``buttons``: from POS build 2.1.0.749; an
+    older till refuses the answer whole, so the shop sets them only once its tills run that build); else the till shows
+    *Yes* / *No*, and the question spells its answers (*Walk-in sale. Yes: pay as walk-in. No: go back and add the
+    member.*). Either way the first goes on and the second goes back."""
     if rules["walk_in_question"] and walk_in and ctx["stage"] == "sale":
-        return {"verdict": "ask", "question": rules["walk_in_question"]}
+        out = {"verdict": "ask", "question": rules["walk_in_question"]}
+        if rules.get("walk_in_buttons"):
+            out["buttons"] = dict(rules["walk_in_buttons"])
+        return out
     return {"verdict": "allow"}
 
 

@@ -10,6 +10,8 @@ document checks (three), standard library only.
     POST /rxc/desk/invoice     the document check on Sales Invoice  (``doccheck/1``, submit)
     POST /rxc/dose             0.2.5: the scan capture (``capture/1``, event scan; allow and flag): the line's *Dose* from the
                                newest active prescription of the sale's customer that lists the item
+    POST /rxc/doses            1.3.0: the customer-select capture (``capture/1``; allow and flag): the *Dose* of each medicine
+                               on the patient's active prescriptions, by item, for the lines rung before the patient was put on
     POST /rxc/erasure/list     *List patients due* on a <prefix> Erasure (``desk_action/1``, 0.1.4)
     POST /rxc/erasure/erase    *Erase these patients* on it (``desk_action/1``, 0.1.4): the only call that deletes
     GET  /health               200 {"status": "ok"}
@@ -39,7 +41,8 @@ ONE SHOP (env or an env file):
     IVN_SECRET_<KEY>   each subscription's secret (handed back at install as pp_rxc:sub:<key>), for the keys
                        DISPENSARY, FRONT, DESK_ORDER, DESK_DELIVERY, DESK_INVOICE; and, for 0.1.4's two buttons,
                        LIST_DUE and ERASE (left out, those buttons are refused and the checks run as before); and, for
-                       0.2.5's scan, DOSE (left out, the scan is refused and the till adds the item, flagged, with no dose)
+                       0.2.5's scan, DOSE (left out, the scan is refused and the till adds the item, flagged, with no dose); and,
+                       for 1.3.0's customer select, DOSES (left out, it is refused and the customer goes on, flagged)
     IVN_SHOP_URL       the shop's address, e.g. https://shop.example.com
     IVN_SHOP_KEY       the app's integration user's key, "<api key>:<api secret>"
 MANY SHOPS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
@@ -104,7 +107,8 @@ FILLS = {"/rxc/dispensary/fill": (rxrules.RX_DATE,),
          "/rxc/dispensary/fills": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE),
          "/rxc/dispensary/fills-address": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE, rxrules.ADDRESS)}
 PRESSES = {"/rxc/erasure/list": "list_due", "/rxc/erasure/erase": "erase"}     # route → secret key (desk_action/1)
-CAPTURES = {"/rxc/dose": "dose"}     # 0.2.5: route → secret key (capture/1, event scan)
+CAPTURES = {"/rxc/dose": "dose",     # 0.2.5: route → secret key (capture/1, event scan)
+            "/rxc/doses": "doses"}   # 1.3.0: capture/1, event customer_select (POS build 2.1.0.749 and later)
 PRESS_BY = 7.0         # seconds a press works before it answers what it did (its button waits 10)
 PRESS_READ = 5.0       # each read or delete in a press waits at most this
 CANDIDATES_MAX = 500   # customers read per record type, oldest first, when listing who is due
@@ -883,11 +887,12 @@ class Service:
     # ── 0.2.5: the dose, at the scan ─────────────────────────────────────────
 
     def dose(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
-        """The scan capture: the line's *Dose* from the customer's newest active prescription that lists the item
+        """The scan capture (``/rxc/dose``): the line's *Dose* from the customer's newest active prescription that lists the item
         (``rxrules.dose_answer``), only when the operator is an active pharmacist on the app's list (a counter
         assistant's scan is answered with nothing, so no prescription is shown to them). The operator and the
         prescriptions are read together, then the prescriptions' rows for the item; 503 when the shop cannot be read,
-        so the till adds the item, flagged."""
+        so the till adds the item, flagged. The customer-select capture (``/rxc/doses``, 1.3.0) reads the same, for every
+        medicine on the patient's prescriptions (``rxrules.doses_answer``): the request names no lines."""
         route_key = CAPTURES[path]
         try:
             _name, secrets, shop = self.caller(route_key, headers)
@@ -899,10 +904,11 @@ class Service:
         if testcall.is_test(headers):
             return testcall.answer(route_key)
         try:
-            ctx = rxrules.scan_context(json.loads(raw))
+            body = json.loads(raw)
+            ctx = rxrules.scan_context(body) if route_key == "dose" else rxrules.select_context(body)
         except ValueError as e:
             return 400, {"error": str(e)}
-        if not ctx["item"] or not ctx["customer"]:      # no customer on the sale yet: no prescription to read
+        if not ctx["customer"] or (route_key == "dose" and not ctx["item"]):   # no customer yet: no prescription to read
             return 200, {"verdict": "allow"}
         try:
             if not shop:
@@ -916,9 +922,13 @@ class Service:
                 pharmacist, heads = self._pharmacist(ph.result()), rx.result()
             if not (pharmacist and pharmacist["active"]):
                 return 200, {"verdict": "allow"}
+            if not heads:
+                return 200, {"verdict": "allow"}
+            only = [["item_code", "=", ctx["item"]]] if route_key == "dose" else []     # the select: every medicine
             rows = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "directions"],
-                              [["parent", "in", [r["name"] for r in heads]], ["item_code", "=", ctx["item"]]],
-                              parent=self.dt("Prescription")) if heads else []
+                              [["parent", "in", [r["name"] for r in heads]], *only], parent=self.dt("Prescription"))
+            if route_key == "doses":
+                return 200, rxrules.doses_answer(heads, rows)
             return 200, rxrules.dose_answer(heads, rows, ctx["item"])
         except ShopUnreadable as e:
             print(json.dumps({"error": type(e).__name__, "why": str(e)[:60]}), file=sys.stderr, flush=True)

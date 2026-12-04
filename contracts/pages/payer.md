@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ 36ef159653ba, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ bfc78b6ba2d3, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Payer — your service pays part of a sale for someone else
 
 **Contract:** [`payer.v1.schema.json`](../extension_contracts/payer.v1.schema.json)
@@ -91,8 +91,10 @@ the customer holds today:
   cover reads as *no cover*, `coverage` is never asked, and the cashier is told the till can't sell on that list (sell
   without the payer, or a manager checks the list). With `promotions_apply: false` the shop's promotions do not apply
   to the sale; a coupon or a staff discount the cashier chose still does, and an old-style pricing rule still can (§7). **A line the list does not carry** keeps the price the
-  till would otherwise give it (the customer's own default list, else the store's), so the refusal is yours: answer
-  `refuse` with `not_on_list` or `zero_on_list`.
+  till would otherwise give it (the customer's own default list, else the store's), so the answer is yours: `refuse`
+  it with `not_on_list` or `zero_on_list` (the cashier takes it off, or sells without you), or answer `cover` with
+  the line uncovered (`covered: false`, `payer_share_minor` 0, its `reason` and `message`): it stays on the sale as
+  the customer's, and the cashier reads your `message` under your leg on the split.
 - A cover whose `valid_to` has passed is not offered. To refuse the customer today, answer
   `{"covers": [], "refused": {"code": "barred", "message": "⟨your sentence⟩"}}`: the cashier sees your sentence.
 
@@ -154,7 +156,7 @@ or do not add up to `total_minor` · your share is more than the sale's rounded 
 exactly as a service that is down.
 
 `claim_ref` is the same on every ask for one sale. `no_partial_refund: true` means a return of this sale must take
-back every line it still holds, in full.
+back, in full, every line it still holds that you paid a share of; a line you paid nothing of comes back alone.
 
 ## 4. When we ask again
 
@@ -220,8 +222,8 @@ whose claim reference moved between two asks for the same sale reads as no cover
   that line's own share in proportion to the quantity returned, rounded half up, the last unit of a line taking
   whatever is left, so returns one after another add up to the sale exactly. It reads what the sale stored and
   never asks your service. The customer is paid back their own share only. Where `no_partial_refund` is true, a
-  return takes back every line of the sale, whole: *"A sale ⟨payer⟩ paid part of is returned whole: return every
-  line of it."*
+  return takes back, whole, every line of the sale you paid a share of (a line you paid nothing of may come back
+  alone): *"A sale ⟨payer⟩ paid part of is returned whole: return every line it paid for."*
 - **How it is booked:** the return carries one negative row on the clearing mode, and in the same transaction a
   journal (`Return`) gives your share back, in this order: what you still owe on the sale is credited against
   the sale's journal; what was billed back to the customer and not yet paid is credited against the customer's

@@ -19,14 +19,14 @@ ivn new acme_guard --from s23
 What a partner usually changes:
 
 - **The rules:** `on_check` and `on_scan` in `guard.py`, and the retailer's settings read by `settings_of`.
-- **The settings:** the fields of `PP TGR Settings` in `manifest.json` (`max_qty_per_line`, `max_lines_per_sale`, `lowest_unit_price`, `lowest_price_list`, `approval_from`, `approval_answer`, `walk_in_question`, `confirm_question`, `warn_shorter_shelf_life`).
+- **The settings:** the fields of `PP TGR Settings` in `manifest.json` (`max_qty_per_line`, `max_lines_per_sale`, `lowest_unit_price`, `lowest_price_list`, `approval_from`, `approval_answer`, `walk_in_question`, `walk_in_yes`, `walk_in_no`, `confirm_question`, `warn_shorter_shelf_life`).
 - **Which items are asked about at the scan:** the field `pp_tgr_confirm_at_scan` on Item in `manifest.json`.
 - **The words the cashier reads:** the messages in `guard.py`.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 
 More: the [recipe](../../recipes/till_guard.md).
 
-**The customer sets:** the rules it wants (among them the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*) in the `Default` record of *Till guard settings* (`PP TGR Settings`) (0 or blank is off), the items to confirm at the scan, a price list of lowest prices, and, for a manager's approval, who may approve.
+**The customer sets:** the rules it wants (among them the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.*, with its two buttons, *Pay as walk-in* and *Add club number*, once every till runs POS build 2.1.0.749 or later) in the `Default` record of *Till guard settings* (`PP TGR Settings`) (0 or blank is off), the items to confirm at the scan, a price list of lowest prices, and, for a manager's approval, who may approve.
 
 ## Run it
 
@@ -42,6 +42,10 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.6.0
+
+- **The walk-in question can name its own two buttons** (POS build 2.1.0.749 and later). Two new settings beside the question, *Yes button for the walk-in question* and *No button for the walk-in question* (each up to 30 characters, for example *Pay as walk-in* and *Add club number*): with both set, the till shows them in place of *Yes* and *No*, so the question need not spell its answers and can say where the member goes (*Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.*). The first goes on to payment, the second back to the basket, as before. With either blank, the till shows *Yes* / *No*. Leave both blank while any till runs an older build: it refuses an answer with buttons, so the question is skipped and the sale flagged. Manifest 0.7.0.
 
 ### 1.5.0
 

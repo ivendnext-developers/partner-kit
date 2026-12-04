@@ -4,6 +4,15 @@ One entry for each iVendNext POS build, newest first: what you can now do, or me
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
+## Build 2.1.0.749 · 4 December
+
+- **A partner check's question can name its own two buttons.** An `ask` answer may carry `buttons`, `{"yes": "…", "no": "…"}`, each plain text of 1 to 30 characters: the till shows your two words in place of *Yes* and *No*; `yes` goes on and `no` goes back to the basket, as before. It rides only `ask`, online and from an offline module. Leave it out and the till asks *Yes* / *No*. A till before this build does not know the field and refuses the whole answer, so your down answer applies: send it only to build 2.1.0.749 and later.
+- **A capture service's answer on customer select can carry values for the lines already rung**, named by item: `allow` or `notice` with `line_attributes` rows of `{"item_code", "name", "value"}` (1 to 10, a name once for each item). When the cashier puts the customer on after ringing the items (a dose from the patient's prescription for a medicine rung first), the Sell screen lists the values, and *Add with these details* fills only the rung lines of that item whose value is still empty; one the cashier typed stays. The request carries no lines: name items, never lines.
+- **A scan or quantity capture's item field can name any number of items.** The save no longer refuses a field set on more than 2,000 items. Online every item it names is asked about; offline the till carries the first 2,000 by item code, and an item past those goes on offline unasked and unflagged, even under `refuse`.
+- **The cashier now reads a payer service's message for a line it leaves uncovered.** A `cover` answer with a line `covered: false`, `payer_share_minor` 0, its `reason` and `message` keeps that line on the sale as the customer's, as before; from this build the split names that line under your leg, with your message (or *Customer pays* when you send none), and the payer page says plainly that you may answer so instead of refusing a line the plan's list does not carry. A plan with `no_partial_refund` now counts only the lines it paid a share of: a return that takes any of them takes all of them, whole, and a line you paid nothing of comes back alone (*"A sale ⟨payer⟩ paid part of is returned whole: return every line it paid for."*).
+- **A register count is numbered and names who counted.** A *Retail Register Count* made from this build is named `REG-COUNT-⟨year⟩-⟨number⟩` (counts made before keep their names), its *Kind* field reads *Count type* (the field is still `count_kind`), and a new read-only field, *Counted by* (`counted_by`), names who last saved what it counts.
+- Nothing else new for developers: the till's open and sign-in, Setup, *Me* and Home, the lot box's words, the set warning, the deposit order's date and *Change the order* changed the till's own screens and reads only.
+
 ## Build 2.1.0.748 · 3 December
 
 - **A receipt print format of your own can print the coupons a sale used and a payment's reference.** Two new print helpers, beside the ones the seeded receipt already uses: `coupons_used(doc)` (a row of `code` and `amount` for each coupon: its code and the money it took off; none on a return) and `payment_reference(p)` (a cheque's number, as *Cheque number*, or a reference such as a mobile-money code, in the store's own words for that box, else *Transaction number*; empty where a payment has none). The stored *mPOS Receipt* is reseeded to print them, and a delivery visit's payment reference; a receipt format of your own is not touched.
@@ -67,7 +76,7 @@ A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.7
 
 Nothing new for developers: no extension page, contract, check or `v1` read changed.
 
-No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.748 is the reference.
+No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.749 is the reference.
 
 ## Build 2.1.0.717 · 17 November
 

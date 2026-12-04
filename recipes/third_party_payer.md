@@ -91,10 +91,10 @@ use the till's own *On Account* tender instead: there is nothing to split.
    the same sale. The door takes either answer for such a line: `refuse`, or `cover` with the line `covered: false`,
    its reason (`not_on_list`, `zero_on_list`) and a payer share of 0; this sample answers the second, so one
    prescription stays one sale (a sale with no line on the list pays nothing: answer `no_cover`). On a `cover` the
-   till shows totals only: the plan's leg shows your share, and the rest, the co-pay and any line off the list, stays
-   as the customer's balance on the same sale; no screen names the line off the list today. Judge it by **reading your list itself**, never from `rate_minor`: the
+   till shows totals (and, from build 2.1.0.749, your message for a line you leave uncovered): the plan's leg shows your share, and the rest, the co-pay and any line off the list, stays
+   as the customer's balance on the same sale; from POS build 2.1.0.749 the cashier reads your `message` for that line under your leg on the split (before it, no screen names the line). Judge it by **reading your list itself**, never from `rate_minor`: the
    till keeps the price it would otherwise give a line the list does not carry (the customer's own default list, else
-   the store's). With `no_partial_refund`, a return takes back that line too. An answer that breaks any of these
+   the store's). With `no_partial_refund`, from POS build 2.1.0.749 only the lines you paid a share of are returned together and whole: the line off the list comes back on its own (before that build, a return took it back too). An answer that breaks any of these
    rules is refused whole, and reads as a service that is down.
 6. **Make claims from the feed** (`claims.py`): the door books your share as a payment row on the shop's clearing
    mode and, in the same transaction, a journal moving it to `payer_customer`; the sale's payer record stores your

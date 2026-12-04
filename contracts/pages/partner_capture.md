@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_capture.md @ 36ef159653ba, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_capture.md @ bfc78b6ba2d3, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner capture
 
 **Contract:** [`partner_capture.v1.schema.json`](../extension_contracts/partner_capture.v1.schema.json)
@@ -35,7 +35,10 @@ Your HTTPS service is asked at a moment the cashier did not choose, at one of fo
   store's walk-in, and never for a customer this cashier created in the last ten minutes while a customer
   add service is switched on (the add already asked). You answer as on customer add: *allow* (a CRM told who is at the counter), *refuse* (a customer
   locked to another store: the till shows your sentence and takes them off the sale — the sale goes on
-  without a customer, or with another), or *challenge* (a one-time code, checked through `verify`).
+  without a customer, or with another), or *challenge* (a one-time code, checked through `verify`). An
+  *allow* may also carry values for the lines already rung, named by item (a dose from the customer's
+  prescription for a medicine rung before the customer was put on): on the Sell screen the till lists them
+  and fills, on the cashier's press, only the lines of that item whose value is still empty.
 - **On a quantity change** — when the quantity of a line your filter names changes on a sale: the ＋ / −
   buttons, a typed quantity, the basket's `+` / `-` keys, or a repeat scan that merges into the line.
   A burst of presses or scans is asked **once, 600 ms after the last**, with the final quantity; a typed quantity once, when it is entered. You are sent the line's
@@ -184,9 +187,10 @@ Keep `challenge_id` if you answer *challenge*: the code comes back with it. **Ve
 | confirm | `{"verdict":"confirm","question":"…"}` | scan, qty_change | a beep and the question, Yes / No; *No* leaves the item off, or puts the last allowed quantity back |
 | refuse | `{"verdict":"refuse","reason":"…"}` | all | the item is not added, the customer not created, the customer taken off the sale, or the last allowed quantity put back; your sentence is shown |
 | challenge | `{"verdict":"challenge","prompt":"…","length":4–8}` | customer add, customer select | the code field, with your prompt |
-| notice | `{"verdict":"notice","message":"…"}` | all | goes on with no tap, and shows *"⟨label⟩: your message"* (below); on scan it may carry `line_attributes` / `sale_attributes` and on a quantity change `line_attributes`, as *allow* may: then the confirm sheet opens with your message as its first line |
+| notice | `{"verdict":"notice","message":"…"}` | all | goes on with no tap, and shows *"⟨label⟩: your message"* (below); on scan it may carry `line_attributes` / `sale_attributes` and on a quantity change `line_attributes`, as *allow* may: then the confirm sheet opens with your message as its first line; on customer select it may carry `line_attributes` by item, as *allow* may: your message shows, then the sheet |
 | capture | `{"verdict":"allow","line_attributes":[{"name","value"}],"sale_attributes":[{"sale_attribute","attribute_value"}]}` | scan | a confirm sheet; on *Add with these details* the values land on this line and the sale |
 | capture | `{"verdict":"allow","line_attributes":[{"name","value"}]}` | qty_change | a confirm sheet; *Add with these details* keeps the quantity with the values on the line; *Keep the old quantity* puts the last allowed quantity back |
+| capture | `{"verdict":"allow","line_attributes":[{"item_code","name","value"}]}` | customer select | the customer is on the sale; when a row would land on a line already rung, a confirm sheet lists *"⟨item⟩ · ⟨name⟩: ⟨value⟩"* under *This will be added to the sale:*; *Add with these details* fills every rung line of that item whose value for that name is empty (worked out again at the press); *Don't add it* writes nothing and the customer stays on. A row for an item not on the sale, or whose lines all have a value, is not shown; when no row would land, nothing opens |
 
 **A notice warns without stopping the sale** — a shorter-dated batch in stock, points about to expire, a
 promotion tier one unit away. It is *allow* plus a sentence, so every gate reads it as *allow* (the
@@ -258,7 +262,11 @@ Texts (`question`, `reason`, `prompt`, `message`) are plain, 1 to 140 characters
 characters, line or paragraph separators, bidi embedding, override or isolate controls, private-use or
 surrogate characters (the marks Arabic and Persian text carries are fine). `length` is a whole number from 4 to 8. `line_attributes`: 1 to 10 rows of
 exactly `{"name", "value"}`, each an active Transaction Item Attribute, once, its value matching the
-attribute's own pattern when it has one; never on customer add or select. `sale_attributes` as the
+attribute's own pattern when it has one; on customer select, rows of exactly `{"item_code", "name",
+"value"}` (`item_code` 1 to 140 characters), a name once per item; never on customer add.
+A value you send for customer select is shown to the cashier
+before it lands and only fills a line's empty value: one the cashier typed (in *Item details* or before
+the press) stays. `sale_attributes` on scan only, as the
 [remote till key](remote_till_key.md)'s. A code the cashier types is checked before you are called: the
 till checks its length, the server checks the length and that it is ASCII letters and digits.
 
@@ -297,7 +305,8 @@ the secret): *"the verdict is not one ⟨event⟩ allows"* · *"the answer carri
 here"* · *"⟨question / reason / prompt / message⟩ must be plain text of 1 to 140 characters"* · *"confirm needs a
 question"* · *"notice needs a message"* · *"refuse needs a reason"* · *"challenge needs a prompt"* · *"length must be a whole number"* ·
 *"length must be 4 to 8"* · *"line_attributes must be a list of 1 to 10 rows"* · *"each line attribute row
-must be exactly {name, value}"* · *"a line attribute is not an active Transaction Item Attribute"* · *"a line
+must be exactly {name, value}"* (on customer select *"… exactly {item_code, name, value}"*) · *"item_code must
+name an item"* · *"a line attribute is not an active Transaction Item Attribute"* · *"a line
 attribute value must be plain text of 1 to 140 characters"* · *"a line attribute is returned twice for one
 line"* · *"the attribute's own pattern is too complex to check a partner's value"* · *"a line attribute value
 does not match its master's pattern"* · the sale attribute refusals of the remote till key · *"verify
@@ -308,7 +317,6 @@ answers ok, or refuse with a reason"* · *"the answer is empty or over 64 KB"* �
 qty_change."* · *"The settings of a ⟨event⟩ capture may only carry: ⟨keys⟩."* · *"item_groups must be a list of
 item group names."* · *"No item group named ⟨group⟩."* ·
 *"item_field must be the name of one field on Item."* · *"Item has no field ⟨field⟩ that holds a value."* ·
-*"⟨field⟩ is set on ⟨n⟩ items; a ⟨event⟩ capture's field may name at most 2000. Name item groups instead."* ·
 *"Say which items a ⟨event⟩ capture asks about: item groups, an item field, or both."* · *"⟨page⟩ is not a
 partner page placed on the till."* · *"A page opens only from a scan or a customer picked at the till.
 Remove page from this service's settings."* · *"⟨subscription⟩ already answers ⟨event⟩
@@ -386,6 +394,9 @@ at the sell screen offline (not scanned or typed) takes no declared answer: it g
 **Several scan services offline:** the till holds one answer for a scan. If any of them declares `refuse`, the
 items their filters name are refused; otherwise every filter's items go on and are flagged. ⚠ Bound: beside a
 service that refuses, an item only an `allow_and_flag` service names goes on offline unflagged.
+**An item field set on many items:** online every item it names is asked about, however many; offline the
+till carries the first 2000 of them by item code, and an item past those goes on offline unasked and
+unflagged, even under `refuse`.
 **At sync a customer is never refused:** the sale was paid hours ago, so a customer created through the
 sync without your recorded answer is created and flagged. The receipt's *add a contact* after a walk-in sale
 posted today or yesterday is created and flagged too — one customer per paid sale (the same name and phone
@@ -400,7 +411,7 @@ the sale's sync, or Pay after the connection returns, writes one flagged row, *"
 asked: ⟨item⟩ (⟨label⟩)"*, beside any scan's row) or goes back to its last allowed quantity (`refuse`). The
 till names a line by its item group, as it was scanned; a line whose group the till does not hold (one
 brought back by a resumed sale) is not asked offline, and its new quantity counts as allowed — it is not asked
-or flagged later. The till's offline list of items named by an item field is capped at 2000 (the save's cap).
+or flagged later. An item field's offline list is cut at 2000 items, as for a scan.
 
 **Bounds of the quantity change (version 1).** The till keeps each line's last allowed quantity in the sale's
 draft, so it survives a reload. A held or parked sale comes back from the server rebuilt line by line, and
@@ -422,7 +433,8 @@ quantity, neither asked nor flagged.
 on a line is annotation: it moves no money.
 
 Limits: texts 1 to 140 · `length` 4 to 8 · 1 to 10 line rows · line value 140 · 1 to 20 sale rows · 3000
-quantity changes per 10 minutes from one address · an item field set on at most 2000 items · three tries per code, counted before you are called ·
+quantity changes per 10 minutes from one address · an item field's first 2000 items (by item code) carried
+offline · three tries per code, counted before you are called ·
 60 customer adds and 3000 customer selects per 10 minutes from one address (a till asks on every pick while
 online) · a challenge, and the token it earns,
 live ten minutes (the token is spent by the create) · a select's recorded answer lives twelve hours and is
@@ -454,6 +466,13 @@ the till shows it and takes her off the sale, which carries on without a custome
 loyalty account that needs a code: you send it and answer `challenge`; until `verify` answers *ok*, the card
 push and the payment are refused on the server.
 
+**Doses for medicines already rung.** A pharmacy's select service. The pharmacist rings Amlodipine 5 mg,
+then puts Zawadi on the sale; you hold her prescription and answer
+`{"verdict":"allow","line_attributes":[{"item_code":"AMLO-5","name":"Dose","value":"1 tablet once a day"}]}`.
+The till shows *Amlodipine 5 mg · Dose: 1 tablet once a day*; *Add with these details* puts the dose on that
+line. Had she typed a dose on it first, nothing would open. You are sent no lines: answer the medicines on
+the prescription, and the till fills the ones on the sale.
+
 **A pack-size rule.** A quantity service with `{"event": "qty_change", "item_groups": ["Sold in sixes"]}`.
 The cashier scans a bottle of water and presses ＋ six times quickly to 7; 600 ms after the last press you
 are asked once, `qty_milli_answered` 1000 and `qty_milli` 7000. You answer
@@ -473,5 +492,7 @@ Pay would have waited for your answer.
 > within 1.5 seconds (on `qty_change` judge `line.qty_milli` against `line.qty_milli_answered`, and never
 > answer a quantity);
 > on `customer_add` or `customer_select` within 3: to send a code, store it against `context.challenge_id`, answer `challenge`
-> with its length, and answer `verify` for that id with `ok` or `refuse`. Texts are plain, 1 to 140
+> with its length, and answer `verify` for that id with `ok` or `refuse`. On `customer_select` an `allow`
+> or `notice` may carry `line_attributes` rows of `{item_code, name, value}` (`$defs/line_attributes_by_item`)
+> for the customer's items; the request carries no lines, so name items, never lines. Texts are plain, 1 to 140
 > characters. Never return a price.

@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/register_books.md @ 36ef159653ba, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/register_books.md @ bfc78b6ba2d3, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Register books
 
 **Contract:** [`register_book.v1.schema.json`](../extension_contracts/register_book.v1.schema.json)
@@ -314,7 +314,11 @@ kit's prints to them.
 ## 7. The count, the period and the print
 
 - **The count.** A *Retail Register Count* counts a book's items at one register store against the
-  book's own balance, not the stock ledger's (a book that keeps no balance is not counted). Its
+  book's own balance, not the stock ledger's (a book that keeps no balance is not counted). A count
+  is numbered `REG-COUNT-<year>-<number>`, the year it is entered (counts made before this version
+  keep their old names), its *Count type* is *Count* or *Opening*, and its *Counted by* names who
+  last saved what it counts (a save that changes nothing counted keeps the name; the approver who
+  submits it is named on the book's lines). Its
   *Register store* is picked from the book's own register stores (its mapped names, then the enabled
   warehouses it does not map, those already holding the book's lines first), as in the book's *Print
   book*, *Official book page* and *Erase persons' details*. Each item on one row; the form shows the
@@ -322,10 +326,10 @@ kit's prints to them.
   again. A *Count* whose rows all agree says it writes no line in the book. Approved (submitted)
   only by the book's count role; where the book declares `count_witness`, a second user holding that
   role, named on the count, signs it first (*Sign as witness*); only that action writes the signature,
-  and a change to what was counted (the book, the store, the kind or a row) takes it away. Its submit writes a `Count` line for each item whose count differs, so the
+  and a change to what was counted (the book, the store, the count type or a row) takes it away. Its submit writes a `Count` line for each item whose count differs, so the
   balance becomes the counted quantity, numbered like any line; it is refused if the balance moved
   since the count was saved (save it again, and count again if stock moved). A count is never
-  cancelled: count again. A count of kind **Opening** writes each item's opening, once, before its
+  cancelled: count again. An **Opening** count writes each item's opening, once, before its
   first line, so a shop adopting the book mid-way enters its balances. A count also brings a balance
   that had no opening under the below-zero check.
 - **Who may count.** Saving a switched-on book gives its count role, on the door's own records, the

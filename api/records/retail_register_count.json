@@ -35,7 +35,7 @@
    "description": "",
    "fieldname": "count_kind",
    "hidden": 0,
-   "label": "Kind",
+   "label": "Count type",
    "links_to": "",
    "read_only": 0,
    "required": 1,
@@ -76,6 +76,18 @@
    "read_only": 1,
    "required": 0,
    "type": "Datetime"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "counted_by",
+   "hidden": 0,
+   "label": "Counted by",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Data"
   },
   {
    "added": 0,

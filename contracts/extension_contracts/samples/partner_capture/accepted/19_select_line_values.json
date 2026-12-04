@@ -1,0 +1,20 @@
+{
+  "extension_point": "partner_capture",
+  "contract": "select_answer",
+  "about": "A prescription's doses (KE-POS H2): the medicines already rung get their dose once the patient is on the sale.",
+  "payload": {
+    "verdict": "allow",
+    "line_attributes": [
+      {
+        "item_code": "AMLO-5",
+        "name": "Dose",
+        "value": "1 tablet once a day"
+      },
+      {
+        "item_code": "OMEP-20",
+        "name": "Dose",
+        "value": "1 capsule before breakfast"
+      }
+    ]
+  }
+}
