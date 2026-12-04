@@ -4,6 +4,10 @@ One entry for each iVendNext POS build, newest first: what you can now do, or me
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
+## Build 2.1.0.750 · 4 December
+
+Nothing new for developers: no extension page, contract, check or `v1` read changed. A set's capture words and the lot box's *Back to the basket* changed the till's own screens only.
+
 ## Build 2.1.0.749 · 4 December
 
 - **A partner check's question can name its own two buttons.** An `ask` answer may carry `buttons`, `{"yes": "…", "no": "…"}`, each plain text of 1 to 30 characters: the till shows your two words in place of *Yes* and *No*; `yes` goes on and `no` goes back to the basket, as before. It rides only `ask`, online and from an offline module. Leave it out and the till asks *Yes* / *No*. A till before this build does not know the field and refuses the whole answer, so your down answer applies: send it only to build 2.1.0.749 and later.
@@ -76,7 +80,7 @@ A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.7
 
 Nothing new for developers: no extension page, contract, check or `v1` read changed.
 
-No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.749 is the reference.
+No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.750 is the reference.
 
 ## Build 2.1.0.717 · 17 November
 
