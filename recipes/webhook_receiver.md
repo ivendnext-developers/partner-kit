@@ -27,7 +27,7 @@ A thin body keeps the signature check simple (rule 2) and keeps customer data ou
 
 ## 2. Verify the signature — over the raw body
 
-Each call carries `X-iVendNext-Webhook-Signature`: the **base64 of HMAC-SHA256(secret, body)**. Compute it over the **exact bytes you received**, and compare in constant time:
+From version 16 each call carries `X-iVendNext-Webhook-Signature`: the **base64 of HMAC-SHA256(secret, body)**. Compute it over the **exact bytes you received**, and compare in constant time:
 
 ```python
 signature = request.headers.get("X-iVendNext-Webhook-Signature") or request.headers.get("X-Frappe-Webhook-Signature")
@@ -35,7 +35,7 @@ expected = base64.b64encode(hmac.new(secret.encode(), raw_body, hashlib.sha256).
 ok = signature is not None and hmac.compare_digest(expected, signature.encode())
 ```
 
-A shop on a release before version 16 sends the same signature only under the older header, the second name on the first line, so read ours first and the older one when ours is absent; the older header will be retired on a date we announce.
+A shop on a release before version 16 sends the same signature only under the older header (the second name in the snippet), so read ours first and the older one when ours is absent; the older header will be retired on a date we announce.
 
 Refuse anything else with `401`: neither header, a wrong signature, a body changed after signing. Check the signature **before** parsing anything.
 
