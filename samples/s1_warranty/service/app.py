@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import register  # noqa: E402
-from receiver import HEADER, replay_key, verify  # noqa: E402
+from receiver import replay_key, signature, verify  # noqa: E402
 from store import Store  # noqa: E402
 from tenant import Tenant, TenantError  # noqa: E402
 
@@ -86,7 +86,7 @@ def make_handler(svc: Service):
             body = self.rfile.read(size)
             if self.path != "/webhook":
                 return self._send(404, {"error": "not found"})
-            data, how = verify(body, self.headers.get(HEADER), svc.env["PP_WEBHOOK_SECRET"])
+            data, how = verify(body, signature(self.headers), svc.env["PP_WEBHOOK_SECRET"])
             if data is None:
                 svc.store.event("refused", how)
                 return self._send(401, {"error": how})

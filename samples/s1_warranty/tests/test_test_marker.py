@@ -1,6 +1,7 @@
 """S1's webhook answers the site's Test connection: a call marked ``X-iVendNext-Test: 1`` is checked as a real call, then answered
-``{"test": "ok"}`` with no work done. A call that is not signed gets the real refusal. The signature is checked over the
-bytes received, however the sender laid the JSON out, and never over a body laid out again.
+``{"test": "ok"}`` with no work done. A call that is not signed gets the real refusal. The signature is read from our
+header, or from the older one a shop on an earlier release sends. It is checked over the bytes received, however the
+sender laid the JSON out, and never over a body laid out again.
 
     python3 -m unittest discover -s samples/s1_warranty/tests -p 'test_test_marker.py' -v
 """
@@ -37,23 +38,28 @@ class NoWork:
         raise AssertionError("a test call does no work")
 
 
-class Marker(unittest.TestCase):
+class Server(unittest.TestCase):
     def setUp(self):
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(NoWork()))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def post(self, signature):
+    def post(self, signature, header=receiver.HEADER):
         body = json.dumps({"test": 1}).encode()
+        headers = {"X-iVendNext-Test": "1", "Content-Type": "application/json"}
+        if header:
+            headers[header] = signature
         req = urllib.request.Request(f"http://127.0.0.1:{self.server.server_port}/webhook", data=body, method="POST",
-                                     headers={"X-iVendNext-Test": "1", "Content-Type": "application/json", app.HEADER: signature})
+                                     headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
 
+
+class Marker(Server):
     def test_a_signed_test_call_is_answered_with_no_work_done(self):
         body = json.dumps({"test": 1}).encode()
         sig = base64.b64encode(hmac.new(SECRET.encode(), body, hashlib.sha256).digest()).decode()
@@ -61,6 +67,25 @@ class Marker(unittest.TestCase):
 
     def test_a_test_call_with_a_bad_signature_gets_the_real_refusal(self):
         self.assertEqual(self.post("bad")[0], 401)
+
+
+class WhichHeader(Server):
+    """A shop from v16 signs under our header (and, for now, the older one too); an earlier release only the older one."""
+
+    def good(self):
+        return receiver._sign(SECRET, json.dumps({"test": 1}).encode()).decode()
+
+    def test_our_header_is_verified(self):
+        self.assertEqual(self.post(self.good(), receiver.HEADER), (200, {"test": "ok", "point": "webhook"}))
+
+    def test_only_the_older_header_is_verified_too(self):
+        self.assertEqual(self.post(self.good(), receiver.OLDER_HEADER), (200, {"test": "ok", "point": "webhook"}))
+
+    def test_neither_header_is_refused_with_401(self):
+        self.assertEqual(self.post(None, None), (401, {"error": "no signature header"}))
+
+    def test_ours_is_read_first_when_both_are_sent(self):
+        self.assertEqual(receiver.signature({receiver.HEADER: "ours", receiver.OLDER_HEADER: "older"}), "ours")
 
 
 class Layout(unittest.TestCase):

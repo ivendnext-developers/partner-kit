@@ -27,14 +27,17 @@ A thin body keeps the signature check simple (rule 2) and keeps customer data ou
 
 ## 2. Verify the signature — over the raw body
 
-Each call carries `X-Frappe-Webhook-Signature`: the **base64 of HMAC-SHA256(secret, body)**. Compute it over the **exact bytes you received**, and compare in constant time:
+Each call carries `X-iVendNext-Webhook-Signature`: the **base64 of HMAC-SHA256(secret, body)**. Compute it over the **exact bytes you received**, and compare in constant time:
 
 ```python
+signature = request.headers.get("X-iVendNext-Webhook-Signature") or request.headers.get("X-Frappe-Webhook-Signature")
 expected = base64.b64encode(hmac.new(secret.encode(), raw_body, hashlib.sha256).digest())
-ok = hmac.compare_digest(expected, request.headers["X-Frappe-Webhook-Signature"].encode())
+ok = signature is not None and hmac.compare_digest(expected, signature.encode())
 ```
 
-Refuse anything else with `401`: a missing header, a wrong signature, a body changed after signing. Check the signature **before** parsing anything.
+A shop on a release before version 16 sends the same signature only under the older header, the second name on the first line, so read ours first and the older one when ours is absent; the older header will be retired on a date we announce.
+
+Refuse anything else with `401`: neither header, a wrong signature, a body changed after signing. Check the signature **before** parsing anything.
 
 ⚠ **Read the raw body whatever `Content-Type` says.** iVendNext sets no `Content-Type` itself. Desk's Webhook form adds `application/json` when *Request Structure* is *JSON*; a subscription made another way may carry none.
 
@@ -75,5 +78,5 @@ Proposed to our product team: a signed timestamp (so a receiver can reject old c
 ## Technical notes
 
 - **The sample.** `samples/s1_warranty/service/receiver.py` and `service/app.py` are proven end to end on our test bench. The GIF is the sample's own walk (see `samples/s1_warranty/README.md` for its date, frames and pin).
-- **Rule 2, the header and the layout.** On 2026-11-12 one signed webhook was captured on a test build of the current release and one on the release after it: on both the header is the base64 HMAC-SHA256 of the bytes sent. The sending code and Desk's Webhook form were re-read on both on 2026-11-13. Newer builds also send the same value as `X-iVendNext-Webhook-Signature`; the release retailers run today does not yet, so read the header above until every release in service sends both.
+- **Rule 2, the header and the layout.** On 2026-11-12 one signed webhook was captured on a test build of the current release and one on the release after it: on both the header is the base64 HMAC-SHA256 of the bytes sent. The sending code and Desk's Webhook form were re-read on both on 2026-11-13, and the headers again on 2026-12-05: from version 16 a shop sends the value under `X-iVendNext-Webhook-Signature` and under the older header; the release before it, under the older header only. That is why section 2 reads ours first and falls back to the older one.
 - **Rule 2, plain JSON values.** ⚠ **Measured on our test bench**, on the release that sends the JSON on one line. That release serialises the body twice, once to sign and once to send; the two were byte-identical for rule 1's template, and our tests checked this on a real sale's delivery.

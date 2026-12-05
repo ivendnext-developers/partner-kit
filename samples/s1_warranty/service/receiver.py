@@ -1,6 +1,8 @@
 """Receiving iVendNext webhooks safely — the reference implementation of recipes/webhook_receiver.md.
 
-1. VERIFY: header ``X-Frappe-Webhook-Signature`` = base64(HMAC-SHA256(secret, body)). The sender signs
+1. VERIFY: header ``X-iVendNext-Webhook-Signature`` = base64(HMAC-SHA256(secret, body)). A shop on an earlier
+   release sends the same value under an older header only, so ``signature()`` reads ours first and the older one
+   when ours is absent; the older one will be retired on a date we announce. The sender signs
    and lays out the body in its own way, which differs between releases (on one line, or indented with its keys
    sorted). So we verify over the RAW BODY (any language can), before anything is parsed, and never rebuild it first:
    a body that does not verify as received is refused.
@@ -17,7 +19,13 @@ import hashlib
 import hmac
 import json
 
-HEADER = "X-Frappe-Webhook-Signature"
+HEADER = "X-iVendNext-Webhook-Signature"
+OLDER_HEADER = "X-Frappe-Webhook-Signature"   # an earlier release sends only this one; retired on a date we announce
+
+
+def signature(headers) -> str | None:
+    """The signature to check: our header's, else the older header's, else None (refused with 401)."""
+    return headers.get(HEADER) or headers.get(OLDER_HEADER)
 
 
 def _sign(secret: str, payload: bytes) -> bytes:
