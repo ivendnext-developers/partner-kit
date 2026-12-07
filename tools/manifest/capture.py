@@ -136,6 +136,9 @@ WORDS = {
                "not as Administrator. Made it as Administrator? Make your own user with System Manager in Desk, sign in as "
                "it, make the set-up again, then capture.",
     "off": "it is switched off on {site}: switch it on there to capture it",
+    "step_tasks": "the tasks the step {action} from {state} runs (its Transition Tasks in the Workflow Builder): capture "
+                  "takes the workflow and its picture, not a step's tasks. Name them on that step in manifest.json, as "
+                  "tasks (recipes/approvals.md, A step that acts); a later capture keeps them",
     "row_setter": "a change to one of {dt}'s own {rows} (a row of that site's, by its own row name): the manifest changes a "
                   "record type or a field, so make it again in Customize Form on the customer's site",
     "row_order": "the order of {dt}'s {rows} on that site, by that site's own row names: the links an app adds keep Desk's "
@@ -193,8 +196,10 @@ BOOK_JSON = {"item_scope": "items", "class_source": "class_source", "conditions"
 RULE_LINES = ("bypass_roles", "states", "locked_fields", "scope_fields")
 FIELD_KEEP = KEEP["custom_fields"][1:] + ("permlevel", "columns", "in_global_search", "search_index", "no_copy")
 CHILD_KEEP = {
-    "states": ("state", "doc_status", "allow_edit", "update_field", "update_value", "is_optional_state", "message"),
-    "transitions": ("state", "action", "next_state", "allowed", "allow_self_approval", "condition"),
+    "states": ("state", "doc_status", "allow_edit", "update_field", "update_value", "is_optional_state", "message",
+               "workflow_builder_id"),
+    "transitions": ("state", "action", "next_state", "allowed", "allow_self_approval", "condition", "workflow_builder_id",
+                    "send_email_to_creator"),
     "recipients": ("receiver_by_role", "receiver_by_document_field", "cc", "bcc", "condition"),
     "conditions": ("field", "condition", "value"),
 }
@@ -336,10 +341,20 @@ def to_entries(records: dict, site: str = "") -> tuple[dict, list]:
         if not r.get("is_active"):
             out.append({"type": "Workflow", "name": r["name"], "reason": WORDS["off"].format(site=site or "the site")})
             continue
+        picture = _json(r.get("workflow_data"), None)  # the Workflow Builder's boxes, as it stores them (v16)
+        for t in r.get("transitions") or []:
+            if isinstance(t, dict) and t.get("transition_tasks") and t["transition_tasks"] not in {
+                    x["name"] for x in out if x.get("type") == "Workflow Transition Tasks"}:
+                out.append({"type": "Workflow Transition Tasks", "name": t["transition_tasks"],
+                            "reason": WORDS["step_tasks"].format(action=t.get("action"), state=t.get("state"))})
         add("workflows", {"name": r["name"], "document_type": r.get("document_type"),
                           **({"send_email_alert": 1} if r.get("send_email_alert") else {}),
                           **({"override_status": 1} if r.get("override_status") else {}),
-                          "states": _rows(r, "states", "states"),
+                          **({"enable_action_confirmation": 1} if r.get("enable_action_confirmation") else {}),
+                          **({"workflow_data": picture} if isinstance(picture, list) and picture else {}),
+                          # a state that mails nobody says so: its mail is on unless switched off
+                          "states": [{**row, **({"send_email": 0} if src.get("send_email") in (0, "0") else {})}
+                                     for row, src in zip(_rows(r, "states", "states"), r.get("states") or [])],
                           # every step says whether its raiser may take it: a silent one takes Desk's own default (1)
                           "transitions": [{**t, "allow_self_approval": 1 if src.get("allow_self_approval") else 0}
                                           for t, src in zip(_rows(r, "transitions", "transitions"), r.get("transitions") or [])]},
@@ -579,11 +594,25 @@ def _manifest(base: dict, entries: dict) -> dict:
     """``base`` with the entries in, each replacing an entry of the same key already there (a second capture)."""
     m = copy.deepcopy(base)
     for kind, rows in entries.items():
-        key = _key_of(kind)
-        mine = {tuple(r.get(x) for x in key) for r in rows}
-        m[kind] = [r for r in m.get(kind) or [] if tuple(r.get(x) for x in key) not in mine] \
-            + [{k: v for k, v in r.items() if k != "_from"} for r in rows]
+        _replace(m, kind, [{k: v for k, v in r.items() if k != "_from"} for r in rows])
     return m
+
+
+def _replace(m: dict, kind: str, new: list) -> None:
+    """``m[kind]`` with ``new`` in, each replacing an entry of the same key. A workflow captured again keeps the ``tasks``
+    the developer named by hand on a step (capture does not read them), where the new step leaves out the same state and
+    action and names none of its own."""
+    key = _key_of(kind)
+    mine = {tuple(r.get(x) for x in key) for r in new}
+    old = [r for r in m.get(kind) or [] if tuple(r.get(x) for x in key) in mine]
+    if kind == "workflows":
+        named = {(w.get("name"), t.get("state"), t.get("action")): t["tasks"]
+                 for w in old for t in w.get("transitions") or [] if isinstance(t, dict) and t.get("tasks")}
+        for w in new:
+            for t in w.get("transitions") or []:
+                if isinstance(t, dict) and not t.get("tasks") and (w.get("name"), t.get("state"), t.get("action")) in named:
+                    t["tasks"] = named[(w.get("name"), t.get("state"), t.get("action"))]
+    m[kind] = [r for r in m.get(kind) or [] if tuple(r.get(x) for x in key) not in mine] + new
 
 
 def unread_lines(unread, site: str = "") -> list:
@@ -682,10 +711,7 @@ def write(base: dict, result: dict, skip=(), only=()) -> tuple[dict, list]:
         chosen = _checked(renamed, base, result["left_out"])  # an entry that writes a field not written is left out
     m = copy.deepcopy(base)
     for kind, rows in chosen.items():
-        key = _key_of(kind)
-        new = [{k: v for k, v in r.items() if k != "_from"} for r in rows]
-        mine = {tuple(r.get(x) for x in key) for r in new}
-        m[kind] = [r for r in m.get(kind) or [] if tuple(r.get(x) for x in key) not in mine] + new
+        _replace(m, kind, [{k: v for k, v in r.items() if k != "_from"} for r in rows])
     return m, [f"{e['_from'][0]}/{e['_from'][1]}" for rows in chosen.values() for e in rows]
 
 

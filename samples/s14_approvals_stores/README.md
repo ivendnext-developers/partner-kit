@@ -1,12 +1,14 @@
 # S14 — price-change approvals across stores
 
-A chain wants a price change to need a yes: a store manager's yes up to a limit, and head office's yes above it, with each store seeing only its own requests. A request names its store; the store's manager approves or rejects it; within the limit a small service applies the price, above it the request waits for head office. One workflow on the sample's own record type, with a service that writes the price once.
+A chain wants a price change to need a yes: a store manager's yes for a small change, head office's yes for anything bigger, with each store seeing only its own requests. A request names its store, the price now and the new price. The store's manager approves a change of up to 10% from the price now; head office approves any change. **Approving sets the price**: iVendNext's own task *Apply the approved price* writes the new price on the price list in the same step, and tells the approver. One workflow on the sample's own record type, with no service.
 
-![Two stores' price-change requests: a store manager sees only their store's, approves one within their limit, an over-limit one waits for head office, and the price row ends at the approved price](screenshots/01_list_store_manager.png)
+![The workflow in the Workflow Builder: Requested, then Approve by the store manager or head office, or Reject](screenshots/01_the_flow_in_the_builder.png)
 
 **Industries:** Thrift and resale
 
 **When to use it:** an approval whose approver depends on the store, and on how big the change is. For one retailer with one approver, S11 is enough.
+
+**Needs a v16 site to set the price.** On a v15 site the workflow installs without its task: approving moves the request to *Approved* and sets no price, so someone allowed to change prices sets it on the price list.
 
 ## Start from it
 
@@ -18,14 +20,13 @@ ivn new acme_store_approvals --from s14
 
 What a partner usually changes:
 
-- **The roles:** `allowed` on each transition in `manifest.json` (*PP APS Requester*, *PP APS Store Manager*, *PP APS Head Office*, *PP APS Applier*). Use the chain's own roles if it has them.
-- **The limit:** one number for the chain, the service's `LIMIT_PCT` setting, a percentage of the price now (10 when unset).
-- **The fields of a request:** `item`, `price_list`, `store`, `new_rate` in `manifest.json`.
-- **Who may approve:** the workflow's roles, and one User Permission on *POS Profile* (their store) for each requester and store manager, set in Desk. Head office has none, so it sees every store.
+- **The roles:** `allowed` on each step in `manifest.json` (*PP APS Requester*, *PP APS Store Manager*, *PP APS Head Office*; Desk shows them as *Store price requester*, *Store price approver* and *Head office price approver*). Use the chain's own roles if it has them.
+- **The limit:** the store manager's *Approve* step's `condition`, `doc.new_rate` within 10% of `doc.price_now`. Change the two numbers, or the customer's administrator changes them in the Workflow Builder; your next version keeps her change ([what an update does](../../recipes/approvals.md#when-the-customers-administrator-changes-it)). *Price now* is what the requester typed when raising the request, so the store manager checks it, and it may be out of date by the time she approves.
+- **The fields of a request:** `item`, `price_list`, `store`, `price_now`, `new_rate` in `manifest.json`. The task reads `item`, `price_list` and `new_rate` by those names.
 
 More: the [recipe](../../recipes/approvals_stores.md).
 
-**The customer sets:** who holds each role, each store manager's and requester's store (a User Permission), and the limit. Where no service runs, give *Store price applier* to someone who already edits prices (it brings no right of its own on Item Price), and mark a request over the limit only after head office approved it.
+**The customer sets:** who holds each role, and each store manager's and requester's store (a User Permission on *POS Profile*). Head office has none, so it sees every store; a store manager or requester given the role without one sees and approves every store too. A manager who also raises requests cannot approve her own: they go to head office.
 
 ## Run it
 
@@ -34,43 +35,22 @@ ivn check
 ivn try
 ```
 
-To apply approved requests, run this from `service/aps/` in the app you made (Try does not run it). Where it does not run, the *Store price applier* sets the price on its price list (Item Price) first, then presses **Mark price set**: the button only records it.
+Then, on your v16 sandbox: as a requester, raise a request with *Price now* 500 and *New price* 525; as that store's manager, open it, then **Actions** → **Approve**. It reads *Approved*, the message says the item's new price, and the price list shows it. Raise one at 750: the store manager's **Actions** hold only **Reject**, and head office approves it.
 
-```bash
-BASE=https://shop.example AP_KEY=… AP_SECRET=… LIMIT_PCT=10 python3 approvals_stores.py apply
-```
+![The store manager approves; the new price is set and said](screenshots/02_approved_price_set.png)
 
 ## Versions
 
-### 0.3.6
+### 0.4.0
 
-- Desk names the requester and applier roles *Store price requester* and *Store price applier* (the `translations` block; the stored names are unchanged), as the approver already reads *Store price approver*: on a site that also runs the App library's *Price change approvals* (`ivendnext_apr`), two *Price requester* and two *Price applier* roles sat side by side. The library's *Price change approvals across stores* gets the same words in its own 1.0.8. Manifest 0.3.6.
+- **No service.** Approving runs iVendNext's own task *Apply the approved price* (v16), which sets the new price on the price list in the same step and tells the approver; `approvals_stores.py`, its *Apply* step (*Mark price set*) and the *Store price applier* role are gone. The price row is the one a sale is priced by today, chosen by iVendNext.
+- **The store manager's limit is the step's condition:** a change of up to 10% from the request's *Price now* (a new field). Above it, or for a first price, only head office's *Approve* is offered.
+- Three states, *Requested*, *Approved* and *Rejected*; nobody approves their own request (`allow_self_approval: 0` on both approve steps); the approvers are mailed when a request waits (`send_email_alert`).
+- The workflow opens laid out in the Workflow Builder (`workflow_data`).
+- The day's export went with the service: head office exports the requests from the list's Report view (the install gives it report and export), and each request's timeline says who approved it.
+- **Updating from 0.3:** a request still in *Store Approved* or *Head Office Approved* has no step out after the update; apply or reject it before updating.
+- An approved or rejected request is closed to editing, and *Price list* offers selling lists only.
 
-### 0.3.5
+### Earlier versions
 
-- A requester can pick the *Store*: the install gives *PP APS Requester* select on *POS Profile* (`role_rights`), as it gives read and select on *Price List*; a requester with no till role met *No permission for POS Profile* and could save no request. Head office gets the same select, for the request list's *Store* filter.
-- The applier's button reads *Mark price set* and the request's state *Price set* (the `translations` block; the stored names are unchanged), and *New price* says the request never changes a price by itself: the app's service writes it, or the applier sets it on the price list first. *The customer sets* says who to make the applier where no service runs. A request read *Applied* while the price list kept the old price. Manifest 0.3.5.
-
-### 0.3.4
-
-- Desk shows plain names (Price change request, Requested, Approve for the store, Applied) through the manifest's `translations` block, so a search for *price change* finds the record. The stored names are unchanged: an installed site keeps its records.
-
-### 0.3.3
-
-- The requester can pick the price list: the install gives *PP APS Requester* read and select on Price List (`role_rights`), where a requester with no sales or buying role met *No permission for Price List*. Read lets the form fill the currency from the price list picked.
-
-### 0.3.2
-
-- The three approve steps say `"allow_self_approval": 0`, so the person who raised a price change still cannot approve it once a silent step takes Desk's own setting.
-
-### 0.3.1
-
-- The export writes each value as it is.
-
-### 0.3.0
-
-- The approval rule table went: a User Permission per store and one limit, LIMIT_PCT, do its job.
-
-### 0.1.0
-
-- First version in the kit: price-change approvals across stores, each store manager up to a limit.
+- 0.1.0 to 0.3.6 set the price with an outside service and a *Store price applier* who pressed *Mark price set*.

@@ -40,6 +40,10 @@ ivn try
 
 ## Versions
 
+### 0.1.4
+
+- The workflow opens laid out in the Workflow Builder: the manifest carries its picture (`workflow_data`) and each state's and step's box (`workflow_builder_id`). Nothing else changed.
+
 ### 0.1.3
 
 - Desk shows plain names (Alteration ticket, Taken, With the tailor) through the manifest's `translations` block, so a search for *alteration ticket* finds the record. The stored names are unchanged: an installed site keeps its records.

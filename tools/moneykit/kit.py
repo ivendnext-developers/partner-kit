@@ -302,7 +302,7 @@ def deliveries_after(path):
 # s4 (a manifest print format) and s5 (configuration) install no app: the run must have NO sample app installed
 EXPECTED = {"s1": "pp_wrc", "s2": None, "s3": "pp_pda",   # S2 hosts no app
             "trap": "pp_moneytrap", "s4": None, "s5": None, "s7": None, "s8": None,
-            # S10 (an assistant over the MCP server), S11 and S14 (a manifest and a service) install no app
+            # S10 (an assistant over the MCP server), S11 and S14 (a manifest each) install no app
             "s10": None, "s11": None, "s14": None, "s17": None,
             # row SET5: S18, S19 and S20 are manifests (S18 and S20 with a partner's service), no app
             "s18": None, "s19": None, "s20": None}
