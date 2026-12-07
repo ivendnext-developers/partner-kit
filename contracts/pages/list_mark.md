@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/list_mark.md @ 883a5cd028c4, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/list_mark.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # List mark
 
 **Contract:** [`list_mark.v1.schema.json`](../extension_contracts/list_mark.v1.schema.json)
@@ -7,7 +7,7 @@
 
 ## 1. What it is
 
-A coloured label on a row of a shop's Desk list, shown when the row's values say so: products on
+A coloured label on a row of a retailer's Desk list, shown when the row's values say so: products on
 promotion marked green *On promotion*, customers on credit hold red *Credit hold*, suppliers awaiting
 documents gray *Docs due*. A System Manager declares it as a **Retail List Mark**; one small Desk script
 of ours draws it. No partner JavaScript runs in Desk, and nothing is saved or refused by a mark: it is

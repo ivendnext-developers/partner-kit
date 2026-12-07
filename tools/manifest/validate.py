@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/business_logic/manifest_check.py,
-# at development 883a5cd028c4ff10f3b3a6070ed825143f49c9e8. The shop's own checker (the install screen runs it) is the source;
+# at development fb3dd9fd1af995b4bb3dcfc7c04fdb681213f98e. The shop's own checker (the install screen runs it) is the source;
 # this copy lets you check a manifest before you send it, and refuses the same manifests in the same words. Everything
 # below this header equals the source. A defect here is a defect there: report it with the Kit defect form (feedback/README.md).
 """The companion manifest — the VALIDATOR. Pure Python: no framework import, no network.
@@ -477,8 +477,9 @@ _PRINT_TYPED_READ_RE = re.compile(
 # here (a pack that adds one regenerates the list in the same change). A type the engine adds later is
 # only warned until the list is regenerated from the site. ⚠ Served on both releases:
 # Lead Source, Closing Stock Balance and Homepage Section (gone on v16), Print Heading and SMS Log (the
-# framework's on v16) and Bank Account (a password field on v16) are left out, so on v15 a read of them
-# is warned, not refused.
+# framework's on v16), Bank Account (a password field on v16) and Bank (its Plaid access token, a plain
+# field on v15 and a password from v16.62) are left out, so on v15 a read of them is warned, not
+# refused.
 PRINT_SERVED_TYPES = frozenset(
     "|".join(
         (
@@ -488,7 +489,7 @@ PRINT_SERVED_TYPES = frozenset(
             "Asset Category|Asset Depreciation Schedule|Asset Maintenance|Asset Maintenance Log",
             "Asset Maintenance Team|Asset Movement|Asset Repair|Asset Shift Allocation",
             "Asset Shift Factor|Asset Value Adjustment|Authorization Rule|BOM|BOM Creator",
-            "BOM Update Log|Balance Stock|Bank|Bank Account Subtype",
+            "BOM Update Log|Balance Stock|Bank Account Subtype",
             "Bank Account Type|Bank Guarantee|Bank Statement Import|Bank Transaction|Barcode Mask",
             "Batch|Bin|Bisect Nodes|Blanket Order|Branch|Brand|Budget|Bulk Transaction Log Detail",
             "Button Group Panel|Button Panel Control|Call Log|Campaign|Card View Control",
@@ -1006,7 +1007,14 @@ def _webhooks(v: _V):
                 "template that can read any record without rights and send it to the address; your "
                 "service reads the record with its own key",
             )
-        if h.get("condition") and _within(h.get("doctype"), TILL_RECORDS):
+        if h.get("condition") and h.get("event") == "workflow_transition":
+            v.refuse(
+                w,
+                name,
+                "a webhook on workflow_transition is sent when a step that names it is taken, and "
+                "its condition is not read there: filter in your own service, or on the step",
+            )
+        elif h.get("condition") and _within(h.get("doctype"), TILL_RECORDS):
             v.refuse(
                 w,
                 name,
@@ -1113,7 +1121,7 @@ def _workflows(v: _V):
             )
             continue
         own = _own_fields(v, dt) - STD_FIELDS
-        states, trs = wf.get("states"), wf.get("transitions")
+        states, trs, seen = wf.get("states"), wf.get("transitions"), {}
         for j, st in enumerate(states if isinstance(states, list) else []):
             if not isinstance(st, dict):
                 continue
@@ -1128,6 +1136,130 @@ def _workflows(v: _V):
         for j, t in enumerate(trs if isinstance(trs, list) else []):
             if isinstance(t, dict):
                 _roles(v, f"{w}.transitions[{j}]", name, [t.get("allowed")])
+                if "tasks" in t:
+                    _step_tasks(v, f"{w}.transitions[{j}]", name, dt, t, seen)
+        if "workflow_data" in wf:
+            _workflow_picture(v, w, name, wf)
+
+
+# workflowsteps: the tasks of ours a step may name (v16's ``workflow_methods``, registered in
+# hooks.py). A name is the key every step that picks it stores: once shipped it never changes.
+APPLY_PRICE = "Apply the approved price"
+STEP_TASKS = (APPLY_PRICE,)
+PRICE_FIELDS = ("item", "price_list", "new_rate")  # what it reads (workflow_tasks; S14's names)
+
+
+def _step_tasks(v: _V, where: str, name, dt, t: dict, seen: dict):
+    """workflowsteps: a step's tasks name one of the app's own webhooks, on this workflow's record
+    type and the event ``workflow_transition`` (sent after the step is saved), or one of ours (run
+    inside the step's save); never a script. Two steps that leave one state by one action share one
+    tasks record (``manifest_install.tasks_name``), so they carry the same tasks."""
+    tasks = t["tasks"]
+    say = '{"webhook": "<one of this app\'s webhooks>"} or {"task": "Apply the approved price"}'
+    if not isinstance(tasks, list):
+        v.refuse(where, name, f"tasks is a list of tasks, each {say}")
+        return
+    key = (t.get("state"), t.get("action"))
+    if seen.setdefault(key, tasks) != tasks:
+        v.refuse(
+            where,
+            name,
+            f"two steps leave {key[0]} by {key[1]} with different tasks, and a step's tasks are kept "
+            "once for both: give them the same tasks",
+        )
+    hs = v.m.get("webhooks")
+    hooks = {h.get("name"): h for h in (hs if isinstance(hs, list) else []) if isinstance(h, dict)}
+    for x in tasks:
+        if not isinstance(x, dict) or len(x) != 1 or not (x.get("webhook") or x.get("task")):
+            v.refuse(
+                where,
+                name,
+                f"each task names one thing, {say}, and nothing else, asynchronous included: the app's "
+                "webhook is always "
+                "sent after the step is saved, and iVendNext's tasks always run inside it",
+            )
+        elif "webhook" in x and x["webhook"] not in hooks:
+            v.refuse(
+                where,
+                name,
+                f"no webhook called '{x['webhook']}' in this app: a step names one of the app's own "
+                "webhooks",
+            )
+        elif "webhook" in x and (
+            hooks[x["webhook"]].get("event") != "workflow_transition"
+            or hooks[x["webhook"]].get("doctype") != dt
+        ):
+            v.refuse(
+                where,
+                name,
+                f"the webhook {x['webhook']} that a step names is sent on that step alone: set its "
+                f"event to workflow_transition and its doctype to {dt}",
+            )
+        elif "task" in x and x["task"] not in STEP_TASKS:
+            v.refuse(
+                where,
+                name,
+                f"'{x['task']}' is not one of iVendNext's tasks ({', '.join(STEP_TASKS)}): a step "
+                "runs one of the app's webhooks or one of these, never a script",
+            )
+        elif x.get("task") == APPLY_PRICE and _own_doctype(v, dt):
+            lacks = [f for f in PRICE_FIELDS if f not in _own_fields(v, dt)]
+            if lacks:
+                v.refuse(
+                    where,
+                    name,
+                    f"Apply the approved price reads the fields {', '.join(PRICE_FIELDS)} of {dt}: "
+                    f"add {', '.join(lacks)}",
+                )
+
+
+def _strings(x):
+    if isinstance(x, str):
+        yield x
+    elif isinstance(x, dict):
+        for y in x.values():
+            yield from _strings(y)
+    elif isinstance(x, list):
+        for y in x:
+            yield from _strings(y)
+
+
+def _workflow_picture(v: _V, w: str, name, wf: dict):
+    """workflowkeep: the Workflow Builder's layout, exported from the Builder: plain data, and every
+    arrow joins boxes the manifest has (the Builder will not open a picture whose arrow names a
+    missing box). A state's box is matched to it by its ``workflow_builder_id``."""
+    pic = wf["workflow_data"]
+    if not isinstance(pic, list) or any(not isinstance(b, dict) for b in pic):
+        v.refuse(
+            w,
+            name,
+            "workflow_data is the Workflow Builder's layout as it stores it: a list of its boxes",
+        )
+        return
+    for s in _strings(pic):
+        v.no_script(f"{w}.workflow_data", name, s)
+    rows = [r for r in (wf.get("states") or []) if isinstance(r, dict)]
+    states = {str(r["workflow_builder_id"]) for r in rows if r.get("workflow_builder_id")}
+    actions = {str(b.get("id")) for b in pic if b.get("type") == "action"}
+    ends = [
+        x
+        for b in pic
+        for x in (
+            [(b.get("data") or {}).get("from_id"), (b.get("data") or {}).get("to_id")]
+            if b.get("type") == "action"
+            else [b.get("source"), b.get("target")]
+            if b.get("type") == "transition"
+            else []
+        )
+    ]
+    lost = sorted({str(x) for x in ends} - states - actions)
+    if lost:
+        v.refuse(
+            w,
+            name,
+            f"the layout's arrows name boxes no state or step carries ({', '.join(lost)}): export "
+            "the workflow again from the Workflow Builder, with each state's workflow_builder_id",
+        )
 
 
 def _naming_rules(v: _V):
@@ -1405,7 +1537,7 @@ TOTALS_WORDS = (
     "incentive",
     "allocated",
     "change",
-    "opening",  # Item.opening_stock books a valued opening entry (reviewer-deep re-grade)
+    "opening",  # Item.opening_stock books a valued opening entry
 )
 
 RULE_KEYS = {

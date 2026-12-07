@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ 883a5cd028c4, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Payer — your service pays part of a sale for someone else
 
 **Contract:** [`payer.v1.schema.json`](../extension_contracts/payer.v1.schema.json)
@@ -20,7 +20,7 @@ company paying for its staff. With extension point **`payer`** your service is t
 - **You say what you pay, line by line.** We send the basket; you answer each line's two shares: yours and the
   customer's (`coverage`). The customer pays their share with the till's other tenders.
 - **Your share is owed by you, never taken.** The sale stays one invoice, to the customer, for the whole sale; your
-  share is moved onto your own customer record on the shop's books, so the shop collects it from you. The
+  share is moved onto your own customer record on the retailer's books, so the retailer collects it from you. The
   receipt prints *Billed to ⟨you⟩* and *Paid by you*, never *paid* for your share.
 - **One payer service per POS Profile**, and it takes **none** of the profile's three check slots.
 
@@ -28,8 +28,8 @@ Nothing here names insurance, a market or a trade: the words are *payer*, *cover
 
 ## 2. The subscription
 
-A shop's administrator adds a **Retail Extension Subscription** with point `payer` (or your manifest installs one
-in `extension_subscriptions`, switched off until the shop names its clearing mode). Its fields: your HTTPS address, the shared secret, the time to answer
+A retailer's administrator adds a **Retail Extension Subscription** with point `payer` (or your manifest installs one
+in `extension_subscriptions`, switched off until the retailer names its clearing mode). Its fields: your HTTPS address, the shared secret, the time to answer
 (at most 5 seconds; 3 when left empty), the POS Profiles it answers (empty = all), and its settings:
 
 | Setting | What it is |
@@ -37,7 +37,7 @@ in `extension_subscriptions`, switched off until the shop names its clearing mod
 | `prescription` | up to three of the sale's own details sent as the prescription: `reference`, `prescriber`, `prescriber_licence`, each the name of a sale detail (empty: none sent) |
 | `bill_back_role` | the role that may bill a rejected claim back to the customer (empty: Accounts User) |
 | `line_net` | `true`: every `coverage` line also carries `net_minor` (section 3.2). Off or absent: the lines carry exactly the ten keys of the table there. Turning it on or off changes the consent text (section 6). Turn it on only for a service built for it: a service that checks every request against an older copy of the contract refuses each ask, which reads as no cover |
-| `clearing_mode` | **the shop's own**, required before the service is switched on: an enabled mode of payment of type Custom, with no tender discount, minimum, maximum, over-tender, counting at the close or rounding, whose account in every company the service answers is its own (no other mode's), open, in the company's currency, on the balance sheet and not a receivable, payable, cash, stock or temporary account. Use an account of type **Bank** kept for this mode alone: it is not a bank account anyone reconciles, since a payer's share never stays on it past the day's close. It carries your share until it is moved to you, and it is never a tender a cashier presses. ⭐ It must also be on each of the service's POS Profiles' payment methods with **Allow in Returns** ticked: a return gives your share back on it (the product refunds only to a mode its POS Profile allows in returns). The till never shows it as a tender or as a way to pay a refund back. A manifest never carries it |
+| `clearing_mode` | **the retailer's own**, required before the service is switched on: an enabled mode of payment of type Custom, with no tender discount, minimum, maximum, over-tender, counting at the close or rounding, whose account in every company the service answers is its own (no other mode's), open, in the company's currency, on the balance sheet and not a receivable, payable, cash, stock or temporary account. Use an account of type **Bank** kept for this mode alone: it is not a bank account anyone reconciles, since a payer's share never stays on it past the day's close. It carries your share until it is moved to you, and it is never a tender a cashier presses. ⭐ It must also be on each of the service's POS Profiles' payment methods with **Allow in Returns** ticked: a return gives your share back on it (the product refunds only to a mode its POS Profile allows in returns). The till never shows it as a tender or as a way to pay a refund back. A manifest never carries it |
 
 A subscription is refused, in these words:
 
@@ -78,7 +78,7 @@ the customer holds today:
 ```
 
 - `member` is your own reference for the cover; we send it back on `coverage`.
-- `payer_customer` is **your Customer record on the shop's site**: the party your share is owed by. It must exist,
+- `payer_customer` is **your Customer record on the retailer's site**: the party your share is owed by. It must exist,
   be in use (not disabled), and it is never the sale's own customer.
 - `member_label` is printed on the receipt: at most four digits of the member number show, a digit in any script
   counting (Arabic-Indic digits too).
@@ -89,7 +89,7 @@ the customer holds today:
   cashier applied): do not judge whether a line is on your list from `rate_minor`, read your own list. A plan with
   `null` prices on the store's list. The list must be an enabled selling list in the till's currency: otherwise the
   cover reads as *no cover*, `coverage` is never asked, and the cashier is told the till can't sell on that list (sell
-  without the payer, or a manager checks the list). With `promotions_apply: false` the shop's promotions do not apply
+  without the payer, or a manager checks the list). With `promotions_apply: false` the retailer's promotions do not apply
   to the sale; a coupon or a staff discount the cashier chose still does, and an old-style pricing rule still can (§7). **A line the list does not carry** keeps the price the
   till would otherwise give it (the customer's own default list, else the store's), so the answer is yours: `refuse`
   it with `not_on_list` or `zero_on_list` (the cashier takes it off, or sells without you), or answer `cover` with
@@ -112,7 +112,7 @@ never asked about):
 | `qty`, `uom`, `conversion_factor` | the quantity in the line's unit |
 | `rate_minor`, `discount_minor` | its price, and the discount on it, both on the price's basis (tax included where `tax_included`) |
 | `amount_minor` | **what the line costs**: after every discount (the sale's own spread across the lines), plus its share of tax and charges |
-| `net_minor` | only when your settings carry `line_net: true`: the line's net after every discount, before tax and charges. `amount_minor − net_minor` is what the line carries on top of it: its taxes and charges (on the largest line also the sale's rounding, a few minor units either way, as for `amount_minor`). The lines' `net_minor` add up to the sale's net total (each line rounded on its own, so to within a minor unit a line where the shop keeps more decimal places than the currency has) |
+| `net_minor` | only when your settings carry `line_net: true`: the line's net after every discount, before tax and charges. `amount_minor − net_minor` is what the line carries on top of it: its taxes and charges (on the largest line also the sale's rounding, a few minor units either way, as for `amount_minor`). The lines' `net_minor` add up to the sale's net total (each line rounded on its own, so to within a minor unit a line where the retailer keeps more decimal places than the currency has) |
 
 **Prices without tax and a discount on the whole sale.** With `tax_included: false`, `discount_minor` is net of tax
 while `amount_minor` carries tax, and a discount on the whole sale is spread onto each line's net, so a rule that reads
@@ -122,7 +122,7 @@ ratio: read its discount as sent. Without `line_net` the ratio is unknown: readi
 discount as sent puts the discount's tax on the payer (20% co-pay, 15% tax, 20% off a sale of 55.00: 0.33).
 ⚠ `net_minor` was added after version 1 first shipped: it reaches only a service whose subscription asks for it, and a
 service that validates requests against an older copy of `payer.v1.schema.json` refuses it. Take this copy now, whether
-or not you ask for `line_net`: a shop's administrator can tick it on your subscription too, and this copy accepts a line
+or not you ask for `line_net`: a retailer's administrator can tick it on your subscription too, and this copy accepts a line
 with or without `net_minor`.
 
 The lines' `amount_minor` add up to `total_minor` exactly; `rounding_minor` is the sale's rounding, always the
@@ -155,8 +155,11 @@ or do not add up to `total_minor` · your share is more than the sale's rounded 
 · it pays nothing · a number is `NaN` or `Infinity` · a key the answer does not take. A refused answer reads
 exactly as a service that is down.
 
-`claim_ref` is the same on every ask for one sale. `no_partial_refund: true` means a return of this sale must take
-back, in full, every line it still holds that you paid a share of; a line you paid nothing of comes back alone.
+`claim_ref` is the same on every ask for one sale. Where a person reads it (the till's payer line and every
+receipt), a `claim_ref` longer than 30 characters shows as *…* and its last 8 characters; the sale's record,
+iVendNext Desk and a bill-back keep it whole, so make the end of a long code the part that tells two claims apart.
+`no_partial_refund: true` means a return of this sale must take back, in full, every line it still holds that you
+paid a share of; a line you paid nothing of comes back alone.
 
 ## 4. When we ask again
 
@@ -172,11 +175,11 @@ whose claim reference moved between two asks for the same sale reads as no cover
 
 - **On the till** the cashier presses **Payer** on the payment screen; it opens the split, where your share is one
   leg the cashier cannot type, change or remove except by *Remove the payer*. The customer pays the rest with
-  the shop's other tenders, less any the shop's POS Profile refuses beside a payer (its *Tenders Refused Beside a
+  the retailer's other tenders, less any the retailer's POS Profile refuses beside a payer (its *Tenders Refused Beside a
   Payer* setting).
-- **The booking:** your share is a payment row on the shop's clearing mode, and in the same transaction a journal
+- **The booking:** your share is a payment row on the retailer's clearing mode, and in the same transaction a journal
   moves it to your customer record: *debit receivable, party = your `payer_customer`; credit the clearing
-  account*. The customer's invoice reads paid; you owe the shop your share from the moment of the sale. Pay it
+  account*. The customer's invoice reads paid; you owe the retailer your share from the moment of the sale. Pay it
   with an ordinary payment against that journal. A journal that cannot be made fails the sale: nothing is left
   booked.
 - **What the sale stores** — the POS Invoice, the claim's source (⛔ never the Sales Invoice its posting or the
@@ -197,16 +200,16 @@ whose claim reference moved between two asks for the same sale reads as no cover
   escape it yourself before you put it in a page.
 - **A cancel in iVendNext Desk:** a sale the day has not posted yet takes its journal with it. Once a sale is
   posted, its own cancel is refused while its Sales Invoice stands; cancelling that invoice takes the journal and
-  cancels the sale with it (or the day's closing is cancelled, on a shop that posts each sale at once: the journal
+  cancels the sale with it (or the day's closing is cancelled, on a retailer that posts each sale at once: the journal
   goes and the sale stays, no longer posted).
   Once a payment or another journal references your journal, the cancel is refused: *"⟨payer⟩'s share of this sale
   has moved since: return it instead."*
 - **A submitted sale whose payer record has an empty `journal`** is a sale whose day's closing was cancelled after
-  it was booked, on a shop that posts each sale at once: its journal was cancelled with that closing, and the
-  record keeps naming you (`payer_customer` and the rest stay set). ⛔ It is no claim: you owe the shop nothing for it, it is not billed back, and the till does not
+  it was booked, on a retailer that posts each sale at once: its journal was cancelled with that closing, and the
+  record keeps naming you (`payer_customer` and the rest stay set). ⛔ It is no claim: you owe the retailer nothing for it, it is not billed back, and the till does not
   return it (the books no longer hold the sale; a manager settles it in iVendNext Desk). The cancelled journal still names the sale.
 - **Your customer record must be billable** when the cashier asks and when the sale is booked: in use, not
-  frozen, inside any credit limit the shop gives it, and with its receivable account in the company's
+  frozen, inside any credit limit the retailer gives it, and with its receivable account in the company's
   currency. Otherwise the cashier is told so and the payer is not used for that sale.
 - Only the till's payer leg writes a payer record or books on the clearing mode; any other writer is refused (a
   sale saved naming a record, a record written or deleted by hand), and a Sales Invoice made in iVendNext Desk
@@ -229,7 +232,7 @@ whose claim reference moved between two asks for the same sale reads as no cover
   the sale's journal; what was billed back to the customer and not yet paid is credited against the customer's
   invoice (they no longer owe it); what was billed back and the customer has paid is refunded to the customer
   with their share; what you have already paid is a credit on your customer record, not against any journal,
-  for the shop to refund or net.
+  for the retailer to refund or net.
 - **What a return stores:** its own payer record, with your fields as the sale had them (the claim reference
   included), `back` (your share given back, a positive amount) and `back_billed` (of it, the part that had been
   billed back to the customer), and on each record line, by the return line's position, that line's `back`; its
@@ -255,7 +258,7 @@ whose claim reference moved between two asks for the same sale reads as no cover
   and cut again if that makes it longer than 140; `custom_mpos_payer_reason` holds that stored form. Reasons that
   read the same once stored are one reason, letter case, accents and trailing spaces aside (the database's own
   comparison). It needs a user who may submit a
-  journal (the shop's accounts role), or the role your subscription names in `bill_back_role` (stored on the sale's
+  journal (the retailer's accounts role), or the role your subscription names in `bill_back_role` (stored on the sale's
   payer record when it was booked). Refused: *"No sale paid by a payer is named ⟨sale⟩."* · *"That claim is not this sale's."*
   · *"Say why the claim is billed back."* · *"Bill back an amount above zero."* · *"⟨payer⟩ owes ⟨amount⟩ on this
   sale. Bill back no more than that."* · *"⟨payer⟩ owes nothing on this sale."* · *"This sale is posted at the
@@ -335,12 +338,12 @@ What a change to the prescription details or to `line_net` does depends on how i
   the sale's own customer: name the right record.
 - On a sale made in iVendNext Desk, `pos_profile` is the invoice's POS Profile, or empty.
 - A Sales Invoice made in iVendNext Desk prints its whole total: the payer fields are hidden on its print, so a
-  shop that wants *Billed to ⟨payer⟩* on that paper adds it to its own print format.
+  retailer that wants *Billed to ⟨payer⟩* on that paper adds it to its own print format.
 - A return's parts are taken in the order of §4c over the whole return, not line by line: a return of one line
   of several may meet the billed-back part before another line's. The sum given back to you is exact.
 - A return of a sale whose payer booking was cancelled in iVendNext Desk is not made at the till (the books no
-  longer hold the sale): the shop sorts out its goods and money by hand.
-- The posted Sales Invoice of a till sale lists the clearing row among its payments, under the name the shop gives
+  longer hold the sale): the retailer sorts out its goods and money by hand.
+- The posted Sales Invoice of a till sale lists the clearing row among its payments, under the name the retailer gives
   its clearing mode (as the X and Z reads and the count sheet do): name it for what it is, e.g. *Billed to payer*.
 - The customer earns loyalty points on the whole sale, your share included (the product earns on an invoice's
   total).
@@ -348,9 +351,9 @@ What a change to the prescription details or to `line_net` does depends on how i
   the customer's own default list whenever it saves, but never a line's price: the saved and the posted invoice,
   and a shift-close day's combined invoice, carry the plan's prices line by line. A report that groups by the
   invoice's price list sees the customer's list.
-- `promotions_apply: false` switches off the shop's promotions, not a coupon or a staff discount the cashier chose
+- `promotions_apply: false` switches off the retailer's promotions, not a coupon or a staff discount the cashier chose
   (their choice) and not an old-style pricing rule: the product cannot keep that rule's off-switch through its own
-  save. Such a rule (a shop created none since the product stopped allowing them) can still cut the plan's price,
+  save. Such a rule (a retailer created none since the product stopped allowing them) can still cut the plan's price,
   replace it where it sets the rate, or discount the whole bill; one tied to the plan's own price list never applies,
   because the sale's list stays the customer's.
 - The cashier meets the plan's prices once the payer is picked: the split's header shows the sale's total on the plan's

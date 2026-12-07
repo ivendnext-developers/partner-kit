@@ -18,7 +18,7 @@ Print it beside the blank form: [this example as a PDF](https://developer.ivendn
 
 *What the customer wants, and what you will deliver. Two lines, no more.*
 
-Corvane Mobile wants its nine stores and its web store on iVendNext, with every handset tracked by its IMEI from delivery to sale. We deliver the configuration, our Acumatica and WooCommerce connectors, two checks before payment, a warranty key, and two requests for the doors it lacks.
+Corvane Mobile wants its nine stores and its web store on iVendNext, with every handset tracked by its IMEI from delivery to sale. We deliver the configuration, our Acumatica and WooCommerce connectors, two checks before payment, a warranty key, a pay-later payment connector, and a request for the door it lacks.
 
 ## (b) Fit-gap
 
@@ -33,7 +33,7 @@ Corvane Mobile wants its nine stores and its web store on iVendNext, with every 
 | 5 | A manager approves any sale over 1,500 before it is paid | manager-for-large-sale | Ready, with limits | Check before payment | Answered at Pay, not when the line is entered; the manager signs in on the till (no approval by e-mail). |
 | 6 | No more than two of a new launch phone in one sale | line-quantity-cap | Ready, with limits | Check before payment | Answered at Pay, not when the quantity is typed; the card's check is per line (risk 5). |
 | 7 | Prepaid airtime top-ups: the PIN is made when the sale is paid and printed on the receipt | voucher-at-payment | Ready, with limits | Fulfil at sale | The PIN is made after the sale is paid, one per line, and prints on the receipt; a top-up is sold online only, and its refund waits until the PIN is cancelled with the provider. |
-| 8 | Customers can pay for a phone in instalments with a pay-later provider | buy-now-pay-later | Not yet | Request | Ask us: a buy-now-pay-later tender in our payment connectors. |
+| 8 | Customers can pay for a phone in instalments with a pay-later provider | buy-now-pay-later | Ready, with limits | Payment connector | Certified by our conformance kit before it takes a payment; no pay-later provider's connector has been certified yet. |
 | 9 | Take the customer's old phone as a trade-in, valued at the till and taken off the new one | none | Not yet | Request | No card. Nearest request class: payment / tender (the trade-in as a tender, so the new phone's price never changes after the cashier has seen it, rule 1). An extension-point request to send. |
 | 10 | Every sale, stock move and purchase goes to our Acumatica | erp-acumatica | Ready, with limits | Our connector | About 2.75 complete sales a minute per connection (165 an hour): the launch-day peak is above it (risk 1); one ERP per company. |
 | 11 | Our WooCommerce web store shows the stores' stock and prices, and its orders come in | online-shop-woocommerce | Ready, with limits | Our connector | It does not reserve stock; it takes percentage vouchers only. |

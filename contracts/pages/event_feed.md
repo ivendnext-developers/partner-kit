@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ 883a5cd028c4, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Event feed
 
 **Contract:** [`event_feed.v1.schema.json`](../extension_contracts/event_feed.v1.schema.json)
@@ -22,10 +22,12 @@ writes no event for you: you never receive an echo of your own writes.
 
 **Setting it up.** List the feed under `registered_applications` in your manifest: one feed per app,
 with every record type it follows in its `events`. The install makes the **Registered Application**
-record, switched on, and **your app's own user**, `<app>@integration.invalid`, named on it as the user
+record, switched on, and **your app's own user**, `<app>@integration.example`, named on it as the user
 whose API key you call with (`application_user`). That user holds one role, `<PREFIX> Integration` (made
 empty if your manifest does not declare it), works through the API only (it can never sign in to Desk,
-even with a password) and takes no seat. A hosted app receives its key at connect (`user:<email>`); for
+even with a password) and takes no seat. A site that installed your app on an earlier release keeps
+the user it made then, at `<app>@integration.invalid`, and an update finds it: read the user from
+`application_user`, never build the address. A hosted app receives its key at connect (`user:<email>`); for
 an app you host yourself, the shop makes the key on that user (User, Generate Keys), or the install hands
 it over when your manifest declares `app_user_rights`. The uninstall
 removes the feed, then the user and its key (a user an open check or another point-of-sale record still

@@ -1,0 +1,58 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "An approval step that acts (v16 sites): on Approve, iVendNext's own task 'Apply the approved price' saves the request's new_rate as the item's selling price in its price list (it reads the fields item, price_list and new_rate), inside the step's save, so a refused price refuses the step; and the app's own webhook, on the event workflow_transition, is told of that step alone, after it is saved. A v15 site installs the workflow without its tasks and does not make the webhook.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_wst",
+    "prefix": "PP WST",
+    "version": "0.1.0",
+    "allowed_urls": ["https://partner.example/wst/told"],
+    "doctypes": [
+      {
+        "name": "PP WST Price Change",
+        "autoname": "hash",
+        "fields": [
+          {"fieldname": "item", "fieldtype": "Link", "options": "Item", "label": "Item", "reqd": 1},
+          {"fieldname": "price_list", "fieldtype": "Link", "options": "Price List", "label": "Price List", "reqd": 1},
+          {"fieldname": "currency", "fieldtype": "Link", "options": "Currency", "label": "Currency", "fetch_from": "price_list.currency", "read_only": 1},
+          {"fieldname": "new_rate", "fieldtype": "Currency", "options": "currency", "label": "New Price", "reqd": 1, "non_negative": 1}
+        ]
+      }
+    ],
+    "webhooks": [
+      {
+        "name": "PP WST Told",
+        "doctype": "PP WST Price Change",
+        "event": "workflow_transition",
+        "url": "https://partner.example/wst/told"
+      }
+    ],
+    "workflows": [
+      {
+        "name": "PP WST Price Approval",
+        "document_type": "PP WST Price Change",
+        "states": [
+          {"state": "Requested", "allow_edit": "System Manager"},
+          {"state": "Approved", "allow_edit": "System Manager"},
+          {"state": "Rejected", "allow_edit": "System Manager"}
+        ],
+        "transitions": [
+          {
+            "state": "Requested",
+            "action": "Approve",
+            "next_state": "Approved",
+            "allowed": "System Manager",
+            "tasks": [{"task": "Apply the approved price"}, {"webhook": "PP WST Told"}]
+          },
+          {
+            "state": "Requested",
+            "action": "Reject",
+            "next_state": "Rejected",
+            "allowed": "System Manager"
+          }
+        ]
+      }
+    ]
+  }
+}

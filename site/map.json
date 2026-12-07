@@ -365,7 +365,7 @@
    "page": "doccheck",
    "table": "calls",
    "when": "It fires **when the document is submitted**, from every door: the iVendNext Desk form or list, a data import, and the API.",
-   "sends": "what is sent with every call — the user's login (usually an email address) and language, the company, the record's type and name — the fields that leave the shop",
+   "sends": "what is sent with every call — the user's login (usually an email address) and language, the company, the record's type and name — the fields that leave the retailer's system",
    "answer": [
     "**The answer** — HTTP 2xx, a JSON object of at most 64 KB, one of five:",
     "`allow`",
@@ -387,7 +387,7 @@
   {
    "page": "fields",
    "table": "declared",
-   "what": "**Hide** a field nobody uses, **relabel** it in the shop's own word, **require** it on a new customer, or **show** up to three more Item fields and three more Customer fields",
+   "what": "**Hide** a field nobody uses, **relabel** it in the retailer's own word, **require** it on a new customer, or **show** up to three more Item fields and three more Customer fields",
    "when": "They fire when the till lights up: the rules ride the theme the till reads at boot, and each screen asks them as it draws.",
    "sees": "The new-customer sheet has no email field, and adding a customer without a phone at the till is refused with *\"Phone is required here.\"*"
   },
@@ -408,7 +408,7 @@
   {
    "page": "list_mark",
    "table": "declared",
-   "what": "A coloured label on a row of a shop's Desk list, shown when the row's values say so",
+   "what": "A coloured label on a row of a retailer's Desk list, shown when the row's values say so",
    "when": "The marks travel with the user's boot info (read at each Desk page load; the declarations themselves are one cached read)",
    "sees": "to every Desk user who may read the record type — **and only the marks whose every condition field the user may read**."
   },

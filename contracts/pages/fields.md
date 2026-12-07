@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/fields.md @ 883a5cd028c4, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/fields.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Field rules
 
 **Contract:** [`fields.v1.schema.json`](../extension_contracts/fields.v1.schema.json)
@@ -10,8 +10,8 @@ till: `public/js/mpos_fields.js`.
 
 ## 1. What it is and when it fires
 
-A shop's own say over the fields the till shows, per POS Studio theme, with no code. **Hide** a field
-nobody uses, **relabel** it in the shop's own word, **require** it on a new customer, or **show** up to
+A retailer's own say over the fields the till shows, per POS Studio theme, with no code. **Hide** a field
+nobody uses, **relabel** it in the retailer's own word, **require** it on a new customer, or **show** up to
 three more Item fields and three more Customer fields — on the screens, and Item fields on the receipt too.
 The rules are rows of the theme's **Fields** tab
 (`Retail POS Theme Field`), so every till whose outlet wears the theme follows them, in every frame —
@@ -146,7 +146,7 @@ screen, on the paper (the shipped `mPOS Receipt` and the engine's `Print Format 
 the Print sheet's preview) and on the
 offline slip, in the same words. Nothing else on the receipt takes a rule: money, tax, totals, tenders, the
 tax authority's marks, the receipt number, the buyer's tax id, the reprint and duplicate marks and the till
-time print as they are. A shop's own words go in the register's header and footer ([receipt](receipt.md)).
+time print as they are. A retailer's own words go in the register's header and footer ([receipt](receipt.md)).
 
 The same shown Item fields print on a **kitchen ticket**, one line under the dish (an *Allergens* field
 the theme shows reaches the kitchen this way); the ticket takes no other rule. Offline the till prints
@@ -290,7 +290,7 @@ grand_total · relabel · Total incl. VAT`. The counter grows a *List price* col
 discounted line reads *List price ~~12.00~~ · 9.60*. A label *Total incl. 5% VAT* is refused: on a store
 whose rate is not 5 % it would print a false number on every sale.
 
-**The shop's own word.** `customer_card · points · relabel · Stars` (blank language) and a second row
+**The retailer's own word.** `customer_card · points · relabel · Stars` (blank language) and a second row
 with `Estrellas` for `es`: an English cashier sees *Stars*, a Spanish one *Estrellas*.
 
 ## 9. Telling an AI assistant

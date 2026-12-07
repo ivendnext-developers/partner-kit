@@ -1,8 +1,42 @@
 # What's new for developers
 
-One entry for each iVendNext POS build, newest first: what you can now do, or meet differently, in an app you build. A build that changes nothing you call, check or install says so. The contract pages in this kit are copies taken at the newest build listed here; the [roadmap](roadmap.md) says what we build next.
+One entry for each iVendNext POS release train, newest first, named by the build the train landed on: what you can now do, or meet differently, in an app you build. A build that changes nothing you call, check or install says so. The contract pages in this kit are copies taken at the newest build listed here; the [roadmap](roadmap.md) says what we build next.
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
+
+## Build 2.1.0.779 · 7 December
+
+- **Your update no longer overwrites a workflow an administrator changed.** If she changed your package's workflow in the Workflow Builder, your next version leaves it as she left it, and the update's screen tells her what your new version would have changed, for her to add in the Builder; if she deleted it, it stays deleted and the update goes on. A webhook she deleted behaves the same way: it stays deleted and the update goes on, as a page and a field rule already did. Code that expected an update to put your workflow or webhook back must not. (The *update* section of the package install page, copied at this build, still describes the earlier rule, that an update writes a workflow whole; this entry is the newer one.)
+- **A workflow in your package can carry its picture.** A workflow in `workflows` may carry `workflow_data`, the Workflow Builder's layout as the Builder stores it (a list of boxes), with each state's `workflow_builder_id`, so it opens laid out. The checker refuses a layout that is not a list of boxes, one carrying script, and an arrow that names a box no state or step carries. v16's three switches (`enable_action_confirmation`, a step's `send_email_to_creator`, a state's `send_email`) are written only where the site's record type has the field. The accepted manifest sample `20_a_workflow_that_opens_laid_out` (in `contracts/extension_contracts/samples/package_manifest/accepted/`) shows it.
+- **A step of your workflow can act (v16).** A transition may carry `tasks`, each one thing: `{"webhook": "<one of your package's webhooks>"}`, told of that step alone after it is saved (the webhook's event is `workflow_transition` on the workflow's record type; a condition on it is refused, because the step never reads it: filter in your own service), or `{"task": "Apply the approved price"}`, which writes the request's `new_rate` for its `item` and `price_list` through the item price's own save, inside the step, so a refused price refuses the step. That task needs the fields `item`, `price_list` and `new_rate` on your request's record type; the new price must be above zero and the item must not be a style (an item with variants), or the step is refused. The price is written with the workflow's authority, so whoever may take the step sets the price, whatever their own Item Price rights: give that step only to the people who may change prices. Any other task name is refused, a script included. Two steps that leave one state by one action carry the same `tasks`. A site on v15 runs none, and a site moved from v15 to v16 does not gain a webhook your step names. The accepted manifest sample `21_a_step_that_acts` (same folder) shows it.
+- **An install refuses, before anything is made, a workflow state that submits or cancels a record type that cannot be submitted.** On v16 the site's own check would refuse it partway through.
+- **The install reads plainly for the administrator:** the consent says at its top where its tick is, the installed form's to-do (*Before each part works*) is its headline, the App library says *Loading* while it opens, and the install ends with a done message.
+- Nothing else new for developers: the other changes in this build are CI and the till's own tests.
+
+## Build 2.1.0.769 · 6 December
+
+- **Your app's own user is made at `<app>@integration.example`.** An app installed from this build on makes its own user there (a fiscal reader's writers at `<key>.<app>@integration.example`), because the engine release that reaches retailers' sites in December refuses a new user at `@integration.invalid`. A user an earlier install made keeps `@integration.invalid`, and the till finds both. Read your app's user from `application_user`, never build the address; code that matches the old ending must accept either.
+- **A customer can add your app from its file in one press:** *Add a partner's app from a file* on the App library page opens the package form with the paste box. Tell your customer to press it instead of looking for *Extension Packages*.
+- **An installed app that adds a Desk page has an *Open* button** on its record, to the first page in your manifest's `workspaces`.
+- **On v16 the App library has its own area on the iVendNext rail**, and your app's Desk page sits under it: a new install puts it there, and the next migrate moves an app installed earlier. The App library's module is now named *iVendNext App Library*. Point people to the App library, not the Admin rail.
+- **On v16 a print template in your app cannot read the *Bank* record** through the till's record readers (from v16.62 *Bank* holds a password field); on v15 it still can, and Check warns about a direct read of *Bank* instead of refusing it.
+
+## Build 2.1.0.767 · 5 December
+
+- **An app that found the till by its title should find it by its app name.** The app's title (`app_title`, what Help → About and the app list show) is now *iVendNext POS app*; the app name, `ivendnext_mpos`, and the module name, *iVendNext mPOS*, are unchanged.
+- **A return or exchange of an item that is not set *Returnable* and has no sale now raises a narrower refusal**, a kind of the same `ItemNeedsItsSaleError`, so an app that catches that error inside the till keeps catching it, and code that reads the error's name from an API answer should accept `ItemNotReturnableError` as well; its words name a manager and the item's *Returnable* box.
+- **The refund chooser refuses a card-terminal payment method** (a *Payment Gateway* type) on its row, with *Refund it on the card machine, then choose Card.*; Payments Core's own refusal at submit is unchanged.
+- Nothing else new for developers: the till's password form signs in through its own door (`ivendnext_mpos.api.associate_auth.password_login`), which is the till's, not an API for an app; an app keeps signing in as it did.
+
+## Build 2.1.0.756 · 4 December
+
+- **On an order put on a *Store Pickup* Fulfillment Plan, the plan row's address is now the customer's own** (the store's only when the customer has none), so a Delivery made from it carries her address as ship-to. An app that read a pickup row's address as the store's should read the store from the order's `set_warehouse` instead. On a sale's collect-later line the row carries no address and the Delivery keeps the sale's own ship-to. The till's screens still show the store's street.
+- **Two refusal sentences on an order's plan were reworded** (*This plan can't go on this order.* and *A delivery order keeps a delivery plan. Pick another delivery plan.*). An app that matched the old words should match the error type, `OrderPlanModeError`.
+
+## Build 2.1.0.751 · 4 December
+
+- **A payer service's `claim_ref` longer than 30 characters is shortened where a person reads it.** The till's payer line and the receipt show *…* and its last 8 characters; the sale's record, iVendNext Desk and a bill-back keep it whole, so nothing a payer service sends or reads changes. Make the end of a long code the part that tells two claims apart (the payer page says so).
+- **A Fulfillment Plan of mode *Store Pickup* that a retailer or your app sets up now also serves orders, not only same-day sales:** an order put on it takes a deposit and its balance at collection, and the seeded receipt reads *Balance at collection*.
 
 ## Build 2.1.0.750 · 4 December
 
@@ -80,7 +114,7 @@ Nothing new for developers: no extension page, contract, check or `v1` read chan
 
 Nothing new for developers: no extension page, contract, check or `v1` read changed.
 
-No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.750 is the reference.
+No developer changelog was written for these two releases. What the kit's copies of the product's files hold at build 2.1.0.779 is the reference.
 
 ## Build 2.1.0.717 · 17 November
 
