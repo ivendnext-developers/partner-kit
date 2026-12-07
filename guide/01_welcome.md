@@ -46,3 +46,5 @@ Design for both from the first day:
 Every chapter ends with the tests for its door, in its Technical notes. The checks you can run yourself are `ivn check` (the manifest checker and your app's tests), [the money kit](../tools/moneykit/README.md) and [the customer's release gate](../recipes/release_gate.md); iVendNext's install runs the same manifest checker again, inside the site (chapter 7).
 
 **Read next:** [Build your first app](../site/pages/first_app.md) · [3. The ladder and the four rules](03_ladder_and_never_list.md).
+
+<!-- CI skip proof: a guide-only change, to be closed unmerged -->
