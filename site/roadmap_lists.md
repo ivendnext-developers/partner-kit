@@ -4,11 +4,11 @@ Generated from iVendNext's own boards by our roadmap generator, for the page *Wh
 
 ## Listed
 
-In the App library now, 58 apps, free or with a key:
+In the App library now, 59 apps, free or with a key:
 
 - **AI:** [AI Gateway](https://library.ivendnext.app/apps/ivendnext_ai_gateway) · [CoPilot](https://library.ivendnext.app/apps/ivendnext_copilot) · [Foresight](https://library.ivendnext.app/apps/ivendnext_foresight)
 - **Approvals:** [Price change approvals](https://library.ivendnext.app/apps/ivendnext_apr) · [Price change approvals across stores](https://library.ivendnext.app/apps/ivendnext_aps)
-- **Compliance:** [UAE tax invoice receipt](https://library.ivendnext.app/apps/ivendnext_rcp) · [Pharmacy counter rules](https://library.ivendnext.app/apps/ivendnext_rxc) · [Expiry and recall](https://library.ivendnext.app/apps/ivendnext_rcl) · [Regulated stock register](https://library.ivendnext.app/apps/ivendnext_rsr) · [Liquor excise returns](https://library.ivendnext.app/apps/ivendnext_exr)
+- **Compliance:** [UAE tax invoice receipt](https://library.ivendnext.app/apps/ivendnext_rcp) · [Pharmacy counter rules](https://library.ivendnext.app/apps/ivendnext_rxc) · [Expiry and recall](https://library.ivendnext.app/apps/ivendnext_rcl) · [Regulated stock register](https://library.ivendnext.app/apps/ivendnext_rsr) · [Liquor excise returns](https://library.ivendnext.app/apps/ivendnext_exr) · [Kenya eTIMS](https://library.ivendnext.app/apps/kenya_compliance_via_slade)
 - **Customers:** [iVendNext Loyalty](https://library.ivendnext.app/apps/ivend_loyality) · [WhatsApp messages](https://library.ivendnext.app/apps/ivend_whatsapp) · [Gift card on spend](https://library.ivendnext.app/apps/ivendnext_gcs) · [Customer-owned loyalty](https://library.ivendnext.app/apps/ivendnext_lyl) · [Lucky draw](https://library.ivendnext.app/apps/ivendnext_ldw) · [Customers by store](https://library.ivendnext.app/apps/ivendnext_cbs) · [Customer code check](https://library.ivendnext.app/apps/ivendnext_ccc) · [Post-sale feedback](https://library.ivendnext.app/apps/ivendnext_psf) · [Front of house](https://library.ivendnext.app/apps/ivendnext_foh) · [Guest ordering](https://library.ivendnext.app/apps/ivendnext_gor)
 - **Integrations:** [SAP Business One](https://library.ivendnext.app/apps/sap_business_one_integration) · [WooCommerce](https://library.ivendnext.app/apps/ivendnext_woocommerce) · [Acumatica](https://library.ivendnext.app/apps/ivendnext_acumatica)
 - **Payments:** [Card payments on Stripe Terminal](https://library.ivendnext.app/apps/ivendnext_pay_stripe_terminal) · [Partner payment gateways](https://library.ivendnext.app/apps/ivendnext_pay_remote) · [Payment method rules](https://library.ivendnext.app/apps/ivendnext_pmr) · [Third-party payer](https://library.ivendnext.app/apps/ivendnext_icp)
@@ -24,13 +24,6 @@ In the App library now, 58 apps, free or with a key:
 
 ## Being built
 
-- **[Delivery marketplaces](https://library.ivendnext.app/apps/ivendnext_quickcommerce)**: Orders from delivery marketplaces arrive in iVendNext as sales orders against your store's stock, and your stock levels go back to the marketplace.
-- **[M-Pesa payments](https://library.ivendnext.app/apps/ivendnext_pay_mpesa)**: Customers pay with M-Pesa at the till: the payment request goes to their phone.
-- **[Paystack payments](https://library.ivendnext.app/apps/ivendnext_pay_paystack)**: Customers pay through Paystack on their own phone at the till, where Paystack works.
-- **[Deliveroo](https://library.ivendnext.app/apps/deliveroo)**: Deliveroo orders arrive as sales in your store's stock, and your stock decides what Deliveroo shows as available.
-- **[Talabat](https://library.ivendnext.app/apps/talabat)**: Talabat orders arrive as sales in your store's stock, and your stock decides what Talabat shows as available.
-- **[Careem](https://library.ivendnext.app/apps/careem)**: Careem orders arrive as sales in your store's stock, and your stock decides what Careem shows as available.
-- **[Noon](https://library.ivendnext.app/apps/noon)**: Noon orders arrive as sales in your store's stock.
 - **Avalara sales tax**: US and Canadian sales tax worked out by Avalara AvaTax, on the till and in Desk.
 - **Microsoft Dynamics 365 Business Central**: Connects iVendNext to Business Central: items, prices and customers come from Business Central, and your stores' sales, returns, payments and stock movements go back to it.
 - **Amazon**: Amazon orders arrive in iVendNext as sales against your stores' stock, and your stock levels go back to Amazon.
