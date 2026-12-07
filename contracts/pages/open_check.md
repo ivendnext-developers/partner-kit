@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/open_check.md @ 883a5cd028c4, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/open_check.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Open check — a table's running order, paid once (`open_check/1`)
 
 **Who this is for:** a partner building a front-of-house app (reservations, a waiting list) or a guest
@@ -272,7 +272,7 @@ those are a person's decisions, and an app granted them has made a person's deci
 app from another behind the same user, so two apps sharing a user see each other's suggested customers.
 **Your user is fenced to its stores:** it must have the store, and `pos_profile` must be its register there.
 Declare the rights in your manifest (`app_user_rights`, [package install](package_install.md#the-apps-own-user-at-the-till))
-and the install gives the app's own user (`…@integration.invalid`) all of this: its Retail Permission, *Is POS User*, a
+and the install gives the app's own user (`…@integration.example`) all of this: its Retail Permission, *Is POS User*, a
 Shift Profile and a row for every store, on that store's Table Service register if it has one. It takes no password and
 no other role. An uninstall clears them (the user is kept, switched off, while a check names it), and a reinstall gives
 them back. `pos_profile` must be the register on the user's row for that store.

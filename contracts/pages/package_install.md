@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ 883a5cd028c4, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -68,7 +68,7 @@ Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 an
    layout). Lists that say the same thing share one sentence (*Location, Aisle, Bin: new lists*); each heading's ids,
    fields and rights as written fold under *Show details*. Every fact a line pins (each role and right, each outside
    address, *switched off*, *every Desk user*, *never added to the menu*, when it starts) is in its plain sentence, never only in the
-   details; a user the install makes is the one exception: its address (`…@integration.invalid`) is no one's mailbox, so the sentence says
+   details; a user the install makes is the one exception: its address (`…@integration.example`) is no one's mailbox, so the sentence says
    it is its own user, not a person, and keeps its role, and the address folds under *Show details*. What a check does when it cannot
    answer is said for the store, from its down answer: `allow_and_flag` reads *the sale goes on and shows in Sales to review*,
    `refuse` *the sale can't be paid until it answers*, `ask` *the cashier is asked whether to go on*; a record check reads *the ⟨record⟩ goes
@@ -205,7 +205,8 @@ An app that works the till through a door (the [open check](open_check.md), a
 ```
 
 Each name is a tick on **Retail Permission**, by its field name. The install then sets up the app's own user,
-`<app>@integration.invalid`, under the one consent, with no hand set-up:
+`<app>@integration.example` (or `<app>@integration.invalid`, where an earlier release made it: read it
+from `application_user`), under the one consent, with no hand set-up:
 
 - its own **Retail Permission**, `<PREFIX> Integration`, with those rights on and every other right off;
 - **Is POS User**, beside *Is Desk User*;
@@ -928,8 +929,8 @@ hosting and serves many shops. It learns each shop from the shop's own site:
   from its own record at that moment, by the names the partner kit uses: a till key `<app>:<key>`, a Desk action's
   service `<app>:sub:<key>`, a webhook by its name. A hosted app has one address: a manifest naming more than one
   address on `ivendnext.app` is not connected (the key and the secrets would reach every one of them).
-- **The app's own user's key** (the user the install made for its event feed or its till rights, `<app>@integration.invalid`) is
-  made at the first connect, once, and sent as `user:<email>` → `<api key>:<api secret>`; a key the shop makes on
+- **The app's own user's key** (the user the install made for its event feed or its till rights, `<app>@integration.example`,
+  or `…@integration.invalid` where an earlier release made it) is made at the first connect, once, and sent as `user:<email>` → `<api key>:<api secret>`; a key the shop makes on
   it later (User → Generate Keys) is the one sent after that. **Any other user's key** (a fiscal reader's writer,
   or a user the shop named on a feed before the install made one) is sent once the shop has made that key; the
   install never makes it. Make the key, then press **Connect again**. **Hosted app** names each user whose key was

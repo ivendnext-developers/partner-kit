@@ -1,0 +1,78 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "An approval workflow carrying its Workflow Builder layout, exported from the Builder: workflow_data is the Builder's list of boxes, and each state and step carries the workflow_builder_id its box has. The three plain v16 switches ride with it; a v15 site takes the layout and ignores them.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_wfl",
+    "prefix": "PP WFL",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP WFL Claim",
+        "fields": [
+          {
+            "fieldname": "title",
+            "fieldtype": "Data",
+            "label": "Title"
+          }
+        ]
+      }
+    ],
+    "workflows": [
+      {
+        "name": "PP WFL Claim Approval",
+        "document_type": "PP WFL Claim",
+        "enable_action_confirmation": 1,
+        "states": [
+          {"state": "Open", "allow_edit": "System Manager", "workflow_builder_id": "1"},
+          {"state": "Approved", "allow_edit": "System Manager", "workflow_builder_id": "2"},
+          {
+            "state": "Rejected",
+            "allow_edit": "System Manager",
+            "workflow_builder_id": "3",
+            "send_email": 0
+          }
+        ],
+        "transitions": [
+          {
+            "state": "Open",
+            "action": "Approve",
+            "next_state": "Approved",
+            "allowed": "System Manager",
+            "workflow_builder_id": "action-1",
+            "send_email_to_creator": 1
+          },
+          {
+            "state": "Open",
+            "action": "Reject",
+            "next_state": "Rejected",
+            "allowed": "System Manager",
+            "workflow_builder_id": "action-2"
+          }
+        ],
+        "workflow_data": [
+          {"id": "1", "type": "state", "position": {"x": 100, "y": 200}},
+          {"id": "2", "type": "state", "position": {"x": 650, "y": 80}},
+          {"id": "3", "type": "state", "position": {"x": 650, "y": 320}},
+          {
+            "id": "action-1",
+            "type": "action",
+            "position": {"x": 400, "y": 100},
+            "data": {"from_id": "1", "to_id": "2"}
+          },
+          {
+            "id": "action-2",
+            "type": "action",
+            "position": {"x": 400, "y": 300},
+            "data": {"from_id": "1", "to_id": "3"}
+          },
+          {"id": "edge-1-action-1", "type": "transition", "source": "1", "target": "action-1", "sourceHandle": "right", "targetHandle": "left", "updatable": true, "animated": true},
+          {"id": "edge-action-1-2", "type": "transition", "source": "action-1", "target": "2", "sourceHandle": "right", "targetHandle": "left", "updatable": true, "animated": true},
+          {"id": "edge-1-action-2", "type": "transition", "source": "1", "target": "action-2", "sourceHandle": "right", "targetHandle": "left", "updatable": true, "animated": true},
+          {"id": "edge-action-2-3", "type": "transition", "source": "action-2", "target": "3", "sourceHandle": "right", "targetHandle": "left", "updatable": true, "animated": true}
+        ]
+      }
+    ]
+  }
+}

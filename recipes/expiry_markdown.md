@@ -64,7 +64,7 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
 
 ## What the retailer does
 
-1. **Install the app.** The install adds the four step fields, the settings record type, the app's role and the app's own user, `pp_exm@integration.invalid`, which holds that role alone and works through the API only (from POS version 2.1.0.667; no one makes a user or a key).
+1. **Install the app.** The install adds the four step fields, the settings record type, the app's role and the app's own user, `pp_exm@integration.example` (`pp_exm@integration.invalid` where an install before POS build 2.1.0.769 made it), which holds that role alone and works through the API only (from POS version 2.1.0.667; no one makes a user or a key).
 2. **The role's rights are in the manifest.** The manifest's `role_rights` give the app's role these rights, so the retailer's administrator gives none (POS version `2.1.0.691` or later; on an earlier site the install skips them and the service's log names the record type it was refused):
 
    | Record type | Right | Why |

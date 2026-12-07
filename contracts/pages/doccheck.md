@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/doccheck.md @ 883a5cd028c4, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/doccheck.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Document check
 
 **Contract:** [`doccheck.v1.schema.json`](../extension_contracts/doccheck.v1.schema.json)
@@ -105,9 +105,9 @@ the check before payment.*
 
 The consent text a System Manager ticks is built from the settings. It names the record type, the moment
 (submitted, or saved as a draft too), what is sent with every call — the user's login (usually an email
-address) and language, the company, the record's type and name — the fields that leave the shop (money as
+address) and language, the company, the record's type and name — the fields that leave the retailer's system (money as
 minor units with its currency, quantities in thousandths), and, when the settings have any, the fields an
-answer may fill. A change to the settings (the record type, the moment, the fields that leave the shop, the fields an answer may fill) or to the address clears the consent and stops the calls until it is ticked again.
+answer may fill. A change to the settings (the record type, the moment, the fields that leave the retailer's system, the fields an answer may fill) or to the address clears the consent and stops the calls until it is ticked again.
 
 No answer in time, an address that cannot be reached, or an answer refused whole: the subscription's
 declared down answer applies — `allow_and_flag` (the default: the submit goes on and the log row is

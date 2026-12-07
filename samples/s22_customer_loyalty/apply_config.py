@@ -5,7 +5,7 @@ sample S5's (``samples/s5_config_pack/apply_config.py``): one data file, idempot
     PP_BASE=https://shop.example PP_KEY=<admin api key> PP_SECRET=<admin api secret> python3 apply_config.py <command>
 
     prepare     AFTER the install: checks the install made the role (it makes the role and the app's one user,
-                pp_lyl@integration.invalid, API only, that role only, and gives the role read on what the feed follows;
+                pp_lyl@integration.example, API only, that role only, and gives the role read on what the feed follows;
                 manifest.json's role_rights give the rest). It grants only the rights the receipt check needs, and
                 only when config.json carries that check.
     apply       AFTER the install: the retailer's own settings values (currency, walk-in customers, Member cash), one promotion per tier, from the shop's live plans, that excludes every other group

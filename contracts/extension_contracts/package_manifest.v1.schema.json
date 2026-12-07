@@ -205,7 +205,7 @@
           }
         },
         "registered_applications": {
-          "description": "The event feed the manifest installs (one per app: list every record type it follows in its events): checked by the installer's checker inside the site (business_logic/manifest_check.py). The install makes the app's own user, <app>@integration.invalid, with the role <PREFIX> Integration alone, and names it on the feed. An app that reads its records itself and follows the feed only for that user writes \"reads_events\": false on it. Page: docs/extending/event_feed.md.",
+          "description": "The event feed the manifest installs (one per app: list every record type it follows in its events): checked by the installer's checker inside the site (business_logic/manifest_check.py). The install makes the app's own user, <app>@integration.example, with the role <PREFIX> Integration alone, and names it on the feed. An app that reads its records itself and follows the feed only for that user writes \"reads_events\": false on it. Page: docs/extending/event_feed.md.",
           "maxItems": 1,
           "type": "array",
           "items": {

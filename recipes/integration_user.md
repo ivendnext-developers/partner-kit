@@ -4,7 +4,7 @@ A connected app signs in to a retailer's iVendNext **from outside**, with an API
 
 **When to use it.** Rung 2 of the build ladder: a connected app. Try configuration first (pricing rules, promotions, print formats, sale details, permissions). If the job really needs your own server, every connected app gets **its own** user: one with an event feed gets it from its install, one with no feed gets it made this way. A till key hosted inside the retailer's iVendNext, an embedded app and a manifest do not need one: they run as the cashier, the person booking the sale, or nothing at all.
 
-**The rule in one line.** One connected app = one user, holding one narrow role. **An app with an event feed gets its user from its install** (POS version 2.1.0.667): `<app>@integration.invalid`, API only, holding the role `<PREFIX> Integration`, and the retailer makes none (see *The app's own user* below). **The steps below are for an app with no event feed**, where the retailer's administrator makes the user by hand: one desk user, one user licence. The retailer decides which apps get a user, what each may do, and when to switch one off.
+**The rule in one line.** One connected app = one user, holding one narrow role. **An app with an event feed gets its user from its install** (POS version 2.1.0.667): `<app>@integration.example` (or `@integration.invalid` where an install before POS build 2.1.0.769 made it), API only, holding the role `<PREFIX> Integration`, and the retailer makes none (see *The app's own user* below). **The steps below are for an app with no event feed**, where the retailer's administrator makes the user by hand: one desk user, one user licence. The retailer decides which apps get a user, what each may do, and when to switch one off.
 
 ## Steps (an app with no event feed)
 
@@ -55,7 +55,7 @@ The retailer's administrator does these in iVendNext Desk. An app with an event 
 
 ## The app's own user (an app with an event feed)
 
-From POS version 2.1.0.667 the install of an app whose manifest lists an event feed makes the feed's record, on, and **the app's own user**, `<app>@integration.invalid`, named on it as the user the service reads as. Nobody chooses that user and nobody asks iVendNext support to set it.
+From POS version 2.1.0.667 the install of an app whose manifest lists an event feed makes the feed's record, on, and **the app's own user**, `<app>@integration.example` (or `@integration.invalid` where an install before POS build 2.1.0.769 made it), named on it as the user the service reads as. Nobody chooses that user and nobody asks iVendNext support to set it. A user an earlier install made keeps its address and an update finds it, so read the user from the registration's `application_user`, and never build the address in code.
 
 - **One role.** The user holds the role `<PREFIX> Integration` alone (made empty if the manifest does not declare it). The install gives that role **read on every record type the feed follows** (the consent says *Reads: …*), from POS build `2.1.0.691`; any further right is a `role_rights` entry in the manifest ([the manifest recipe](manifest.md)), never a request to the retailer's administrator. The feed's record types are on from the install. Nobody can give the user a password or another role.
 - **API only.** The user can never sign in to Desk, even with a password. The product marks it as an app's user, never a person's, by its address.
