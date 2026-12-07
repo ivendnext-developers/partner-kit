@@ -1,0 +1,2 @@
+# The one script a Windows runner executes with bash: a CRLF checkout would stop it on a syntax error.
+scripts/changed.sh text eol=lf

@@ -2,6 +2,9 @@
 # GitHub-hosted runner. A change to the repository settings makes runs started by an outside contributor wait for a code
 # owner's approval (CONTRIBUTING.md). Later changes add tests without editing this file: the test runner finds every
 # `samples/<name>/tests` and `tools/<name>/tests` folder by itself.
+# Each code job first lists the files the pull request changes (.github/scripts/changed.sh) and skips its own steps, still
+# reporting success, when none of them is a file it reads: a documents-only change finishes with the site build. A change
+# under .github/, or a push to main, runs everything. A job that reads a new path adds it to the rules in that script.
 name: CI
 on:
   push:
@@ -22,12 +25,19 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          fetch-depth: 0   # the whole history, so the merge base is there to list the files this change touches
+      - name: Which of this job's checks the changed files need (a pull request that touches none of their files passes in seconds)
+        id: changed
+        run: bash .github/scripts/changed.sh tests api design
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
         with:
           python-version: "3.12"
       - name: The template engine S4's and S29's template tests render with (they skip themselves without it)
+        if: steps.changed.outputs.tests == 'true'
         run: python3 -m pip install --quiet jinja2==3.1.6
       - name: Every sample's and tool's tests (found by pattern; the contracts' checks are among them)
+        if: steps.changed.outputs.tests == 'true'
         env:
           S29_REQUIRE_JINJA: "1"   # S29's template tests fail, not skip, when the engine above is missing
           S4_REQUIRE_JINJA: "1"    # and S4's
@@ -37,12 +47,17 @@ jobs:
         run: python3 .github/scripts/issue_forms.py --check
       - name: Every extension point has a card in the needs catalogue (chapter 16's list is built from the cards)
         run: python3 .github/scripts/chapter16_rows.py
+      - name: Every record type the guide and recipes name is on the records list (the tests above also check it, so a guide-only change meets it here)
+        run: |
+          python3 -c "import sys; sys.path.insert(0, 'tools/records'); import records; bad = records.census_faults(wide=False); print('\n'.join(bad) or 'record-type census: clean'); sys.exit(1 if bad else 0)"
       - name: The API description validates, and the validator is shown able to fail
+        if: steps.changed.outputs.api == 'true'
         run: |
           python3 -m venv .venv
           .venv/bin/pip install --quiet openapi-spec-validator==0.7.1 pyyaml
           bash api/validate.sh
       - name: The design kit's exit check, and proof its page checks can fail
+        if: steps.changed.outputs.design == 'true'
         env:
           CHROME: /usr/bin/google-chrome
         run: |
@@ -57,12 +72,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          fetch-depth: 0   # the whole history, so the merge base is there to list the files this change touches
+      - name: Which of this job's checks the changed files need (a pull request that touches none of their files passes in seconds)
+        id: changed
+        shell: bash
+        run: bash .github/scripts/changed.sh ivn_win
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
+        if: steps.changed.outputs.ivn_win == 'true'
         with:
           python-version: "3.12"
       - name: The commands a Windows developer types, through ivn.cmd, against the test doors
+        if: steps.changed.outputs.ivn_win == 'true'
         run: python tools/ivn/tests/windows_smoke.py
       - name: The one-line installer (irm … | iex) into a temporary profile, twice, then ivn doctor through its launcher
+        if: steps.changed.outputs.ivn_win == 'true'
         shell: pwsh
         run: |
           $env:USERPROFILE = Join-Path $env:RUNNER_TEMP 'profile'
@@ -81,6 +105,7 @@ jobs:
             if (-not $out.Contains($want)) { throw "ivn doctor did not say: $want" }
           }
       - name: The installer in Windows PowerShell 5.1 with no git (GitHub's archive, served here), twice, then ivn doctor
+        if: steps.changed.outputs.ivn_win == 'true'
         shell: powershell
         run: |
           $env:USERPROFILE = Join-Path $env:RUNNER_TEMP 'profile51'
@@ -119,10 +144,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          fetch-depth: 0   # the whole history, so the merge base is there to list the files this change touches
+      - name: Which of this job's checks the changed files need (a pull request that touches none of their files passes in seconds)
+        id: changed
+        run: bash .github/scripts/changed.sh ivn_py
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
+        if: steps.changed.outputs.ivn_py == 'true'
         with:
           python-version: "3.9"
       - name: ivn's tests, the installer's and the blank app's, on Python 3.9
+        if: steps.changed.outputs.ivn_py == 'true'
         run: |
           python -m unittest discover -s tools/ivn/tests
           python -m unittest discover -s tools/manifest/tests -p test_blank.py
