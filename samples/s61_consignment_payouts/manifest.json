@@ -3,7 +3,7 @@
  "app": "pp_csg",
  "prefix": "PP CSG",
  "title": "Consignment payouts",
- "version": "0.2.1",
+ "version": "0.2.2",
  "publisher": "Partner Programme sample",
  "description": "A resale or consignment store's consignors and their share of each piece sold, worked out from the retailer's own sales and paid once. A consignor (PP CSG Consignor) holds a name, phone, e-mail, the share (a percent of what a piece sold for) and Consigned since (no earlier sale is theirs); two fields on Item name an item's consignor and, where it differs, the item's own share. A payout (PP CSG Payout) for one consignor and company, up to a date, has two Desk buttons while it is a draft: Work out the payout (Accounts User, Accounts Manager) has the service read the consignor's items, every submitted till sale (POS Invoice) and Desk invoice (Sales Invoice that is not the till day's combined invoice) of them in the company from Consigned since up to the date, and the lines other payouts hold, and write the lines no payout that is not Cancelled holds: each line's amount after discounts and before tax, a return's negative, the share and the consignor's part, at most 500 lines, oldest first; a consignor has one draft payout at a time. Pay this payout (Accounts Manager), once the back office has filled Paid with and Paid on, has the service read all of that again, check the lines are exactly what is owed now and on no other payout, and the lock below is switched on, and only then move the payout to Paid: the workflow lets only the app's own role, PP CSG Integration, take that step. A paid payout's Cancel (Accounts Manager) frees its lines for the next payout; a sale cancelled after it was paid is settled once by its balance on the next payout (Taken back, or a Correction when the payout that paid it was cancelled afterwards). A save rule keeps a paid or cancelled payout as it was. The Payout statement prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on POS Invoice, Sales Invoice, Item and Retail Save Rule; the feed is on from the install. The consignor's phone and e-mail stay in the site: the service reads the payout, which carries the consignor's name, and only the consignor's share and date. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -458,15 +458,18 @@
    "states": [
     {
      "state": "PP CSG Draft",
-     "allow_edit": "Accounts User"
+     "allow_edit": "Accounts User",
+     "workflow_builder_id": "1"
     },
     {
      "state": "PP CSG Paid",
-     "allow_edit": "Accounts Manager"
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "2"
     },
     {
      "state": "PP CSG Cancelled",
-     "allow_edit": "Accounts Manager"
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "3"
     }
    ],
    "transitions": [
@@ -475,21 +478,146 @@
      "action": "PP CSG Pay",
      "next_state": "PP CSG Paid",
      "allowed": "PP CSG Integration",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
     },
     {
      "state": "PP CSG Draft",
      "action": "PP CSG Drop",
      "next_state": "PP CSG Cancelled",
      "allowed": "Accounts User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
     },
     {
      "state": "PP CSG Paid",
      "action": "PP CSG Cancel",
      "next_state": "PP CSG Cancelled",
      "allowed": "Accounts Manager",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 560
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 140,
+      "y": 200
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 700,
+      "y": 200
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-3",
+     "type": "transition",
+     "source": "2",
+     "target": "action-3",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-3",
+     "type": "transition",
+     "source": "action-3",
+     "target": "3",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
     }
    ]
   }
@@ -621,10 +749,34 @@
   }
  ],
  "role_rights": [
-  {"doctype": "POS Invoice", "role": "PP CSG Integration", "rights": ["read"]},
-  {"doctype": "Sales Invoice", "role": "PP CSG Integration", "rights": ["read"]},
-  {"doctype": "Item", "role": "PP CSG Integration", "rights": ["read"]},
-  {"doctype": "Retail Save Rule", "role": "PP CSG Integration", "rights": ["read"]}
+  {
+   "doctype": "POS Invoice",
+   "role": "PP CSG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Sales Invoice",
+   "role": "PP CSG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP CSG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Save Rule",
+   "role": "PP CSG Integration",
+   "rights": [
+    "read"
+   ]
+  }
  ],
  "translations": [
   {

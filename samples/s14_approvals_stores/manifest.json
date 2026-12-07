@@ -3,9 +3,9 @@
  "app": "pp_aps",
  "prefix": "PP APS",
  "title": "Price change approvals across stores",
- "version": "0.3.6",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "A request to change a selling price names its STORE and moves Requested -> Store Approved -> Head Office Approved -> Price set (stored as Applied) by a native workflow. A store manager sees and approves only their own store's requests (a User Permission on the store, one per person); head office sees all. An outside service applies an approved change through the record API: within the store's limit (a percentage it reads from its own setting), or whatever head office approved.",
+ "description": "A request to change a selling price names its STORE, the price now and the new price, and moves Requested -> Approved or Rejected by a native workflow. A store manager approves a change of up to 10% from the price now, for their own store's requests only (a User Permission on the store, one per person); head office approves any change. Approving runs iVendNext's own task Apply the approved price, which sets the new price on the price list in the same step (v16 sites); nobody approves their own request, and the approvers are mailed when a request waits.",
  "doctypes": [
   {
    "name": "PP APS Price Change Request",
@@ -26,7 +26,8 @@
      "label": "Price list",
      "options": "Price List",
      "reqd": 1,
-     "in_list_view": 1
+     "in_list_view": 1,
+     "link_filters": "[[\"Price List\", \"selling\", \"=\", 1]]"
     },
     {
      "fieldname": "currency",
@@ -47,10 +48,19 @@
      "in_standard_filter": 1
     },
     {
+     "fieldname": "price_now",
+     "fieldtype": "Currency",
+     "label": "Price now",
+     "options": "currency",
+     "non_negative": 1,
+     "in_list_view": 1,
+     "description": "The item's price on this price list when the request is raised, typed by the requester: the store manager checks it before approving. A store manager may approve a new price within 10% of it; head office approves any change, and a first price (leave 0)."
+    },
+    {
      "fieldname": "new_rate",
      "fieldtype": "Currency",
      "label": "New price",
-     "description": "This request never changes a price by itself. Once it is approved, the app's service writes this price on its price list (Item Price); where the service does not run, the Store price applier sets it there first, then presses Mark price set.",
+     "description": "Approving the request sets this price on its price list (v16 sites). On a v15 site approving sets no price: someone allowed to change prices sets it on the price list.",
      "options": "currency",
      "reqd": 1,
      "in_list_view": 1,
@@ -105,20 +115,8 @@
      "write": 1,
      "create": 0,
      "delete": 0,
-     "report": 0,
-     "export": 0,
-     "share": 0,
-     "print": 0,
-     "email": 0
-    },
-    {
-     "role": "PP APS Applier",
-     "read": 1,
-     "write": 1,
-     "create": 0,
-     "delete": 0,
-     "report": 0,
-     "export": 0,
+     "report": 1,
+     "export": 1,
      "share": 0,
      "print": 0,
      "email": 0
@@ -137,91 +135,219 @@
   {
    "name": "PP APS Price Change Approval",
    "document_type": "PP APS Price Change Request",
+   "send_email_alert": 1,
    "states": [
     {
      "state": "PP APS Requested",
-     "allow_edit": "PP APS Requester"
+     "allow_edit": "PP APS Requester",
+     "workflow_builder_id": "1"
     },
     {
-     "state": "PP APS Store Approved",
-     "allow_edit": "PP APS Store Manager"
-    },
-    {
-     "state": "PP APS Head Office Approved",
-     "allow_edit": "PP APS Head Office"
+     "state": "PP APS Approved",
+     "allow_edit": "System Manager",
+     "workflow_builder_id": "2"
     },
     {
      "state": "PP APS Rejected",
-     "allow_edit": "PP APS Head Office"
-    },
-    {
-     "state": "PP APS Applied",
-     "allow_edit": "PP APS Applier"
+     "allow_edit": "System Manager",
+     "workflow_builder_id": "3"
     }
    ],
    "transitions": [
     {
      "state": "PP APS Requested",
-     "action": "PP APS Store Approve",
-     "next_state": "PP APS Store Approved",
+     "action": "PP APS Approve",
+     "next_state": "PP APS Approved",
      "allowed": "PP APS Store Manager",
-     "allow_self_approval": 0
+     "allow_self_approval": 0,
+     "condition": "doc.price_now > 0 and doc.new_rate >= doc.price_now * 0.9 - 0.000001 and doc.new_rate <= doc.price_now * 1.1 + 0.000001",
+     "tasks": [
+      {
+       "task": "Apply the approved price"
+      }
+     ],
+     "workflow_builder_id": "action-1"
     },
     {
      "state": "PP APS Requested",
-     "action": "PP APS Head Office Approve",
-     "next_state": "PP APS Head Office Approved",
+     "action": "PP APS Approve",
+     "next_state": "PP APS Approved",
      "allowed": "PP APS Head Office",
-     "allow_self_approval": 0
-    },
-    {
-     "state": "PP APS Store Approved",
-     "action": "PP APS Head Office Approve",
-     "next_state": "PP APS Head Office Approved",
-     "allowed": "PP APS Head Office",
-     "allow_self_approval": 0
+     "allow_self_approval": 0,
+     "tasks": [
+      {
+       "task": "Apply the approved price"
+      }
+     ],
+     "workflow_builder_id": "action-2"
     },
     {
      "state": "PP APS Requested",
      "action": "PP APS Reject",
      "next_state": "PP APS Rejected",
-     "allowed": "PP APS Store Manager"
-    },
-    {
-     "state": "PP APS Store Approved",
-     "action": "PP APS Reject",
-     "next_state": "PP APS Rejected",
-     "allowed": "PP APS Store Manager"
+     "allowed": "PP APS Store Manager",
+     "workflow_builder_id": "action-3"
     },
     {
      "state": "PP APS Requested",
-     "action": "PP APS Head Office Reject",
+     "action": "PP APS Reject",
      "next_state": "PP APS Rejected",
-     "allowed": "PP APS Head Office"
+     "allowed": "PP APS Head Office",
+     "workflow_builder_id": "action-4"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 200
+     }
     },
     {
-     "state": "PP APS Store Approved",
-     "action": "PP APS Head Office Reject",
-     "next_state": "PP APS Rejected",
-     "allowed": "PP APS Head Office"
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
     },
     {
-     "state": "PP APS Head Office Approved",
-     "action": "PP APS Head Office Reject",
-     "next_state": "PP APS Rejected",
-     "allowed": "PP APS Head Office"
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 320
+     }
     },
     {
-     "state": "PP APS Store Approved",
-     "action": "PP APS Apply",
-     "next_state": "PP APS Applied",
-     "allowed": "PP APS Applier"
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 140
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
     },
     {
-     "state": "PP APS Head Office Approved",
-     "action": "PP APS Apply",
-     "next_state": "PP APS Applied",
-     "allowed": "PP APS Applier"
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-2",
+     "type": "transition",
+     "source": "action-2",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 260
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-3",
+     "type": "transition",
+     "source": "action-3",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 360
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-4",
+     "type": "transition",
+     "source": "1",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-3",
+     "type": "transition",
+     "source": "action-4",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
     }
    ]
   }
@@ -233,6 +359,7 @@
     "item",
     "price_list",
     "store",
+    "price_now",
     "new_rate"
    ]
   }
@@ -246,9 +373,28 @@
   }
  ],
  "role_rights": [
-  {"doctype": "Price List", "role": "PP APS Requester", "rights": ["read", "select"]},
-  {"doctype": "POS Profile", "role": "PP APS Requester", "rights": ["select"]},
-  {"doctype": "POS Profile", "role": "PP APS Head Office", "rights": ["select"]}
+  {
+   "doctype": "Price List",
+   "role": "PP APS Requester",
+   "rights": [
+    "read",
+    "select"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP APS Requester",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP APS Head Office",
+   "rights": [
+    "select"
+   ]
+  }
  ],
  "translations": [
   {
@@ -257,17 +403,11 @@
     "PP APS Price Change Request": "Price change request",
     "PP APS Price Change Approval": "Price change approval",
     "PP APS Requested": "Requested",
-    "PP APS Store Approved": "Store approved",
-    "PP APS Head Office Approved": "Head office approved",
+    "PP APS Approved": "Approved",
     "PP APS Rejected": "Rejected",
-    "PP APS Applied": "Price set",
-    "PP APS Store Approve": "Approve for the store",
-    "PP APS Head Office Approve": "Approve for head office",
+    "PP APS Approve": "Approve",
     "PP APS Reject": "Reject",
-    "PP APS Head Office Reject": "Reject for head office",
-    "PP APS Apply": "Mark price set",
     "PP APS Requester": "Store price requester",
-    "PP APS Applier": "Store price applier",
     "PP APS Head Office": "Head office price approver",
     "PP APS Store Manager": "Store price approver"
    }

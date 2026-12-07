@@ -38,6 +38,10 @@ As the buyer, raise a Purchase Order over the amount. As the approver, open it a
 
 ## Versions
 
+### 1.0.2
+
+- The workflow opens laid out in the Workflow Builder: the manifest carries its picture (`workflow_data`) and each state's and step's box (`workflow_builder_id`). Nothing else changed.
+
 ### 1.0.1
 
 - *Approve* says `"allow_self_approval": 0`, so the person who raised an order still cannot approve it once a silent step takes Desk's own setting.

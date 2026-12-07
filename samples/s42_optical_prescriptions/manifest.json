@@ -3,7 +3,7 @@
  "app": "pp_opt",
  "prefix": "PP OPT",
  "title": "Optical prescriptions and lab orders",
- "version": "0.2.6",
+ "version": "0.2.7",
  "publisher": "Partner Programme sample",
  "description": "An optical store's prescriptions and lab orders, and a check at the till. A Prescription holds a customer's eye test: Spectacles or Contact lenses, the test date and Valid until, each eye's values, the distances between pupils, a contact lens's fit, notes and a scan. A Lab Order is made from a prescription (its customer and lens values copied, read only) and moves Ordered, Sent to lab, Ready to collect, Collected (or Cancelled) by a workflow; it prints as a job sheet. A prescription prints on its own prescription sheet. Each record keeps the customer's e-mail, so your own Notifications can tell the customer when the glasses are ready and when an eye test is due. Item groups and items carry Sold against a prescription: Spectacles, Contact lenses or Not needed (blank: the group above). When the cashier presses Pay, the service refuses a sold line marked Spectacles or Contact lenses when the sale's customer has no prescription of that kind valid until today or later. A refund is never judged. The service reads the customer's prescriptions' kind and Valid until with the app's integration user, never their values, and writes nothing. The install makes the roles PP OPT Optometrist and PP OPT Integration; the install gives the integration role to the app's own user and, from role_rights, a plain read on Item Group and Item. The check is on from the install; when its service is down the sale is paid and flagged for review. To link the till sale on a lab order, the customer gives PP OPT Optometrist Select on POS Invoice in Role Permissions Manager. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -741,31 +741,36 @@
    "states": [
     {
      "state": "PP OPT Ordered",
-     "allow_edit": "Sales User"
+     "allow_edit": "Sales User",
+     "workflow_builder_id": "1"
     },
     {
      "state": "PP OPT Sent to lab",
      "allow_edit": "Sales User",
      "update_field": "ready_to_collect",
-     "update_value": "0"
+     "update_value": "0",
+     "workflow_builder_id": "2"
     },
     {
      "state": "PP OPT Ready to collect",
      "allow_edit": "Sales User",
      "update_field": "ready_to_collect",
-     "update_value": "1"
+     "update_value": "1",
+     "workflow_builder_id": "3"
     },
     {
      "state": "PP OPT Collected",
      "allow_edit": "System Manager",
      "update_field": "closed",
-     "update_value": "1"
+     "update_value": "1",
+     "workflow_builder_id": "4"
     },
     {
      "state": "PP OPT Cancelled",
      "allow_edit": "System Manager",
      "update_field": "closed",
-     "update_value": "1"
+     "update_value": "1",
+     "workflow_builder_id": "5"
     }
    ],
    "transitions": [
@@ -774,49 +779,322 @@
      "action": "PP OPT Send to lab",
      "next_state": "PP OPT Sent to lab",
      "allowed": "Sales User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
     },
     {
      "state": "PP OPT Sent to lab",
      "action": "PP OPT Back from lab",
      "next_state": "PP OPT Ready to collect",
      "allowed": "Sales User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
     },
     {
      "state": "PP OPT Ready to collect",
      "action": "PP OPT Hand over",
      "next_state": "PP OPT Collected",
      "allowed": "Sales User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
     },
     {
      "state": "PP OPT Ready to collect",
      "action": "PP OPT Send back to lab",
      "next_state": "PP OPT Sent to lab",
      "allowed": "Sales User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
     },
     {
      "state": "PP OPT Ordered",
      "action": "PP OPT Cancel",
      "next_state": "PP OPT Cancelled",
      "allowed": "Sales User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
     },
     {
      "state": "PP OPT Sent to lab",
      "action": "PP OPT Cancel",
      "next_state": "PP OPT Cancelled",
      "allowed": "Sales User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6"
     },
     {
      "state": "PP OPT Ready to collect",
      "action": "PP OPT Cancel",
      "next_state": "PP OPT Cancelled",
      "allowed": "Sales User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-7"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 1760,
+      "y": 80
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 920,
+      "y": 560
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 960,
+      "y": 80
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-2",
+     "type": "transition",
+     "source": "2",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 1520,
+      "y": 80
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-3-action-3",
+     "type": "transition",
+     "source": "3",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-4",
+     "type": "transition",
+     "source": "action-3",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 960,
+      "y": -160
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-3-action-4",
+     "type": "transition",
+     "source": "3",
+     "target": "action-4",
+     "sourceHandle": "top",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-2",
+     "type": "transition",
+     "source": "action-4",
+     "target": "2",
+     "sourceHandle": "left",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 140,
+      "y": 200
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-1-action-5",
+     "type": "transition",
+     "source": "1",
+     "target": "action-5",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-5",
+     "type": "transition",
+     "source": "action-5",
+     "target": "5",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 700,
+      "y": 200
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-2-action-6",
+     "type": "transition",
+     "source": "2",
+     "target": "action-6",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-6-5",
+     "type": "transition",
+     "source": "action-6",
+     "target": "5",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 1260,
+      "y": 200
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-3-action-7",
+     "type": "transition",
+     "source": "3",
+     "target": "action-7",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-7-5",
+     "type": "transition",
+     "source": "action-7",
+     "target": "5",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
     }
    ]
   }
@@ -932,8 +1210,20 @@
   }
  ],
  "role_rights": [
-  {"doctype": "Item Group", "role": "PP OPT Integration", "rights": ["read"]},
-  {"doctype": "Item", "role": "PP OPT Integration", "rights": ["read"]}
+  {
+   "doctype": "Item Group",
+   "role": "PP OPT Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP OPT Integration",
+   "rights": [
+    "read"
+   ]
+  }
  ],
  "translations": [
   {

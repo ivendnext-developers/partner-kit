@@ -47,6 +47,10 @@ ivn try
 
 ## Versions
 
+### 1.3.1
+
+- The workflow opens laid out in the Workflow Builder: the manifest carries its picture (`workflow_data`) and each state's and step's box (`workflow_builder_id`). Nothing else changed. Manifest 0.4.1.
+
 ### 1.3.0
 
 From the recall officer's and the stock officer's cold walks on a Kenyan pharmacy's demo site (manifest 0.4.0):

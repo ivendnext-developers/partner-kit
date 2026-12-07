@@ -43,6 +43,10 @@ ivn try
 
 ## Versions
 
+### 1.1.2
+
+- The workflow opens laid out in the Workflow Builder: the manifest carries its picture (`workflow_data`) and each state's and step's box (`workflow_builder_id`). Nothing else changed. Manifest 0.2.2.
+
 ### 1.1.1
 
 - Desk shows plain names (Excise return, Draft, Dropped) through the manifest's `translations` block, so a search for *excise return* finds the record. The stored names are unchanged: an installed site keeps its records. Manifest 0.2.1.

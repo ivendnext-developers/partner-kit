@@ -3,7 +3,7 @@
  "app": "pp_exr",
  "prefix": "PP EXR",
  "title": "Liquor excise returns",
- "version": "0.2.1",
+ "version": "0.2.2",
  "publisher": "Partner Programme sample",
  "description": "A liquor retailer's excise return figures from its own stock: per store and period, the volume and the volume of pure alcohol per duty class, kept as filed. A duty class (PP EXR Duty Class) holds its name and the authority's code; three fields on Item give an item's duty class, its millilitres per stock unit and its strength (alcohol by volume). A return (PP EXR Return) for one company, one store (a warehouse), a period and a unit (Litres or US gallons) has a Desk button while it is a draft: Work out the return (Stock User, Stock Manager) has the service read, from the store's stock ledger, each item's balance at the end of the day before From and at the end of To, and the period's movements, and write twelve lines per duty class: opening stock, received from suppliers, transferred in, returned by customers, other in, sold, transferred out, returned to suppliers, written off, other out, the count difference and closing stock, each in units, volume and pure alcohol. A return's company, store, period and unit are set once, so the lines the service writes are always of that period. The workflow's File step (Stock Manager only) moves a draft to Filed, and Drop (Stock User) puts aside a draft not wanted; a save rule keeps a filed or dropped return's figures as they were; the filing date and reference stay for the manager to fill. The Excise return worksheet prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on Stock Ledger Entry, Stock Entry, Item and Retail Save Rule (the press refuses while the lock is off); the feed is on from the install. No customer, price or money leaves the site: the service reads stock quantities, entries' purposes, items and the lock rule's state. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -382,15 +382,18 @@
    "states": [
     {
      "state": "PP EXR Draft",
-     "allow_edit": "Stock User"
+     "allow_edit": "Stock User",
+     "workflow_builder_id": "1"
     },
     {
      "state": "PP EXR Filed",
-     "allow_edit": "Stock Manager"
+     "allow_edit": "Stock Manager",
+     "workflow_builder_id": "2"
     },
     {
      "state": "PP EXR Dropped",
-     "allow_edit": "System Manager"
+     "allow_edit": "System Manager",
+     "workflow_builder_id": "3"
     }
    ],
    "transitions": [
@@ -399,14 +402,106 @@
      "action": "PP EXR File",
      "next_state": "PP EXR Filed",
      "allowed": "Stock Manager",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
     },
     {
      "state": "PP EXR Draft",
      "action": "PP EXR Drop",
      "next_state": "PP EXR Dropped",
      "allowed": "Stock User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 200
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 320
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 140
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 260
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
     }
    ]
   }
@@ -499,10 +594,34 @@
   }
  ],
  "role_rights": [
-  {"doctype": "Stock Ledger Entry", "role": "PP EXR Integration", "rights": ["read"]},
-  {"doctype": "Stock Entry", "role": "PP EXR Integration", "rights": ["read"]},
-  {"doctype": "Item", "role": "PP EXR Integration", "rights": ["read"]},
-  {"doctype": "Retail Save Rule", "role": "PP EXR Integration", "rights": ["read"]}
+  {
+   "doctype": "Stock Ledger Entry",
+   "role": "PP EXR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Entry",
+   "role": "PP EXR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP EXR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Save Rule",
+   "role": "PP EXR Integration",
+   "rights": [
+    "read"
+   ]
+  }
  ],
  "translations": [
   {

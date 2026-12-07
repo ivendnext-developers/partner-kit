@@ -3,7 +3,7 @@
  "app": "pp_apr",
  "prefix": "PP APR",
  "title": "Purchase Order approval",
- "version": "1.0.1",
+ "version": "1.0.2",
  "publisher": "Partner Programme sample",
  "description": "A Purchase Order over the agreed amount waits for a Purchase Manager: approving it submits it. A smaller one the buyer submits. Mail goes to whoever acts next. A workflow on the customer's own record type, with no service and no record type of its own.",
  "workflows": [
@@ -15,22 +15,26 @@
     {
      "state": "Draft",
      "doc_status": 0,
-     "allow_edit": "Purchase User"
+     "allow_edit": "Purchase User",
+     "workflow_builder_id": "1"
     },
     {
      "state": "Approved",
      "doc_status": 1,
-     "allow_edit": "Purchase Manager"
+     "allow_edit": "Purchase Manager",
+     "workflow_builder_id": "2"
     },
     {
      "state": "Rejected",
      "doc_status": 0,
-     "allow_edit": "Purchase User"
+     "allow_edit": "Purchase User",
+     "workflow_builder_id": "3"
     },
     {
      "state": "Cancelled",
      "doc_status": 2,
-     "allow_edit": "Purchase Manager"
+     "allow_edit": "Purchase Manager",
+     "workflow_builder_id": "4"
     }
    ],
    "transitions": [
@@ -40,14 +44,16 @@
      "next_state": "Approved",
      "allowed": "Purchase Manager",
      "condition": "doc.base_grand_total > 50000",
-     "allow_self_approval": 0
+     "allow_self_approval": 0,
+     "workflow_builder_id": "action-1"
     },
     {
      "state": "Draft",
      "action": "Reject",
      "next_state": "Rejected",
      "allowed": "Purchase Manager",
-     "condition": "doc.base_grand_total > 50000"
+     "condition": "doc.base_grand_total > 50000",
+     "workflow_builder_id": "action-2"
     },
     {
      "state": "Draft",
@@ -55,21 +61,218 @@
      "next_state": "Approved",
      "allowed": "Purchase User",
      "condition": "doc.base_grand_total <= 50000",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
     },
     {
      "state": "Rejected",
      "action": "Review",
      "next_state": "Draft",
      "allowed": "Purchase User",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
     },
     {
      "state": "Approved",
      "action": "Cancel",
      "next_state": "Cancelled",
      "allowed": "Purchase Manager",
-     "allow_self_approval": 1
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 200
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 320
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 200
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 140
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 260
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-2",
+     "type": "transition",
+     "source": "action-3",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": -40
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-3-action-4",
+     "type": "transition",
+     "source": "3",
+     "target": "action-4",
+     "sourceHandle": "top",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-1",
+     "type": "transition",
+     "source": "action-4",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 960,
+      "y": 140
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-2-action-5",
+     "type": "transition",
+     "source": "2",
+     "target": "action-5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-4",
+     "type": "transition",
+     "source": "action-5",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
     }
    ]
   }

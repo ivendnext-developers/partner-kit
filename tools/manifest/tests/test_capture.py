@@ -484,6 +484,58 @@ class Parked(unittest.TestCase):
         self.assertEqual(r["entries"]["workflows"][0]["override_status"], 1)
         self.assertEqual(r["left_out"], [])
 
+    def test_a_workflow_drawn_in_the_builder_keeps_its_picture_and_its_switches(self):  # V16WORKFLOW
+        pic = [{"id": "1", "type": "state", "position": {"x": 80, "y": 80}},
+               {"id": "2", "type": "state", "position": {"x": 600, "y": 80}},
+               {"id": "action-1", "type": "action", "position": {"x": 380, "y": 80}, "data": {"from_id": "1", "to_id": "2"}},
+               {"id": "edge-1-action-1", "type": "transition", "source": "1", "target": "action-1", "sourceHandle": "right",
+                "targetHandle": "left", "updatable": True, "animated": True},
+               {"id": "edge-action-1-2", "type": "transition", "source": "action-1", "target": "2", "sourceHandle": "right",
+                "targetHandle": "left", "updatable": True, "animated": True}]
+        site = {"Workflow": [{"name": "PO drawn", "owner": ME, "document_type": "Purchase Order", "is_active": 1,
+                              "enable_action_confirmation": 1, "workflow_data": json.dumps(pic),  # the Builder stores text
+                              "states": [{"state": "Draft", "doc_status": "0", "allow_edit": "Purchase User",
+                                          "workflow_builder_id": "1", "send_email": 1},
+                                         {"state": "Approved", "doc_status": "1", "allow_edit": "Purchase Manager",
+                                          "workflow_builder_id": "2", "send_email": 0}],
+                              "transitions": [{"state": "Draft", "action": "Approve", "next_state": "Approved",
+                                               "allowed": "Purchase Manager", "allow_self_approval": 0,
+                                               "workflow_builder_id": "action-1", "send_email_to_creator": 1,
+                                               "transition_tasks": "PO drawn · Draft · Approve"}]}]}
+        r = C.capture(site, [], BASE, "x")
+        w = r["entries"]["workflows"][0]
+        self.assertEqual(w["workflow_data"], pic)
+        self.assertEqual(w["enable_action_confirmation"], 1)
+        self.assertEqual([s.get("workflow_builder_id") for s in w["states"]], ["1", "2"])
+        self.assertNotIn("send_email", w["states"][0])  # on, as a state is unless it says
+        self.assertEqual(w["states"][1]["send_email"], 0)
+        t = w["transitions"][0]
+        self.assertEqual((t["workflow_builder_id"], t["send_email_to_creator"]), ("action-1", 1))
+        self.assertNotIn("transition_tasks", t)
+        left = {(x["type"], x["name"]): x["reason"] for x in r["left_out"]}
+        self.assertIn("as tasks", left[("Workflow Transition Tasks", "PO drawn · Draft · Approve")])
+
+    def test_a_second_capture_keeps_the_tasks_named_by_hand_and_a_state_with_no_mail_answer_stays_on(self):
+        site = {"Workflow": [{"name": "PO flow", "owner": ME, "document_type": "Purchase Order", "is_active": 1,
+                              "states": [{"state": "Draft", "doc_status": "0", "allow_edit": "Purchase User"},
+                                         {"state": "Done", "doc_status": "0", "allow_edit": "Purchase User"}],
+                              "transitions": [{"state": "Draft", "action": "Finish", "next_state": "Done",
+                                               "allowed": "Purchase User", "transition_tasks": "t1"},
+                                              {"state": "Draft", "action": "Finish", "next_state": "Done",
+                                               "allowed": "Purchase Manager", "transition_tasks": "t1"}]}]}
+        r = C.capture(site, [], BASE, "x")
+        self.assertNotIn("send_email", r["entries"]["workflows"][0]["states"][0])  # no answer: the mail stays on
+        self.assertEqual(len([x for x in r["left_out"] if x["type"] == "Workflow Transition Tasks"]), 1)  # one record, one line
+        first, _ = C.write(BASE, r)
+        for t in first["workflows"][0]["transitions"]:
+            t["tasks"] = [{"task": "Apply the approved price"}]  # the developer names them by hand
+        again, _ = C.write(first, C.capture(site, [], first, "x"))
+        self.assertEqual([t.get("tasks") for t in again["workflows"][0]["transitions"]],
+                         [[{"task": "Apply the approved price"}]] * 2)
+
+    def test_a_workflow_with_no_picture_carries_none(self):
+        self.assertNotIn("workflow_data", C.capture(SITE, INSTALLS, BASE, "x")["entries"]["workflows"][0])
+
 
 if __name__ == "__main__":
     unittest.main()
