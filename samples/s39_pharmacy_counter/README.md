@@ -118,3 +118,5 @@ ivn try
 - First version in the kit: prescription, pharmacist and patient rules at Pay and at Desk submit, each fill reserved in the retailer's own records.
 - Its manifest is now 0.1.3: the patient's data and consent, the patient's own record, and the prescription's date on the sale with a prescriptions register.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.
+
+<!-- CI skip proof: a sample change, to be closed unmerged -->
