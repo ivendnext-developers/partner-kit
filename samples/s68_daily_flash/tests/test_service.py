@@ -1,0 +1,400 @@
+"""S68's laptop tests: the real service, a stand-in for the retailer's record API and ``run_report``, and presses signed
+exactly as the retailer signs them (base64 HMAC-SHA256 of ``<timestamp>.<body>``).
+
+    python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'test_*.py'
+
+The bench harness (the Partner Programme's ``appf_fls_bench.py``) presses the real Desk button on a real flash over real
+till days and runs the real pass; these prove the service's own duties fast, and are what the mutation canary turns RED. The signing helpers
+and the many-retailer shape are S54's (``samples/s54_sell_through/tests/test_service.py``): a defect there is a defect
+here."""
+
+import base64
+import copy
+import datetime
+import hashlib
+import hmac
+import http.server
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service"), HERE]
+import app  # noqa: E402
+import fls  # noqa: E402
+import shops  # noqa: E402
+from test_core import A, B, C, CO, LY_TILL, OPENINGS, TARGETS, TENDERS, TILL_ROWS  # noqa: E402
+
+SECRET = "s68-work-secret"
+URL, SITE = "https://shop.example", "shop.example"
+NOW = datetime.datetime(2026, 12, 10, 4, 0, tzinfo=datetime.timezone.utc).timestamp()   # 07:00 in Nairobi
+CONF = {"IVN_SHOP_URL": URL, "IVN_SHOP_KEY": "k:s", "IVN_WORK_SECRET": SECRET}
+DAY = "2026-12-09"
+TENDER_COLS = [{"fieldname": f} for f in ("tender", "store", "pos", "cashier", "transaction_id", "sales", "refund", "net")]
+
+
+def tender_rows():
+    return [[r["tender"], r["store"], r["pos"], "", None, r["sales"], r["refund"], r["net"]] for r in TENDERS]
+
+
+class FakeTenant:
+    """The retailer's record API and its Tender Collection Report, and every call."""
+
+    def __init__(self):
+        self.reports = {"FLS-1": {"name": "FLS-1", "flash_date": DAY, "company": CO, "workflow_state": fls.DRAFT,
+                                  "flash_version": 1, "reopened": 0}}
+        self.calls, self.writes, self.inserts, self.refuse, self.refuse_report, self.slow = [], [], [], None, None, {}
+        self.zone = "Africa/Nairobi"
+        self.till = {DAY: TILL_ROWS[:4], "2025-12-10": LY_TILL}
+        self.invoices = {DAY: [{"store": A, "net": 400.0, "count": 1}]}
+        self.sold_by_company = {DAY: [{"company": CO, "count": 30}]}
+
+    def _check(self, kind, timeout=None):
+        self.calls.append(kind)
+        if self.refuse:
+            raise app.TenantError("refused", self.refuse)
+        if kind[1] in self.slow:
+            self.slow[kind[1]]()
+
+    def doc(self, doctype, name, timeout=None):
+        self._check(("doc", doctype, name), timeout)
+        if doctype == "System Settings":
+            return {"time_zone": self.zone}
+        if doctype == "Company":
+            return {"name": name, "default_currency": "KES"}
+        if doctype == fls.REPORT and name in self.reports:
+            return copy.deepcopy(self.reports[name])
+        raise app.TenantError("not found", 404)
+
+    def rows(self, doctype, fields, filters, timeout=None, group_by=""):
+        self._check(("rows", doctype, json.dumps(filters), group_by), timeout)
+        f = {x[0]: x[2] for x in filters if x[1] == "="}
+        if doctype == "POS Profile":
+            return [{"name": t, "warehouse": s, "company": CO} for t, s in (("A-1", A), ("A-2", A), ("B-1", B), ("C-1", C))]
+        if doctype == "Warehouse":
+            return [{"name": s} for s in (A, B, C)]
+        if doctype == "POS Invoice" and group_by == "company":
+            return self.sold_by_company.get(f.get("posting_date"), [])
+        if doctype == "Sales Invoice" and group_by == "company":
+            return []
+        if doctype == "POS Invoice":
+            return copy.deepcopy(self.till.get(f.get("posting_date"), []))
+        if doctype == "Sales Invoice":
+            return copy.deepcopy(self.invoices.get(f.get("posting_date"), []))
+        if doctype == fls.TARGET:
+            return TARGETS if f.get("target_date") == DAY else []
+        if doctype == "POS Opening Entry":
+            if f.get("status") == "Open":
+                return [o for o in OPENINGS if o["status"] == "Open" and o["period_start_date"][:10] < DAY]
+            return [o for o in OPENINGS if o["period_start_date"][:10] == DAY]
+        if doctype == "POS Closing Entry":
+            return [{"name": "POS-CLO-3", "status": "Queued", "pos_opening_entry": "POS-OPE-3"}]
+        if doctype == fls.REPORT:
+            return [{k: r.get(k) for k in ("name", "flash_date", "company", "workflow_state")} for r in self.reports.values()]
+        raise AssertionError(f"the stand-in does not know {doctype}")
+
+    def insert(self, doctype, body, timeout=None):
+        self._check(("insert", doctype), timeout)
+        name = f"FLS-{len(self.reports) + 1}"
+        self.reports[name] = dict(body, name=name, workflow_state=fls.DRAFT, flash_version=1, reopened=0)
+        self.inserts.append(name)
+        return {"name": name}
+
+    def update(self, doctype, name, body, timeout=None):
+        self._check(("update", doctype, name), timeout)
+        self.writes.append((name, body))
+        self.reports[name].update(copy.deepcopy(body))
+        return self.reports[name]
+
+    def report(self, name, filters, timeout=None):
+        self._check(("report", name, json.dumps(filters, sort_keys=True)), timeout)
+        if self.refuse_report:
+            raise app.ReportRefused(name, self.refuse_report)
+        return {"message": {"columns": TENDER_COLS, "result": tender_rows() if filters["from_date"] == DAY else []}}
+
+
+def signed(raw, secret=SECRET, ts=None, site=None):
+    ts = str(int(ts if ts is not None else time.time()))
+    sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
+    h = {"X-iVendNext-Timestamp": ts, "X-iVendNext-Signature": sig}
+    if site:
+        h[shops.SITE_HEADER] = site
+    return h
+
+
+def body_for(name="FLS-1", doctype=None, records=None):
+    recs = records if records is not None else [{"doctype": doctype or fls.REPORT, "name": name, "fields": {"name": name}}]
+    return json.dumps({"point": "desk_action/1", "context": {"v": 1, "action": "a", "label": "Work out again",
+                                                             "user": "clerk@x", "lang": "en", "idempotency_key": "k",
+                                                             "inputs": {}, "records": recs}}).encode()
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        self.shop, self.clock = FakeTenant(), Clock()
+        self.svc = app.Service(CONF, tenant=self.shop, now=lambda: NOW, clock=self.clock)
+
+    def press(self, raw=None, headers=None):
+        raw = raw if raw is not None else body_for()
+        code, body, _ = self.svc.handle("POST", "/fls/work", headers or signed(raw), raw)
+        return code, json.loads(body)
+
+    def test_s1_a_press_writes_the_flash_once_with_every_figure(self):
+        code, ans = self.press()
+        self.assertEqual(code, 200)
+        self.assertEqual(ans["message"]["level"], "success")
+        self.assertTrue(ans["message"]["body"].startswith("Worked out. Sales 4,200.00 KES"), ans)
+        ((name, body),) = self.shop.writes
+        self.assertEqual(name, "FLS-1")
+        self.assertEqual((body["sales"], body["till_sales"], body["invoice_sales"]), (4200.0, 3800.0, 400.0))
+        self.assertEqual(body["tills_not_closed"], 3)
+        self.assertEqual(body["currency"], "KES")
+        self.assertEqual(body["worked_out_at"], "2026-12-10 07:00:00")        # the site's own clock, Nairobi
+        self.assertEqual(body["takings"], 3450.0)           # the change given (30) taken off the report's cash
+        self.assertNotIn("flash_version", body)
+
+    def test_s2_the_reads_name_the_day_the_company_last_year_and_the_report(self):
+        self.press()
+        calls = [c for c in self.shop.calls if c[0] in ("rows", "report")]
+        till = [json.loads(c[2]) for c in calls if c[1] == "POS Invoice"]
+        nothing_sold = ["base_net_total", "!=", 0]          # a payment on account at the till sold nothing
+        self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY], nothing_sold], till)
+        self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", "2025-12-10"], nothing_sold], till)
+        self.assertTrue(all(c[3] == "pos_profile" for c in calls if c[1] == "POS Invoice"))
+        inv = [json.loads(c[2]) for c in calls if c[1] == "Sales Invoice"]
+        self.assertTrue(inv and all(["is_consolidated", "=", 0] in f for f in inv))
+        self.assertIn(("rows", fls.TARGET, json.dumps([["target_date", "=", DAY]]), ""), self.shop.calls)
+        (rep,) = [json.loads(c[2]) for c in calls if c[0] == "report"]
+        self.assertEqual((rep["report_by"], rep["from_date"], rep["to_date"]), ("POS", DAY, DAY))
+        opened = [json.loads(c[2]) for c in calls if c[1] == "POS Opening Entry"]
+        self.assertEqual(len(opened), 2)
+        self.assertTrue(any(["period_start_date", ">=", DAY] in o for o in opened))       # the day's till days
+        self.assertTrue(any(["status", "=", "Open"] in o and ["period_start_date", "<", DAY] in o for o in opened))
+        (clo,) = [json.loads(c[2]) for c in calls if c[1] == "POS Closing Entry"]
+        self.assertEqual(clo, [["company", "=", CO], ["status", "in", ["Queued", "Failed"]]])   # whatever its day
+
+    def test_s3_a_second_press_with_nothing_changed_writes_nothing(self):
+        self.press()
+        code, ans = self.press()
+        self.assertEqual(len(self.shop.writes), 1)
+        self.assertTrue(ans["message"]["body"].startswith("No change since it was last worked out."))
+
+    def test_s4_an_approved_flash_is_refused_in_words_and_reads_nothing_else(self):
+        self.shop.reports["FLS-1"]["workflow_state"] = fls.APPROVED
+        code, ans = self.press()
+        self.assertEqual(ans["message"]["body"], app.APPROVED_ALREADY.format("FLS-1"))
+        self.assertEqual([c[0] for c in self.shop.calls], ["doc"])
+        self.assertEqual(self.shop.writes, [])
+
+    def test_s5_the_apps_user_refused_is_said_in_words(self):
+        self.shop.refuse = 403
+        code, ans = self.press()
+        self.assertEqual((code, ans["message"]["body"]), (200, app.REFUSED))
+
+    def test_s5b_a_report_refusing_the_apps_user_is_named_in_words(self):
+        self.shop.refuse_report = 417
+        code, ans = self.press()
+        self.assertEqual(ans["message"]["body"], app.REPORT_REFUSED.format(fls.TENDER_REPORT))
+        self.assertEqual(self.shop.writes, [])
+
+    def test_s6_a_press_signed_with_another_secret_or_too_old_is_refused_before_any_read(self):
+        raw = body_for()
+        for h in (signed(raw, "other"), signed(raw, ts=time.time() - 3600)):
+            code, _ = self.press(raw, h)
+            self.assertEqual(code, 401)
+        self.assertEqual(self.shop.calls, [])
+
+    def test_s7_a_press_on_anything_but_one_flash_is_refused_before_any_read(self):
+        for raw in (body_for(doctype="Item"), body_for(records=[]),
+                    body_for(records=[{"doctype": fls.REPORT, "name": "a"}, {"doctype": fls.REPORT, "name": "b"}])):
+            code, _ = self.press(raw)
+            self.assertEqual(code, 400)
+        self.assertEqual(self.shop.calls, [])
+
+    def test_s8_reads_that_take_the_press_time_write_nothing_and_say_so(self):
+        def slow():
+            self.clock.t += app.BUDGET_S
+        self.shop.slow["POS Profile"] = slow
+        code, ans = self.press()
+        self.assertEqual(ans["message"]["body"], app.LATE)
+        self.assertEqual(self.shop.writes, [])
+
+    def test_s8c_the_clock_refuses_a_read_once_the_budget_is_spent(self):
+        t = app.Clock(2.0, app.READ_S, self.clock)
+        self.assertEqual(t.left(), 2.0)
+        self.clock.t = 2.0
+        with self.assertRaises(app.TenantError):
+            t.left()
+
+    def test_s8b_too_little_time_left_for_the_save_writes_nothing(self):
+        def slow():
+            self.clock.t = app.BUDGET_S - app.SAVE_FROM + 0.1
+        self.shop.slow[fls.TARGET] = slow
+        code, ans = self.press()
+        self.assertEqual(ans["message"]["body"], app.LATE)
+        self.assertEqual(self.shop.writes, [])
+
+    def test_s9_a_reopened_flash_is_the_next_version_once(self):
+        self.press()
+        self.shop.reports["FLS-1"].update(workflow_state=fls.REOPENED, reopened=1)
+        code, ans = self.press()
+        self.assertTrue(ans["message"]["body"].startswith("Version 2 worked out."), ans)
+        self.assertEqual(self.shop.writes[-1][1]["flash_version"], 2)
+        self.assertEqual(self.shop.writes[-1][1]["reopened"], 0)
+        self.press()
+        self.assertEqual(self.shop.reports["FLS-1"]["flash_version"], 2)
+        self.assertEqual(len(self.shop.writes), 2)
+
+    def test_s10_the_pass_makes_yesterdays_flash_once_and_works_out_the_drafts(self):
+        del self.shop.reports["FLS-1"]
+        out = self.svc.pass_all()
+        self.assertEqual(out[SITE] if SITE in out else list(out.values())[0], {"made": 1, "worked": 1, "unchanged": 0, "failed": 0})
+        (name,) = self.shop.inserts
+        self.assertEqual((self.shop.reports[name]["flash_date"], self.shop.reports[name]["company"]), (DAY, CO))
+        out = list(self.svc.pass_all().values())[0]
+        self.assertEqual(out, {"made": 0, "worked": 0, "unchanged": 1, "failed": 0})
+        self.shop.reports[name]["workflow_state"] = fls.APPROVED
+        out = list(self.svc.pass_all().values())[0]
+        self.assertEqual(out, {"made": 0, "worked": 0, "unchanged": 0, "failed": 0})
+
+    def test_s10d_a_flash_the_pass_cannot_work_out_is_counted_failed_and_said(self):
+        self.shop.reports["FLS-1"].update(flash_date=DAY, company="")
+        self.shop.sold_by_company = {}
+        out = list(self.svc.pass_all().values())[0]
+        self.assertEqual(out["failed"], 1)
+        self.assertEqual(self.shop.writes, [])
+
+    def test_s10b_the_pass_makes_none_for_a_day_with_no_sales(self):
+        del self.shop.reports["FLS-1"]
+        self.shop.sold_by_company = {DAY: [{"company": CO, "count": 0}]}
+        self.assertEqual(list(self.svc.pass_all().values())[0], {"made": 0, "worked": 0, "unchanged": 0, "failed": 0})
+
+    def test_s10c_the_pass_uses_the_sites_own_day(self):
+        del self.shop.reports["FLS-1"]
+        self.shop.zone = "America/Los_Angeles"         # 20:00 on the 9th there: yesterday is the 8th, which sold nothing
+        self.assertEqual(list(self.svc.pass_all().values())[0]["made"], 0)
+
+    def test_s11_a_flash_not_found_is_said_in_words(self):
+        code, ans = self.press(body_for("FLS-9"))
+        self.assertEqual(ans["message"]["body"], "FLS-9, its company or a report was not found.")
+
+    def test_s12_a_flash_with_no_company_says_what_to_fix(self):
+        self.shop.reports["FLS-1"]["company"] = ""
+        code, ans = self.press()
+        self.assertIn("fill the company", ans["message"]["body"])
+        self.assertEqual(self.shop.writes, [])
+
+    def test_s13_the_reads_go_side_by_side(self):
+        seen, gate = [], threading.Event()
+
+        def wait():
+            seen.append(1)
+            gate.wait(2)
+        def release():
+            if len(seen) >= 1:
+                gate.set()
+        self.shop.slow["POS Profile"] = wait
+        self.shop.slow["Warehouse"] = release
+        t0 = time.monotonic()
+        self.press()
+        self.assertLess(time.monotonic() - t0, 1.5)
+
+
+class ManyRetailers(unittest.TestCase):
+    def test_the_library_prefix_is_required(self):
+        with self.assertRaises(SystemExit):
+            app.Service({"IVN_LIBRARY_APP": "ivendnext_fls", "IVN_SHOPS_FILE": os.path.join(tempfile.mkdtemp(), "s.json")})
+
+    def test_a_press_before_the_key_arrives_is_answered_in_words_and_reads_nothing(self):
+        d = tempfile.mkdtemp()
+        conf = {"IVN_LIBRARY_APP": "ivendnext_fls", "IVN_SHOPS_FILE": os.path.join(d, "s.json"), "FLS_PREFIX": "IVENDNEXT FLS"}
+        svc = app.Service(conf)
+        svc.store.put(SITE, {"url": URL, "secrets": {"ivendnext_fls:sub:work": SECRET}})
+        raw = body_for(doctype="IVENDNEXT FLS Report")
+        code, body, _ = svc.handle("POST", "/fls/work", signed(raw, site=SITE), raw)
+        self.assertEqual((code, json.loads(body)["message"]["body"]), (200, app.NOT_SET_UP))
+        fls.use_prefix("PP FLS")
+
+
+class TestCall(unittest.TestCase):
+    def setUp(self):
+        self.shop = FakeTenant()
+        self.svc = app.Service(CONF, tenant=self.shop)
+
+    def test_a_signed_test_call_is_answered_ok_without_the_handler(self):
+        raw = b"{}"
+        h = dict(signed(raw), **{"X-iVendNext-Test": "1"})
+        code, body, _ = self.svc.handle("POST", "/fls/work", h, raw)
+        self.assertEqual(code, 200)
+        self.assertEqual(self.shop.calls, [])
+
+    def test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404(self):
+        raw = b"{}"
+        h = dict(signed(raw), **{"X-iVendNext-Test": "1"})
+        code, _, _ = self.svc.handle("POST", "/fls/other", h, raw)
+        self.assertEqual(code, 404)
+
+    def test_health(self):
+        code, body, _ = self.svc.handle("GET", "/health", {}, None)
+        self.assertEqual((code, json.loads(body)), (200, {"ok": 1, "zones": True}))
+
+
+class ShopApi(unittest.TestCase):
+    def test_a_record_name_is_one_path_segment_and_a_redirect_is_not_followed_and_a_report_is_a_form_post(self):
+        seen = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(("GET", self.path))
+                if "redirect" in self.path:
+                    self.send_response(302)
+                    self.send_header("Location", "http://elsewhere.invalid/")
+                    self.end_headers()
+                    return
+                self._ok({"data": {"name": "x"}})
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                seen.append(("POST", self.path, self.headers.get("Content-Type"), self.rfile.read(n).decode()))
+                self._ok({"message": {"columns": [], "result": []}})
+
+            def _ok(self, d):
+                b = json.dumps(d).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            t = app.Tenant(f"http://127.0.0.1:{srv.server_address[1]}", "k", "s")
+            t.doc(fls.REPORT, "FLS-2026-12-09-A/B")
+            self.assertEqual(seen[-1][1], "/api/resource/PP%20FLS%20Report/FLS-2026-12-09-A%2FB")
+            with self.assertRaises(app.TenantError) as e:
+                t.doc(fls.REPORT, "redirect")
+            self.assertEqual(e.exception.code, 302)
+            t.report(fls.TENDER_REPORT, {"report_by": "POS"})
+            self.assertEqual(seen[-1][1], "/api/method/ivendnext_mpos.api.v1.run_report")
+            self.assertEqual(seen[-1][2], "application/x-www-form-urlencoded")
+        finally:
+            srv.shutdown()
+
+
+if __name__ == "__main__":
+    unittest.main()
