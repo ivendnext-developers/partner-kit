@@ -43,3 +43,9 @@
   .pst-tag-bars svg { inline-size: 100%; display: block; }
   .pst-tag-digits { font-size: 2.4mm; letter-spacing: .3mm; }
 }
+
+/* a fresh counter (0.2.0): the quantity boxes */
+.pst-form { margin-top: 16px; display: grid; gap: 12px; }
+.pst-fields { display: grid; gap: 10px; }
+.pst-fields label { display: grid; gap: 4px; font-size: 1.1rem; }
+.pst-fields input { font-size: 1.6rem; padding: 10px 12px; min-height: 56px; border: 1px solid var(--ivn-control-border); border-radius: var(--ivn-radius); background: var(--ivn-control-bg); color: var(--ivn-text); }

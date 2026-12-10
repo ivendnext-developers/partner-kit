@@ -5,12 +5,17 @@ buttons (standard library only).
     POST /pst/link      the retailer's signed press of *Make link* on a station (``desk_action/1``): a new number and
                         its signed link                                          →  200 {"message": …, "refresh": true}
     POST /pst/work      the retailer's signed press of *Work out* on a production report (``desk_action/1``)
+    POST /pst/day       the retailer's signed press of *Work out the day* or *Raise requisition* on a production day
     GET  /              the station's page (its address carries #s=<the retailer's site>&t=<station>.<number>.<signature>)
     GET  /page.js · /code128.js · /page.css · /ivn-kit.css · /ivn-kit.js   (the kit's own two files, pinned beside the page)
     POST /pst/board     {"s", "t"}                                 →  200 {"state": "open", "colour", "workers", …}
     POST /pst/tag       {"s", "t", "worker", "category", "price"}  →  200 {"state": "tagged", "tag": {…}} | refused
     POST /pst/undo      {"s", "t"}                                 →  200 {"state": "undone", "tag": {…}} | refused
     POST /pst/cart      {"s", "t", "warehouse"}                    →  200 {"state": "sent", "cart", "pieces", …} | refused
+    A FRESH COUNTER's station (0.2.0: its *Fresh counter* names a counter of its settings) reads its own board, and:
+    POST /pst/make      {"s", "t", "worker", "item", "qty", "req"}           →  200 {"state": "posted", "entry", …} | refused
+    POST /pst/waste     {"s", "t", "worker", "item", "qty", "reason", "req"} →  200 {"state": "posted", …} | refused
+    POST /pst/cut       {"s", "t", "worker", "bom", "used", "weights", "req"} → 200 {"state": "posted", …} | refused
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -23,6 +28,13 @@ must be the settings' own: the price written on a tag is the settings' price poi
 comes from the site's own date. Before a price is printed the first time, the engine reads the barcode it made back, and
 the tag is refused unless it reads as the same item at the same price.
 
+**A fresh counter posts stock and its cost** (Tier S): a batch is the engine's own Manufacture from the item's default
+recipe, valued by the engine at its ingredients' stock value; waste is a Material Issue whose type is the reason the
+retailer named; a carcass broken into cuts is, on v16, the engine's Manufacture from the carcass recipe (the engine
+splits the cost by the recipe's cost shares) and, on v15, a Repack whose cut rates are each cut's share of weight x
+selling price of the cost the engine read off the draft, so the cuts add up to the carcass exactly. Each entry names
+the station and the tap: a tap sent again finds its entry and never posts twice.
+
 **Cart full posts stock** (Tier S): a Material Receipt of the cart's tags into the processing room at no value, then a
 Material Transfer of the same lines to the place chosen, both naming the cart. Before each entry it looks for a
 submitted one naming the cart and takes it, so a second tap or a lost answer never posts twice; a station's unfinished
@@ -30,7 +42,8 @@ cart is always the one continued; two calls at once on one cart are told the car
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the app's user), IVN_LINK_SECRET and IVN_WORK_SECRET (handed
-    back at install as pp_pst:sub:link and pp_pst:sub:work), PST_PAGE_URL (where this service's page is reached), PORT
+    back at install as pp_pst:sub:link and pp_pst:sub:work), IVN_DAY_SECRET (0.2.0, pp_pst:sub:day: blank, the production
+    day's two buttons are refused), PST_PAGE_URL (where this service's page is reached), PORT
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_pst), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 PST_PREFIX (default PP PST; IVENDNEXT PST for the library's app)
@@ -69,7 +82,9 @@ import pst  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-SUBS = {"/pst/link": "link", "/pst/work": "work"}   # the manifest's extension_subscriptions[].key, by route
+SUBS = {"/pst/link": "link", "/pst/work": "work", "/pst/day": "day"}   # the manifest's extension_subscriptions[].key
+# (0.2.0: the production day's two buttons have a service of their own, so the listed Work out service keeps its consent:
+# a new button naming an existing service clears that service's consent on every site that updates)
 DOOR = "/api/method/ivendnext_mpos.api.v1."         # the till's partner API (get_count, bulk_update, run_report)
 LABEL = "/api/method/ivendnext_pos.api.label_printing.get_item_barcode_for_label"   # the engine's own label encoder
 RESOLVE = "/api/method/ivendnext_pos.api.barcode_mask.resolve_barcode"              # the engine's own barcode reader
@@ -82,7 +97,8 @@ READ_S = 4.0                         # one read
 POST_S = 20.0                        # a stock entry's submit (a long cart's lines)
 READERS = 8                          # reports at once
 STATION_KEEP_S = 15                  # a verified station and its settings (a link made again stops within this time)
-ITEM_KEEP_S = 60                     # a category's item of a colour
+ITEM_KEEP_S = 60                     # a category's item of a colour; a fresh counter's items
+BOM_KEEP_S = 600                     # a submitted recipe (a new recipe is a new name)
 BARCODE_KEEP_S = 600                 # a barcode the engine read back as its item and price
 ZONE_KEEP_S = 3600                   # the site's time zone
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
@@ -96,6 +112,7 @@ STATIC = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js"
           "/ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"),    # the kit's own files, copied beside the page and
           "/ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}   # pinned (kit/design/README.md §1)
 SET_UP = ("PermissionError", "DeviceRequiredError")
+SHORT = ("NegativeStockError",)      # the shop's refusal of an entry for stock its store does not hold
 NOT_SET_UP = ("Production station is not set up yet: no key from this site has reached it. Ask your manager to check "
               "that the app's user has its key and, if the site could not reach the app, or a key was lost or changed, "
               "to press Connect again on the app.")
@@ -103,6 +120,7 @@ REFUSED = ("Production station may not read or write what it needs. Ask your man
            "and its API key.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 LATE = "The tags took the press's time, so nothing was written. Name fewer days and press again."
+LATE_DAY = "The press took its time, so nothing was written. Press again."
 REPORT_REFUSED = ("Production station could not run POS Sale Report: check that the app's role is on it (the install "
                   "adds it; see Role Permission for Page and Report) and that each store still exists.")
 
@@ -191,8 +209,13 @@ class Tenant:
     def insert(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
         return self._data("POST", doctype, body, timeout=timeout)
 
-    def update(self, doctype: str, name: str, body: dict) -> dict:
-        return self._data("PUT", f"{doctype}/{name}", body)
+    def update(self, doctype: str, name: str, body: dict, timeout: float | None = None) -> dict:
+        return self._data("PUT", f"{doctype}/{name}", body, timeout=timeout)
+
+    def delete(self, doctype: str, name: str) -> None:
+        """A record deleted (a v15 cut's draft the shop refused to submit: never left for someone to submit later)."""
+        self._open("DELETE", f"{self.base}/api/resource/{urllib.parse.quote(doctype, safe='')}/"
+                             f"{urllib.parse.quote(name, safe='')}", None, doctype)
 
     def call(self, verb: str, body: dict | None = None, query: dict | None = None, timeout: float | None = None):
         """One of the till's partner calls; its answer (``message``)."""
@@ -280,12 +303,15 @@ class Service:
         else:                                           # one retailer, from the settings
             one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_LINK_SECRET", "IVN_WORK_SECRET"])
             self.site = _host(one["IVN_SHOP_URL"])
-            self.secrets = {"link": one["IVN_LINK_SECRET"], "work": one["IVN_WORK_SECRET"]}
+            self.secrets = {"link": one["IVN_LINK_SECRET"], "work": one["IVN_WORK_SECRET"],
+                            "day": oneshop.value(conf, "IVN_DAY_SECRET") or ""}   # 0.2.0: blank, no day press is taken
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
         self._stations: dict = {}
         self._items: dict = {}
         self._barcodes: dict = {}
         self._zones: dict = {}
+        self._boms: dict = {}
+        self._posting: set = set()      # taps being posted by this copy now: the same tap again is told busy
         self._lock = threading.Lock()
         self.last_read = ""             # how the last report read the tags: "grouped" or "pages" (the log says it)
 
@@ -293,7 +319,8 @@ class Service:
         """(the retailer's site, the secrets ``sub``'s press and the links may be signed with, newest first, its door:
         None until it handed over a user's key). A site the service does not know has no secrets."""
         if not self.app:
-            return (self.site, [self.secrets[sub].encode()], self.tenant) if site == self.site else ("", [], None)
+            ok = site == self.site and self.secrets[sub]
+            return (self.site, [self.secrets[sub].encode()], self.tenant) if ok else ("", [], None)
         site = shops.site_of(site)
         record = self.store.get(site) if site else None
         secrets = shops.secrets_for(record, f"{self.app}:sub:{sub}")
@@ -335,7 +362,8 @@ class Service:
             return testcall.answer(sub)
         try:
             body = json.loads(raw)
-            names = pst.records_of(body, pst.dt("Station" if sub == "link" else "Report"), 50 if sub == "link" else 1)
+            kind = {"link": "Station", "work": "Report", "day": "Production Day"}[sub]
+            names = pst.records_of(body, pst.dt(kind), 50 if sub == "link" else 1)
         except ValueError as e:         # json's own errors are ValueErrors too
             return 400, {"error": str(e)}
         if door is None:
@@ -343,16 +371,23 @@ class Service:
         try:
             if sub == "link":
                 return 200, self.make_links(door, names, site, secrets[0])
+            if sub == "day":
+                needed_by = ((body.get("context") or {}).get("inputs") or {}).get("needed_by")
+                if needed_by is not None:
+                    return 200, self.requisition(door, site, names[0], needed_by)
+                return 200, self.plan_day(door, site, names[0])
             return 200, self.work(door, site, names[0])
         except ReportRefused:
             return 200, pst.message(REPORT_REFUSED, "warning")
+        except pst.RecipeError as e:
+            return 200, pst.message(f"{e}: fix the recipe, then press again.", "warning")
         except TenantError as e:
             if e.code in (401, 403):    # the retailer refused the app's user: say so
                 return 200, pst.message(REFUSED + (CONNECT_AGAIN if self.app else ""), "warning")
             if e.code == 404:
                 return 200, pst.message(f"{names[0]} or its settings were not found.", "warning")
             if str(e).endswith("ran out of time"):
-                return 200, pst.message(LATE, "warning")
+                return 200, pst.message(LATE_DAY if sub == "day" else LATE, "warning")
             return 502, {"error": str(e)}
 
     def make_links(self, door, names: list[str], site: str, secret: bytes) -> dict:
@@ -426,6 +461,9 @@ class Service:
         return [["station", "=", station], ["cart", "is", "not set"], ["void", "=", 0]]
 
     def board(self, door, site: str, s: dict, settings: dict) -> dict:
+        counter = pst.counter_of(settings, s)
+        if counter is not None or pst.text(s.get("counter"), 80):
+            return self.fresh_board(door, site, s, settings, counter)
         today = self.site_now(door, site).date()
         colour = pst.colour_of(settings, today)
         points = pst.price_points(settings)
@@ -657,6 +695,405 @@ class Service:
         return self._written(door, name, {"state": "Sent", "transfer": se, "open_for": None,
                                           "modified": cart.get("modified")}) or {"state": "busy"}
 
+    # ── a fresh counter (0.2.0): stock and its cost (Tier S) ──
+    def fresh_items(self, door, site: str, counter: dict) -> tuple[list, list]:
+        """(the counter's items, the waste reasons the retailer named), read once a minute: the items of its item group
+        that are not disabled, and the Stock Entry Types whose purpose is Material Issue (the plain one left out)."""
+        key = (site, "fresh", counter["item_group"])
+        kept = self._kept(self._items, key, ITEM_KEEP_S)
+        if kept is None:
+            rows = door.rows("Item", ["name", "item_name", "stock_uom", "default_bom", "is_stock_item"],
+                             [["item_group", "=", counter["item_group"]], ["disabled", "=", 0]], limit=500,
+                             order_by="item_name asc")
+            reasons = [r["name"] for r in door.rows("Stock Entry Type", ["name"], [["purpose", "=", "Material Issue"]],
+                                                     limit=100, order_by="name asc")
+                       if isinstance(r.get("name"), str) and r["name"] != "Material Issue"]
+            kept = (rows, reasons)
+            self._keep(self._items, key, kept)
+        return kept
+
+    def bom(self, door, site: str, name) -> dict | None:
+        """A recipe, kept ten minutes (a submitted recipe does not change; a new one is a new name), or None."""
+        if not isinstance(name, str) or not name:
+            return None
+        kept = self._kept(self._boms, (site, name), BOM_KEEP_S)
+        if kept is None:
+            try:
+                kept = (door.doc("BOM", name),)
+            except TenantError as e:
+                if e.code != 404:
+                    raise
+                kept = (None,)
+            self._keep(self._boms, (site, name), kept)
+        return kept[0]
+
+    def recipes(self, door, site: str, counter: dict) -> tuple[dict, dict, dict, list]:
+        """({item: its row}, {item: its recipe to make}, {recipe: carcass recipe}, reasons) for a counter."""
+        rows, reasons = self.fresh_items(door, site, counter)
+        stocked = {r["name"]: r for r in rows if isinstance(r.get("name"), str) and pst.num(r.get("is_stock_item"))}
+        make, cut = {}, {}
+        cold = sorted({r.get("default_bom") for r in stocked.values() if r.get("default_bom")
+                       and self._kept(self._boms, (site, r["default_bom"]), BOM_KEEP_S) is None})
+        if len(cold) > 1:               # the recipes not kept, read side by side (a call has seconds, not minutes)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(cold))) as pool:
+                list(pool.map(lambda n: self.bom(door, site, n), cold))
+        for code, r in stocked.items():
+            b = self.bom(door, site, r.get("default_bom"))
+            kind = pst.recipe_kind(b)
+            if kind and pst.text(b.get("item")) == code:
+                if kind == "make":
+                    make[code] = b
+                else:
+                    cut[b["name"]] = b
+        return stocked, make, cut, reasons
+
+    def fresh_board(self, door, site: str, s: dict, settings: dict, counter: dict | None) -> dict:
+        out = {"state": "open", "fresh": True, "title": (s.get("title") or s["name"])[:80], "counter": "",
+               "workers": [], "made": [], "cuts": [], "waste": [], "reasons": []}
+        if counter is None:             # a counter the settings no longer name: the page says so
+            return out
+        stocked, make, cut, reasons = self.recipes(door, site, counter)
+
+        def label(code, name, uom):
+            return {"item": code, "name": pst.text(name, 80) or code, "uom": pst.text(uom, 20)}
+        out.update(counter=counter["name"], workers=pst.crew(settings, counter), reasons=reasons,
+                   made=[label(c, stocked[c].get("item_name"), stocked[c].get("stock_uom")) for c in make],
+                   waste=[label(c, r.get("item_name"), r.get("stock_uom")) for c, r in stocked.items()])
+        for b in cut.values():
+            part = (b.get("items") or [{}])[0]
+            rows = {pst.text(r.get("item_code")): r for r in pst._table(b)}
+            outs = []
+            for o in pst.outputs_of(b):
+                r = rows.get(o["item"]) or {}
+                outs.append(label(o["item"], r.get("item_name") or (b.get("item_name") if not r else ""),
+                                  r.get("stock_uom") or r.get("uom") or (b.get("uom") if not r else "")))
+            out["cuts"].append({"bom": b["name"], "carcass": label(pst.carcass_of(b), part.get("item_name"),
+                                                                   part.get("stock_uom") or part.get("uom")),
+                                "outputs": outs})
+        return out
+
+    def _crew_member(self, settings: dict, counter: dict, body: dict) -> str:
+        w = pst.text(body.get("worker"), 80)
+        return w if w and w in pst.crew(settings, counter) else ""
+
+    def _again(self, door, site: str, s: dict, req: str | None) -> dict | None:
+        """The entry a tap already posted (its answer was lost, or it was a draft waiting for its rates), or None."""
+        if not req:
+            return None
+        since = (self.site_now(door, site).date() - datetime.timedelta(days=1)).isoformat()
+        got = door.rows("Stock Entry", ["name", "docstatus"],
+                        [["posting_date", ">=", since], [pst.FIELD_REQ, "=", req], [pst.FIELD_STATION, "=", s["name"]],
+                         ["docstatus", "in", [0, 1]]], limit=1)
+        return door.doc("Stock Entry", got[0]["name"]) if got else None
+
+    def _once(self, req: str | None) -> bool:
+        """Hold a tap while it posts: False when this copy is posting the same tap already (a slow answer tapped
+        again), so it is never posted twice side by side."""
+        if not req:
+            return True
+        with self._lock:
+            if req in self._posting:
+                return False
+            self._posting.add(req)
+            return True
+
+    def _done(self, req: str | None) -> None:
+        with self._lock:
+            self._posting.discard(req)
+
+    def _post(self, door, body: dict, name: str = "", modified: str = "") -> tuple[dict | None, str]:
+        """(the entry, "") or (None, why the shop refused it: ``short`` for stock the counter does not hold)."""
+        try:
+            if name:
+                return door.update("Stock Entry", name, dict(body, modified=modified), timeout=POST_S), ""
+            return door.insert("Stock Entry", body, timeout=POST_S), ""
+        except TenantError as e:
+            if e.refused and e.code not in (401, 403) and e.kind != STALE:
+                if e.kind in SHORT:
+                    return None, "short"
+                return None, "lots" if ("Batch" in e.kind or "Serial" in e.kind) else "engine"
+            raise
+
+    @staticmethod
+    def _posted_answer(se: dict, what: str, **more) -> dict:
+        value = sum(float(r.get("basic_amount") or r.get("amount") or 0) for r in se.get("items") or []
+                    if r.get("t_warehouse") and not r.get("s_warehouse"))
+        if what == "wasted":
+            value = sum(float(r.get("basic_amount") or r.get("amount") or 0) for r in se.get("items") or [])
+        return dict({"state": "posted", "what": what, "entry": se.get("name"), "value": round(value, 2)}, **more)
+
+    def make(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict) -> dict:
+        """A batch made at the counter: the engine's own Manufacture from the item's default recipe."""
+        worker = self._crew_member(settings, counter, body)
+        if not worker:
+            return _refused("no_worker")
+        qty = pst.amount(body.get("qty"))
+        if qty is None:
+            return _refused("no_qty")
+        stocked, make, _, _ = self.recipes(door, site, counter)
+        item = pst.text(body.get("item"))
+        if item not in make:
+            return _refused("no_recipe")
+        req = pst.req_of(body.get("req"))
+        se = self._again(door, site, s, req)
+        if se is None or pst.num(se.get("docstatus")) != 1:
+            se, why = self._post(door, pst.manufacture(pst.text(settings.get("company")), counter["warehouse"],
+                                                       s["name"], req or "", worker, make[item], qty,
+                                                       pst.text(stocked[item].get("stock_uom"))))
+            if why == "short":              # name the ingredient the counter is short of
+                part = self._short_part(door, counter["warehouse"], make[item], qty)
+                if part:
+                    return _refused("short_part", item=part)
+            if why:
+                return _refused(why, item=stocked[item].get("item_name") or item)
+        return self._posted_answer(se, "made", item=stocked[item].get("item_name") or item, qty=qty)
+
+    def _short_part(self, door, wh: str, bom: dict, made: float) -> str:
+        """The first ingredient the counter's store holds less of than the batch draws, by its name, or ""."""
+        lines = pst.made_lines(bom, pst.batch_of(made, bom.get("process_loss_percentage"))[0])
+        have = {r.get("item_code"): float(r.get("actual_qty") or 0) for r in door.rows(
+            "Bin", ["item_code", "actual_qty"], [["warehouse", "=", wh], ["item_code", "in", [c for c, _, _ in lines]]],
+            limit=100)}
+        names = {pst.text(r.get("item_code")): pst.text(r.get("item_name"), 80) for r in bom.get("items") or []}
+        for code, q, _ in lines:
+            if have.get(code, 0.0) + 1e-9 < q:
+                return names.get(code) or code
+        return ""
+
+    def waste_tap(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict) -> dict:
+        """What the counter threw away, and why: a Material Issue whose type is the reason."""
+        worker = self._crew_member(settings, counter, body)
+        if not worker:
+            return _refused("no_worker")
+        qty = pst.amount(body.get("qty"))
+        if qty is None:
+            return _refused("no_qty")
+        rows, reasons = self.fresh_items(door, site, counter)      # no recipe is needed to throw something away
+        stocked = {r["name"]: r for r in rows if isinstance(r.get("name"), str) and pst.num(r.get("is_stock_item"))}
+        item, reason = pst.text(body.get("item")), pst.text(body.get("reason"))
+        if item not in stocked:
+            return _refused("no_item_here")
+        if reason not in reasons:
+            return _refused("no_reason")
+        req = pst.req_of(body.get("req"))
+        se = self._again(door, site, s, req)
+        if se is None or pst.num(se.get("docstatus")) != 1:
+            se, why = self._post(door, pst.waste(pst.text(settings.get("company")), counter["warehouse"], s["name"],
+                                                 req or "", worker, item, qty,
+                                                 pst.text(stocked[item].get("stock_uom")), reason))
+            if why:
+                return _refused(why, item=stocked[item].get("item_name") or item)
+        return self._posted_answer(se, "wasted", item=stocked[item].get("item_name") or item, qty=qty, reason=reason)
+
+    def prices(self, door, items: list) -> dict:
+        """{item: its selling price} on the site's default selling price list (Selling Settings), for the v15 split."""
+        listed = pst.text((door.doc("Selling Settings", "Selling Settings") or {}).get("selling_price_list"))
+        if not listed or not items:
+            return {}
+        out: dict = {}
+        for r in door.rows("Item Price", ["item_code", "price_list_rate"],
+                           [["price_list", "=", listed], ["item_code", "in", items]], limit=500,
+                           order_by="valid_from desc"):
+            code = r.get("item_code")
+            if isinstance(code, str) and code not in out:
+                try:
+                    out[code] = float(r.get("price_list_rate") or 0)
+                except (TypeError, ValueError):
+                    pass
+        return out
+
+    def cut(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict) -> dict:
+        """A carcass broken into cuts. v16: the engine's Manufacture from the carcass recipe (the engine splits the
+        cost by the recipe's cost shares). v15: a Repack, made as a draft so the engine reads the carcass's cost, then
+        each cut's rate set to its share of weight x selling price of that cost and the entry submitted."""
+        worker = self._crew_member(settings, counter, body)
+        if not worker:
+            return _refused("no_worker")
+        _, _, cuts, _ = self.recipes(door, site, counter)
+        b = cuts.get(pst.text(body.get("bom")))
+        if b is None:
+            return _refused("no_recipe")
+        used = pst.amount(body.get("used"))
+        if used is None:
+            return _refused("no_qty")
+        sent = body.get("weights") if isinstance(body.get("weights"), dict) else {}
+        outs = pst.outputs_of(b)
+        weights = {o["item"]: pst.amount(sent.get(o["item"])) or 0.0 for o in outs}
+        rows = {pst.text(r.get("item_code")): r for r in pst._table(b)}
+        part = (b.get("items") or [{}])[0]
+        names = {o["item"]: pst.text((rows.get(o["item"]) or {}).get("item_name") or
+                                     (b.get("item_name") if o["item"] not in rows else ""), 80) or o["item"] for o in outs}
+        carcass = pst.text(part.get("item_name"), 80) or pst.carcass_of(b)
+        if not weights[outs[0]["item"]]:
+            return _refused("no_main", item=names[outs[0]["item"]])
+        if sum(weights.values()) > used + 0.0005:
+            return _refused("too_much")
+        uoms = {o["item"]: pst.text((rows.get(o["item"]) or {}).get("stock_uom") or (rows.get(o["item"]) or {}).get("uom")
+                                   or (b.get("uom") if o["item"] not in rows else "")) for o in outs}
+        uoms[pst.carcass_of(b)] = pst.text(part.get("stock_uom") or part.get("uom"))
+        company, wh, req = pst.text(settings.get("company")), counter["warehouse"], pst.req_of(body.get("req"))
+        se = self._again(door, site, s, req)
+        if se is not None and pst.num(se.get("docstatus")) == 1:
+            return self._posted_answer(se, "cut", item=carcass, qty=used)
+        if pst.v16(b):
+            se, why = self._post(door, pst.cut_by_recipe(company, wh, s["name"], req or "", worker, b, used, weights,
+                                                         uoms))
+            if why:
+                return _refused(why, item=carcass)
+            return self._posted_answer(se, "cut", item=carcass, qty=used)
+        cuts_in = [(o["item"], weights[o["item"]], uoms[o["item"]]) for o in outs if weights[o["item"]] > 0]
+        price = self.prices(door, [i for i, _, _ in cuts_in])
+        if se is None:                  # the draft, every cut at no value: the engine reads the carcass's cost onto it
+            se, why = self._post(door, pst.repack(company, wh, s["name"], req or "", worker,
+                                                  (pst.carcass_of(b), used, uoms[pst.carcass_of(b)]), cuts_in, {}))
+            if why:
+                return _refused(why, item=carcass)
+        cost = sum(float(r.get("basic_amount") or 0) for r in se.get("items") or [] if r.get("s_warehouse"))
+        amounts = pst.cut_amounts(cost, [(i, w, price.get(i)) for i, w, _ in cuts_in])
+        # submitted at the draft's own date and time, so the carcass is valued as it was when the rates were worked out
+        submit = {"items": pst.with_rates(se, amounts), "docstatus": 1, "set_posting_time": 1}
+        try:
+            done, why = self._post(door, submit, se["name"], se.get("modified") or "")
+        except TenantError as e:        # a site that refuses back-dated entries: submitted now, at today's cost
+            if e.kind != "BackDatedStockTransaction":
+                raise
+            fresh = door.doc("Stock Entry", se["name"])
+            done, why = self._post(door, dict(submit, set_posting_time=0), se["name"], fresh.get("modified") or "")
+        if why:
+            try:                        # never left for someone to submit later: the next tap makes its own
+                door.delete("Stock Entry", se["name"])
+            except TenantError:
+                pass
+            return _refused(why, item=carcass)
+        priced = any(price.get(i) for i, _, _ in cuts_in)
+        return self._posted_answer(done, "cut", item=carcass, qty=used, by_weight=not priced,
+                                   no_value=[names[i] for i, _, _ in cuts_in if not amounts.get(i)])
+
+    # ── a production day (Desk): the plan, and the requisition from the main store ──
+    def _day_of(self, door, name: str) -> tuple[dict, dict | None, dict | None, str]:
+        """(the production day, its settings, its counter, why not) for a press."""
+        doc = door.doc(pst.dt("Production Day"), name)
+        which = pst.text(doc.get("settings"))
+        if not which:
+            some = door.rows(pst.dt("Settings"), ["name"], [], limit=2)
+            if len(some) != 1:
+                return doc, None, None, f"{name}: choose the settings (the company), then press again."
+            which = some[0]["name"]
+        settings = door.doc(pst.dt("Settings"), which)
+        counter = pst.counters(settings).get(pst.text(doc.get("counter"), 80))
+        if counter is None:
+            return doc, settings, None, f"{name}: choose one of the settings' fresh counters, then press again."
+        return doc, settings, dict(counter, name=pst.text(doc.get("counter"), 80)), ""
+
+    def plan_day(self, door, site: str, name: str) -> dict:
+        """*Work out the day*: what to make (the average of the last four same weekdays' sales at the counter's
+        store), and what the counter's stations made and wasted that day."""
+        t0 = self.clock()
+        doc, settings, counter, why = self._day_of(door, name)
+        if why:
+            return pst.message(why, "warning")
+        day = pst.day_of(doc.get("day")) or self.site_now(door, site).date()
+        _, make, cuts, _ = self.recipes(door, site, counter)
+        mine = set(make) | {pst.text(b.get("item")) for b in cuts.values()}
+        wh = counter["warehouse"]
+        pos = {"report_type": "Item", "pos": "", "item_group": counter["item_group"], "item_code": "", "customer": "",
+               "customer_group": ""}
+
+        def one(d):
+            return sold_of(door.report(POS_SALE_REPORT, dict(pos, warehouse=wh, from_date=d.isoformat(),
+                                                             to_date=d.isoformat()), timeout=self.left(t0)))
+        days = pst.same_weekdays(day)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(days)) as pool:
+            sold = [{i: q for i, q in got.items() if i in mine} for got in pool.map(one, days)]
+        stations = [r["name"] for r in door.rows(pst.dt("Station"), ["name"],
+                                                  [["settings", "=", settings["name"]],
+                                                   ["counter", "=", counter["name"]]], limit=500)]
+        rows = []
+        if stations:
+            rows = door.rows("Stock Entry", ["purpose", "items.item_code as item", "items.qty as qty",
+                                             "items.s_warehouse as s", "items.t_warehouse as t"],
+                             [["posting_date", "=", day.isoformat()], [pst.FIELD_STATION, "in", stations],
+                              ["docstatus", "=", 1]], limit=TAGS_MAX)
+        made, wasted = pst.done_of(rows, wh)
+        lines = pst.day_lines(pst.plan_of(sold), made, wasted)
+        self.left(t0)
+        summary = (f"{day.isoformat()} at {counter['name']}: {len(lines)} item{'' if len(lines) == 1 else 's'}; "
+                   f"the plan is the average sold on the last {pst.WEEKS} {day.strftime('%A')}s.")
+        if not any(sold):
+            summary += f" No sales of these items were found at {wh}: check that the tills sell from the counter's store."
+        door.update(pst.dt("Production Day"), name, {"lines": lines, "summary": summary, "day": day.isoformat()})
+        return pst.message(summary)
+
+    def requisition(self, door, site: str, name: str, needed_by) -> dict:
+        """*Raise requisition*: the parts of what is still to make (planned less made) from the main store, less
+        what the counter's store holds, as one submitted Material Request into the counter's store."""
+        t0 = self.clock()
+        doc, settings, counter, why = self._day_of(door, name)
+        if why:
+            return pst.message(why, "warning")
+        need_day = pst.day_of(needed_by)
+        if need_day is None:
+            return pst.message("Choose the day the counter needs it by.", "warning")
+        if not counter.get("main_store"):
+            return pst.message(f"Set the main store on the counter {counter['name']} in the settings, then press again.",
+                               "warning")
+        title = f"Production day {name}"[:140]     # the day's own requisition, found by its title as well as its link
+        got = door.rows("Material Request", ["name"], [["title", "=", title], ["docstatus", "in", [0, 1]]], limit=1)
+        if got:
+            if pst.text(doc.get("requisition")) != got[0]["name"]:
+                door.update(pst.dt("Production Day"), name, {"requisition": got[0]["name"]})
+            return pst.message(f"{got[0]['name']} is already raised for this day.", "warning", refresh=False)
+        short = pst.short_of(doc.get("lines") or [])
+        if not short:
+            return pst.message("Nothing is left to make: press Work out the day first.", "warning", refresh=False)
+        items, boms, todo = {}, {}, set(short)
+        for _ in range(pst.DEPTH + 1):          # the recipes and their parts, a level at a time
+            todo -= set(items)
+            if not todo:
+                break
+            got = door.rows("Item", ["name", "is_stock_item", "default_bom", "stock_uom"],
+                            [["name", "in", sorted(todo)]], limit=500)
+            items.update({r["name"]: r for r in got if isinstance(r.get("name"), str)})
+            todo = set()
+            for r in got:
+                if r.get("name") in short or not pst.num(r.get("is_stock_item")):
+                    for bn in {pst.text(r.get("default_bom"))} - {""}:
+                        boms.setdefault(bn, self.bom(door, site, bn) or {})
+                        for row in boms[bn].get("items") or []:
+                            todo.add(pst.text(row.get("item_code")))
+                            sub = pst.text(row.get("bom_no"))
+                            if sub and sub not in boms:
+                                boms[sub] = self.bom(door, site, sub) or {}
+                                todo |= {pst.text(x.get("item_code")) for x in boms[sub].get("items") or []}
+            todo.discard("")
+        want = pst.need_of(short, items, boms, {})
+        on_hand = {r.get("item_code"): r.get("actual_qty") for r in door.rows(
+            "Bin", ["item_code", "actual_qty"], [["warehouse", "=", counter["warehouse"]],
+                                                 ["item_code", "in", sorted(want)]], limit=500)} if want else {}
+        uoms = {i: pst.text((items.get(i) or {}).get("stock_uom")) for i in want}
+        whole = frozenset(i for i, u in uoms.items() if u in {r["name"] for r in door.rows(
+            "UOM", ["name"], [["name", "in", sorted(set(uoms.values()))], ["must_be_whole_number", "=", 1]],
+            limit=500)}) if want else frozenset()
+        need = pst.need_of(short, items, boms, on_hand, whole)
+        if not need:
+            return pst.message("The counter's store already holds what is left to make. No requisition raised.",
+                               refresh=False)
+        self.left(t0)
+        try:
+            mr = door.insert("Material Request", pst.requisition(pst.text(settings.get("company")),
+                                                                   counter["main_store"], counter["warehouse"],
+                                                                   need_day.isoformat(), name, need, uoms),
+                             timeout=POST_S)
+        except TenantError as e:
+            if not e.refused or e.code in (401, 403):
+                raise
+            return pst.message("Nothing was raised: iVendNext did not take the requisition. Check that the day it is "
+                               "needed by is today or later, that the main store may send each item, and each item's "
+                               "most the counter may hold; then press again.", "warning", refresh=False)
+        door.update(pst.dt("Production Day"), name, {"requisition": mr["name"]})
+        return pst.message(f"{mr['name']} raised: {len(need)} item{'' if len(need) == 1 else 's'} from "
+                           f"{counter['main_store']} to {counter['warehouse']}, needed by {need_day.isoformat()}.")
+
     # ── Work out (S54's shape) ──
     def left(self, t0: float) -> float:
         rest = BUDGET_S - (self.clock() - t0)
@@ -785,6 +1222,19 @@ class Service:
                 return 200, self.tag(door, site, s, settings, body)
             if path == "/pst/undo":
                 return 200, self.undo(door, s, body)
+            if path in FRESH:
+                counter = pst.counter_of(settings, s)
+                if counter is None:
+                    return 200, _refused("no_counter")
+                req = pst.req_of(body.get("req"))
+                if not self._once(req):
+                    return 200, {"state": "busy_post"}
+                try:
+                    return 200, FRESH[path](self, door, site, s, settings, counter, body)
+                finally:
+                    self._done(req)
+            if pst.text(s.get("counter"), 80):
+                return 200, _refused("no_cart")
             return 200, self.cart(door, site, s, settings, body)
         except _Answer as a:
             return a.code, a.body
@@ -820,9 +1270,12 @@ class Service:
             return _json(*shops.handle(self.store, self.app, path, headers, raw))
         if path in SUBS:
             return _json(*self.press(SUBS[path], headers, raw))
-        if path in ("/pst/board", "/pst/tag", "/pst/undo", "/pst/cart"):
+        if path in ("/pst/board", "/pst/tag", "/pst/undo", "/pst/cart") or path in FRESH:
             return _json(*self.station_call(path, raw))
         return _json(404, {"error": "not found"})
+
+
+FRESH = {"/pst/make": Service.make, "/pst/waste": Service.waste_tap, "/pst/cut": Service.cut}
 
 
 def _key(c) -> str:

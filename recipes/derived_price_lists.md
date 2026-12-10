@@ -20,7 +20,9 @@ A retailer wants one price list to follow another: the selling list is one and a
 
 ### The rule
 
-One record per derived list, of your own type `⟨PREFIX⟩ Rule`, named by a short name (it is written in each price's note): enabled · the source price list · the target price list · the factor · an amount added after it (may be below 0) · round to (0.01, 0.05, 0.5, 1) · rounding (nearest, up, down) · never below · decimal places (the retailer's currency precision, 2 by default). The service refuses, and reports, a rule whose lists are in two currencies, whose step or floor is finer than its decimal places, or whose target another rule writes.
+One record per derived list and item group, of your own type `⟨PREFIX⟩ Rule`, named by a short name (it is written in each price's note): enabled · the source price list · the target price list · the item group (blank: every item; the nearest group's rule wins) · the factor · an amount added after it (may be below 0) · round to (0.01, 0.05, 0.5, 1) · rounding (nearest, up, down) · never below · decimal places (the retailer's currency precision, 2 by default). The service refuses, and reports, a rule whose lists are in two currencies, whose step or floor is finer than its decimal places, or whose target another rule writes for the same item group, and says why on the rule's own *What the service says*.
+
+![A derived price rule in Desk: from the cost list to the shelf list, every item, 1.65 times the cost, rounded up to the next 1](../samples/s26_derived_prices/screenshots/01_a_rule_by_item_group.png)
 
 ## What iVendNext needs from you
 

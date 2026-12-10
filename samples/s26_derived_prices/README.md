@@ -2,6 +2,8 @@
 
 One price list worked out from another: the selling list is 1.5 times the buying list, or the wholesale list is 0.9 of the retail list. A rule may name an item group, so dairy takes one mark-up and bakery another on the same list. When someone changes a price on the source list, the app changes the derived price within seconds. Nothing changes at the till: the cashier sells at the list's price as before. A price a person set on the target list is kept and listed, never overwritten. A deleted source price ends its derived price from yesterday, and a rule's target can be another rule's source.
 
+![A derived price rule in Desk, as the App library's copy shows it: from the cost list to the shelf list, every item, 1.65 times the cost, rounded up to the next 1](screenshots/01_a_rule_by_item_group.png)
+
 **Industries:** every industry
 
 ## Start from it
@@ -39,9 +41,15 @@ The service runs on your server with the integration user's key in the environme
 - Try installs the rule list but does not run the service. On the tried site, make a user of your own, give it your app's role ending *Integration* (your prefix, then Integration) and press *Generate Keys* on it (not on the app's own user: its key is the hosted part's). Then run it from `service/dpl/` in the app you made, as [Run it](#run-it) says, with `DPL_KEY` and `DPL_SECRET` that key's and `--base https://<the tried site>`.
 - In Desk, open your app's rule list (its name starts with your prefix and ends in *Rule*), make a rule from one price list to another and tick *Enabled*. Change an item's price on the source list: its derived price on the target list changes within seconds.
 
+At the foot of each rule, *What the service says*:
+
+![What the service says: Running, worked out over the whole list](screenshots/02_what_the_service_says.png)
+
 ## Versions
 
 ### 0.3.0
+
+- The rule's *Decimal places* label says *your currency's* (the walk on a demo site).
 
 - **A rule may name an item group** (`item_group`): its items, its sub-groups' included, take that rule; for each item the nearest group's rule wins, and a rule with no group prices every other item. One target list has one rule for each item group: two rules for one list and group are both refused, as two rules for one list were. When an item moves to another group, its price is worked out by its new group's rule at its next source-price change (the feed follows prices, not items), on the same row. A row a rule since switched off or deleted made is taken over the same way, never held as a person's price. The app's role reads Item and Item Group (`role_rights`).
 - A backfill reads each page's target rows and stamps in one read each, not two reads a row; the writes are the same (a test runs both).

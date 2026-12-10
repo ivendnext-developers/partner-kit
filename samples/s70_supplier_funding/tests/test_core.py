@@ -1,0 +1,220 @@
+"""S70's core: the funding's terms, the promotion's dates, items and stores, the claim (returns taken off, the cap), the
+results and the clashes.
+
+    python3 -m unittest discover -s samples/s70_supplier_funding/tests -p 'test_*.py'
+"""
+
+import datetime
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE)]
+import spf  # noqa: E402
+
+A, B = "Gateway - R1", "Sandton - R1"
+MILK, BREAD, JUICE = "MILK-1L", "BREAD-WHITE", "JUICE-1L"
+D = datetime.date
+TODAY = D(2026, 12, 10)
+MASTER = {"name": "P-MILK", "description": "Milk 20% off", "has_valid_date": 1, "start_date": "2026-12-01",
+          "end_date": "2026-12-07", "active": 1}
+ROWS = [{"source_type": "Item", "source_key": MILK}, {"source_type": "Item Group", "source_key": "Bakery"},
+        {"source_type": "Coupon", "source_key": "C-10"}]
+SUMS = [{"store": A, "item": MILK, "units": "10", "discount": "40.00"},
+        {"store": B, "item": MILK, "units": "5", "discount": "20.00"},
+        {"store": A, "item": BREAD, "units": "4", "discount": "8"},
+        {"store": A, "item": "", "units": "0", "discount": "15"},          # a sale-level discount: no item
+        {"store": A, "item": JUICE, "units": "3", "discount": "6"}]         # another supplier's item on the promotion
+
+
+def terms(**kw):
+    doc = {"name": "SPF-1", "promotion": "P-MILK", "supplier": "Dairy Co", "basis": spf.PER_UNIT, "per_unit": 1.5,
+           "cap": 0, "items": [{"item": MILK}]}
+    doc.update(kw)
+    return spf.terms_of(doc)
+
+
+class Terms(unittest.TestCase):
+    def test_each_basis_takes_its_own_rate(self):
+        self.assertEqual(terms()["rate"], 1.5)
+        self.assertEqual(terms(basis=spf.SHARE, share=50)["rate"], 50)
+        self.assertEqual(terms(basis=spf.FIXED, fixed_sum=1000)["rate"], 1000)
+
+    def test_what_is_missing_is_said(self):
+        self.assertIn("choose the supplier", terms(supplier="")[0:60])
+        self.assertIn("how the supplier pays", terms(basis="")[0:80])
+        self.assertIn("the amount a unit", terms(per_unit=0))
+        self.assertIn("the share of the discount", terms(basis=spf.SHARE, share=None))
+
+    def test_the_funded_items_are_read_from_the_table(self):
+        self.assertEqual(terms(items=[{"item": BREAD}, {"item": MILK}, {"item": ""}])["items"], [BREAD, MILK])
+        self.assertEqual(terms(items=[])["items"], [])
+
+
+class Promotion(unittest.TestCase):
+    def test_dates_and_whether_it_ended(self):
+        p = spf.promotion_of(MASTER, TODAY)
+        self.assertEqual((p["start"], p["end"], p["ended"], p["title"]), (D(2026, 12, 1), D(2026, 12, 7), True, "Milk 20% off"))
+        self.assertFalse(spf.promotion_of(MASTER, D(2026, 12, 7))["ended"])     # its last day is still on
+
+    def test_a_promotion_with_no_dates_says_so(self):
+        self.assertIn("has no start and end dates", spf.promotion_of({**MASTER, "has_valid_date": 0}, TODAY))
+        self.assertIn("ends before it starts", spf.promotion_of({**MASTER, "end_date": "2026-11-30"}, TODAY))
+
+    def test_items_by_code_and_by_group_and_a_coupon_is_not_an_item(self):
+        groups = {BREAD: "Bakery", "ROLLS": "Bakery", JUICE: "Drinks"}
+        self.assertEqual(spf.promoted_items(ROWS, groups, []), [BREAD, MILK, "ROLLS"])
+        self.assertEqual(spf.promoted_items(ROWS, groups, [MILK, JUICE]), [MILK])     # the funding's own, on the promotion
+
+    def test_stores_and_every_store(self):
+        self.assertEqual(spf.stores_of([{"source_type": "Warehouse", "source": B}, {"source_type": "Warehouse", "source": A}]), [A, B])
+        self.assertEqual(spf.stores_of([]), [])
+
+
+class Claim(unittest.TestCase):
+    def test_per_unit_sold_on_the_funded_items_by_store(self):
+        c = spf.claim_of(terms(), SUMS, {}, [MILK])
+        self.assertEqual([(x["store"], x["item"], x["units"], x["amount"]) for x in c["lines"]],
+                         [(A, MILK, 10.0, 15.0), (B, MILK, 5.0, 7.5)])
+        self.assertEqual((c["units"], c["discount"], c["claim_amount"], c["capped"]), (15.0, 60.0, 22.5, 0))
+
+    def test_a_share_of_the_discount(self):
+        c = spf.claim_of(terms(basis=spf.SHARE, share=50), SUMS, {}, [MILK, BREAD])
+        self.assertEqual((c["discount"], c["claim_amount"]), (68.0, 34.0))
+
+    def test_a_fixed_sum_with_its_units_shown(self):
+        c = spf.claim_of(terms(basis=spf.FIXED, fixed_sum=500), SUMS, {}, [MILK])
+        self.assertEqual((c["units"], c["claim_amount"], c["amount_before_cap"]), (15.0, 500.0, 500.0))
+
+    def test_the_cap_holds_and_the_lines_keep_what_each_would_have_been(self):
+        c = spf.claim_of(terms(cap=20), SUMS, {}, [MILK])
+        self.assertEqual((c["amount_before_cap"], c["claim_amount"], c["capped"]), (22.5, 20.0, 1))
+        self.assertEqual(sum(x["amount"] for x in c["lines"]), 22.5)
+        self.assertEqual(spf.claim_of(terms(cap=30), SUMS, {}, [MILK])["capped"], 0)
+
+    def test_another_suppliers_item_and_a_sale_level_row_are_not_claimed(self):
+        c = spf.claim_of(terms(), SUMS, {}, [MILK])
+        self.assertNotIn(JUICE, {x["item"] for x in c["lines"]})
+        self.assertNotIn("", {x["item"] for x in c["lines"]})
+
+    def test_units_returned_are_taken_off(self):
+        back = {(A, MILK): [2.0, 8.0]}
+        c = spf.claim_of(terms(), SUMS, back, [MILK])
+        line = c["lines"][0]
+        self.assertEqual((line["units"], line["discount"], line["returned_units"], line["amount"]), (8.0, 32.0, 2.0, 12.0))
+        self.assertEqual((c["returned_units"], c["claim_amount"]), (2.0, 19.5))
+
+
+class Returned(unittest.TestCase):
+    LINES = [{"parent": "S1", "name": "L1", "idx": 1, "qty": 4}, {"parent": "S1", "name": "L2", "idx": 2, "qty": 2}]
+    ROWS = [{"parent": "S1", "line": 1, "promotion": "P-MILK", "store": A, "item": MILK, "units": "4", "discount": "16"},
+            {"parent": "S1", "line": 2, "promotion": "P-OTHER", "store": A, "item": BREAD, "units": "2", "discount": "4"}]
+
+    def test_part_of_a_line_takes_back_that_part(self):
+        back = spf.returned([{"return_against": "S1", "source_line": "L1", "qty": -1}], self.LINES, self.ROWS, "P-MILK")
+        self.assertEqual(back, {(A, MILK): [1.0, 4.0]})
+
+    def test_another_promotions_line_and_a_line_of_another_sale_take_nothing(self):
+        rets = [{"return_against": "S1", "source_line": "L2", "qty": -2}, {"return_against": "S9", "source_line": "L1", "qty": -1},
+                {"return_against": "S1", "source_line": "", "qty": -1}]
+        self.assertEqual(spf.returned(rets, self.LINES, self.ROWS, "P-MILK"), {})
+
+    def test_never_more_than_the_line(self):
+        back = spf.returned([{"return_against": "S1", "source_line": "L1", "qty": -9}], self.LINES, self.ROWS, "P-MILK")
+        self.assertEqual(back, {(A, MILK): [4.0, 16.0]})
+
+
+class Results(unittest.TestCase):
+    DURING = [{"item": MILK, "store": A, "units": 10, "sales": 800}, {"item": MILK, "store": B, "units": 5, "sales": 400}]
+
+    def test_the_results_and_the_lift(self):
+        c = spf.claim_of(terms(), SUMS, {}, [MILK])
+        costs = spf.costs_of([{"item_code": MILK, "warehouse": A, "valuation_rate": 60}],
+                             [{"name": MILK, "valuation_rate": 50}])
+        r = spf.results_of(self.DURING, [{"units": 6}, {"units": 4}], 12, costs, c, {"units": 12, "funding": 18})
+        self.assertEqual((r["units"], r["sales"], r["discount"], r["funding"], r["net_cost"]), (15.0, 1200.0, 60.0, 22.5, 37.5))
+        self.assertEqual((r["cost"], r["margin"], r["transactions"]), (850.0, 372.5, 12))       # A at 60, B at the item's 50
+        self.assertEqual((r["lift"], r["forecast_units"], r["forecast_funding"]), (50.0, 12.0, 18.0))
+
+    def test_a_unit_with_no_cost_leaves_the_margin_blank_and_no_units_before_no_lift(self):
+        c = spf.claim_of(terms(), SUMS, {}, [MILK])
+        r = spf.results_of(self.DURING, [], 12, {(MILK, A): 60}, c, None)
+        self.assertEqual((r["cost"], r["margin"], r["lift"], r["forecast_units"]), (None, None, None, None))
+
+    def test_as_many_days_before(self):
+        self.assertEqual(spf.window_before(D(2026, 12, 1), D(2026, 12, 7)), (D(2026, 11, 24), D(2026, 11, 30)))
+        self.assertEqual(spf.window_before(D(2026, 12, 1), D(2026, 12, 3)), (D(2026, 11, 28), D(2026, 11, 30)))
+
+
+class Clashes(unittest.TestCase):
+    PROMO = {"name": "P-MILK", "start": D(2026, 12, 1), "end": D(2026, 12, 7)}
+
+    def other(self, **kw):
+        o = {"name": "P-2", "title": "Dairy week", "start": D(2026, 12, 5), "end": D(2026, 12, 12), "items": [MILK],
+             "groups": [], "stores": [A]}
+        o.update(kw)
+        return o
+
+    def test_an_overlap_on_an_item_and_a_store(self):
+        (c,) = spf.clashes_of(self.PROMO, [MILK], {MILK: "Dairy"}, [A, B], [self.other()])
+        self.assertEqual((c["promotion"], c["items"], c["stores"], c["starts"]), ("P-2", MILK, A, "2026-12-05"))
+
+    def test_by_group_with_no_dates_at_every_store(self):
+        (c,) = spf.clashes_of(self.PROMO, [MILK], {MILK: "Dairy"}, [A], [self.other(items=[], groups=["Dairy"], start=None,
+                                                                                          end=None, stores=[])])
+        self.assertEqual((c["items"], c["stores"], c["starts"]), (MILK, A, None))
+
+    def test_no_clash_on_other_days_other_stores_other_items_or_itself(self):
+        others = [self.other(start=D(2026, 12, 8)), self.other(stores=["Elsewhere"]), self.other(items=[JUICE]),
+                  self.other(name="P-MILK")]
+        self.assertEqual(spf.clashes_of(self.PROMO, [MILK], {MILK: "Dairy"}, [A, B], others), [])
+
+
+class Words(unittest.TestCase):
+    def test_the_summary_and_the_claims_words(self):
+        p = spf.promotion_of(MASTER, TODAY)
+        c = spf.claim_of(terms(cap=20), SUMS, {(A, MILK): [1.0, 4.0]}, [MILK])
+        r = spf.results_of([{"item": MILK, "store": A, "units": 14, "sales": 1100}], [{"units": 10}], 9, {}, c, None)
+        s = spf.summary_of(p, r, c, [{"promotion": "P-2"}], "KES", 7)
+        self.assertEqual(s, "14.00 units sold, 1,100.00 KES before tax, 56.00 KES discount given, +40% units on the 7 days "
+                            "before. Funding 20.00 KES (capped: 21.00 before the cap), net cost 36.00 KES. 1 other promotion "
+                            "clashes: P-2.")
+        self.assertEqual(spf.claim_summary(p, terms(cap=20), c, "KES"),
+                         "Dairy Co pays 1.50 KES a unit on 14.00 units for Milk 20% off, 2026-12-01 to 2026-12-07 (1.00 "
+                         "units returned taken off): 20.00 KES, capped at 20.00 KES.")
+
+    def test_the_lift_names_the_days_it_was_measured_on(self):
+        p = spf.promotion_of({**MASTER, "end_date": "2026-12-31"}, TODAY)
+        c = spf.claim_of(terms(), SUMS, {}, [MILK])
+        r = spf.results_of([{"item": MILK, "store": A, "units": 14, "sales": 1100}], [{"units": 10}], 9, {}, c, None)
+        self.assertIn("+40% units on the 10 days before", spf.summary_of(p, r, c, [], "KES", 10))
+        self.assertIn("+40% units on the day before.", spf.summary_of(p, r, c, [], "KES", 1))
+
+    def test_the_lines_are_rounded_to_the_cent_and_the_claim_is_their_sum(self):
+        sums = [{"store": s, "item": MILK, "units": "1", "discount": "0.09"} for s in ("S1", "S2", "S3", "S4", "S5")]
+        c = spf.claim_of(terms(basis=spf.SHARE, share=50), sums, {}, [MILK])
+        self.assertEqual([x["amount"] for x in c["lines"]], [0.04] * 5)       # 0.045 each, to the cent as stored
+        self.assertEqual(c["claim_amount"], 0.2)
+
+    def test_an_unchanged_result_is_not_written_again(self):
+        self.assertFalse(spf.changed({"units": 1.0, "summary": "x", "clashes": [{"promotion": "P"}]},
+                                     {"units": 1, "summary": "x", "clashes": [{"promotion": "P"}]}, ("units", "summary"), ("clashes",)))
+        self.assertTrue(spf.changed({"units": 1.0}, {"units": 2}, ("units",), ()))
+
+
+class Press(unittest.TestCase):
+    def body(self, records, point="desk_action/1"):
+        return {"point": point, "context": {"v": 1, "records": records, "user": "u@x"}}
+
+    def test_one_funding_a_press(self):
+        self.assertEqual(spf.record_of_press(self.body([{"doctype": spf.FUNDING, "name": "SPF-1"}])), ("SPF-1", "u@x"))
+        for bad in (self.body([]), self.body([{"doctype": spf.CLAIM, "name": "X"}]),
+                    self.body([{"doctype": spf.FUNDING, "name": "A"}, {"doctype": spf.FUNDING, "name": "B"}]),
+                    self.body([{"doctype": spf.FUNDING, "name": "A"}], point="check/1")):
+            with self.assertRaises(ValueError):
+                spf.record_of_press(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()

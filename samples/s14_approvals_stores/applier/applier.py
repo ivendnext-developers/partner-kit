@@ -131,10 +131,16 @@ def per_unit(rows: list[dict], unit: str | None, uoms: list[dict]) -> Decimal | 
     return None
 
 
-def names(labels: list[str]) -> str:
-    labels = sorted(labels)
-    shown = ", ".join(labels[:NAMES_SHOWN])
-    return shown + (f" and {len(labels) - NAMES_SHOWN} more" if len(labels) > NAMES_SHOWN else "")
+def names(tills: list[tuple[str, str]]) -> str:
+    """The tills still to take a price, by store (a till's own label is often a device's, the same at every store):
+    ``Store 1: Till 2, Mac (BYOD) ×3; Store 2: Till 1``, the first NAMES_SHOWN stores, then how many more."""
+    by: dict[str, dict[str, int]] = {}
+    for store, label in tills:
+        by.setdefault(store or "No store", {}).setdefault(label, 0)
+        by[store or "No store"][label] += 1
+    parts = [f"{s}: " + ", ".join(f"{l} ×{n}" if n > 1 else l for l, n in sorted(ls.items())) for s, ls in sorted(by.items())]
+    shown = "; ".join(parts[:NAMES_SHOWN])
+    return shown + (f"; and {len(parts) - NAMES_SHOWN} more stores" if len(parts) > NAMES_SHOWN else "")
 
 
 # ---------------------------------------------------------------------------------------------------- one request
@@ -284,7 +290,8 @@ class Applier:
             stores = {p for p, pl in lists.items() if pl == req["price_list"]}
             mine = [t for t in tills if t.get("outlet_profile") in stores]
             done = [t for t in mine if str(t.get("last_contact") or "") >= str(req["price_set_on"])]
-            waiting = [t.get("device_label") or t.get("claimed_terminal") or t["name"] for t in mine if t not in done]
+            waiting = [(t.get("outlet_profile"), t.get("device_label") or t.get("claimed_terminal") or t["name"])
+                       for t in mine if t not in done]
             if self._write(req, {"rollout_done": len(done), "rollout_waiting": len(waiting), "rollout_detail": names(waiting)},
                            "counted") == "counted":
                 written += 1

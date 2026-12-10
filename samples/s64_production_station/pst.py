@@ -13,6 +13,17 @@ what each colour week sold. This file holds what needs no shop:
     cart_lines / receipt / transfer   a cart's stock entries: lines by item at no value, the receipt, then the move
     worker_rows / colour_rows         the production report's rows
 
+and, from 0.2.0, a fresh counter's (a station whose *Fresh counter* names one of its settings' counters):
+
+    counters / counter_of / crew      a counter's items, store, main store and the names its staff tap
+    recipe_kind / outputs_of          an item's default recipe: one it makes, or a carcass broken into cuts
+    made_lines / manufacture          a batch made from the recipe, drawn from and put into the counter's store
+    waste                             a Material Issue whose Stock Entry Type is the waste reason the retailer named
+    cut_amounts / repack / cut_by_recipe   a carcass broken into cuts: on v15 a Repack with each cut's rate worked
+                                      out here; on v16 a Manufacture from the carcass recipe, the engine splitting it
+    plan_of / day_lines / need_of     the day's plan from four same weekdays' sales, what was made and wasted, and the
+                                      requisition's quantities from the main store
+
 The signing helpers (``verify``, ``records_of``, ``message``, ``num``, ``sign``, ``link_of``, ``code_of``) are S59's
 (``samples/s59_kitchen_screen/ksc.py``); a defect here is a defect there.
 """
@@ -23,6 +34,7 @@ import base64
 import datetime
 import hashlib
 import hmac
+import math
 import time
 import urllib.parse
 
@@ -35,14 +47,20 @@ TAG_MM = ((20, 150, 50), (10, 100, 30))   # (least, most, blank) millimetres: th
 NAME_MAX = 140
 FIELD_COLOUR = "pp_pst_tag_colour"     # the field on Item the manifest adds (its lower-case prefix)
 FIELD_CART = "pp_pst_cart"             # the field on Stock Entry the manifest adds
+FIELD_STATION = "pp_pst_station"       # a fresh counter's entries: the station that posted them (0.2.0)
+FIELD_REQ = "pp_pst_req"               # and the tap that posted them, so a tap sent again posts once
+QTY_MAX = 99999.0                      # the most one tap makes, wastes or cuts
+WEEKS = 4                              # the plan reads this many same weekdays back
+DEPTH = 6                              # recipes nested deeper than this are refused (the restaurant sample's)
 
 
 def use_prefix(prefix: str):
     """The record types under another prefix: *IVENDNEXT PST Station* for the library's app."""
-    global PREFIX, FIELD_COLOUR, FIELD_CART
+    global PREFIX, FIELD_COLOUR, FIELD_CART, FIELD_STATION, FIELD_REQ
     PREFIX = prefix
     low = prefix.lower().replace(" ", "_")
     FIELD_COLOUR, FIELD_CART = f"{low}_tag_colour", f"{low}_cart"
+    FIELD_STATION, FIELD_REQ = f"{low}_station", f"{low}_req"
 
 
 def dt(name: str) -> str:
@@ -83,8 +101,11 @@ def records_of(body: dict, doctype: str, most: int = 50) -> list[str]:
 
 def message(body: str, level: str = "success", refresh: bool = True, title: str = "Production station") -> dict:
     body = " ".join(str(body).split())
-    return {"message": {"title": title, "body": body if len(body) <= 280 else body[:279].rstrip() + "…",
-                        "level": level}, "refresh": refresh}
+    out = {"message": {"title": title, "body": body if len(body) <= 280 else body[:279].rstrip() + "…",
+                       "level": level}}
+    if refresh:                         # Desk takes "refresh" only as true: a false one refuses the whole answer
+        out["refresh"] = True
+    return out
 
 
 def num(v) -> int:
@@ -366,3 +387,357 @@ def summary_of(rows: list, crows: list, frm: datetime.date, to: datetime.date) -
         tagged, sold = sum(r["tagged"] for r in crows), sum(r["sold"] for r in crows)
         s += f" Colour weeks: {tagged} tagged, {sold:g} sold."
     return s
+
+
+# ── a fresh counter (0.2.0): the bakery, the deli, the butchery ──────────────────────────────────────────────────────
+
+def amount(v) -> float | None:
+    """A quantity a tap names (a count or a weight, to three places), or None when it is not one (blank, nothing,
+    below a thousandth, too large)."""
+    if isinstance(v, bool):
+        return None
+    try:
+        q = round(float(v), 3)
+    except (TypeError, ValueError):
+        return None
+    return q if 0.001 <= q <= QTY_MAX else None
+
+
+def counters(settings: dict) -> dict:
+    """{counter: {"item_group", "warehouse", "main_store", "crew"}} from the settings' *Fresh counters* rows, each
+    counter once (the first row of a name wins). ``crew``: the names its staff tap (blank: the settings' workers)."""
+    out: dict = {}
+    for r in _rows(settings, "counters"):
+        name, group, wh = text(r.get("counter"), 80), text(r.get("item_group")), text(r.get("warehouse"))
+        if name and group and wh and name not in out:
+            crew = [n for n in (text(x, 80) for x in str(r.get("crew") or "").splitlines()) if n]
+            out[name] = {"item_group": group, "warehouse": wh, "main_store": text(r.get("main_store")),
+                         "crew": list(dict.fromkeys(crew))}
+    return out
+
+
+def counter_of(settings: dict, station: dict) -> dict | None:
+    """The counter a station works at, or None for a tagging station (its *Fresh counter* blank) or a counter the
+    settings no longer name."""
+    name = text(station.get("counter"), 80)
+    if not name:
+        return None
+    c = counters(settings).get(name)
+    return dict(c, name=name) if c else None
+
+
+def crew(settings: dict, counter: dict) -> list[str]:
+    return counter["crew"] or workers(settings)
+
+
+def _table(bom: dict) -> list:
+    """A recipe's other outputs: v16's *Secondary items*, else v15's *Scrap items*."""
+    rows = bom.get("secondary_items")
+    if rows is None:
+        rows = bom.get("scrap_items")
+    return [r for r in rows or [] if isinstance(r, dict) and text(r.get("item_code"))]
+
+
+def recipe_kind(bom: dict | None) -> str:
+    """``"make"`` for a recipe the counter makes (ingredients into one item), ``"cut"`` for a carcass broken into cuts
+    (one input and at least one other output), ``""`` for none the station can use (not submitted, not active)."""
+    if not isinstance(bom, dict) or num(bom.get("docstatus")) != 1 or not num(bom.get("is_active")) \
+            or amount(bom.get("quantity")) is None:
+        return ""
+    parts = [r for r in bom.get("items") or [] if isinstance(r, dict) and text(r.get("item_code"))]
+    if not parts:
+        return ""
+    return "cut" if len(parts) == 1 and _table(bom) else "make"
+
+
+def v16(bom: dict) -> bool:
+    """Whether the site's recipes carry co-products with their cost share (v16): then a breakdown is the engine's own
+    Manufacture from the recipe; on v15 it is a Repack whose cut rates this app works out."""
+    return "secondary_items" in bom
+
+
+def outputs_of(bom: dict) -> list[dict]:
+    """A carcass recipe's cuts, the recipe's own item first: [{"item", "row", "type", "valuation", "share"}] (v16's
+    secondary row, its kind, how the recipe values it and its cost share; blank for the main cut and on v15). Each item
+    once."""
+    out = [{"item": text(bom.get("item")), "row": "", "type": "", "valuation": "", "share": 0.0, "manual_rate": 0.0}]
+    for r in _table(bom):
+        new = v16(bom)
+        out.append({"item": text(r.get("item_code")), "row": text(r.get("name")) if new else "",
+                    "type": text(r.get("secondary_item_type"), 40) if new else "",
+                    "valuation": text(r.get("valuation_type"), 40) if new else "",
+                    "share": float(r.get("cost_allocation_per") or 0) if new else 0.0,
+                    "manual_rate": (float(r.get("base_cost") or r.get("cost") or 0) / float(r.get("stock_qty") or 1))
+                    if new and float(r.get("stock_qty") or 0) > 0 else 0.0})
+    seen, kept = set(), []
+    for o in out:
+        if o["item"] and o["item"] not in seen:
+            seen.add(o["item"])
+            kept.append(o)
+    return kept
+
+
+def carcass_of(bom: dict) -> str:
+    return text(((bom.get("items") or [{}])[0] or {}).get("item_code"))
+
+
+def made_lines(bom: dict, made: float) -> list[tuple[str, float, str]]:
+    """[(ingredient, quantity in its stock unit, its stock unit)] for ``made`` of the recipe's item: each row's stock
+    quantity times made / the recipe's quantity (the engine's own sum when it checks a batch against its recipe)."""
+    per = made / float(bom["quantity"])
+    out: dict = {}
+    for r in bom.get("items") or []:
+        code = text(r.get("item_code"))
+        q = float(r.get("stock_qty") or r.get("qty") or 0) * per
+        if code and q > 0:
+            have = out.get(code)
+            out[code] = (have[0] + q if have else q, text(r.get("stock_uom")) or text(r.get("uom")))
+    return [(c, round(q, 6), u) for c, (q, u) in out.items()]
+
+
+def batch_of(good: float, loss_pc) -> tuple[float, float]:
+    """(the batch the engine checks, the process loss) for ``good`` units made by a recipe whose *Process Loss %* is
+    ``loss_pc``: the engine's own flow draws for the batch and puts the batch less the loss into stock, and refuses a
+    batch unless its quantity is exactly the good units plus the loss, each at three places (so the batch is nudged by a
+    thousandth when a float sum misses by one)."""
+    p = float(loss_pc or 0)
+    if not 0 < p < 100:
+        return good, 0.0
+    batch = round(good / (1 - p / 100), 3)
+    for step in (0, 0.001, -0.001, 0.002, -0.002):
+        b = round(batch + step, 3)
+        loss = round(b - good, 3)
+        if loss > 0 and round(good, 3) + loss == b:
+            return b, loss
+    return batch, round(batch - good, 3)
+
+
+def _entry(kind: str, company: str, station: str, req: str, remarks: str, items: list, **more) -> dict:
+    return dict({"stock_entry_type": kind, "purpose": kind, "company": company, FIELD_STATION: station,
+                 FIELD_REQ: req, "remarks": remarks, "items": items}, **more)
+
+
+def _line(item: str, qty: float, uom: str, **more) -> dict:
+    return dict({"item_code": item, "qty": qty, "uom": uom, "stock_uom": uom, "conversion_factor": 1}, **more)
+
+
+def manufacture(company: str, wh: str, station: str, req: str, worker: str, bom: dict, made: float, uom: str) -> dict:
+    """A batch made at the counter: the engine's own Manufacture from the item's default recipe, the ingredients drawn
+    from the counter's store and the batch put into it, submitted as it is made. No rate is set: the engine values the
+    batch at its ingredients' stock value (``get_basic_rate_for_manufactured_item``). A recipe with a *Process Loss %*
+    draws for the batch that makes ``made`` good units, as the engine's own flow does (``batch_of``)."""
+    batch, loss = batch_of(made, bom.get("process_loss_percentage"))
+    items = [_line(c, q, u, s_warehouse=wh) for c, q, u in made_lines(bom, batch)]
+    items.append(_line(text(bom.get("item")), made, uom, t_warehouse=wh, is_finished_item=1, bom_no=bom["name"]))
+    more = {"process_loss_qty": loss} if loss else {}
+    return _entry("Manufacture", company, station, req, f"Production station {station}: {worker}", items,
+                  bom_no=bom["name"], fg_completed_qty=batch, from_bom=1, use_multi_level_bom=0, docstatus=1,
+                  from_warehouse=wh, to_warehouse=wh, **more)
+
+
+def waste(company: str, wh: str, station: str, req: str, worker: str, item: str, qty: float, uom: str,
+          reason: str) -> dict:
+    """What a counter threw away: a Material Issue from its store whose type is the waste reason the retailer named
+    (a Stock Entry Type whose purpose is Material Issue), submitted as it is made; the engine values it."""
+    e = _entry("Material Issue", company, station, req, f"Production station {station}: {worker}, {reason}",
+               [_line(item, qty, uom, s_warehouse=wh)], docstatus=1, from_warehouse=wh)
+    e["stock_entry_type"] = reason
+    return e
+
+
+def cut_amounts(cost: float, cuts: list) -> dict:
+    """{cut: its share of ``cost``, to the cent} for ``cuts`` [(item, weight, selling price)]: each cut's share of
+    weight x price, rounded so the shares add up to ``cost`` exactly (the cent left over goes to the largest share). A
+    cut with no price (bone and trim) has no value. When no cut has a price (the chain prices its cuts on another
+    list), the cost is split by weight instead: the carcass's cost never leaves stock unvalued."""
+    basis = {i: w * p for i, w, p in cuts if w > 0 and p and p > 0} or {i: w for i, w, _ in cuts if w > 0}
+    total = sum(basis.values())
+    out = {i: 0.0 for i, w, _ in cuts if w > 0}
+    if total <= 0:
+        return out
+    cents = round(cost * 100)
+    shares = {i: int(round(cents * b / total)) for i, b in basis.items()}
+    left = cents - sum(shares.values())
+    if left:
+        big = max(shares, key=lambda i: (basis[i], i))
+        shares[big] += left
+    for i, c in shares.items():
+        out[i] = c / 100
+    return out
+
+
+def repack(company: str, wh: str, station: str, req: str, worker: str, carcass: tuple, cuts: list,
+           amounts: dict) -> dict:
+    """v15: a carcass broken into cuts as a Repack (the carcass out of the counter's store, each cut into it), each cut
+    with *Set Basic Rate Manually* at its share of the carcass's cost (``cut_amounts``); a cut of no value is allowed a
+    zero rate. ``carcass``: (item, weight, unit); ``cuts``: [(item, weight, unit)]. Made as a draft: the service reads
+    the carcass's cost off it, works the rates out and submits it."""
+    items = [_line(carcass[0], carcass[1], carcass[2], s_warehouse=wh)]
+    for item, w, uom in cuts:
+        items.append(_line(item, w, uom, t_warehouse=wh, **_rate(amounts.get(item, 0.0), w)))
+    return _entry("Repack", company, station, req, f"Production station {station}: {worker}, carcass broken into cuts",
+                  items, docstatus=0, from_warehouse=wh, to_warehouse=wh)
+
+
+def _rate(a: float, w: float) -> dict:
+    """A cut's row: its share ``a`` of the cost set by hand (v15 computes no Basic Amount for a row set by hand, so it is
+    sent too, and the entry's totals read right), or no value, allowed."""
+    if a > 0 and w > 0:
+        return {"set_basic_rate_manually": 1, "basic_rate": a / w, "basic_amount": a, "amount": a,
+                "allow_zero_valuation_rate": 0}
+    # a cut of no value is set by hand too, at 0: the engine refuses a Repack with several outputs unless every one is
+    return {"set_basic_rate_manually": 1, "basic_rate": 0, "basic_amount": 0, "amount": 0, "allow_zero_valuation_rate": 1}
+
+
+def with_rates(doc: dict, amounts: dict) -> list:
+    """A draft Repack's rows with each cut's rate set from ``amounts`` (its share of the cost the engine read)."""
+    rows = []
+    for r in doc.get("items") or []:
+        r = dict(r)
+        if r.get("t_warehouse") and not r.get("s_warehouse"):
+            r.update(_rate(amounts.get(r.get("item_code"), 0.0), float(r.get("qty") or 0)))
+        rows.append(r)
+    return rows
+
+
+def cut_by_recipe(company: str, wh: str, station: str, req: str, worker: str, bom: dict, used: float,
+                  weights: dict, uoms: dict) -> dict:
+    """v16: a carcass broken into cuts as the engine's own Manufacture from the carcass recipe: the carcass out, the
+    recipe's item as the finished good and each other cut on its recipe row with the row's own valuation type, so the
+    engine splits the cost by each row's cost share and sets no rate here; a cut whose share is nothing is allowed a
+    zero rate. A recipe with a process loss gets the batch size the engine checks against
+    (the finished good plus the loss)."""
+    outs = outputs_of(bom)
+    main = outs[0]["item"]
+    fg = weights[main]
+    batch, loss = batch_of(fg, bom.get("process_loss_percentage"))
+    items = [_line(carcass_of(bom), used, uoms[carcass_of(bom)], s_warehouse=wh)]
+    items.append(_line(main, fg, uoms[main], t_warehouse=wh, is_finished_item=1, bom_no=bom["name"]))
+    for o in outs[1:]:
+        w = weights.get(o["item"], 0.0)
+        if w > 0:
+            more = {"valuation_type": o["valuation"]} if o["valuation"] else {}
+            if o["valuation"] == "Manual":                 # the recipe's own rate for this cut, as the engine sets it
+                more.update(set_basic_rate_manually=1, basic_rate=o["manual_rate"])
+            elif o["share"] <= 0 and o["valuation"] in ("", "% of Component Cost"):
+                more["allow_zero_valuation_rate"] = 1      # bone and trim: no share of the cost, so no value
+            items.append(_line(o["item"], w, uoms[o["item"]], t_warehouse=wh, secondary_item_type=o["type"],
+                               bom_secondary_item=o["row"], **more))
+    more = {"process_loss_qty": loss} if loss else {}
+    return _entry("Manufacture", company, station, req,
+                  f"Production station {station}: {worker}, carcass broken into cuts", items, bom_no=bom["name"],
+                  fg_completed_qty=batch, from_bom=1, use_multi_level_bom=0, docstatus=1, from_warehouse=wh,
+                  to_warehouse=wh, **more)
+
+
+# ── the day: the plan, what was made and wasted, the requisition ──
+
+def same_weekdays(day: datetime.date) -> list[datetime.date]:
+    """The ``WEEKS`` same weekdays before ``day``, newest first."""
+    return [day - datetime.timedelta(days=7 * k) for k in range(1, WEEKS + 1)]
+
+
+def plan_of(sold: list) -> dict:
+    """{item: what to make}: the average of the same weekdays' sales (one {item: units} per day; a day with no sale of
+    the item counts as 0), to one place."""
+    items = {i for day in sold for i in day}
+    n = max(len(sold), 1)
+    return {i: round(sum(float(day.get(i) or 0) for day in sold) / n, 1) for i in sorted(items)}
+
+
+def done_of(rows: list, counter_wh: str) -> tuple[dict, dict]:
+    """({item: made}, {item: wasted}) from the day's stock-entry rows the counter's stations posted (rows of
+    ``purpose``, ``item``, ``qty``, ``s``, ``t``): what went into the counter's store from a Manufacture or a Repack
+    (cuts included), and what left it in a Material Issue."""
+    made, wasted = {}, {}
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        item, q = text(r.get("item")), float(r.get("qty") or 0)
+        if not item or q <= 0:
+            continue
+        if r.get("purpose") in ("Manufacture", "Repack") and r.get("t") == counter_wh and not r.get("s"):
+            made[item] = made.get(item, 0.0) + q
+        elif r.get("purpose") == "Material Issue" and r.get("s") == counter_wh:
+            wasted[item] = wasted.get(item, 0.0) + q
+    return made, wasted
+
+
+def day_lines(plan: dict, made: dict, wasted: dict) -> list[dict]:
+    """The day's lines, by item: planned, made, wasted (an item made or wasted with no plan is a line too)."""
+    items = sorted(set(plan) | set(made) | set(wasted))
+    return [{"item": i, "planned": plan.get(i, 0.0), "made": round(made.get(i, 0.0), 3),
+             "wasted": round(wasted.get(i, 0.0), 3)} for i in items]
+
+
+def short_of(lines: list) -> dict:
+    """{item: still to make}: planned less made, where that is more than nothing."""
+    out = {}
+    for r in lines:
+        left = float(r.get("planned") or 0) - float(r.get("made") or 0)
+        if text(r.get("item")) and left > 0:
+            out[r["item"]] = round(left, 3)
+    return out
+
+
+class RecipeError(Exception):
+    """A recipe the app cannot read: a loop, or recipes nested deeper than ``DEPTH``."""
+
+
+def parts_of(item: str, qty: float, items: dict, boms: dict, depth: int = 0, seen: tuple = ()) -> dict:
+    """{stock item: quantity in its stock unit} to make ``qty`` of ``item`` from its default recipe: a stocked part as
+    it is, a part that is not stocked opened through its own recipe (one with none is left out). The restaurant
+    sample's ``parts_of`` (``samples/s45_restaurant_back_office/backoffice.py``), opening the made item itself (it is
+    stocked); a defect here is a defect there. ``items[code]``: {"is_stock_item", "default_bom"}; ``boms[name]``:
+    {"quantity", "items": [{"item_code", "stock_qty", "bom_no"}]}."""
+    bom_name = (items.get(item) or {}).get("default_bom")
+    if not bom_name:
+        return {}
+    if bom_name in seen or depth >= DEPTH:
+        raise RecipeError(f"{item}'s recipe {bom_name} goes round in a loop or deeper than {DEPTH} recipes")
+    bom = boms.get(bom_name)
+    if not bom or not amount(bom.get("quantity")):
+        return {}
+    out: dict = {}
+    qty = batch_of(qty, bom.get("process_loss_percentage"))[0]     # a recipe with a loss draws for more
+    for row in bom.get("items") or []:
+        part = text(row.get("item_code"))
+        per = float(row.get("stock_qty") or row.get("qty") or 0) / float(bom["quantity"])
+        if not part or per <= 0:
+            continue
+        need = qty * per
+        meta = items.get(part) or {}
+        if num(meta.get("is_stock_item")):
+            got = {part: need}
+        else:
+            sub = dict(items, **{part: dict(meta, default_bom=text(row.get("bom_no")) or meta.get("default_bom"))})
+            got = parts_of(part, need, sub, boms, depth + 1, seen + (bom_name,))
+        for k, v in got.items():
+            out[k] = out.get(k, 0.0) + v
+    return out
+
+
+def need_of(short: dict, items: dict, boms: dict, on_hand: dict, whole: frozenset = frozenset()) -> dict:
+    """{part: quantity to ask the main store for}: the parts of what is still to make, less what the counter's store
+    holds, to three places, rounded up to a whole one for a part whose unit is counted whole (``whole``: the items
+    whose stock unit has *Must be Whole Number*); nothing for a part the counter already has enough of."""
+    want: dict = {}
+    for item, q in short.items():
+        for part, n in parts_of(item, q, items, boms).items():
+            want[part] = want.get(part, 0.0) + n
+    out = {}
+    for part, n in sorted(want.items()):
+        left = round(n - max(float(on_hand.get(part) or 0), 0.0), 3)
+        if left > 0:
+            out[part] = float(math.ceil(left - 1e-9)) if part in whole else left
+    return out
+
+
+def requisition(company: str, main: str, wh: str, needed_by: str, day_name: str, need: dict, uoms: dict) -> dict:
+    """The requisition from the main store: a Material Request (Material Transfer) of ``need`` into the counter's
+    store, needed by ``needed_by``, submitted as it is made, naming the production day in its title."""
+    return {"material_request_type": "Material Transfer", "company": company, "schedule_date": needed_by,
+            "set_from_warehouse": main, "set_warehouse": wh,
+            "title": f"Production day {day_name}"[:140], "docstatus": 1,
+            "items": [{"item_code": i, "qty": q, "uom": uoms[i], "stock_uom": uoms[i], "conversion_factor": 1,
+                       "schedule_date": needed_by, "warehouse": wh, "from_warehouse": main} for i, q in need.items()]}

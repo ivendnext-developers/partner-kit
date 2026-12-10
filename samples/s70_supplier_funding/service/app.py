@@ -1,0 +1,630 @@
+#!/usr/bin/env python3
+"""S70 — *Supplier-funded promotions*: the service behind the Desk button *Work out* (standard library only).
+
+    POST /spf/work      the retailer's signed press of *Work out* on one promotion funding (``desk_action/1``)
+                        →  200 {"message": …, "refresh": true}
+    GET  /health        200 {"ok": 1, "zones": …}
+    POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
+
+A press reads, with the app's own integration user's key (that user's rights, never the pressing user's), side by side:
+the promotion (the engine's *Promotion Bonus Buys Master*) and its item and store rows; the items of its item groups;
+the promotion's rows on the till's submitted sales (POS Invoice) added up by store and item; the funded items' sale lines
+(the till's, and the Sales Invoices not made by a till's close) in the promotion's dates and in as many days before; every other
+active promotion; the like promotion's funding. Then the returns of those sales, line by line. It writes the funding's
+results and clashes in one save and, once the promotion has ended on agreed terms, the claim in Draft (made, or worked
+out again while it is still a Draft). A claim sent to the supplier is never changed.
+
+ONE RETAILER (env or an env file):
+    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_WORK_SECRET (handed back at
+    install as pp_spf:sub:work), PORT (8080)
+MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
+    IVN_LIBRARY_APP    the App library's id (ivendnext_spf), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
+SPF_PREFIX (default PP SPF; IVENDNEXT SPF for the library's app)
+
+    python3 service/app.py service/.env.local            # the web server
+On CitiXsys hosting it runs as a FUNCTION (app.json "runs": "function"; ``lambda_handler`` below): it only answers presses.
+
+The door (``Tenant``), the press's checks and the site's day are S68's (``samples/s68_daily_flash/service/app.py``, kit
+``main`` ``481fe2f0``): a defect there is a defect here — report it on the Partner Programme's board.
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import datetime
+import http.client
+import json
+import os
+import signal
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zoneinfo
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAMPLE = os.path.dirname(HERE)
+KIT = os.path.dirname(os.path.dirname(SAMPLE))
+sys.path.insert(0, SAMPLE)
+sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import function  # noqa: E402
+import oneshop  # noqa: E402
+import shops  # noqa: E402
+import spf  # noqa: E402
+import testcall  # noqa: E402
+
+SUB = "work"                         # the manifest's extension_subscriptions[].key
+BUDGET_S = 8.0                       # the whole press; the retailer waits 10 seconds at most, a cold start first
+READ_S = 6.0                         # one read, within the budget
+SAVE_S = 4.0                         # each save
+SAVE_FROM = 1.5                      # seconds the saves need left: less, and nothing is written
+READERS = 8                          # reads at once
+CHUNK_BYTES = 2000                   # a long "in" list is cut by bytes, so the address stays under 4 KB (S62's)
+ZONE_KEEP_S = 3600
+SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
+MASTER = "Promotion Bonus Buys Master"
+ROW = "Transaction Promotion Bonus Buys Detail"
+ITEM_FIELDS = ["name", "item_group", "valuation_rate"]
+# the sales the results add up: the till's, and the invoices not made by a till's day close (an online order's, say).
+# Only the till's carry the promotion's rows: the customers' release has no such table on Sales Invoice (release
+# bb29fa61c, the review), and a connector's rows there carry no item, units or discount.
+SALES = (("POS Invoice", "POS Invoice Item", []),
+         ("Sales Invoice", "Sales Invoice Item", [["is_consolidated", "=", 0]]))
+TILL, TILL_LINE = "POS Invoice", "POS Invoice Item"
+NOT_SET_UP = ("Supplier funding is not set up yet: no key from this site has reached it. Ask whoever looks after "
+              "iVendNext to check that the app's user has its key and to press Connect again on the app.")
+REFUSED = ("Supplier funding may not read the promotion or the sales, or write the funding. Ask whoever looks after "
+           "iVendNext to check the app's user and its role.")
+CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
+LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
+
+
+class TenantError(Exception):
+    def __init__(self, msg: str, code: int | None = None, kind: str = ""):
+        super().__init__(msg)
+        self.code = code            # the retailer's HTTP status, when it answered one
+        self.kind = kind            # the retailer's error type (exc_type), never its message
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):        # a key never travels to another host
+        return None
+
+
+def _kind(e: urllib.error.HTTPError) -> str:
+    try:
+        kind = json.loads(e.read(64 * 1024) or b"{}").get("exc_type")
+    except (OSError, ValueError, http.client.HTTPException, AttributeError):
+        return ""
+    return kind if isinstance(kind, str) and kind.isidentifier() else ""
+
+
+class Tenant:
+    """The service's only door into iVendNext: the record API, as the integration user."""
+
+    def __init__(self, base: str, key: str, secret: str, timeout: float = 3):
+        self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
+
+    def _open(self, method: str, url: str, what: str, body: bytes | None, timeout: float | None) -> dict:
+        req = urllib.request.Request(url, data=body, method=method,
+                                     headers={"Authorization": self._auth, "Accept": "application/json",
+                                              "Content-Type": "application/json"})
+        try:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout or self.timeout) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            kind = _kind(e)
+            e.close()
+            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind) from None
+        except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
+            raise TenantError(f"{method} {what} -> {type(e).__name__}") from None   # the outcome is unknown
+
+    def _data(self, method: str, path: str, body: dict | None = None, query: dict | None = None, kind=dict,
+              timeout: float | None = None):
+        url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
+        if query:
+            url += "?" + urllib.parse.urlencode({k: json.dumps(v) if not isinstance(v, (str, int)) else v
+                                                 for k, v in query.items()})
+        what = path.split("/")[0]
+        try:
+            data = self._open(method, url, what, json.dumps(body).encode() if body is not None else None, timeout)["data"]
+        except (KeyError, TypeError):
+            raise TenantError(f"{method} {what} -> an answer with no data") from None
+        if not isinstance(data, kind):
+            raise TenantError(f"{method} {what} -> an answer with no data")
+        return data
+
+    def doc(self, doctype: str, name: str, timeout: float | None = None) -> dict:
+        return self._data("GET", f"{doctype}/{name}", timeout=timeout)
+
+    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None, group_by: str = "") -> list:
+        query = {"fields": fields, "filters": filters, "limit_page_length": 0}
+        if group_by:
+            query["group_by"] = group_by
+        return [r for r in self._data("GET", doctype, query=query, kind=list, timeout=timeout) if isinstance(r, dict)]
+
+    def insert(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
+        return self._data("POST", doctype, body, timeout=timeout)
+
+    def update(self, doctype: str, name: str, body: dict, timeout: float | None = None) -> dict:
+        return self._data("PUT", f"{doctype}/{name}", body, timeout=timeout)
+
+
+def tenant_of(url: str, key: str) -> Tenant:
+    """A retailer's door from the key the retailer's site handed over ("<api key>:<api secret>")."""
+    api_key, _, api_secret = key.partition(":")
+    return Tenant(url, api_key, api_secret)
+
+
+def _host(url: str) -> str:
+    return (urllib.parse.urlsplit(url).netloc or "").lower()
+
+
+def zone_of(name: str):
+    for n in (name, SITE_DEFAULT_ZONE):
+        try:
+            return zoneinfo.ZoneInfo(n)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError, TypeError):
+            continue
+    return datetime.timezone.utc
+
+
+def zones_ok() -> bool:
+    try:
+        zoneinfo.ZoneInfo("Africa/Nairobi")
+        return True
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+        return False
+
+
+def chunks(values: list, size: int = CHUNK_BYTES) -> list:
+    """``values`` cut into lists whose JSON stays under ``size`` bytes (never empty: one empty list for none)."""
+    out, cur, n = [], [], 2
+    for v in values:
+        w = len(json.dumps(v)) + 2
+        if cur and n + w > size:
+            out.append(cur)
+            cur, n = [], 2
+        cur.append(v)
+        n += w
+    return out + [cur] if cur or not out else out
+
+
+class Clock:
+    """A deadline: each read gets at most ``most`` seconds, and none once the budget is spent."""
+
+    def __init__(self, budget: float | None, most: float, clock=time.monotonic):
+        self.clock, self.most = clock, most
+        self.end = clock() + budget if budget else None
+
+    def left(self, most: float | None = None) -> float:
+        most = most or self.most
+        if self.end is None:
+            return most
+        rest = self.end - self.clock()
+        if rest <= 0:
+            raise TenantError("the press ran out of time")
+        return min(most, rest)
+
+    def rest(self) -> float:
+        return float("inf") if self.end is None else self.end - self.clock()
+
+
+def _c(doctype: str, field: str) -> str:
+    return f"`tab{doctype}`.{field}"
+
+
+class Service:
+    def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time, clock=time.monotonic):
+        self.app = oneshop.value(conf, oneshop.MANY)
+        prefix = (conf.get("SPF_PREFIX") or "").strip()
+        if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
+            raise SystemExit("IVN_LIBRARY_APP is set but SPF_PREFIX is not (IVENDNEXT SPF for the App library's app)")
+        spf.use_prefix(prefix or "PP SPF")
+        self.tenants, self.now, self.clock = tenants, now, clock
+        self._zones: dict = {}
+        if self.app:                                    # many retailers: each connects itself
+            self.store = store or shops.open_store(conf)
+        else:                                           # one retailer, from the settings
+            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_WORK_SECRET"])
+            self.site = _host(one["IVN_SHOP_URL"])
+            self.secret = one["IVN_WORK_SECRET"]
+            self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
+
+    def retailer(self, site, store=None) -> tuple[str, list[bytes], object | None]:
+        """(the retailer's site, the secrets its press may be signed with, newest first, its door: None until it handed
+        over a user's key). A site the service does not know has no secrets."""
+        if not self.app:
+            return (self.site, [self.secret.encode()], self.tenant) if site == self.site else ("", [], None)
+        site = shops.site_of(site)
+        record = (store or self.store).get(site) if site else None
+        secrets = shops.secrets_for(record, f"{self.app}:sub:{SUB}")
+        users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
+        door = self.tenants(record["url"], record["secrets"][users[0]]) if record and users else None
+        return site or "", secrets, door
+
+    def site_now(self, door, site: str, t: Clock) -> datetime.datetime:
+        """The site's own date and time, from its time zone (System Settings, which the app's role may read)."""
+        kept = self._zones.get(site)
+        if kept and self.clock() - kept[0] < ZONE_KEEP_S:
+            zone = kept[1]
+        else:
+            name = (door.doc("System Settings", "System Settings", timeout=t.left()) or {}).get("time_zone")
+            zone = zone_of(name or SITE_DEFAULT_ZONE)
+            self._zones[site] = (self.clock(), zone)
+        return datetime.datetime.fromtimestamp(self.now(), zone)
+
+    @staticmethod
+    def together(calls: list) -> list:
+        """Each call's answer, in order, the calls made side by side; the first failure is raised."""
+        if not calls:
+            return []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(calls))) as pool:
+            return list(pool.map(lambda f: f(), calls))
+
+    # ---- the reads -------------------------------------------------------------------------------------------------
+
+    def promotion(self, door, name: str, t: Clock) -> dict:
+        """The promotion: the master's own record carries its item rows (both sides) and its store rows."""
+        master = door.doc(MASTER, name, timeout=t.left())
+        rows = [r for k in ("table_buy_items", "table_get_items") for r in master.get(k) or [] if isinstance(r, dict)]
+        return {"master": master, "rows": rows,
+                "stores": [r for r in master.get("table_applicable_source") or [] if isinstance(r, dict)]}
+
+    def groups(self, door, groups: list, items: list, t: Clock) -> dict:
+        """{item: its Item row (``item_group``, ``valuation_rate``)} of the items under the promotion's groups and of the
+        funding's own items."""
+        calls = [lambda c=c: door.rows("Item", ITEM_FIELDS, [["item_group", "in", c]], timeout=t.left())
+                 for c in chunks(sorted(groups))] if groups else []
+        calls += [lambda c=c: door.rows("Item", ITEM_FIELDS, [["name", "in", c]], timeout=t.left())
+                  for c in chunks(sorted(items))] if items else []
+        return {r["name"]: r for rows in self.together(calls) for r in rows if r.get("name")}
+
+    def sold(self, door, promo: dict, items: list, stores: list, t: Clock, upto: datetime.date) -> dict:
+        """Every answer the work-out needs about the sales, read side by side."""
+        start, end = promo["start"], min(promo["end"], upto)
+        b_start, b_end = spf.window_before(promo["start"], end)
+        p = promo["name"]
+
+        def rows_on(doctype, more):         # the promotion's rows on the sales, added up by store and item
+            return lambda: door.rows(doctype, [f"{_c(ROW, 'store')} as store", f"{_c(ROW, 'item_code')} as item",
+                                               f"sum({_c(ROW, 'quantity')}) as units",
+                                               f"sum({_c(ROW, 'discount_amount')}) as discount"],
+                                     [["docstatus", "=", 1], ["is_return", "=", 0],
+                                      ["posting_date", ">=", promo["start"].isoformat()],
+                                      ["posting_date", "<=", promo["end"].isoformat()], [ROW, "promotion_name", "=", p]]
+                                     + more, timeout=t.left(),
+                                     group_by=f"{_c(ROW, 'store')}, {_c(ROW, 'item_code')}")
+
+        def lines_in(doctype, line, more, frm, to, chunk, count=False):   # the funded items' lines, returns taken off
+            f = [["docstatus", "=", 1], ["posting_date", ">=", frm.isoformat()], ["posting_date", "<=", to.isoformat()],
+                 [line, "item_code", "in", chunk]] + more
+            if stores:
+                f.append([line, "warehouse", "in", stores])
+            if count:                       # the sales with a funded item (not the returns): one count
+                return lambda: door.rows(doctype, [f"count(distinct {_c(doctype, 'name')}) as transactions"],
+                                         f + [["is_return", "=", 0]], timeout=t.left())
+            return lambda: door.rows(doctype, [f"{_c(line, 'item_code')} as item", f"{_c(line, 'warehouse')} as store",
+                                               f"sum({_c(line, 'qty')}) as units",
+                                               f"sum({_c(line, 'base_net_amount')}) as sales"],
+                                     f, timeout=t.left(), group_by=f"{_c(line, 'item_code')}, {_c(line, 'warehouse')}")
+
+        calls, names = [rows_on(TILL, [])], [("rows", TILL)]
+        for doctype, line, more in SALES:
+            for chunk in chunks(items):
+                calls.append(lines_in(doctype, line, more, start, end, chunk))
+                names.append(("during", doctype))
+                calls.append(lines_in(doctype, line, more, start, end, chunk, count=True))
+                names.append(("transactions", doctype))
+                calls.append(lines_in(doctype, line, more, b_start, b_end, chunk))
+                names.append(("before", doctype))
+        for chunk in chunks(items):         # the till's returns since the promotion began, line by line (a few)
+            calls.append(lambda c=chunk: door.rows(
+                TILL, ["name", "return_against", f"{_c(TILL_LINE, 'pos_invoice_item')} as source_line",
+                       f"{_c(TILL_LINE, 'qty')} as qty"],
+                [["docstatus", "=", 1], ["is_return", "=", 1], ["posting_date", ">=", promo["start"].isoformat()],
+                 ["return_against", "is", "set"], [TILL_LINE, "item_code", "in", c]], timeout=t.left()))
+            names.append(("returns", TILL))
+        for chunk in chunks(items):         # the cost of a unit: each store's own valuation rate
+            f = [["item_code", "in", chunk]] + ([["warehouse", "in", stores]] if stores else [])
+            calls.append(lambda f=f: door.rows("Bin", ["item_code", "warehouse", "valuation_rate"], f, timeout=t.left()))
+            names.append(("bins", ""))
+        got = self.together(calls)
+        out: dict = {"rows": [], "during": [], "before": [], "returns": {}, "bins": [], "transactions": 0}
+        for (kind, doctype), answer in zip(names, got):
+            if kind == "returns":
+                out["returns"].setdefault(doctype, []).extend(answer)
+            elif kind == "transactions":    # a list of more than about a hundred items is read in parts: a sale with
+                # items in two parts is counted in each
+                out["transactions"] += max((int(spf._num(r.get("transactions"))) for r in answer), default=0)
+            else:
+                out[kind] += answer
+        return out
+
+    def given_back(self, door, promo: str, returns: dict, t: Clock) -> dict:
+        """What the returns brought back of what the promotion gave: the sold lines and the promotion's rows of the
+        sales returned (a few), then ``spf.returned``."""
+        calls, kinds = [], []
+        sales = sorted({r["return_against"] for r in returns.get(TILL) or [] if r.get("return_against")})
+        for chunk in (chunks(sales) if sales else []):
+            calls.append(lambda c=chunk: door.rows(
+                TILL, [f"{_c(TILL_LINE, 'parent')} as parent", f"{_c(TILL_LINE, 'name')} as line_name",
+                       f"{_c(TILL_LINE, 'idx')} as idx", f"{_c(TILL_LINE, 'qty')} as qty"],
+                [["name", "in", c]], timeout=t.left()))
+            kinds.append(("lines", TILL))
+            calls.append(lambda c=chunk: door.rows(
+                TILL, [f"{_c(ROW, 'parent')} as parent", f"{_c(ROW, 'item_row_reference')} as line",
+                       f"{_c(ROW, 'promotion_name')} as promotion", f"{_c(ROW, 'store')} as store",
+                       f"{_c(ROW, 'item_code')} as item", f"{_c(ROW, 'quantity')} as units",
+                       f"{_c(ROW, 'discount_amount')} as discount"],
+                [["name", "in", c], [ROW, "promotion_name", "=", promo]], timeout=t.left()))
+            kinds.append(("rows", TILL))
+        lines, rows = [], []
+        for (kind, _d), answer in zip(kinds, self.together(calls)):
+            if kind == "lines":
+                lines += [{"parent": r.get("parent"), "name": r.get("line_name"), "idx": r.get("idx"), "qty": r.get("qty")}
+                          for r in answer]
+            else:
+                rows += answer
+        rets = [r for d in returns.values() for r in d]
+        return spf.returned(rets, lines, rows, promo)
+
+    def others(self, door, t: Clock) -> list:
+        """Every active promotion with its items, groups and stores: the clash list's candidates."""
+        def side(table, fields):
+            return lambda: door.rows(MASTER, ["name"] + [f"{_c(table, f)} as {f}" for f in fields],
+                                     [["active", "=", 1]], timeout=t.left())
+        masters, buy, get, at = self.together([
+            lambda: door.rows(MASTER, ["name", "description", "has_valid_date", "start_date", "end_date"],
+                              [["active", "=", 1]], timeout=t.left()),
+            side("Promotion Buy Side", ["source_type", "source_key"]),
+            side("Promotion Get Side", ["source_type", "source_key"]),
+            side("Promotion Applicability Detail", ["source_type", "source"]),
+        ])
+        by: dict = {}
+        for r in buy + get:
+            by.setdefault(r.get("name"), {"rows": [], "stores": []})["rows"].append(r)
+        for r in at:
+            by.setdefault(r.get("name"), {"rows": [], "stores": []})["stores"].append(r)
+        out = []
+        for m in masters:
+            dated = m.get("has_valid_date") in (1, "1", True)
+            items, groups = spf.sides(by.get(m["name"], {}).get("rows", []))
+            out.append({"name": m["name"], "title": m.get("description") or m["name"],
+                        "start": spf._date(m.get("start_date")) if dated else None,
+                        "end": spf._date(m.get("end_date")) if dated else None,
+                        "items": sorted(items), "groups": sorted(groups),
+                        "stores": spf.stores_of(by.get(m["name"], {}).get("stores", []))})
+        return out
+
+    # ---- one work-out ----------------------------------------------------------------------------------------------
+
+    def work_out(self, door, site: str, name: str, t: Clock) -> tuple[str, str]:
+        """(what happened, its level): the funding's results written, the claim made or worked out again, or why not."""
+        doc = door.doc(spf.FUNDING, name, timeout=t.left())
+        terms = spf.terms_of(doc)
+        if isinstance(terms, str):
+            return terms, "warning"
+        today = self.site_now(door, site, t).date()
+        got = self.promotion(door, terms["promotion"], t)
+        promo = spf.promotion_of(got["master"], today)
+        if isinstance(promo, str):
+            return promo, "warning"
+        _items, groups = spf.sides(got["rows"])
+        item_rows = self.groups(door, sorted(groups), sorted(_items | set(terms["items"])), t)
+        group_items = {k: r.get("item_group") or "" for k, r in item_rows.items()}
+        items = spf.promoted_items(got["rows"], group_items, terms["items"])
+        if not items:
+            return (f"{name}: none of the funding's items is on the promotion {promo['name']}. Check the items, then "
+                    "press again.", "warning")
+        stores = spf.stores_of(got["stores"])
+        sold, others, like, companies = self.together([
+            lambda: self.sold(door, promo, items, stores, t, today),
+            lambda: self.others(door, t),
+            lambda: door.doc(spf.FUNDING, doc["like_funding"], timeout=t.left()) if doc.get("like_funding") else None,
+            lambda: door.rows("Company", ["name", "default_currency"], [], timeout=t.left()),
+        ])
+        back = self.given_back(door, promo["name"], sold["returns"], t) if sold["returns"].get(TILL) else {}
+        claim = spf.claim_of(terms, sold["rows"], back, items)
+        by_company = {r.get("name"): r.get("default_currency") for r in companies}
+        currencies = {c for c in by_company.values() if c}
+        if len(currencies) > 1:            # companies in two currencies: the promotion's own stores must share one
+            at = door.rows("Warehouse", ["name", "company"], [["name", "in", stores]], timeout=t.left()) if stores else []
+            currencies = {by_company.get(w.get("company")) for w in at} - {None}
+            if len(currencies) != 1:
+                return (f"{name}: the promotion's stores keep more than one currency, so its figures cannot be added "
+                        "up. Give each currency's stores a promotion of their own, then press again.", "warning")
+        currency = currencies.pop() if currencies else ""
+        costs = spf.costs_of(sold["bins"], [item_rows[i] for i in items if i in item_rows])
+        res = spf.results_of(sold["during"], sold["before"], sold["transactions"], costs, claim, like)
+        clashes = spf.clashes_of(promo, items, group_items, stores, others)
+        at = self.site_now(door, site, t).strftime("%Y-%m-%d %H:%M:%S")
+        days_before = (min(promo["end"], today) - promo["start"]).days + 1
+        new = {**res, "currency": currency, "start_date": promo["start"].isoformat(),
+               "end_date": promo["end"].isoformat(), "promotion_title": promo["title"][:140],
+               "summary": spf.summary_of(promo, res, claim, clashes, currency, days_before), "clashes": clashes}
+        claim_doc, claim_word = None, ""
+        ended, agreed = promo["ended"], doc.get("status") in (spf.AGREED_TERMS, spf.ENDED)
+        end = promo["end"].isoformat()
+        if ended and agreed:
+            claim_doc, claim_word = self.claim_for(door, doc, promo, terms, claim, currency, t)
+        elif ended:
+            claim_word = "Set Status to Agreed once the supplier agrees, then press again to make the claim. "
+        elif agreed:
+            claim_word = f"Press Work out again after {end}, when the promotion has ended, to make the claim. "
+        else:
+            claim_word = f"Set Status to Agreed once the supplier agrees, and press again after {end} to make the claim. "
+        status = spf.ENDED if claim_doc and doc.get("status") == spf.AGREED_TERMS else doc.get("status")
+        # the outcome first: the answer is cut at 280 characters, and the summary is on the funding anyway
+        if not spf.changed(doc, new, spf.RESULTS, ("clashes",)) and status == doc.get("status"):
+            return claim_word + "No change since it was last worked out. " + new["summary"], "success"
+        if t.rest() < SAVE_FROM:
+            if claim_doc:               # the claim is saved; the funding's figures wait for the next press
+                return claim_word + "Press again in a minute to finish the funding's figures.", "warning"
+            return LATE, "warning"
+        body = {**new, "worked_out_at": at, "status": status}
+        door.update(spf.FUNDING, name, body, timeout=t.left(SAVE_S if t.end is not None else None))
+        return claim_word + "Worked out. " + new["summary"], "success"
+
+    def claim_for(self, door, funding: dict, promo: dict, terms: dict, claim: dict, currency: str,
+                  t: Clock) -> tuple[dict | None, str]:
+        """The funding's claim made in Draft, or worked out again while it is a Draft; a claim sent is left as sent."""
+        body = {"funding": funding["name"], "promotion": promo["name"], "supplier": terms["supplier"],
+                "period_from": promo["start"].isoformat(), "period_to": promo["end"].isoformat(),
+                "currency": currency, "lines": claim["lines"],
+                "summary": spf.claim_summary(promo, terms, claim, currency),
+                **{k: claim[k] for k in ("units", "discount", "returned_units", "amount_before_cap", "claim_amount",
+                                         "capped", "basis", "rate", "cap")}}
+        mine = door.rows(spf.CLAIM, ["name"], [["funding", "=", funding["name"]]], timeout=t.left())
+        if mine:                          # one claim a funding: the press makes it once
+            have = door.doc(spf.CLAIM, mine[0]["name"], timeout=t.left())
+            if have.get("workflow_state") not in (None, "", spf.DRAFT):
+                word = f"Its claim {have['name']} was sent, so it stays as sent"
+                if abs(spf._num(have.get("claim_amount")) - claim["claim_amount"]) >= 0.005:   # a late return, say
+                    word += (f" at {spf._money(spf._num(have.get('claim_amount')))} {currency}; the sales now give "
+                             f"{spf._money(claim['claim_amount'])} {currency}")
+                return have, word + ". "
+            if not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
+                return have, f"Its claim {have['name']}: {spf._money(claim['claim_amount'])} {currency}, unchanged. "
+            if t.rest() < SAVE_FROM:
+                raise TenantError("the press ran out of time")
+            door.update(spf.CLAIM, have["name"], body, timeout=t.left(SAVE_S))
+            return have, f"Its claim {have['name']} worked out again: {spf._money(claim['claim_amount'])} {currency}. "
+        if t.rest() < SAVE_FROM:
+            raise TenantError("the press ran out of time")
+        made = door.insert(spf.CLAIM, body, timeout=t.left(SAVE_S))
+        return made, f"Claim {made.get('name')} made: {spf._money(claim['claim_amount'])} {currency}, in Draft. "
+
+    # ---- the press -------------------------------------------------------------------------------------------------
+
+    def press(self, headers, raw: bytes) -> tuple[int, dict]:
+        try:
+            site, secrets, door = self.retailer(headers.get(shops.SITE_HEADER) if self.app else self.site)
+        except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was checked
+            return 503, {"error": "unavailable"}
+        ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
+        if not secrets or all(spf.verify(ts, sig, raw, s.decode()) for s in secrets):
+            return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
+        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
+            return testcall.answer(SUB)
+        try:
+            name, _user = spf.record_of_press(json.loads(raw))
+        except ValueError as e:         # json's own errors are ValueErrors too
+            return 400, {"error": str(e)}
+        if door is None:
+            return 200, spf.message(NOT_SET_UP, "warning")
+        try:
+            return 200, spf.message(*self.work_out(door, site, name, Clock(BUDGET_S, READ_S, self.clock)))
+        except TenantError as e:
+            if e.code in (401, 403):    # the retailer refused the app's user: say so
+                return 200, spf.message(REFUSED + (CONNECT_AGAIN if self.app else ""), "warning")
+            if e.code == 404:
+                return 200, spf.message(f"{name}, its promotion or its last like promotion was not found: check both on "
+                                        "the funding, then press again.", "warning")
+            if str(e).endswith("ran out of time"):
+                return 200, spf.message(LATE, "warning")
+            # the retailer tells the user "did not answer in time. Check the record before you try again"
+            print(json.dumps({"press_failed": str(e)[:200]}), flush=True)     # which read, never a key or a body
+            return 502, {"error": str(e)}
+
+    # ---- every call ------------------------------------------------------------------------------------------------
+
+    def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, bytes, dict]:
+        """Every call: (status, body, headers). The web server and the function entry both use it."""
+        path = path.split("?", 1)[0]
+        if method == "GET":
+            return _json(200, {"ok": 1, "zones": zones_ok()}) if path == "/health" else _json(404, {"error": "not found"})
+        if method != "POST":
+            return _json(404, {"error": "not found"})
+        if self.app and path in (shops.CONNECT, shops.DISCONNECT):
+            return _json(*shops.handle(self.store, self.app, path, headers, raw))
+        if path == "/spf/work":
+            return _json(*self.press(headers, raw))
+        return _json(404, {"error": "not found"})
+
+
+def _json(code: int, body: dict) -> tuple[int, bytes, dict]:
+    return code, json.dumps(body).encode(), {"Content-Type": "application/json", "Cache-Control": "no-store",
+                                             "X-Content-Type-Options": "nosniff"}
+
+
+def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[int, bytes, dict]:
+    """One call, and one log line (the route, the status and the time; never the body or a key)."""
+    t0 = time.monotonic()
+    code, body, hdrs = svc.handle(method, path, headers, raw)
+    print(json.dumps({"request": (headers.get("X-iVendNext-Request-Id") or "-")[:40], "route": path.split("?", 1)[0][:20],
+                      "status": code, "ms": int((time.monotonic() - t0) * 1000)}), flush=True)
+    return code, body, hdrs
+
+
+def make_server(svc: Service, port: int):
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 10
+
+        def _answer(self, method: str):
+            raw = None
+            if method == "POST":
+                n = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(n)
+            self._send(*handle(svc, method, self.path, self.headers, raw))
+
+        def _send(self, code: int, body: bytes, hdrs: dict):
+            self.send_response(code)
+            for k, v in hdrs.items():
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            self._answer("GET")
+
+        def do_POST(self):
+            self._answer("POST")
+
+        def log_message(self, fmt, *args):     # the server's own access line carries the path; keep it off
+            pass
+
+    return ThreadingHTTPServer(("0.0.0.0", port), Handler)
+
+
+_KEPT: dict = {}   # the function's settings, opened on the first call of each copy and kept while it lives
+
+
+def lambda_handler(event, context=None):
+    """As a function on CitiXsys hosting (app.json "runs": "function"): every call is the load balancer's."""
+    if "svc" not in _KEPT:
+        _KEPT["svc"] = Service(dict(os.environ))
+    method, path, headers, raw = function.request(event)
+    code, body, hdrs = handle(_KEPT["svc"], method, path, headers, raw)
+    return {"statusCode": code, "statusDescription": f"{code} {'OK' if code == 200 else 'Error'}",
+            "isBase64Encoded": False, "headers": hdrs, "body": body.decode("utf-8")}
+
+
+def env_file(path: str) -> dict:
+    out = {}
+    for line in open(path):
+        if "=" in line and not line.startswith("#"):
+            k, v = line.rstrip("\n").split("=", 1)
+            out[k] = v
+    return out
+
+
+def main():
+    args = sys.argv[1:]
+    conf = dict(os.environ, **(env_file(args[0]) if args else {}))
+    if not (oneshop.many(conf) or all(oneshop.value(conf, k) for k in ("IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_WORK_SECRET"))):
+        raise SystemExit("set IVN_SHOP_URL, IVN_SHOP_KEY and IVN_WORK_SECRET (one retailer), or IVN_LIBRARY_APP with a "
+                         "store (many retailers): the app does not start without a way to check a press")
+    svc = Service(conf)
+    srv = make_server(svc, int(conf.get("PORT") or 8080))
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    print(json.dumps({"listening": srv.server_address[1], "prefix": spf.PREFIX}), flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

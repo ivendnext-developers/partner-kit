@@ -81,7 +81,7 @@
     {
      "fieldname": "decimal_places",
      "fieldtype": "Int",
-     "label": "Decimal places (the shop's currency precision: 2 for most currencies, 0 for a currency with no cents)",
+     "label": "Decimal places (your currency's: 2 for most currencies, 0 for a currency with no cents)",
      "default": "2"
     },
     {
