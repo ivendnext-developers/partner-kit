@@ -26,6 +26,10 @@ One *PP SPF Funding* a promotion and supplier: the promotion (the engine's *Prom
 
 An unchanged result is not written again.
 
+![A promotion funding's results after Work out, on a demo site](../samples/s70_supplier_funding/screenshots/01_results.png)
+
+![The other promotions on the same item and store in the same days](../samples/s70_supplier_funding/screenshots/02_clashes.png)
+
 ## The claim
 
 One *PP SPF Claim* a funding, made by the press in *Draft* once the promotion has ended on agreed terms, and worked out again by each press while it is a draft: by store and item, the units the promotion gave less those returned, the discount less what returns took back, and the amount; then the claim, with the cap applied to the whole. **Send** and **Agree** (Purchase Manager) move it on; once sent, its figures are locked (a save rule) and a press leaves it as sent; **Reopen** (Purchase Manager, while *Sent*) puts it back in *Draft*. The credit note's number is typed on it when the accounts book it. Its print, *PP SPF Supplier claim*, is the statement the buyer sends.
