@@ -69,6 +69,10 @@ The site opens the page with a context it signs with the page's own secret, and 
 
 ## Versions
 
+### 0.1.2
+
+- An item's finding reads in one line: who has it and who answered; a finding the person answering owns reads *is with you* (found on the demo-site walk).
+
 ### 0.1.1
 
 - The owner's to-do is assigned by the app's own user, so a site on the customers' release accepts it and the pass can close it (found on the demo-site walk).
