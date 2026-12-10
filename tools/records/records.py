@@ -302,6 +302,9 @@ SKIP = {
                                 "audit); it joins the list above at the kit's next catch-up fetch against the pinned release",
     "Cash Drawer Log": "the engine's log of each time a till's drawer opens (S67 reads its no-sale opens after the sale); it "
                        "joins the list above at the kit's next catch-up fetch against the pinned release",
+    "Retail Device Trust": "the till's record of each phone or till enrolled at a store, with its last contact (S14's applier "
+                           "counts the tills in touch since a price was set); it joins the list above at the kit's next "
+                           "catch-up fetch against the pinned release",
     "Manager Override Log": "the engine's log of a manager's act on a till day (S67 reads the approvals given when an offline "
                             "till's sales were posted); it joins the list above at the kit's next catch-up fetch",
     "Server Script": NOT_AN_APPS, "Client Script": NOT_AN_APPS, "Web Page": NOT_AN_APPS, "Web Template": NOT_AN_APPS,
