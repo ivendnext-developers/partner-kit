@@ -1,0 +1,1068 @@
+{
+ "manifest_version": 2,
+ "app": "pp_fls",
+ "prefix": "PP FLS",
+ "title": "Daily flash report",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Yesterday's sales flash for a chain's head office, approved by finance before it reaches management. One record a company and day, PP FLS Report, made by the app every morning and worked out again every hour while in Draft (and by its Desk button Work out again): sales before tax by store and till, the till against invoices made in Desk or by a connector, takings by store and tender (the retailer's own Tender Collection Report), against the store's day target (PP FLS Target, imported with Data Import), last year (or, in a first year on iVendNext, last year's sales imported with the target) (the same weekday 52 weeks back) and the like-for-like stores (those that sold on both days), and every till day not closed (still open, or its closing queued or failed) named with its till and cashier. The site's workflow: Accounts Manager approves it; the figures are then locked, and the site e-mails the summary with the PDF (PP FLS Daily flash) to everyone holding PP FLS Reader. Reopened and worked out again, it is the next version; the earlier figures stay in its history. The service reads, as the app's user, the day's submitted POS Invoices and Sales Invoices as totals (no lines, no customers), the till days and closings, the tills, stores and companies, the targets and the site's time zone. Nothing moves money. The install makes the roles PP FLS Integration and PP FLS Reader and gives the integration role the Tender Collection Report and the reads it asks for (Read and Report on POS Invoice; Read on Sales Invoice, POS Opening Entry, POS Closing Entry, POS Profile, Warehouse, Company and System Settings; Select on Mode of Payment and User). allowed_urls is the programme bench's address; a partner writes its own.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/fls/work"
+ ],
+ "doctypes": [
+  {
+   "name": "PP FLS Store Line",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "target",
+     "fieldtype": "Currency",
+     "label": "Target",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "vs_target",
+     "fieldtype": "Percent",
+     "label": "Of target",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Sales as a share of the store's target; 0 when the store has no target."
+    },
+    {
+     "fieldname": "last_year",
+     "fieldtype": "Currency",
+     "label": "Last year",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "The same weekday 52 weeks back."
+    },
+    {
+     "fieldname": "vs_last_year",
+     "fieldtype": "Percent",
+     "label": "On last year",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "0 when the store did not sell last year."
+    },
+    {
+     "fieldname": "like_for_like",
+     "fieldtype": "Check",
+     "label": "Like-for-like",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "The store sold on both days."
+    },
+    {
+     "fieldname": "till_sales",
+     "fieldtype": "Currency",
+     "label": "Till",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "invoice_sales",
+     "fieldtype": "Currency",
+     "label": "Invoices",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "transactions",
+     "fieldtype": "Int",
+     "label": "Sales and invoices",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP FLS Till Line",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "till",
+     "fieldtype": "Data",
+     "label": "Till",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales before tax",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "tax",
+     "fieldtype": "Currency",
+     "label": "Tax",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "gross",
+     "fieldtype": "Currency",
+     "label": "Sales with tax",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "transactions",
+     "fieldtype": "Int",
+     "label": "Sales",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    }
+   ]
+  },
+  {
+   "name": "PP FLS Tender Line",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "tender",
+     "fieldtype": "Data",
+     "label": "Tender",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 3,
+     "description": "Change given: the cash handed back, taken off."
+    },
+    {
+     "fieldname": "takings",
+     "fieldtype": "Currency",
+     "label": "Takings",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "What the tender took, refunds taken off."
+    },
+    {
+     "fieldname": "refunds",
+     "fieldtype": "Currency",
+     "label": "Refunds",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    }
+   ]
+  },
+  {
+   "name": "PP FLS Open Till",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "till",
+     "fieldtype": "Data",
+     "label": "Till",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "cashier",
+     "fieldtype": "Data",
+     "label": "Cashier",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "opened",
+     "fieldtype": "Datetime",
+     "label": "Opened",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Data",
+     "label": "Why not closed",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "Still open; or closed, with its closing still queued or failed."
+    },
+    {
+     "fieldname": "opening_entry",
+     "fieldtype": "Data",
+     "label": "Till day (POS Opening Entry)",
+     "read_only": 1,
+     "length": 140
+    }
+   ]
+  },
+  {
+   "name": "PP FLS Target",
+   "autoname": "format:{store}-{target_date}",
+   "title_field": "store",
+   "search_fields": "store,target_date",
+   "sort_field": "target_date",
+   "sort_order": "DESC",
+   "allow_import": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP FLS Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "The store (warehouse) the target is for."
+    },
+    {
+     "fieldname": "target_date",
+     "fieldtype": "Date",
+     "label": "Day",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Target sales before tax",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "In the company's currency, before tax, as the flash counts sales. One target a store and day: to change targets, export them with their ID and import with Update existing records."
+    },
+    {
+     "fieldname": "last_year",
+     "fieldtype": "Currency",
+     "label": "Last year's sales before tax",
+     "description": "Optional, for your first year on iVendNext: the store's sales on last year's same weekday (52 weeks back), from your old system. Used only where iVendNext holds no sales for that store and day."
+    }
+   ]
+  },
+  {
+   "name": "PP FLS Report",
+   "autoname": "format:FLS-{flash_date}-{company}",
+   "title_field": "company",
+   "search_fields": "company,flash_date",
+   "sort_field": "flash_date",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP FLS Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP FLS Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "flash_date",
+     "fieldtype": "Date",
+     "label": "Day",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "The trading day the flash is for (the site's own day)."
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "flash_version",
+     "fieldtype": "Int",
+     "label": "Version",
+     "default": "1",
+     "read_only": 1,
+     "in_list_view": 1,
+     "description": "Raised by one each time a reopened flash is worked out again. The earlier figures stay in this record's history."
+    },
+    {
+     "fieldname": "reopened",
+     "fieldtype": "Check",
+     "label": "Reopened since approved",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "column_head",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Datetime",
+     "label": "Worked out at",
+     "read_only": 1,
+     "description": "Worked out every hour while in Draft for four days, and by Work out again. Unchanged figures are not written again."
+    },
+    {
+     "fieldname": "tills_not_closed",
+     "fieldtype": "Int",
+     "label": "Tills not closed",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_day",
+     "fieldtype": "Section Break",
+     "label": "The day"
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "Summary",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales before tax",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "till_sales",
+     "fieldtype": "Currency",
+     "label": "Till",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "invoice_sales",
+     "fieldtype": "Currency",
+     "label": "Invoices",
+     "options": "currency",
+     "read_only": 1,
+     "description": "Sales invoices made in iVendNext Desk or by a connector; not the till's own day-close invoices."
+    },
+    {
+     "fieldname": "takings",
+     "fieldtype": "Currency",
+     "label": "Takings, all tenders",
+     "options": "currency",
+     "read_only": 1,
+     "description": "What the tills took by every tender, with tax, refunds and the change given taken off."
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Int",
+     "label": "Stores that sold",
+     "read_only": 1,
+     "description": "Invoices with no store are not counted as a store."
+    },
+    {
+     "fieldname": "column_day",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "target",
+     "fieldtype": "Currency",
+     "label": "Target",
+     "options": "currency",
+     "read_only": 1,
+     "description": "The stores' day targets (PP FLS Target)."
+    },
+    {
+     "fieldname": "vs_target",
+     "fieldtype": "Percent",
+     "label": "Of target",
+     "read_only": 1,
+     "depends_on": "target",
+     "description": "The sales of the stores with a target, as a share of their targets."
+    },
+    {
+     "fieldname": "last_year",
+     "fieldtype": "Currency",
+     "label": "Last year",
+     "options": "currency",
+     "read_only": 1,
+     "description": "The same weekday 52 weeks back."
+    },
+    {
+     "fieldname": "vs_last_year",
+     "fieldtype": "Percent",
+     "label": "On last year",
+     "read_only": 1,
+     "depends_on": "last_year"
+    },
+    {
+     "fieldname": "lfl_sales",
+     "fieldtype": "Currency",
+     "label": "Like-for-like sales",
+     "options": "currency",
+     "read_only": 1,
+     "description": "The stores that sold on both days, last year's same weekday and this."
+    },
+    {
+     "fieldname": "lfl_last_year",
+     "fieldtype": "Currency",
+     "label": "Like-for-like last year",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "vs_lfl",
+     "fieldtype": "Percent",
+     "label": "Like-for-like on last year",
+     "read_only": 1,
+     "depends_on": "lfl_last_year"
+    },
+    {
+     "fieldname": "section_stores",
+     "fieldtype": "Section Break",
+     "label": "Stores"
+    },
+    {
+     "fieldname": "store_lines",
+     "fieldtype": "Table",
+     "label": "By store",
+     "options": "PP FLS Store Line",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_open",
+     "fieldtype": "Section Break",
+     "label": "Tills not closed"
+    },
+    {
+     "fieldname": "open_tills",
+     "fieldtype": "Table",
+     "label": "Tills not closed",
+     "options": "PP FLS Open Till",
+     "read_only": 1,
+     "description": "Till days still open, or closed with a closing still queued or failed. Their sales may still change."
+    },
+    {
+     "fieldname": "section_tills",
+     "fieldtype": "Section Break",
+     "label": "Tills",
+     "collapsible": 1
+    },
+    {
+     "fieldname": "till_lines",
+     "fieldtype": "Table",
+     "label": "By till",
+     "options": "PP FLS Till Line",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_tenders",
+     "fieldtype": "Section Break",
+     "label": "Tenders",
+     "collapsible": 1
+    },
+    {
+     "fieldname": "tender_lines",
+     "fieldtype": "Table",
+     "label": "By store and tender",
+     "options": "PP FLS Tender Line",
+     "read_only": 1,
+     "description": "From the Tender Collection Report (by till, there). Loyalty points redeemed are their own tender."
+    }
+   ]
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP FLS Report",
+   "document_type": "PP FLS Report",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP FLS Draft",
+     "allow_edit": "Accounts User",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP FLS Approved",
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP FLS Reopened",
+     "allow_edit": "Accounts User",
+     "update_field": "reopened",
+     "update_value": "1",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP FLS Draft",
+     "action": "PP FLS Approve",
+     "next_state": "PP FLS Approved",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP FLS Approved",
+     "action": "PP FLS Reopen",
+     "next_state": "PP FLS Reopened",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP FLS Reopened",
+     "action": "PP FLS Approve",
+     "next_state": "PP FLS Approved",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 440
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 200
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 320
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-2",
+     "type": "transition",
+     "source": "2",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 440
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-3-action-3",
+     "type": "transition",
+     "source": "3",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-2",
+     "type": "transition",
+     "source": "action-3",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP FLS flash locked once approved",
+   "record_type": "PP FLS Report",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP FLS Approved"
+   ],
+   "locked_fields": [
+    "flash_date",
+    "company",
+    "flash_version",
+    "worked_out_at",
+    "tills_not_closed",
+    "currency",
+    "summary",
+    "sales",
+    "till_sales",
+    "invoice_sales",
+    "takings",
+    "stores",
+    "target",
+    "vs_target",
+    "last_year",
+    "vs_last_year",
+    "lfl_sales",
+    "lfl_last_year",
+    "vs_lfl",
+    "store_lines",
+    "open_tills",
+    "till_lines",
+    "tender_lines"
+   ],
+   "message": "This daily flash is approved: its figures stay as they were sent. Accounts Manager can reopen it to work it out again."
+  }
+ ],
+ "print_formats": [
+  {
+   "name": "PP FLS Daily flash",
+   "doc_type": "PP FLS Report",
+   "print_format_type": "Jinja",
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if not state.endswith(\" Approved\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Not approved: these figures may still change.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Daily flash\") }} {{ doc.get_formatted(\"flash_date\") }}</h2>\n<p style=\"margin: 0;\">{{ doc.company }} &middot; {{ _(\"Version\") }} {{ doc.flash_version }} &middot; {{ _(\"Worked out at\") }} {{ doc.get_formatted(\"worked_out_at\") }}</p>\n<p style=\"margin: 8px 0;\">{{ doc.summary or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Sales before tax\") }}</th><th style=\"text-align: end;\">{{ _(\"Target\") }}</th><th style=\"text-align: end;\">{{ _(\"Of target\") }}</th><th style=\"text-align: end;\">{{ _(\"Last year\") }}</th><th style=\"text-align: end;\">{{ _(\"On last year\") }}</th><th style=\"text-align: end;\">{{ _(\"Like-for-like on last year\") }}</th><th style=\"text-align: end;\">{{ _(\"Tills not closed\") }}</th></tr>\n<tr><td>{{ doc.get_formatted(\"sales\") }}</td><td style=\"text-align: end;\">{% if doc.target %}{{ doc.get_formatted(\"target\") }}{% endif %}</td><td style=\"text-align: end;\">{% if doc.target %}{{ doc.vs_target }}%{% endif %}</td><td style=\"text-align: end;\">{{ doc.get_formatted(\"last_year\") }}</td><td style=\"text-align: end;\">{% if doc.last_year %}{{ doc.vs_last_year }}%{% endif %}</td><td style=\"text-align: end;\">{% if doc.lfl_last_year %}{{ doc.vs_lfl }}%{% endif %}</td><td style=\"text-align: end;\">{{ doc.tills_not_closed }}</td></tr>\n</table>\n<h3 style=\"margin: 12px 0 4px;\">{{ _(\"By store\") }}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: end;\">{{ _(\"Sales\") }}</th><th style=\"text-align: end;\">{{ _(\"Target\") }}</th><th style=\"text-align: end;\">{{ _(\"Of target\") }}</th><th style=\"text-align: end;\">{{ _(\"Last year\") }}</th><th style=\"text-align: end;\">{{ _(\"On last year\") }}</th><th style=\"text-align: center;\">{{ _(\"Like-for-like\") }}</th><th style=\"text-align: end;\">{{ _(\"Invoices\") }}</th></tr>\n{% for r in doc.store_lines %}<tr><td>{{ r.store }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"sales\", doc) }}</td><td style=\"text-align: end;\">{% if r.target %}{{ r.get_formatted(\"target\", doc) }}{% endif %}</td><td style=\"text-align: end;\">{% if r.target %}{{ r.vs_target }}%{% endif %}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"last_year\", doc) }}</td><td style=\"text-align: end;\">{% if r.last_year %}{{ r.vs_last_year }}%{% endif %}</td><td style=\"text-align: center;\">{% if r.like_for_like %}{{ _(\"Yes\") }}{% endif %}</td><td style=\"text-align: end;\">{% if r.invoice_sales %}{{ r.get_formatted(\"invoice_sales\", doc) }}{% endif %}</td></tr>{% endfor %}\n</table>\n{% if doc.open_tills %}<h3 style=\"margin: 12px 0 4px;\">{{ _(\"Tills not closed\") }}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Till\") }}</th><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: start;\">{{ _(\"Cashier\") }}</th><th style=\"text-align: start;\">{{ _(\"Opened\") }}</th><th style=\"text-align: start;\">{{ _(\"Why\") }}</th></tr>\n{% for r in doc.open_tills %}<tr><td>{{ r.till }}</td><td>{{ r.store }}</td><td>{{ r.cashier }}</td><td>{{ r.get_formatted(\"opened\", doc) }}</td><td>{{ r.why }}</td></tr>{% endfor %}\n</table>{% endif %}\n{% if doc.tender_lines %}<h3 style=\"margin: 12px 0 4px;\">{{ _(\"Takings by tender\") }}</h3>\n<table style=\"width: 60%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Tender\") }}</th><th style=\"text-align: end;\">{{ _(\"Takings\") }}</th><th style=\"text-align: end;\">{{ _(\"Refunds\") }}</th></tr>\n{% for t in doc.tender_lines|map(attribute=\"tender\")|unique|sort %}{% set rows = doc.tender_lines|selectattr(\"tender\", \"equalto\", t)|list %}<tr><td>{{ t }}</td><td style=\"text-align: end;\">{{ \"{:,.2f}\".format(rows|sum(attribute=\"takings\")) }}</td><td style=\"text-align: end;\">{{ \"{:,.2f}\".format(rows|sum(attribute=\"refunds\")) }}</td></tr>{% endfor %}\n<tr><th style=\"text-align: start;\">{{ _(\"All tenders\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"takings\") }}</th><th></th></tr>\n</table>{% endif %}\n</div>\n"
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP FLS Daily flash approved",
+   "document_type": "PP FLS Report",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "condition": "doc.workflow_state == \"PP FLS Approved\"",
+   "channel": "Email",
+   "subject": "Daily flash {{ doc.flash_date }}, {{ doc.company }} (version {{ doc.flash_version }})",
+   "message": "<p>{{ doc.summary }}</p><p>The approved flash {{ doc.name }} is attached.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP FLS Reader"
+    }
+   ],
+   "attach_print": 1,
+   "print_format": "PP FLS Daily flash"
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP FLS Daily flashes",
+   "ref_doctype": "PP FLS Report",
+   "report_type": "Report Builder",
+   "columns": [
+    "flash_date",
+    "company",
+    "flash_version",
+    "sales",
+    "vs_target",
+    "vs_last_year",
+    "vs_lfl",
+    "tills_not_closed"
+   ],
+   "filters": [],
+   "order_by": "flash_date desc"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP FLS Report",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/daily_flash.html#the-flash"
+  },
+  {
+   "doc_type": "PP FLS Target",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/daily_flash.html#targets"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP FLS Daily flash feed",
+   "description": "the daily flash service reads the day's sales, tills and targets and writes the flash as this user",
+   "events": [
+    "PP FLS Report"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "work",
+   "point": "desk_action",
+   "label": "Daily flash",
+   "endpoint_url": "https://host.docker.internal:8125/fls/work",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP FLS Report",
+   "label": "Work out again",
+   "placement": "form",
+   "service": "work",
+   "roles": [
+    "Accounts User",
+    "Accounts Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP FLS Approved"
+    }
+   ]
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP FLS Integration",
+   "rights": [
+    "read",
+    "report"
+   ]
+  },
+  {
+   "doctype": "Sales Invoice",
+   "role": "PP FLS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Opening Entry",
+   "role": "PP FLS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Closing Entry",
+   "role": "PP FLS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP FLS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP FLS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP FLS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP FLS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Mode of Payment",
+   "role": "PP FLS Integration",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "User",
+   "role": "PP FLS Integration",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "report": "Tender Collection Report",
+   "role": "PP FLS Integration"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP FLS Report": "Daily flash",
+    "PP FLS Target": "Daily flash target",
+    "PP FLS Store Line": "Daily flash store",
+    "PP FLS Till Line": "Daily flash till",
+    "PP FLS Tender Line": "Daily flash tender",
+    "PP FLS Open Till": "Till not closed",
+    "PP FLS Daily flashes": "Daily flashes",
+    "PP FLS Draft": "Draft",
+    "PP FLS Approved": "Approved",
+    "PP FLS Reopened": "Reopened",
+    "PP FLS Approve": "Approve",
+    "PP FLS Reopen": "Reopen",
+    "PP FLS Reader": "Daily flash reader",
+    "PP FLS Daily flash": "Daily flash"
+   }
+  }
+ ]
+}
