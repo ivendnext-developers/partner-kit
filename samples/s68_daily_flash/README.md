@@ -2,6 +2,8 @@
 
 A chain's head office reads a flash every morning: yesterday's sales by store against the day's target, last year and the like-for-like stores, with every till's close confirmed, approved by finance before it reaches management. With this app the flash is a record, **Daily flash**, that iVendNext makes by itself overnight for each company that sold, and works out again every hour for four days until it is approved, so a till that closed late is in by the morning: sales before tax by store and till, the till against invoices made in Desk or by a connector, takings by store and tender, each store against its **target** and its **last year** (the same weekday 52 weeks back), the **like-for-like** stores (those that sold on both days), and every **till not closed**, named with its store and cashier. Finance reads it, presses **Work out again** if a till has closed since, and **approves** it; iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash reopened and worked out again is its next version; the earlier figures stay in its history.
 
+![A daily flash's stores against their targets, its tills, and its takings by store and tender, on a demo site](screenshots/02_stores.png)
+
 **Industries:** every industry
 
 **When to use it:** a retailer with more than a few stores wants yesterday's figures, checked against every till's close and signed off by finance, in management's mailbox before the day starts.

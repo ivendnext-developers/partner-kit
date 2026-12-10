@@ -15,6 +15,9 @@ This recipe builds a chain's morning flash as one record a company and day, made
 
 ## The flash
 
+![A daily flash in Draft on a demo site: the day, its company and version, and the day's sales against target and last year](../samples/s68_daily_flash/screenshots/01_flash.png)
+
+
 One *PP FLS Report* a company and day, named by them. The service makes yesterday's for each company that sold, in its first state, *Draft*, and works out every draft of the last four days again each hour, so a till closed late is in by the morning; *Work out again* does the same on one flash at once. It writes, in one save:
 
 - the day's **sales before tax**, the **till** against the **invoices**, the **takings** of every tender, and how many **stores** sold;
@@ -24,6 +27,8 @@ One *PP FLS Report* a company and day, named by them. The service makes yesterda
 - a **summary** in one paragraph, which the mail carries.
 
 An unchanged flash is not written again. **Approve** (Accounts Manager) locks the figures (a save rule) and the notification mails the summary and the print, as a PDF, to everyone holding *PP FLS Reader*. **Reopen** (Accounts Manager) marks it reopened (the workflow state writes a field); the next work-out raises its *Version* by one; **Approve** sends that version. The earlier figures stay in the record's history (the record type tracks its changes), and the earlier mail with its PDF on the record.
+
+![The approved flash's PDF, as the readers receive it: version 2 after a reopen](../samples/s68_daily_flash/screenshots/03_print.png)
 
 ## Targets
 
