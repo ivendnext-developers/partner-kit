@@ -68,6 +68,7 @@ The site opens the page with a context it signs with the page's own secret, and 
 - It adds no screen to iVendNext Handheld (Handheld has no extension point): the page opens in the handheld's browser.
 - Shelf gaps stay the engine's reorder level, which raises a Material Request.
 - Answering an item again in order does not withdraw its finding: the owner resolves it.
+- Removing the app does not touch the to-dos it made: resolve or cancel the open findings and let a pass run first, or a to-do still open stays in its owner's list (the site then refuses to edit it, as its record type is gone).
 
 ## Versions
 
