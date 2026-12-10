@@ -1,0 +1,958 @@
+{
+ "manifest_version": 2,
+ "app": "pp_tsk",
+ "prefix": "PP TSK",
+ "title": "Store tasks and audits",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "A store's checklists (pre-opening, close-down, promotion readiness and any the retailer writes) answered on a page in Desk or in a handheld's browser, one tap an item, with photos. PP TSK Template holds the questions (Yes or no, Number with the range that is in order, Photo, Text), whether each is required, who gets its finding and in how many days, and which stores it opens in every day (blank: every warehouse marked a retail store). The service's pass, every 15 minutes, makes each store's PP TSK Run for the day and closes the to-dos of findings that are resolved. Two Desk pages, each sent the signed-in user: Checklists (every Desk user) and Certify checklists (PP TSK Supervisor). An answer No, or a number outside its range, makes a PP TSK Finding (store, question, answer, owner, fix-by date, status) and a ToDo for its owner, once; a photo is a private File attached to the run. Certification is refused while a required item has no answer. A field on Warehouse, Checklist findings go to, names a store's owner. A Notification e-mails a finding's owner the day after its fix-by date while it is open. The install makes the roles and the app's own user; role_rights give PP TSK Integration read on Warehouse and System Settings, and PP TSK Supervisor select on Warehouse. It reads no customer and posts nothing. allowed_urls is the programme bench's address; a partner writes its own.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/tsk/run/",
+  "https://host.docker.internal:8125/tsk/certify/"
+ ],
+ "doctypes": [
+  {
+   "name": "PP TSK Template Item",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "question",
+     "fieldtype": "Data",
+     "label": "Question",
+     "reqd": 1,
+     "in_list_view": 1,
+     "length": 140,
+     "columns": 4,
+     "description": "As the person holding the phone reads it. Write a Yes or no question so that Yes is in order."
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Answer",
+     "options": "Yes or no\nNumber\nPhoto\nText",
+     "default": "Yes or no",
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "Yes or no (No is a finding), Number (outside its range is a finding), Photo, or Text."
+    },
+    {
+     "fieldname": "required",
+     "fieldtype": "Check",
+     "label": "Required",
+     "default": "1",
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "A run cannot be certified while a required item has no answer."
+    },
+    {
+     "fieldname": "low",
+     "fieldtype": "Data",
+     "label": "Lowest in order",
+     "length": 20,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Number items: the lowest figure that is in order (blank: no lowest)."
+    },
+    {
+     "fieldname": "high",
+     "fieldtype": "Data",
+     "label": "Highest in order",
+     "length": 20,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Number items: the highest figure that is in order (blank: no highest)."
+    },
+    {
+     "fieldname": "unit",
+     "fieldtype": "Data",
+     "label": "Unit",
+     "length": 20,
+     "description": "Number items: shown beside the figure, for example °C."
+    },
+    {
+     "fieldname": "finding_owner",
+     "fieldtype": "Link",
+     "label": "Finding goes to",
+     "options": "User",
+     "description": "Who fixes this item when it is out of order (blank: the store's Checklist findings go to)."
+    },
+    {
+     "fieldname": "fix_days",
+     "fieldtype": "Int",
+     "label": "Days to fix",
+     "default": "1",
+     "non_negative": 1,
+     "description": "The finding's due date is the run's day plus this many days (blank: 1)."
+    }
+   ]
+  },
+  {
+   "name": "PP TSK Template Store",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "A store (its warehouse) where this checklist opens every day."
+    }
+   ]
+  },
+  {
+   "name": "PP TSK Template",
+   "autoname": "field:title",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TSK Supervisor",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TSK Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "title",
+     "fieldtype": "Data",
+     "label": "Checklist",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "length": 80,
+     "description": "Its name on the page, for example Pre-opening."
+    },
+    {
+     "fieldname": "every_day",
+     "fieldtype": "Check",
+     "label": "Opens every day",
+     "in_list_view": 1,
+     "description": "Opens a run in each of its stores every day. Unticked: make a run by hand (a promotion)."
+    },
+    {
+     "fieldname": "opens_at",
+     "fieldtype": "Time",
+     "label": "Opens at",
+     "default": "05:00:00",
+     "depends_on": "eval:doc.every_day",
+     "description": "The site's time zone (System Settings), the same for every store."
+    },
+    {
+     "fieldname": "due_by",
+     "fieldtype": "Time",
+     "label": "Due by",
+     "default": "08:00:00",
+     "depends_on": "eval:doc.every_day"
+    },
+    {
+     "fieldname": "disabled",
+     "fieldtype": "Check",
+     "label": "Disabled",
+     "description": "Opens no more runs. Runs already made stay."
+    },
+    {
+     "fieldname": "section_stores",
+     "fieldtype": "Section Break",
+     "label": "Stores"
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Table",
+     "label": "Stores",
+     "options": "PP TSK Template Store",
+     "description": "Blank: every warehouse marked a retail store."
+    },
+    {
+     "fieldname": "section_items",
+     "fieldtype": "Section Break",
+     "label": "Questions"
+    },
+    {
+     "fieldname": "items",
+     "fieldtype": "Table",
+     "label": "Questions",
+     "options": "PP TSK Template Item"
+    }
+   ]
+  },
+  {
+   "name": "PP TSK Answer",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "question",
+     "fieldtype": "Data",
+     "label": "Question",
+     "read_only": 1,
+     "in_list_view": 1,
+     "length": 140,
+     "columns": 3
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Answer kind",
+     "options": "Yes or no\nNumber\nPhoto\nText",
+     "read_only": 1
+    },
+    {
+     "fieldname": "required",
+     "fieldtype": "Check",
+     "label": "Required",
+     "read_only": 1
+    },
+    {
+     "fieldname": "low",
+     "fieldtype": "Data",
+     "label": "Lowest in order",
+     "read_only": 1,
+     "length": 20
+    },
+    {
+     "fieldname": "high",
+     "fieldtype": "Data",
+     "label": "Highest in order",
+     "read_only": 1,
+     "length": 20
+    },
+    {
+     "fieldname": "unit",
+     "fieldtype": "Data",
+     "label": "Unit",
+     "read_only": 1,
+     "length": 20
+    },
+    {
+     "fieldname": "finding_owner",
+     "fieldtype": "Link",
+     "label": "Finding goes to",
+     "options": "User",
+     "read_only": 1
+    },
+    {
+     "fieldname": "fix_days",
+     "fieldtype": "Int",
+     "label": "Days to fix",
+     "read_only": 1
+    },
+    {
+     "fieldname": "answer",
+     "fieldtype": "Data",
+     "label": "Answer",
+     "read_only": 1,
+     "in_list_view": 1,
+     "length": 140,
+     "columns": 2
+    },
+    {
+     "fieldname": "result",
+     "fieldtype": "Select",
+     "label": "Result",
+     "options": "\nIn order\nFinding",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "photo",
+     "fieldtype": "Attach Image",
+     "label": "Photo",
+     "read_only": 1
+    },
+    {
+     "fieldname": "answered_by",
+     "fieldtype": "Link",
+     "label": "Answered by",
+     "options": "User",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "answered_at",
+     "fieldtype": "Datetime",
+     "label": "Answered at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "finding",
+     "fieldtype": "Data",
+     "label": "Finding",
+     "length": 140,
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    }
+   ]
+  },
+  {
+   "name": "PP TSK Run",
+   "autoname": "format:TSK-R-{#####}",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TSK Supervisor",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TSK Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "template",
+     "fieldtype": "Link",
+     "label": "Checklist",
+     "options": "PP TSK Template",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "run_date",
+     "fieldtype": "Date",
+     "label": "Day",
+     "reqd": 1,
+     "default": "Today",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "due",
+     "fieldtype": "Datetime",
+     "label": "Due",
+     "description": "The site's time zone, the same for every store."
+    },
+    {
+     "fieldname": "column_status",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Open\nCertified",
+     "default": "Open",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "score",
+     "fieldtype": "Percent",
+     "label": "Score",
+     "read_only": 1,
+     "in_list_view": 1,
+     "no_copy": 1,
+     "description": "The share of its items answered and in order."
+    },
+    {
+     "fieldname": "findings",
+     "fieldtype": "Int",
+     "label": "Findings",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "section_answers",
+     "fieldtype": "Section Break",
+     "label": "Answers",
+     "description": "Answered on the Checklists page; an item out of order opens a finding for its owner."
+    },
+    {
+     "fieldname": "answers",
+     "fieldtype": "Table",
+     "label": "Answers",
+     "options": "PP TSK Answer",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "section_certified",
+     "fieldtype": "Section Break",
+     "label": "Certification"
+    },
+    {
+     "fieldname": "certified_by",
+     "fieldtype": "Link",
+     "label": "Certified by",
+     "options": "User",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "certified_at",
+     "fieldtype": "Datetime",
+     "label": "Certified at",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "run_key",
+     "fieldtype": "Data",
+     "label": "Run key",
+     "unique": 1,
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "length": 140
+    }
+   ]
+  },
+  {
+   "name": "PP TSK Finding",
+   "autoname": "format:TSK-F-{#####}",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TSK Supervisor",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TSK Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Open\nResolved\nCancelled",
+     "default": "Open",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "Set it to Resolved when it is fixed: the owner's to-do closes by itself."
+    },
+    {
+     "fieldname": "finding_owner",
+     "fieldtype": "Link",
+     "label": "Finding goes to",
+     "options": "User",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "due",
+     "fieldtype": "Date",
+     "label": "Fix by",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "action",
+     "fieldtype": "Small Text",
+     "label": "What was done",
+     "description": "What the owner did to fix it."
+    },
+    {
+     "fieldname": "column_found",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "template",
+     "fieldtype": "Link",
+     "label": "Checklist",
+     "options": "PP TSK Template",
+     "read_only": 1
+    },
+    {
+     "fieldname": "run",
+     "fieldtype": "Link",
+     "label": "Checklist run",
+     "options": "PP TSK Run",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_answer",
+     "fieldtype": "Section Break",
+     "label": "What was found"
+    },
+    {
+     "fieldname": "question",
+     "fieldtype": "Data",
+     "label": "Question",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "answer",
+     "fieldtype": "Data",
+     "label": "Answer",
+     "read_only": 1,
+     "length": 140
+    },
+    {
+     "fieldname": "photo",
+     "fieldtype": "Attach Image",
+     "label": "Photo",
+     "read_only": 1
+    },
+    {
+     "fieldname": "answered_by",
+     "fieldtype": "Link",
+     "label": "Answered by",
+     "options": "User",
+     "read_only": 1
+    },
+    {
+     "fieldname": "answered_at",
+     "fieldtype": "Datetime",
+     "label": "Answered at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "row",
+     "fieldtype": "Data",
+     "label": "Checklist item",
+     "hidden": 1,
+     "read_only": 1,
+     "length": 140
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_tsk_owner",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Checklist findings go to",
+   "insert_after": "company",
+   "description": "Who fixes this store's checklist findings (usually its manager)."
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP TSK Template",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/store_tasks.html#templates"
+  },
+  {
+   "doc_type": "PP TSK Run",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/store_tasks.html#runs"
+  },
+  {
+   "doc_type": "PP TSK Finding",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/store_tasks.html#findings"
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP TSK Finding overdue",
+   "document_type": "PP TSK Finding",
+   "event": "Days After",
+   "date_changed": "due",
+   "days_in_advance": 1,
+   "channel": "Email",
+   "condition": "doc.status == \"Open\"",
+   "subject": "Overdue: {{ doc.store }}: {{ doc.question }}",
+   "message": "<p>The finding {{ doc.name }} was due on {{ doc.due }} and is still open.</p><p>{{ doc.store }}, {{ doc.template }}: {{ doc.question }}. The answer was {{ doc.answer }}.</p><p>Fix it, then set its status to Resolved.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "finding_owner"
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP TSK Checklist runs",
+   "ref_doctype": "PP TSK Run",
+   "report_type": "Report Builder",
+   "columns": [
+    "run_date",
+    "store",
+    "template",
+    "status",
+    "score",
+    "findings",
+    "certified_by",
+    "due"
+   ],
+   "filters": [],
+   "order_by": "run_date desc"
+  },
+  {
+   "name": "PP TSK Open findings",
+   "ref_doctype": "PP TSK Finding",
+   "report_type": "Report Builder",
+   "columns": [
+    "due",
+    "store",
+    "question",
+    "answer",
+    "finding_owner",
+    "status",
+    "run"
+   ],
+   "filters": [
+    [
+     "status",
+     "=",
+     "Open"
+    ]
+   ],
+   "order_by": "due asc"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP TSK Store tasks feed",
+   "description": "the store tasks service reads the templates and stores and writes the runs and findings as this user",
+   "events": [
+    "PP TSK Template"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "run",
+   "point": "page",
+   "label": "Checklists",
+   "endpoint_url": "https://host.docker.internal:8125/tsk/run/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "Desk User"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  },
+  {
+   "key": "certify",
+   "point": "page",
+   "label": "Certify checklists",
+   "endpoint_url": "https://host.docker.internal:8125/tsk/certify/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "PP TSK Supervisor"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Warehouse",
+   "role": "PP TSK Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP TSK Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP TSK Supervisor",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "records": [
+  {
+   "doctype": "PP TSK Template",
+   "name": "Pre-opening",
+   "values": {
+    "title": "Pre-opening",
+    "every_day": 0,
+    "opens_at": "05:00:00",
+    "due_by": "08:00:00",
+    "items": [
+     {
+      "question": "Fire exits and aisles clear",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Chiller temperature",
+      "kind": "Number",
+      "required": 1,
+      "fix_days": 1,
+      "low": "0",
+      "high": "5",
+      "unit": "°C"
+     },
+     {
+      "question": "Freezer temperature",
+      "kind": "Number",
+      "required": 1,
+      "fix_days": 1,
+      "low": "-25",
+      "high": "-18",
+      "unit": "°C"
+     },
+     {
+      "question": "Shelf prices match the till (check five)",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Fresh counters stocked and labelled",
+      "kind": "Photo",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Tills open with their floats counted",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Anything to report",
+      "kind": "Text",
+      "required": 0,
+      "fix_days": 1
+     }
+    ]
+   }
+  },
+  {
+   "doctype": "PP TSK Template",
+   "name": "Close-down",
+   "values": {
+    "title": "Close-down",
+    "every_day": 0,
+    "opens_at": "20:00:00",
+    "due_by": "23:00:00",
+    "items": [
+     {
+      "question": "Doors and windows locked",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Alarm armed",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Chiller temperature at close",
+      "kind": "Number",
+      "required": 1,
+      "fix_days": 1,
+      "low": "0",
+      "high": "5",
+      "unit": "°C"
+     },
+     {
+      "question": "Waste and markdowns recorded",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Cash in the safe and the safe locked",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Notes for the morning team",
+      "kind": "Text",
+      "required": 0,
+      "fix_days": 1
+     }
+    ]
+   }
+  },
+  {
+   "doctype": "PP TSK Template",
+   "name": "Promotion readiness",
+   "values": {
+    "title": "Promotion readiness",
+    "every_day": 0,
+    "opens_at": "05:00:00",
+    "due_by": "08:00:00",
+    "items": [
+     {
+      "question": "Promotional stock received",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Promotion prices loaded (scan three at a till)",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Shelf labels and signs up",
+      "kind": "Photo",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Shelf prices match the till",
+      "kind": "Yes or no",
+      "required": 1,
+      "fix_days": 1
+     },
+     {
+      "question": "Display built as planned",
+      "kind": "Photo",
+      "required": 1,
+      "fix_days": 1
+     }
+    ]
+   }
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP TSK Template": "Checklist template",
+    "PP TSK Run": "Checklist run",
+    "PP TSK Answer": "Checklist answer",
+    "PP TSK Template Item": "Checklist question",
+    "PP TSK Template Store": "Checklist store",
+    "PP TSK Finding": "Checklist finding",
+    "PP TSK Checklist runs": "Checklist runs",
+    "PP TSK Open findings": "Open checklist findings"
+   }
+  }
+ ]
+}

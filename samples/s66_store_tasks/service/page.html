@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Checklists</title>
+<link rel="stylesheet" href="ivn-kit.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="ivn tsk">
+<header class="tsk-head">
+  <button id="back" type="button" class="ivn-btn tsk-back" hidden>Back</button>
+  <div class="tsk-head-words">
+    <h1 id="title" class="tsk-title" dir="auto">Checklists</h1>
+    <p id="sub" class="tsk-sub" dir="auto"></p>
+  </div>
+</header>
+<p id="note" class="ivn-banner tsk-note" role="status" dir="auto" hidden></p>
+<main class="tsk-main">
+  <section id="pick" hidden>
+    <h2 class="tsk-ask">Your store</h2>
+    <div id="stores" class="tsk-list"></div>
+  </section>
+  <section id="today" hidden>
+    <div class="tsk-row"><h2 id="store-name" class="tsk-ask" dir="auto"></h2><button id="change-store" type="button" class="ivn-btn ivn-btn-sm">Change store</button></div>
+    <div id="runs" class="tsk-list"></div>
+  </section>
+  <section id="run" hidden>
+    <p id="progress" class="tsk-progress" dir="auto"></p>
+    <ol id="rows" class="tsk-rows"></ol>
+    <div id="sign" class="tsk-sign" hidden>
+      <label class="ivn-label" for="sign-note">Note (optional)</label>
+      <textarea id="sign-note" class="ivn-textarea" maxlength="500" dir="auto"></textarea>
+      <button id="certify" type="button" class="ivn-btn ivn-btn-primary ivn-btn-block">Certify</button>
+    </div>
+  </section>
+</main>
+<footer id="unsent" class="tsk-unsent" hidden>
+  <p id="unsent-words" dir="auto"></p>
+  <button id="resend" type="button" class="ivn-btn ivn-btn-primary">Send again</button>
+</footer>
+<input id="camera" type="file" accept="image/*" capture="environment" hidden>
+<script src="ivn-kit.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
