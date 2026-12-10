@@ -2,6 +2,8 @@
 
 A supermarket chain's stores run the same checklists every day: pre-opening, section readiness, close-down, promotion readiness, the night hand-over. With this app the store's staff who sign in to iVendNext Desk (its supervisors, section heads and managers) open **Checklists** on the handheld's browser (or any phone or PC), pick their store once, tap today's checklist and answer it: one tap an item, a figure where an item has a range, a photo where it asks for one. A *No*, or a figure outside its range, raises a **finding** at once, with an owner and a fix-by date, and a to-do for the owner; the owner sets it *Resolved* when it is fixed. A supervisor opens **Certify checklists** and certifies the run; that is refused, in words, while a required item has no answer. Each run carries a **score**: the share of its items in order (required items, and optional ones answered).
 
+![The Pre-opening checklist on a phone, certified: each item in order or a finding, who answered, and the score](screenshots/02_run.png)
+
 **Industries:** every industry
 
 **When to use it:** a retailer with more than a few stores wants its daily checks done the same way everywhere, with proof (who, when, a photo), a sign-off, and every problem followed to its close.
@@ -66,6 +68,7 @@ The site opens the page with a context it signs with the page's own secret, and 
 - It adds no screen to iVendNext Handheld (Handheld has no extension point): the page opens in the handheld's browser.
 - Shelf gaps stay the engine's reorder level, which raises a Material Request.
 - Answering an item again in order does not withdraw its finding: the owner resolves it.
+- Removing the app does not touch the to-dos it made: resolve or cancel the open findings and let a pass run first, or a to-do still open stays in its owner's list (the site then refuses to edit it, as its record type is gone).
 
 ## Versions
 
