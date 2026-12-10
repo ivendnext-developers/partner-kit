@@ -2,6 +2,8 @@
 
 Everything between the till drawer and the bank, in iVendNext Desk. The cash-office clerk opens the day's **safe day**, counts the safe and presses **Work out the safe**: the app adds the day up from the retailer's own till days and closes (the floats issued, the pick-ups to the safe and the change given out of it, the cash each cashier counted at the close, the banking handed over) with the clerk's own petty cash lines, and shows the difference. The same press makes a **variance review** for each till close that is over or short, sent straight to treasury when it is above the store's limit. The clerk then prepares the **banking** by notes and coins, prints the **Cash collection receipt** and hands it to the cash-in-transit crew, who sign it. A **cash audit** reads the managers' spot counts of the tills and checks the safe. Nothing is booked to the ledger.
 
+![A safe day worked out on a demo site: the floats issued and the till closes of one store's day](screenshots/01_safe_day.png)
+
 **Industries:** every industry
 
 **When to use it:** a retailer that takes cash at many tills and keeps a safe in each store: supermarkets, pharmacies, restaurants, any chain with a cash office and a cash-in-transit service.
@@ -23,7 +25,7 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/cash_office.md).
 
-**The customer sets:** which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master), each store's *Treasury above* (on the Warehouse), the cash method's notes and coins (on its Mode of Payment, *Currency Denomination*), and the roles: Accounts Users keep the safe and the banking, Retail Managers accept the reviews and run the audits, Accounts Managers accept the reviews sent to treasury and reopen a closed safe day.
+**The customer sets:** which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master), each store's *Treasury above* (on the Warehouse), the cash method's notes and coins (on its Mode of Payment, *Currency Denomination*), and the roles: Accounts Users keep the safe and the banking, Retail Managers accept the reviews and run the audits, Accounts Managers accept the reviews sent to treasury and reopen a closed safe day. Whoever chooses a store on a safe day or an audit needs *Select* on Warehouse: give it to Retail Manager and Accounts Manager in Role Permissions Manager where your site has not.
 
 ## Run it
 

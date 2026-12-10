@@ -12,9 +12,18 @@ A store's cash office keeps the safe, receives the tills' pick-ups, issues their
 
 1. **At the till.** Nothing new. A pick-up is the till's *Cash out* with a reason the store manager ticked *Cash to or from the safe*; change given to a till from the safe is a *Cash in* with such a reason.
 2. **The safe day.** The clerk opens **PP COF Safe Day**, **+ Add**: the store and the date (today). On the store's first safe day only, the **Opening**; after that the app takes it from the last closed day. The clerk counts the safe, types **Counted** and **Float kept**, adds any petty cash paid from the safe as a line, saves and presses **Work out the safe**. The lines appear: each till's float issued, each pick-up, each till's counted cash at its close, the banking handed over that day. Then **Expected**, the **Difference** and **To bank**, and the other methods' totals (mobile money, card) for reference.
+
+   ![A safe day worked out on a demo site](../samples/s65_cash_office/screenshots/01_safe_day.png)
+
 3. **Closing it.** **Close the safe day** works it out again with the count as it is now, and closes it only if the safe is counted and any difference has a reason. A closed day is locked; an Accounts Manager can reopen it.
 4. **The reviews.** The same press made a **PP COF Variance Review** for each till close that was over or short (open **PP COF Variance Review**: the store manager's wait in *To review*, treasury's in *With treasury*): the store manager explains it and accepts it, or sends it to treasury. One above the store's **Treasury above** goes straight to treasury, where an Accounts Manager accepts it. Each review is listed under its till close (*Cash office*).
-5. **The banking.** From the closed safe day, **+ Add** a **PP COF Banking**, press **Work out the banking**: a row for each note and coin of the cash method and the **Expected** (the day's *To bank*). Type each count and press it again: the **Prepared** total and the **Difference**. Print the **Cash collection receipt**; the crew signs it. Fill in the crew member's name and ID, the date and time, attach the signed receipt, and press **Hand over**. A handed-over banking is locked and goes out on the safe day of the date it was handed over.
+5. **The banking.** From the closed safe day, **+ Add** a **PP COF Banking**, press **Work out the banking**: a row for each note and coin of the cash method and the **Expected** (the day's *To bank*). Type each count and press it again: the **Prepared** total and the **Difference**. Print the **Cash collection receipt**; the crew signs it.
+
+   ![A banking on a demo site: its notes and coins counted, prepared against what the safe day says to bank](../samples/s65_cash_office/screenshots/02_banking.png)
+
+   ![The cash collection receipt the crew signs](../samples/s65_cash_office/screenshots/03_receipt.png)
+
+   Fill in the crew member's name and ID, the date and time, attach the signed receipt, and press **Hand over**. A handed-over banking is locked and goes out on the safe day of the date it was handed over.
 6. **A cash audit.** A manager opens **PP COF Cash Audit**, the store and the date, counts the safe into **Safe counted** and presses **Work out the audit**: the managers' spot counts of the tills that day, and the safe against its day. Findings go to people with **Assign to**. A schedule is the framework's **Auto Repeat** on an audit (weekly, monthly).
 
 ## The safe day
@@ -55,7 +64,8 @@ A store and a date, spot or scheduled (the framework's *Auto Repeat*, switched o
 1. **Install the app.** It adds the four records, the two fields, the workflows, the rules, the receipt and the buttons, and makes the role `PP COF Integration` and the app's own user with that role alone. The role's reads are in the manifest (`role_rights`): POS Opening Entry, POS Closing Entry, POS Profile, Reason Code Master, Mode of Payment, Retail Drawer Spot Count and Warehouse. The rules, the services and the buttons are on from the install.
 2. **Tick the reasons that move cash to or from the safe** (Reason Code Master, *Cash to or from the safe*) and set each store's **Treasury above** (Warehouse).
 3. **Give the cash method its notes and coins** (Mode of Payment, *Currency Denomination*), if it has none.
-4. **Decide who does what:** the safe and the banking (Accounts User), the reviews and the audits (Retail Manager), treasury's reviews and reopening a closed day (Accounts Manager).
+4. **Give Select on Warehouse** to Retail Manager and Accounts Manager (Role Permissions Manager) where your site has not: whoever chooses a store on a safe day or an audit needs it.
+5. **Decide who does what:** the safe and the banking (Accounts User), the reviews and the audits (Retail Manager), treasury's reviews and reopening a closed day (Accounts Manager).
 
 ## Limits
 
