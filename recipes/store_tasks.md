@@ -14,6 +14,10 @@ A chain's stores run the same checks every day: pre-opening, section readiness, 
 4. **Write the templates** (below), tick *Opens every day*, and name the stores.
 5. **On each handheld**, open *Partner pages* (`/app/partner-page`), tap *Checklists*, and add it to the home screen.
 
+![Checklists in iVendNext Desk on a phone: the store opened by itself and today's checklist](../samples/s66_store_tasks/screenshots/01_checklists.png)
+
+*Checklists, framed by Desk on a phone-sized screen.*
+
 ### Templates
 
 A template (*PP TSK Template*) is a checklist: its questions in order. Each question has:
@@ -36,6 +40,10 @@ A run (*PP TSK Run*) is one store's checklist for one day. Its questions are cop
 - **The score** is the share of the run's items in order: of its required items and the optional ones answered (an optional item left blank counts neither way).
 - **Certify** (on *Certify checklists*, for *PP TSK Supervisor*): refused while a required item has no answer, with the items named: *Not yet: 2 required items have no answer: Chiller temperature, Fresh counters stocked and labelled.* Open findings do not stop it. A certified run takes no more answers. For a hand-over, the person taking over certifies: that is the acknowledgement.
 
+![Certify checklists, refused while two required items have no answer; the No on Alarm armed already a finding](../samples/s66_store_tasks/screenshots/03_certify.png)
+
+*Certify checklists, refused in words while required items have no answer.*
+
 ### Findings
 
 A finding (*PP TSK Finding*) holds the store, the checklist and its run, the question, the answer with the range it was outside, the photo, who answered and when, who fixes it (*Finding goes to*) and by when (*Fix by*); and a to-do for the owner with that date, which Desk shows on the finding as its assignment. Answering the item again in order does not withdraw it: the owner fixes it, writes *What was done*, and sets it to **Resolved** (or *Cancelled*). The next pass closes the to-do. Closing the to-do in Desk instead resolves the finding on the next pass, with *Closed from its to-do.* A finding still open the day after its *Fix by* date e-mails its owner. *PP TSK Open findings* lists the open ones by their date.
@@ -43,6 +51,10 @@ A finding (*PP TSK Finding*) holds the store, the checklist and its run, the que
 The owner needs *PP TSK Supervisor* to open a finding in Desk: give the role to the store managers who fix them. (iVendNext's own *Non Conformance* is not used: its module is kept out of Desk on a retail site.)
 
 *PP TSK Checklist runs* lists the runs by day and store with their score; group it by store for a score per store.
+
+![A finding in Desk: its status, owner, fix-by date, store, checklist and run, and what was found](../samples/s66_store_tasks/screenshots/04_finding.png)
+
+*A finding in Desk, with its owner and fix-by date.*
 
 ## How the page knows who is answering
 
