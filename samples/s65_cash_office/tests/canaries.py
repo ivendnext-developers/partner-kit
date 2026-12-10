@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""S65's canaries: each test that guards a retailer's secret or key, the cash counted in the safe (the date's till days
+and closes of the store only, a pick-up by its reason, the cash method only, the clerk's own lines kept), a review made
+once per close and routed by the store's limit, a safe closed only counted and explained, a banking handed over only
+complete, an edit never written over, or the service's words must go RED when that check is removed. For each mutation
+this copies the sample (and the kit folders it uses) to a temporary folder, runs the one test named on the unmutated
+copy (it must pass, else BROKEN), applies ONE change (the anchor must match exactly once, and the mutant must compile),
+runs the test again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S61's
+(``samples/s61_consignment_payouts/tests/canaries.py``), copied: a defect there is a defect here.
+
+    python3 samples/s65_cash_office/tests/canaries.py      # exit 0 only when every canary is RED
+"""
+
+from __future__ import annotations
+
+import os
+import py_compile
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+T, M, R, S, C = "test_service.", "test_many_shops.ManyShops.", "test_rules.Core.", "service/app.py", "cof.py"
+
+CANARIES = [
+    ("the signature is checked", S, "        if not secrets or all(cof.verify(ts, sig, raw, s) for s in secrets):",
+     "        if not secrets:", T + "CallTest.test_c1_each_button_takes_only_its_own_secret_and_a_bad_signature_is_refused"),
+    ("each button its own secret", S, 'shops.secrets_for(record, f"{self.app}:sub:{sub}")',
+     'shops.secrets_for(record, f"{self.app}:sub:safe") + shops.secrets_for(record, f"{self.app}:sub:close")',
+     M + "test_each_button_has_its_own_secret"),
+    ("a stale timestamp is refused", C, " or abs((now or time.time()) - int(ts)) > SKEW_S:", ":",
+     T + "CallTest.test_c1_each_button_takes_only_its_own_secret_and_a_bad_signature_is_refused"),
+    ("one record of the button's own type", C, " or recs[0].get(\"doctype\") != doctype", "",
+     T + "CallTest.test_c2_a_record_of_another_type_is_refused_before_anything_is_read"),
+    ("a refused user is named in words", S,
+     "            if e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS):", "            if False:",
+     T + "CallTest.test_c3_the_apps_user_refused_by_the_site_is_said_in_words"),
+    ("a 417 is a rights problem only by its kind", S, " or (e.code == 417 and e.kind in RIGHTS_KINDS)",
+     " or e.code == 417", T + "CallTest.test_c4_another_417_is_not_called_a_rights_problem"),
+    ("a press before the site's key arrives is answered in words", S,
+     "        if door is None:\n            return 200, _warning(NOT_SET_UP)\n", "",
+     M + "test_a_press_before_connect_again_is_answered_in_words_and_writes_nothing"),
+    ("an edit is never written over", S, '"worked_out_at": _now(),\n                               "modified": d.get("modified")})',
+     '"worked_out_at": _now()})',
+     T + "SafeTest.test_s7_an_edit_meanwhile_is_never_written_over"),
+    ("only the store's tills", S, '[["warehouse", "=", store]]', "[]",
+     T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
+    ("only the date's till days", S, ' ["posting_date", "=", date],', "",
+     T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
+    ("only submitted till days", S, ' ["docstatus", "=", 1]]', "]",
+     T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
+    ("a pick-up only by its reason", C, ' and m.get("reason_code") in pickups', "",
+     R + "test_only_a_cash_out_with_a_pick_up_reason_is_a_pick_up"),
+    ("a pick-up only a cash out", C, ' m.get("transaction_type") == "Cash Out" and', "",
+     R + "test_only_a_cash_out_with_a_pick_up_reason_is_a_pick_up"),
+    ("only the cash method is in the safe", C, '        if mode in cash:', '        if True:',
+     T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
+    ("the clerk's own lines are kept", C, "    lines = worked + own_lines(doc)", "    lines = worked",
+     T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
+    ("an earlier open safe day is closed first", S, "        if first[\"unclosed\"]:", "        if False:",
+     T + "SafeTest.test_s6b_an_earlier_safe_day_left_open_is_closed_first"),
+    ("a review for treasury is moved there by the app's step", S, '                 for r, d in made if r["route"] == "Treasury"]',
+     '                 for r, d in made if False]',
+     T + "SafeTest.test_s2_one_review_per_close_with_a_difference_the_large_one_to_treasury_and_never_twice"),
+    ("a review once per close", C, "        if not name or name in existing:", "        if not name:",
+     T + "SafeTest.test_s2_one_review_per_close_with_a_difference_the_large_one_to_treasury_and_never_twice"),
+    ("a review above the limit goes to treasury", C, '"Treasury" if limit > 0 and size > limit else "Store"',
+     '"Store"', T + "SafeTest.test_s2_one_review_per_close_with_a_difference_the_large_one_to_treasury_and_never_twice"),
+    ("no limit keeps every review with the store", C, " if limit > 0 and size > limit", " if size > limit",
+     T + "SafeTest.test_s3_no_treasury_limit_keeps_every_review_with_the_store"),
+    ("a review's size has no sign", C, "        size = sum((abs(d) for _, d in diffs), ZERO)",
+     "        size = sum((d for _, d in diffs), ZERO)", R + "test_a_reviews_size_adds_each_methods_difference_without_its_sign"),
+    ("a safe closes only counted", C, '    if not out["counted_in"]:\n        return "Count the safe', '    if False:\n        return "Count the safe',
+     T + "SafeTest.test_s4_close_needs_a_count_and_a_reason_for_a_difference_then_closes_once"),
+    ("a difference needs a reason to close", C,
+     '    if out["difference"] and not str(doc.get("difference_reason") or "").strip():\n        return (f"The safe',
+     '    if False:\n        return (f"The safe',
+     T + "SafeTest.test_s4_close_needs_a_count_and_a_reason_for_a_difference_then_closes_once"),
+    ("a closed day is not worked out again", S, "        if (d.get(\"workflow_state\") or cof.S_OPEN) != cof.S_OPEN:",
+     "        if False:", T + "SafeTest.test_s4_close_needs_a_count_and_a_reason_for_a_difference_then_closes_once"),
+    ("a banking only from a closed safe day", S, '        if day.get("workflow_state") != cof.S_CLOSED:',
+     "        if False:", T + "BankingTest.test_b1_from_an_open_safe_day_nothing_is_worked_out"),
+    ("a banking leaves out the day's other bankings", C,
+     "    expected = money(to_bank) - sum((money(b.get(\"prepared\")) for b in others), ZERO)",
+     "    expected = money(to_bank)", T + "BankingTest.test_b2_the_notes_and_coins_then_the_count_and_the_expected"),
+    ("a cancelled banking is not another banking", S, '                                        ["workflow_state", "!=", cof.B_CANC]], timeout=t),',
+     "                                        ], timeout=t),", T + "BankingTest.test_b2_the_notes_and_coins_then_the_count_and_the_expected"),
+    ("the hand-over needs the crew and the receipt", C, "    if missing:", "    if False:",
+     T + "BankingTest.test_b3_hand_over_needs_the_crew_the_time_and_the_signed_receipt"),
+    ("a banking difference needs a reason", C,
+     '    if out["difference"] and not str(doc.get("difference_reason") or "").strip():\n        return (f"The banking',
+     '    if False:\n        return (f"The banking',
+     T + "BankingTest.test_b3_hand_over_needs_the_crew_the_time_and_the_signed_receipt"),
+]
+
+
+def run(name, path, anchor, mutant, test) -> tuple[str, str]:
+    tmp = tempfile.mkdtemp(prefix="s65-canary-")
+    try:
+        kit = os.path.dirname(os.path.dirname(ROOT))
+        dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
+        shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local"))
+        for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
+            shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
+        base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                              capture_output=True, text=True, timeout=120)
+        if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing
+            return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
+        f = os.path.join(dest, path)
+        src = open(f).read()
+        if src.count(anchor) != 1:
+            return "BROKEN", f"anchor found {src.count(anchor)} times"
+        open(f, "w").write(src.replace(anchor, mutant))
+        py_compile.compile(f, doraise=True)
+        p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                           capture_output=True, text=True, timeout=120)
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        return ("RED" if p.returncode else "GREEN"), last
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    bad = 0
+    for c in CANARIES:
+        verdict, last = run(*c)
+        bad += verdict != "RED"
+        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    sys.exit(1 if bad else 0)

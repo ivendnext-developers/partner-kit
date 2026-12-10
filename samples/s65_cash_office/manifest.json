@@ -1,0 +1,2027 @@
+{
+ "manifest_version": 2,
+ "app": "pp_cof",
+ "prefix": "PP COF",
+ "title": "Cash office",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads that date's till days and closes in the store (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out reasons ticked Pick-up to the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals. The same press makes a Variance review (PP COF Variance Review) for each close with a difference, straight to treasury above the store's Treasury above (a field on Warehouse). A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; save rules refuse Hand over without the crew's name, ID, date, time and signed receipt. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user, gives the role the reads above (role_rights), and the feed is on from the install. allowed_urls is the programme bench's address; a partner writes its own.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/cof/safe",
+  "https://host.docker.internal:8125/cof/close",
+  "https://host.docker.internal:8125/cof/banking",
+  "https://host.docker.internal:8125/cof/handover",
+  "https://host.docker.internal:8125/cof/audit"
+ ],
+ "doctypes": [
+  {
+   "name": "PP COF Safe Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Line",
+     "reqd": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "options": "Float issued\nPick-up\nTill close\nBanking\nPetty cash\nOther in\nOther out"
+    },
+    {
+     "fieldname": "till",
+     "fieldtype": "Data",
+     "label": "Till",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Data",
+     "label": "Note",
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "amount_in",
+     "fieldtype": "Currency",
+     "label": "In",
+     "options": "currency",
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "amount_out",
+     "fieldtype": "Currency",
+     "label": "Out",
+     "options": "currency",
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "source_type",
+     "fieldtype": "Data",
+     "label": "From record type",
+     "read_only": 1
+    },
+    {
+     "fieldname": "source",
+     "fieldtype": "Data",
+     "label": "From record",
+     "read_only": 1
+    },
+    {
+     "fieldname": "source_row",
+     "fieldtype": "Data",
+     "label": "From row",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  },
+  {
+   "name": "PP COF Method Total",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "mode_of_payment",
+     "fieldtype": "Link",
+     "label": "Method",
+     "options": "Mode of Payment",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "expected",
+     "fieldtype": "Currency",
+     "label": "Expected",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "counted",
+     "fieldtype": "Currency",
+     "label": "Counted",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "difference",
+     "fieldtype": "Currency",
+     "label": "Difference",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "closes",
+     "fieldtype": "Int",
+     "label": "Closes",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  },
+  {
+   "name": "PP COF Safe Day",
+   "autoname": "format:COF-SAFE-{store}-{date}",
+   "track_changes": 1,
+   "title_field": "store",
+   "search_fields": "store,date",
+   "sort_field": "date",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP COF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "set_only_once": 1
+    },
+    {
+     "fieldname": "date",
+     "fieldtype": "Date",
+     "label": "Date",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "set_only_once": 1,
+     "default": "Today"
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "opening",
+     "fieldtype": "Currency",
+     "label": "Opening",
+     "options": "currency",
+     "description": "The last closed safe day's count. Type it only on the store's first safe day: after that it is worked out."
+    },
+    {
+     "fieldname": "counted",
+     "fieldtype": "Currency",
+     "label": "Counted",
+     "options": "currency",
+     "description": "Count the safe, type the total, then press Work out the safe."
+    },
+    {
+     "fieldname": "float_kept",
+     "fieldtype": "Currency",
+     "label": "Float kept",
+     "options": "currency",
+     "description": "What stays in the safe as change for tomorrow."
+    },
+    {
+     "fieldname": "sb_lines",
+     "fieldtype": "Section Break",
+     "label": "The day"
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Lines",
+     "options": "PP COF Safe Line",
+     "description": "Work out the safe fills the till lines and the bankings. Add petty cash and other movements of the safe yourself: they stay when you work it out again."
+    },
+    {
+     "fieldname": "sb_totals",
+     "fieldtype": "Section Break",
+     "label": "Totals"
+    },
+    {
+     "fieldname": "total_in",
+     "fieldtype": "Currency",
+     "label": "In",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "total_out",
+     "fieldtype": "Currency",
+     "label": "Out",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "expected",
+     "fieldtype": "Currency",
+     "label": "Expected",
+     "options": "currency",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "cb_2",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "difference",
+     "fieldtype": "Currency",
+     "label": "Difference",
+     "options": "currency",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "difference_reason",
+     "fieldtype": "Small Text",
+     "label": "Reason for the difference"
+    },
+    {
+     "fieldname": "to_bank",
+     "fieldtype": "Currency",
+     "label": "To bank",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sb_methods",
+     "fieldtype": "Section Break",
+     "label": "Other methods (not in the safe)",
+     "collapsible": 1
+    },
+    {
+     "fieldname": "methods",
+     "fieldtype": "Table",
+     "label": "Other methods",
+     "options": "PP COF Method Total",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sb_work",
+     "fieldtype": "Section Break",
+     "label": "Worked out",
+     "collapsible": 1
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "Summary",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worked_out_by",
+     "fieldtype": "Data",
+     "label": "Worked out by",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Datetime",
+     "label": "Worked out at",
+     "read_only": 1
+    }
+   ],
+   "allow_rename": 0
+  },
+  {
+   "name": "PP COF Banking Note",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "denomination",
+     "fieldtype": "Data",
+     "label": "Note or coin",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "value",
+     "fieldtype": "Currency",
+     "label": "Value",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "count",
+     "fieldtype": "Int",
+     "label": "Count",
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Amount",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  },
+  {
+   "name": "PP COF Banking",
+   "autoname": "format:COF-BANK-{#####}",
+   "track_changes": 1,
+   "title_field": "store",
+   "search_fields": "store,safe_day,deposit_reference",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP COF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "safe_day",
+     "fieldtype": "Link",
+     "label": "Safe day",
+     "options": "PP COF Safe Day",
+     "reqd": 1,
+     "in_list_view": 1,
+     "set_only_once": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "read_only": 1,
+     "fetch_from": "safe_day.store",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "read_only": 1,
+     "fetch_from": "safe_day.company"
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1,
+     "fetch_from": "safe_day.currency"
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "bank_account",
+     "fieldtype": "Link",
+     "label": "Bank account",
+     "options": "Bank Account"
+    },
+    {
+     "fieldname": "deposit_reference",
+     "fieldtype": "Data",
+     "label": "Deposit slip"
+    },
+    {
+     "fieldname": "bag_number",
+     "fieldtype": "Data",
+     "label": "Bag or seal"
+    },
+    {
+     "fieldname": "sb_notes",
+     "fieldtype": "Section Break",
+     "label": "Notes and coins"
+    },
+    {
+     "fieldname": "notes",
+     "fieldtype": "Table",
+     "label": "Notes and coins",
+     "options": "PP COF Banking Note",
+     "description": "Press Work out the banking for the notes and coins, type each count, then press it again."
+    },
+    {
+     "fieldname": "expected",
+     "fieldtype": "Currency",
+     "label": "Expected",
+     "options": "currency",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "prepared",
+     "fieldtype": "Currency",
+     "label": "Prepared",
+     "options": "currency",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "cb_2",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "difference",
+     "fieldtype": "Currency",
+     "label": "Difference",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "difference_reason",
+     "fieldtype": "Small Text",
+     "label": "Reason for the difference"
+    },
+    {
+     "fieldname": "sb_crew",
+     "fieldtype": "Section Break",
+     "label": "Hand-over to the cash-in-transit crew"
+    },
+    {
+     "fieldname": "crew_company",
+     "fieldtype": "Data",
+     "label": "Crew's company"
+    },
+    {
+     "fieldname": "crew_name",
+     "fieldtype": "Data",
+     "label": "Crew member"
+    },
+    {
+     "fieldname": "crew_id",
+     "fieldtype": "Data",
+     "label": "Crew member's ID"
+    },
+    {
+     "fieldname": "cb_3",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "handed_over_on",
+     "fieldtype": "Date",
+     "label": "Handed over on"
+    },
+    {
+     "fieldname": "handed_over_at",
+     "fieldtype": "Time",
+     "label": "Time"
+    },
+    {
+     "fieldname": "receipt",
+     "fieldtype": "Attach",
+     "label": "Signed receipt",
+     "description": "Print the Cash collection receipt, have the crew sign it, attach the signed copy."
+    },
+    {
+     "fieldname": "sb_work",
+     "fieldtype": "Section Break",
+     "label": "Worked out",
+     "collapsible": 1
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "Summary",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worked_out_by",
+     "fieldtype": "Data",
+     "label": "Worked out by",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP COF Audit Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "till",
+     "fieldtype": "Data",
+     "label": "Till",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "till_day",
+     "fieldtype": "Link",
+     "label": "Till day",
+     "options": "POS Opening Entry",
+     "read_only": 1
+    },
+    {
+     "fieldname": "counted_by",
+     "fieldtype": "Data",
+     "label": "Counted by",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "counted_at",
+     "fieldtype": "Datetime",
+     "label": "Counted at",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "expected",
+     "fieldtype": "Currency",
+     "label": "Expected",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "counted",
+     "fieldtype": "Currency",
+     "label": "Counted",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "difference",
+     "fieldtype": "Currency",
+     "label": "Difference",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  },
+  {
+   "name": "PP COF Cash Audit",
+   "autoname": "format:COF-AUDIT-{#####}",
+   "track_changes": 1,
+   "title_field": "store",
+   "search_fields": "store,date,kind",
+   "sort_field": "date",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP COF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "date",
+     "fieldtype": "Date",
+     "label": "Date",
+     "reqd": 1,
+     "in_list_view": 1,
+     "default": "Today"
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Kind",
+     "options": "Spot\nScheduled",
+     "default": "Spot",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "safe_counted",
+     "fieldtype": "Currency",
+     "label": "Safe counted",
+     "options": "currency",
+     "description": "Count the safe and type the total."
+    },
+    {
+     "fieldname": "safe_expected",
+     "fieldtype": "Currency",
+     "label": "Safe expected",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "safe_difference",
+     "fieldtype": "Currency",
+     "label": "Safe difference",
+     "options": "currency",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sb_tills",
+     "fieldtype": "Section Break",
+     "label": "The tills' spot counts"
+    },
+    {
+     "fieldname": "tills",
+     "fieldtype": "Table",
+     "label": "Spot counts",
+     "options": "PP COF Audit Line",
+     "read_only": 1,
+     "description": "Work out the audit reads the counts the store's managers made on the till that day."
+    },
+    {
+     "fieldname": "tills_difference",
+     "fieldtype": "Currency",
+     "label": "Tills' difference",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sb_findings",
+     "fieldtype": "Section Break",
+     "label": "Findings"
+    },
+    {
+     "fieldname": "findings",
+     "fieldtype": "Text Editor",
+     "label": "Findings",
+     "description": "Give each finding to a person with Assign to: it stays open on their list until done."
+    },
+    {
+     "fieldname": "sb_work",
+     "fieldtype": "Section Break",
+     "label": "Worked out",
+     "collapsible": 1
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "Summary",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worked_out_by",
+     "fieldtype": "Data",
+     "label": "Worked out by",
+     "read_only": 1
+    },
+    {
+     "fieldname": "auto_repeat",
+     "fieldtype": "Link",
+     "label": "Auto Repeat",
+     "options": "Auto Repeat",
+     "read_only": 1,
+     "no_copy": 1,
+     "print_hide": 1
+    }
+   ]
+  },
+  {
+   "name": "PP COF Variance Review",
+   "autoname": "format:COF-VAR-{#####}",
+   "track_changes": 1,
+   "title_field": "till",
+   "search_fields": "close,store,cashier",
+   "sort_field": "close_date",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP COF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "close",
+     "fieldtype": "Link",
+     "label": "Till close",
+     "options": "POS Closing Entry",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "till",
+     "fieldtype": "Link",
+     "label": "Till",
+     "options": "POS Profile",
+     "read_only": 1
+    },
+    {
+     "fieldname": "terminal",
+     "fieldtype": "Data",
+     "label": "Terminal",
+     "read_only": 1
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "cashier",
+     "fieldtype": "Link",
+     "label": "Cashier",
+     "options": "User",
+     "read_only": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "close_date",
+     "fieldtype": "Date",
+     "label": "Closed on",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "route",
+     "fieldtype": "Select",
+     "label": "For",
+     "options": "Store\nTreasury",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "sb_diff",
+     "fieldtype": "Section Break",
+     "label": "The difference"
+    },
+    {
+     "fieldname": "difference",
+     "fieldtype": "Currency",
+     "label": "Difference (over is +)",
+     "options": "currency",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "size",
+     "fieldtype": "Currency",
+     "label": "Size",
+     "options": "currency",
+     "description": "Each method's difference without its sign, added up: what the store's Treasury above is compared with.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "details",
+     "fieldtype": "Small Text",
+     "label": "By method",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sb_expl",
+     "fieldtype": "Section Break",
+     "label": "What happened"
+    },
+    {
+     "fieldname": "explanation",
+     "fieldtype": "Small Text",
+     "label": "Explanation"
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Reason Code Master",
+   "fieldname": "pp_cof_pickup",
+   "fieldtype": "Check",
+   "label": "Pick-up to the safe",
+   "insert_after": "reason_type",
+   "depends_on": "eval:doc.reason_type=='Cash Out'",
+   "description": "A Cash out with this reason is cash taken from the till to the safe: the cash office's safe day counts it in."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_cof_treasury_above",
+   "fieldtype": "Currency",
+   "label": "Treasury above",
+   "insert_after": "warehouse_name",
+   "description": "A till close whose differences add up to more than this goes to treasury (Accounts Manager) to accept. Leave at 0 for the store manager to accept every one."
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP COF Safe Day",
+   "document_type": "PP COF Safe Day",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP COF Open",
+     "allow_edit": "Accounts User",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP COF Closed",
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "2"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP COF Open",
+     "action": "PP COF Close",
+     "next_state": "PP COF Closed",
+     "allowed": "PP COF Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP COF Closed",
+     "action": "PP COF Reopen",
+     "next_state": "PP COF Open",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 200
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 320
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-2",
+     "type": "transition",
+     "source": "2",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-1",
+     "type": "transition",
+     "source": "action-2",
+     "target": "1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  },
+  {
+   "name": "PP COF Banking",
+   "document_type": "PP COF Banking",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP COF Prepared",
+     "allow_edit": "Accounts User",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP COF Handed over",
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP COF Cancelled",
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP COF Prepared",
+     "action": "PP COF Hand over",
+     "next_state": "PP COF Handed over",
+     "allowed": "PP COF Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP COF Prepared",
+     "action": "PP COF Cancel",
+     "next_state": "PP COF Cancelled",
+     "allowed": "Accounts User",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP COF Prepared",
+     "action": "PP COF Cancel",
+     "next_state": "PP COF Cancelled",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 560
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 200
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 320
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 440
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-3",
+     "type": "transition",
+     "source": "action-3",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  },
+  {
+   "name": "PP COF Variance Review",
+   "document_type": "PP COF Variance Review",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP COF To review",
+     "allow_edit": "Retail Manager",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP COF With treasury",
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP COF Accepted",
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP COF To review",
+     "action": "PP COF Accept",
+     "next_state": "PP COF Accepted",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP COF To review",
+     "action": "PP COF Send to treasury",
+     "next_state": "PP COF With treasury",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP COF To review",
+     "action": "PP COF Send to treasury",
+     "next_state": "PP COF With treasury",
+     "allowed": "PP COF Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP COF To review",
+     "action": "PP COF Accept",
+     "next_state": "PP COF Accepted",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP COF With treasury",
+     "action": "PP COF Accept",
+     "next_state": "PP COF Accepted",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 560
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 200
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-3",
+     "type": "transition",
+     "source": "action-1",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 320
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-2",
+     "type": "transition",
+     "source": "action-2",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 440
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-2",
+     "type": "transition",
+     "source": "action-3",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 560
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-4",
+     "type": "transition",
+     "source": "1",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-3",
+     "type": "transition",
+     "source": "action-4",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 680
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-5",
+     "type": "transition",
+     "source": "2",
+     "target": "action-5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-3",
+     "type": "transition",
+     "source": "action-5",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP COF safe day locked once closed",
+   "record_type": "PP COF Safe Day",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP COF Closed"
+   ],
+   "locked_fields": [
+    "opening",
+    "counted",
+    "float_kept",
+    "lines",
+    "total_in",
+    "total_out",
+    "expected",
+    "difference",
+    "difference_reason",
+    "to_bank",
+    "methods",
+    "summary",
+    "worked_out_by",
+    "worked_out_at"
+   ],
+   "message": "This safe day is closed: its counts and lines stay as they were. Treasury (Accounts Manager) can reopen it."
+  },
+  {
+   "rule_name": "PP COF banking locked once handed over",
+   "record_type": "PP COF Banking",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP COF Handed over",
+    "PP COF Cancelled"
+   ],
+   "locked_fields": [
+    "safe_day",
+    "bank_account",
+    "deposit_reference",
+    "bag_number",
+    "notes",
+    "expected",
+    "prepared",
+    "difference",
+    "difference_reason",
+    "crew_company",
+    "crew_name",
+    "crew_id",
+    "handed_over_on",
+    "handed_over_at",
+    "receipt",
+    "summary",
+    "worked_out_by"
+   ],
+   "message": "This banking was handed over or cancelled: it stays as it was. Make a new banking instead."
+  },
+  {
+   "rule_name": "PP COF review explained to accept",
+   "record_type": "PP COF Variance Review",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "explanation",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP COF Accepted"
+    }
+   ],
+   "message": "Say what happened in Explanation, then accept the review."
+  },
+  {
+   "rule_name": "PP COF review locked once accepted",
+   "record_type": "PP COF Variance Review",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP COF Accepted"
+   ],
+   "locked_fields": [
+    "explanation"
+   ],
+   "message": "This review was accepted: its explanation stays as it was."
+  }
+ ],
+ "print_formats": [
+  {
+   "name": "PP COF Cash collection receipt",
+   "doc_type": "PP COF Banking",
+   "print_format_type": "Jinja",
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if state.endswith(\" Cancelled\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this banking was not handed over.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Cash collection receipt\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.store }} &middot; {{ _(\"Safe day\") }} {{ doc.safe_day }}</p>\n<p style=\"margin: 0;\">{{ _(\"Bank account\") }}: {{ doc.bank_account or \"\" }} &middot; {{ _(\"Deposit slip\") }}: {{ doc.deposit_reference or \"\" }} &middot; {{ _(\"Bag or seal\") }}: {{ doc.bag_number or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Note or coin\") }}</th><th style=\"text-align: end;\">{{ _(\"Count\") }}</th><th style=\"text-align: end;\">{{ _(\"Amount\") }}</th></tr>\n{% for r in doc.notes %}{% if r.count %}<tr><td>{{ r.denomination }}</td><td style=\"text-align: end;\">{{ r.count }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"amount\", doc) }}</td></tr>{% endif %}{% endfor %}\n<tr><th style=\"text-align: start;\" colspan=\"2\">{{ _(\"Total handed over\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"prepared\") }}</th></tr>\n</table>\n<p style=\"margin: 12px 0 0;\">{{ _(\"Crew's company\") }}: {{ doc.crew_company or \"\" }}</p>\n<p style=\"margin: 0;\">{{ _(\"Crew member\") }}: {{ doc.crew_name or \"\" }} &middot; {{ _(\"ID\") }}: {{ doc.crew_id or \"\" }}</p>\n<p style=\"margin: 0;\">{{ _(\"Handed over on\") }}: {{ doc.get_formatted(\"handed_over_on\") }} {{ doc.get_formatted(\"handed_over_at\") }}</p>\n<table style=\"width: 100%; margin-top: 32px;\"><tr>\n<td style=\"width: 50%;\">______________________________<br>{{ _(\"Handed over by (cash office)\") }}</td>\n<td style=\"width: 50%;\">______________________________<br>{{ _(\"Received by (crew)\") }}</td>\n</tr></table>\n</div>"
+  }
+ ],
+ "links": [
+  {
+   "doctype": "POS Closing Entry",
+   "link_doctype": "PP COF Variance Review",
+   "link_fieldname": "close",
+   "group": "Cash office"
+  },
+  {
+   "doctype": "PP COF Safe Day",
+   "link_doctype": "PP COF Banking",
+   "link_fieldname": "safe_day",
+   "group": "Banking"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP COF Cash Audit",
+   "property": "allow_auto_repeat",
+   "property_type": "Check",
+   "value": "1"
+  },
+  {
+   "doc_type": "PP COF Safe Day",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/cash_office.html#the-safe-day"
+  },
+  {
+   "doc_type": "PP COF Banking",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/cash_office.html#the-banking"
+  },
+  {
+   "doc_type": "PP COF Cash Audit",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/cash_office.html#a-cash-audit"
+  },
+  {
+   "doc_type": "PP COF Variance Review",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/cash_office.html#variance-reviews"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP COF Cash office feed",
+   "description": "the cash office service reads the tills' days and closes and writes the cash office's records",
+   "events": [
+    "PP COF Safe Day"
+   ]
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "safe",
+   "point": "desk_action",
+   "label": "Cash office safe",
+   "endpoint_url": "https://host.docker.internal:8125/cof/safe",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "close",
+   "point": "desk_action",
+   "label": "Cash office close",
+   "endpoint_url": "https://host.docker.internal:8125/cof/close",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "banking",
+   "point": "desk_action",
+   "label": "Cash office banking",
+   "endpoint_url": "https://host.docker.internal:8125/cof/banking",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "handover",
+   "point": "desk_action",
+   "label": "Cash office handover",
+   "endpoint_url": "https://host.docker.internal:8125/cof/handover",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "audit",
+   "point": "desk_action",
+   "label": "Cash office audit",
+   "endpoint_url": "https://host.docker.internal:8125/cof/audit",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP COF Safe Day",
+   "label": "Work out the safe",
+   "placement": "form",
+   "service": "safe",
+   "roles": [
+    "Accounts User",
+    "Retail Manager",
+    "Accounts Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP COF Open"
+    }
+   ]
+  },
+  {
+   "record_type": "PP COF Safe Day",
+   "label": "Close the safe day",
+   "placement": "form",
+   "service": "close",
+   "roles": [
+    "Accounts User",
+    "Retail Manager",
+    "Accounts Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP COF Open"
+    }
+   ],
+   "confirm_text": "Work the safe out again with your count and close the day? A closed day cannot change."
+  },
+  {
+   "record_type": "PP COF Banking",
+   "label": "Work out the banking",
+   "placement": "form",
+   "service": "banking",
+   "roles": [
+    "Accounts User",
+    "Retail Manager",
+    "Accounts Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP COF Prepared"
+    }
+   ]
+  },
+  {
+   "record_type": "PP COF Banking",
+   "label": "Hand over",
+   "placement": "form",
+   "service": "handover",
+   "roles": [
+    "Accounts User",
+    "Retail Manager",
+    "Accounts Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP COF Prepared"
+    }
+   ],
+   "confirm_text": "Hand this banking to the crew? Check the counts, the crew's name and ID and the signed receipt first: a handed-over banking cannot change."
+  },
+  {
+   "record_type": "PP COF Cash Audit",
+   "label": "Work out the audit",
+   "placement": "form",
+   "service": "audit",
+   "roles": [
+    "Retail Manager",
+    "Accounts Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Opening Entry",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Closing Entry",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Reason Code Master",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Mode of Payment",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Drawer Spot Count",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP COF Safe Day": "Safe day",
+    "PP COF Safe Line": "Safe line",
+    "PP COF Method Total": "Method total",
+    "PP COF Banking": "Banking",
+    "PP COF Banking Note": "Banking note",
+    "PP COF Cash Audit": "Cash audit",
+    "PP COF Audit Line": "Audit line",
+    "PP COF Variance Review": "Variance review",
+    "PP COF Cash collection receipt": "Cash collection receipt",
+    "PP COF Cash office feed": "Cash office feed",
+    "PP COF Open": "Open",
+    "PP COF Closed": "Closed",
+    "PP COF Prepared": "Prepared",
+    "PP COF Handed over": "Handed over",
+    "PP COF Cancelled": "Cancelled",
+    "PP COF To review": "To review",
+    "PP COF With treasury": "With treasury",
+    "PP COF Accepted": "Accepted",
+    "PP COF Close": "Close the day",
+    "PP COF Reopen": "Reopen",
+    "PP COF Hand over": "Hand over",
+    "PP COF Cancel": "Cancel",
+    "PP COF Accept": "Accept",
+    "PP COF Send to treasury": "Send to treasury"
+   }
+  }
+ ]
+}

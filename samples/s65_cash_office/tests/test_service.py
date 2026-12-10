@@ -1,0 +1,290 @@
+"""S65's service against a stand-in retailer (``fakeshop.py``): a press checked by its signature; *Work out the safe*
+adding the store's day up from its till days and closes (floats, pick-ups by their reason, counted cash, bankings, the
+clerk's own lines kept; other stores, drafts and other days left out) and making one variance review per close with a
+difference, straight to treasury above the store's limit; *Close the safe day* closing only a counted safe whose
+difference has a reason; the banking's notes and coins, expected and hand-over; the audit's spot counts.
+
+    python3 -m unittest discover -s samples/s65_cash_office/tests -p 'test_*.py'
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import sys
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service"), HERE]
+import app  # noqa: E402
+import cof  # noqa: E402
+from fakeshop import FakeShop  # noqa: E402
+
+CONF = {f"PP_{k.upper()}_SECRET": f"{k}-secret" for k in app.KEYS}
+DAY = "2026-12-09"
+
+
+def body(name="SAFE-1", user="clerk@shop.example", doctype=None):
+    return json.dumps({"point": "desk_action/1", "context": {
+        "v": 1, "action": "x", "label": "x", "user": user, "lang": "en", "inputs": {}, "idempotency_key": "k",
+        "records": [{"doctype": doctype or cof.SAFE, "name": name, "fields": {"name": name}}]}}).encode()
+
+
+def signed(raw, secret, ts=None):
+    ts = str(int(ts or time.time()))
+    sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
+    return {"X-iVendNext-Timestamp": ts, "X-iVendNext-Signature": sig}
+
+
+def shop():
+    """Westlands' 9 December: two tills each opened with a 5,000 float, three pick-ups (one cash out to a supplier is
+    not one), Till 1 short 50, Till 2 over 600 (above the store's 500), M-Pesa and card counted right; yesterday's safe
+    closed at 40,000; yesterday's banking of 30,000 handed over today; the clerk's petty cash of 200."""
+    s = FakeShop()
+    s.till_day("OPE-1", "Till 1", moves=[("Cash Out", "PICKUP", 10000.0), ("Cash Out", "PICKUP", 10000.0),
+                                          ("Cash Out", "SUPPLIER", 300.0), ("Cash In", "PICKUP", 50.0)],
+               close={"Cash": (12000.0, 11950.0), "M-Pesa": (30000.0, 30000.0), "Card": (8000.0, 8000.0)})
+    s.till_day("OPE-2", "Till 2", moves=[("Cash Out", "PICKUP", 15000.0)],
+               close={"Cash": (9000.0, 9600.0), "M-Pesa": (20000.0, 20000.0)})
+    s.till_day("OPE-OTHER", "Other till", moves=[("Cash Out", "PICKUP", 999.0)], close={"Cash": (1.0, 2.0)})
+    s.till_day("OPE-DRAFT", "Till 1", docstatus=0, close={"Cash": (1.0, 3.0)})
+    s.till_day("OPE-OLD", "Till 1", day="2026-12-08", moves=[("Cash Out", "PICKUP", 777.0)], close={"Cash": (1.0, 4.0)})
+    s.till_day("OPE-OPEN", "Till 2", float_=2000.0)                        # opened today, not closed yet
+    s.record(cof.SAFE, "SAFE-0", store=s.store, date="2026-12-08", workflow_state=cof.S_CLOSED, counted=40000.0,
+             to_bank=30000.0)
+    s.record(cof.SAFE, "SAFE-00", store=s.store, date="2026-12-07", workflow_state=cof.S_CLOSED, counted=1.0)
+    s.record(cof.BANK, "BANK-0", store=s.store, safe_day="SAFE-0", workflow_state=cof.B_HANDED, prepared=30000.0,
+             handed_over_on=DAY, deposit_reference="DS-77")
+    s.safe_day(lines=[{"kind": "Petty cash", "note": "milk", "amount_in": 0, "amount_out": 200.0, "source": ""},
+                      {"kind": "Till close", "till": "stale", "amount_in": 5.0, "amount_out": 0,
+                       "source": "OLD-CL"}])
+    return s
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.s = shop()
+        self.svc = app.Service(CONF, self.s)
+
+    def press(self, sub="safe", name="SAFE-1", doctype=None, secret=None, raw=None):
+        raw = raw or body(name, doctype=doctype or getattr(cof, app.Service.DOCTYPE[sub]))
+        return self.svc.handle("POST", f"/cof/{sub}", signed(raw, secret or f"{sub}-secret"), raw)
+
+    def safe(self):
+        return self.s.own[cof.SAFE]["SAFE-1"]
+
+
+class SafeTest(Base):
+    def test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line(self):
+        code, out = self.press()
+        self.assertEqual(code, 200, out)
+        d = self.safe()
+        got = sorted((x["kind"], x["till"], x["amount_in"], x["amount_out"]) for x in d["lines"])
+        self.assertEqual(got, sorted([
+            ("Float issued", "Till 1-T", 0.0, 5000.0), ("Float issued", "Till 2-T", 0.0, 5000.0),
+            ("Float issued", "Till 2-T", 0.0, 2000.0),
+            ("Pick-up", "Till 1-T", 10000.0, 0.0), ("Pick-up", "Till 1-T", 10000.0, 0.0),
+            ("Pick-up", "Till 2-T", 15000.0, 0.0),
+            ("Till close", "Till 1-T", 11950.0, 0.0), ("Till close", "Till 2-T", 9600.0, 0.0),
+            ("Banking", "", 0.0, 30000.0), ("Petty cash", "", 0.0, 200.0)]))
+        self.assertEqual((d["opening"], d["total_in"], d["total_out"], d["expected"]), (40000.0, 56550.0, 42200.0, 54350.0))
+        self.assertEqual({m["mode_of_payment"]: (m["expected"], m["counted"], m["closes"]) for m in d["methods"]},
+                         {"M-Pesa": (50000.0, 50000.0, 2), "Card": (8000.0, 8000.0, 1)})
+        self.assertEqual((d["company"], d["currency"], d["worked_out_by"]), ("Quick Shop", "KES", "clerk@shop.example"))
+        self.assertIn("Expected 54,350.00 KES", out["message"]["body"])
+        self.assertIn("Count the safe", out["message"]["body"])
+
+    def test_s2_one_review_per_close_with_a_difference_the_large_one_to_treasury_and_never_twice(self):
+        self.press()
+        self.press()
+        revs = {r["close"]: r for r in self.s.own[cof.REV].values()}
+        self.assertEqual(sorted(revs), ["OPE-1-CL", "OPE-2-CL"])
+        self.assertEqual((revs["OPE-1-CL"]["route"], revs["OPE-1-CL"]["workflow_state"], revs["OPE-1-CL"]["difference"],
+                          revs["OPE-1-CL"]["size"]), ("Store", cof.R_OPEN, -50.0, 50.0))
+        self.assertEqual((revs["OPE-2-CL"]["route"], revs["OPE-2-CL"]["workflow_state"], revs["OPE-2-CL"]["size"]),
+                         ("Treasury", cof.R_TREAS, 600.0))
+        self.assertEqual((revs["OPE-2-CL"]["cashier"], revs["OPE-2-CL"]["store"], revs["OPE-2-CL"]["details"]),
+                         ("cashier-2@shop.example", "Westlands - QS", "Cash +600.00"))
+        self.assertEqual(len(self.s.inserts), 2)
+        self.assertEqual({b.get("workflow_state") for _, b in self.s.inserts}, {None})       # made in To review
+        self.assertEqual([(w[0], w[2]) for w in self.s.writes if w[0] == cof.REV], [(cof.REV, {"workflow_state": cof.R_TREAS})])
+        self.assertEqual(sum(1 for x in self.safe()["lines"] if x["kind"] == "Petty cash"), 1)
+
+    def test_s3_no_treasury_limit_keeps_every_review_with_the_store(self):
+        self.s.warehouses[0]["pp_cof_treasury_above"] = 0
+        self.press()
+        self.assertEqual({r["route"] for r in self.s.own[cof.REV].values()}, {"Store"})
+
+    def test_s4_close_needs_a_count_and_a_reason_for_a_difference_then_closes_once(self):
+        code, out = self.press("close")
+        self.assertEqual((out["message"]["level"], self.safe()["workflow_state"]), ("warning", cof.S_OPEN))
+        self.assertIn("Count the safe", out["message"]["body"])
+        self.safe().update(counted=54300.0)
+        code, out = self.press("close")
+        self.assertIn("short by 50.00", out["message"]["body"])
+        self.assertEqual(self.safe()["workflow_state"], cof.S_OPEN)
+        self.safe().update(difference_reason="a 50 note in the wrong bag")
+        code, out = self.press("close")
+        self.assertEqual((out["message"]["level"], self.safe()["workflow_state"]), ("success", cof.S_CLOSED))
+        self.assertEqual((self.safe()["difference"], self.safe()["to_bank"]), (-50.0, 54300.0))
+        code, out = self.press("safe")
+        self.assertEqual(out["message"]["body"], app.NOT_OPEN)
+
+    def test_s5_a_count_that_adds_up_closes_without_a_reason_and_keeps_the_float(self):
+        self.safe().update(counted=54350.0, float_kept=10000.0)
+        code, out = self.press("close")
+        self.assertEqual(self.safe()["workflow_state"], cof.S_CLOSED, out)
+        self.assertEqual((self.safe()["difference"], self.safe()["to_bank"]), (0.0, 44350.0))
+        self.assertIn("The count adds up", out["message"]["body"])
+
+    def test_s6_the_first_safe_day_keeps_its_typed_opening(self):
+        for n in ("SAFE-0", "SAFE-00"):
+            self.s.own[cof.SAFE].pop(n)
+        self.safe().update(opening=1234.0)
+        self.press()
+        self.assertEqual((self.safe()["opening"], self.safe()["expected"]), (1234.0, 15584.0))
+
+    def test_s6b_an_earlier_safe_day_left_open_is_closed_first(self):
+        self.s.own[cof.SAFE]["SAFE-0"]["workflow_state"] = cof.S_OPEN
+        code, out = self.press()
+        self.assertEqual(out["message"]["body"], app.EARLIER_OPEN.format("SAFE-0", "2026-12-08"))
+        self.assertEqual((self.s.writes, self.s.inserts), ([], []))
+
+    def test_s7_an_edit_meanwhile_is_never_written_over(self):
+        real = self.s.doc
+
+        def doc(doctype, name, timeout=None):
+            d = real(doctype, name)
+            self.s.own[doctype][name]["modified"] = "someone-else"
+            return d
+        self.s.doc = doc
+        code, out = self.press()
+        self.assertEqual(out["message"]["body"], app.CHANGED)
+        self.assertEqual([w for w in self.s.writes if w[0] == cof.SAFE], [])      # the reviews stand on their own
+
+    def test_s8_the_reads_ask_only_for_the_tills_cash_records(self):
+        self.press()
+        types = {r[1] for r in self.s.reads}
+        self.assertEqual(types, {cof.SAFE, cof.BANK, cof.REV, "POS Profile", "Warehouse", "Reason Code Master",
+                                 "Mode of Payment", "POS Opening Entry", "POS Closing Entry", "POS Opening Entry Detail",
+                                 "Cash In Out", "POS Closing Entry Detail"})
+        self.assertNotIn(("rows", "POS Invoice"), {r[:2] for r in self.s.reads})
+
+
+class BankingTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.safe()["counted"] = 54350.0
+        self.press("close")
+        self.s.record(cof.BANK, "BANK-1", safe_day="SAFE-1", workflow_state=cof.B_PREP, notes=[])
+
+    def bank(self):
+        return self.s.own[cof.BANK]["BANK-1"]
+
+    def test_b1_from_an_open_safe_day_nothing_is_worked_out(self):
+        self.s.own[cof.SAFE]["SAFE-1"]["workflow_state"] = cof.S_OPEN
+        code, out = self.press("banking", "BANK-1")
+        self.assertIn("Close safe day SAFE-1 first", out["message"]["body"])
+        self.assertEqual([w for w in self.s.writes if w[0] == cof.BANK], [])
+
+    def test_b2_the_notes_and_coins_then_the_count_and_the_expected(self):
+        self.s.record(cof.BANK, "BANK-2", safe_day="SAFE-1", workflow_state=cof.B_PREP, prepared=4350.0)
+        self.s.record(cof.BANK, "BANK-3", safe_day="SAFE-1", workflow_state=cof.B_CANC, prepared=999.0)
+        self.press("banking", "BANK-1")
+        b = self.bank()
+        self.assertEqual([(r["denomination"], r["value"], r["count"]) for r in b["notes"]][:2],
+                         [("KES 1000", 1000.0, 0), ("KES 500", 500.0, 0)])
+        self.assertEqual((b["expected"], b["prepared"], b["store"]), (50000.0, 0.0, "Westlands - QS"))
+        for r in b["notes"]:
+            r["count"] = {1000.0: 49, 500.0: 1, 200.0: 2, 100.0: 1}.get(r["value"], 0)
+        code, out = self.press("banking", "BANK-1")
+        self.assertEqual((self.bank()["prepared"], self.bank()["difference"]), (50000.0, 0.0))
+        self.assertIn("prepared 50,000.00 KES in 4 kinds of notes and coins.", out["message"]["body"])
+
+    def test_b3_hand_over_needs_the_crew_the_time_and_the_signed_receipt(self):
+        self.press("banking", "BANK-1")
+        for r in self.bank()["notes"]:
+            r["count"] = 54 if r["value"] == 1000.0 else 0
+        code, out = self.press("handover", "BANK-1")
+        self.assertIn("the crew member's name, their ID, the date, the time and the signed receipt", out["message"]["body"])
+        self.bank().update(crew_name="J. Otieno", crew_id="ID 2231", handed_over_on="2026-12-10",
+                           handed_over_at="09:15:00", receipt="/private/files/receipt.pdf")
+        code, out = self.press("handover", "BANK-1")
+        self.assertIn("short by 350.00", out["message"]["body"])
+        self.assertEqual(self.bank()["workflow_state"], cof.B_PREP)
+        self.bank()["difference_reason"] = "coins kept for change"
+        code, out = self.press("handover", "BANK-1")
+        self.assertEqual((self.bank()["workflow_state"], out["message"]["level"]), (cof.B_HANDED, "success"))
+        code, out = self.press("banking", "BANK-1")
+        self.assertEqual(out["message"]["body"], app.NOT_PREPARED)
+
+    def test_b4_a_handed_over_banking_is_on_the_next_safe_day(self):
+        self.press("banking", "BANK-1")
+        for r in self.bank()["notes"]:
+            r["count"] = 54 if r["value"] == 1000.0 else (3 if r["value"] == 100.0 else (1 if r["value"] == 50.0 else 0))
+        self.bank().update(crew_name="J", crew_id="1", handed_over_on="2026-12-10", handed_over_at="09:00:00",
+                           receipt="/f.pdf")
+        self.press("handover", "BANK-1")
+        self.s.record(cof.SAFE, "SAFE-2", store=self.s.store, date="2026-12-10", workflow_state=cof.S_OPEN, lines=[])
+        self.press("safe", "SAFE-2")
+        d = self.s.own[cof.SAFE]["SAFE-2"]
+        self.assertEqual((d["opening"], [(x["kind"], x["amount_out"], x["note"]) for x in d["lines"]]),
+                         (54350.0, [("Banking", 54350.0, "")]))
+
+
+class AuditTest(Base):
+    def test_a1_the_days_spot_counts_and_the_safes_expected(self):
+        self.s.spot = [{"name": "sc1", "pos_opening_entry": "OPE-1", "counted_amount": 14900.0,
+                        "expected_amount": 15000.0, "counted_by": "mgr@shop.example", "counted_at": "2026-12-09 12:00:00"},
+                       {"name": "sc2", "pos_opening_entry": "OPE-OTHER", "counted_amount": 1.0, "expected_amount": 0.0,
+                        "counted_by": "x", "counted_at": "2026-12-09 12:00:00"},
+                       {"name": "sc3", "pos_opening_entry": "OPE-OLD", "counted_amount": 1.0, "expected_amount": 0.0,
+                        "counted_by": "x", "counted_at": "2026-12-08 12:00:00"}]
+        self.press()
+        self.s.record(cof.AUDIT, "AUDIT-1", store=self.s.store, date=DAY, kind="Spot", safe_counted=54000.0)
+        code, out = self.press("audit", "AUDIT-1")
+        a = self.s.own[cof.AUDIT]["AUDIT-1"]
+        self.assertEqual([(t["till"], t["difference"], t["counted_by"]) for t in a["tills"]],
+                         [("Till 1-T", -100.0, "mgr@shop.example")])
+        self.assertEqual((a["safe_expected"], a["safe_difference"], a["tills_difference"]), (54350.0, -350.0, -100.0))
+        self.assertIn("The safe is short by 350.00 KES", out["message"]["body"])
+
+
+class CallTest(Base):
+    def test_c1_each_button_takes_only_its_own_secret_and_a_bad_signature_is_refused(self):
+        self.assertEqual(self.press("safe", secret="close-secret")[0], 401)
+        raw = body()
+        h = signed(raw, "safe-secret", ts=time.time() - 3600)
+        self.assertEqual(self.svc.handle("POST", "/cof/safe", h, raw)[0], 401)
+        self.assertEqual(self.s.reads, [])
+        self.assertEqual(self.press("safe")[0], 200)
+
+    def test_c2_a_record_of_another_type_is_refused_before_anything_is_read(self):
+        code, out = self.press("banking", "SAFE-1", doctype=cof.SAFE)
+        self.assertEqual(code, 400)
+        self.assertEqual(self.s.reads, [])
+
+    def test_c3_the_apps_user_refused_by_the_site_is_said_in_words(self):
+        self.s.refuse = (403, "PermissionError")
+        code, out = self.press()
+        self.assertEqual((code, out["message"]["body"]), (200, app.REFUSED))
+
+    def test_c4_another_417_is_not_called_a_rights_problem(self):
+        self.s.refuse = (417, "ValidationError")
+        self.assertEqual(self.press()[0], 502)
+
+    def test_c5_a_test_call_runs_nothing(self):
+        raw = body()
+        h = dict(signed(raw, "safe-secret"), **{"X-iVendNext-Test": "1"})
+        self.assertEqual(self.svc.handle("POST", "/cof/safe", h, raw), (200, {"test": "ok", "point": "safe"}))
+        self.assertEqual(self.s.reads, [])
+
+    def test_c6_health_and_an_unknown_route(self):
+        self.assertEqual(self.svc.handle("GET", "/health", {}, b""), (200, {"ok": 1}))
+        self.assertEqual(self.svc.handle("POST", "/", {}, b"")[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
