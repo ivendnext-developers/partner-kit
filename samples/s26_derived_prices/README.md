@@ -2,6 +2,8 @@
 
 One price list worked out from another: the selling list is 1.5 times the buying list, or the wholesale list is 0.9 of the retail list. A rule may name an item group, so dairy takes one mark-up and bakery another on the same list. When someone changes a price on the source list, the app changes the derived price within seconds. Nothing changes at the till: the cashier sells at the list's price as before. A price a person set on the target list is kept and listed, never overwritten. A deleted source price ends its derived price from yesterday, and a rule's target can be another rule's source.
 
+![A derived price rule in Desk, as the App library's copy shows it: from the cost list to the shelf list, every item, 1.65 times the cost, rounded up to the next 1](screenshots/01_a_rule_by_item_group.png)
+
 **Industries:** every industry
 
 ## Start from it
@@ -38,6 +40,10 @@ The service runs on your server with the integration user's key in the environme
 
 - Try installs the rule list but does not run the service. On the tried site, make a user of your own, give it your app's role ending *Integration* (your prefix, then Integration) and press *Generate Keys* on it (not on the app's own user: its key is the hosted part's). Then run it from `service/dpl/` in the app you made, as [Run it](#run-it) says, with `DPL_KEY` and `DPL_SECRET` that key's and `--base https://<the tried site>`.
 - In Desk, open your app's rule list (its name starts with your prefix and ends in *Rule*), make a rule from one price list to another and tick *Enabled*. Change an item's price on the source list: its derived price on the target list changes within seconds.
+
+At the foot of each rule, *What the service says*:
+
+![What the service says: Running, worked out over the whole list](screenshots/02_what_the_service_says.png)
 
 ## Versions
 
