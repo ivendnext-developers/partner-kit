@@ -73,5 +73,25 @@ class ServiceLabel(unittest.TestCase):
             bad = [r for r in site(json.loads(f.read_text())) if "label" in r["reason"]]
             self.assertEqual(bad, [], f.parent.name)
 
+
+class NotificationCalls(unittest.TestCase):
+    def note(self, **kw):
+        m = copy.deepcopy(BASE)
+        m["notifications"] = [dict({"name": "PP CCB Ready", "document_type": "Delivery Note", "event": "New",
+                                    "subject": "Ready: {{ doc.name }}", "message": "<p>{{ doc.customer or doc.name }}</p>"}, **kw)]
+        return site(m)
+
+    def test_fields_compared_and_shown_pass_and_a_call_is_refused(self):
+        # the refusal met on the v16 test bench on 2026-12-10 (S67)
+        self.assertEqual(self.note(), [])
+        self.assertEqual(self.note(condition="doc.grand_total > 50000"), [])
+        self.assertEqual(self.note(message="<p>(see {{ doc.name }})</p>"), [])          # a bracket outside the tags
+        self.assertEqual([r["where"] for r in self.note(message="<p>{{ (doc.why or '') | replace('a', 'b') }}</p>")],
+                         ["notifications[0].message"])
+        self.assertEqual([r["where"] for r in self.note(condition="doc.get('x')")], ["notifications[0].condition"])
+        self.assertEqual([r["where"] for r in self.note(subject="{% if len(doc.items) %}x{% endif %}")],
+                         ["notifications[0].subject"])
+
+
 if __name__ == "__main__":
     unittest.main()
