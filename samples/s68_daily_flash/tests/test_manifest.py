@@ -1,0 +1,123 @@
+"""S68's manifest: the flash and its four tables, written only by the service (read only in Desk); the targets named by
+store and day; the workflow (Accounts Manager approves and reopens); the lock on an approved flash; the notification on
+the workflow's state with the print attached, to the reader role; the button; the app's role's reads and its report.
+
+    python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'test_*.py'
+"""
+
+import datetime
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAMPLE = os.path.dirname(HERE)
+MANIFEST = os.path.join(SAMPLE, "manifest.json")
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), HERE]
+import fls  # noqa: E402
+from test_core import flash  # noqa: E402
+
+sys.path.insert(0, os.path.join(SAMPLE, "..", "..", "tools", "manifest"))
+from validate import validate  # noqa: E402
+
+FEED = {"name": "PP FLS Daily flash feed",
+        "description": "the daily flash service reads the day's sales, tills and targets and writes the flash as this user",
+        "events": ["PP FLS Report"], "reads_events": False}
+ROLE, READER = "PP FLS Integration", "PP FLS Reader"
+
+
+class ManifestTest(unittest.TestCase):
+    def setUp(self):
+        with open(MANIFEST) as f:
+            self.m = json.load(f)
+        self.types = {d["name"]: d for d in self.m["doctypes"]}
+        self.report = {f["fieldname"]: f for f in self.types[fls.REPORT]["fields"]}
+
+    def test_the_kits_checker_passes_it(self):
+        self.assertEqual(validate(self.m), [])
+
+    def test_every_figure_the_service_writes_is_a_read_only_field_of_the_flash(self):
+        f = flash()
+        written = set(f) - {"flash_date", "company"} | {"worked_out_at", "flash_version", "reopened"}
+        self.assertTrue(written <= set(self.report), written - set(self.report))
+        self.assertTrue(all(self.report[k].get("read_only") for k in written))
+        for table in fls.TABLES:
+            child = {x["fieldname"]: x for x in self.types[self.report[table]["options"]]["fields"]}
+            row = f[table][0]
+            self.assertEqual(set(row), set(child), table)
+            self.assertTrue(all(x.get("read_only") for x in child.values()))
+            self.assertFalse(self.report[table].get("reqd"))       # a child table that may be empty is never reqd
+
+    def test_one_flash_a_company_and_day_and_one_target_a_store_and_day(self):
+        self.assertEqual(self.types[fls.REPORT]["autoname"], "format:FLS-{flash_date}-{company}")
+        self.assertEqual(self.types[fls.TARGET]["autoname"], "format:{store}-{target_date}")
+        self.assertTrue(self.types[fls.REPORT]["track_changes"])     # the earlier version stays in its history
+
+    def test_the_workflow_accounts_manager_approves_and_reopens_and_a_reopen_marks_the_flash(self):
+        (wf,) = self.m["workflows"]
+        self.assertEqual([s["state"] for s in wf["states"]], [fls.DRAFT, fls.APPROVED, fls.REOPENED])
+        self.assertEqual(sorted((t["state"], t["next_state"], t["allowed"]) for t in wf["transitions"]),
+                         sorted([(fls.DRAFT, fls.APPROVED, "Accounts Manager"), (fls.APPROVED, fls.REOPENED, "Accounts Manager"),
+                                 (fls.REOPENED, fls.APPROVED, "Accounts Manager")]))
+        (re,) = [s for s in wf["states"] if s["state"] == fls.REOPENED]
+        self.assertEqual((re["update_field"], re["update_value"]), ("reopened", "1"))
+
+    def test_an_approved_flash_is_locked_whole(self):
+        (rule,) = self.m["save_rules"]
+        self.assertEqual((rule["kind"], rule["states"], rule["mode"]), ("locked_in_state", [fls.APPROVED], "refuse"))
+        figures = {k for k, x in self.report.items() if x["fieldtype"] not in ("Section Break", "Column Break")} - {"reopened"}
+        self.assertEqual(set(rule["locked_fields"]), figures)
+
+    def test_the_approved_flash_is_mailed_with_its_print_to_the_reader_role(self):
+        (n,) = self.m["notifications"]
+        self.assertEqual((n["event"], n["value_changed"], n["condition"]),
+                         ("Value Change", "workflow_state", f'doc.workflow_state == "{fls.APPROVED}"'))
+        self.assertEqual(n["recipients"], [{"receiver_by_role": READER}])
+        self.assertEqual((n["attach_print"], n["print_format"]), (1, "PP FLS Daily flash"))
+        self.assertIn("{{ doc.flash_version }}", n["subject"])
+
+    def test_the_print_says_a_draft_is_not_approved(self):
+        html = self.m["print_formats"][0]["html"]
+        self.assertIn('{% if not state.endswith(" Approved") %}', html)
+        self.assertIn("letter_head and not no_letterhead", html)
+
+    def test_one_button_for_finance_on_a_flash_not_approved_sending_its_name(self):
+        (b,) = self.m["desk_actions"]
+        self.assertEqual((b["record_type"], b["label"], b["service"], b["send_fields"]),
+                         (fls.REPORT, "Work out again", "work", "name"))
+        self.assertEqual(sorted(b["roles"]), ["Accounts Manager", "Accounts User"])
+        self.assertEqual(b["conditions"], [{"field": "workflow_state", "operator": "!=", "value": fls.APPROVED}])
+        (s,) = self.m["extension_subscriptions"]
+        self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"]])
+
+    def test_the_install_gives_the_role_its_reads_and_the_tender_report(self):
+        rights = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"]}
+        self.assertTrue(all(r["role"] == ROLE for r in self.m["role_rights"]))
+        self.assertEqual(rights["Tender Collection Report"], None)
+        self.assertEqual(rights["POS Invoice"], ["read", "report"])
+        for dt in ("Sales Invoice", "POS Opening Entry", "POS Closing Entry", "POS Profile", "Warehouse", "Company",
+                   "System Settings"):
+            self.assertEqual(rights[dt], ["read"], dt)
+        self.assertEqual((rights["Mode of Payment"], rights["User"]), (["select"], ["select"]))   # the report's filters
+
+    def test_only_finance_and_the_app_write_and_the_reader_reads(self):
+        perms = {p["role"]: p for p in self.types[fls.REPORT]["permissions"]}
+        self.assertEqual(sorted(k for k, v in perms[ROLE].items() if v == 1), ["create", "read", "write"])
+        self.assertEqual(sorted(k for k, v in perms[READER].items() if v == 1), ["print", "read", "report"])
+        target = {p["role"]: p for p in self.types[fls.TARGET]["permissions"]}
+        self.assertEqual(target["Accounts Manager"].get("import"), 1)
+        self.assertEqual(self.types[fls.TARGET].get("allow_import"), 1)
+        fields = {f["fieldname"] for f in self.types[fls.TARGET]["fields"]}
+        self.assertEqual(fields, {"store", "target_date", "amount", "last_year"})       # what the service reads    # else the site refuses the import right
+
+    def test_the_feed_registration_is_frozen(self):
+        self.assertEqual(self.m["registered_applications"], [FEED])
+
+    def test_the_last_year_is_the_same_weekday(self):
+        d = datetime.date(2026, 12, 9)
+        self.assertEqual(fls.last_year(d).weekday(), d.weekday())
+
+
+if __name__ == "__main__":
+    unittest.main()

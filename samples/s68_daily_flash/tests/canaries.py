@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""S68's canaries: each test that guards a retailer's secret, one flash a press, the day and its company, the channel, the
+tills not closed, the targets, last year and like-for-like, an approved flash, the version after a reopen, a press out
+of time, the pass, or the service's words must go RED when that check is removed. For each mutation this copies the
+sample (and the kit folders it uses) to a temporary folder, runs the one test named on the unmutated copy (it must pass,
+else BROKEN), applies ONE change (the anchor must match exactly once, and a Python mutant must compile), runs the test
+again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S54's: a defect there is a defect here.
+
+    python3 samples/s68_daily_flash/tests/canaries.py      # exit 0 only when every canary is RED
+"""
+
+from __future__ import annotations
+
+import os
+import py_compile
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+T, M, S, D = "test_service.ServiceTest.", "test_service.ManyRetailers.", "service/app.py", "fls.py"
+C = "test_core."
+MF = "test_manifest.ManifestTest."
+
+CANARIES = [
+    ("the press's signature is checked", S, "        if not secrets or all(fls.verify(ts, sig, raw, s.decode()) for s in secrets):",
+     "        if not secrets:", T + "test_s6_a_press_signed_with_another_secret_or_too_old_is_refused_before_any_read"),
+    ("a stale press is refused", D, " or abs((now or time.time()) - int(ts)) > SKEW_S:", ":",
+     T + "test_s6_a_press_signed_with_another_secret_or_too_old_is_refused_before_any_read"),
+    ("one flash a press", D, '    if len(ctx["records"]) != 1:', '    if not ctx["records"]:',
+     T + "test_s7_a_press_on_anything_but_one_flash_is_refused_before_any_read"),
+    ("only flashes are pressed", D, ' or rec.get("doctype") != REPORT or not isinstance', " or not isinstance",
+     T + "test_s7_a_press_on_anything_but_one_flash_is_refused_before_any_read"),
+    ("an approved flash is not worked out", S, "        if doc.get(\"workflow_state\") == fls.APPROVED:", "        if False:",
+     T + "test_s4_an_approved_flash_is_refused_in_words_and_reads_nothing_else"),
+    ("a flash with no company says so", D, "    if not company:", "    if False:",
+     T + "test_s12_a_flash_with_no_company_says_what_to_fix"),
+    ("the till's day-close invoices are not counted twice", S, '                                                                       ["is_consolidated", "=", 0]],',
+     "                                                                       ],", T + "test_s2_the_reads_name_the_day_the_company_last_year_and_the_report"),
+    ("the tender report by till", S, '{"report_by": "POS", ', '{"report_by": "Store", ',
+     T + "test_s2_the_reads_name_the_day_the_company_last_year_and_the_report"),
+    ("a closing still queued or failed is not closed", S, '["status", "in", ["Queued", "Failed"]]', '["status", "in", ["Failed"]]',
+     T + "test_s2_the_reads_name_the_day_the_company_last_year_and_the_report"),
+    ("a queued closing is named before its open till day", D, '        if closing.get(o["name"]) in NOT_CLOSED:',
+     "        if False:", C + "NotClosed.test_open_queued_failed_and_an_earlier_day_still_open"),
+    ("a failed closing of any day is read", S, '[["company", "=", company], ["status", "in", ["Queued", "Failed"]]]',
+     '[["company", "=", company], ["period_start_date", ">=", d], ["status", "in", ["Queued", "Failed"]]]',
+     T + "test_s2_the_reads_name_the_day_the_company_last_year_and_the_report"),
+    ("a day opened after the flash's is not its", D, "        if started > day.isoformat():         # opened after the day: not the day's\n            continue\n",
+     "", C + "NotClosed.test_a_day_opened_after_the_flash_day_is_not_its"),
+    ("another company's till is left out", D, "        if till not in tills:              # another company's till\n            continue\n",
+     "        if till not in tills:\n            tills[till] = \"X\"\n", C + "Figures.test_store_lines_add_their_tills_and_invoices_and_the_stores_add_to_the_flash"),
+    ("another company's tender is left out", D, "        if till not in tills:          # another company's till\n            continue\n        t = ",
+     "        if till not in tills:\n            tills[till] = \"X\"\n        t = ",
+     C + "Figures.test_takings_by_store_and_tender_from_the_report_less_the_change_given"),
+    ("an invoice with no store is under No store", D, '        s = store_row(_text(r.get("store")) or NO_STORE)\n        s["invoice_sales"]',
+     '        s = store_row(_text(r.get("store")) or A_STORE)\n        s["invoice_sales"]',
+     C + "Figures.test_store_lines_add_their_tills_and_invoices_and_the_stores_add_to_the_flash"),
+    ("only the company's stores' targets", D, "        if store in stores or store in by_store:", "        if True:",
+     C + "Figures.test_against_target_reads_only_the_stores_with_one"),
+    ("the percentage of target reads only stores with one", D, '            total["on_target"] += sales', '            pass',
+     C + "Figures.test_against_target_reads_only_the_stores_with_one"),
+    ("like-for-like means sold on both days", D, '        lfl = 1 if sales and s["ly_sold"] and name != NO_STORE else 0', "        lfl = 1",
+     C + "Figures.test_last_year_and_like_for_like"),
+    ("invoices with no store are not like-for-like", D, ' and name != NO_STORE else 0', " else 0",
+     C + "Figures.test_last_year_and_like_for_like"),
+    ("invoices with no store are not a store", D, ' and s["store"] != NO_STORE),', "),",
+     C + "Figures.test_store_lines_add_their_tills_and_invoices_and_the_stores_add_to_the_flash"),
+    ("last year's invoices count", D, '            s = store_row(_text(r.get("store")) or NO_STORE)\n            s["last_year"]',
+     '            continue\n            s["last_year"]', C + "Figures.test_last_year_and_like_for_like"),
+    ("last year is the same weekday", D, "LAST_YEAR_DAYS = 364", "LAST_YEAR_DAYS = 365", C + "Figures.test_last_year_and_like_for_like"),
+    ("an imported last year counts only where none is held", D, '        if not s["ly_sold"] and s.get("ly_imported"):',
+     '        if s.get("ly_imported"):', C + "Figures.test_last_years_sales_imported_with_the_target_count_only_where_none_are_held"),
+    ("an imported last year counts", D, '            s["last_year"], s["ly_sold"] = s["ly_imported"], True', "            pass",
+     C + "Figures.test_last_years_sales_imported_with_the_target_count_only_where_none_are_held"),
+    ("the change given is taken off the takings", D, '            by_tender.setdefault((tills[till], CHANGE), [0.0, 0.0])[0] -= _num(r.get("change"))',
+     "            pass", C + "Figures.test_takings_by_store_and_tender_from_the_report_less_the_change_given"),
+    ("a sale that sold nothing is not counted", S, '                                                                  ["base_net_total", "!=", 0]],',
+     "                                                                  ],", T + "test_s2_the_reads_name_the_day_the_company_last_year_and_the_report"),
+    ("a flash the pass cannot work out is counted failed", S, '                if level == "warning":', "                if False:",
+     T + "test_s10d_a_flash_the_pass_cannot_work_out_is_counted_failed_and_said"),
+    ("an unchanged flash is not written", S, "        if not version and not fls.changed(doc, new):", "        if False:",
+     T + "test_s3_a_second_press_with_nothing_changed_writes_nothing"),
+    ("a table's change is a change", D, "            if any(not _same(o.get(c), v) for c, v in n.items()):", "            if False:",
+     C + "Changed.test_the_same_figures_are_no_change_and_a_blank_number_reads_as_0"),
+    ("a reopened flash is the next version", D, '    if doc.get("workflow_state") == REOPENED and doc.get("reopened") in (1, "1", True):',
+     "    if False:", T + "test_s9_a_reopened_flash_is_the_next_version_once"),
+    ("the version rises once", D, '"reopened": 0}', '"reopened": 1}', T + "test_s9_a_reopened_flash_is_the_next_version_once"),
+    ("a read past the press's time writes nothing", S, '            raise TenantError("the press ran out of time")', "            return most",
+     T + "test_s8c_the_clock_refuses_a_read_once_the_budget_is_spent"),
+    ("no time for the save writes nothing", S, "        if t.rest() < SAVE_FROM:", "        if False:",
+     T + "test_s8b_too_little_time_left_for_the_save_writes_nothing"),
+    ("a refused user is said in words", S, "            if e.code in (401, 403):", "            if False:",
+     T + "test_s5_the_apps_user_refused_is_said_in_words"),
+    ("a refused report is said in words", S, '            return 200, fls.message(REPORT_REFUSED.format(e.report), "warning")',
+     "            raise", T + "test_s5b_a_report_refusing_the_apps_user_is_named_in_words"),
+    ("a flash not found is said", S, "            if e.code == 404:", "            if False:", T + "test_s11_a_flash_not_found_is_said_in_words"),
+    ("the reads go side by side", S, "max_workers=min(READERS, len(calls))", "max_workers=1", T + "test_s13_the_reads_go_side_by_side"),
+    ("the pass makes yesterday's flash once", S, '        for company in sorted(sold - {r.get("company") for r in have if str(r.get("flash_date"))[:10] == d}):',
+     "        for company in sorted(sold):", T + "test_s10_the_pass_makes_yesterdays_flash_once_and_works_out_the_drafts"),
+    ("the pass leaves an approved flash", S, '        todo = [r for r in have if r.get("workflow_state") == fls.DRAFT]', "        todo = list(have)",
+     T + "test_s10_the_pass_makes_yesterdays_flash_once_and_works_out_the_drafts"),
+    ("the pass makes none for a day with no sales", S, '                if r.get("company") and fls._num(r.get("count")):', '                if r.get("company"):',
+     T + "test_s10b_the_pass_makes_none_for_a_day_with_no_sales"),
+    ("the pass uses the site's own day", S, '            name = (door.doc("System Settings", "System Settings", timeout=t.left()) or {}).get("time_zone")',
+     '            name = "Africa/Nairobi"', T + "test_s10c_the_pass_uses_the_sites_own_day"),
+    ("a press before the key is answered in words", S, '        if door is None:\n            return 200, fls.message(NOT_SET_UP, "warning")',
+     "        if door is None:\n            return 502, {}", M + "test_a_press_before_the_key_arrives_is_answered_in_words_and_reads_nothing"),
+    ("the library's prefix is required", S, "        if self.app and not prefix:", "        if False:", M + "test_the_library_prefix_is_required"),
+    ("a record name is one path segment", S, 'urllib.parse.quote(p, safe="")', "urllib.parse.quote(p)",
+     "test_service.ShopApi.test_a_record_name_is_one_path_segment_and_a_redirect_is_not_followed_and_a_report_is_a_form_post"),
+    ("a redirect is never followed", S, "            with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout or self.timeout) as r:",
+     "            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:",
+     "test_service.ShopApi.test_a_record_name_is_one_path_segment_and_a_redirect_is_not_followed_and_a_report_is_a_form_post"),
+    ("a test call never reaches the handler", S, "if testcall.is_test(headers):", "if False:",
+     "test_service.TestCall.test_a_signed_test_call_is_answered_ok_without_the_handler"),
+    ("the answer fits the extension point's words", D, 'body if len(body) <= 280 else body[:279] + "…"', "body",
+     C + "Press.test_every_answer_fits_the_extension_points_words"),
+    ("the approved flash is locked", "manifest.json", '"states": [\n    "PP FLS Approved"\n   ],', '"states": [\n    "PP FLS Reopened"\n   ],',
+     MF + "test_an_approved_flash_is_locked_whole"),
+    ("the mail goes to the reader role", "manifest.json", '"receiver_by_role": "PP FLS Reader"', '"receiver_by_role": "Accounts User"',
+     MF + "test_the_approved_flash_is_mailed_with_its_print_to_the_reader_role"),
+    ("the feed registration is frozen", "manifest.json", '"description": "the daily flash service reads the day\'s sales, tills and targets and writes the flash as this user"',
+     '"description": "the daily flash service reads the sales and writes the flash"', MF + "test_the_feed_registration_is_frozen"),
+]
+
+
+def run(name, path, anchor, mutant, test) -> tuple[str, str]:
+    tmp = tempfile.mkdtemp(prefix="s68-canary-")
+    try:
+        kit = os.path.dirname(os.path.dirname(ROOT))
+        dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
+        shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "screenshots"))
+        for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
+            shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
+        base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                              capture_output=True, text=True, timeout=120)
+        if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing
+            return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
+        f = os.path.join(dest, path)
+        src = open(f).read()
+        if src.count(anchor) != 1:
+            return "BROKEN", f"anchor found {src.count(anchor)} times"
+        open(f, "w").write(src.replace(anchor, mutant))
+        if f.endswith(".py"):
+            py_compile.compile(f, doraise=True)
+        p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                           capture_output=True, text=True, timeout=120)
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        return ("RED" if p.returncode else "GREEN"), last
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    bad = 0
+    for c in CANARIES:
+        verdict, last = run(*c)
+        bad += verdict != "RED"
+        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    sys.exit(1 if bad else 0)
