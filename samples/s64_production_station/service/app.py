@@ -1045,7 +1045,9 @@ class Service:
             return pst.message(f"{got[0]['name']} is already raised for this day.", "warning", refresh=False)
         short = pst.short_of(doc.get("lines") or [])
         if not short:
-            return pst.message("Nothing is left to make: press Work out the day first.", "warning", refresh=False)
+            words = ("Nothing is left to make: the day's plan is made." if doc.get("lines")
+                     else "Nothing is left to make: press Work out the day first.")
+            return pst.message(words, "warning", refresh=False)
         items, boms, todo = {}, {}, set(short)
         for _ in range(pst.DEPTH + 1):          # the recipes and their parts, a level at a time
             todo -= set(items)

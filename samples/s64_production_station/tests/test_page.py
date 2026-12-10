@@ -299,6 +299,10 @@ class FreshCounter(unittest.TestCase):
                  steps=["tap:Loaf", "type:q-n=7", "timer:60000"])
         self.assertEqual(b["fields"], [{"id": "q-n", "value": "7"}])
 
+    def test_the_counter_shows_before_a_worker_taps(self):
+        a = page(answers={"/pst/board": [FRESH]})
+        self.assertEqual((a["colour"], a["workersTitle"]), ("Store 12 Bakery", "Tap your name"))
+
     def test_a_number_typed_for_one_item_never_follows_to_another(self):
         a = page(answers={"/pst/board": [FRESH]}, storage={FKEY: "Dee"},
                  steps=["tap:Wasted", "tap:Loaf", "type:q-n=24", "tap:Roll"])

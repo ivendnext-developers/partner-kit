@@ -596,6 +596,11 @@ class Day(Fresh):
         self.assertEqual([("refresh" in r, r.get("refresh")) for r in raw], [(False, None), (True, True)])
         self.assertTrue(all(m.get("body") for m in msgs))
 
+    def test_a_day_whose_plan_is_made_says_so(self):
+        self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"] = [
+            {"item": "LOAF", "planned": 0.0, "made": 10.0, "wasted": 2.0}]              # the walk's day: no sales yet
+        self.assertIn("the day's plan is made", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
+
     def test_a_carcass_recipe_asks_for_carcasses(self):
         self.shop.put("PP PST Production Day", "PST-D-00002", counter="Store 12 Butchery", day="2026-11-04",
                       settings=F.COMPANY, requisition="", summary="", lines=[
