@@ -345,7 +345,7 @@ def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency:
     s = (f"{_money(res['units'])} units sold, {_money(res['sales'])}{cur} before tax, "
          f"{_money(res['discount'])}{cur} discount given")
     if res["lift"] is not None:
-        s += f", {res['lift']:+g}% units on the {days_before} days before"
+        s += f", {res['lift']:+g}% units on the " + ("day before" if days_before == 1 else f"{days_before} days before")
     s += f". Funding {_money(res['funding'])}{cur}"
     if claim["capped"]:
         s += f" (capped: {_money(claim['amount_before_cap'])} before the cap)"
