@@ -313,7 +313,7 @@ class Made(Fresh):
 
     def test_stock_the_counter_does_not_hold_is_refused_in_words_and_nothing_moves(self):
         a = self.call("/pst/make", worker="Dee", item="LOAF", qty=200, req="make-0004")
-        self.assertEqual((a["state"], a["why"]), ("refused", "short"))
+        self.assertEqual((a["state"], a["why"], a["item"]), ("refused", "short_part", "Flour"))   # what it is short of
         self.assertEqual(self.entries(), [])
         self.assertEqual(self.shop.stock[("FLOUR", BAKERY)], 50)
 

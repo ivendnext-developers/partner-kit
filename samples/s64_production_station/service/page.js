@@ -40,7 +40,10 @@
           made: "Made", wasted: "Wasted", cutMode: "Cut", post: "Post", howMany: "How many ({uom})",
           used: "{name} used ({uom})", cutWeight: "{name} ({uom})", why: "Why was it thrown away?",
           posted_made: "Made: {qty} {item}.", posted_wasted: "Wasted: {qty} {item} ({reason}).",
-          posted_cut: "Cut: {qty} of {item} posted.", busy_post: "That entry is still being posted. Wait a moment, then tap Post again.",
+          posted_cut: "Cut: {qty} of {item} posted.", noValue: " No value: {items}.",
+          byWeight: " Split by weight: no cut has a price on the selling price list.",
+          short_part: "Not enough {item} at the counter for this batch. Tell your lead.",
+          lots: "{item} needs its lots set up. Tell your lead (Automatically Create New Batch on the item).", busy_post: "That entry is still being posted. Wait a moment, then tap Post again.",
           noReasons: "No waste reasons are set up. Tell your lead.", noRecipes: "No recipes are set up for this counter. Tell your lead.",
           lostPost: "That did not come back. Tap Post again: it posts once.", noCounter: "This station's counter is not set up. Tell your lead.",
           no_qty: "Type how many, then Post.", no_recipe: "That item has no recipe the station can use. Tell your lead.",
@@ -75,7 +78,10 @@
           made: "Hecho", wasted: "Desperdicio", cutMode: "Despiece", post: "Registrar", howMany: "Cuántos ({uom})",
           used: "{name} usado ({uom})", cutWeight: "{name} ({uom})", why: "¿Por qué se tiró?",
           posted_made: "Hecho: {qty} {item}.", posted_wasted: "Desperdicio: {qty} {item} ({reason}).",
-          posted_cut: "Despiece: {qty} de {item} registrado.", busy_post: "Esa entrada aún se está registrando. Espere un momento y toque Registrar otra vez.",
+          posted_cut: "Despiece: {qty} de {item} registrado.", noValue: " Sin valor: {items}.",
+          byWeight: " Repartido por peso: ningún corte tiene precio en la lista de venta.",
+          short_part: "No hay suficiente {item} en el mostrador para este lote. Avise a su responsable.",
+          lots: "{item} necesita sus lotes configurados. Avise a su responsable (Crear lote automáticamente en el artículo).", busy_post: "Esa entrada aún se está registrando. Espere un momento y toque Registrar otra vez.",
           noReasons: "No hay motivos de desperdicio configurados. Avise a su responsable.",
           noRecipes: "No hay recetas configuradas para este mostrador. Avise a su responsable.",
           lostPost: "No volvió la respuesta. Toque Registrar otra vez: se registra una sola vez.",
@@ -249,6 +255,9 @@
       if (a.state === "posted") {
         pending = null;
         note("posted_" + a.what, { qty: a.qty, item: a.item, reason: a.reason || "" }, true);
+        // v15: which cuts went in at no value, and a split by weight when no cut is priced (the lead may add the price)
+        if (a.no_value && a.no_value.length) $("note").textContent += w("noValue", { items: a.no_value.join(", ") });
+        if (a.by_weight) $("note").textContent += w("byWeight");
         Array.prototype.forEach.call($("fields").querySelectorAll(".ivn-input"), function (i) { i.value = ""; });
       } else if (a.state === "unavailable") {
         pending = { key: key, req: req };          // the next Post of the same entry is this one again

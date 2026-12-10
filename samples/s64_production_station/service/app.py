@@ -809,7 +809,9 @@ class Service:
             return door.insert("Stock Entry", body, timeout=POST_S), ""
         except TenantError as e:
             if e.refused and e.code not in (401, 403) and e.kind != STALE:
-                return None, "short" if e.kind in SHORT else "engine"
+                if e.kind in SHORT:
+                    return None, "short"
+                return None, "lots" if ("Batch" in e.kind or "Serial" in e.kind) else "engine"
             raise
 
     @staticmethod
@@ -838,9 +840,25 @@ class Service:
             se, why = self._post(door, pst.manufacture(pst.text(settings.get("company")), counter["warehouse"],
                                                        s["name"], req or "", worker, make[item], qty,
                                                        pst.text(stocked[item].get("stock_uom"))))
+            if why == "short":              # name the ingredient the counter is short of
+                part = self._short_part(door, counter["warehouse"], make[item], qty)
+                if part:
+                    return _refused("short_part", item=part)
             if why:
                 return _refused(why, item=stocked[item].get("item_name") or item)
         return self._posted_answer(se, "made", item=stocked[item].get("item_name") or item, qty=qty)
+
+    def _short_part(self, door, wh: str, bom: dict, made: float) -> str:
+        """The first ingredient the counter's store holds less of than the batch draws, by its name, or ""."""
+        lines = pst.made_lines(bom, pst.batch_of(made, bom.get("process_loss_percentage"))[0])
+        have = {r.get("item_code"): float(r.get("actual_qty") or 0) for r in door.rows(
+            "Bin", ["item_code", "actual_qty"], [["warehouse", "=", wh], ["item_code", "in", [c for c, _, _ in lines]]],
+            limit=100)}
+        names = {pst.text(r.get("item_code")): pst.text(r.get("item_name"), 80) for r in bom.get("items") or []}
+        for code, q, _ in lines:
+            if have.get(code, 0.0) + 1e-9 < q:
+                return names.get(code) or code
+        return ""
 
     def waste_tap(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict) -> dict:
         """What the counter threw away, and why: a Material Issue whose type is the reason."""
@@ -947,7 +965,8 @@ class Service:
             except TenantError:
                 pass
             return _refused(why, item=carcass)
-        return self._posted_answer(done, "cut", item=carcass, qty=used,
+        priced = any(price.get(i) for i, _, _ in cuts_in)
+        return self._posted_answer(done, "cut", item=carcass, qty=used, by_weight=not priced,
                                    no_value=[names[i] for i, _, _ in cuts_in if not amounts.get(i)])
 
     # ── a production day (Desk): the plan, and the requisition from the main store ──

@@ -6,7 +6,7 @@ A thrift chain's processing room sorts and prices donated goods all day. At a st
 
 **A fresh counter (0.2.0).** A supermarket's bakery, deli and butchery use the same station. The worker taps their name, then **Made**, **Wasted** or **Cut**: what was made and how many (the engine's own Manufacture from the item's default recipe, valued at its ingredients' stock value), what was thrown away, how much and why (a Material Issue whose Stock Entry Type is the reason the retailer named), or a carcass, its weight and each cut's weight. The section head's **Production day** in Desk works out the day's plan from the last four same weekdays' sales and raises the requisition from the main store.
 
-**Industries:** Thrift and resale; supermarkets and grocery (fresh counters)
+**Industries:** Grocery, Thrift and resale
 
 **When to use it:** a processing room tags priced goods from fixed price points by category, with a tag colour that turns each week, and its workers are not iVendNext users (many are in job-training programmes: the screen is learned in one shift).
 
@@ -37,15 +37,16 @@ More: the [recipe](../../recipes/production_station.md).
 5. **The station's browser.** In the shortcut that opens Chrome on the station, add `--kiosk-printing` after the program's name in the shortcut's *Target* box (for example `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing`); the same switch goes after `msedge.exe` for Edge. Make the label printer the station's default printer. Each tap then prints with no window. On a tablet the system's print sheet opens on each tag: one more tap.
 6. **The label printer.** The tag is sized in millimetres from the settings: set the same width and height in the printer's driver, and print one tag on your own printer and tag stock before the first shift.
 
-The manifest's `role_rights` give the app's own role what its service needs and no more: read on Item, Warehouse and System Settings (the site's time zone, for today's colour), read, write, create and submit on Stock Entry (the carts' two entries), the lookups those need, and, for sell-through, the retailer's own *POS Sale Report* with Read and Report on POS Invoice (the till's sales). From 0.2.0, for a fresh counter, it also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM, creates and submits Material Request, and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no customer and sends nothing elsewhere.
+The manifest's `role_rights` give the app's own role what its service needs and no more: read on Item, Warehouse and System Settings (the site's time zone, for today's colour), read, write, create and submit on Stock Entry (the carts' two entries), the lookups those need, and, for sell-through, the retailer's own *POS Sale Report* with Read and Report on POS Invoice (the till's sales). From 0.2.0, for a fresh counter, it also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM, creates and submits Material Request, makes and submits a lot-tracked item's Serial and Batch Bundle (read on Batch), and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no customer and sends nothing elsewhere.
 
 **A fresh counter, in this order** (nothing here changes a tagging station):
 
 1. **The recipes.** Each item the counter makes has a default recipe (BOM): *10 Loaf = 5 kg Flour + 0.5 kg Butter*. A carcass's recipe is the main cut's default recipe, with the carcass as its one ingredient and the other cuts in its other outputs: on v16 *Secondary items* with each cut's cost share (bone and trim at 0); on v15 *Scrap items*. Leave *Validate components quantities per BOM* off in Manufacturing Settings (its default): a carcass is cut to its own weights. After a site moves from v15 to v16, make each carcass recipe again with each cut's cost share: the move turns v15's scrap rows into rows valued at their own last rate.
 2. **The waste reasons.** A **Stock Entry Type** for each reason the counter throws things away (*Expired*, *Damaged*), each with the purpose *Material Issue*.
 3. **The counters.** In **PP PST Settings**, a row of **Fresh counters** for each counter: its name (*Store 12 Bakery*), its item group, its store (the warehouse it draws from, puts what it makes into and sells from), its **main store** (where its requisition is raised from) and its **staff**, one name a line (blank: the settings' workers).
-4. **The station.** A **PP PST Station** with its **Fresh counter** set to the counter's name, and **Make link** pressed. On v15 each cut needs its selling price on the default selling price list: a cut's rate is its share of weight x price of the carcass's cost, and a cut with no price (bone and trim) is at no value.
-5. **The day.** The section head makes a **PP PST Production Day** for the counter, presses **Work out the day**, then **Raise requisition** with the day it is needed by. The main store sends what the requisition asks for with its own stock transfer, as it does today; until it arrives, the counter's store may not hold enough to post a batch, and the station says so. The two buttons are answered by a third service, *Production day service*: an update from 0.1.0 keeps the two services you have, switched on and consented.
+4. **Lots.** An item the counter makes or cuts that is tracked by lot needs *Automatically Create New Batch*; the lots drawn are picked oldest first by Stock Settings' *Auto Create Serial and Batch Bundle For Outward* (on by default).
+5. **The station.** A **PP PST Station** with its **Fresh counter** set to the counter's name, and **Make link** pressed. On v15 each cut needs its selling price on the default selling price list: a cut's rate is its share of weight x price of the carcass's cost, and a cut with no price (bone and trim) is at no value.
+6. **The day.** The section head makes a **PP PST Production Day** for the counter, presses **Work out the day**, then **Raise requisition** with the day it is needed by. The main store sends what the requisition asks for with its own stock transfer, as it does today; until it arrives, the counter's store may not hold enough to post a batch, and the station says so. The two buttons are answered by a third service, *Production day service*: an update from 0.1.0 keeps the two services you have, switched on and consented.
 
 **The engine it needs.** A site whose price labels carry the price their scan reads back: the engine's label fix of 12 October 2026. The app checks every price before it prints it the first time: the engine reads back the barcode it made, and the tag prints only when it reads as the same item at the same price. On an older site a price it cannot carry is refused with *This price cannot be printed on a tag yet. Tell your lead: iVendNext needs an update.*, and prices it can carry still print.
 
@@ -56,7 +57,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (173 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (174 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -67,8 +68,8 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 ## What it does not do
 
 - A tagging station moves no money and states no value: the stock is received at no value, and the price is in the tag. (A fresh counter's entries are valued by the engine, as below.)
-- At a fresh counter: it prints no label (the counter's pack label is the till's own deli label or the scale's), takes no lot or batch choice (the engine picks the carcass's lot and makes the cuts' lots when Stock Settings say so), and works out no yield report of its own (the engine's Stock Ledger and Stock Entry reports carry each entry's value).
-- A station needs the internet to post, and says so on the screen: production is recorded when it is back, and nothing at the till waits for it.
+- At a fresh counter: it prints no label (the counter's pack label is the till's own deli label or the scale's), takes no lot choice (the engine picks the lots drawn, oldest first, and makes a new lot for each batch or cut whose item has *Automatically Create New Batch*), and works out no yield report of its own (the engine's Stock Ledger and Stock Entry reports carry each entry's value).
+- A station needs the internet to post, and says so on the screen: the station keeps nothing offline, so the worker posts again when the screen is back. Nothing at the till waits for it.
 - After a cart is sent, a correction is the lead's own stock entry in Desk.
 - A price at the station is always one of the settings' price points: one-off pieces are priced in the store.
 

@@ -272,7 +272,18 @@ class FreshCounter(unittest.TestCase):
         self.assertIn("Ribeye (Kg)", a["labels"])
         (c,) = [c for c in a["calls"] if c["path"] == "/pst/cut"]
         self.assertEqual((c["bom"], c["used"], c["weights"]), ("BOM-RIB-001", "100", {"RIBEYE": "40", "BONE": "15"}))
-        self.assertEqual(a["note"], "Cut: 100 of Forequarter posted.")
+        self.assertEqual(a["note"], "Cut: 100 of Forequarter posted. No value: Bone.")
+
+    def test_a_lot_refusal_and_a_split_by_weight_say_what_to_do(self):
+        a = page(answers={"/pst/board": [FRESH], "/pst/make": [{"state": "refused", "why": "lots", "item": "Loaf"}]},
+                 storage={FKEY: "Dee"}, steps=["tap:Loaf", "type:q-n=10", "submit:fform"])
+        self.assertEqual(a["note"], "Loaf needs its lots set up. Tell your lead (Automatically Create New Batch on the item).")
+        b = page(answers={"/pst/board": [FRESH], "/pst/cut": [{"state": "posted", "what": "cut", "item": "Forequarter",
+                                                               "qty": 100, "by_weight": True, "no_value": []}]},
+                 storage={FKEY: "Eli"}, steps=["tap:Cut", "tap:Forequarter", "type:q-used=100", "type:q-0=40",
+                                              "submit:fform"])
+        self.assertEqual(b["note"], "Cut: 100 of Forequarter posted. Split by weight: no cut has a price on the selling "
+                                    "price list.")
 
     def test_a_refusal_says_what_to_do(self):
         a = page(answers={"/pst/board": [FRESH], "/pst/make": [{"state": "refused", "why": "short", "item": "Loaf"}]},
