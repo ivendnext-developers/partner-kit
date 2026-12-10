@@ -189,6 +189,7 @@ class Words(unittest.TestCase):
         c = spf.claim_of(terms(), SUMS, {}, [MILK])
         r = spf.results_of([{"item": MILK, "store": A, "units": 14, "sales": 1100}], [{"units": 10}], 9, {}, c, None)
         self.assertIn("+40% units on the 10 days before", spf.summary_of(p, r, c, [], "KES", 10))
+        self.assertIn("+40% units on the day before.", spf.summary_of(p, r, c, [], "KES", 1))
 
     def test_the_lines_are_rounded_to_the_cent_and_the_claim_is_their_sum(self):
         sums = [{"store": s, "item": MILK, "units": "1", "discount": "0.09"} for s in ("S1", "S2", "S3", "S4", "S5")]

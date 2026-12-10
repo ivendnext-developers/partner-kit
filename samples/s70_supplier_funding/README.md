@@ -76,6 +76,10 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 ## Versions
 
+### 0.1.1
+
+- A one-day promotion's lift says *on the day before*, not *on the 1 days before* (found on the demo-site walk). The service only; the manifest is unchanged.
+
 ### 0.1.0
 
 - First version in the kit: a promotion's funding, its results and clashes worked out by a press, and the supplier's claim from the sales (returns taken off, the cap applied), sent and agreed through the workflow and locked once sent.
