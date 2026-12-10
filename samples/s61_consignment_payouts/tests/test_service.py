@@ -97,7 +97,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual({r[1] for r in heads}, {"POS Invoice", "Sales Invoice"})
         self.assertIn("is_consolidated", next(r for r in heads if r[1] == "Sales Invoice")[2])
         self.assertNotIn(("rows", consign.CONSIGNOR, ("name", "consignor_name", "phone", "email"), None), self.s.reads)
-        self.assertIn(("rows", consign.CONSIGNOR, ("name", "share", "since"), None), self.s.reads)   # never the name or contact
+        self.assertIn(("rows", consign.CONSIGNOR, ("name", "share", "since", "terms", "supplier"), None), self.s.reads)   # never the name or contact
 
     def test_s3_a_line_another_payout_holds_is_left_and_a_cancelled_payouts_is_taken(self):
         self.s.payout("CSG-P-00010", consignor="C2", lines=[{"sale_line": "pl1", "sale_type": "POS Invoice", "payout": 40}])
@@ -113,7 +113,8 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("Paid: 64.00 USD", out["message"]["body"])
         self.assertEqual(self.s.writes[n:], [(consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID,
-                                                                       "paid_by": "boss@shop.example", "lines_paid": 4})])
+                                                                       "paid_by": "boss@shop.example", "lines_paid": 4,
+                                                                       "settled_to": "2026-10-31"})])
         self.s.payout("CSG-P-00002")
         self.press(name="CSG-P-00002")
         self.assertEqual(self.lines("CSG-P-00002"), {})                       # nothing is ever paid twice

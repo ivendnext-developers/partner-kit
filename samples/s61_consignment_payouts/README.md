@@ -6,7 +6,9 @@ A resale or consignment store sells pieces it does not own. Each piece belongs t
 
 **Industries:** Thrift and resale
 
-**When to use it:** the retailer sells goods on consignment (second-hand clothing, furniture, books, collectables, luxury resale) and pays consignors a share of each sale.
+**When to use it:** the retailer sells goods on consignment (second-hand clothing, furniture, books, collectables, luxury resale) and pays consignors a share of each sale; or a supermarket sells a supplier's stock on consignment and pays the supplier an agreed cost per unit sold, with a statement per supplier for the ERP's payable.
+
+**A supplier as consignor (1.2.0).** A consignor can name a **Supplier** and take *Cost per unit sold* terms. Each line is then the units sold, in the item's stock unit, at the supplier's buying **Item Price** for the item valid on the sale's date (the latest *Valid from* wins, so a cost change in the month is followed line by line). Every line shows the sale's tax on it, read from the sale (v16's *Item Wise Tax Detail*; on the customers' release each tax row's item detail), and the tax is never part of what is owed. The statement names the supplier and prints the units, the cost and the tax. Consignment stock comes in at no value with a **Material Receipt** whose lines tick *Allow Zero Valuation Rate*; the payable itself stays the ERP's.
 
 ## Start from it
 
@@ -41,6 +43,13 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.0
+
+- **A supplier as consignor:** the consignor's *Terms* (*Share of the sale*, the default, or *Cost per unit sold*) and *Supplier*; at *Cost per unit sold* each line pays the units sold (`stock_qty`) at the supplier's buying Item Price valid on the sale's date, and a sale with no such price works nothing out and says which price to add. The app's role reads Item Price.
+- **The tax column:** each line's tax (`tax_amount`) and the payout's `tax_total`, shown on the statement and never owed.
+- **Reads that stay inside the press's time:** *Pay* writes `settled_to` when the payout held every line owed, and the next work-out reads only lines made from that day on (a paid payout cancelled later brings its lines back in); a cancelled sale is taken back from the payouts paid in the last 120 days.
+- A consignor with no terms answers exactly as before, on this version and on a site still on 1.1. Manifest 0.3.0.
 
 ### 1.1.2
 

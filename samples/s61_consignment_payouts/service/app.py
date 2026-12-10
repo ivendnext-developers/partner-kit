@@ -13,6 +13,11 @@ For the pressed payout it reads, with the app's own integration user's key (that
 user's): the payout, its consignor's share and *Consigned since*, the consignor's payouts (one draft a consignor), the consignor's items
 (each one's own share), every till sale line and Desk invoice line of those items, those sales' headers, the lines other
 payouts already hold, and the lines of the consignor's paid payouts with their sales' state (``consign.work_out``).
+Since 1.2.0 a consignor may be a Supplier on *Cost per unit sold* terms: the press then also reads the supplier's buying
+Item Prices for those items. Every press reads each line's tax (v16: the invoice's Item Wise Tax Detail rows; the
+customers' release: each tax row's ``item_wise_tax_detail``), shown on the statement and never owed. The reads start at
+the window ``consign.window_from`` gives (the last paid payout that held every owed line), and a cancelled sale is taken
+back from the payouts paid in the last ``consign.SETTLE_DAYS`` days, so a busy supplier's press stays inside its time.
 *Work out the payout* writes the payout's lines, its totals and a summary. *Pay this payout* writes nothing but the
 payout's step: it reads the same again and the payout lock's state, checks the payout's lines are exactly what is owed now
 and on no other payout (``consign.check_to_pay``), and only then moves the payout to Paid, which only the app's own role
@@ -63,12 +68,17 @@ CHUNK = 200                          # names a read: fewer reads in the press's 
 READ_S = 6                           # one read may take this long, within BUDGET_S; the site waits 10 seconds at most,
                                      # and a hosted function's cold start (about 2.5 s, APPF run 9) comes first
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
-LINE_READ = ["name", "parent", "item_code", "item_name", "qty", "base_net_amount"]
-HEAD_READ = {"POS Invoice": ["name", "docstatus", "company", "posting_date", "is_return"],
-             "Sales Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "is_consolidated"]}
+LINE_READ = ["name", "parent", "item_code", "item_name", "qty", "stock_qty", "base_net_amount"]
+HEAD_READ = {"POS Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "conversion_rate"],
+             "Sales Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "is_consolidated",
+                               "conversion_rate"]}
+CONSIGNOR_READ = ["name", "share", "since"]
+PRICE_READ = ["item_code", "uom", "currency", "price_list_rate", "valid_from", "valid_upto"]
+TAX_V16 = ("Item Wise Tax Detail", ["parent", "item_row", "amount"])           # amount in the company's currency
+TAX_V15 = ("Sales Taxes and Charges", ["parent", "item_wise_tax_detail"])      # {item code: [rate, amount]} per tax row
 HOLD_READ = ["parent", "sale_row", "sale_line"]
 PAID_READ = ["parent", "sale_type", "sale", "sale_row", "sale_line", "kind", "posting_date", "item_code", "item_name",
-             "sale_amount", "share", "payout"]
+             "sale_amount", "share", "payout"]      # never a 1.2.0 field: a site still on 1.1 refuses a field it lacks
 NOT_SET_UP = ("Consignment payouts is not set up yet: no key from this site has reached it. Ask your manager to check "
               "that the app's user has its key and, if the site could not reach the app, or a key was lost or changed, "
               "to press Connect again on the app.")
@@ -209,37 +219,102 @@ class Service:
                              timeout=self.left(t0))
         return out
 
+    def taxes(self, door, typ: str, lines: list[dict], heads: dict, t0: float) -> dict:
+        """``{sale line: its tax in the company's currency}`` for these lines. v16 keeps it in the invoice's Item Wise Tax
+        Detail rows (by line); the customers' release in each tax row's text (by item code: a code on two lines of one
+        sale is shared by their net amounts). A tax that cannot be read is left blank: it is shown, never owed."""
+        parents = {r.get("parent") for r in lines if r.get("parent")}
+        if not parents:
+            return {}
+        out: dict[str, consign.Decimal] = {}
+        try:
+            for r in self._in(door, TAX_V16[0], TAX_V16[1], "parent", parents, t0, parent=typ):
+                a = consign.money(r.get("amount"))
+                if a is not None and r.get("item_row"):
+                    out[r["item_row"]] = out.get(r["item_row"], consign.Decimal(0)) + a
+            return out
+        except TenantError as e:
+            if e.code not in (403, 404, 417):       # no such record type here: the customers' release
+                raise
+        try:
+            rows = self._in(door, TAX_V15[0], TAX_V15[1], "parent", parents, t0, parent=typ)
+        except TenantError as e:
+            if e.code not in (403, 404, 417):
+                raise
+            return {}                               # neither shape reads here: the tax column stays blank
+        by_code: dict[tuple, consign.Decimal] = {}
+        for r in rows:
+            try:
+                detail = json.loads(r.get("item_wise_tax_detail") or "{}")
+            except ValueError:
+                continue
+            rate = consign.money((heads.get((typ, r.get("parent"))) or {}).get("conversion_rate")) or consign.Decimal(1)
+            for code, v in (detail.items() if isinstance(detail, dict) else []):
+                a = consign.money(v.get("tax_amount") if isinstance(v, dict) else (v[1] if isinstance(v, list) and len(v) > 1 else None))
+                if a is not None:
+                    k = (r.get("parent"), code)
+                    by_code[k] = by_code.get(k, consign.Decimal(0)) + a * rate
+        for (sale, code), tax in by_code.items():
+            mine = [r for r in lines if r.get("parent") == sale and r.get("item_code") == code and r.get("name")]
+            net = sum((consign.money(r.get("base_net_amount")) or consign.Decimal(0) for r in mine), consign.Decimal(0))
+            for r in mine:
+                part = consign.money(r.get("base_net_amount")) or consign.Decimal(0)
+                out[r["name"]] = tax * part / net if net else tax / len(mine)
+        return out
+
     def owed(self, door, p: dict, t0: float) -> tuple[list[dict], str, dict]:
         """(every line the payout's consignor is owed now, the words when none can be worked out, the holds)."""
-        found = door.rows(consign.CONSIGNOR, ["name", "share", "since"], [["name", "=", p.get("consignor")]],
-                          timeout=self.left(t0))
+        try:                            # never the consignor's name or contact: only what the work-out needs
+            found = door.rows(consign.CONSIGNOR, CONSIGNOR_READ + ["terms", "supplier"],
+                              [["name", "=", p.get("consignor")]], timeout=self.left(t0))
+        except TenantError as e:        # a site still on 1.1 has no terms or supplier: a share, as before
+            if e.code != 417 or e.kind in RIGHTS_KINDS:
+                raise
+            found = door.rows(consign.CONSIGNOR, CONSIGNOR_READ, [["name", "=", p.get("consignor")]],
+                              timeout=self.left(t0))
         if not found:
             return [], NO_CONSIGNOR, {}
-        mine = door.rows(consign.PAYOUT, ["name", "company", "workflow_state", "lines_paid"],
-                         [["consignor", "=", p["consignor"]]], timeout=self.left(t0))
+        con = found[0]
+        mine = door.rows(consign.PAYOUT, ["*"], [["consignor", "=", p["consignor"]]], timeout=self.left(t0))
         drafts = sorted(r["name"] for r in mine if r.get("name") != p.get("name")
                         and (r.get("workflow_state") or consign.DRAFT) == consign.DRAFT)
         if drafts:                      # one draft a consignor: a second would hide the first one's lines from it
             return [], OTHER_DRAFT.format(drafts[0]), {}
-        paid = [r["name"] for r in mine if r.get("workflow_state") == consign.PAID and r.get("company") == p.get("company")]
-        items = {r["name"]: {"item_name": r.get("item_name"), "share": r.get(consign.FIELD + "share")}
-                 for r in door.rows("Item", ["name", "item_name", consign.FIELD + "share"],
+        today = datetime.date.today()
+        recent = today - datetime.timedelta(days=consign.SETTLE_DAYS)
+        paid = [r["name"] for r in mine if r.get("workflow_state") == consign.PAID and r.get("company") == p.get("company")
+                and (consign.date_of(r.get("paid_on")) or today) >= recent]
+        undone = [r["name"] for r in mine if r.get("workflow_state") == consign.CANCELLED and (r.get("lines_paid") or 0)]
+        since_lines = self._in(door, consign.LINE, ["parent", "posting_date"], "parent", undone, t0,
+                               parent=consign.PAYOUT) if undone and any(r.get("settled_to") for r in mine) else []
+        start = consign.window_from([r for r in mine if r.get("company") == p.get("company")], since_lines)
+        items = {r["name"]: {"item_name": r.get("item_name"), "share": r.get(consign.FIELD + "share"),
+                             "stock_uom": r.get("stock_uom")}
+                 for r in door.rows("Item", ["name", "item_name", "stock_uom", consign.FIELD + "share"],
                                     [[consign.FIELD + "consignor", "=", p["consignor"]]], timeout=self.left(t0))
                  if r.get("name")}
+        cost, supplier = consign.is_cost(con.get("terms")), con.get("supplier") or ""
+        prices: dict[str, list] = {}
+        if cost and supplier and items:
+            for r in self._in(door, "Item Price", PRICE_READ, "item_code", items, t0,
+                              filters=[["buying", "=", 1], ["supplier", "=", supplier]]):
+                prices.setdefault(r.get("item_code"), []).append(r)
         settled = self._in(door, consign.LINE, PAID_READ, "parent", paid, t0, parent=consign.PAYOUT) if paid else []
         changed = consign.changed_since_paid([r for r in mine if r["name"] in paid], settled)
         if changed:                     # a paid payout's lines changed since Pay counted them: never pay over it
             return [], CHANGED_SINCE_PAID.format(changed[0]), {}
-        lines, heads = [], {}
+        lines, heads, taxes = [], {}, {}
+        window = [["creation", ">=", start.isoformat()]] if start else []
         for typ in consign.SALE_TYPES:
-            got = self._in(door, typ + " Item", LINE_READ, "item_code", items, t0, filters=[["docstatus", "!=", 0]],
-                           parent=typ) if items else []
+            got = self._in(door, typ + " Item", LINE_READ, "item_code", items, t0,
+                           filters=[["docstatus", "!=", 0]] + window, parent=typ) if items else []
             lines += [dict(r, sale_type=typ) for r in got]
             parents = {r.get("parent") for r in got if r.get("parent")}
             parents |= {r.get("sale") for r in settled if r.get("sale_type") == typ and r.get("sale")}
             for h in self._in(door, typ, HEAD_READ[typ], "name", parents, t0, filters=[["docstatus", "!=", 0]]) \
                     if parents else []:
                 heads[(typ, h.get("name"))] = h
+            taxes.update(self.taxes(door, typ, got, heads, t0))
         keys = [str(r["name"]) for r in lines if r.get("name")]
         held = self._in(door, consign.LINE, HOLD_READ, "sale_row", keys, t0, parent=consign.PAYOUT) if keys else []
         states = {r.get("name"): r.get("workflow_state") or consign.DRAFT
@@ -247,8 +322,10 @@ class Service:
                                      {r.get("parent") for r in held if r.get("parent")}, t0) if held else [])}
         holds = consign.holds_of(held, states, p.get("name"))
         up_to = consign.date_of(p.get("up_to")) or datetime.date.today()
-        rows, why = consign.work_out(found[0].get("share"), items, lines, heads, holds, settled, p.get("company"), up_to,
-                                     consign.date_of(found[0].get("since")))
+        rows, why = consign.work_out(con.get("share"), items, lines, heads, holds, settled, p.get("company"), up_to,
+                                     consign.date_of(con.get("since")), terms=con.get("terms") or "", prices=prices,
+                                     currency=p.get("currency") or "", taxes=taxes, supplier=supplier)
+        p["_terms"], p["_supplier"] = con.get("terms") or "", supplier
         return rows, why, holds
 
     def work(self, door, p: dict, user: str, t0: float) -> dict:
@@ -260,11 +337,14 @@ class Service:
             n += 1
         kept, left = rows[:n], max(0, len(rows) - n)
         sales, part = consign.totals(kept)
-        words = consign.summary_of(kept, left, p.get("currency") or "")
+        cost = consign.is_cost(p.get("_terms"))
+        words = consign.summary_of(kept, left, p.get("currency") or "", cost, p.get("_supplier") or "")
+        tax = sum((r["tax_amount"] for r in kept if r.get("tax_amount") is not None), consign.Decimal(0))
         self.left(t0)                   # out of time after the reads: nothing is written
         door.update(consign.PAYOUT, p["name"], {"lines": consign.as_written(kept), "sales_total": float(sales),
                                                 "payout_total": float(part), "summary": words, "worked_out_by": user,
-                                                "modified": p.get("modified")})
+                                                "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
+                                                "tax_total": float(tax), "modified": p.get("modified")})
         return consign.message(words, "success" if kept else "info", refresh=True)
 
     def pay(self, door, p: dict, user: str, t0: float) -> dict:
@@ -277,8 +357,13 @@ class Service:
         if refused:
             return _warning(refused)
         self.left(t0)
+        held = {consign._key(r) for r in p.get("lines") or [] if isinstance(r, dict)}
+        complete = all(r["sale_line"] in held for r in rows)     # nothing owed is left off: the next reads start later
+        up_to = consign.date_of(p.get("up_to")) or datetime.date.today()
         door.update(consign.PAYOUT, p["name"], {"workflow_state": consign.PAID, "paid_by": user,
-                                                "lines_paid": len(p.get("lines") or []), "modified": p.get("modified")})
+                                                "lines_paid": len(p.get("lines") or []), "modified": p.get("modified"),
+                                                "settled_to": min(up_to, datetime.date.today()).isoformat()
+                                                if complete else None})
         return consign.paid_answer(p.get("payout_total") or 0, p.get("currency") or "")
 
     def run(self, door, sub: str, name: str, user: str) -> dict:

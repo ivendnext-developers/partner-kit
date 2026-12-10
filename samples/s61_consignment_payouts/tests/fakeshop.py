@@ -6,8 +6,12 @@ service sends (=, !=, in) and a table's ``parent``; a write carrying a stale ``m
 from __future__ import annotations
 
 import copy
+import datetime
 
 import consign
+
+
+TODAY = datetime.date.today().isoformat()     # a sale line is made when the test rings it
 
 
 class Refused(Exception):
@@ -23,6 +27,8 @@ def _match(row: dict, flt) -> bool:
         return got != v
     if op == "in":
         return got in v
+    if op == ">=":
+        return got is not None and str(got) >= str(v)
     raise AssertionError(f"filter {op} not in the stand-in")
 
 
@@ -34,6 +40,11 @@ class FakeShop:
         self.lines = {"POS Invoice": [], "Sales Invoice": []}
         self.heads = {"POS Invoice": [], "Sales Invoice": []}
         self.rules = [{"name": "R1", "rule_name": consign.LOCK_RULE, "enabled": 1, "mode": "refuse"}]
+        self.prices: list[dict] = []     # buying Item Prices: item_code, supplier, buying, uom, currency, price_list_rate, ...
+        self.tax_rows: list[dict] = []   # v16 Item Wise Tax Detail: parent, parenttype, item_row, amount
+        self.tax_v15: list[dict] = []    # the customers' release: parent, parenttype, item_wise_tax_detail (text)
+        self.listed = False              # True: the site runs the listed 1.1 manifest (no terms or supplier)
+        self.release = 16                # 15: no Item Wise Tax Detail record type (its read answers 404)
         self.writes: list[tuple[str, str, dict]] = []
         self.reads: list[tuple] = []
         self.refuse = None            # (status, kind) to raise on every call, as the site refusing the app's user
@@ -47,12 +58,16 @@ class FakeShop:
                                              for r in lines], "currency": "USD"}, **kw)
         return self.payouts[name]
 
-    def sale(self, typ, name, lines, company="Shop Co", day="2026-10-10", docstatus=1, is_return=0, consolidated=0):
+    def sale(self, typ, name, lines, company="Shop Co", day="2026-10-10", docstatus=1, is_return=0, consolidated=0,
+             made=None, qty=1, conversion_rate=1):
         self.heads[typ].append({"name": name, "docstatus": docstatus, "company": company, "posting_date": day,
-                                "is_return": is_return, "is_consolidated": consolidated})
+                                "is_return": is_return, "is_consolidated": consolidated,
+                                "conversion_rate": conversion_rate})
         for i, (row, item, amount) in enumerate(lines):
+            n = -qty if is_return else qty
             self.lines[typ].append({"name": row, "parent": name, "item_code": item, "item_name": item.title(),
-                                    "qty": -1 if is_return else 1, "base_net_amount": amount})
+                                    "qty": n, "stock_qty": n, "base_net_amount": amount,
+                                    "creation": (made or TODAY) + " 10:00:00"})
 
     # the record API
     def _tick(self):
@@ -72,6 +87,9 @@ class FakeShop:
         self._tick()
         self.reads.append(("rows", doctype, tuple(fields), parent))
         if doctype == consign.CONSIGNOR:
+            if self.listed and ("terms" in fields or "supplier" in fields):    # a site still on 1.1: no such field
+                from app import TenantError
+                raise TenantError("unknown field", 417, "DataError")
             src = [dict(v, name=k) for k, v in self.consignors.items()]
         elif doctype == "Item":
             src = self.items
@@ -89,9 +107,23 @@ class FakeShop:
             src = [r for p in self.payouts.values() for r in p["lines"]]
         elif doctype == "Retail Save Rule":
             src = self.rules
+        elif doctype == "Item Price":
+            src = self.prices
+        elif doctype == "Item Wise Tax Detail":
+            if self.release == 15:
+                from app import TenantError
+                raise TenantError("no such record type", 404)
+            src = [r for r in self.tax_rows if r.get("parenttype") == parent]
+        elif doctype == "Sales Taxes and Charges":
+            if self.release != 15:              # v16 has no item_wise_tax_detail field: the site refuses the read
+                from app import TenantError
+                raise TenantError("unknown field", 417, "DataError")
+            src = [r for r in self.tax_v15 if r.get("parenttype") == parent]
         else:
             raise AssertionError(doctype)
         out = [r for r in src if all(_match(r, f) for f in filters)]
+        if fields == ["*"]:                     # the parent's own fields, never a table's rows
+            return [{k: v for k, v in r.items() if not isinstance(v, list)} for r in copy.deepcopy(out)]
         return [{k: r.get(k) for k in fields} for r in copy.deepcopy(out)]
 
     def update(self, doctype, name, body):
