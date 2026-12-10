@@ -472,19 +472,20 @@ class Service:
 
     def finding(self, door, run: dict, row: dict, user: str, at: str, today: datetime.date) -> tuple[str, str]:
         """(the row's finding, its owner), the finding and the owner's to-do each made once: a retry finds them."""
-        found = door.rows(tsk.FINDING_DT, ["name", "finding_owner"], [["run", "=", run["name"]], ["row", "=", row["name"]]],
-                          limit=1)
+        found = door.rows(tsk.FINDING_DT, ["name", "finding_owner", "owner"],
+                          [["run", "=", run["name"]], ["row", "=", row["name"]]], limit=1)
         owner = (found[0].get("finding_owner") if found else "") or tsk.owner_of(
             row, self.store_owner(door, run.get("store") or ""), self.keeper(door, run.get("template") or ""), user)
         due = tsk.due_of(row, today)
-        if found:
-            name = found[0]["name"]
-        else:
-            name = door.insert(tsk.FINDING_DT, tsk.new_finding(run, row, owner, due, user, at))["name"]
+        made = found[0] if found else door.insert(tsk.FINDING_DT, tsk.new_finding(run, row, owner, due, user, at))
+        name = made["name"]
         if not door.rows(tsk.TODO, ["name"], [["reference_type", "=", tsk.FINDING_DT], ["reference_name", "=", name]], limit=1):
             subj = tsk.subject(run.get("store") or "", run.get("template") or "", row)
-            door.insert(tsk.TODO, {"allocated_to": owner, "date": due.isoformat(), "reference_type": tsk.FINDING_DT,
-                                   "reference_name": name, "priority": "Medium", "description": tsk.todo_text(subj, due)})
+            # assigned by the app's own user (the finding's maker): a to-do's rights follow who it is assigned to or by,
+            # and the customers' release counts nothing else, so the pass can close it later
+            door.insert(tsk.TODO, {"allocated_to": owner, "assigned_by": made.get("owner") or None, "date": due.isoformat(),
+                                   "reference_type": tsk.FINDING_DT, "reference_name": name, "priority": "Medium",
+                                   "description": tsk.todo_text(subj, due)})
         return name, owner
 
     def write_row(self, door, site: str, user: str, name: str, row_name: str, change) -> dict:

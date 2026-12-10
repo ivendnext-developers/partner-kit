@@ -60,7 +60,7 @@ CANARIES = [
     ("a certified run takes no more answers", S, '            if run.get("status") == tsk.CERTIFIED:\n                raise _Answer(200, _refused(SIGNED_OFF))\n            rows',
      "            if False:\n                raise _Answer(200, _refused(SIGNED_OFF))\n            rows",
      T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
-    ("a retry finds the finding it made", S, "        if found:\n            name = found[0][\"name\"]", "        if False:\n            name = found[0][\"name\"]",
+    ("a retry finds the finding it made", S, "        made = found[0] if found else door.insert(", "        made = door.insert(",
      T + "AnswerTest.test_a_retry_after_a_lost_answer_finds_the_finding_it_made"),
     ("a retry finds the to-do it made", S, '        if not door.rows(tsk.TODO, ["name"], [["reference_type", "=", tsk.FINDING_DT], ["reference_name", "=", name]], limit=1):',
      "        if True:", T + "AnswerTest.test_a_retry_after_a_lost_answer_finds_the_finding_it_made"),
@@ -84,6 +84,8 @@ CANARIES = [
      T + "AnswerTest.test_a_photo_taken_after_the_no_reaches_its_finding"),
     ("head office gets a finding no one else owns", S, '            row, self.store_owner(door, run.get("store") or ""), self.keeper(door, run.get("template") or ""), user)',
      '            row, self.store_owner(door, run.get("store") or ""), "", user)', T + "AnswerTest.test_no_is_a_finding_and_with_no_owner_set_head_office_gets_it"),
+    ("the to-do is assigned by the app's own user", S, '"assigned_by": made.get("owner") or None, ', "",
+     T + "AnswerTest.test_a_number_out_of_range_raises_one_finding_and_one_todo_for_the_stores_owner"),
     # the pass
     ("a template opens from its hour", R, "    return now.time() >= at", "    return True",
      T + "PassTest.test_the_pass_opens_one_run_per_store_once_its_hour_has_come"),

@@ -20,6 +20,7 @@ RUN_SECRET, CERTIFY_SECRET = "run-secret-for-tests", "certify-secret-for-tests"
 STORE, STORE2 = "Store 1 - QC", "Store 2 - QC"
 MANAGER, STAFF, SUPER = "manager1@chain.example.com", "ana@chain.example.com", "sup@chain.example.com"
 HEAD_OFFICE = "ho@chain.example.com"
+APP_USER = "pp_tsk@integration.example"          # the app's own user: whoever the service's writes are made by
 
 
 def context(secret: str, user: str | None, now: float, life: int = 900, **more) -> str:
@@ -53,6 +54,7 @@ class Shop:
 
     def put(self, doctype, name, **values):
         rec = dict(values, name=name, doctype=doctype, modified=self.stamp())
+        rec.setdefault("owner", APP_USER)
         self.db.setdefault(doctype, {})[name] = rec
         return rec
 
@@ -123,6 +125,8 @@ class Shop:
             body.setdefault("answers", [])
         if doctype == "ToDo":
             body.setdefault("status", "Open")
+            if APP_USER not in (body.get("allocated_to"), body.get("assigned_by")):
+                raise app.TenantError("POST ToDo -> HTTP 403", 403, "PermissionError")
         return json.loads(json.dumps(self.put(doctype, name, **body)))
 
     def update(self, doctype, name, body):
