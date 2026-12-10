@@ -41,6 +41,10 @@ The service runs on your server with the integration user's key in the environme
 
 ## Versions
 
+### 0.3.1
+
+- The rule's *Decimal places* label says *your currency's*. Words only.
+
 ### 0.3.0
 
 - **A rule may name an item group** (`item_group`): its items, its sub-groups' included, take that rule; for each item the nearest group's rule wins, and a rule with no group prices every other item. One target list has one rule for each item group: two rules for one list and group are both refused, as two rules for one list were. When an item moves to another group, its price is worked out by its new group's rule at its next source-price change (the feed follows prices, not items), on the same row. A row a rule since switched off or deleted made is taken over the same way, never held as a person's price. The app's role reads Item and Item Group (`role_rights`).

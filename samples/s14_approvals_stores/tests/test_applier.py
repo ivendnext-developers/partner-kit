@@ -230,7 +230,7 @@ class Stores(Base):
         self.app.handle(r)
         self.assertEqual(self.app.rollout("2026-11-01"), {"requests": 1, "written": 1})
         req = self.door.req(r)
-        self.assertEqual((req["rollout_done"], req["rollout_waiting"], req["rollout_detail"]), (1, 1, "Till 2"))
+        self.assertEqual((req["rollout_done"], req["rollout_waiting"], req["rollout_detail"]), (1, 1, "Store A2: Till 2"))
         self.assertEqual(self.app.rollout("2026-11-01"), {"requests": 1, "written": 0})
 
 
@@ -246,8 +246,10 @@ class CompanyRollout(Base):
         self.app.rollout("2026-11-01")
         self.assertEqual((self.door.req(r)["rollout_done"], self.door.req(r)["rollout_waiting"]), (0, 1))
 
-    def test_many_waiting_tills_are_named_up_to_twenty(self):
-        self.assertEqual(A.names([f"T{i:02d}" for i in range(23)]).split(", ")[-1], "T19 and 3 more")
+    def test_waiting_tills_are_named_by_store_with_repeats_counted(self):          # the demo-1 walk: 13 "Mac (BYOD)"
+        self.assertEqual(A.names([("Store 1", "Mac (BYOD)")] * 3 + [("Store 1", "Till 2"), ("Store 2", "Mac (BYOD)")]),
+                         "Store 1: Mac (BYOD) ×3, Till 2; Store 2: Mac (BYOD)")
+        self.assertTrue(A.names([(f"S{i:02d}", "T") for i in range(23)]).endswith("S19: T; and 3 more stores"))
 
 
 class Arithmetic(unittest.TestCase):
