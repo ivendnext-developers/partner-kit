@@ -114,6 +114,6 @@
     "s47_customers_by_store",
     "s49_post_sale_feedback",
     "s50_required_sale_details",
-    "s51_refund_rules", "s65_cash_office", "s66_store_tasks", "s68_daily_flash"
+    "s51_refund_rules", "s65_cash_office", "s66_store_tasks", "s67_loss_prevention", "s68_daily_flash"
   ]
 }
