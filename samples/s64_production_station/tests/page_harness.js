@@ -4,7 +4,8 @@
 // filled at that moment. S59's harness shape (samples/s59_kitchen_screen/tests/page_harness.js), without the layout.
 //
 //   node page_harness.js '<json options>'   → prints one JSON answer
-//   options: {answers: {"/pst/board": [...], ...}, steps: ["tap:<tile words>", "click:<element id>", "hash:<new hash>"],
+//   options: {answers: {"/pst/board": [...], ...}, steps: ["tap:<tile words>", "click:<element id>", "hash:<new hash>",
+//             "type:<box id>=<value>", "submit:<form id>"],
 //             hash, languages, storage ({} or "throws")}
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
@@ -60,7 +61,7 @@ async function run(opts) {
   const store = opts.storage === "throws" ? null : Object.assign({}, opts.storage || {});
   const doc = {
     body, documentElement: html, title: "Production station",
-    getElementById: (id) => byId[id] || null, createElement: element, createElementNS: (ns, t) => element(t),
+    getElementById: (id) => byId[id] || body.all().find((e) => e.id === id) || null, createElement: element, createElementNS: (ns, t) => element(t),
     querySelectorAll: (sel) => body.querySelectorAll(sel),
     styleSheets: [{ href: "https://p.example/ivn-kit.css", cssRules: [] },
                   { href: "https://p.example/page.css", cssRules: [], insertRule(r) { rules.push(r); this.cssRules.push(r); } }],
@@ -113,6 +114,8 @@ async function run(opts) {
       t.click(); t.click();
     } else if (kind === "click") byId[what].click();
     else if (kind === "advance") clock.t += Number(what);
+    else if (kind === "type") { const [id, v] = what.split("="); doc.getElementById(id).value = v; }   // a box typed into
+    else if (kind === "submit") (byId[what].listeners.submit || []).forEach((fn) => fn({ preventDefault() {} }));
     else if (kind === "timer") { const i = pendingTimers.findIndex((t) => t.ms === Number(what)); if (i >= 0) pendingTimers.splice(i, 1)[0].fn(); }
     await settle();
     steps.push({ step: s, note: byId.note.hidden ? "" : byId.note.textContent });
@@ -123,6 +126,8 @@ async function run(opts) {
     note: byId.note.hidden ? "" : byId.note.textContent, noteGood: byId.note.classList.contains("is-good"),
     title: byId.title.textContent, colour: byId.colour.textContent, who: shown("who"), count: shown("count"),
     tiles: tiles().map((t) => ({ text: t.textContent, on: t.classList.contains("is-on"), dir: t.getAttribute("dir"), disabled: t.disabled })),
+    fields: body.all().filter((e) => e.tagName === "INPUT" && !hiddenUp(e)).map((e) => ({ id: e.id, value: e.value || "" })),
+    labels: body.all().filter((e) => e.tagName === "SPAN" && !hiddenUp(e)).map((e) => e.textContent),
     workersTitle: shown("workers-title"), dialogOpen: !!byId["places-dialog"].open, lang: html.getAttribute("lang"),
     printed: body.getAttribute("data-printed"), docTitle: doc.title,
     words: { undo: byId.undo.textContent, full: byId.full.textContent, change: byId.change.textContent },

@@ -34,7 +34,7 @@ class Clock:
 
 def service(shop, clock):
     conf = {"IVN_SHOP_URL": f"https://{F.SITE}", "IVN_SHOP_KEY": "k:s", "IVN_LINK_SECRET": F.SECRET,
-            "IVN_WORK_SECRET": F.WORK_SECRET, "PST_PAGE_URL": F.PAGE}
+            "IVN_WORK_SECRET": F.WORK_SECRET, "IVN_DAY_SECRET": F.DAY_SECRET, "PST_PAGE_URL": F.PAGE}
     return app.Service(conf, tenant=shop, now=clock, clock=clock)
 
 

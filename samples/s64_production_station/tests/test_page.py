@@ -226,5 +226,96 @@ class Station(unittest.TestCase):
         self.assertEqual(keys(en), keys(es))
 
 
+FRESH = {"state": "open", "fresh": True, "title": "Bakery", "counter": "Store 12 Bakery", "workers": ["Dee", "Eli"],
+         "made": [{"item": "LOAF", "name": "Loaf", "uom": "Nos"}],
+         "waste": [{"item": "LOAF", "name": "Loaf", "uom": "Nos"}, {"item": "ROLL", "name": "Roll", "uom": "Nos"}],
+         "reasons": ["Damaged", "Expired"], "currency": "",
+         "cuts": [{"bom": "BOM-RIB-001", "carcass": {"item": "FOREQ", "name": "Forequarter", "uom": "Kg"},
+                   "outputs": [{"item": "RIBEYE", "name": "Ribeye", "uom": "Kg"}, {"item": "BONE", "name": "Bone", "uom": "Kg"}]}]}
+FKEY = "pst.worker.thrift.example.com.PST-S-00001"
+
+
+@unittest.skipIf(NODE is None, "node is not installed")
+class FreshCounter(unittest.TestCase):
+    def test_made_is_an_item_a_number_and_post(self):
+        a = page(answers={"/pst/board": [FRESH], "/pst/make": [{"state": "posted", "what": "made", "entry": "MAT-STE-1",
+                                                                "item": "Loaf", "qty": 10, "value": 9.0}]},
+                 storage={FKEY: "Dee"}, steps=["tap:Loaf", "type:q-n=10", "submit:fform"])
+        self.assertEqual(a["colour"], "Store 12 Bakery")
+        (c,) = [c for c in a["calls"] if c["path"] == "/pst/make"]
+        self.assertEqual((c["item"], c["qty"], c["worker"]), ("LOAF", "10", "Dee"))
+        self.assertTrue(c["req"])
+        self.assertEqual(a["note"], "Made: 10 Loaf.")
+        self.assertEqual(a["fields"], [{"id": "q-n", "value": ""}])        # cleared for the next batch
+        self.assertIsNone(a["count"])                                      # no cart at a fresh counter
+        self.assertEqual(a["prints"], [])
+
+    def test_waste_needs_its_reason_and_a_lost_answer_posts_as_the_same_tap(self):
+        a = page(answers={"/pst/board": [FRESH], "/pst/waste": [{"state": "unavailable"},
+                                                                {"state": "posted", "what": "wasted", "item": "Roll",
+                                                                 "qty": 2, "value": 1.2, "reason": "Expired"}]},
+                 storage={FKEY: "Dee"}, steps=["tap:Wasted", "tap:Roll", "type:q-n=2", "submit:fform", "tap:Expired",
+                                              "submit:fform", "submit:fform"])
+        self.assertEqual(a["steps"][3]["note"], "Tap why it was thrown away.")
+        reqs = [c["req"] for c in a["calls"] if c["path"] == "/pst/waste"]
+        self.assertEqual(len(reqs), 2)
+        self.assertEqual(reqs[0], reqs[1])
+        self.assertEqual(a["steps"][5]["note"], "That did not come back. Tap Post again: it posts once.")
+        self.assertEqual(a["note"], "Wasted: 2 Roll (Expired).")
+
+    def test_a_carcass_asks_its_weight_and_each_cuts(self):
+        a = page(answers={"/pst/board": [FRESH], "/pst/cut": [{"state": "posted", "what": "cut", "item": "Forequarter",
+                                                               "qty": 100, "value": 500.0, "no_value": ["Bone"]}]},
+                 storage={FKEY: "Eli"}, steps=["tap:Cut", "tap:Forequarter", "type:q-used=100", "type:q-0=40",
+                                              "type:q-1=15", "submit:fform"])
+        self.assertIn("Forequarter used (Kg)", a["labels"])
+        self.assertIn("Ribeye (Kg)", a["labels"])
+        (c,) = [c for c in a["calls"] if c["path"] == "/pst/cut"]
+        self.assertEqual((c["bom"], c["used"], c["weights"]), ("BOM-RIB-001", "100", {"RIBEYE": "40", "BONE": "15"}))
+        self.assertEqual(a["note"], "Cut: 100 of Forequarter posted. No value: Bone.")
+
+    def test_a_lot_refusal_and_a_split_by_weight_say_what_to_do(self):
+        a = page(answers={"/pst/board": [FRESH], "/pst/make": [{"state": "refused", "why": "lots", "item": "Loaf"}]},
+                 storage={FKEY: "Dee"}, steps=["tap:Loaf", "type:q-n=10", "submit:fform"])
+        self.assertEqual(a["note"], "Loaf needs its lots set up. Tell your lead (Automatically Create New Batch on the item).")
+        b = page(answers={"/pst/board": [FRESH], "/pst/cut": [{"state": "posted", "what": "cut", "item": "Forequarter",
+                                                               "qty": 100, "by_weight": True, "no_value": []}]},
+                 storage={FKEY: "Eli"}, steps=["tap:Cut", "tap:Forequarter", "type:q-used=100", "type:q-0=40",
+                                              "submit:fform"])
+        self.assertEqual(b["note"], "Cut: 100 of Forequarter posted. Split by weight: no cut has a price on the selling "
+                                    "price list.")
+
+    def test_a_refusal_says_what_to_do(self):
+        a = page(answers={"/pst/board": [FRESH], "/pst/make": [{"state": "refused", "why": "short", "item": "Loaf"}]},
+                 storage={FKEY: "Dee"}, steps=["tap:Loaf", "type:q-n=900", "submit:fform"])
+        self.assertEqual(a["note"], "The counter does not hold enough for this (Loaf). Post what was made first, or tell your lead.")
+
+    def test_a_minutes_read_keeps_what_was_typed(self):
+        a = page(answers={"/pst/board": [FRESH]}, storage={FKEY: "Dee"},
+                 steps=["tap:Loaf", "type:q-n=7", "timer:60000"])
+        self.assertEqual(a["fields"], [{"id": "q-n", "value": "7"}])
+        changed = dict(FRESH, reasons=["Damaged", "Expired", "Burnt"])     # a changed board redraws: still kept
+        b = page(answers={"/pst/board": [FRESH, changed]}, storage={FKEY: "Dee"},
+                 steps=["tap:Loaf", "type:q-n=7", "timer:60000"])
+        self.assertEqual(b["fields"], [{"id": "q-n", "value": "7"}])
+
+    def test_a_number_typed_for_one_item_never_follows_to_another(self):
+        a = page(answers={"/pst/board": [FRESH]}, storage={FKEY: "Dee"},
+                 steps=["tap:Wasted", "tap:Loaf", "type:q-n=24", "tap:Roll"])
+        self.assertEqual(a["fields"], [{"id": "q-n", "value": ""}])
+
+    def test_a_counter_the_settings_do_not_name_says_so(self):
+        a = page(answers={"/pst/board": [dict(FRESH, counter="", workers=[], made=[], waste=[], cuts=[], reasons=[])]},
+                 storage={FKEY: "Dee"})
+        self.assertEqual(a["note"], "This station's counter is not set up. Tell your lead.")
+        self.assertEqual(a["tiles"], [])
+
+    def test_a_butchery_opens_on_what_it_does_and_empty_lists_say_who_to_tell(self):
+        a = page(answers={"/pst/board": [dict(FRESH, made=[], reasons=[])]}, storage={FKEY: "Eli"},
+                 steps=["tap:Wasted"])
+        self.assertEqual([t["text"] for t in a["tiles"]][:2], ["Wasted", "Cut"])      # no Made tile with nothing in it
+        self.assertEqual(a["note"], "No waste reasons are set up. Tell your lead.")
+
+
 if __name__ == "__main__":
     unittest.main()

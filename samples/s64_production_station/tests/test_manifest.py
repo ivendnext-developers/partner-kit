@@ -1,5 +1,7 @@
-"""S64's manifest: the record types the service reads and writes, the two fields on the retailer's records, the two
-buttons, the four reports, the rights the service needs and no more, and the words Desk shows.
+"""S64's manifest: the record types the service reads and writes, the fields on the retailer's records, the buttons, the
+reports, the rights the service needs and no more, and the words Desk shows. 0.2.0 adds the fresh counters: the
+settings' counters, the station's counter, the production day and its two buttons, the two Stock Entry fields and the
+reads a fresh counter needs.
 
     python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'
 """
@@ -37,7 +39,7 @@ class ManifestTest(unittest.TestCase):
         s = self.fields["PP PST Settings"]
         self.assertEqual(self.types["PP PST Settings"]["autoname"], "field:company")
         want = {"company", "currency", "room", "tag_width_mm", "tag_height_mm", "first_week", "colours", "day_colour",
-                "day_colour_on", "workers", "price_points", "places"}
+                "day_colour_on", "workers", "price_points", "places", "counters"}
         self.assertEqual({k for k, f in s.items() if f["fieldtype"] != "Section Break"}, want)
         self.assertEqual((s["tag_width_mm"]["default"], s["tag_height_mm"]["default"]), ("50", "30"))
         self.assertEqual({k: s[k]["options"] for k in ("colours", "workers", "price_points", "places")},
@@ -47,6 +49,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(set(self.fields["PP PST Worker"]), {"worker_name", "active"})
         self.assertEqual(set(self.fields["PP PST Price Point"]), {"category", "price"})
         self.assertEqual(set(self.fields["PP PST Destination"]), {"warehouse", "label"})
+        self.assertEqual(s["counters"]["options"], "PP PST Counter")
+        self.assertEqual(set(self.fields["PP PST Counter"]), {"counter", "item_group", "warehouse", "main_store", "crew"})
+        self.assertEqual({k for k, f in self.fields["PP PST Counter"].items() if f.get("reqd")},
+                         {"counter", "item_group", "warehouse"})
         self.assertEqual(s["currency"]["fetch_from"], "company.default_currency")
 
     def test_a_tag_holds_every_field_the_service_writes_and_none_a_person_types(self):
@@ -69,7 +75,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({n: d.get("autoname") for n, d in self.types.items() if not d.get("istable")},
                          {"PP PST Settings": "field:company", "PP PST Station": "format:PST-S-{#####}",
                           "PP PST Tag": "format:PST-T-{########}", "PP PST Cart": "format:PST-C-{#####}",
-                          "PP PST Report": "format:PST-R-{#####}"})
+                          "PP PST Report": "format:PST-R-{#####}", "PP PST Production Day": "format:PST-D-{#####}"})
 
     def test_the_report_rows_are_the_ones_work_out_writes(self):
         rows = pst.worker_rows([{"tagged_on": "2026-11-04", "station": "S", "worker": "W", "hour": 9, "pieces": 1}])
@@ -80,20 +86,38 @@ class ManifestTest(unittest.TestCase):
         r = self.fields["PP PST Report"]
         self.assertEqual((r["worker_rows"]["options"], r["colour_rows"]["options"]), ("PP PST Worker Row", "PP PST Colour Row"))
 
-    def test_the_two_fields_on_the_retailers_records(self):
+    def test_the_production_day_holds_what_its_buttons_write(self):
+        d = self.fields["PP PST Production Day"]
+        self.assertEqual(set(d) - {"section_result"}, {"counter", "day", "settings", "requisition", "summary", "lines"})
+        self.assertEqual((d["requisition"]["options"], d["requisition"]["read_only"]), ("Material Request", 1))
+        self.assertEqual(set(self.fields["PP PST Production Line"]), set(pst.day_lines({"x": 1}, {}, {})[0]))
+        self.assertEqual(self.fields["PP PST Station"]["counter"]["fieldtype"], "Data")
+
+    def test_the_fields_on_the_retailers_records(self):
         cf = {(f["dt"], f["fieldname"]): f for f in self.m["custom_fields"]}
         colour, cart = cf[("Item", pst.FIELD_COLOUR)], cf[("Stock Entry", pst.FIELD_CART)]
         # Small Text: a short text field takes 562 bytes of the shop's Item row, Small Text 10 (guide 07)
         self.assertEqual((colour["fieldtype"], colour["label"]), ("Small Text", "Tag colour"))
         self.assertNotIn("length", colour)
         self.assertEqual((cart["fieldtype"], cart["options"], cart["read_only"], cart["no_copy"]), ("Link", "PP PST Cart", 1, 1))
-        self.assertEqual(sorted(k for k in cf if k[0] not in ("PP PST Station",)), [("Item", "pp_pst_tag_colour"),
-                                                                                  ("Stock Entry", "pp_pst_cart")])
+        self.assertEqual(sorted(k for k in cf if k[0] not in ("PP PST Station",)),
+                         [("Item", "pp_pst_tag_colour"), ("Stock Entry", "pp_pst_cart"), ("Stock Entry", pst.FIELD_REQ),
+                          ("Stock Entry", pst.FIELD_STATION)])
+        req, station = cf[("Stock Entry", pst.FIELD_REQ)], cf[("Stock Entry", pst.FIELD_STATION)]
+        self.assertEqual((req["read_only"], req["no_copy"], req["hidden"]), (1, 1, 1))
+        self.assertNotIn("unique", req)          # no unique index added to the shop's stock entries: a read finds a tap
+        self.assertEqual((station["options"], station["read_only"], station["no_copy"]), ("PP PST Station", 1, 1))
         self.assertEqual(sorted(k[1] for k in cf if k[0] == "PP PST Station"), ["link", "made_for", "number"])
 
-    def test_two_buttons_for_the_lead_and_one_address(self):
+    def test_the_buttons_for_the_lead_and_one_address(self):
         acts = {a["label"]: a for a in self.m["desk_actions"]}
-        self.assertEqual(sorted(acts), ["Make link", "Work out"])
+        self.assertEqual(sorted(acts), ["Make link", "Raise requisition", "Work out", "Work out the day"])
+        for k in ("Work out the day", "Raise requisition"):     # a service of their own: a new button naming the listed
+            self.assertEqual((acts[k]["record_type"], acts[k]["service"]), ("PP PST Production Day", "day"))   # Work out
+        # service would clear its consent on every site that updates (the till's desk_action.declaration_changed)
+        self.assertEqual(acts["Raise requisition"]["inputs"],
+                         [{"fieldname": "needed_by", "label": "Needed by", "fieldtype": "Date", "reqd": 1}])
+        self.assertNotIn("inputs", acts["Work out the day"])
         self.assertEqual((acts["Make link"]["record_type"], acts["Make link"]["service"]), ("PP PST Station", "link"))
         self.assertEqual((acts["Work out"]["record_type"], acts["Work out"]["service"]), ("PP PST Report", "work"))
         for a in acts.values():
@@ -101,33 +125,41 @@ class ManifestTest(unittest.TestCase):
             readers = {p["role"] for p in self.types[a["record_type"]]["permissions"] if p.get("read")}
             self.assertLessEqual(set(a["roles"]), readers)     # a press re-checks the user's read on the record
         subs = {s["key"]: s for s in self.m["extension_subscriptions"]}
-        self.assertEqual(sorted(subs), ["link", "work"])
+        self.assertEqual(sorted(subs), ["day", "link", "work"])
         self.assertEqual(sorted(self.m["allowed_urls"]), sorted(s["endpoint_url"] for s in subs.values()))
         self.assertEqual({s["endpoint_url"].split("/pst/")[0] for s in subs.values()}, {"https://host.docker.internal:8125"})
 
-    def test_the_four_reports(self):
+    def test_the_reports(self):
         r = {x["name"]: x for x in self.m["reports"]}
-        self.assertEqual(sorted(r), ["PP PST Carts", "PP PST Production by worker", "PP PST Sell-through by colour", "PP PST Tags"])
+        self.assertEqual(sorted(r), ["PP PST Carts", "PP PST Production by worker", "PP PST Production days",
+                                     "PP PST Sell-through by colour", "PP PST Tags"])
+        self.assertEqual({c.split(".")[0] for c in r["PP PST Production days"]["columns"] if "." in c}, {"lines"})
         self.assertEqual({c.split(".")[0] for c in r["PP PST Production by worker"]["columns"] if "." in c}, {"worker_rows"})
         self.assertEqual({c.split(".")[0] for c in r["PP PST Sell-through by colour"]["columns"] if "." in c}, {"colour_rows"})
         for x in r.values():
             own = set(self.fields[x["ref_doctype"]]) | {"name"}
             self.assertTrue({c.split(".")[-1] for c in x["columns"]} <= own | set(self.fields["PP PST Worker Row"])
-                            | set(self.fields["PP PST Colour Row"]), x["name"])
+                            | set(self.fields["PP PST Colour Row"]) | set(self.fields["PP PST Production Line"]), x["name"])
 
     def test_the_rights_the_service_needs_and_no_more(self):
         rights = {(e["doctype"], e["role"]): e["rights"] for e in self.m["role_rights"] if "doctype" in e}
-        self.assertEqual(rights[("Stock Entry", INT)], ["read", "write", "create", "submit"])
+        self.assertEqual(rights[("Stock Entry", INT)], ["read", "write", "create", "submit", "delete"])
         self.assertEqual([d for (d, r), x in rights.items() if r == INT and x == ["read"]],
-                         ["Item", "Warehouse", "System Settings"])
+                         ["Item", "Warehouse", "System Settings", "Stock Entry Type", "UOM", "BOM", "Bin", "Item Price",
+                          "Selling Settings", "Batch"])
+        self.assertEqual(rights[("Serial and Batch Bundle", INT)], ["read", "write", "create", "submit"])   # lots
+        self.assertEqual(rights[("Material Request", INT)], ["read", "create", "submit"])
         self.assertTrue(all(x == ["select"] for (d, r), x in rights.items()
-                            if r == INT and d not in ("Item", "Warehouse", "System Settings", "Stock Entry", "POS Invoice")))
+                            if r == INT and d not in ("Item", "Warehouse", "System Settings", "Stock Entry", "POS Invoice",
+                                                      "Stock Entry Type", "BOM", "Bin", "Item Price", "Selling Settings",
+                                                      "Material Request", "UOM", "Batch", "Serial and Batch Bundle")))
         self.assertEqual(rights[("POS Invoice", INT)], ["read", "report"])
         self.assertEqual([e["report"] for e in self.m["role_rights"] if "report" in e], ["POS Sale Report"])
         self.assertEqual({d for (d, r) in rights if r == MGR}, {"Warehouse", "Item Group", "Company"})
         self.assertIn("reads no customer and sends nothing elsewhere", self.m["description"])
         self.assertIn("Read and Report on POS Invoice", self.m["description"])
-        self.assertFalse(any("delete" in x or "cancel" in x for x in rights.values()))
+        self.assertFalse(any("cancel" in x for x in rights.values()))
+        self.assertEqual([d for (d, r), x in rights.items() if "delete" in x], ["Stock Entry"])   # a refused v15 draft
 
     def test_the_apps_role_writes_tags_and_carts_and_the_lead_keeps_the_rest(self):
         perms = {n: {p["role"]: p for p in d.get("permissions", [])} for n, d in self.types.items()}
@@ -137,6 +169,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(on(perms["PP PST Settings"][INT]), ["read"])
         self.assertEqual(on(perms["PP PST Station"][INT]), ["read", "write"])
         self.assertEqual(on(perms["PP PST Report"][INT]), ["read", "write"])
+        self.assertEqual(on(perms["PP PST Production Day"][INT]), ["read", "write"])
         self.assertEqual(on(perms["PP PST Tag"][MGR]), ["export", "read", "report"])
         self.assertIn("write", on(perms["PP PST Cart"][MGR]))     # Pounds
 
@@ -156,7 +189,8 @@ class ManifestTest(unittest.TestCase):
         ps = {p["doc_type"]: p["value"] for p in self.m["property_setters"] if p["property"] == "documentation"}
         self.assertEqual(ps, {f"PP PST {k}": f"https://developer.ivendnext.com/recipes/production_station.html#{a}"
                               for k, a in (("Settings", "settings"), ("Station", "stations"), ("Cart", "carts"),
-                                           ("Report", "reports"), ("Tag", "tags"))})
+                                           ("Report", "reports"), ("Tag", "tags"),
+                                           ("Production Day", "fresh-counters"))})
 
     def test_the_english_words_cover_every_name_the_store_sees(self):   # Desk shows people's words, never the code
         names = {d["name"] for d in self.m["doctypes"]} | {x["name"] for x in self.m["reports"]}
