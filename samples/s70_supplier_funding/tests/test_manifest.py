@@ -1,0 +1,117 @@
+"""S70's manifest: the funding (terms the team fills, figures only the service writes), the claim (written only by the
+service, then the buyer's workflow: Purchase Manager sends, agrees and reopens), the lock on a claim once sent, the
+print, the two lists, the button for the team and the buyer, and the roles' rights.
+
+    python3 -m unittest discover -s samples/s70_supplier_funding/tests -p 'test_*.py'
+"""
+
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAMPLE = os.path.dirname(HERE)
+MANIFEST = os.path.join(SAMPLE, "manifest.json")
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), HERE]
+import spf  # noqa: E402
+
+sys.path.insert(0, os.path.join(SAMPLE, "..", "..", "tools", "manifest"))
+from validate import validate  # noqa: E402
+
+FEED = {"name": "PP SPF Supplier funding feed",
+        "description": "the supplier funding service reads promotions and their sales and writes the results and the claim as this user",
+        "events": ["PP SPF Funding"], "reads_events": False}
+INT, TEAM, BUYER = "PP SPF Integration", "PP SPF Promotions", "Purchase Manager"
+MASTER = "Promotion Bonus Buys Master"
+TERMS = {"promotion", "supplier", "status", "basis", "per_unit", "share", "fixed_sum", "cap", "items", "like_funding"}
+
+
+class ManifestTest(unittest.TestCase):
+    def setUp(self):
+        with open(MANIFEST) as f:
+            self.m = json.load(f)
+        self.types = {d["name"]: d for d in self.m["doctypes"]}
+        self.funding = {f["fieldname"]: f for f in self.types[spf.FUNDING]["fields"]}
+        self.claim = {f["fieldname"]: f for f in self.types[spf.CLAIM]["fields"]}
+
+    def test_the_kits_checker_passes_it(self):
+        self.assertEqual(validate(self.m), [])
+
+    def test_the_team_fills_the_terms_and_every_figure_is_the_services(self):
+        data = {k for k, f in self.funding.items() if f["fieldtype"] not in ("Section Break", "Column Break")}
+        self.assertEqual({k for k in data if not self.funding[k].get("read_only")}, TERMS)
+        written = set(spf.RESULTS) | {"clashes", "worked_out_at"}
+        self.assertEqual(data - TERMS, written)
+        self.assertEqual(self.funding["basis"]["options"].split("\n"), list(spf.BASES))
+        self.assertEqual(self.funding["status"]["options"].split("\n"), [spf.PROPOSED, spf.AGREED_TERMS, spf.ENDED])
+        self.assertFalse(self.funding["items"].get("reqd"))       # a child table that may be empty is never reqd
+        self.assertEqual(self.funding["promotion"]["options"], MASTER)
+
+    def test_the_claim_is_the_services_but_its_credit_note(self):
+        data = {k for k, f in self.claim.items() if f["fieldtype"] not in ("Section Break", "Column Break")}
+        self.assertEqual({k for k in data if not self.claim[k].get("read_only")}, {"credit_note"})
+        self.assertTrue(set(spf.CLAIM_FIGURES) | {"lines", "funding", "promotion", "supplier"} <= data)
+        line = {f["fieldname"] for f in self.types[self.claim["lines"]["options"]]["fields"]}
+        self.assertEqual(line, {"store", "item", "units", "discount", "returned_units", "amount"})
+        clash = {f["fieldname"] for f in self.types[self.funding["clashes"]["options"]]["fields"]}
+        self.assertEqual(clash, {"promotion", "title", "starts", "ends", "items", "stores"})
+
+    def test_the_buyer_sends_agrees_and_reopens(self):
+        (wf,) = self.m["workflows"]
+        self.assertEqual(wf["document_type"], spf.CLAIM)
+        self.assertEqual([s["state"] for s in wf["states"]], [spf.DRAFT, spf.SENT, spf.AGREED])
+        self.assertEqual(sorted((t["state"], t["next_state"], t["allowed"]) for t in wf["transitions"]),
+                         sorted([(spf.DRAFT, spf.SENT, BUYER), (spf.SENT, spf.AGREED, BUYER), (spf.SENT, spf.DRAFT, BUYER)]))
+
+    def test_a_claim_sent_is_locked_but_its_credit_note(self):
+        (rule,) = self.m["save_rules"]
+        self.assertEqual((rule["kind"], rule["record_type"], rule["states"], rule["mode"]),
+                         ("locked_in_state", spf.CLAIM, [spf.SENT, spf.AGREED], "refuse"))
+        figures = {k for k, f in self.claim.items() if f["fieldtype"] not in ("Section Break", "Column Break")} - {"credit_note"}
+        self.assertEqual(set(rule["locked_fields"]), figures)
+
+    def test_the_print_says_a_draft_is_not_sent(self):
+        (p,) = self.m["print_formats"]
+        self.assertEqual(p["doc_type"], spf.CLAIM)
+        self.assertIn('state.endswith(" Sent") or state.endswith(" Agreed")', p["html"])
+        self.assertIn("letter_head and not no_letterhead", p["html"])
+        self.assertIn('dir="auto"', p["html"])
+
+    def test_one_button_on_the_funding_for_the_team_and_the_buyer(self):
+        (b,) = self.m["desk_actions"]
+        self.assertEqual((b["record_type"], b["label"], b["service"], b["send_fields"]), (spf.FUNDING, "Work out", "work", "name"))
+        self.assertEqual(sorted(b["roles"]), sorted([TEAM, BUYER]))
+        (s,) = self.m["extension_subscriptions"]
+        self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"]])
+        self.assertTrue(s["endpoint_url"].endswith("/spf/work"))
+
+    def test_the_rights(self):
+        rights = {(r["role"], r["doctype"]): r["rights"] for r in self.m["role_rights"]}
+        self.assertEqual(rights[(INT, "POS Invoice")], ["read", "report"])
+        self.assertEqual(rights[(INT, "Sales Invoice")], ["read", "report"])
+        for dt in (MASTER, "Item", "Bin", "Warehouse", "Company", "System Settings"):
+            self.assertEqual(rights[(INT, dt)], ["read"], dt)
+        for dt in (MASTER, "Supplier", "Item"):
+            self.assertEqual(rights[(TEAM, dt)], ["select"], dt)          # the funding's links, nothing more
+        perms = {p["role"]: p for p in self.types[spf.FUNDING]["permissions"]}
+        self.assertEqual(sorted(k for k, v in perms[INT].items() if v == 1), ["read", "write"])
+        claim = {p["role"]: p for p in self.types[spf.CLAIM]["permissions"]}
+        self.assertEqual(sorted(k for k, v in claim[INT].items() if v == 1), ["create", "read", "write"])
+        self.assertFalse(claim[TEAM].get("create"))                       # only the press makes a claim
+
+    def test_the_claim_shows_under_its_funding(self):
+        self.assertEqual(self.m["links"], [{"doctype": spf.FUNDING, "link_doctype": spf.CLAIM, "link_fieldname": "funding",
+                                            "group": "Claim"}])
+        self.assertEqual(self.claim["funding"]["options"], spf.FUNDING)
+
+    def test_history_is_kept(self):
+        self.assertTrue(self.types[spf.FUNDING]["track_changes"])
+        self.assertTrue(self.types[spf.CLAIM]["track_changes"])
+
+    def test_the_feed_registration_is_frozen(self):
+        self.assertEqual(self.m["registered_applications"], [FEED])
+
+
+if __name__ == "__main__":
+    unittest.main()

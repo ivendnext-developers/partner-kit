@@ -1,0 +1,24 @@
+---
+id: supplier-funded-promotions
+title: Supplier-funded promotions and the claim from the sales
+area: prices
+topic: promotions
+asks: Record which supplier pays for each promotion and how, work out the claim from what sold after it ends, and see each promotion's results and clashes
+status: ready-with-limits
+door: desk-action
+blocked-by: -
+recipe: recipes/supplier_funding.md
+sample: samples/s70_supplier_funding
+request: -
+verified: 2026-12-10 · laptop (63 tests, 39 of 39 canaries RED) · our test bench (two promotions rung through the till at two stores, a part of a line returned, the claims equal to a hand count from the engine's own rows, the cap holding, the lift against a baseline day, a third promotion listed as the clash, sent, locked and agreed, 21 of 21; the library copy rehearsed)
+---
+## What you build
+A funding record beside the retailer's own promotion (the supplier, per unit sold, a share of the discount or a fixed sum, a cap) and a Desk button whose service works out the promotion's results and clashes and, once it has ended, the supplier's claim from what the till recorded the promotion gave on each sale, returns taken off. iVendNext's own workflow sends and agrees the claim, and locks it once sent.
+
+## Limits
+- One claim a promotion, over its whole dates; a monthly claim on a long promotion is a version of your own.
+- The promotion needs its start and end dates.
+- The claim is a statement: the retailer's accounts book the credit note.
+
+## Tell the customer
+Once a promotion has ended, one press of Work out makes each supplier's claim from the sales, with the returns taken off and the cap applied, and the buyer sends the supplier a statement that stays exactly as it was sent.
