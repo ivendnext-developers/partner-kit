@@ -44,19 +44,30 @@ def shop():
     closed at 40,000; yesterday's banking of 30,000 handed over today; the clerk's petty cash of 200."""
     s = FakeShop()
     s.till_day("OPE-1", "Till 1", moves=[("Cash Out", "PICKUP", 10000.0), ("Cash Out", "PICKUP", 10000.0),
-                                          ("Cash Out", "SUPPLIER", 300.0), ("Cash In", "PICKUP", 50.0)],
+                                          ("Cash Out", "SUPPLIER", 300.0), ("Cash In", "SUPPLIER", 50.0)],
                close={"Cash": (12000.0, 11950.0), "M-Pesa": (30000.0, 30000.0), "Card": (8000.0, 8000.0)})
     s.till_day("OPE-2", "Till 2", moves=[("Cash Out", "PICKUP", 15000.0)],
                close={"Cash": (9000.0, 9600.0), "M-Pesa": (20000.0, 20000.0)})
     s.till_day("OPE-OTHER", "Other till", moves=[("Cash Out", "PICKUP", 999.0)], close={"Cash": (1.0, 2.0)})
     s.till_day("OPE-DRAFT", "Till 1", docstatus=0, close={"Cash": (1.0, 3.0)})
-    s.till_day("OPE-OLD", "Till 1", day="2026-12-08", moves=[("Cash Out", "PICKUP", 777.0)], close={"Cash": (1.0, 4.0)})
+    s.till_day("OPE-OLD", "Till 1", day="2026-12-08", moves=[("Cash Out", "PICKUP", 777.0)],
+               close={"Cash": (1.0, 4.0), "M-Pesa": (10.0, 10.0)})             # the closed day counted it
+    s.till_day("OPE-NEXT", "Till 1", day="2026-12-20", close={"Cash": (1.0, 5.0)})   # after the safe day's date
     s.till_day("OPE-OPEN", "Till 2", float_=2000.0)                        # opened today, not closed yet
+    s.opening_rows.append({"parent": "OPE-1", "mode_of_payment": "M-Pesa", "opening_amount": 1000.0})   # not cash
+    s.denoms.append({"parent": "M-Pesa", "code": "MP", "description": "M-Pesa 1", "value": 3.0})        # not cash
     s.record(cof.SAFE, "SAFE-0", store=s.store, date="2026-12-08", workflow_state=cof.S_CLOSED, counted=40000.0,
-             to_bank=30000.0)
+             to_bank=30000.0, lines=[{"kind": "Float issued", "source": "OPE-OLD", "source_row": ""},     # counted then
+                                     {"kind": "Pick-up", "source": "OPE-OLD", "source_row": "OPE-OLD-m0"},
+                                     {"kind": "Till close", "source": "OPE-OLD-CL", "source_row": ""}])
+    s.record(cof.REV, "VAR-OLD", close="OPE-OLD-CL", route="Store", workflow_state=cof.R_ACC)
     s.record(cof.SAFE, "SAFE-00", store=s.store, date="2026-12-07", workflow_state=cof.S_CLOSED, counted=1.0)
     s.record(cof.BANK, "BANK-0", store=s.store, safe_day="SAFE-0", workflow_state=cof.B_HANDED, prepared=30000.0,
              handed_over_on=DAY, deposit_reference="DS-77")
+    s.record(cof.BANK, "BANK-OTHER", store="Other - QS", workflow_state=cof.B_HANDED, prepared=111.0,
+             handed_over_on=DAY)                                                    # another store's
+    s.record(cof.BANK, "BANK-PREP", store=s.store, workflow_state=cof.B_PREP, prepared=222.0,
+             handed_over_on=DAY)                                                    # not handed over yet
     s.safe_day(lines=[{"kind": "Petty cash", "note": "milk", "amount_in": 0, "amount_out": 200.0, "source": ""},
                       {"kind": "Till close", "till": "stale", "amount_in": 5.0, "amount_out": 0,
                        "source": "OLD-CL"}])
@@ -98,8 +109,10 @@ class SafeTest(Base):
 
     def test_s2_one_review_per_close_with_a_difference_the_large_one_to_treasury_and_never_twice(self):
         self.press()
+        self.assertEqual({r["close"]: r["workflow_state"] for r in self.s.own[cof.REV].values() if r["name"] != "VAR-OLD"},
+                         {"OPE-1-CL": cof.R_OPEN, "OPE-2-CL": cof.R_TREAS})      # moved by the first press itself
         self.press()
-        revs = {r["close"]: r for r in self.s.own[cof.REV].values()}
+        revs = {r["close"]: r for r in self.s.own[cof.REV].values() if r["name"] != "VAR-OLD"}
         self.assertEqual(sorted(revs), ["OPE-1-CL", "OPE-2-CL"])
         self.assertEqual((revs["OPE-1-CL"]["route"], revs["OPE-1-CL"]["workflow_state"], revs["OPE-1-CL"]["difference"],
                           revs["OPE-1-CL"]["size"]), ("Store", cof.R_OPEN, -50.0, 50.0))
@@ -152,6 +165,45 @@ class SafeTest(Base):
         self.assertEqual(out["message"]["body"], app.EARLIER_OPEN.format("SAFE-0", "2026-12-08"))
         self.assertEqual((self.s.writes, self.s.inserts), ([], []))
 
+    def test_s6c_a_close_or_hand_over_after_the_last_day_closed_is_counted_the_next_day(self):
+        self.s.till_day("OPE-LATE", "Till 1", day="2026-12-08", float_=0.0, close={"Cash": (700.0, 700.0)})
+        self.s.record(cof.BANK, "BANK-LATE", store=self.s.store, workflow_state=cof.B_HANDED, prepared=500.0,
+                      handed_over_on="2026-12-08")
+        self.press()
+        got = {(x["kind"], x["source"]) for x in self.safe()["lines"]}
+        self.assertIn(("Till close", "OPE-LATE-CL"), got)
+        self.assertIn(("Banking", "BANK-LATE"), got)
+        self.assertNotIn(("Till close", "OPE-OLD-CL"), got)                 # the closed day counted it
+        self.assertEqual(self.safe()["expected"], 54350.0 + 700.0 - 500.0)
+
+    def test_s6d_a_cash_in_with_a_ticked_reason_is_change_out_of_the_safe(self):
+        self.s.moves.append({"name": "OPE-2-m9", "parent": "OPE-2", "transaction_type": "Cash In",
+                             "reason_code": "PICKUP", "amount": 500.0})
+        self.press()
+        self.assertIn(("Float issued", 0.0, 500.0),
+                      {(x["kind"], x["amount_in"], x["amount_out"]) for x in self.safe()["lines"]})
+        self.assertEqual(self.safe()["expected"], 54350.0 - 500.0)
+
+    def test_s6e_a_review_for_treasury_left_in_to_review_is_moved_there(self):
+        self.s.record(cof.REV, "VAR-STUCK", close="OPE-2-CL", route="Treasury", workflow_state=cof.R_OPEN)
+        self.press()
+        self.assertEqual(self.s.own[cof.REV]["VAR-STUCK"]["workflow_state"], cof.R_TREAS)
+        self.assertEqual([b["close"] for _, b in self.s.inserts], ["OPE-1-CL"])
+
+    def test_s6f_past_the_presss_time_nothing_is_written(self):
+        late, real = {"on": False}, self.s.rows
+
+        def rows(doctype, *a, **k):                       # the last round's reads take the press past its time
+            out = real(doctype, *a, **k)
+            if doctype == "POS Closing Entry Detail":
+                late["on"] = True
+            return out
+        self.s.rows = rows
+        self.svc.clock = lambda: 99.0 if late["on"] else 0.0
+        code, out = self.press()
+        self.assertEqual(code, 502)
+        self.assertEqual([w for w in self.s.writes if w[0] == cof.SAFE], [])
+
     def test_s7_an_edit_meanwhile_is_never_written_over(self):
         real = self.s.doc
 
@@ -169,7 +221,7 @@ class SafeTest(Base):
         types = {r[1] for r in self.s.reads}
         self.assertEqual(types, {cof.SAFE, cof.BANK, cof.REV, "POS Profile", "Warehouse", "Reason Code Master",
                                  "Mode of Payment", "POS Opening Entry", "POS Closing Entry", "POS Opening Entry Detail",
-                                 "Cash In Out", "POS Closing Entry Detail"})
+                                 "Cash In Out", "POS Closing Entry Detail", cof.SLINE})
         self.assertNotIn(("rows", "POS Invoice"), {r[:2] for r in self.s.reads})
 
 
@@ -202,6 +254,16 @@ class BankingTest(Base):
         code, out = self.press("banking", "BANK-1")
         self.assertEqual((self.bank()["prepared"], self.bank()["difference"]), (50000.0, 0.0))
         self.assertIn("prepared 50,000.00 KES in 4 kinds of notes and coins.", out["message"]["body"])
+
+    def test_b2b_hand_over_before_any_count_is_refused_and_the_first_press_asks_for_the_counts(self):
+        code, out = self.press("banking", "BANK-1")
+        self.assertIn("Type the count of each note and coin, save, then press Work out the banking again",
+                      out["message"]["body"])
+        self.assertNotIn("short", out["message"]["body"])
+        code, out = self.press("handover", "BANK-1")
+        self.assertIn("Type the count of each note and coin", out["message"]["body"])
+        self.assertEqual(self.bank()["workflow_state"], cof.B_PREP)
+        self.assertNotIn("M-Pesa 1", [r["denomination"] for r in self.bank()["notes"]])
 
     def test_b3_hand_over_needs_the_crew_the_time_and_the_signed_receipt(self):
         self.press("banking", "BANK-1")

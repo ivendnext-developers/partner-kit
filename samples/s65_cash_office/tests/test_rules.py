@@ -24,7 +24,7 @@ class Core(unittest.TestCase):
         self.assertEqual(cof.cash_modes([{"name": "Cash", "type": "Cash"}, {"name": "Petty", "type": "Cash"},
                                          {"name": "M-Pesa", "type": "Custom"}]), {"Cash", "Petty"})
 
-    def test_only_a_cash_out_with_a_pick_up_reason_is_a_pick_up(self):
+    def test_a_ticked_reason_is_a_pick_up_on_a_cash_out_and_change_on_a_cash_in(self):
         lines, _ = cof.safe_lines([{"name": "O1", "pos_profile": "T"}], [], [
             {"parent": "O1", "transaction_type": "Cash Out", "reason_code": "PICK", "amount": 10},
             {"parent": "O1", "transaction_type": "Cash Out", "reason_code": "OTHER", "amount": 20},
@@ -32,7 +32,8 @@ class Core(unittest.TestCase):
             {"parent": "O1", "transaction_type": "Cash In", "reason_code": "PICK", "amount": 40},
             {"parent": "O2", "transaction_type": "Cash Out", "reason_code": "PICK", "amount": 50}],
             {"PICK"}, [], [], {"Cash"}, [])
-        self.assertEqual([(x["kind"], x["amount_in"]) for x in lines], [("Pick-up", D("10.00"))])
+        self.assertEqual([(x["kind"], x["amount_in"], x["amount_out"]) for x in lines],
+                         [("Float issued", D("0"), D("40.00")), ("Pick-up", D("10.00"), D("0"))])
 
     def test_a_reviews_size_adds_each_methods_difference_without_its_sign(self):
         closes = [{"name": "C1", "pos_profile": "T"}, {"name": "C2", "pos_profile": "T"}]

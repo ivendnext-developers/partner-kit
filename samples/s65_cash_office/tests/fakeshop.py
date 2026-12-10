@@ -21,6 +21,10 @@ def _match(row: dict, flt) -> bool:
         return got != v
     if op == "<":
         return got is not None and str(got) < str(v)
+    if op == ">=":
+        return got is not None and str(got) >= str(v)
+    if op == "<=":
+        return got is not None and str(got) <= str(v)
     if op == "in":
         return got in v
     raise AssertionError(f"filter {op} not in the stand-in")
@@ -121,6 +125,9 @@ class FakeShop:
             return self.denoms
         if doctype == "Retail Drawer Spot Count":
             return self.spot
+        if doctype == cof.SLINE:
+            assert parent == cof.SAFE, parent
+            return [dict(r, parent=n) for n, d in self.own.get(cof.SAFE, {}).items() for r in d.get("lines") or []]
         if doctype in self.own or doctype in (cof.SAFE, cof.BANK, cof.REV, cof.AUDIT):
             return list(self.own.get(doctype, {}).values())
         raise AssertionError(doctype)
@@ -149,7 +156,7 @@ class FakeShop:
         self.inserts.append((doctype, copy.deepcopy(body)))
         return copy.deepcopy(rec)
 
-    def update(self, doctype, name, body):
+    def update(self, doctype, name, body, timeout=None):
         self._tick()
         p = self.own[doctype][name]
         if "modified" in body and body["modified"] != p["modified"]:   # the site checks only a sent one
@@ -157,6 +164,7 @@ class FakeShop:
             raise TenantError("stale", 417, "TimestampMismatchError")
         body = {k: v for k, v in body.items() if k != "modified"}
         self.writes.append((doctype, name, copy.deepcopy(body)))
+        self.calls = getattr(self, "calls", 0) + 1
         p.update(copy.deepcopy(body))
         self._t += 1
         p["modified"] = f"m-{name}-{self._t}"

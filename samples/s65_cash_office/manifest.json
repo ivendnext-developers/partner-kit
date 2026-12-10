@@ -5,7 +5,7 @@
  "title": "Cash office",
  "version": "0.1.0",
  "publisher": "Partner Programme sample",
- "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads that date's till days and closes in the store (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out reasons ticked Pick-up to the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals. The same press makes a Variance review (PP COF Variance Review) for each close with a difference, straight to treasury above the store's Treasury above (a field on Warehouse). A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; save rules refuse Hand over without the crew's name, ID, date, time and signed receipt. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user, gives the role the reads above (role_rights), and the feed is on from the install. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads that date's till days and closes in the store (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals. The same press makes a Variance review (PP COF Variance Review) for each close with a difference, straight to treasury above the store's Treasury above (a field on Warehouse). A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the service, after working it out again) refuses without the crew's name, ID, date, time and signed receipt. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user, gives the role the reads above (role_rights), and the feed is on from the install. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cof/safe",
   "https://host.docker.internal:8125/cof/close",
@@ -286,7 +286,7 @@
      "fieldtype": "Table",
      "label": "Lines",
      "options": "PP COF Safe Line",
-     "description": "Work out the safe fills the till lines and the bankings. Add petty cash and other movements of the safe yourself: they stay when you work it out again."
+     "description": "Work out the safe fills the till lines and the bankings. Add petty cash and other movements of the safe yourself as Petty cash, Other in or Other out: only those stay when you work it out again."
     },
     {
      "fieldname": "sb_totals",
@@ -337,6 +337,7 @@
      "fieldtype": "Currency",
      "label": "To bank",
      "options": "currency",
+     "description": "Counted less Float kept.",
      "read_only": 1
     },
     {
@@ -373,7 +374,7 @@
     {
      "fieldname": "worked_out_at",
      "fieldtype": "Datetime",
-     "label": "Worked out at",
+     "label": "Worked out at (UTC)",
      "read_only": 1
     }
    ],
@@ -566,6 +567,11 @@
      "description": "Press Work out the banking for the notes and coins, type each count, then press it again."
     },
     {
+     "fieldname": "sb_totals",
+     "fieldtype": "Section Break",
+     "label": "Totals"
+    },
+    {
      "fieldname": "expected",
      "fieldtype": "Currency",
      "label": "Expected",
@@ -667,7 +673,7 @@
      "label": "Till",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "till_day",
@@ -699,7 +705,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 1
+     "columns": 2
     },
     {
      "fieldname": "counted",
@@ -708,7 +714,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 1
+     "columns": 2
     },
     {
      "fieldname": "difference",
@@ -717,7 +723,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "currency",
@@ -843,13 +849,15 @@
      "fieldtype": "Currency",
      "label": "Safe counted",
      "options": "currency",
-     "description": "Count the safe and type the total."
+     "description": "Count the safe and type the total.",
+     "no_copy": 1
     },
     {
      "fieldname": "safe_expected",
      "fieldtype": "Currency",
      "label": "Safe expected",
      "options": "currency",
+     "no_copy": 1,
      "read_only": 1
     },
     {
@@ -858,6 +866,7 @@
      "label": "Safe difference",
      "options": "currency",
      "in_list_view": 1,
+     "no_copy": 1,
      "read_only": 1
     },
     {
@@ -871,6 +880,7 @@
      "label": "Spot counts",
      "options": "PP COF Audit Line",
      "read_only": 1,
+     "no_copy": 1,
      "description": "Work out the audit reads the counts the store's managers made on the till that day."
     },
     {
@@ -878,6 +888,7 @@
      "fieldtype": "Currency",
      "label": "Tills' difference",
      "options": "currency",
+     "no_copy": 1,
      "read_only": 1
     },
     {
@@ -889,6 +900,7 @@
      "fieldname": "findings",
      "fieldtype": "Text Editor",
      "label": "Findings",
+     "no_copy": 1,
      "description": "Give each finding to a person with Assign to: it stays open on their list until done."
     },
     {
@@ -901,13 +913,15 @@
      "fieldname": "summary",
      "fieldtype": "Small Text",
      "label": "Summary",
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "worked_out_by",
      "fieldtype": "Data",
      "label": "Worked out by",
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "auto_repeat",
@@ -1065,9 +1079,10 @@
     {
      "fieldname": "difference",
      "fieldtype": "Currency",
-     "label": "Difference (over is +)",
+     "label": "Difference",
      "options": "currency",
      "in_list_view": 1,
+     "description": "Over is more than 0, short is less than 0.",
      "read_only": 1
     },
     {
@@ -1102,10 +1117,10 @@
    "dt": "Reason Code Master",
    "fieldname": "pp_cof_pickup",
    "fieldtype": "Check",
-   "label": "Pick-up to the safe",
+   "label": "Cash to or from the safe",
    "insert_after": "reason_type",
-   "depends_on": "eval:doc.reason_type=='Cash Out'",
-   "description": "A Cash out with this reason is cash taken from the till to the safe: the cash office's safe day counts it in."
+   "depends_on": "eval:doc.reason_type=='Cash Out' || doc.reason_type=='Cash In'",
+   "description": "The cash office's safe day counts a till's movement with this reason: a Cash out is a pick-up into the safe, a Cash in is change given out of the safe."
   },
   {
    "dt": "Warehouse",
@@ -1279,6 +1294,14 @@
      "allowed": "Retail Manager",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP COF Handed over",
+     "action": "PP COF Reopen",
+     "next_state": "PP COF Prepared",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
     }
    ],
    "workflow_data": [
@@ -1397,6 +1420,38 @@
      "type": "transition",
      "source": "action-3",
      "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 560
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-4",
+     "type": "transition",
+     "source": "2",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-1",
+     "type": "transition",
+     "source": "action-4",
+     "target": "1",
      "sourceHandle": "right",
      "targetHandle": "left",
      "updatable": true,
@@ -1710,7 +1765,7 @@
     "summary",
     "worked_out_by"
    ],
-   "message": "This banking was handed over or cancelled: it stays as it was. Make a new banking instead."
+   "message": "This banking was handed over or cancelled: it stays as it was. Treasury (Accounts Manager) can reopen a handed-over banking to correct it."
   },
   {
    "rule_name": "PP COF review explained to accept",
@@ -1786,7 +1841,7 @@
    "doc_type": "PP COF Cash Audit",
    "property": "documentation",
    "property_type": "Data",
-   "value": "https://developer.ivendnext.com/recipes/cash_office.html#a-cash-audit"
+   "value": "https://developer.ivendnext.com/recipes/cash_office.html#cash-audits"
   },
   {
    "doc_type": "PP COF Variance Review",

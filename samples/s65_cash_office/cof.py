@@ -126,28 +126,41 @@ def _line(kind, till, amount, source_type, source, row="", note="", currency="")
             "source_row": row, "currency": currency}
 
 
+def key_of(line: dict) -> tuple:
+    """What a worked line counts, once: its kind, its record and its row."""
+    return (line.get("kind") or "", line.get("source") or "", line.get("source_row") or "")
+
+
 def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict], pickups: set[str],
                closes: list[dict], close_rows: list[dict], cash: set[str], bankings: list[dict],
-               currency: str = "") -> tuple[list[dict], list[dict]]:
-    """(the safe's worked lines, the other methods' totals) for one store and date.
+               currency: str = "", counted: set | None = None) -> tuple[list[dict], list[dict]]:
+    """(the safe's worked lines, the other methods' totals) for one store.
 
-    ``openings`` and ``closes`` are that date's submitted till days and closes of the store's POS Profiles;
-    ``opening_rows`` their opening amounts (``balance_details``); ``moves`` their cash movements
+    ``openings`` and ``closes`` are the store's submitted till days and closes dated from the last closed safe day's
+    date to this one's; ``opening_rows`` their opening amounts (``balance_details``); ``moves`` their cash movements
     (``custom_cash_in_out_detail``); ``close_rows`` the closes' counted methods (``payment_reconciliation``);
-    ``bankings`` the store's bankings handed over that date."""
+    ``bankings`` the store's bankings handed over in those dates. ``counted`` holds the keys the last closed safe day
+    already counted: a line it holds is never counted again, and one that came after it closed (a late close, a
+    banking handed over after the clerk closed) is counted here. A ticked reason on a *Cash Out* is a pick-up to the
+    safe; on a *Cash In* it is change from the safe, counted with the floats issued."""
+    counted = counted or set()
     days = {o["name"]: o for o in openings if o.get("name")}
-    shut = {c["name"]: c for c in closes if c.get("name")}
+    shut = {c["name"]: c for c in closes if c.get("name") and (CLOSE, c["name"], "") not in counted}
     lines = []
+
+    def add(line):
+        if key_of(line) not in counted:
+            lines.append(line)
     for r in opening_rows:
         o = days.get(r.get("parent"))
         if o and r.get("mode_of_payment") in cash and money(r.get("opening_amount")):
-            lines.append(_line(FLOAT, till_of(o), r.get("opening_amount"), "POS Opening Entry", o["name"],
-                               currency=currency))
+            add(_line(FLOAT, till_of(o), r.get("opening_amount"), "POS Opening Entry", o["name"], currency=currency))
     for m in moves:
         o = days.get(m.get("parent"))
-        if o and m.get("transaction_type") == "Cash Out" and m.get("reason_code") in pickups and money(m.get("amount")):
-            lines.append(_line(PICKUP, till_of(o), m.get("amount"), "POS Opening Entry", o["name"],
-                               row=str(m.get("name") or ""), note=str(m.get("reason_code") or ""), currency=currency))
+        kind = {"Cash Out": PICKUP, "Cash In": FLOAT}.get(m.get("transaction_type"))
+        if o and kind and m.get("reason_code") in pickups and money(m.get("amount")):
+            add(_line(kind, till_of(o), m.get("amount"), "POS Opening Entry", o["name"], row=str(m.get("name") or ""),
+                      note=str(m.get("reason_code") or ""), currency=currency))
     methods: dict[str, dict] = {}
     for r in close_rows:
         c = shut.get(r.get("parent"))
@@ -155,8 +168,7 @@ def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict]
             continue
         mode = r.get("mode_of_payment") or ""
         if mode in cash:
-            lines.append(_line(CLOSE, till_of(c), r.get("closing_amount"), "POS Closing Entry", c["name"],
-                               currency=currency))
+            add(_line(CLOSE, till_of(c), r.get("closing_amount"), "POS Closing Entry", c["name"], currency=currency))
             continue
         t = methods.setdefault(mode, {"mode_of_payment": mode, "expected": ZERO, "counted": ZERO,
                                       "difference": ZERO, "closes": 0, "currency": currency})
@@ -166,8 +178,8 @@ def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict]
         t["closes"] += 1
     for b in bankings:
         if money(b.get("prepared")):
-            lines.append(_line(BANKING, "", b.get("prepared"), BANK, b.get("name") or "",
-                               note=str(b.get("deposit_reference") or ""), currency=currency))
+            add(_line(BANKING, "", b.get("prepared"), BANK, b.get("name") or "",
+                      note=str(b.get("deposit_reference") or ""), currency=currency))
     lines.sort(key=lambda x: (ORDER[x["kind"]], x["till"], x["source"], x["source_row"]))
     return lines, [methods[k] for k in sorted(methods)]
 
@@ -204,7 +216,7 @@ def work_safe(doc: dict, opening, worked: list[dict], methods: list[dict]) -> di
 def close_refusal(doc: dict, out: dict) -> str:
     """Why *Close the safe day* closes nothing ("" when it may): the safe is counted, and a difference has a reason."""
     if not out["counted_in"]:
-        return "Count the safe and type the total in Counted, then press Close the safe day."
+        return "Count the safe, type the total in Counted, save, then press Close the safe day."
     if out["difference"] and not str(doc.get("difference_reason") or "").strip():
         return (f"The safe is {'over' if out['difference'] > 0 else 'short'} by {_amt(abs(out['difference']))}: say why in "
                 f"Reason for the difference, save, then press Close the safe day.")
@@ -269,17 +281,18 @@ def work_banking(to_bank, others: list[dict], notes: list[dict]) -> dict:
 
 
 def handover_refusal(doc: dict, out: dict) -> str:
-    """Why *Hand over* hands nothing over ("" when it may): FIN-055's hand-over, counted, and a difference with a
-    reason."""
+    """Why *Hand over* hands nothing over ("" when it may): counted, the crew's name, ID, date, time and signed receipt,
+    and a difference with a reason (a missing receipt is a normal-day dispute with the crew)."""
     if not out["prepared"]:
-        return "Type the count of each note and coin, then press Hand over."
+        return "Type the count of each note and coin, save, then press Hand over."
     missing = [label for field, label in (("crew_name", "the crew member's name"), ("crew_id", "their ID"),
                                           ("handed_over_on", "the date"), ("handed_over_at", "the time"),
                                           ("receipt", "the signed receipt"))
                if not str(doc.get(field) or "").strip()]
     if missing:
         words = missing[0] if len(missing) == 1 else ", ".join(missing[:-1]) + " and " + missing[-1]
-        return f"Before the crew takes it, fill in {words}. Print the Cash collection receipt for them to sign."
+        return (f"Before the crew takes it, fill in {words} and save, then press Hand over. Print the Cash collection "
+                f"receipt for them to sign.")
     if out["difference"] and not str(doc.get("difference_reason") or "").strip():
         return (f"The banking is {'over' if out['difference'] > 0 else 'short'} by {_amt(abs(out['difference']))} against "
                 f"the safe day: say why in Reason for the difference, save, then press Hand over.")
@@ -288,7 +301,8 @@ def handover_refusal(doc: dict, out: dict) -> str:
 
 def audit_of(counts: list[dict], days: dict[str, dict], safe_expected, safe_counted, currency: str = "") -> dict:
     """What *Work out the audit* writes: each spot count the till's managers made on that date's till days, oldest
-    first, and the safe's expected (that date's safe day, as last worked out) against the auditor's count."""
+    first, and the safe's expected (that date's safe day: what it holds now while open, its figure once closed) against
+    the auditor's count; with no safe day, the safe is not compared."""
     tills = []
     for c in sorted(counts, key=lambda x: (str(x.get("counted_at") or ""), x.get("name") or "")):
         o = days.get(c.get("pos_opening_entry"))
@@ -299,8 +313,9 @@ def audit_of(counts: list[dict], days: dict[str, dict], safe_expected, safe_coun
                       "counted_at": str(c.get("counted_at") or "")[:19], "expected": exp, "counted": got,
                       "difference": got - exp, "currency": currency})
     expected, counted = money(safe_expected), money(safe_counted)
+    compared = safe_expected is not None and counted          # no safe day, or no count: nothing to compare
     return {"tills": tills, "tills_difference": sum((t["difference"] for t in tills), ZERO),
-            "safe_expected": expected, "safe_difference": (counted - expected) if counted else ZERO}
+            "safe_expected": expected, "safe_difference": (counted - expected) if compared else ZERO}
 
 
 def as_written(obj):

@@ -80,7 +80,8 @@ class ManyShops(unittest.TestCase):
                          ("IVENDNEXT COF Safe Day", "ivendnext_cof_", "IVENDNEXT COF With treasury"))
         for d in self.doors.values():
             self.assertEqual([w[0] for w in d.writes], ["IVENDNEXT COF Variance Review", "IVENDNEXT COF Safe Day"])
-            self.assertEqual({r["workflow_state"] for r in d.own["IVENDNEXT COF Variance Review"].values()},
+            self.assertEqual({r["workflow_state"] for r in d.own["IVENDNEXT COF Variance Review"].values()
+                              if r["name"] != "VAR-OLD"},
                              {"IVENDNEXT COF To review", "IVENDNEXT COF With treasury"})
 
     def test_each_button_has_its_own_secret(self):
