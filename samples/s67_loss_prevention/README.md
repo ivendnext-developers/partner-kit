@@ -2,6 +2,8 @@
 
 A supermarket chain's loss-prevention team wants to know, every day, which cashier, till or store is refunding, voiding, discounting or opening the drawer more than it should, and to follow each pattern to its end with the video beside it. With this app the team writes **rules** (*3 refunds by one cashier within 8 hours*, *2 refunds without a receipt at one till*, *3 EAS alarms at one store within an hour*), each with a score. Every quarter of an hour the app reads the day's till records after the sale, writes one **event** for each refund, void, manual discount, typed price, no-sale drawer open, manager approval and loyalty redemption, and opens a **case** for the cashier, till, store or customer that meets a rule, with its events listed and its score. The case gathers that cashier's other events of the shift as they come, has an owner, and is closed with a finding. A CCTV, alarm or EAS system writes its own events over the record API with the clip's address, and the clip lands on the case. **Open a case** on a sale does the same by hand.
 
+![A case on a demo site: its owner, store and why, the sale flagged by hand and the CCTV event on it, each with its clip](screenshots/case.png)
+
 **Industries:** every industry
 
 **When to use it:** a retailer with many stores and tills wants exceptions scored the same way everywhere, followed to a finding, with the video evidence linked, and an outside security system writing to one place.

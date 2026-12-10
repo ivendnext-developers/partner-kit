@@ -25,6 +25,10 @@ A rule (*PP LPC Rule*) counts one kind of event for one cashier, till, store or 
 
 The pass reads only the kinds an enabled rule counts.
 
+![A rule: refunds by one cashier, at least 3 within 8 hours, score 3, its cases to the team's owner](../samples/s67_loss_prevention/screenshots/rule.png)
+
+*A rule, switched on with its owner set.*
+
 ### Events
 
 An event (*PP LPC Event*) is one thing that happened: its kind, where it came from (*Till*, or the outside system), when, the store, the till, the cashier, the customer, the sale, an amount, a line of detail and the clip's address. From the till's records:
@@ -45,6 +49,10 @@ Every quarter of an hour the pass reads each kind's records changed since that k
 ### Cases
 
 A case (*PP LPC Case*) is opened when a rule is met for a cashier, till, store or customer with no open case; an open case gets the new events and the rule's score instead. While a cashier's or a customer's case is open, it gathers that person's other events within its rules' windows as they come: the no-sale drawer open lands beside the three refunds. A till's case gathers only the kinds it met and the outside events at that till; a store's case gathers none (every event in a store is no evidence). A rule adds its score to a case once.
+
+![A case: its owner, store and why, the sale flagged by hand and the CCTV event on it, each with its clip](../samples/s67_loss_prevention/screenshots/case.png)
+
+*A case on a demo site: a sale flagged by hand, and the CCTV system's event for the same sale with its clip.*
 
 The team works the case in Desk: *Open*, *Investigating*, *Closed*. Closing needs the **finding** (the form asks for it). After a case closes, a new one for the same subject counts only events after the close (its time is stamped from the save that closed it, on the next pass).
 
