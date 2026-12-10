@@ -4,7 +4,7 @@ A resale or consignment store sells pieces it does not own. Each piece belongs t
 
 ![A payout worked out: three pieces sold at the tills, each at its share](screenshots/04_payout.png)
 
-**Industries:** Thrift and resale, grocery
+**Industries:** Grocery, Thrift and resale
 
 **When to use it:** the retailer sells goods on consignment (second-hand clothing, furniture, books, collectables, luxury resale) and pays consignors a share of each sale; or a supermarket sells a supplier's stock on consignment and pays the supplier an agreed cost per unit sold, with a statement per supplier for the ERP's payable.
 
