@@ -191,7 +191,7 @@
      "options": "Item",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "item_name",
@@ -203,7 +203,9 @@
      "fieldname": "qty",
      "fieldtype": "Float",
      "label": "Quantity",
-     "read_only": 1
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "sale_amount",
@@ -239,14 +241,16 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "tax_amount",
      "fieldtype": "Currency",
      "label": "Tax",
      "options": "currency",
-     "read_only": 1
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "sale_type",

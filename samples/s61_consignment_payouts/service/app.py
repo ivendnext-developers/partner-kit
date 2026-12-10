@@ -290,6 +290,9 @@ class Service:
         since_lines = self._in(door, consign.LINE, ["parent", "posting_date"], "parent", undone, t0,
                                parent=consign.PAYOUT) if undone and any(r.get("settled_to") for r in mine) else []
         start = consign.window_from([r for r in mine if r.get("company") == p.get("company")], since_lines)
+        # nothing before Consigned since is ever owed: every read is bounded by it, so a first payout fits the press too
+        since = consign.date_of(con.get("since"))
+        floor = max(d for d in (start, since) if d) if (start or since) else None
         got_items = door.rows("Item", ["name", "item_name", "stock_uom", "modified", consign.FIELD + "share"],
                               [[consign.FIELD + "consignor", "=", p["consignor"]]], timeout=self.left(t0))
         items = {r["name"]: {"item_name": r.get("item_name"), "share": r.get(consign.FIELD + "share"),
@@ -311,7 +314,7 @@ class Service:
         # paid payout of this consignor holds is settled by EVERY paid line of the consignor on it, found by the payout
         # line's own indexed ``sale``; with no window yet, every cancelled sale is looked at, as before 1.2.0
         cancelled = {}
-        since_cancel = [["modified", ">=", start.isoformat()]] if start else []
+        since_cancel = [["modified", ">=", floor.isoformat()]] if floor else []
         for typ in consign.SALE_TYPES:
             cancelled[typ] = {r.get("name") for r in door.rows(typ, ["name"], [["docstatus", "=", 2]] + since_cancel,
                                                                  timeout=self.left(t0)) if r.get("name")}
@@ -321,7 +324,8 @@ class Service:
             if names and all_paid else []
         lines, heads, taxes = [], {}, {}
         # a line is read once it is submitted or changed after the window began: ``modified``, which a submit rewrites
-        window = [["modified", ">=", start.isoformat()]] if start else []
+        window = [["modified", ">=", floor.isoformat()]] if floor else []
+        from_since = [["modified", ">=", since.isoformat()]] if since else []
         for typ in consign.SALE_TYPES:
             got = []
             if items:
@@ -329,7 +333,7 @@ class Service:
                 got = self._in(door, typ + " Item", LINE_READ, "item_code", rest, t0,
                                filters=[["docstatus", "!=", 0]] + window, parent=typ) if rest else []
                 got += self._in(door, typ + " Item", LINE_READ, "item_code", sorted(late), t0,
-                                filters=[["docstatus", "!=", 0]], parent=typ) if late else []
+                                filters=[["docstatus", "!=", 0]] + from_since, parent=typ) if late else []
             lines += [dict(r, sale_type=typ) for r in got]
             parents = {r.get("parent") for r in got if r.get("parent")}
             parents |= {r.get("sale") for r in settled if r.get("sale_type") == typ and r.get("sale")}

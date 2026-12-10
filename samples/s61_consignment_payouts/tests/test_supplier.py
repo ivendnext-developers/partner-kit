@@ -204,6 +204,16 @@ class SupplierService(unittest.TestCase):
         flt = [f for dt, f in seen if dt == "POS Invoice Item"][0]
         self.assertIn(["modified", ">=", "2026-10-31"], flt)
 
+    def test_a_first_payouts_reads_start_at_consigned_since(self):
+        seen = []
+        rows = self.s.rows
+        self.s.rows = lambda dt, f, flt, parent=None, timeout=None: (seen.append((dt, flt)), rows(dt, f, flt, parent))[1]
+        self.press()                                         # no complete payout yet: Consigned since bounds every read
+        lines = [f for dt, f in seen if dt == "POS Invoice Item"][0]
+        cancelled = [f for dt, f in seen if dt == "POS Invoice" and ["docstatus", "=", 2] in f][0]
+        self.assertIn(["modified", ">=", "2026-10-01"], lines)
+        self.assertIn(["modified", ">=", "2026-10-01"], cancelled)
+
     def test_a_payout_that_left_a_line_off_settles_nothing(self):
         self.press()
         self.s.sale("POS Invoice", "SP-5", [("m7", "MILK", 1.5)], day="2026-10-26")   # sold after the work-out
@@ -218,7 +228,7 @@ class SupplierService(unittest.TestCase):
         self.press("pay")
         self.assertIsNone(self.s.payouts["SUP-P-1"]["settled_to"])
         head = next(h for h in self.s.heads["POS Invoice"] if h["name"] == "SP-2")
-        head["docstatus"], head["modified"] = 2, "2026-03-01 10:00:00"                 # long ago: no window yet
+        head["docstatus"], head["modified"] = 2, "2026-10-15 10:00:00"                 # weeks ago: no window yet
         self.s.payout("SUP-P-2", consignor="S1")
         self.press(name="SUP-P-2")
         self.assertEqual(self.lines("SUP-P-2"), {"m2/1": ("Taken back", 0, None, -0.9, None),
