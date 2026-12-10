@@ -1,0 +1,398 @@
+{
+ "manifest_version": 2,
+ "app": "pp_cns",
+ "prefix": "PP CNS",
+ "title": "Consent",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "A customer's consent to be contacted, by purpose and channel, kept in Desk with its source, its dates and its evidence. One PP CNS Consent for each customer, purpose and channel: Given or Withdrawn, with the date of each, where it came from (in store, the app, the website, a call, a paper form, an import) and what the customer saw and did, with an attachment kept private. Changing it keeps the earlier values in its history. PP CNS Purpose lists the purposes (four to start: Offers and news, Feedback requests, Sharing with partners, and Service messages, which needs no consent). A sender asks before it sends by reading these records: a customer with no record, or a Withdrawn one, may not be contacted; a purpose marked as needing no consent may always be. A customer's consents show under the customer, the report Consent given lists who may be contacted, and Data Import loads consents you hold today. Save rules keep one consent per customer, purpose and channel and ask for the date of each status. The role PP CNS Reader reads consents and purposes, for a system that sends on your behalf. The app calls nothing outside: no service, no outside address, and it adds no field to your records.",
+ "allowed_urls": [],
+ "doctypes": [
+  {
+   "name": "PP CNS Purpose",
+   "autoname": "field:purpose_name",
+   "title_field": "purpose_name",
+   "search_fields": "purpose_name",
+   "sort_field": "purpose_name",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "import": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "Sales Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "import": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "Sales User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "import": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP CNS Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "import": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "purpose_name",
+     "fieldtype": "Data",
+     "label": "Purpose",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "description": "As your senders name it when they ask, for example Offers and news. It cannot change once saved: senders ask by it. To change what the customer reads, edit What the customer is told.",
+     "set_only_once": 1
+    },
+    {
+     "fieldname": "needs_no_consent",
+     "fieldtype": "Check",
+     "label": "Needs no consent",
+     "default": "0",
+     "in_list_view": 1,
+     "description": "Tick it only for messages a customer gets whatever they chose, such as a receipt, an order update or a product recall. Every sender may then contact any customer for it."
+    },
+    {
+     "fieldname": "wording",
+     "fieldtype": "Small Text",
+     "label": "What the customer is told",
+     "description": "The words on your sign-up form, app or website, so a consent shows what was agreed to."
+    }
+   ]
+  },
+  {
+   "name": "PP CNS Consent",
+   "autoname": "format:CNS-{#######}",
+   "title_field": "customer_name",
+   "search_fields": "customer_name,purpose,channel",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "allow_import": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "import": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Sales Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "import": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Sales User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "import": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP CNS Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "import": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "description": "Whose consent this is. One record for each customer, purpose and channel: change its status rather than adding another."
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "fetch_from": "customer.customer_name",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "purpose",
+     "fieldtype": "Link",
+     "label": "Purpose",
+     "options": "PP CNS Purpose",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "What the customer may be contacted for, as your purposes list names it."
+    },
+    {
+     "fieldname": "channel",
+     "fieldtype": "Select",
+     "label": "Channel",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "\nEmail\nSMS\nWhatsApp\nPhone call\nPost\nApp notification\nData sharing",
+     "description": "How the customer may be contacted. Data sharing is for a purpose that shares the customer's details with a partner, not a message."
+    },
+    {
+     "fieldname": "col_status",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Given\nWithdrawn",
+     "default": "Given",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "Given: you may contact the customer for this purpose on this channel. Withdrawn: you may not. A customer with no record has not given it."
+    },
+    {
+     "fieldname": "given_on",
+     "fieldtype": "Date",
+     "label": "Given on",
+     "default": "Today",
+     "mandatory_depends_on": "eval:doc.status == \"Given\""
+    },
+    {
+     "fieldname": "withdrawn_on",
+     "fieldtype": "Date",
+     "label": "Withdrawn on",
+     "depends_on": "eval:doc.status == \"Withdrawn\"",
+     "mandatory_depends_on": "eval:doc.status == \"Withdrawn\""
+    },
+    {
+     "fieldname": "source",
+     "fieldtype": "Select",
+     "label": "Source",
+     "reqd": 1,
+     "in_standard_filter": 1,
+     "options": "\nIn store\nApp\nWebsite\nPhone call\nEmail\nPaper form\nImport\nOther",
+     "description": "Where the customer gave or withdrew it."
+    },
+    {
+     "fieldname": "sec_evidence",
+     "fieldtype": "Section Break",
+     "label": "Evidence"
+    },
+    {
+     "fieldname": "evidence",
+     "fieldtype": "Attach",
+     "label": "Evidence",
+     "description": "The signed form, a screenshot of the box the customer ticked, a recording's reference. Kept private."
+    },
+    {
+     "fieldname": "evidence_note",
+     "fieldtype": "Small Text",
+     "label": "What the customer saw and did",
+     "description": "For example: ticked Offers by SMS on the loyalty sign-up form, version 3; or asked by phone to stop, call reference 4471."
+    }
+   ]
+  }
+ ],
+ "records": [
+  {
+   "doctype": "PP CNS Purpose",
+   "name": "Offers and news",
+   "values": {
+    "purpose_name": "Offers and news",
+    "needs_no_consent": 0,
+    "wording": "Offers, new products and news from our stores."
+   }
+  },
+  {
+   "doctype": "PP CNS Purpose",
+   "name": "Feedback requests",
+   "values": {
+    "purpose_name": "Feedback requests",
+    "needs_no_consent": 0,
+    "wording": "A short question about your visit or your purchase."
+   }
+  },
+  {
+   "doctype": "PP CNS Purpose",
+   "name": "Sharing with partners",
+   "values": {
+    "purpose_name": "Sharing with partners",
+    "needs_no_consent": 0,
+    "wording": "Your name and contact details shared with our named partners for their own offers."
+   }
+  },
+  {
+   "doctype": "PP CNS Purpose",
+   "name": "Service messages",
+   "values": {
+    "purpose_name": "Service messages",
+    "needs_no_consent": 1,
+    "wording": "Receipts, order and delivery updates, and product recalls."
+   }
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP CNS one consent per customer, purpose and channel",
+   "record_type": "PP CNS Consent",
+   "kind": "unique_across",
+   "mode": "refuse",
+   "field": "customer",
+   "scope_fields": [
+    "purpose",
+    "channel"
+   ],
+   "message": "This customer already has a consent for this purpose and channel. Open it and change its status instead."
+  },
+  {
+   "rule_name": "PP CNS a given consent has its date",
+   "record_type": "PP CNS Consent",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "given_on",
+   "conditions": [
+    {
+     "field": "status",
+     "operator": "=",
+     "value": "Given"
+    }
+   ]
+  },
+  {
+   "rule_name": "PP CNS a withdrawn consent has its date",
+   "record_type": "PP CNS Consent",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "withdrawn_on",
+   "conditions": [
+    {
+     "field": "status",
+     "operator": "=",
+     "value": "Withdrawn"
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP CNS Consent given",
+   "ref_doctype": "PP CNS Consent",
+   "report_type": "Report Builder",
+   "columns": [
+    "customer",
+    "customer_name",
+    "purpose",
+    "channel",
+    "given_on",
+    "source"
+   ],
+   "filters": [
+    [
+     "status",
+     "=",
+     "Given"
+    ]
+   ],
+   "order_by": "customer asc"
+  }
+ ],
+ "links": [
+  {
+   "doctype": "Customer",
+   "link_doctype": "PP CNS Consent",
+   "link_fieldname": "customer",
+   "group": "Consent"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP CNS Consent",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/consent.html#consent"
+  },
+  {
+   "doc_type": "PP CNS Purpose",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/consent.html#purposes"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP CNS Consent": "Consent",
+    "PP CNS Purpose": "Consent purpose",
+    "PP CNS Consent given": "Consent given",
+    "PP CNS Reader": "Consent reader"
+   }
+  }
+ ]
+}
