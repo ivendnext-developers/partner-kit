@@ -57,7 +57,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (174 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (176 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -74,6 +74,10 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 - A price at the station is always one of the settings' price points: one-off pieces are priced in the store.
 
 ## Versions
+
+### 0.2.1
+
+- From the demo-site walk: a fresh counter's item and reason tiles wrap a long name; the counter's name shows before a worker taps; *Raise requisition* says the day's plan is made when nothing is left.
 
 ### 0.2.0
 

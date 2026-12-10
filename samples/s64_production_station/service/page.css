@@ -21,6 +21,9 @@
 .pst-tile.is-on { background: var(--ivn-primary-strong); border-color: var(--ivn-primary-strong); color: var(--ivn-on-primary); }
 .pst-prices { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
 .pst-prices .pst-tile.ivn-btn { min-block-size: 7rem; font-size: 2.2rem; font-weight: 800; white-space: nowrap; overflow-wrap: normal; }
+/* a fresh counter's items and reasons: names, so they wrap inside the tile (the walk met "Walk forequarter" cut off) */
+.pst-items { grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
+.pst-items .pst-tile.ivn-btn { min-block-size: 5.5rem; font-size: 1.4rem; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
 .pst-tile:disabled, .pst-act:disabled { opacity: .55; cursor: wait; }
 .pst-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ivn-s3); padding: var(--ivn-s3) var(--ivn-s4);
   background: var(--ivn-surface); border-block-start: 1px solid var(--ivn-border); }

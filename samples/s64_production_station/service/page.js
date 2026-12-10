@@ -278,6 +278,7 @@
       $("who").hidden = $("change").hidden = true;
       return;
     }
+    if (a.fresh) $("colour").textContent = a.counter;   // the counter's name, before a worker taps too (no empty pill)
     if (worker && a.workers.indexOf(worker) < 0) { worker = ""; keep(""); }
     var cats = (a.categories || []).map(function (c) { return c.name; });
     if (category && cats.indexOf(category) < 0) category = "";
