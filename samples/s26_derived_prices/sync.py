@@ -14,6 +14,14 @@ Each pass, in order:
 
   RECONCILE — a nightly, read-only report: every target price against its source, by name. It changes nothing.
 
+ITEM GROUPS (0.3.0) — a rule may name an item group; one target list may then have one rule per group, and each item
+takes the rule of its nearest group (``prices.pick``). A row another rule of the same list made is taken over when the
+item's rule changes (the item moved group, or a group rule was added).
+
+PAGES (0.3.0) — a backfill reads a source page, then the target's rows for that page's items and stamps in one read each,
+not two reads a row, so a chain's whole list is worked out again in a few hundred reads (the hosted form does this after
+a restart).
+
 A target row the service made carries ``PP-DPL <rule> <source row>`` in its note (the stamp). It is found by that stamp
 before every write, so a replayed event writes nothing new. A row at the target without this rule's stamp is a
 person's price, and so is a stamped row last changed by anyone but the service: both are held, never overwritten, and
@@ -38,9 +46,18 @@ import feed_client as F  # noqa: E402
 import prices as P  # noqa: E402
 
 RULE = "PP DPL Rule"
+
+
+def use_prefix(prefix: str):
+    """The record type and the stamp for a copy under another prefix (the App library's is IVENDNEXT DPL): its rule list
+    is ``<prefix> Rule`` and the prices it makes carry ``<PREFIX-WITH-DASHES> <rule> <source row>``."""
+    global RULE
+    RULE = f"{prefix} Rule"
+    P.STAMP = prefix.replace(" ", "-")
 FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "valid_from", "valid_upto", "note",
           "customer", "supplier", "batch_no", "modified_by"]
 PAGE = 200
+CHUNK_BYTES = 2000        # an ``in`` list is cut by its length in bytes, so the request line stays well under 4 KB
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
 
 
@@ -64,7 +81,7 @@ class Shop:
 
     def rules(self) -> list[dict]:
         return self._list(RULE, [], ["name", "enabled", "source_price_list", "target_price_list", "factor", "offset",
-                                     "rounding_step", "rounding", "floor", "decimal_places"])
+                                     "rounding_step", "rounding", "floor", "decimal_places", "item_group", "service_note"])
 
     def lists(self) -> dict[str, str]:
         """Each price list's currency."""
@@ -87,6 +104,30 @@ class Shop:
             f.append(["name", ">", after])
         return [r for r in self._list("Item Price", f, FIELDS, limit=limit) if P.general(r)]
 
+    def say(self, rule: str, words: str):
+        """The rule's own *What the service says* (0.3.0): why it does not run, or what it kept."""
+        self.api.call("PUT", self._q(RULE, rule), body={"service_note": words})
+
+    def groups(self) -> dict[str, str]:
+        """Each item group's parent group (0.3.0)."""
+        return {r["name"]: r.get("parent_item_group") or "" for r in self._list("Item Group", [], ["name", "parent_item_group"])}
+
+    def item_groups(self, items) -> dict[str, str]:
+        """Each item's group (0.3.0), read in chunks."""
+        out = {}
+        for part in _chunks(sorted(set(items))):
+            out.update({r["name"]: r.get("item_group") or "" for r in self._list("Item", [["name", "in", part]], ["name", "item_group"])})
+        return out
+
+    def rows_for(self, price_list: str, items, notes) -> list[dict]:
+        """A page's worth at once (0.3.0): the general rows of a list for some items, and the rows carrying some stamps."""
+        out = {}
+        for part in _chunks(sorted(set(items))):
+            out.update({r["name"]: r for r in self._list("Item Price", [["price_list", "=", price_list], ["item_code", "in", part]], FIELDS)})
+        for part in _chunks(sorted(set(notes))):
+            out.update({r["name"]: r for r in self._list("Item Price", [["price_list", "=", price_list], ["note", "in", part]], FIELDS)})
+        return list(out.values())
+
     def stamped(self, price_list: str, stamp: str) -> list[dict]:
         """The rows of a list carrying one stamp, whatever their item and unit."""
         return self._list("Item Price", [["price_list", "=", price_list], ["note", "=", stamp]], FIELDS)
@@ -100,6 +141,20 @@ class Shop:
 
     def update(self, name: str, fields: dict) -> dict:
         return self.api.call("PUT", self._q("Item Price", name), body=fields)["data"]
+
+
+def _chunks(values: list[str]):
+    """``values`` cut so each part's text stays under CHUNK_BYTES (S62's CHUNK_BYTES, kit run 26)."""
+    part, size = [], 0
+    for v in values:
+        n = len(v.encode()) + 4
+        if part and size + n > CHUNK_BYTES:
+            yield part
+            part, size = [], 0
+        part.append(v)
+        size += n
+    if part:
+        yield part
 
 
 def report() -> dict:
@@ -116,18 +171,81 @@ class Service:
         db.execute("create table if not exists backfill (rule text primary key, fingerprint text, after text, done integer)")
         self.rules: dict[str, P.Rule] = {}
         self.refused: list[dict] = []
+        self.parents: dict[str, str] = {}
+        self.group_of: dict[str, str] = {}
+        self._page: dict[str, dict] = {}      # a target list's rows for the backfill page being worked, by list
 
     def load(self):
-        self.rules, self.refused = P.usable(self.shop.rules(), self.shop.lists())
+        raw = self.shop.rules()
+        self.rules, self.refused = P.usable(raw, self.shop.lists())
+        self.notes = {r["name"]: r.get("service_note") or "" for r in raw}
         self.me = self.shop.me()
+        self.group_of = {}                    # an item's group is read again each pass: an item may move group
+        self.parents = self.shop.groups() if any(r.group for r in self.rules.values()) else {}
+
+    # ---------- the rules of one target list, and the one that prices an item there
+    def _writers(self, target: str) -> list[P.Rule]:
+        return [r for r in self.rules.values() if r.target == target]
+
+    def _group(self, item: str) -> str:
+        if item not in self.group_of:
+            self.group_of.update(self.shop.item_groups([item]))
+        return self.group_of.get(item) or ""
+
+    def _prices(self, rule: P.Rule, item: str) -> bool:
+        """True when ``rule`` is the rule that prices ``item`` on its target list."""
+        writers = self._writers(rule.target)
+        if len(writers) == 1 and not rule.group:
+            return True
+        return P.pick(writers, P.lineage(self._group(item), self.parents)) is rule
+
+    # ---------- the target's rows: from the page read at once when there is one, else one read
+    def _rows(self, target: str, item: str, uom: str) -> list[dict]:
+        page = self._page.get(target)
+        if page and item in page["items"]:
+            return [dict(r) for r in page["rows"].values() if (r["item_code"], r["uom"]) == (item, uom) and P.general(r)]
+        return self.shop.rows(target, item, uom)
+
+    def _stamped(self, target: str, stamp: str) -> list[dict]:
+        page = self._page.get(target)
+        if page:        # the page holds the rows of its items and its rule's stamps: another rule's stamp on one of its
+            return [dict(r) for r in page["rows"].values() if r.get("note") == stamp]    # items is among them, no read
+        return self.shop.stamped(target, stamp)
+
+    def _wrote(self, target: str, row: dict):
+        page = self._page.get(target)
+        if page:
+            page["rows"][row["name"]] = dict(row)
+
+    def _read_page(self, rule: P.Rule, page: list[dict]):
+        """Before a backfill page: each target's rows for the page's items and stamps, and the items' groups, at once."""
+        self._page = {}
+        if not hasattr(self.shop, "rows_for"):
+            return
+        items = {r["item_code"] for r in page}
+        if self.parents:
+            self.group_of.update(self.shop.item_groups(items))
+        for target in {r.target for r in self.rules.values() if r.source == rule.source}:
+            notes = {P.stamp(rule.name, s["name"]) for s in page}
+            self._page[target] = {"items": items, "notes": notes,
+                                  "rows": {r["name"]: r for r in self.shop.rows_for(target, items, notes)}}
 
     def _yesterday(self) -> str:
         return str((self.today or _dt.date.today()) - _dt.timedelta(days=1))
 
     def _theirs(self, rows: list[dict], rule: P.Rule) -> list[dict]:
-        """A person's prices: rows still selling (no end date, or one from today on) without this rule's stamp."""
+        """A person's prices: rows still selling (no end date, or one from today on) without the stamp of a rule that
+        writes this list (this rule, or another item group's rule of the same list)."""
         today = str(self.today or _dt.date.today())
-        return [r for r in rows if not P.stamped_by(r.get("note"), rule.name) and (not r.get("valid_upto") or _day(r["valid_upto"]) >= today)]
+        names = [w.name for w in self._writers(rule.target)] or [rule.name]
+        return [r for r in rows if not any(P.stamped_by(r.get("note"), n) for n in names) and not self._orphan(r, names)
+                and (not r.get("valid_upto") or _day(r["valid_upto"]) >= today)]
+
+    def _orphan(self, row: dict, names: list[str]) -> bool:
+        """A row a rule since switched off or deleted made, which nobody changed after the service: the service's own,
+        taken over by the rule that prices the item now (never held as a person's price)."""
+        return ((row.get("note") or "").startswith(P.STAMP + " ") and row.get("modified_by") == self.me
+                and not any(P.stamped_by(row.get("note"), n) for n in names))
 
     @staticmethod
     def _why(row: dict) -> str:
@@ -139,16 +257,25 @@ class Service:
         if depth > len(self.rules) or not P.general(src):
             return
         for rule in [r for r in self.rules.values() if r.source == src["price_list"] and only in (None, r.name)]:
+            if not self._prices(rule, src["item_code"]):      # another item group's rule of that list prices this item
+                continue
             rate, raised = P.derive(src["price_list_rate"], rule)
             st = P.stamp(rule.name, src["name"])
             what = {"rule": rule.name, "item": src["item_code"], "uom": src["uom"], "list": rule.target}
-            theirs = self._theirs(self.shop.rows(rule.target, src["item_code"], src["uom"]), rule)
+            theirs = self._theirs(self._rows(rule.target, src["item_code"], src["uom"]), rule)
             if theirs:
                 rep["held"].append({**what, "row": theirs[0]["name"], "why": self._why(theirs[0])})
                 continue
-            mine = self.shop.stamped(rule.target, st)          # by its stamp: found even when the source's item or unit changed
+            mine = []                                          # by its stamp: found even when the source's item or unit
+            for w in [rule] + [w for w in self._writers(rule.target) if w is not rule]:   # changed; another group's rule's
+                mine = self._stamped(rule.target, P.stamp(w.name, src["name"]))         # row is taken over
+                if mine:
+                    break
+            if not mine:                                       # a row a removed rule made for this item: taken over too
+                names = [w.name for w in self._writers(rule.target)]
+                mine = [r for r in self._rows(rule.target, src["item_code"], src["uom"]) if self._orphan(r, names)]
             want = {"item_code": src["item_code"], "uom": src["uom"], "price_list_rate": str(rate),
-                    "valid_upto": src.get("valid_upto") or None}
+                    "valid_upto": src.get("valid_upto") or None, "note": st}
             if src.get("valid_from"):
                 want["valid_from"] = src["valid_from"]
             if mine and mine[0].get("modified_by") != self.me:
@@ -162,8 +289,9 @@ class Service:
                 row = self.shop.update(mine[0]["name"], want)
                 rep["written"] += 1
             else:
-                row = self.shop.insert({"price_list": rule.target, "note": st, **want})
+                row = self.shop.insert({"price_list": rule.target, **want})
                 rep["written"] += 1
+            self._wrote(rule.target, row)
             if raised:
                 rep["raised"].append({**what, "rate": str(rate), "why": "below the floor: raised to the floor"})
             self.on_row(row, rep, depth=depth + 1)       # our own write makes no event: carry it down the chain
@@ -212,21 +340,53 @@ class Service:
                 page = self.shop.rows(rule.source, after=after, limit=PAGE)
                 if not page:
                     break
-                for src in page:
-                    self.on_row(src, rep, only=rule.name)
+                self._read_page(rule, page)
+                try:
+                    for src in page:
+                        self.on_row(src, rep, only=rule.name)
+                finally:
+                    self._page = {}
                 after = page[-1]["name"]
                 self.db.execute("insert into backfill values (?,?,?,0) on conflict(rule) do update set "
                                 "fingerprint=excluded.fingerprint, after=excluded.after, done=0", (rule.name, fp, after))
             self.db.execute("insert into backfill values (?,?,'',1) on conflict(rule) do update set "
                             "fingerprint=excluded.fingerprint, after='', done=1", (rule.name, fp))
+            rep.setdefault("worked", []).append(rule.name)
         return rep
+
+    # ---------- what each rule says on the retailer's own screen (0.3.0)
+    def say(self, rep: dict) -> int:
+        """Each rule's *What the service says*: a refused rule says why it does not run; a rule worked out over its whole
+        list this pass says so and names the prices it kept as set by hand. Written only when the words change."""
+        if not hasattr(self.shop, "say"):
+            return 0
+        by_rule = {}
+        for h in rep.get("held") or []:
+            by_rule.setdefault(h.get("rule"), []).append(h.get("item") or h.get("row"))
+        words = {r["rule"]: f"Not running: {r['why']}." for r in self.refused}
+        for name, rule in self.rules.items():
+            if name in rep.get("worked", ()):
+                kept = sorted({k for k in by_rule.get(name, []) if k})
+                words[name] = "Running: worked out over the whole list." + (
+                    f" Kept as set by hand: {', '.join(kept[:10])}{f' and {len(kept) - 10} more' if len(kept) > 10 else ''}."
+                    if kept else "")
+            elif rule.note.startswith("Not running") or not rule.note:
+                words[name] = "Running."
+        changed = [n for n, w in words.items() if self.notes.get(n, w) != w]
+        for n in changed:
+            self.shop.say(n, words[n])
+        return len(changed)
 
     # ---------- the nightly report: read-only, by name
     def reconcile(self) -> dict:
         diffs, held = [], []
         today = str(self.today or _dt.date.today())
+        if self.parents and hasattr(self.shop, "item_groups"):   # every source item's group at once, not one read each
+            self.group_of.update(self.shop.item_groups({s["item_code"] for r in self.rules.values()
+                                                        for s in self.shop.rows(r.source)}))
         for rule in self.rules.values():
             srcs, tgts = self.shop.rows(rule.source), self.shop.rows(rule.target)
+            srcs = [s for s in srcs if self._prices(rule, s["item_code"])]
             mine = {r["note"]: r for r in tgts if P.stamped_by(r.get("note"), rule.name)}
             them = self._theirs(tgts, rule)
             theirs = {(r["item_code"], r["uom"]) for r in them}
@@ -289,6 +449,7 @@ def main(argv=None):
         if a.command == "backfill" and a.rule:
             svc.db.execute("delete from backfill where rule=?", (a.rule,))
         out = {"refused": svc.refused, "backfill": svc.backfill(a.rule)}
+        out["said"] = svc.say(out["backfill"])
         if a.command == "run":
             out["feed"] = F.poll(feed, store, svc.handler)
         print(json.dumps(out), flush=True)

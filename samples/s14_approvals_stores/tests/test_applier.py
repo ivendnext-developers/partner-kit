@@ -1,0 +1,296 @@
+"""The price-change applier against an in-memory site, no network: the figures, the price written from its day, the
+store's yes held for head office below the floor or beyond the limit, and the tills counted.
+
+    python3 -m unittest discover -s samples/s14_approvals_stores/tests -p 'test_*.py'
+"""
+
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "applier"))
+import applier as A  # noqa: E402
+
+TODAY = "2026-12-10"
+APR, APS = A.Shape("IVENDNEXT APR", False), A.Shape("IVENDNEXT APS", True)
+
+
+class FakeDoor:
+    """Records by record type in memory; sales as rows the sums read. The service writes as ``svc``."""
+
+    def __init__(self, shape):
+        self.shape, self.n, self.writes, self.sales = shape, 0, [], []
+        self.data = {"Item": {"MILK": {"name": "MILK", "stock_uom": "Nos", "item_group": "Milk"}},
+                     "Item Group": {g: {"name": g, "parent_item_group": p} for g, p in
+                                    (("Milk", "Dairy"), ("Dairy", "Food"), ("Food", ""))},
+                     "Price List": {"SELL": {"name": "SELL", "currency": "KES"}, "BUY": {"name": "BUY", "currency": "KES"}},
+                     "Item Price": {}, shape.request: {}, shape.floor: {}, shape.rule: {},
+                     "Retail Device Trust": {}, "POS Profile": {}}
+
+    @staticmethod
+    def _ok(row, filters):
+        for f in filters:
+            field, op, value = f[-3:]
+            v = row.get(field)
+            if op == "=" and not (str(v if v is not None else "") == str(value)):
+                return False
+            if op == ">=" and not (str(v or "") >= str(value)):
+                return False
+            if op == "<" and not (str(v or "") < str(value)):
+                return False
+        return True
+
+    def doc(self, dt, name):
+        r = self.data.get(dt, {}).get(name)
+        return dict(r) if r else None
+
+    def rows(self, dt, fields, filters):
+        if fields and fields[0].startswith("sum("):
+            child = f"{dt} Item"
+            flat = [[f[1], f[2], f[3]] if len(f) == 4 else f for f in filters]
+            got = [s for s in self.sales if s["doctype"] == dt and self._ok(s, flat)]
+            assert all(len(f) == 3 or f[0] == child for f in filters)
+            return [{"qty": sum(s["stock_qty"] for s in got) if got else None}]
+        return [dict(r) for r in self.data.get(dt, {}).values() if self._ok(r, filters)]
+
+    def insert(self, dt, body):
+        self.n += 1
+        name = f"{dt[:2]}{self.n:03d}"
+        self.data[dt][name] = dict(body, name=name, modified=f"{TODAY} 10:00:{self.n:02d}", modified_by="svc")
+        self.writes.append(("insert", dt, name))
+        return dict(self.data[dt][name])
+
+    def update(self, dt, name, body):
+        self.data[dt][name].update(body, modified_by="svc")
+        self.writes.append(("update", dt, name, tuple(sorted(body))))
+        return dict(self.data[dt][name])
+
+    # the test's own hands
+    def price(self, plist, rate, frm="2026-01-01", upto=None, uom="Nos", **k):
+        self.n += 1
+        name = f"p{self.n:03d}"
+        self.data["Item Price"][name] = {"name": name, "item_code": "MILK", "price_list": plist, "price_list_rate": rate,
+                                         "uom": uom, "valid_from": frm, "valid_upto": upto, "currency": "KES",
+                                         "buying": int(plist == "BUY"), "selling": int(plist != "BUY"), **k}
+        return name
+
+    def request(self, state, rate, by="manager@x", **k):
+        self.n += 1
+        name = f"r{self.n:03d}"
+        self.data[self.shape.request][name] = {"name": name, "item": "MILK", "price_list": "SELL", "new_rate": rate,
+                                               "workflow_state": f"{self.shape.prefix} {state}", "store": "Store A",
+                                               "modified": f"{TODAY} 09:00:00", "modified_by": by, **k}
+        return name
+
+    def req(self, name):
+        return self.data[self.shape.request][name]
+
+    def rows_of(self, plist):
+        return sorted((r for r in self.data["Item Price"].values() if r["price_list"] == plist),
+                      key=lambda r: (r.get("valid_from") or "", r["name"]))
+
+
+class Base(unittest.TestCase):
+    shape = APR
+
+    def setUp(self):
+        self.door = FakeDoor(self.shape)
+        self.app = A.Applier(self.door, self.shape, "svc")
+        self.door.price("SELL", 100.0)
+        self.door.price("BUY", 70.0)
+        for d, q in (("2026-11-20", 30), ("2026-12-01", 15), ("2026-11-01", 999)):     # the last is outside four weeks
+            self.door.sales.append({"doctype": "POS Invoice", "item_code": "MILK", "stock_qty": q, "docstatus": 1,
+                                    "posting_date": d, "pos_profile": "Store A", "selling_price_list": "SELL"})
+
+
+class Figures(Base):
+    def test_the_figures_of_a_raised_request(self):
+        r = self.door.request("Requested", 110.0)
+        self.assertEqual(self.app.handle(r), "worked out")
+        got = {k: self.door.req(r).get(k) for k in A.FIGURES}
+        self.assertEqual(got, {"price_now": "100.00", "cost": "70.00", "margin_pct": "36.36", "units_4w": "45.000",
+                               "margin_change": "450.00"})
+        self.assertEqual(self.app.handle(r), "unchanged")          # nothing changed: nothing written again
+
+    def test_a_desk_invoice_counts_but_a_days_close_does_not(self):
+        for consolidated, q in ((0, 5), (1, 45)):
+            self.door.sales.append({"doctype": "Sales Invoice", "item_code": "MILK", "stock_qty": q, "docstatus": 1,
+                                    "posting_date": "2026-12-05", "is_consolidated": consolidated, "selling_price_list": "SELL"})
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["units_4w"], "50.000")
+
+    def test_a_cost_by_the_case_is_counted_per_unit(self):
+        del self.door.data["Item Price"]["p002"]
+        self.door.data["Item"]["MILK"]["uoms"] = [{"uom": "Nos", "conversion_factor": 1}, {"uom": "Case", "conversion_factor": 12}]
+        self.door.price("BUY", 840.0, uom="Case")                          # 70 a unit
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual((self.door.req(r)["cost"], self.door.req(r)["margin_pct"]), ("70.00", "36.36"))
+
+    def test_no_cost_leaves_the_margin_blank(self):
+        del self.door.data["Item Price"]["p002"]
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual((self.door.req(r).get("cost"), self.door.req(r).get("margin_pct")), (None, None))
+
+
+class Applying(Base):
+    def test_an_approved_price_is_written_from_its_day_and_the_request_set(self):
+        r = self.door.request("Approved", 110.0, effective_from="2026-12-14")
+        self.assertEqual(self.app.handle(r), "set")
+        old, new = self.door.rows_of("SELL")
+        self.assertEqual((old["price_list_rate"], old["valid_upto"]), (100.0, "2026-12-13"))
+        self.assertEqual((new["price_list_rate"], new["valid_from"], new["note"]), ("110.00", "2026-12-14", f"IVENDNEXT APR {r}"))
+        req = self.door.req(r)
+        self.assertEqual((req["workflow_state"], req["price_set_on"]), ("IVENDNEXT APR Applied", new["modified"]))
+        self.assertIn("from 2026-12-14", req["service_note"])
+        self.assertEqual(self.app.handle(r), "nothing")            # once set, never again
+
+    def test_no_day_or_a_past_day_means_the_day_it_is_approved(self):
+        r = self.door.request("Approved", 110.0, effective_from="2026-12-01")
+        self.app.handle(r)
+        self.assertEqual(self.door.rows_of("SELL")[-1]["valid_from"], TODAY)
+
+    def test_a_row_already_dated_that_day_is_updated_not_doubled(self):
+        self.door.price("SELL", 105.0, frm="2026-12-14")
+        r = self.door.request("Approved", 110.0, effective_from="2026-12-14")
+        self.app.handle(r)
+        self.assertEqual([(x["price_list_rate"], x["valid_from"]) for x in self.door.rows_of("SELL")],
+                         [(100.0, "2026-01-01"), ("110.00", "2026-12-14")])
+
+    def test_a_persons_row_for_one_customer_is_never_touched(self):
+        p = self.door.price("SELL", 90.0, customer="C1")
+        r = self.door.request("Approved", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.data["Item Price"][p].get("valid_upto"), None)
+
+    def test_a_case_price_on_the_list_is_never_the_one_written(self):
+        self.door.price("SELL", 1100.0, frm="2026-06-01", uom="Case")       # newer than the unit's row, another unit
+        r = self.door.request("Approved", 110.0)
+        self.app.handle(r)
+        rows = {(x["uom"], str(x["price_list_rate"]), x.get("valid_upto")) for x in self.door.rows_of("SELL")}
+        self.assertEqual(rows, {("Nos", "100.0", "2026-12-09"), ("Case", "1100.0", None), ("Nos", "110.00", None)})
+        self.assertEqual(self.door.req(r)["price_now"], "100.00")       # the unit's price, as written
+
+
+class Stores(Base):
+    shape = APS
+
+    def floor(self, group, pct):
+        self.door.data[APS.floor][group] = {"name": group, "item_group": group, "min_margin_pct": pct}
+
+    def test_below_the_floor_goes_to_head_office(self):
+        self.floor("Dairy", 40)                  # the item is in Milk, under Dairy: the nearest floor counts
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["service_note"], "Goes to head office: the margin 36.36% is below the 40% floor for Dairy.")
+        self.door.req(r).update(workflow_state="IVENDNEXT APS Store Approved", modified_by="manager@x")
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertTrue(self.door.req(r)["service_note"].startswith(A.WAIT))
+        self.assertEqual(len(self.door.rows_of("SELL")), 1)               # no price written
+        self.assertEqual(self.app.handle(r), "waiting")
+        self.door.req(r).update(workflow_state="IVENDNEXT APS Head Office Approved", modified_by="ho@x")
+        self.assertEqual(self.app.handle(r), "set")
+        self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], "110.00")
+
+    def test_at_or_above_the_floor_the_stores_yes_sets_it(self):
+        self.floor("Milk", 30)
+        r = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r), "set")
+
+    def test_no_floor_and_no_limit_is_the_listed_route(self):
+        r = self.door.request("Store Approved", 60.0)                      # below cost, and no floor set: as listed
+        self.assertEqual(self.app.handle(r), "set")
+
+    def test_the_store_apps_units_are_its_store_s_with_returns_netted(self):
+        for store, q in (("Store B", 50), ("Store A", -5)):
+            self.door.sales.append({"doctype": "POS Invoice", "item_code": "MILK", "stock_qty": q, "docstatus": 1,
+                                    "posting_date": "2026-12-05", "pos_profile": store, "selling_price_list": "SELL"})
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["units_4w"], "40.000")         # 30 + 15 - 5 at Store A; Store B's 50 not counted
+
+    def test_beyond_the_store_managers_limit_waits(self):
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5}
+        r = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertIn("a change of 10.00% is above manager@x's limit of 5%", self.door.req(r)["service_note"])
+
+    def test_the_stores_tills_are_counted(self):
+        for n, c in (("t1", f"{TODAY} 10:05:00"), ("t2", f"{TODAY} 08:00:00"), ("t3", f"{TODAY} 11:00:00")):
+            self.door.data["Retail Device Trust"][n] = {"name": n, "device_label": f"Till {n[1]}", "status": "Enrolled",
+                                                        "outlet_profile": "Store A" if n != "t3" else "Store B", "last_contact": c}
+        r = self.door.request("Store Approved", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.app.rollout("2026-11-01"), {"requests": 1, "written": 1})
+        req = self.door.req(r)
+        self.assertEqual((req["rollout_done"], req["rollout_waiting"], req["rollout_detail"]), (1, 1, "Till 2"))
+        self.assertEqual(self.app.rollout("2026-11-01"), {"requests": 1, "written": 0})
+
+
+class CompanyRollout(Base):
+    def test_every_till_selling_from_the_list_is_counted(self):
+        self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL"},
+                                         "Store B": {"name": "Store B", "selling_price_list": "OTHER"}}
+        for n, store in (("t1", "Store A"), ("t2", "Store B")):
+            self.door.data["Retail Device Trust"][n] = {"name": n, "device_label": n, "status": "Enrolled",
+                                                        "outlet_profile": store, "last_contact": f"{TODAY} 07:00:00"}
+        r = self.door.request("Approved", 110.0)
+        self.app.handle(r)
+        self.app.rollout("2026-11-01")
+        self.assertEqual((self.door.req(r)["rollout_done"], self.door.req(r)["rollout_waiting"]), (0, 1))
+
+    def test_many_waiting_tills_are_named_up_to_twenty(self):
+        self.assertEqual(A.names([f"T{i:02d}" for i in range(23)]).split(", ")[-1], "T19 and 3 more")
+
+
+class Arithmetic(unittest.TestCase):
+    def test_the_margin_is_on_the_selling_price(self):
+        self.assertEqual(A.margin_pct(A.D(100), A.D(75)), A.D("25.00"))
+        self.assertIsNone(A.margin_pct(A.D(100), None))
+        self.assertIsNone(A.margin_pct(A.D(0), A.D(1)))
+
+    def test_twelve_and_a_half_is_twelve_fifty(self):
+        self.assertTrue(A.same(12.5, "12.50"))
+        self.assertFalse(A.same(0, None))
+
+
+class Hosted(unittest.TestCase):
+    """The hosted entry (``applier/app.py``): its settings, its two routes, a retailer with no key yet."""
+
+    def setUp(self):
+        import tempfile
+        import app as H  # noqa: PLC0415
+        import shops  # noqa: PLC0415
+        self.H, self.tmp = H, tempfile.mkdtemp()
+        self.store = shops.FileStore(os.path.join(self.tmp, "shops.json"))
+        self.conf = {"IVN_LIBRARY_APP": "ivendnext_aps", "APR_PREFIX": "IVENDNEXT APS", "APR_STORES": "1",
+                     "PP_STATE": os.path.join(self.tmp, "state")}
+
+    def test_it_refuses_to_start_without_its_prefix(self):
+        with self.assertRaises(SystemExit):
+            self.H.Service({"IVN_LIBRARY_APP": "ivendnext_aps"}, store=self.store)
+
+    def test_the_store_app_takes_the_store_shape(self):
+        svc = self.H.Service(self.conf, store=self.store)
+        self.assertEqual((svc.shape.stores, sorted(svc.shape.apply_from)),
+                         (True, ["IVENDNEXT APS Head Office Approved", "IVENDNEXT APS Store Approved"]))
+        self.assertFalse(self.H.Service(dict(self.conf, APR_STORES="", APR_PREFIX="IVENDNEXT APR"), store=self.store).shape.stores)
+
+    def test_health_answers_and_nothing_else_does(self):
+        svc = self.H.Service(self.conf, store=self.store)
+        self.assertEqual(self.H.handle(svc, "GET", "/health", {}, b""), (200, {"ok": 1}))
+        self.assertEqual(self.H.handle(svc, "GET", "/", {}, b"")[0], 404)
+        self.assertEqual(self.H.handle(svc, "POST", "/apply", {}, b"")[0], 404)
+
+    def test_a_retailer_with_no_key_yet_is_named_and_its_claim_freed(self):
+        self.store.put("a.example", {"url": "https://a.example", "secrets": {}})
+        out = self.H.Service(self.conf, store=self.store).pass_all(60)
+        self.assertEqual(out, {"a.example": {"state": "no_user"}})
+        self.assertEqual(self.store.sites(), ["a.example"])
+
+
+if __name__ == "__main__":
+    unittest.main()

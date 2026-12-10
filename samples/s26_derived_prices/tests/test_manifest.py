@@ -28,7 +28,7 @@ class Manifest(unittest.TestCase):
         src = (SAMPLE / "prices.py").read_text()
         read = set(re.findall(r'raw(?:\.get\("|\[")(\w+)"', src)) - {"name"}
         self.assertEqual(read - set(FIELDS), set())
-        self.assertEqual(len(read), 9)
+        self.assertEqual(len(read), 11)
         listed = set(re.findall(r'"(\w+)"', (SAMPLE / "sync.py").read_text().split("def rules")[1].split("def lists")[0]))
         self.assertEqual(listed - {"name"}, read)
 
@@ -41,9 +41,10 @@ class Manifest(unittest.TestCase):
         self.assertEqual(RULE["autoname"], "field:rule_name")
         self.assertEqual((FIELDS["rule_name"].get("unique"), FIELDS["rule_name"].get("reqd")), (1, 1))
 
-    def test_the_apps_user_only_reads_the_rules(self):
+    def test_the_apps_user_reads_the_rules_and_writes_only_what_it_says(self):
         perms = {p["role"]: {k for k, v in p.items() if v == 1} for p in RULE["permissions"]}
-        self.assertEqual(perms["PP DPL Integration"], {"read"})
+        self.assertEqual(perms["PP DPL Integration"], {"read", "write"})
+        self.assertEqual(FIELDS["service_note"].get("read_only"), 1)      # a person never types in it
 
     def test_the_feed_follows_item_price_and_the_shop_calls_nothing_outside(self):
         self.assertEqual(M["registered_applications"][0]["events"], ["Item Price"])
