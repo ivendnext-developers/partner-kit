@@ -1,0 +1,46 @@
+# S65 — Cash office (`pp_cof`): the safe, the banking, cash audits and till differences
+
+Everything between the till drawer and the bank, in iVendNext Desk. The cash-office clerk opens the day's **safe day**, counts the safe and presses **Work out the safe**: the app adds the day up from the retailer's own till days and closes (the floats issued, the pick-ups to the safe and the change given out of it, the cash each cashier counted at the close, the banking handed over) with the clerk's own petty cash lines, and shows the difference. The same press makes a **variance review** for each till close that is over or short, sent straight to treasury when it is above the store's limit. The clerk then prepares the **banking** by notes and coins, prints the **Cash collection receipt** and hands it to the cash-in-transit crew, who sign it. A **cash audit** reads the managers' spot counts of the tills and checks the safe. Nothing is booked to the ledger.
+
+**Industries:** every industry
+
+**When to use it:** a retailer that takes cash at many tills and keeps a safe in each store: supermarkets, pharmacies, restaurants, any chain with a cash office and a cash-in-transit service.
+
+## Start from it
+
+```bash
+ivn new acme_cash_office --from s65
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **The safe's lines:** a change fund kept apart from the takings, a second safe, or cash sent between stores (`cof.py` `safe_lines`).
+- **The banking:** a second count by another person before the hand-over, several bags per banking, or the crew's own receipt number (`cof.py` `handover_refusal`, the print *PP COF Cash collection receipt* in `manifest.json`).
+- **Posting:** cash in transit booked to the ledger when the banking is handed over, and cleared from the bank statement. That books money: review it as such.
+- **The fields:** `pp_cof_pickup` on Reason Code Master and `pp_cof_treasury_above` on Warehouse, and the records `PP COF Safe Day`, `PP COF Banking`, `PP COF Cash Audit` and `PP COF Variance Review` in `manifest.json`. `COF_PREFIX` names them for the service.
+
+More: the [recipe](../../recipes/cash_office.md).
+
+**The customer sets:** which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master), each store's *Treasury above* (on the Warehouse), the cash method's notes and coins (on its Mode of Payment, *Currency Denomination*), and the roles: Accounts Users keep the safe and the banking, Retail Managers accept the reviews and run the audits, Accounts Managers accept the reviews sent to treasury and reopen a closed safe day.
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+## Try it at the till
+
+- Open a till day with a float, take a pick-up with *Cash out* and a reason ticked *Cash to or from the safe*, and close the day a little over or short.
+- In Desk, make a safe day for the store and today, press Work out the safe, type the count, then Close the safe day.
+- Make a banking from the safe day, press Work out the banking, type the counts, fill in the crew and press Hand over.
+- Open Variance review: the store manager's wait in *To review*, treasury's in *With treasury*.
+
+## Versions
+
+### 1.0.0
+
+- First version in the kit: the safe's day worked out from the tills' own days and closes, the banking and its hand-over, cash audits, and a variance review of every till close with a difference.
