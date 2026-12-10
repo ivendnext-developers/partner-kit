@@ -74,7 +74,7 @@ CANARIES = [
      '        if s.get("ly_imported"):', C + "Figures.test_last_years_sales_imported_with_the_target_count_only_where_none_are_held"),
     ("an imported last year counts", D, '            s["last_year"], s["ly_sold"] = s["ly_imported"], True', "            pass",
      C + "Figures.test_last_years_sales_imported_with_the_target_count_only_where_none_are_held"),
-    ("the change given is taken off the takings", D, '            by_tender.setdefault((tills[till], CHANGE), [0.0, 0.0])[0] -= _num(r.get("change"))',
+    ("the change given is taken off the takings", D, '            by_tender.setdefault((tills[till], CHANGE), [0.0, 0.0])[0] -= _num(r.get("change_given"))',
      "            pass", C + "Figures.test_takings_by_store_and_tender_from_the_report_less_the_change_given"),
     ("a sale that sold nothing is not counted", S, '                                                                  ["base_net_total", "!=", 0]],',
      "                                                                  ],", T + "test_s2_the_reads_name_the_day_the_company_last_year_and_the_report"),

@@ -189,7 +189,7 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
             open_tills: list) -> dict:
     """The report's fields and rows.
 
-    ``till_rows``: POS Invoice sums by till (``till``, ``net``, ``tax``, ``gross``, ``count``, ``change``: the change
+    ``till_rows``: POS Invoice sums by till (``till``, ``net``, ``tax``, ``gross``, ``count``, ``change_given``: the change
     given in cash, which the till's close takes off the cash it counts); ``invoice_rows``: Sales
     Invoice sums by store (``store``, ``net``, ``count``); the same two for last year; ``tender_rows``: the Tender
     Collection Report's rows (``store``, ``pos``, ``tender``, ``sales``, ``refund``, ``net``); ``targets``: PP FLS Target
@@ -270,8 +270,8 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
         t[1] += _num(r.get("refund"))
     for r in till_rows:                # the report adds up cash as handed over: the change given goes back out
         till = _text(r.get("till"))
-        if till in tills and _num(r.get("change")):
-            by_tender.setdefault((tills[till], CHANGE), [0.0, 0.0])[0] -= _num(r.get("change"))
+        if till in tills and _num(r.get("change_given")):
+            by_tender.setdefault((tills[till], CHANGE), [0.0, 0.0])[0] -= _num(r.get("change_given"))
     tender_lines = [{"store": st, "tender": tn, "takings": _r(v[0]), "refunds": _r(v[1])}
                     for (st, tn), v in sorted(by_tender.items())]
     takings = sum(v[0] for v in by_tender.values())

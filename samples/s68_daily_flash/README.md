@@ -74,6 +74,10 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 ## Versions
 
+### 0.1.1
+
+- The change given is read under a name the customers' release accepts (`change_given`): the first read of a site on that release refused the sum (found on the demo-site walk).
+
 ### 0.1.0
 
 - First version in the kit: the flash by store, till, channel and tender against target, last year and like-for-like; the tills not closed; made every hour by itself and by Work out again; approved through the workflow, locked, mailed with its PDF; reopened as the next version, the earlier figures kept.

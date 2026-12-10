@@ -21,7 +21,7 @@ CO = "Chain Ltd"
 A, B, C = "Store A - CL", "Store B - CL", "Store C - CL"
 TILLS = {"A-1": A, "A-2": A, "B-1": B, "C-1": C}
 STORES = {A, B, C, "Depot - CL"}
-TILL_ROWS = [{"till": "A-1", "net": 1000.0, "tax": 160.0, "gross": 1160.0, "count": 10, "change": 30.0},
+TILL_ROWS = [{"till": "A-1", "net": 1000.0, "tax": 160.0, "gross": 1160.0, "count": 10, "change_given": 30.0},
              {"till": "A-2", "net": 500.0, "tax": 80.0, "gross": 580.0, "count": 4},
              {"till": "B-1", "net": 2000.0, "tax": 320.0, "gross": 2320.0, "count": 20},
              {"till": "C-1", "net": 300.0, "tax": 48.0, "gross": 348.0, "count": 3},
