@@ -1,0 +1,682 @@
+#!/usr/bin/env python3
+"""S67 — *Loss-prevention cases*: the quarter-hour pass that turns the day's till records into scored cases, and the
+service behind the Desk button *Open a case* on a sale (standard library only).
+
+    a schedule ``pass`` (every 15 minutes): reads the till's records changed since its newest event, writes one event
+                        each, scores them by the enabled rules, and opens or adds to cases
+    POST /lpc/open      *Open a case* on a submitted sale   →  200 {"message": …, "open_record": {the case}}
+    GET  /health        200 {"ok": 1, "zones": …}
+    POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
+
+It reads with the app's own user's key (that user's rights, never the pressing user's): submitted sales (POS Invoice,
+and the lines a manual discount or a typed price marks), the drawer log, the approval requests and the offline
+approvals' log, the loyalty journal's redemptions, the POS Profiles' and tills' stores, the till days an offline approval
+names, and the site's time zone. It writes only the app's own records: events and cases. It writes nothing to a sale.
+
+ONE RETAILER (an env file):
+    PP_BASE, PP_KEY, PP_SECRET (the app's user), PP_OPEN_SECRET (handed back at install as pp_lpc:sub:open), PP_PORT
+MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
+    IVN_LIBRARY_APP    the App library's id (ivendnext_lpc), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
+LPC_PREFIX (default PP LPC; IVENDNEXT LPC for the library's app) · PORT (default 8080)
+
+    python3 service/app.py service/.env.local        # then, once a quarter hour:  python3 service/app.py --pass <env>
+
+The door (``Tenant``) and the press's shape are S65's (``samples/s65_cash_office/service/app.py``), the site's clock and
+the pass's claim S66's (``samples/s66_store_tasks/service/app.py``): a defect here is a defect there.
+"""
+
+from __future__ import annotations
+
+import datetime
+import http.client
+import json
+import os
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zoneinfo
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAMPLE = os.path.dirname(HERE)
+KIT = os.path.dirname(os.path.dirname(SAMPLE))
+sys.path.insert(0, SAMPLE)
+sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import function  # noqa: E402
+import lpc  # noqa: E402
+import oneshop  # noqa: E402
+import shops  # noqa: E402
+import testcall  # noqa: E402
+
+KEYS = ("open",)                       # the manifest's extension_subscriptions[].key
+ROUTES = {"/lpc/open": "open"}
+STALE = "TimestampMismatchError"       # the site's refusal of a write whose ``modified`` is not the record's own
+TWICE = ("UniqueValidationError", "DuplicateEntryError")   # an event written once already (its key is unique)
+RIGHTS_KINDS = ("PermissionError",)
+READ_S = 8.0
+CHUNK_BYTES = 2000                     # a long ``in`` list is read in parts, so the request line stays short
+ZONE_KEEP_S = 3600
+SITE_DEFAULT_ZONE = "Asia/Kolkata"     # the zone a site keeps its clock in when its setup never set one
+SALE = ["name", "owner", "posting_date", "posting_time", "pos_profile", "set_warehouse", "custom_pos_terminal",
+        "customer", "grand_total", "currency", "is_return", "modified", "creation"]
+NOT_SET_UP = ("Loss-prevention cases is not set up yet: no key from this site has reached it. Ask whoever looks after "
+              "iVendNext to press Connect again on the app.")
+REFUSED = ("The app may not read the sale or write its cases. Ask whoever looks after iVendNext to check the app's user "
+           "and its role (the app's set-up names them).")
+CONNECT_AGAIN = " Then press Connect again on the app."
+GONE = "This sale was not found. Open it again from the list."
+NO_WHY = "Say why in a few words, then press again."
+
+
+class TenantError(Exception):
+    def __init__(self, msg: str, code: int | None = None, kind: str = ""):
+        super().__init__(msg)
+        self.code = code
+        self.kind = kind
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):        # a key never travels to another host
+        return None
+
+
+def _kind(e: urllib.error.HTTPError) -> str:
+    try:
+        kind = json.loads(e.read(64 * 1024) or b"{}").get("exc_type")
+    except (OSError, ValueError, http.client.HTTPException, AttributeError):
+        return ""
+    return kind if isinstance(kind, str) and kind.isidentifier() else ""
+
+
+class Tenant:
+    """The service's only door into iVendNext: the record API, as the app's own user (token key:secret)."""
+
+    def __init__(self, base: str, key: str, secret: str, timeout: float = READ_S):
+        self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
+
+    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None) -> dict:
+        url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
+        if query:
+            url += "?" + urllib.parse.urlencode({k: json.dumps(v) if not isinstance(v, (str, int)) else v
+                                                 for k, v in query.items()})
+        req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
+                                     headers={"Authorization": self._auth, "Accept": "application/json",
+                                              "Content-Type": "application/json"})
+        try:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=self.timeout) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            kind = _kind(e)
+            e.close()
+            raise TenantError(f"{method} {path.split('/')[0]} -> HTTP {e.code}", e.code, kind) from None
+        except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
+            raise TenantError(f"{method} {path.split('/')[0]} -> {type(e).__name__}") from None
+
+    def _data(self, method: str, path: str, body: dict | None = None, query: dict | None = None, kind=dict):
+        try:
+            data = self._call(method, path, body, query)["data"]
+        except (KeyError, TypeError):
+            raise TenantError(f"{method} {path.split('/')[0]} -> an answer with no data") from None
+        if not isinstance(data, kind):
+            raise TenantError(f"{method} {path.split('/')[0]} -> an answer with no data")
+        return data
+
+    def doc(self, doctype: str, name: str) -> dict:
+        return self._data("GET", f"{doctype}/{name}")
+
+    def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", group_by: str = "",
+             limit: int = 0) -> list:
+        q = {"fields": fields, "filters": filters, "limit_page_length": limit}
+        if order_by:
+            q["order_by"] = order_by
+        if group_by:
+            q["group_by"] = group_by
+        return [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
+
+    def insert(self, doctype: str, body: dict) -> dict:
+        return self._data("POST", doctype, body)
+
+    def update(self, doctype: str, name: str, body: dict) -> dict:
+        return self._data("PUT", f"{doctype}/{name}", body)
+
+
+def tenant_of(url: str, key: str) -> Tenant:
+    """A retailer's door from the key the retailer's site handed over ("<api key>:<api secret>")."""
+    api_key, _, api_secret = key.partition(":")
+    return Tenant(url, api_key, api_secret)
+
+
+def user_key(record: dict | None) -> str | None:
+    users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
+    return record["secrets"][users[0]] if users else None
+
+
+def zone_of(name: str):
+    for n in (name, SITE_DEFAULT_ZONE):
+        try:
+            return zoneinfo.ZoneInfo(n)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError, TypeError):
+            continue
+    return datetime.timezone.utc
+
+
+def zones_ok() -> bool:
+    try:
+        zoneinfo.ZoneInfo("America/New_York")
+        return True
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+        return False
+
+
+def _chunks(names: list[str]) -> list[list[str]]:
+    out, part, size = [], [], 0
+    for n in names:
+        if part and size + len(n) > CHUNK_BYTES:
+            out.append(part)
+            part, size = [], 0
+        part.append(n)
+        size += len(n) + 4
+    return out + ([part] if part else [])
+
+
+class Service:
+    def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
+        self.app = oneshop.value(conf, oneshop.MANY)
+        prefix = (conf.get("LPC_PREFIX") or "").strip()
+        if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
+            raise SystemExit("IVN_LIBRARY_APP is set but LPC_PREFIX is not (IVENDNEXT LPC for the App library's app)")
+        lpc.use_prefix(prefix or "PP LPC")
+        self.tenants, self.now = tenants, now
+        if self.app:
+            self.store = store or shops.open_store(conf)
+        else:
+            one = oneshop.settings(conf, ["PP_OPEN_SECRET"])
+            self.secrets = {"open": one["PP_OPEN_SECRET"]}
+            self.tenant = tenant
+        self._zones: dict = {}
+        self._lock = threading.Lock()
+
+    # ── which retailer ──
+    def caller(self, headers, sub: str) -> tuple[str, list[str], object | None]:
+        """(the site's name, the secrets its press may be signed with, its door: None until it handed over a key)."""
+        if not self.app:
+            return "-", [self.secrets[sub]], self.tenant
+        site = shops.site_of(headers.get(shops.SITE_HEADER))
+        record = self.store.get(site) if site else None
+        secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{sub}")]
+        key = user_key(record)
+        return site or "", secrets, (self.tenants(record["url"], key) if key else None)
+
+    def site_now(self, door, site: str) -> datetime.datetime:
+        """The site's own date and time (naive, its clock), from its time zone in System Settings."""
+        kept = self._zones.get(site)
+        if not kept or time.monotonic() - kept[0] > ZONE_KEEP_S:
+            name = (door.doc("System Settings", "System Settings") or {}).get("time_zone") or SITE_DEFAULT_ZONE
+            kept = (time.monotonic(), zone_of(name))
+            with self._lock:
+                self._zones[site] = kept
+        return datetime.datetime.fromtimestamp(self.now(), kept[1]).replace(tzinfo=None, microsecond=0)
+
+    # ── what the pass reads ──
+    def lookups(self, door) -> tuple[dict, dict, set]:
+        """The store of each POS Profile and of each till (POS Terminal), and the profiles' walk-in customers."""
+        rows = door.rows("POS Profile", ["name", "warehouse", "customer"], [])
+        profiles = {r["name"]: r.get("warehouse") or "" for r in rows}
+        walk_ins = {r["customer"] for r in rows if r.get("customer")}
+        terminals = {r["name"]: r.get("store") or "" for r in door.rows("POS Terminal", ["name", "store"], [])}
+        return profiles, terminals, walk_ins
+
+    def sales_with_lines(self, door, field: str, value: str, start: str, line_fields: list[str]) -> list:
+        """Submitted sales changed since ``start`` with a line whose ``field`` is ``value``: [(sale, its lines)]."""
+        fields = SALE + ["discount_amount", "custom_mpos_sale_discount_pct", "custom_mpos_sale_discount_amt"] \
+            + [f"`tabPOS Invoice Item`.{f} as line_{f}" for f in line_fields]
+        rows = door.rows("POS Invoice", fields, [["docstatus", "=", 1], ["modified", ">=", start],
+                                                 ["POS Invoice Item", field, "=", value]])
+        out: dict = {}
+        for r in rows:
+            sale, lines = out.setdefault(r["name"], (r, []))
+            lines.append({f: r.get(f"line_{f}") for f in line_fields})
+        return list(out.values())
+
+    def read_kind(self, door, kind: str, start: str, profiles: dict, terminals: dict, walk_ins: set) -> list[dict]:
+        clean = lambda s: lpc.without_walk_in(s, walk_ins)  # noqa: E731
+        if kind in (lpc.REFUND, lpc.NO_RECEIPT):
+            sales = door.rows("POS Invoice", SALE + ["return_against"],
+                              [["docstatus", "=", 1], ["is_return", "=", 1], ["modified", ">=", start]])
+            want = lpc.REFUND if kind == lpc.REFUND else lpc.NO_RECEIPT
+            return [e for s in sales for e in lpc.refund_events(clean(s), profiles) if e["kind"] == want]
+        if kind == lpc.VOID:
+            sales = door.rows("POS Invoice", SALE + ["remarks"],      # the void line's shape, in any language
+                              [["docstatus", "=", 1], ["remarks", "like", "% ×%"], ["modified", ">=", start]])
+            return [e for s in sales for e in lpc.void_events(clean(s), profiles)]
+        if kind == lpc.DISCOUNT:
+            by_sale: dict = {}
+            stamp = ["discount_amount", "custom_mpos_sale_discount_pct", "custom_mpos_sale_discount_amt"]
+            for field in ("custom_mpos_sale_discount_pct", "custom_mpos_sale_discount_amt"):   # the cashier's own
+                for s in door.rows("POS Invoice", SALE + stamp, [["docstatus", "=", 1], ["is_return", "=", 0],
+                                                                 [field, ">", 0], ["modified", ">=", start]]):
+                    by_sale[s["name"]] = (s, [])
+            for s, lines in self.sales_with_lines(door, "custom_discount_source", "Manual Discount", start,
+                                                  ["discount_amount", "qty"]):
+                if not s.get("is_return"):
+                    by_sale[s["name"]] = (by_sale.get(s["name"], (s, []))[0], lines)
+            return [e for s, lines in by_sale.values() if (e := lpc.discount_event(clean(s), lines, profiles))]
+        if kind == lpc.PRICE:
+            return [e for s, lines in self.sales_with_lines(door, "custom_mpos_price_intent", "Open Price", start,
+                                                            ["custom_mpos_list_rate", "custom_mpos_typed_rate", "qty"])
+                    if (e := lpc.price_event(clean(s), lines, profiles))]
+        if kind == lpc.NO_SALE:
+            rows = door.rows("Cash Drawer Log", ["name", "cashier", "pos_terminal", "cash_drawer_opening_date",
+                                                 "reason_code", "creation", "modified"],
+                             [["operation", "=", "Manual"], ["modified", ">=", start]])
+            return [lpc.drawer_event(r, terminals) for r in rows]
+        if kind == lpc.APPROVAL:
+            out = [e for r in door.rows("Retail Override Request",
+                                        ["name", "request_type", "status", "requested_by", "resolved_approver", "store",
+                                         "item_code", "line_amount", "discount_value", "resolved_on", "creation",
+                                         "modified"],
+                                        [["status", "in", list(lpc.RESOLVED)], ["modified", ">=", start]])
+                   if (e := lpc.request_event(r))]
+            # a manager's act on a till day (an offline till's sales posted); a row on a sale or a till is the
+            # sale's own approval (read above as its request) or a till freed, never a cashier's approval
+            logs = door.rows("Manager Override Log", ["name", "user", "pos_command", "description", "posting_date",
+                                                      "reference_doctype", "reference_name", "creation", "modified"],
+                             [["reference_doctype", "=", "POS Opening Entry"], ["modified", ">=", start]])
+            names = sorted({r["reference_name"] for r in logs if r.get("reference_doctype") == "POS Opening Entry"
+                            and r.get("reference_name")})
+            openings = {}
+            for part in _chunks(names):
+                for o in door.rows("POS Opening Entry", ["name", "user", "custom_current_cashier", "pos_profile",
+                                                         "custom_active_pos_terminal"], [["name", "in", part]]):
+                    openings[o["name"]] = o
+            return out + [lpc.override_log_event(r, openings, terminals, profiles) for r in logs]
+        if kind == lpc.LOYALTY:
+            rows = door.rows("Loyalty Journal", ["name", "customer", "loyalty_points", "transaction_type",
+                                                 "transaction_id", "creation", "modified"],
+                             [["loyalty_points", "<", 0], ["modified", ">=", start]])
+            sales = {}
+            for part in _chunks(sorted({r["transaction_id"] for r in rows if r.get("transaction_type") == "POS Invoice"
+                                        and r.get("transaction_id")})):
+                for s in door.rows("POS Invoice", SALE, [["name", "in", part]]):
+                    sales[s["name"]] = s
+            return [e for r in rows if (e := lpc.loyalty_event(
+                r, sales.get(r.get("transaction_id")) if r.get("transaction_type") == "POS Invoice" else None, profiles))]
+        return []
+
+    def collect(self, door, now: datetime.datetime, kinds: set[str]) -> dict:
+        """Each watched kind's till records changed since that kind's newest event (a rule switched on mid-day reads its
+        kind from 26 hours back), written as events (each once), oldest first."""
+        profiles, terminals, walk_ins = self.lookups(door)
+        found, missed, starts = {}, {}, {}
+        for kind in [k for k in lpc.READ_KINDS if k in kinds]:
+            newest = door.rows(lpc.EVENT, ["source_modified"], [["source", "=", lpc.TILL], ["kind", "=", kind],
+                                                                ["source_modified", "is", "set"]],
+                               order_by="source_modified desc", limit=1)
+            start = starts[kind] = lpc.since(now, newest[0]["source_modified"] if newest else None)
+            try:
+                for e in self.read_kind(door, kind, start, profiles, terminals, walk_ins):
+                    found[e["event_key"]] = e
+            except TenantError as e:
+                if e.code in (403, 404, 417):      # a record type this site lacks or the app may not read
+                    missed[kind] = f"HTTP {e.code}"
+                    continue
+                raise
+        have = set()
+        for part in _chunks(sorted(found)):
+            have |= {r["event_key"] for r in door.rows(lpc.EVENT, ["event_key"], [["event_key", "in", part]])}
+        written, failed = 0, {}
+        for e in sorted((e for k, e in found.items() if k not in have),
+                        key=lambda e: (e.get("source_modified") or "", e["event_key"])):
+            try:
+                door.insert(lpc.EVENT, e)
+                written += 1
+            except TenantError as err:
+                if err.kind in TWICE:
+                    continue
+                if err.code is None:           # the site did not answer: the next pass reads it again
+                    raise
+                failed[e["event_key"]] = str(err)     # one odd record never stops the rest of the pass
+        out = {"since": min(starts.values()) if starts else None, "events": written}
+        return dict(out, **({"missed": missed} if missed else {}), **({"failed": failed} if failed else {}))
+
+    def complete_outside(self, door, now: datetime.datetime) -> int:
+        """An outside event that names a sale gets the sale's cashier, till and store where it left them blank."""
+        rows = door.rows(lpc.EVENT, ["name", "sale", "cashier", "till", "store", "customer"],
+                         [["source", "!=", lpc.TILL], ["sale", "is", "set"], ["cashier", "is", "not set"],
+                          ["modified", ">=", lpc.window_start(now, lpc.LOOKBACK_H)]])
+        if not rows:
+            return 0
+        profiles, _, walk_ins = self.lookups(door)
+        sales = {}
+        for part in _chunks(sorted({r["sale"] for r in rows})):
+            for s in door.rows("POS Invoice", SALE, [["name", "in", part]]):
+                sales[s["name"]] = s
+        done = 0
+        for r in rows:
+            s = sales.get(r["sale"])
+            if not s:
+                continue
+            v = {k: x for k, x in lpc._sale_values(lpc.without_walk_in(s, walk_ins), profiles).items()
+                 if x and not r.get(k) and k != "sale"}
+            if v:
+                door.update(lpc.EVENT, r["name"], v)
+                done += 1
+        return done
+
+    # ── cases ──
+    def open_cases(self, door) -> dict:
+        names = [r["name"] for r in door.rows(lpc.CASE, ["name"], [["status", "!=", lpc.CLOSED]])]
+        out = {}
+        for n in names:
+            c = lpc.Case(door.doc(lpc.CASE, n))
+            if c.subject:
+                out[(c.per, c.subject)] = c
+        return out
+
+    def last_closed(self, door, now: datetime.datetime, hours: int) -> dict:
+        out = {}
+        for r in door.rows(lpc.CASE, ["per", "cashier", "till", "store", "customer", "closed_at"],
+                           [["status", "=", lpc.CLOSED], ["closed_at", ">=",
+                                                          lpc.window_start(now, max(hours, lpc.EVIDENCE_H_MAX))]]):
+            key = (r.get("per"), r.get(lpc.PER.get(r.get("per"), "")))
+            out[key] = max(out.get(key) or "", str(r.get("closed_at") or ""))
+        return out
+
+    def stamp_closed(self, door, now: datetime.datetime) -> int:
+        rows = door.rows(lpc.CASE, ["name", "modified"], [["status", "=", lpc.CLOSED], ["closed_at", "is", "not set"]])
+        for r in rows:
+            try:
+                door.update(lpc.CASE, r["name"], {"closed_at": str(r["modified"])[:19], "modified": r["modified"]})
+            except TenantError as e:
+                if e.kind != STALE:
+                    raise
+        return len(rows)
+
+    def score(self, door, now: datetime.datetime) -> dict:
+        rules = [r for r in door.rows(lpc.RULE, ["name", "title", "kind", "source", "per", "at_least",
+                                                 "amount_at_least", "within_hours", "score", "cases_go_to", "store",
+                                                 "enabled"], [["enabled", "=", 1]]) if lpc.rule_ok(r)]
+        by_name = {r["name"]: r for r in rules}
+        widest = max([int(r["within_hours"]) for r in rules] or [0])
+        cases = self.open_cases(door)
+        closed = self.last_closed(door, now, widest)
+        events_of: dict = {}
+
+        def subject_events(per: str, value: str, hours: int, kind: str = "", rule: dict | None = None) -> list:
+            field = lpc.PER[per]
+            f = [[field, "=", value], ["at", ">=", lpc.window_start(now, hours)]]
+            if kind:
+                f.append(["kind", "=", kind])
+            if rule and rule.get("source"):
+                f.append(["source", "=", rule["source"]])
+            if rule and rule.get("store"):
+                f.append(["store", "=", rule["store"]])
+            key = (field, value, hours, kind, (rule or {}).get("name"))
+            if key not in events_of:
+                events_of[key] = door.rows(lpc.EVENT, ["name", "kind", "at", "amount", "sale", "clip", "detail",
+                                                       "store"], f, order_by="at asc")
+            return events_of[key]
+
+        opened = met = 0
+        for rule in rules:
+            field = lpc.PER[rule["per"]]
+            f = [["kind", "=", rule["kind"]], [field, "is", "set"],
+                 ["at", ">=", lpc.window_start(now, rule["within_hours"])]]
+            if rule.get("source"):
+                f.append(["source", "=", rule["source"]])
+            if rule.get("store"):
+                f.append(["store", "=", rule["store"]])
+            groups = door.rows(lpc.EVENT, [field, "count(name) as n", "sum(amount) as total"], f, group_by=field)
+            for g in groups:
+                value = g.get(field)
+                if not value or not lpc.met(rule, int(g.get("n") or 0), g.get("total")):
+                    continue
+                events = subject_events(rule["per"], value, int(rule["within_hours"]), rule["kind"], rule)
+                case = cases.get((rule["per"], value))
+                events = lpc.after_close(events, closed.get((rule["per"], value)))   # never a closed case's events
+                if case is None:
+                    n, total = lpc.totals(events)
+                    if not lpc.met(rule, n, total):
+                        continue
+                    case = cases[(rule["per"], value)] = lpc.Case(None, rule["per"], value)
+                    case.store = value if rule["per"] == "Store" else lpc.subject_store(events)
+                n, total = lpc.totals(events)
+                case.add(events)
+                met += case.meet(rule, n, total)
+        # an open cashier's or customer's case gathers that subject's other events within its rules' windows (the
+        # no-sale open beside the refunds); a till's case only the kinds it met and outside events; a store's none
+        # (every event in a store is no evidence)
+        for (per, value), case in cases.items():
+            met_rules = [by_name[n] for n in case.rules if n in by_name]
+            hours = min(max([int(r["within_hours"]) for r in met_rules] or [widest]), lpc.EVIDENCE_H_MAX)
+            if per == "Store" or not hours:
+                continue
+            got = subject_events(per, value, hours)
+            if per == "Till":
+                kinds = {r["kind"] for r in met_rules} | {lpc.OUTSIDE}
+                got = [e for e in got if e.get("kind") in kinds]
+            case.add(lpc.after_close(got, closed.get((per, value))))
+        # an outside event naming a sale lands on every open case holding that sale, whenever it arrives
+        outside = door.rows(lpc.EVENT, ["name", "kind", "at", "amount", "sale", "clip", "detail", "store"],
+                            [["source", "!=", lpc.TILL], ["sale", "is", "set"],
+                             ["modified", ">=", lpc.window_start(now, lpc.LOOKBACK_H)]])
+        for e in outside:
+            for case in cases.values():
+                if any(r.get("sale") == e["sale"] for r in case.rows):
+                    case.add([e])
+        written = 0
+        for case in cases.values():
+            body = case.body(lpc.fmt(now))
+            if body is None:
+                continue
+            try:
+                if case.new:
+                    door.insert(lpc.CASE, body)
+                    opened += 1
+                else:
+                    door.update(lpc.CASE, case.doc["name"], body)
+                written += 1
+            except TenantError as e:
+                if e.kind != STALE:            # someone saved the case meanwhile: the next pass adds it again
+                    raise
+        return {"rules": len(rules), "met": met, "opened": opened, "cases_written": written}
+
+    def pass_site(self, door, site: str) -> dict:
+        now = self.site_now(door, site)
+        kinds = {r.get("kind") for r in door.rows(lpc.RULE, ["kind"], [["enabled", "=", 1]])}
+        out = {"closed": self.stamp_closed(door, now)}
+        out.update(self.collect(door, now, kinds))
+        out["outside_completed"] = self.complete_outside(door, now)
+        out.update(self.score(door, now))
+        return out
+
+    def pass_all(self, seconds: float = 900) -> dict:
+        """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
+        out = {}
+        claimed = function.Claimed(self.store, seconds) if self.app else None
+        for site in (claimed.sites() if claimed else ["-"]):
+            try:
+                _, _, door = self.caller({shops.SITE_HEADER: site}, "open") if self.app else ("-", [], self.tenant)
+                if door is None:
+                    out[site] = {"state": "not_set_up"}
+                    continue
+                out[site] = self.pass_site(door, site)
+            except TenantError as e:
+                out[site] = {"error": str(e)}
+            finally:
+                if claimed:
+                    claimed.release(site)
+        print(json.dumps({"pass": out}), flush=True)
+        return out
+
+    # ── Open a case ──
+    def open_case(self, door, site: str, name: str, user: str, inputs: dict, key: str) -> dict:
+        why = " ".join(str(inputs.get("why") or "").split())
+        if len(why) < 3:
+            return lpc.message(NO_WHY, "warning")
+        clip = str(inputs.get("clip") or "").strip()
+        try:
+            sale = door.doc("POS Invoice", name)
+        except TenantError as e:
+            if e.code == 404:
+                return lpc.message(GONE, "warning")
+            raise
+        now = self.site_now(door, site)
+        prof = door.rows("POS Profile", ["name", "warehouse", "customer"], [["name", "=", sale.get("pos_profile") or ""]])
+        profiles = {r["name"]: r.get("warehouse") or "" for r in prof}
+        sale = lpc.without_walk_in(sale, {r["customer"] for r in prof if r.get("customer")})
+        event = lpc.hand_event(sale, profiles, why, clip, user, key, lpc.fmt(now))
+        try:
+            made = door.insert(lpc.EVENT, event)
+        except TenantError as e:
+            if e.kind not in TWICE:
+                raise
+            made = door.rows(lpc.EVENT, ["name"], [["event_key", "=", event["event_key"]]], limit=1)[0]
+        made = {**event, "name": made["name"]}
+        cashier = sale.get("owner") or ""
+        found = door.rows(lpc.CASE, ["name"], [["per", "=", "Cashier"], ["cashier", "=", cashier],
+                                               ["status", "!=", lpc.CLOSED]], order_by="creation desc", limit=1)
+        case = lpc.Case(door.doc(lpc.CASE, found[0]["name"]) if found else None, "Cashier", cashier)
+        if case.new:
+            case.owner = user
+            case.store = made.get("store") or ""
+        if case.add([made]):
+            case.note(f"Flagged by hand by {user} on {name}: {why}")
+        body = case.body(lpc.fmt(now))
+        if body is not None:
+            if case.new:
+                case.doc = door.insert(lpc.CASE, body)
+            else:
+                door.update(lpc.CASE, case.doc["name"], body)
+        out = lpc.message(lpc.opened_words(case.doc["name"], case.new, cashier))
+        out["open_record"] = {"doctype": lpc.CASE, "name": case.doc["name"]}
+        return out
+
+    def press(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
+        try:
+            site, secrets, door = self.caller(headers, sub)
+        except Exception:               # noqa: BLE001 — the retailers store did not answer: nothing was checked
+            return 503, {"error": "unavailable"}
+        ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
+        if not secrets or all(lpc.verify(ts, sig, raw, s, now=self.now()) for s in secrets):
+            return 401, {"error": "the signature does not match"}
+        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
+            return testcall.answer(sub)
+        try:
+            name, user, inputs, key = lpc.press_of(json.loads(raw))
+        except ValueError as e:
+            return 400, {"error": str(e)}
+        if door is None:
+            return 200, lpc.message(NOT_SET_UP, "warning")
+        try:
+            return 200, self.open_case(door, site, name, user, inputs, key)
+        except TenantError as e:
+            if e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS):
+                return 200, lpc.message(REFUSED + (CONNECT_AGAIN if self.app and e.code == 401 else ""), "warning")
+            if e.kind == STALE:
+                return 200, lpc.message("The case was saved by someone else at the same moment. Press again.",
+                                        "warning")
+            return 502, {"error": str(e)}
+
+    def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:
+        """One call: (status, answer). The web server below and the function entry both call this."""
+        path = path.split("?", 1)[0]
+        if method == "GET":
+            return (200, {"ok": 1, "zones": zones_ok()}) if path == "/health" else (404, {"error": "not found"})
+        if self.app and path in (shops.CONNECT, shops.DISCONNECT):
+            return shops.handle(self.store, self.app, path, headers, raw)
+        if path in ROUTES:
+            return self.press(ROUTES[path], headers, raw)
+        return 404, {"error": "not found"}
+
+
+def _log(log, rid: str, path: str, code: int, t0: float):
+    """One line per call: never the body, a secret or a signature."""
+    log.write(json.dumps({"request": rid, "route": path[:40], "status": code,
+                          "ms": int((time.monotonic() - t0) * 1000)}) + "\n")
+    log.flush()
+
+
+def make_handler(svc: Service, log=sys.stderr):
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 10
+
+        def _send(self, code: int, body: dict):
+            data = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_POST(self):
+            t0, rid, code = time.monotonic(), (self.headers.get("X-iVendNext-Request-Id") or "-")[:40], 500
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                code, out = svc.handle("POST", self.path, self.headers, self.rfile.read(min(n, 1024 * 1024)))
+                return self._send(code, out)
+            finally:
+                _log(log, rid, self.path, code, t0)
+
+        def do_GET(self):
+            self._send(*svc.handle("GET", self.path, self.headers, b""))
+
+        def log_message(self, fmt, *args):
+            pass
+
+    return Handler
+
+
+def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:
+    t0 = time.monotonic()
+    code, out = svc.handle(method, path, headers, raw)
+    _log(sys.stdout, (headers.get("X-iVendNext-Request-Id") or "-")[:40], path, code, t0)
+    return code, out
+
+
+def scheduled(svc: Service, name: str, seconds: float) -> dict:
+    """The hosting's schedule: ``pass`` every quarter hour."""
+    return svc.pass_all(seconds) if name == "pass" else {}
+
+
+# As a function on CitiXsys hosting (app.json "runs": "function", "schedule"; guide chapter 1a): settings from the
+# environment, loaded once per copy.
+lambda_handler = function.entry(lambda: Service(dict(os.environ)), handle, scheduled)
+
+
+def env(path: str) -> dict:
+    out = {}
+    for line in open(path):
+        if "=" in line and not line.startswith("#"):
+            k, v = line.rstrip("\n").split("=", 1)
+            out[k] = v
+    return out
+
+
+def main():
+    args = sys.argv[1:]
+    once = bool(args) and args[0] == "--pass"
+    args = args[1:] if once else args
+    conf = dict(os.environ, **(env(args[0]) if args else {}))
+    one = ("PP_BASE", "PP_KEY", "PP_SECRET", "PP_OPEN_SECRET")
+    if oneshop.many(conf):
+        svc = Service(conf)
+    elif all(oneshop.value(conf, k) for k in one):
+        svc = Service(conf, Tenant(conf["PP_BASE"], conf["PP_KEY"], conf["PP_SECRET"]))
+    else:
+        raise SystemExit("set " + ", ".join(one) + " (one retailer), or IVN_LIBRARY_APP with a store (many "
+                         "retailers)")
+    if once:
+        svc.pass_all()
+        return
+    srv = ThreadingHTTPServer(("0.0.0.0", int(conf.get("PP_PORT") or conf.get("PORT") or 8167)), make_handler(svc))
+    print(f"s67 loss-prevention cases on :{srv.server_port} ({'many retailers, ' + svc.app if svc.app else 'one retailer'}, "
+          f"prefix {lpc.PREFIX})", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

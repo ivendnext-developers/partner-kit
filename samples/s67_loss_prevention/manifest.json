@@ -1,0 +1,900 @@
+{
+ "manifest_version": 2,
+ "app": "pp_lpc",
+ "prefix": "PP LPC",
+ "title": "Loss-prevention cases",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Rules over the day's till events (refunds, voids, manual discounts, typed prices, no-sale drawer opens, manager approvals, loyalty redemptions) score them by cashier, till, store or customer and open a case with an owner, followed to its finding. A CCTV, alarm or EAS system writes its own events with the clip's address. Reads after the sale; writes nothing to a sale.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/lpc/open"
+ ],
+ "doctypes": [
+  {
+   "name": "PP LPC Case Event",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "event",
+     "fieldtype": "Link",
+     "options": "PP LPC Event",
+     "label": "Record",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Data",
+     "label": "Event",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "at",
+     "fieldtype": "Datetime",
+     "label": "At",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Amount",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Link",
+     "options": "POS Invoice",
+     "label": "Sale",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "clip",
+     "fieldtype": "Data",
+     "options": "URL",
+     "label": "Clip",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "length": 500
+    },
+    {
+     "fieldname": "detail",
+     "fieldtype": "Small Text",
+     "label": "Detail",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP LPC Rule",
+   "autoname": "field:title",
+   "track_changes": 1,
+   "title_field": "title",
+   "search_fields": "kind,per",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "PP LPC Investigator",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP LPC Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "title",
+     "fieldtype": "Data",
+     "label": "Title",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "length": 140,
+     "description": "What the rule finds, as the team says it: Refunds by one cashier."
+    },
+    {
+     "fieldname": "enabled",
+     "fieldtype": "Check",
+     "label": "Enabled",
+     "default": "1",
+     "in_list_view": 1,
+     "description": "Off: the pass neither reads these events nor opens cases by this rule. The nine examples come switched off: switch one on when its numbers are yours."
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Event",
+     "options": "Refund\nRefund without receipt\nVoid\nManual discount\nPrice typed\nNo-sale drawer open\nManager approval\nLoyalty redemption\nOutside event\nFlagged by hand",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "Which events it counts. Outside events are written by a CCTV, alarm or EAS system."
+    },
+    {
+     "fieldname": "source",
+     "fieldtype": "Select",
+     "label": "From",
+     "options": "\nCCTV\nEAS\nAlarm\nOther",
+     "depends_on": "eval:doc.kind=='Outside event'",
+     "description": "Outside events only: count only this system's (blank: every system's)."
+    },
+    {
+     "fieldname": "per",
+     "fieldtype": "Select",
+     "label": "Per",
+     "options": "Cashier\nTill\nStore\nCustomer",
+     "default": "Cashier",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "Whose events are counted together. A case is opened for that cashier, till, store or customer."
+    },
+    {
+     "fieldname": "cb1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "at_least",
+     "fieldtype": "Int",
+     "label": "At least",
+     "default": "3",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "How many events within the window meet the rule."
+    },
+    {
+     "fieldname": "within_hours",
+     "fieldtype": "Int",
+     "label": "Within hours",
+     "default": "8",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "The window, counted back from each pass (8: about one shift)."
+    },
+    {
+     "fieldname": "amount_at_least",
+     "fieldtype": "Currency",
+     "label": "Amount at least",
+     "description": "Optional: the events' amounts together must reach this too (refunds, discounts, prices typed below list)."
+    },
+    {
+     "fieldname": "score",
+     "fieldtype": "Int",
+     "label": "Score",
+     "default": "1",
+     "in_list_view": 1,
+     "description": "Added to the case's score once when this rule is met. The case list sorts by score."
+    },
+    {
+     "fieldname": "sb1",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "cases_go_to",
+     "fieldtype": "Link",
+     "options": "User",
+     "label": "Cases go to",
+     "description": "Who owns a case this rule opens (blank: the team picks it from the list). They are e-mailed when it opens."
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "options": "Warehouse",
+     "label": "Store",
+     "description": "Blank: every store. Set it to try a rule in one store first."
+    },
+    {
+     "fieldname": "description",
+     "fieldtype": "Small Text",
+     "label": "Notes"
+    }
+   ]
+  },
+  {
+   "name": "PP LPC Event",
+   "autoname": "LPC-E-.#####",
+   "track_changes": 0,
+   "title_field": "kind",
+   "search_fields": "kind,cashier,store,sale",
+   "sort_field": "at",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "PP LPC Investigator",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP LPC Outside System",
+     "read": 1,
+     "write": 0,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP LPC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Event",
+     "options": "Refund\nRefund without receipt\nVoid\nManual discount\nPrice typed\nNo-sale drawer open\nManager approval\nLoyalty redemption\nOutside event\nFlagged by hand",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "source",
+     "fieldtype": "Select",
+     "label": "From",
+     "options": "Till\nCCTV\nEAS\nAlarm\nOther",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "Till: read from the till's records by the app. Any other: written by that system."
+    },
+    {
+     "fieldname": "at",
+     "fieldtype": "Datetime",
+     "label": "At",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "When it happened, on the site's clock."
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Amount",
+     "in_list_view": 1,
+     "description": "The refund, the discount, the amount typed below list; points for a loyalty redemption."
+    },
+    {
+     "fieldname": "detail",
+     "fieldtype": "Small Text",
+     "label": "Detail",
+     "length": 140
+    },
+    {
+     "fieldname": "clip",
+     "fieldtype": "Data",
+     "options": "URL",
+     "label": "Clip",
+     "length": 500,
+     "description": "The address of the video clip or picture, where the video system keeps it."
+    },
+    {
+     "fieldname": "cb1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "options": "Warehouse",
+     "label": "Store",
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "till",
+     "fieldtype": "Data",
+     "label": "Till",
+     "length": 140
+    },
+    {
+     "fieldname": "cashier",
+     "fieldtype": "Link",
+     "options": "User",
+     "label": "Cashier",
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "options": "Customer",
+     "label": "Customer"
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Link",
+     "options": "POS Invoice",
+     "label": "Sale"
+    },
+    {
+     "fieldname": "event_key",
+     "fieldtype": "Data",
+     "label": "Key",
+     "reqd": 1,
+     "unique": 1,
+     "length": 140,
+     "description": "Unique per event. An outside system gives its own id (for example CCTV-0042): a second write with the same key is refused, so a retry never doubles an event."
+    },
+    {
+     "fieldname": "source_modified",
+     "fieldtype": "Datetime",
+     "label": "Read from a record changed at",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  },
+  {
+   "name": "PP LPC Case",
+   "autoname": "LPC-C-.#####",
+   "track_changes": 1,
+   "search_fields": "status,per,cashier,store",
+   "sort_field": "score",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "PP LPC Investigator",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP LPC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Open\nInvestigating\nClosed",
+     "default": "Open",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "score",
+     "fieldtype": "Int",
+     "label": "Score",
+     "read_only": 1,
+     "in_list_view": 1,
+     "description": "The scores of the rules this case met, added up."
+    },
+    {
+     "fieldname": "case_owner",
+     "fieldtype": "Link",
+     "options": "User",
+     "label": "Case owner",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Small Text",
+     "label": "Why",
+     "read_only": 1,
+     "description": "The rules it met, and who flagged a sale by hand."
+    },
+    {
+     "fieldname": "cb1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "per",
+     "fieldtype": "Select",
+     "label": "Per",
+     "options": "Cashier\nTill\nStore\nCustomer",
+     "default": "Cashier",
+     "reqd": 1
+    },
+    {
+     "fieldname": "cashier",
+     "fieldtype": "Link",
+     "options": "User",
+     "label": "Cashier",
+     "depends_on": "eval:doc.per=='Cashier'",
+     "in_standard_filter": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "till",
+     "fieldtype": "Data",
+     "label": "Till",
+     "length": 140,
+     "depends_on": "eval:doc.per=='Till'",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "options": "Customer",
+     "label": "Customer",
+     "depends_on": "eval:doc.per=='Customer'"
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "options": "Warehouse",
+     "label": "Store",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "opened_at",
+     "fieldtype": "Datetime",
+     "label": "Opened at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "closed_at",
+     "fieldtype": "Datetime",
+     "label": "Closed at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sb_events",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "events",
+     "fieldtype": "Table",
+     "options": "PP LPC Case Event",
+     "label": "Events",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sb_finding",
+     "fieldtype": "Section Break",
+     "label": "Finding"
+    },
+    {
+     "fieldname": "finding",
+     "fieldtype": "Text",
+     "label": "Finding",
+     "mandatory_depends_on": "eval:doc.status=='Closed'",
+     "description": "What the team found and did. Needed to close the case."
+    },
+    {
+     "fieldname": "rules_met",
+     "fieldtype": "Small Text",
+     "label": "Rules met",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "POS Invoice",
+   "link_doctype": "PP LPC Event",
+   "link_fieldname": "sale",
+   "group": "Loss prevention"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP LPC Rule",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/loss_prevention.html#rules"
+  },
+  {
+   "doc_type": "PP LPC Event",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/loss_prevention.html#events"
+  },
+  {
+   "doc_type": "PP LPC Case",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/loss_prevention.html#cases"
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP LPC Case opened",
+   "document_type": "PP LPC Case",
+   "event": "New",
+   "channel": "Email",
+   "subject": "Loss-prevention case {{ doc.name }}: {{ doc.cashier or doc.till or doc.customer or doc.store }}, score {{ doc.score }}",
+   "message": "<p>Case {{ doc.name }} was opened for {{ doc.cashier or doc.till or doc.customer or doc.store }}{% if doc.store %} at {{ doc.store }}{% endif %}, score {{ doc.score }}.</p><p style=\"white-space: pre-line\">{{ doc.why }}</p><p>Open it in iVendNext to follow it up; close it with your finding.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "case_owner"
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP LPC Open cases by score",
+   "ref_doctype": "PP LPC Case",
+   "report_type": "Report Builder",
+   "columns": [
+    "score",
+    "status",
+    "per",
+    "cashier",
+    "till",
+    "customer",
+    "store",
+    "case_owner",
+    "opened_at"
+   ],
+   "filters": [
+    [
+     "status",
+     "!=",
+     "Closed"
+    ]
+   ],
+   "order_by": "score desc"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP LPC Loss prevention feed",
+   "description": "the loss-prevention service reads the day's till records and writes events and cases as this user",
+   "events": [
+    "PP LPC Rule"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "open",
+   "point": "desk_action",
+   "label": "Open a case service",
+   "endpoint_url": "https://host.docker.internal:8125/lpc/open",
+   "timeout_seconds": 8
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "POS Invoice",
+   "label": "Open a case",
+   "group": "Loss prevention",
+   "placement": "form",
+   "service": "open",
+   "roles": [
+    "PP LPC Investigator"
+   ],
+   "on_draft": 0,
+   "on_submitted": 1,
+   "send_fields": "name",
+   "inputs": [
+    {
+     "fieldname": "why",
+     "label": "Why",
+     "fieldtype": "Small Text",
+     "reqd": 1
+    },
+    {
+     "fieldname": "clip",
+     "label": "Clip address (optional)",
+     "fieldtype": "Data"
+    }
+   ]
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Cash Drawer Log",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Override Request",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Manager Override Log",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Loyalty Journal",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Terminal",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Opening Entry",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP LPC Investigator",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Customer",
+   "role": "PP LPC Investigator",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP LPC Investigator",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP LPC Investigator",
+   "rights": [
+    "read"
+   ]
+  }
+ ],
+ "records": [
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Refunds by one cashier",
+   "values": {
+    "title": "Refunds by one cashier",
+    "enabled": 0,
+    "kind": "Refund",
+    "per": "Cashier",
+    "at_least": 3,
+    "within_hours": 8,
+    "score": 3
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Refunds without receipt at one till",
+   "values": {
+    "title": "Refunds without receipt at one till",
+    "enabled": 0,
+    "kind": "Refund without receipt",
+    "per": "Till",
+    "at_least": 2,
+    "within_hours": 8,
+    "score": 3
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Voids by one cashier",
+   "values": {
+    "title": "Voids by one cashier",
+    "enabled": 0,
+    "kind": "Void",
+    "per": "Cashier",
+    "at_least": 5,
+    "within_hours": 8,
+    "score": 2
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "No-sale drawer opens by one cashier",
+   "values": {
+    "title": "No-sale drawer opens by one cashier",
+    "enabled": 0,
+    "kind": "No-sale drawer open",
+    "per": "Cashier",
+    "at_least": 3,
+    "within_hours": 8,
+    "score": 2
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Manual discounts by one cashier",
+   "values": {
+    "title": "Manual discounts by one cashier",
+    "enabled": 0,
+    "kind": "Manual discount",
+    "per": "Cashier",
+    "at_least": 10,
+    "within_hours": 8,
+    "score": 1
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Prices typed by one cashier",
+   "values": {
+    "title": "Prices typed by one cashier",
+    "enabled": 0,
+    "kind": "Price typed",
+    "per": "Cashier",
+    "at_least": 5,
+    "within_hours": 8,
+    "score": 2
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Manager approvals for one cashier",
+   "values": {
+    "title": "Manager approvals for one cashier",
+    "enabled": 0,
+    "kind": "Manager approval",
+    "per": "Cashier",
+    "at_least": 5,
+    "within_hours": 8,
+    "score": 1
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Loyalty redemptions by one customer",
+   "values": {
+    "title": "Loyalty redemptions by one customer",
+    "enabled": 0,
+    "kind": "Loyalty redemption",
+    "per": "Customer",
+    "at_least": 3,
+    "within_hours": 24,
+    "score": 2
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "EAS alarms at one store",
+   "values": {
+    "title": "EAS alarms at one store",
+    "enabled": 0,
+    "kind": "Outside event",
+    "per": "Store",
+    "at_least": 3,
+    "within_hours": 1,
+    "score": 1,
+    "source": "EAS"
+   }
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP LPC Rule": "Loss-prevention rule",
+    "PP LPC Event": "Loss-prevention event",
+    "PP LPC Case": "Loss-prevention case",
+    "PP LPC Case Event": "Case event",
+    "PP LPC Open cases by score": "Open cases by score"
+   }
+  }
+ ]
+}

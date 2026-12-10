@@ -1,0 +1,120 @@
+"""S67's manifest: the kit's copy of the site's checker takes it whole; the fields the service writes are the manifest's
+own; the app's user may read every record type the service reads; the button sends only the sale's name.
+
+    python3 -m unittest discover -s samples/s67_loss_prevention/tests -p 'test_*.py'
+"""
+
+import importlib.util
+import json
+import os
+import re
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAMPLE = os.path.dirname(HERE)
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+import lpc  # noqa: E402
+from validate import validate  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("svc", os.path.join(SAMPLE, "service", "app.py"))
+svc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(svc)
+
+
+class ManifestTest(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as f:
+            self.m = json.load(f)
+        lpc.use_prefix(self.m["prefix"])
+        self.types = {d["name"]: d for d in self.m["doctypes"]}
+        self.fields = {n: {f["fieldname"]: f for f in d["fields"]} for n, d in self.types.items()}
+
+    def test_the_kits_copy_of_the_sites_checker_takes_the_whole_manifest(self):
+        self.assertEqual(validate(self.m), [])
+        self.assertEqual((self.m["app"], self.m["prefix"]), ("pp_lpc", lpc.PREFIX))
+
+    def test_the_event_kinds_and_sources_are_the_services(self):
+        for t in (lpc.RULE, lpc.EVENT):
+            self.assertEqual(self.fields[t]["kind"]["options"].split("\n"), list(lpc.KINDS))
+        self.assertEqual(self.fields[lpc.EVENT]["source"]["options"].split("\n"), list(lpc.SOURCES))
+        self.assertEqual(self.fields[lpc.CASE]["per"]["options"].split("\n"), list(lpc.PER))
+        self.assertEqual(self.fields[lpc.CASE]["status"]["options"].split("\n"), [lpc.OPEN, lpc.INVESTIGATING,
+                                                                                  lpc.CLOSED])
+
+    def test_every_field_the_service_writes_is_on_its_record_type(self):
+        sale = {"name": "S", "owner": "a", "posting_date": "2026-12-10", "posting_time": "10:00:00", "customer": "C",
+                "custom_pos_terminal": "T", "set_warehouse": "W", "grand_total": -1, "modified": "m",
+                "remarks": "Void: X ×1.0 (unpriced): r; by a; within authority", "discount_amount": 1,
+                "custom_mpos_sale_discount_amt": 1}
+        made = (lpc.refund_events(sale, {}) + lpc.void_events(sale, {}) + [lpc.discount_event(sale, [], {}),
+                lpc.price_event(sale, [{"qty": 1}], {}), lpc.hand_event(sale, {}, "why", "https://c", "u", "k", "now"),
+                lpc.drawer_event({"name": "D", "modified": "m"}, {}),
+                lpc.request_event({"name": "R", "status": "Approved", "modified": "m"}),
+                lpc.override_log_event({"name": "M", "modified": "m"}, {}, {}, {}),
+                lpc.loyalty_event({"name": "L", "customer": "C", "loyalty_points": -1, "modified": "m"})])
+        for e in made:
+            self.assertTrue(set(e) <= set(self.fields[lpc.EVENT]), set(e) - set(self.fields[lpc.EVENT]))
+        c = lpc.Case(None, "Cashier", "a")
+        c.add([{"name": "E1", "at": "x", "store": "W"}])
+        c.meet({"name": "R", "score": 1, "cases_go_to": "u"}, 1, 0)
+        body = c.body("now")
+        self.assertTrue(set(body) <= set(self.fields[lpc.CASE]), set(body) - set(self.fields[lpc.CASE]))
+        self.assertTrue(set(body["events"][0]) - {"name"} <= set(self.fields[lpc.CASE_EVENT]))
+        for f in ("closed_at",):
+            self.assertIn(f, self.fields[lpc.CASE])
+
+    def test_the_apps_user_may_read_every_record_type_the_service_reads(self):
+        src = open(os.path.join(SAMPLE, "service", "app.py"), encoding="utf-8").read()
+        read = set(re.findall(r'door\.(?:rows|doc)\("([A-Z][A-Za-z ]+)"', src))
+        granted = {r["doctype"] for r in self.m["role_rights"] if r["role"] == lpc.INTEGRATION and "read" in r["rights"]}
+        self.assertEqual(read - granted, set())
+        own = {d["name"] for d in self.m["doctypes"]}
+        for t in (lpc.RULE, lpc.EVENT, lpc.CASE):
+            p = [x for x in self.types[t]["permissions"] if x["role"] == lpc.INTEGRATION]
+            self.assertTrue(p and p[0]["read"], t)
+        for t in (lpc.EVENT, lpc.CASE):
+            p = [x for x in self.types[t]["permissions"] if x["role"] == lpc.INTEGRATION][0]
+            self.assertTrue(p["write"] and p["create"], t)
+        self.assertIn(lpc.CASE_EVENT, own)
+
+    def test_an_outside_system_creates_and_reads_events_only(self):
+        out = f"{lpc.PREFIX} Outside System"
+        for t, d in self.types.items():
+            p = [x for x in d["permissions"] if x["role"] == out]
+            if t == lpc.EVENT:
+                self.assertEqual((p[0]["read"], p[0]["create"], p[0]["write"], p[0]["delete"]), (1, 1, 0, 0))
+            else:
+                self.assertEqual(p, [], t)
+        self.assertTrue(self.fields[lpc.EVENT]["event_key"].get("unique"))
+
+    def test_the_button_is_on_a_submitted_sale_sends_only_its_name_and_asks_why(self):
+        [a] = self.m["desk_actions"]
+        self.assertEqual((a["record_type"], a["on_submitted"], a["on_draft"], a["send_fields"], a["service"]),
+                         ("POS Invoice", 1, 0, "name", "open"))
+        self.assertEqual([(i["fieldname"], i.get("reqd", 0)) for i in a["inputs"]], [("why", 1), ("clip", 0)])
+        self.assertEqual(svc.ROUTES, {"/lpc/open": "open"})
+        [sub] = self.m["extension_subscriptions"]
+        self.assertEqual(sub["key"], "open")
+        self.assertTrue(sub["endpoint_url"].endswith("/lpc/open"))
+        self.assertEqual(self.m["allowed_urls"], [sub["endpoint_url"]])
+
+    def test_desk_shows_the_record_types_by_their_names(self):
+        [t] = self.m["translations"]
+        self.assertEqual(t["words"][lpc.CASE], "Loss-prevention case")
+        self.assertEqual(set(t["words"]) - {f"{lpc.PREFIX} Open cases by score"}, set(self.types))
+
+    def test_a_case_cannot_be_closed_in_the_form_without_its_finding(self):
+        self.assertEqual(self.fields[lpc.CASE]["finding"]["mandatory_depends_on"], "eval:doc.status=='Closed'")
+
+    def test_the_example_rules_are_ones_the_pass_can_count(self):
+        rules = [r["values"] for r in self.m["records"] if r["doctype"] == lpc.RULE]
+        self.assertGreaterEqual(len(rules), 8)
+        for r in rules:
+            self.assertEqual(r["enabled"], 0, r["title"])        # off until the retailer's numbers are in them
+            self.assertTrue(lpc.rule_ok(dict(r, name=r["title"], enabled=1)), r["title"])
+        self.assertEqual({r["kind"] for r in rules} | {lpc.BY_HAND}, set(lpc.KINDS))
+
+
+if __name__ == "__main__":
+    unittest.main()
