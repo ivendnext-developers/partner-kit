@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import app  # noqa: E402
 
 SITE = "thrift.example.com"
-SECRET, WORK_SECRET = "link-secret-for-tests", "work-secret-for-tests"
+SECRET, WORK_SECRET, DAY_SECRET = "link-secret-for-tests", "work-secret-for-tests", "day-secret-for-tests"
 PAGE = "https://production-station.example.app"
 ROOM, STORE, OUTLET = "Processing room - GW", "Store 12 - GW", "Outlet - GW"
 COMPANY = "Thrift Test Co"
@@ -199,7 +199,7 @@ class Shop:
         self._after("insert:" + doctype)
         return self.doc(doctype, name)
 
-    def update(self, doctype, name, body):
+    def update(self, doctype, name, body, timeout=None):
         self.calls.append(("update", doctype, name, sorted(body)))
         self._before("update:" + doctype)
         hook = self.hooks.pop("update:" + doctype, None)

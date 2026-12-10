@@ -8,6 +8,9 @@
 // PRINTING: the page fills the print-only tag (its size from the settings, @page at the same millimetres and no margin)
 // and calls the browser's own print. A station's browser opened with its print-without-asking switch (Chrome and Edge:
 // --kiosk-printing) prints with no window; a tablet opens its print sheet on each tag.
+// A FRESH COUNTER (0.2.0): the station of a bakery, deli or butchery shows Made, Wasted and Cut instead of the tags.
+// The worker taps what was made and types how many; what was thrown away, how much and why; or a carcass, its weight
+// and each cut's weight. Post sends it, with the tap's own id, and the service posts the engine's own entry.
 (function () {
   "use strict";
   var READ_MS = 60000, RETRY_MS = 5000, NOTE_MS = 6000;
@@ -33,7 +36,19 @@
           cannotReach: "Cannot reach iVendNext. Trying again.",
           no_move: "This cart could not go to {place}. Pick another place, or tell your lead.",
           noWorkers: "No workers are set up for this station. Tell your lead.",
-          noPrices: "No price points are set up. Tell your lead.", noColour: "No colour this week. Tell your lead." },
+          noPrices: "No price points are set up. Tell your lead.", noColour: "No colour this week. Tell your lead.",
+          made: "Made", wasted: "Wasted", cutMode: "Cut", post: "Post", howMany: "How many ({uom})",
+          used: "{name} used ({uom})", cutWeight: "{name} ({uom})", why: "Why was it thrown away?",
+          posted_made: "Made: {qty} {item}.", posted_wasted: "Wasted: {qty} {item} ({reason}).",
+          posted_cut: "Cut: {qty} of {item} posted.", busy_post: "That entry is still being posted. Wait a moment, then tap Post again.",
+          noReasons: "No waste reasons are set up. Tell your lead.", noRecipes: "No recipes are set up for this counter. Tell your lead.",
+          lostPost: "That did not come back. Tap Post again: it posts once.", noCounter: "This station's counter is not set up. Tell your lead.",
+          no_qty: "Type how many, then Post.", no_recipe: "That item has no recipe the station can use. Tell your lead.",
+          no_item_here: "That item is not this counter's. The screen is read again.", no_reason: "Tap why it was thrown away.",
+          no_main: "Type the weight of {item}.", too_much: "The cuts weigh more than the carcass used. Check the weights.",
+          short: "The counter does not hold enough for this ({item}). Post what was made first, or tell your lead.",
+          engine: "iVendNext did not take this entry ({item}). Tell your lead.", no_counter: "This station's counter is not set up. Tell your lead.",
+          no_cart: "This station records production, not tags." },
     es: { pickWorker: "Toque su nombre", changeWorker: "Cambiar de persona", thisWeek: "Esta semana: {colour}", today: "Hoy: {colour}",
           inCart: "En este carro: {n}", undo: "Deshacer la última etiqueta", cartFull: "Carro lleno",
           whereTo: "¿Adónde va este carro?", cancel: "Cancelar", printed: "Impresa: {price} {category}",
@@ -56,7 +71,22 @@
           cannotReach: "No se llega a iVendNext. Se intenta otra vez.",
           no_move: "Este carro no pudo ir a {place}. Elija otro destino o avise a su responsable.",
           noWorkers: "No hay personas configuradas para esta estación. Avise a su responsable.",
-          noPrices: "No hay precios configurados. Avise a su responsable.", noColour: "Sin color esta semana. Avise a su responsable." }
+          noPrices: "No hay precios configurados. Avise a su responsable.", noColour: "Sin color esta semana. Avise a su responsable.",
+          made: "Hecho", wasted: "Desperdicio", cutMode: "Despiece", post: "Registrar", howMany: "Cuántos ({uom})",
+          used: "{name} usado ({uom})", cutWeight: "{name} ({uom})", why: "¿Por qué se tiró?",
+          posted_made: "Hecho: {qty} {item}.", posted_wasted: "Desperdicio: {qty} {item} ({reason}).",
+          posted_cut: "Despiece: {qty} de {item} registrado.", busy_post: "Esa entrada aún se está registrando. Espere un momento y toque Registrar otra vez.",
+          noReasons: "No hay motivos de desperdicio configurados. Avise a su responsable.",
+          noRecipes: "No hay recetas configuradas para este mostrador. Avise a su responsable.",
+          lostPost: "No volvió la respuesta. Toque Registrar otra vez: se registra una sola vez.",
+          noCounter: "El mostrador de esta estación no está configurado. Avise a su responsable.",
+          no_qty: "Escriba cuántos y toque Registrar.", no_recipe: "Ese artículo no tiene una receta que la estación pueda usar. Avise a su responsable.",
+          no_item_here: "Ese artículo no es de este mostrador. La pantalla se lee de nuevo.", no_reason: "Toque por qué se tiró.",
+          no_main: "Escriba el peso de {item}.", too_much: "Los cortes pesan más que la pieza usada. Revise los pesos.",
+          short: "El mostrador no tiene suficiente para esto ({item}). Registre primero lo hecho, o avise a su responsable.",
+          engine: "iVendNext no aceptó esta entrada ({item}). Avise a su responsable.",
+          no_counter: "El mostrador de esta estación no está configurado. Avise a su responsable.",
+          no_cart: "Esta estación registra producción, no etiquetas." }
   };
   var lang = (function () {
     var want = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"]);
@@ -134,18 +164,120 @@
     });
   }
 
+  // ── a fresh counter ──
+  var mode = "", choice = "", reason = "", shown = "", lastBoard = "";
+  function field(id, label) {
+    var l = document.createElement("label"), sp = document.createElement("span"), i = document.createElement("input");
+    sp.textContent = label; sp.setAttribute("dir", "auto");
+    i.type = "number"; i.min = "0"; i.step = "any"; i.inputMode = "decimal"; i.className = "ivn-input"; i.id = id;
+    l.appendChild(sp); l.appendChild(i);
+    return l;
+  }
+  function picked() {
+    var list = mode === "cut" ? last.cuts : (mode === "waste" ? last.waste : last.made);
+    for (var i = 0; i < list.length; i++) if ((list[i].bom || list[i].item) === choice) return list[i];
+    return null;
+  }
+  function drawFresh() {
+    var a = last;
+    $("colour").textContent = a.counter || "";
+    if (!a.counter) note("noCounter", null, false, true);
+    $("work").hidden = $("foot").hidden = true;
+    $("fresh").hidden = !worker || !a.counter;
+    var typed = {};                // a redraw keeps what was typed for the item whose boxes these are, and no other's
+    Array.prototype.forEach.call($("fields").querySelectorAll(".ivn-input"), function (i) { typed[i.id + "|" + shown] = i.value; });
+    clear($("modes")); clear($("fitems")); clear($("fields")); clear($("reasons"));
+    $("fform").hidden = true;
+    if (!worker || !a.counter) return;
+    var modes = [];
+    if (a.made.length) modes.push(["make", "made"]);
+    modes.push(["waste", "wasted"]);
+    if (a.cuts.length) modes.push(["cut", "cutMode"]);
+    if (!a.made.length && !a.cuts.length) note("noRecipes", null, false, true);
+    if (!mode || !modes.some(function (m) { return m[0] === mode; })) mode = modes[0][0];
+    modes.forEach(function (m) {
+      $("modes").appendChild(tile(w(m[1]), m[0] === mode, function () { mode = m[0]; choice = ""; reason = ""; drawFresh(); }));
+    });
+    var list = mode === "cut" ? a.cuts : (mode === "waste" ? a.waste : a.made);
+    list.forEach(function (it) {
+      var key = it.bom || it.item, name = it.bom ? it.carcass.name : it.name;
+      $("fitems").appendChild(tile(name, key === choice, function () { choice = key; reason = ""; drawFresh(); }));
+    });
+    if (mode === "waste" && !a.reasons.length) note("noReasons", null, false, true);
+    var it = picked();
+    if (!it) { choice = ""; shown = ""; return; }
+    if (mode === "cut") {
+      $("fields").appendChild(field("q-used", w("used", { name: it.carcass.name, uom: it.carcass.uom })));
+      it.outputs.forEach(function (o, k) { $("fields").appendChild(field("q-" + k, w("cutWeight", { name: o.name, uom: o.uom }))); });
+    } else {
+      $("fields").appendChild(field("q-n", w("howMany", { uom: it.uom })));
+    }
+    if (mode === "waste") {
+      a.reasons.forEach(function (r) {
+        $("reasons").appendChild(tile(r, r === reason, function () { reason = r; drawFresh(); }));
+      });
+    }
+    Array.prototype.forEach.call($("fields").querySelectorAll(".ivn-input"), function (i) {
+      if (typed[i.id + "|" + choice] !== undefined) i.value = typed[i.id + "|" + choice];
+    });
+    shown = choice;
+    $("fform").hidden = false;
+    setBusy(busy);
+  }
+  function value(id) { var i = $(id); return i ? i.value : ""; }
+  $("fform").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (busy || !last) return;
+    var it = picked(), path, extra;
+    if (!it) return;
+    if (mode === "cut") {
+      var weights = {};
+      it.outputs.forEach(function (o, k) { weights[o.item] = value("q-" + k); });
+      path = "/pst/cut"; extra = { bom: it.bom, used: value("q-used"), weights: weights };
+    } else if (mode === "waste") {
+      if (!reason) { note("no_reason"); return; }
+      path = "/pst/waste"; extra = { item: it.item, qty: value("q-n"), reason: reason };
+    } else {
+      path = "/pst/make"; extra = { item: it.item, qty: value("q-n") };
+    }
+    extra.worker = worker;
+    var key = path + "|" + JSON.stringify(extra), req = pending && pending.key === key ? pending.req : reqId();
+    extra.req = req;
+    setBusy(true);
+    call(path, extra).then(function (a) {
+      setBusy(false);
+      if (a.state === "posted") {
+        pending = null;
+        note("posted_" + a.what, { qty: a.qty, item: a.item, reason: a.reason || "" }, true);
+        Array.prototype.forEach.call($("fields").querySelectorAll(".ivn-input"), function (i) { i.value = ""; });
+      } else if (a.state === "unavailable") {
+        pending = { key: key, req: req };          // the next Post of the same entry is this one again
+        note("lostPost");
+      } else if (a.state === "busy_post") {
+        note("busy_post");                          // the same entry, still posting: the next Post is this one again
+      } else { pending = null; refused(a); if (a.why === "no_item_here" || a.why === "no_recipe") read(); }
+    });
+  });
+
   function draw() {
     var a = last;
     $("title").textContent = a.title || "";
-    $("colour").textContent = a.colour ? w(a.one_day ? "today" : "thisWeek", { colour: a.colour }) : w("noColour");
+    if (!a.fresh) $("colour").textContent = a.colour ? w(a.one_day ? "today" : "thisWeek", { colour: a.colour }) : w("noColour");
+    if (a.fresh && !a.counter) {               // a counter the settings do not name: say so, never "no workers"
+      $("colour").textContent = ""; note("noCounter", null, false, true);
+      $("workers-title").hidden = $("workers").hidden = $("work").hidden = $("foot").hidden = $("fresh").hidden = true;
+      $("who").hidden = $("change").hidden = true;
+      return;
+    }
     if (worker && a.workers.indexOf(worker) < 0) { worker = ""; keep(""); }
-    var cats = a.categories.map(function (c) { return c.name; });
+    var cats = (a.categories || []).map(function (c) { return c.name; });
     if (category && cats.indexOf(category) < 0) category = "";
     if (!category && cats.length === 1) category = cats[0];
     $("who").hidden = $("change").hidden = !worker;
     $("who").textContent = worker;
     $("workers-title").hidden = $("workers").hidden = !!worker;
-    $("work").hidden = $("foot").hidden = !worker;
+    $("work").hidden = $("foot").hidden = !worker || !!a.fresh;
+    $("fresh").hidden = true;
     clear($("workers")); clear($("cats")); clear($("prices"));
     if (!worker) {
       $("workers-title").textContent = a.workers.length ? w("pickWorker") : w("noWorkers");
@@ -154,6 +286,7 @@
       });
       return;
     }
+    if (a.fresh) { drawFresh(); return; }
     if (!a.categories.length) note("noPrices");
     a.categories.forEach(function (c) {
       $("cats").appendChild(tile(c.name, c.name === category, function () { category = c.name; draw(); }));
@@ -168,9 +301,11 @@
     clearTimeout(timer);
     return call("/pst/board").then(function (a) {
       if (a.state === "open") {
+        var same = JSON.stringify(a) === lastBoard;   // unchanged: no redraw, so a box being typed in keeps its focus
+        lastBoard = JSON.stringify(a);
         last = a; count = a.cart || 0; size();
         if (noteKey === "cannotReach") note("");
-        draw();
+        if (!same || !a.fresh) draw();
         timer = setTimeout(function () { if (!busy) read(); else timer = setTimeout(read, RETRY_MS); }, READ_MS);
       } else {
         note(a.state === "unavailable" ? "cannotReach" : (WORDS.en[a.state] ? a.state : "cannotReach"), null, false, true);
@@ -194,7 +329,7 @@
 
   function refused(a) {
     if (a.state === "refused" && WORDS.en[a.why]) {
-      note(a.why, { colour: a.colour || "", category: a.category || "", place: a.place || "" });
+      note(a.why, { colour: a.colour || "", category: a.category || "", place: a.place || "", item: a.item || "" });
       if (a.why === "no_price" || a.why === "no_place" || a.why === "no_worker") read();
     } else note(WORDS.en[a.state] ? a.state : "unavailable");
   }
@@ -255,6 +390,7 @@
   $("change").textContent = w("changeWorker");
   $("undo").textContent = w("undo");
   $("full").textContent = w("cartFull");
+  $("post").textContent = w("post");
   $("places-title").textContent = w("whereTo");
   $("places-close").textContent = w("cancel");
   document.documentElement.setAttribute("lang", lang);
@@ -263,5 +399,5 @@
   worker = kept();
   if (!LINK.s || !LINK.t) { note("unknown"); return; }
   note("loading", null, true);
-  read().then(function () { if (last) note(""); });
+  read().then(function () { if (last && noteKey === "loading") note(""); });
 })();

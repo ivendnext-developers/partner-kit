@@ -3,12 +3,13 @@
  "app": "pp_pst",
  "prefix": "PP PST",
  "title": "Production station",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "A thrift processing room's station screen, opened by a link on the station's own browser (no sign-in): a worker taps their name, a category and a price point, and a tag prints with the price inside its barcode, in this week's colour. The colours turn each week from a date in PP PST Settings (a lead may set a colour for one day); a field on Item, Tag colour, names each category item's colour, so the station finds the item and nobody picks a colour. The barcode is the engine's own label encoder's (get_item_barcode_for_label); before a price is printed the first time, the engine's own reader (resolve_barcode) must read it back as the same item and price, else the tag is refused. Each tag is a PP PST Tag record; Undo last tag takes the last one of the cart back. Cart full posts, as the app's own user, a Material Receipt of the cart's tags into the processing room at no value (Allow Zero Valuation Rate), then a Material Transfer of the same lines to the place chosen; both name the cart (Stock Entry field Production cart), and a cart is posted once. A production report's Work out writes rows by day, station and worker (pieces, hours, pieces per hour) and by colour week (tagged, sold from the retailer's own POS Sale Report, sell-through). Four reports list them. The install makes the roles PP PST Manager and PP PST Integration and the app's own user; from role_rights it gives PP PST Integration read on Item, Warehouse and System Settings (the site's time zone, for today's colour), read, write, create and submit on Stock Entry, select on the stock entry's lookups, and, for sell-through, the retailer's own POS Sale Report with Read and Report on POS Invoice (the till's sales) and its lookups; PP PST Manager select on Warehouse, Item Group and Company. It reads no customer and sends nothing elsewhere. allowed_urls is the programme bench's address; a partner writes their own service's.",
+ "description": "A thrift processing room's station screen, opened by a link on the station's own browser (no sign-in): a worker taps their name, a category and a price point, and a tag prints with the price inside its barcode, in this week's colour. The colours turn each week from a date in PP PST Settings (a lead may set a colour for one day); a field on Item, Tag colour, names each category item's colour, so the station finds the item and nobody picks a colour. The barcode is the engine's own label encoder's (get_item_barcode_for_label); before a price is printed the first time, the engine's own reader (resolve_barcode) must read it back as the same item and price, else the tag is refused. Each tag is a PP PST Tag record; Undo last tag takes the last one of the cart back. Cart full posts, as the app's own user, a Material Receipt of the cart's tags into the processing room at no value (Allow Zero Valuation Rate), then a Material Transfer of the same lines to the place chosen; both name the cart (Stock Entry field Production cart), and a cart is posted once. A production report's Work out writes rows by day, station and worker (pieces, hours, pieces per hour) and by colour week (tagged, sold from the retailer's own POS Sale Report, sell-through). Four reports list them. The install makes the roles PP PST Manager and PP PST Integration and the app's own user; from role_rights it gives PP PST Integration read on Item, Warehouse and System Settings (the site's time zone, for today's colour), read, write, create and submit on Stock Entry, select on the stock entry's lookups, and, for sell-through, the retailer's own POS Sale Report with Read and Report on POS Invoice (the till's sales) and its lookups; PP PST Manager select on Warehouse, Item Group and Company. It reads no customer and sends nothing elsewhere. allowed_urls is the programme bench's address; a partner writes their own service's. From 0.2.0, a fresh counter (a bakery, deli or butchery named in the settings' Fresh counters, and on its station) records at its station what it made (the engine's own Manufacture from the item's default recipe, valued at its ingredients' stock value), what it wasted and why (a Material Issue whose Stock Entry Type is the reason the retailer named) and each carcass broken into cuts (on v16 the engine's Manufacture from the carcass recipe; on v15 a Repack whose cut rates are each cut's share of weight times selling price of the carcass's cost, adding up to it exactly); each entry names the station and the tap (Stock Entry fields Production station and Station tap). A production day's Work out the day plans from the last four same weekdays' POS Sale Report at the counter's store and counts what was made and wasted; Raise requisition (both answered by a third service, Production day service, so the two listed services keep their consent on an update) submits a Material Request from the counter's main store for the recipe parts of what is left to make, less what the counter holds. For these it gives PP PST Integration read on BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM (a part counted whole is asked for whole), read, create and submit on Material Request, and delete on Stock Entry (a v15 cut's draft the shop refused to submit is deleted, never left to be submitted later).",
  "allowed_urls": [
   "https://host.docker.internal:8125/pst/link",
-  "https://host.docker.internal:8125/pst/work"
+  "https://host.docker.internal:8125/pst/work",
+  "https://host.docker.internal:8125/pst/day"
  ],
  "doctypes": [
   {
@@ -97,6 +98,54 @@
      "in_list_view": 1,
      "length": 60,
      "description": "The tile's words at the station (blank: the warehouse's name)."
+    }
+   ]
+  },
+  {
+   "name": "PP PST Counter",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "counter",
+     "fieldtype": "Data",
+     "label": "Counter",
+     "reqd": 1,
+     "in_list_view": 1,
+     "length": 80,
+     "description": "Its name (Store 12 Bakery): a station and a production day name it."
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Items",
+     "options": "Item Group",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "The item group of what the counter makes, cuts and may waste. An item it makes has a default recipe (BOM)."
+    },
+    {
+     "fieldname": "warehouse",
+     "fieldtype": "Link",
+     "label": "Counter's store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "Where the counter draws its ingredients from and puts what it makes, and where its sales are read for the plan."
+    },
+    {
+     "fieldname": "main_store",
+     "fieldtype": "Link",
+     "label": "Main store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "description": "Where its requisition is raised from."
+    },
+    {
+     "fieldname": "crew",
+     "fieldtype": "Small Text",
+     "label": "Staff",
+     "description": "The names its staff tap, one a line (blank: the settings' workers)."
     }
    ]
   },
@@ -201,6 +250,18 @@
      "label": "Places a cart can go",
      "options": "PP PST Destination",
      "description": "Where Cart full may send a cart. The processing room itself keeps a cart there."
+    },
+    {
+     "fieldname": "section_fresh",
+     "fieldtype": "Section Break",
+     "label": "Fresh counters"
+    },
+    {
+     "fieldname": "counters",
+     "fieldtype": "Table",
+     "label": "Fresh counters",
+     "options": "PP PST Counter",
+     "description": "A bakery, deli or butchery whose station records what it made, wasted and cut (leave empty for a tagging room only)."
     }
    ],
    "permissions": [
@@ -265,6 +326,14 @@
      "reqd": 1,
      "in_list_view": 1,
      "description": "The company settings this station works under: its workers, price points, colours and places."
+    },
+    {
+     "fieldname": "counter",
+     "fieldtype": "Data",
+     "label": "Fresh counter",
+     "length": 80,
+     "in_list_view": 1,
+     "description": "Blank for a tagging station. For a fresh counter's station: the name of one of its settings' fresh counters (Store 12 Bakery)."
     },
     {
      "fieldname": "link_section",
@@ -774,6 +843,134 @@
      "email": 0
     }
    ]
+  },
+  {
+   "name": "PP PST Production Line",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "planned",
+     "fieldtype": "Float",
+     "label": "Planned",
+     "in_list_view": 1,
+     "description": "The average sold on the last four same weekdays."
+    },
+    {
+     "fieldname": "made",
+     "fieldtype": "Float",
+     "label": "Made",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "wasted",
+     "fieldtype": "Float",
+     "label": "Wasted",
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP PST Production Day",
+   "autoname": "format:PST-D-{#####}",
+   "title_field": "counter",
+   "search_fields": "counter,day",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP PST Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP PST Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "counter",
+     "fieldtype": "Data",
+     "label": "Fresh counter",
+     "reqd": 1,
+     "in_list_view": 1,
+     "length": 80,
+     "description": "One of the settings' fresh counters (Store 12 Bakery)."
+    },
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Day",
+     "in_list_view": 1,
+     "description": "Blank: today."
+    },
+    {
+     "fieldname": "settings",
+     "fieldtype": "Link",
+     "label": "Settings",
+     "options": "PP PST Settings",
+     "description": "The company (blank: the only settings record)."
+    },
+    {
+     "fieldname": "requisition",
+     "fieldtype": "Link",
+     "label": "Requisition",
+     "options": "Material Request",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "section_result",
+     "fieldtype": "Section Break",
+     "label": "Worked out"
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "Summary",
+     "read_only": 1
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "The day",
+     "options": "PP PST Production Line",
+     "read_only": 1
+    }
+   ]
   }
  ],
  "custom_fields": [
@@ -833,6 +1030,29 @@
    "read_only": 1,
    "no_copy": 1,
    "description": "The production station's cart this entry received or moved."
+  },
+  {
+   "dt": "Stock Entry",
+   "fieldname": "pp_pst_station",
+   "fieldtype": "Link",
+   "options": "PP PST Station",
+   "label": "Production station",
+   "insert_after": "pp_pst_cart",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "The fresh counter's station that posted this entry."
+  },
+  {
+   "dt": "Stock Entry",
+   "fieldname": "pp_pst_req",
+   "fieldtype": "Data",
+   "label": "Station tap",
+   "insert_after": "pp_pst_station",
+   "read_only": 1,
+   "no_copy": 1,
+   "hidden": 1,
+   "length": 40,
+   "description": "The tap that posted this entry: the same tap sent again finds it instead of posting a second."
   }
  ],
  "property_setters": [
@@ -865,6 +1085,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/production_station.html#tags"
+  },
+  {
+   "doc_type": "PP PST Production Day",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/production_station.html#fresh-counters"
   }
  ],
  "reports": [
@@ -947,6 +1173,28 @@
     "void"
    ],
    "order_by": "creation desc"
+  },
+  {
+   "name": "PP PST Production days",
+   "ref_doctype": "PP PST Production Day",
+   "report_type": "Report Builder",
+   "columns": [
+    "counter",
+    "day",
+    "requisition",
+    "lines.item",
+    "lines.planned",
+    "lines.made",
+    "lines.wasted"
+   ],
+   "filters": [
+    [
+     "lines.item",
+     "is",
+     "set"
+    ]
+   ],
+   "order_by": "modified desc"
   }
  ],
  "registered_applications": [
@@ -972,6 +1220,13 @@
    "point": "desk_action",
    "label": "Work out service",
    "endpoint_url": "https://host.docker.internal:8125/pst/work",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "day",
+   "point": "desk_action",
+   "label": "Production day service",
+   "endpoint_url": "https://host.docker.internal:8125/pst/day",
    "timeout_seconds": 10
   }
  ],
@@ -1002,6 +1257,41 @@
    "on_draft": 1,
    "on_submitted": 0,
    "send_fields": "name"
+  },
+  {
+   "record_type": "PP PST Production Day",
+   "label": "Work out the day",
+   "placement": "form",
+   "service": "day",
+   "roles": [
+    "PP PST Manager",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  },
+  {
+   "record_type": "PP PST Production Day",
+   "label": "Raise requisition",
+   "placement": "form",
+   "service": "day",
+   "roles": [
+    "PP PST Manager",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "inputs": [
+    {
+     "fieldname": "needed_by",
+     "label": "Needed by",
+     "fieldtype": "Date",
+     "reqd": 1
+    }
+   ],
+   "confirm_text": "Raise a requisition from the main store for what is left to make this day, less what the counter holds?"
   }
  ],
  "role_rights": [
@@ -1040,14 +1330,15 @@
     "read",
     "write",
     "create",
-    "submit"
+    "submit",
+    "delete"
    ]
   },
   {
    "doctype": "Stock Entry Type",
    "role": "PP PST Integration",
    "rights": [
-    "select"
+    "read"
    ]
   },
   {
@@ -1061,7 +1352,7 @@
    "doctype": "UOM",
    "role": "PP PST Integration",
    "rights": [
-    "select"
+    "read"
    ]
   },
   {
@@ -1096,6 +1387,43 @@
   {
    "report": "POS Sale Report",
    "role": "PP PST Integration"
+  },
+  {
+   "doctype": "BOM",
+   "role": "PP PST Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP PST Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Price",
+   "role": "PP PST Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Selling Settings",
+   "role": "PP PST Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Material Request",
+   "role": "PP PST Integration",
+   "rights": [
+    "read",
+    "create",
+    "submit"
+   ]
   },
   {
    "doctype": "Warehouse",
@@ -1139,7 +1467,11 @@
     "PP PST Sell-through by colour": "Sell-through by colour",
     "PP PST Carts": "Production carts",
     "PP PST Tags": "Production tags",
-    "PP PST Production station feed": "Production station feed"
+    "PP PST Production station feed": "Production station feed",
+    "PP PST Counter": "Fresh counter",
+    "PP PST Production Day": "Production day",
+    "PP PST Production Line": "Production day line",
+    "PP PST Production days": "Production days"
    }
   }
  ]
