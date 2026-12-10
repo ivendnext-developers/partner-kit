@@ -300,6 +300,10 @@ SKIP = {
     "Data Export": "a Desk tool named as one more way a register's columns are read",
     "Retail Drawer Spot Count": "the till's own record of a manager's count of a drawer during its day (S65 reads it for a cash "
                                 "audit); it joins the list above at the kit's next catch-up fetch against the pinned release",
+    "Cash Drawer Log": "the engine's log of each time a till's drawer opens (S67 reads its no-sale opens after the sale); it "
+                       "joins the list above at the kit's next catch-up fetch against the pinned release",
+    "Manager Override Log": "the engine's log of a manager's act on a till day (S67 reads the approvals given when an offline "
+                            "till's sales were posted); it joins the list above at the kit's next catch-up fetch",
     "Server Script": NOT_AN_APPS, "Client Script": NOT_AN_APPS, "Web Page": NOT_AN_APPS, "Web Template": NOT_AN_APPS,
     "Custom HTML Block": NOT_AN_APPS, "Workstation Type": NOT_AN_APPS,
     "Customize Form": FORM_TOOL, "Custom Field": FORM_TOOL, "Property Setter": FORM_TOOL, "Custom DocPerm": FORM_TOOL,
