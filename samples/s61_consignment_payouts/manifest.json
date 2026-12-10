@@ -153,7 +153,7 @@
      "options": "Supplier",
      "in_standard_filter": 1,
      "mandatory_depends_on": "eval:doc.terms=='Cost per unit sold'",
-     "description": "For a supplier's consignment stock. Its buying prices are the agreed costs, and its payout statement goes to the ERP's payable."
+     "description": "For a supplier's consignment stock. Its buying prices are the agreed costs, and its payout statement is what you book in your accounts."
     },
     {
      "fieldname": "notes",
@@ -444,7 +444,7 @@
      "label": "Tax on these sales",
      "options": "currency",
      "read_only": 1,
-     "description": "Shown for the supplier and the ERP; never part of what is owed."
+     "description": "Shown for the supplier and your accounts; never part of what is owed."
     },
     {
      "fieldname": "payment_section",
