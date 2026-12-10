@@ -69,7 +69,8 @@ class FreshShop(F.Shop):
                                                                                 "cost_allocation_per", "valuation_type")}
                                      for o in others]}))
         for name, purpose in (("Material Issue", "Material Issue"), ("Expired", "Material Issue"),
-                              ("Damaged", "Material Issue"), ("Material Receipt", "Material Receipt")):
+                              ("Damaged", "Material Issue"), ("Material Receipt", "Material Receipt"),
+                              ("Kitting", "Manufacture"), ("Repack", "Repack")):   # a v16 site's Manufacture type
             self.put("Stock Entry Type", name, purpose=purpose)
         self.put("Selling Settings", "Selling Settings", selling_price_list="Standard Selling")
         self.put("Item Price", "IP-RIB-OTHER", item_code="RIBEYE", price_list="Wholesale", price_list_rate=1.0,
@@ -289,12 +290,25 @@ class Made(Fresh):
         (e,) = self.entries("Manufacture")
         self.assertEqual((e["bom_no"], e["fg_completed_qty"], e["docstatus"]), ("BOM-LOAF-001", 10, 1))
         self.assertEqual((e[pst.FIELD_STATION], e[pst.FIELD_REQ]), ("PST-S-00003", "make-0001"))
+        self.assertEqual(e["stock_entry_type"], "Kitting")                       # the site's own Manufacture type
         lines = {(r["item_code"], r.get("s_warehouse"), r.get("t_warehouse")): r["qty"] for r in e["items"]}
         self.assertEqual(lines, {("FLOUR", BAKERY, None): 5.0, ("BUTTER", BAKERY, None): 0.5, ("LOAF", None, BAKERY): 10})
         built = pst.manufacture("C", BAKERY, "S", "r", "Dee", self.shop.db["BOM"]["BOM-LOAF-001"], 10, "Nos")
         self.assertFalse(any("basic_rate" in r for r in built["items"]))      # the engine values the batch
         self.assertAlmostEqual(self.shop.rate("LOAF", BAKERY), 0.9)            # 5 x 1.60 + 0.5 x 2.00 over 10
         self.assertEqual(e["value_difference"], 0)
+
+    def test_a_site_with_no_manufacture_type_says_so_and_posts_nothing(self):
+        del self.shop.db["Stock Entry Type"]["Kitting"]
+        self.assertEqual(self.call("/pst/make", worker="Dee", item="LOAF", qty=1, req="make-0009"),
+                         {"state": "refused", "why": "no_type", "item": "Loaf"})
+        self.assertEqual(self.entries(), [])
+
+    def test_the_standard_name_wins_when_the_site_has_both(self):
+        self.shop.put("Stock Entry Type", "Manufacture", purpose="Manufacture")
+        self.call("/pst/make", worker="Dee", item="LOAF", qty=1, req="make-0010")
+        (e,) = self.entries("Manufacture")
+        self.assertEqual(e["stock_entry_type"], "Manufacture")
 
     def test_half_a_batch_draws_half_the_recipe(self):
         self.call("/pst/make", worker="Eli", item="LOAF", qty=5, req="make-0002")

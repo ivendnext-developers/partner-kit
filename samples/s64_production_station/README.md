@@ -57,7 +57,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (176 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (178 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -74,6 +74,10 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 - A price at the station is always one of the settings' price points: one-off pieces are priced in the store.
 
 ## Versions
+
+### 0.2.2
+
+- A batch and a cut take the site's own Stock Entry Type of that purpose (a site set up on v16 names its Manufacture type *Kitting*); a site with none is told so at the station.
 
 ### 0.2.1
 

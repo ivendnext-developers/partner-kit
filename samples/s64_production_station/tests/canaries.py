@@ -254,6 +254,8 @@ CANARIES = [
      '    return {"set_basic_rate_manually": 1, "basic_rate": 0, "basic_amount": 0,',
      '    return {"set_basic_rate_manually": 0, "basic_rate": 0, "basic_amount": 0,',
      FR + "CutV15.test_the_cuts_add_up_to_the_carcass_cost_exactly_split_by_weight_times_price"),
+    ("a batch takes the site's own Manufacture type", S, "            body = dict(body, stock_entry_type=kind)", "            pass",
+     FR + "Made.test_a_batch_is_the_engines_manufacture_at_its_ingredients_cost"),
     ("only printable ASCII", B, '      if (c < 32 || c > 126) throw new Error("Code 128 B carries printable ASCII only");', "",
      P + "Barcode.test_a_character_code_128_b_does_not_carry_is_refused"),
 ]

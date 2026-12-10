@@ -51,7 +51,8 @@
           no_main: "Type the weight of {item}.", too_much: "The cuts weigh more than the carcass used. Check the weights.",
           short: "The counter does not hold enough for this ({item}). Post what was made first, or tell your lead.",
           engine: "iVendNext did not take this entry ({item}). Tell your lead.", no_counter: "This station's counter is not set up. Tell your lead.",
-          no_cart: "This station records production, not tags." },
+          no_cart: "This station records production, not tags.",
+          no_type: "iVendNext has no stock entry type for this yet. Tell your lead (a Stock Entry Type of that purpose)." },
     es: { pickWorker: "Toque su nombre", changeWorker: "Cambiar de persona", thisWeek: "Esta semana: {colour}", today: "Hoy: {colour}",
           inCart: "En este carro: {n}", undo: "Deshacer la última etiqueta", cartFull: "Carro lleno",
           whereTo: "¿Adónde va este carro?", cancel: "Cancelar", printed: "Impresa: {price} {category}",
@@ -92,7 +93,8 @@
           short: "El mostrador no tiene suficiente para esto ({item}). Registre primero lo hecho, o avise a su responsable.",
           engine: "iVendNext no aceptó esta entrada ({item}). Avise a su responsable.",
           no_counter: "El mostrador de esta estación no está configurado. Avise a su responsable.",
-          no_cart: "Esta estación registra producción, no etiquetas." }
+          no_cart: "Esta estación registra producción, no etiquetas.",
+          no_type: "iVendNext aún no tiene un tipo de entrada para esto. Avise a su responsable (un tipo de entrada de stock con ese propósito)." }
   };
   var lang = (function () {
     var want = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"]);

@@ -712,6 +712,22 @@ class Service:
             self._keep(self._items, key, kept)
         return kept
 
+    def entry_types(self, door, site: str) -> dict:
+        """{purpose: the site's own Stock Entry Type for it}, read once a minute: the standard name when the site has it,
+        else the first of that purpose (a site set up on v16 names its Manufacture type *Kitting*)."""
+        kept = self._kept(self._items, (site, "types"), ITEM_KEEP_S)
+        if kept is None:
+            out: dict = {}
+            for r in door.rows("Stock Entry Type", ["name", "purpose"],
+                               [["purpose", "in", ["Manufacture", "Repack", "Material Issue"]]], limit=100,
+                               order_by="name asc"):
+                p, n = r.get("purpose"), r.get("name")
+                if isinstance(p, str) and isinstance(n, str) and (n == p or p not in out):
+                    out[p] = n
+            kept = (out,)
+            self._keep(self._items, (site, "types"), kept)
+        return kept[0]
+
     def bom(self, door, site: str, name) -> dict | None:
         """A recipe, kept ten minutes (a submitted recipe does not change; a new one is a new name), or None."""
         if not isinstance(name, str) or not name:
@@ -801,8 +817,16 @@ class Service:
         with self._lock:
             self._posting.discard(req)
 
-    def _post(self, door, body: dict, name: str = "", modified: str = "") -> tuple[dict | None, str]:
-        """(the entry, "") or (None, why the shop refused it: ``short`` for stock the counter does not hold)."""
+    def _post(self, door, body: dict, name: str = "", modified: str = "", site: str = "") -> tuple[dict | None, str]:
+        """(the entry, "") or (None, why the shop refused it: ``short`` for stock the counter does not hold; ``no_type``
+        when the site has no Stock Entry Type of the entry's purpose). A Manufacture or a Repack takes the site's own type
+        of that purpose (a waste keeps its reason)."""
+        purpose = body.get("purpose")
+        if site and purpose and body.get("stock_entry_type") == purpose:
+            kind = self.entry_types(door, site).get(purpose)
+            if not kind:
+                return None, "no_type"
+            body = dict(body, stock_entry_type=kind)
         try:
             if name:
                 return door.update("Stock Entry", name, dict(body, modified=modified), timeout=POST_S), ""
@@ -839,7 +863,7 @@ class Service:
         if se is None or pst.num(se.get("docstatus")) != 1:
             se, why = self._post(door, pst.manufacture(pst.text(settings.get("company")), counter["warehouse"],
                                                        s["name"], req or "", worker, make[item], qty,
-                                                       pst.text(stocked[item].get("stock_uom"))))
+                                                       pst.text(stocked[item].get("stock_uom"))), site=site)
             if why == "short":              # name the ingredient the counter is short of
                 part = self._short_part(door, counter["warehouse"], make[item], qty)
                 if part:
@@ -880,7 +904,7 @@ class Service:
         if se is None or pst.num(se.get("docstatus")) != 1:
             se, why = self._post(door, pst.waste(pst.text(settings.get("company")), counter["warehouse"], s["name"],
                                                  req or "", worker, item, qty,
-                                                 pst.text(stocked[item].get("stock_uom")), reason))
+                                                 pst.text(stocked[item].get("stock_uom")), reason), site=site)
             if why:
                 return _refused(why, item=stocked[item].get("item_name") or item)
         return self._posted_answer(se, "wasted", item=stocked[item].get("item_name") or item, qty=qty, reason=reason)
@@ -937,7 +961,7 @@ class Service:
             return self._posted_answer(se, "cut", item=carcass, qty=used)
         if pst.v16(b):
             se, why = self._post(door, pst.cut_by_recipe(company, wh, s["name"], req or "", worker, b, used, weights,
-                                                         uoms))
+                                                         uoms), site=site)
             if why:
                 return _refused(why, item=carcass)
             return self._posted_answer(se, "cut", item=carcass, qty=used)
@@ -945,7 +969,7 @@ class Service:
         price = self.prices(door, [i for i, _, _ in cuts_in])
         if se is None:                  # the draft, every cut at no value: the engine reads the carcass's cost onto it
             se, why = self._post(door, pst.repack(company, wh, s["name"], req or "", worker,
-                                                  (pst.carcass_of(b), used, uoms[pst.carcass_of(b)]), cuts_in, {}))
+                                                  (pst.carcass_of(b), used, uoms[pst.carcass_of(b)]), cuts_in, {}), site=site)
             if why:
                 return _refused(why, item=carcass)
         cost = sum(float(r.get("basic_amount") or 0) for r in se.get("items") or [] if r.get("s_warehouse"))
