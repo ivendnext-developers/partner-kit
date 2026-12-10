@@ -54,6 +54,7 @@ class CostOn(unittest.TestCase):
         self.assertEqual(consign.cost_amount(D("3"), D("1.005")), D("3.02"))
         self.assertEqual(consign.cost_amount(D("-3"), D("1.005")), D("-3.02"))
         self.assertEqual(consign.cost_amount(D("2.5"), D("0.333")), D("0.83"))
+        self.assertEqual(consign.cost_amount(D("0.5"), D("0.05")), D("0.03"))    # half up, never half even (0.02)
 
 
 class Window(unittest.TestCase):
@@ -137,6 +138,14 @@ class SupplierService(unittest.TestCase):
         self.assertEqual({k: v[4] for k, v in self.lines().items()},
                          {"m1": 0.48, "b1": 0.64, "m2": None, "m3": None, "s1": 2.4})
 
+    def test_on_the_customers_release_the_tax_text_is_already_in_the_company_currency(self):
+        self.s.release = 15
+        self.s.sale("Sales Invoice", "SS-EUR", [("x1", "MILK", 3.0)], day="2026-10-21", qty=2, conversion_rate=2)
+        self.s.tax_v15.append({"parent": "SS-EUR", "parenttype": "Sales Invoice",
+                               "item_wise_tax_detail": json.dumps({"MILK": [16, 0.48]})})
+        self.press()
+        self.assertEqual(self.lines()["x1"][4], 0.48)          # never 0.96
+
     def test_on_the_customers_release_one_items_tax_is_shared_by_its_lines_net(self):
         self.s.release = 15
         self.s.sale("POS Invoice", "SP-3", [("m4", "MILK", 3.0), ("m5", "MILK", 1.0)], day="2026-10-21")
@@ -193,7 +202,7 @@ class SupplierService(unittest.TestCase):
         seen.clear()
         self.press(name="SUP-P-2")
         flt = [f for dt, f in seen if dt == "POS Invoice Item"][0]
-        self.assertIn(["creation", ">=", "2026-10-31"], flt)
+        self.assertIn(["modified", ">=", "2026-10-31"], flt)
 
     def test_a_payout_that_left_a_line_off_settles_nothing(self):
         self.press()
@@ -202,23 +211,93 @@ class SupplierService(unittest.TestCase):
         self.assertIn("Paid:", self.press("pay")[1]["message"]["body"])
         self.assertIsNone(self.s.payouts["SUP-P-1"]["settled_to"])
 
-    def test_a_cancelled_sale_is_taken_back_only_from_payouts_paid_in_the_last_120_days(self):
+    def test_a_sale_cancelled_more_than_120_days_ago_is_not_taken_back(self):
         self.press()
-        old = (datetime.date.today() - datetime.timedelta(days=consign.SETTLE_DAYS + 1)).isoformat()
-        self.s.payouts["SUP-P-1"].update(paid_with="Cash", paid_on=old)
+        self.s.payouts["SUP-P-1"].update(paid_with="Cash", paid_on="2026-10-31")
         self.press("pay")
-        next(h for h in self.s.heads["POS Invoice"] if h["name"] == "SP-2")["docstatus"] = 2
+        head = next(h for h in self.s.heads["POS Invoice"] if h["name"] == "SP-2")
+        head["docstatus"] = 2
+        head["modified"] = (datetime.date.today() - datetime.timedelta(days=consign.SETTLE_DAYS + 1)).isoformat()
         self.s.payout("SUP-P-2", consignor="S1")
         self.press(name="SUP-P-2")
         self.assertEqual(self.lines("SUP-P-2"), {})
-        self.s.payouts["SUP-P-1"]["paid_on"] = datetime.date.today().isoformat()
+        head["modified"] = datetime.date.today().isoformat() + " 08:00:00"
         self.s.payouts["SUP-P-2"]["lines"] = []
         self.press(name="SUP-P-2")
         self.assertEqual(self.lines("SUP-P-2"), {"m2/1": ("Taken back", 0, None, -0.9, None)})
 
+class SupplierFolds(unittest.TestCase):
+    """The review's cases: units by the case, a return across a cost change, a late submit, a late item, an old take-back."""
+
+    setUp, tearDown, press, lines = SupplierService.setUp, SupplierService.tearDown, SupplierService.press, \
+        SupplierService.lines
+
+    def test_a_case_of_24_is_paid_and_printed_as_24_units(self):
+        self.s.sale("POS Invoice", "SP-C", [("c1", "MILK", 20.0)], day="2026-10-21", qty=2, stock_qty=24)
+        self.press()
+        self.assertEqual(self.lines()["c1"], ("Sale", 24.0, 0.9, 21.6, None))
+
+    def test_a_return_is_priced_on_its_sales_day_not_its_own(self):
+        self.s.sale("POS Invoice", "SP-R2", [("r1", "MILK", -1.5)], day="2026-10-15", is_return=1, return_against="SP-1")
+        self.press()
+        self.assertEqual(self.lines()["r1"], ("Return", -1.0, 0.8, -0.8, None))   # sold 5 Oct at 0.80, never 0.90
+
+    def _paid_once(self):
+        self.press()
+        self.s.payouts["SUP-P-1"].update(paid_with="Cash", paid_on="2026-10-31")
+        self.assertIn("Paid:", self.press("pay")[1]["message"]["body"])
+        self.s.payout("SUP-P-2", consignor="S1")
+
+    def test_a_draft_invoice_submitted_after_the_pay_is_owed_next_time(self):
+        self._paid_once()
+        self.s.sale("Sales Invoice", "SS-LATE", [("s9", "MILK", 3.0)], day="2026-10-28", made="2026-10-28",
+                    changed="2026-11-03", qty=2)
+        self.press(name="SUP-P-2")
+        self.assertEqual(set(self.lines("SUP-P-2")), {"s9"})
+
+    def test_an_item_named_after_the_pay_brings_its_earlier_sales(self):
+        self._paid_once()
+        self.s.items.append({"name": "EGGS", "item_name": "Eggs", "stock_uom": "Nos", ITEM + "consignor": "S1",
+                             "modified": datetime.date.today().isoformat() + " 09:00:00"})
+        self.s.prices.append(price("EGGS", 2.0, "2026-09-01"))
+        self.s.sale("POS Invoice", "SP-E", [("e1", "EGGS", 3.0)], day="2026-10-20", made="2026-10-20")
+        self.press(name="SUP-P-2")
+        self.assertEqual(set(self.lines("SUP-P-2")), {"e1"})
+
+    def test_a_take_back_whose_paying_payout_is_old_never_flips(self):
+        self.press()
+        old = (datetime.date.today() - datetime.timedelta(days=consign.SETTLE_DAYS + 30)).isoformat()
+        self.s.payouts["SUP-P-1"].update(paid_with="Cash", paid_on=datetime.date.today().isoformat())
+        self.press("pay")
+        next(h for h in self.s.heads["POS Invoice"] if h["name"] == "SP-2")["docstatus"] = 2
+        self.s.sale("POS Invoice", "SP-6", [("m10", "MILK", 3.0)], day="2026-10-22", qty=2)
+        self.s.payout("SUP-P-2", consignor="S1")
+        self.press(name="SUP-P-2")
+        self.assertEqual(self.lines("SUP-P-2"), {"m2/1": ("Taken back", 0, None, -0.9, None),
+                                                 "m10": ("Sale", 2.0, 0.9, 1.8, None)})
+        self.s.payouts["SUP-P-2"].update(paid_with="Cash", paid_on=datetime.date.today().isoformat())
+        self.assertIn("Paid:", self.press("pay", name="SUP-P-2")[1]["message"]["body"])
+        self.s.payouts["SUP-P-1"]["paid_on"] = old           # the payout that paid the sale ages out of the bound
+        self.s.payout("SUP-P-3", consignor="S1")
+        self.press(name="SUP-P-3")
+        self.assertEqual(self.lines("SUP-P-3"), {})           # the take-back still balances it: no Correction
+
+    def test_the_refusals_name_what_to_add(self):
+        self.s.prices.append(price("MILK", 0.95, "2026-10-10"))
+        out = self.press()[1]["message"]["body"]
+        self.assertTrue(out.startswith("Item MILK has two different buying prices from SUP-1 from the same day"), out)
+        self.s.prices = [price("MILK", 0.8, "2026-09-01", currency="EUR"), price("BREAD", 1.1, "2026-09-01")]
+        out = self.press()[1]["message"]["body"]
+        self.assertEqual(out, "Item MILK's buying price from SUP-1 on 2026-10-05 is not in USD, the company's currency. "
+                              "Add one in USD per Nos (Item Price), then work the payout out again.")
+        self.s.prices = []
+        out = self.press()[1]["message"]["body"]
+        self.assertTrue(out.startswith("2 items have no single buying price from SUP-1 in USD on the day they sold: "
+                                       "MILK on 2026-10-05, BREAD on 2026-10-05."), out)
+
 
 class ThriftUnchanged(unittest.TestCase):
-    """A consignor with no terms answers exactly as 1.1 did, the tax column added beside."""
+    """A consignor with no terms and no supplier answers exactly as 1.1 did: no tax is read for it."""
 
     def tearDown(self):
         consign.use_prefix("PP CSG")
@@ -238,7 +317,7 @@ class ThriftUnchanged(unittest.TestCase):
             self.assertEqual(code, 200, out)
             got = {r["sale_line"]: (r["kind"], r["sale_amount"], r["share"], r["payout"], r["unit_cost"], r["tax_amount"])
                    for r in s.payouts["CSG-P-00001"]["lines"]}
-            self.assertEqual(got, {"pl1": ("Sale", 100.0, 40, 40.0, None, 16.0), "pl3": ("Sale", 50.0, 60, 30.0, None, None),
+            self.assertEqual(got, {"pl1": ("Sale", 100.0, 40, 40.0, None, None), "pl3": ("Sale", 50.0, 60, 30.0, None, None),
                                    "pl4": ("Return", -25.0, 40, -10.0, None, None), "sl1": ("Sale", 10.0, 40, 4.0, None, None)})
             self.assertEqual(out["message"]["body"], "4 lines: 3 sales, 1 return. Sold for 135.00 USD; the consignor's "
                                                      "share 64.00 USD.")

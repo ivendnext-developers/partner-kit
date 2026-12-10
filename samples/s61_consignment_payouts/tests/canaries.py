@@ -22,6 +22,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, R, S, C = "test_service.ServiceTest.", "test_many_shops.ManyShops.", "test_rules.", "service/app.py", "consign.py"
 U, V, W = "test_supplier.SupplierService.", "test_supplier.", "test_supplier.ThriftUnchanged."
+F = "test_supplier.SupplierFolds."
 
 CANARIES = [
     ("the signature is checked", S, "        if not secrets or all(consign.verify(ts, sig, raw, s) for s in secrets):",
@@ -67,7 +68,7 @@ CANARIES = [
      T + "test_s21_a_take_back_paid_then_its_payout_cancelled_is_corrected_once"),
     ("only the consignor's own paid payouts", S, '[["consignor", "=", p["consignor"]]], timeout=self.left(t0))', "[], timeout=self.left(t0))",
      T + "test_s22_after_an_item_moves_its_paid_sale_is_taken_back_from_the_consignor_who_was_paid"),
-    ("a payout settles only its own company's paid lines", S, ' and r.get("company") == p.get("company")\n                and (consign', '\n                and (consign',
+    ("a payout settles only its own company's paid lines", S, '\n                    and r.get("company") == p.get("company")}', "}",
      T + "test_s22b_a_paid_payout_of_another_company_is_never_settled_here"),
     ("the kept lines never stick below zero", S, " and consign.totals(rows[:n])[1] < 0:", " and False:",
      T + "test_s25_the_kept_lines_never_stick_below_zero"),
@@ -117,10 +118,24 @@ CANARIES = [
     ("a work-out never writes over an edit", S, '"tax_total": float(tax), "modified": p.get("modified")}',
      '"tax_total": float(tax)}', T + "test_s15_an_edit_meanwhile_is_never_written_over"),
     # 1.2.0: a supplier as consignor (test_supplier.py)
-    ("cost terms pay the agreed cost", C, "            part = cost_amount(units, unit_cost)", "            part = payout_amount(amount, share)",
+    ("cost terms pay the agreed cost", C, "            part, qty = cost_amount(units, unit_cost), float(units)",
+     "            part, qty = payout_amount(amount, share), float(units)",
      U + "test_cost_terms_pay_the_units_at_the_price_valid_that_day"),
     ("the units in the stock unit", C, 'units = money(ln.get("stock_qty") if ln.get("stock_qty") not in (None, "") else ln.get("qty"))',
-     'units = money(1)', U + "test_cost_terms_pay_the_units_at_the_price_valid_that_day"),
+     'units = money(ln.get("qty"))', F + "test_a_case_of_24_is_paid_and_printed_as_24_units"),
+    ("the line shows the units paid", C, "            part, qty = cost_amount(units, unit_cost), float(units)",
+     "            part = cost_amount(units, unit_cost)", F + "test_a_case_of_24_is_paid_and_printed_as_24_units"),
+    ("a cost to the cent, half away from zero", C, "    return (qty * unit_cost).quantize(CENT, rounding=ROUND_HALF_UP)",
+     "    return (qty * unit_cost).quantize(CENT, rounding=ROUND_HALF_EVEN)", V + "CostOn.test_cost_amount_to_the_cent_half_away_from_zero"),
+    ("a return priced on its sale's day", C, '            priced = date_of(head.get("origin_date")) or day', "            priced = day",
+     F + "test_a_return_is_priced_on_its_sales_day_not_its_own"),
+    ("the window is on modified, which a submit rewrites", S, '        window = [["modified", ">=", start.isoformat()]] if start else []',
+     '        window = [["creation", ">=", start.isoformat()]] if start else []', F + "test_a_draft_invoice_submitted_after_the_pay_is_owed_next_time"),
+    ("an item named late is read in full", S, "                and str(r.get(\"modified\") or \"\")[:10] >= start.isoformat()}", "                and False}",
+     F + "test_an_item_named_after_the_pay_brings_its_earlier_sales"),
+    ("an old take-back still settles", S, "                   if r.get(\"parent\") in all_paid and r.get(\"sale\")",
+     "                   if r.get(\"parent\") in paid and r.get(\"sale\")", F + "test_a_take_back_whose_paying_payout_is_old_never_flips"),
+    ("every missing price named", C, "    if len(rows) > 1:", "    if False:", F + "test_the_refusals_name_what_to_add"),
     ("the latest valid from wins", C, "    top = max(s for s, _ in valid)", "    top = min(s for s, _ in valid)",
      V + "CostOn.test_the_latest_valid_from_on_the_day_wins"),
     ("a price past its valid upto does not count", C, " or (end and end < day):", ":",
@@ -144,7 +159,7 @@ CANARIES = [
      U + "test_cost_terms_pay_the_units_at_the_price_valid_that_day"),
     ("the customers' release's tax by net", S, "                out[r[\"name\"]] = tax * part / net if net else tax / len(mine)",
      "                out[r[\"name\"]] = tax", U + "test_on_the_customers_release_one_items_tax_is_shared_by_its_lines_net"),
-    ("the window reaches the line reads", S, '        window = [["creation", ">=", start.isoformat()]] if start else []', "        window = []",
+    ("the window reaches the line reads", S, '        window = [["modified", ">=", start.isoformat()]] if start else []', "        window = []",
      U + "test_the_window_filter_reaches_the_line_reads"),
     ("only a complete payout settles", S, "        complete = all(r[\"sale_line\"] in held for r in rows)", "        complete = True",
      U + "test_a_payout_that_left_a_line_off_settles_nothing"),
@@ -152,8 +167,8 @@ CANARIES = [
      V + "Window.test_the_latest_settled_paid_payout_starts_the_reads"),
     ("a later cancelled paid payout's lines come back", C, "        if r.get(\"parent\") in later and d and d < start:", "        if False:",
      V + "Window.test_a_paid_payout_cancelled_later_brings_its_lines_back_in"),
-    ("take back from the last 120 days only", S, "\n                and (consign.date_of(r.get(\"paid_on\")) or today) >= recent]", "]",
-     U + "test_a_cancelled_sale_is_taken_back_only_from_payouts_paid_in_the_last_120_days"),
+    ("take back sales cancelled in the last 120 days only", S, '["modified", ">=", recent.isoformat()]], timeout=self.left(t0))', '], timeout=self.left(t0))',
+     U + "test_a_sale_cancelled_more_than_120_days_ago_is_not_taken_back"),
     ("a site on the listed version still answers", S, "            if e.code != 417 or e.kind in RIGHTS_KINDS:\n                raise\n", "            raise\n",
      W + "test_a_thrift_consignor_on_the_new_or_the_listed_version"),
     ("a blank cost and 0 are one", C, "        return (money(got) or Decimal(0)).quantize(CENT) == (want or Decimal(0)).quantize(CENT)",

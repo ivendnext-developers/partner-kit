@@ -215,7 +215,7 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
                 shares[code] = share_of((it or {}).get("share")) or own
             except ValueError:
                 return [], f"The consignor's share on item {code} must be a percent from 0 to 100."
-    out = []
+    out, missing = [], []
     for ln in lines:                 # what sold: each submitted line once, in the window, on no other payout
         code, typ = ln.get("item_code"), ln.get("sale_type")
         head = heads.get((typ, ln.get("parent")))
@@ -229,22 +229,26 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
         amount = money(ln.get("base_net_amount"))
         if key in holds or amount is None:
             continue
-        share, unit_cost = shares[code], None
-        if cost:
+        share, unit_cost, qty = shares[code], None, ln.get("qty") or 0
+        if cost:                     # a return is priced on the day its units were sold (its sale's date)
             units = money(ln.get("stock_qty") if ln.get("stock_qty") not in (None, "") else ln.get("qty"))
             uom = (items.get(code) or {}).get("stock_uom") or ""
-            unit_cost, why = cost_on(prices.get(code) or [], day, uom, currency)
+            priced = date_of(head.get("origin_date")) or day
+            unit_cost, why = cost_on(prices.get(code) or [], priced, uom, currency)
             if units is None or unit_cost is None:
-                return [], _no_cost(code, day, supplier, uom, currency, why)
-            part = cost_amount(units, unit_cost)
+                missing.append((code, priced, uom, why))
+                continue
+            part, qty = cost_amount(units, unit_cost), float(units)
         else:
             part = payout_amount(amount, share)
         tax = money(taxes.get(key))
         out.append({"sale_type": typ, "sale": ln["parent"], "sale_row": key, "sale_line": key,
                     "kind": RETURN if head.get("is_return") else SALE, "posting_date": day.isoformat(),
                     "item_code": code, "item_name": ln.get("item_name") or (items.get(code) or {}).get("item_name") or "",
-                    "qty": ln.get("qty") or 0, "sale_amount": amount, "share": share, "payout": part,
+                    "qty": qty, "sale_amount": amount, "share": share, "payout": part,
                     "unit_cost": unit_cost, "tax_amount": tax.quantize(CENT) if tax is not None else None})
+    if missing:
+        return [], _no_cost(missing, supplier, currency)
     paid: dict[str, list[dict]] = {}
     for r in settled:                # what this consignor was paid, sale line by sale line
         if _row(r):
@@ -268,7 +272,19 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
     return out, ""
 
 
-def _no_cost(code: str, day: datetime.date, supplier: str, uom: str, currency: str, why: str) -> str:
+def _no_cost(missing: list[tuple], supplier: str, currency: str) -> str:
+    """The words for every item a work-out could not price, the first ten named (one fix for all of them)."""
+    firsts: dict[str, tuple] = {}
+    for m in missing:
+        firsts.setdefault(m[0], m)
+    rows = list(firsts.values())
+    if len(rows) > 1:
+        named = ", ".join(f"{c} on {d.isoformat()}" for c, d, _, _ in rows[:10])
+        more = f" and {len(rows) - 10} more" if len(rows) > 10 else ""
+        return (f"{len(rows)} items have no single buying price from {supplier} in {currency or 'the company currency'} "
+                f"on the day they sold: {named}{more}. Add each in Item Price (Buying, supplier {supplier}, per the "
+                f"item's stock unit, valid from on or before that day), then work the payout out again.")
+    code, day, uom, why = rows[0]
     unit = f" per {uom}" if uom else ""
     if why == "two":
         return (f"Item {code} has two different buying prices from {supplier} from the same day, valid on {day.isoformat()}. "

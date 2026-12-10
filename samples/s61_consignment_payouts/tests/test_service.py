@@ -95,7 +95,7 @@ class ServiceTest(unittest.TestCase):
         self.press()
         heads = [r for r in self.s.reads if r[0] == "rows" and r[1] in ("POS Invoice", "Sales Invoice")]
         self.assertEqual({r[1] for r in heads}, {"POS Invoice", "Sales Invoice"})
-        self.assertIn("is_consolidated", next(r for r in heads if r[1] == "Sales Invoice")[2])
+        self.assertTrue(any("is_consolidated" in r[2] for r in heads if r[1] == "Sales Invoice"))
         self.assertNotIn(("rows", consign.CONSIGNOR, ("name", "consignor_name", "phone", "email"), None), self.s.reads)
         self.assertIn(("rows", consign.CONSIGNOR, ("name", "share", "since", "terms", "supplier"), None), self.s.reads)   # never the name or contact
 

@@ -59,15 +59,18 @@ class FakeShop:
         return self.payouts[name]
 
     def sale(self, typ, name, lines, company="Shop Co", day="2026-10-10", docstatus=1, is_return=0, consolidated=0,
-             made=None, qty=1, conversion_rate=1):
+             made=None, qty=1, conversion_rate=1, return_against=None, stock_qty=None, changed=None):
         self.heads[typ].append({"name": name, "docstatus": docstatus, "company": company, "posting_date": day,
-                                "is_return": is_return, "is_consolidated": consolidated,
+                                "is_return": is_return, "is_consolidated": consolidated, "return_against": return_against,
+                                "modified": TODAY + " 10:00:00",            # a cancel later rewrites it: today too
                                 "conversion_rate": conversion_rate})
         for i, (row, item, amount) in enumerate(lines):
             n = -qty if is_return else qty
+            units = n if stock_qty is None else (-stock_qty if is_return else stock_qty)
             self.lines[typ].append({"name": row, "parent": name, "item_code": item, "item_name": item.title(),
-                                    "qty": n, "stock_qty": n, "base_net_amount": amount,
-                                    "creation": (made or TODAY) + " 10:00:00"})
+                                    "qty": n, "stock_qty": units, "base_net_amount": amount,
+                                    "creation": (made or TODAY) + " 10:00:00",
+                                    "modified": (changed or made or TODAY) + " 10:00:00"})
 
     # the record API
     def _tick(self):
