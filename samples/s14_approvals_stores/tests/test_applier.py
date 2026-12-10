@@ -218,10 +218,14 @@ class Stores(Base):
         self.assertEqual(self.app.handle(r), "held")
         self.assertIn("a change of 10.00% is above manager@x's limit of 5%", self.door.req(r)["service_note"])
 
-    def test_the_stores_tills_are_counted(self):
-        for n, c in (("t1", f"{TODAY} 10:05:00"), ("t2", f"{TODAY} 08:00:00"), ("t3", f"{TODAY} 11:00:00")):
+    def test_every_till_selling_from_the_list_is_counted_not_only_the_stores(self):
+        self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL"},
+                                         "Store B": {"name": "Store B", "selling_price_list": "OTHER"},
+                                         "Store A2": {"name": "Store A2", "selling_price_list": "SELL"}}
+        for n, c, store in (("t1", f"{TODAY} 10:05:00", "Store A"), ("t2", f"{TODAY} 08:00:00", "Store A2"),
+                            ("t3", f"{TODAY} 11:00:00", "Store B")):
             self.door.data["Retail Device Trust"][n] = {"name": n, "device_label": f"Till {n[1]}", "status": "Enrolled",
-                                                        "outlet_profile": "Store A" if n != "t3" else "Store B", "last_contact": c}
+                                                        "outlet_profile": store, "last_contact": c}
         r = self.door.request("Store Approved", 110.0)
         self.app.handle(r)
         self.assertEqual(self.app.rollout("2026-11-01"), {"requests": 1, "written": 1})

@@ -15,8 +15,9 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
   STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, or a change beyond the
                              approver's limit, waits for head office instead, and says why.
 
-``rollout`` counts, for each request set in the last 30 days, the tills that have been in touch with the site since the
-price was written (``Retail Device Trust.last_contact``: any contact, not the price delta itself).
+``rollout`` counts, for each request set in the last 30 days, the tills selling from its price list (in either app: a price
+list has no store) that have been in touch with the site since the price was written (``Retail Device Trust.last_contact``:
+any contact, not the price delta itself).
 
 Money is ``Decimal`` from end to end.
 """
@@ -270,17 +271,17 @@ class Applier:
     def rollout(self, since: str) -> dict:
         """For each request set on or after ``since``, its tills in touch since the price was written and those not."""
         reqs = self.door.rows(self.shape.request, ["name", "price_list", "price_set_on", "rollout_done", "rollout_waiting",
-                                                   "rollout_detail"] + (["store"] if self.shape.stores else []),
+                                                   "rollout_detail"],
                               [["workflow_state", "=", self.shape.applied], ["price_set_on", ">=", since]])
         if not reqs:
             return {"requests": 0, "written": 0}
         tills = self.door.rows("Retail Device Trust", ["name", "device_label", "claimed_terminal", "outlet_profile", "last_contact"],
                                [["status", "=", "Enrolled"]])
-        lists = {} if self.shape.stores else {r["name"]: r.get("selling_price_list") for r in
-                                              self.door.rows("POS Profile", ["name", "selling_price_list"], [])}
+        lists = {r["name"]: r.get("selling_price_list") for r in          # a price list has no store: the price reaches
+                 self.door.rows("POS Profile", ["name", "selling_price_list"], [])}   # every till selling from it
         written = 0
         for req in reqs:
-            stores = {req.get("store")} if self.shape.stores else {p for p, pl in lists.items() if pl == req["price_list"]}
+            stores = {p for p, pl in lists.items() if pl == req["price_list"]}
             mine = [t for t in tills if t.get("outlet_profile") in stores]
             done = [t for t in mine if str(t.get("last_contact") or "") >= str(req["price_set_on"])]
             waiting = [t.get("device_label") or t.get("claimed_terminal") or t["name"] for t in mine if t not in done]

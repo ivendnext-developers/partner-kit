@@ -46,7 +46,7 @@ The App library's *Price change approvals* (`ivendnext_apr`) and *Price change a
 - works out each raised request's figures: the price now, the cost from a buying price list, the margin at the new price, the units sold in the last four weeks and the margin change at those units;
 - writes an approved price on its list **dated from the request's *Takes effect on*** (a new Item Price row; the row in force before ends the day before), so a price approved today for Monday is on every till before Monday, and moves the request to *Price set*;
 - in the store app, holds a store manager's yes for head office when the margin is below the item group's floor (*Margin floor*, the nearest group's counting) or the change is beyond that manager's limit (the approval rule's `limit_pct`), and says why on the request;
-- counts, for each price set in the last 30 days, the tills that have been in touch since (`Retail Device Trust.last_contact`: any contact, not the price itself) and names those still to take it.
+- counts, for each price set in the last 30 days, the tills selling from its price list (a price list has no store, so in the store app too) that have been in touch since (`Retail Device Trust.last_contact`: any contact, not the price itself) and names those still to take it.
 
 It runs on sites where iVendNext's own *Apply the approved price* task does not (v15), and it dates a price, which that task does not. Settings: `IVN_LIBRARY_APP`, `APR_PREFIX` (`IVENDNEXT APR` or `IVENDNEXT APS`), `APR_STORES=1` for the store app, `PP_STATE`. Its tests are `tests/test_applier.py`.
 
