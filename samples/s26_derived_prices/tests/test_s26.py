@@ -20,9 +20,10 @@ TODAY = dt.date(2026, 10, 16)
 
 
 def rule(name="R", src="BUY", tgt="SELL", factor="1.5", offset="0", step="0.01", rounding="Nearest", floor="0", enabled=1,
-         places=2):
+         places=2, group=""):
     return {"name": name, "source_price_list": src, "target_price_list": tgt, "factor": factor, "offset": offset,
-            "rounding_step": step, "rounding": rounding, "floor": floor, "enabled": enabled, "decimal_places": places}
+            "rounding_step": step, "rounding": rounding, "floor": floor, "enabled": enabled, "decimal_places": places,
+            "item_group": group}
 
 
 class FakeShop:
@@ -32,6 +33,23 @@ class FakeShop:
         self._rules = rules
         self.cur = lists or {"BUY": "USD", "SELL": "USD", "WHOLESALE": "USD", "JPY": "JPY"}
         self.data, self.n, self.writes, self.pages = {}, 0, [], []
+        self.parents = {"Milk": "Dairy", "Dairy": "Food", "Bread": "Food", "Food": ""}     # item groups, 0.3.0
+        self.group = {}                                                                    # item -> its group
+        self.group_reads = 0
+
+    def say(self, rule, words):
+        self.said = getattr(self, "said", {})
+        self.said[rule] = words
+        for r in self._rules:
+            if r["name"] == rule:
+                r["service_note"] = words
+
+    def groups(self):
+        return dict(self.parents)
+
+    def item_groups(self, items):
+        self.group_reads += 1
+        return {i: self.group.get(i, "Food") for i in items}
 
     def me(self):
         return "svc"
@@ -83,6 +101,9 @@ class FakeShop:
 
     def person(self, name, **f):
         self.data[name].update(f, modified_by="person")
+
+    def at_all(self, plist):
+        return [r for r in self.data.values() if r["price_list"] == plist]
 
     def at(self, plist, item="A"):
         return [r for r in self.data.values() if r["price_list"] == plist and r["item_code"] == item]
@@ -152,6 +173,22 @@ class RuleChecks(unittest.TestCase):
     def test_two_rules_on_one_target_are_both_refused(self):
         ok, refused = self.use(rule("AC", "A", "C"), rule("BC", "B", "C"))
         self.assertEqual((ok, sorted(r["rule"] for r in refused)), ({}, ["AC", "BC"]))
+
+    def test_one_rule_for_each_item_group_of_a_target_runs_and_two_for_one_group_are_refused(self):
+        ok, refused = self.use(rule("all", "A", "C"), rule("dairy", "A", "C", group="Dairy"), rule("bread", "B", "C", group="Bread"))
+        self.assertEqual((sorted(ok), refused), (["all", "bread", "dairy"], []))
+        ok, refused = self.use(rule("d1", "A", "C", group="Dairy"), rule("d2", "B", "C", group="Dairy"))
+        self.assertEqual((ok, sorted(r["rule"] for r in refused)), ({}, ["d1", "d2"]))
+        self.assertIn("for the item group Dairy", refused[0]["why"])
+
+    def test_the_nearest_groups_rule_wins(self):
+        rs = [P.Rule(rule("all")), P.Rule(rule("food", group="Food")), P.Rule(rule("dairy", group="Dairy"))]
+        parents = {"Milk": "Dairy", "Dairy": "Food", "Food": "", "Tools": ""}
+        self.assertEqual(P.pick(rs, P.lineage("Milk", parents)).name, "dairy")
+        self.assertEqual(P.pick(rs, P.lineage("Food", parents)).name, "food")
+        self.assertEqual(P.pick(rs, P.lineage("Tools", parents)).name, "all")
+        self.assertIsNone(P.pick(rs[1:], P.lineage("Tools", parents)))
+        self.assertEqual(P.lineage("x", {"x": "y", "y": "x"}), ["x", "y"])         # a loop in the tree stops
 
     def test_each_bad_rule_is_refused_with_its_reason(self):
         for r, words in ((rule("x", "A", "J"), "different currencies"), (rule("x", "J", "J"), "same list"),
@@ -396,6 +433,114 @@ class Reconcile(Base):
         del self.shop.data["b2"]
         self.svc.reconcile()
         self.assertEqual(len(self.shop.writes), n)
+
+
+# ---------------------------------------------------------------------------------------------- 7. item groups (0.3.0)
+class Says(Base):
+    rules = [rule("all"), rule("dup1", group="Dairy"), rule("dup2", group="Dairy")]
+
+    def test_each_rule_says_why_it_does_not_run_or_what_it_kept(self):
+        self.shop.put("BUY", "A", 10.0, name="b1")
+        self.shop.put("SELL", "A", 9.0, name="s1")                        # a person's price
+        rep = self.svc.backfill()
+        self.assertEqual(self.svc.say(rep), 3)
+        said = self.shop.said
+        self.assertTrue(said["dup1"].startswith("Not running: 2 rules write SELL for the item group Dairy"))
+        self.assertEqual(said["all"], "Running: worked out over the whole list. Kept as set by hand: A.")
+        self.svc.load()
+        quiet = S.report()
+        self.assertEqual(self.svc.say(quiet), 0)                           # nothing new to say: nothing written
+
+    def test_a_stamp_names_its_whole_rule(self):
+        self.assertTrue(P.stamped_by("PP-DPL Retail b1", "Retail"))
+        self.assertFalse(P.stamped_by("PP-DPL Retail Dairy b1", "Retail"))
+
+
+class Removed(Base):
+    rules = [rule("all"), rule("dairy", factor="1.2", group="Dairy")]
+
+    def test_a_row_a_removed_rule_made_is_taken_over_not_held(self):
+        self.shop.group = {"M": "Milk"}
+        self.shop.put("BUY", "M", 10.0, name="bm")
+        self.event("bm")
+        [made] = self.shop.at("SELL", "M")
+        self.shop._rules = [rule("all")]                                  # the dairy rule deleted
+        self.svc.load()
+        self.event("bm")
+        [row] = self.shop.at("SELL", "M")
+        self.assertEqual((row["name"], row["price_list_rate"], row["note"]), (made["name"], "15.00", "PP-DPL all bm"))
+
+class ItemGroups(Base):
+    rules = [rule("all", factor="1.5"), rule("dairy", factor="1.2", group="Dairy")]
+
+    def test_each_item_takes_its_nearest_groups_rule(self):
+        self.shop.group = {"M": "Milk", "L": "Bread"}
+        self.shop.put("BUY", "M", 10.0, name="bm")
+        self.shop.put("BUY", "L", 10.0, name="bl")
+        self.event("bm")
+        self.event("bl")
+        self.assertEqual([(r["price_list_rate"], r["note"]) for r in self.shop.at("SELL", "M")], [("12.00", "PP-DPL dairy bm")])
+        self.assertEqual([(r["price_list_rate"], r["note"]) for r in self.shop.at("SELL", "L")], [("15.00", "PP-DPL all bl")])
+
+    def test_an_item_moved_to_another_group_is_repriced_on_the_same_row(self):
+        self.shop.group = {"M": "Bread"}
+        self.shop.put("BUY", "M", 10.0, name="bm")
+        self.event("bm")
+        [made] = self.shop.at("SELL", "M")
+        self.shop.group = {"M": "Milk"}
+        self.svc.load()                     # a new pass reads the item's group again
+        self.event("bm")
+        [row] = self.shop.at("SELL", "M")
+        self.assertEqual((row["name"], row["price_list_rate"], row["note"]), (made["name"], "12.00", "PP-DPL dairy bm"))
+
+    def test_a_persons_price_is_held_whatever_the_group(self):
+        self.shop.group = {"M": "Milk"}
+        self.shop.put("SELL", "M", 9.99, name="mine")
+        self.shop.put("BUY", "M", 10.0, name="bm")
+        self.event("bm")
+        self.assertEqual([r["price_list_rate"] for r in self.shop.at("SELL", "M")], [9.99])
+
+
+class PageAtOnce(Base):
+    """A backfill reads each page's target rows in one read, and writes what the row-by-row service writes."""
+
+    class Paged(FakeShop):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.reads = 0
+
+        def rows(self, price_list, item=None, uom=None, after="", limit=0):
+            self.reads += item is not None
+            return super().rows(price_list, item, uom, after, limit)
+
+        def stamped(self, price_list, stamp):
+            self.reads += 1
+            return super().stamped(price_list, stamp)
+
+        def rows_for(self, price_list, items, notes):
+            self.reads += 1
+            return [dict(r) for r in self.data.values() if r["price_list"] == price_list
+                    and (r["item_code"] in items or r.get("note") in notes)]
+
+    def run_on(self, shop):
+        for i in range(7):
+            shop.put("BUY", f"I{i}", 10.0 + i, name=f"b{i}")
+        shop.put("SELL", "I3", 1.0, name="theirs")                  # a person's price: held either way
+        svc = S.Service(shop, sqlite3.connect(":memory:", isolation_level=None), today=TODAY)
+        svc.load()
+        rep = svc.backfill()
+        return rep, sorted((r["item_code"], str(r["price_list_rate"]), r.get("note")) for r in shop.at_all("SELL"))
+
+    def test_the_same_prices_in_one_read_a_page(self):
+        self._page, S.PAGE = S.PAGE, 3
+        try:
+            slow, paged = FakeShop(self.rules), self.Paged(self.rules)
+            a, b = self.run_on(slow), self.run_on(paged)
+        finally:
+            S.PAGE = self._page
+        self.assertEqual(a, b)
+        self.assertEqual((b[0]["written"], len(b[0]["held"])), (6, 1))
+        self.assertEqual(paged.reads, 3)                            # one a page (3 pages of 3, 3 and 1), not two a row
 
 
 if __name__ == "__main__":

@@ -523,23 +523,22 @@ class Refusals(Base):
                                     for p in next(d for d in m["doctypes"] if d["name"] == bins)["permissions"]))
                 self.check(folder)
 
-    def test_a_script_the_partner_runs_says_try_does_not_run_it(self):  # F-DW-34, F-GR-28: S26 and S27 have no hosted handler
-        for sample, words, script in (("s26_derived_prices", "one list (rule)", "service/dpl/sync.py"),
-                                      ("s27_stock_alerts", "two lists (store, alert)", "service/stk/run.py")):
+    def test_a_script_the_partner_runs_says_try_does_not_run_it(self):  # F-DW-34, F-GR-28: S27 has no hosted handler (S26 has
+        for sample, words, script in (("s27_stock_alerts", "two lists (store, alert)", "service/stk/run.py"),):   # since 0.3.0)
             with self.subTest(sample):
                 part = combine.make_part(sample, "ACME ONE", "acme_one", False, KIT / "samples")
                 said = combine.by_hand(part)
                 self.assertEqual(combine.does(part), f"{words} and {said}")
                 self.assertTrue(combine.in_folder(part).endswith(said))
                 self.assertTrue(said.endswith(f"as the top of {script} says"), said)
-        for sample in ("s4_receipt_pack", "s41_regulated_register", "s2_bins"):    # a build tool, or a hosted service
+        for sample in ("s4_receipt_pack", "s41_regulated_register", "s2_bins", "s26_derived_prices"):   # a build tool, or hosted
             self.assertFalse(combine.runs_by_hand(combine.make_part(sample, "ACME ONE", "acme_one", False, KIT / "samples")), sample)
-        folder, out = self.make(["s26_derived_prices", "s2_bins"])
-        said = combine.by_hand(combine.make_part("s26_derived_prices", PREFIX, "acme_hk", True, KIT / "samples"))
-        self.assertIn(f"Derived price lists (dpl): one list (rule) and {said}; ", out)
+        folder, out = self.make(["s27_stock_alerts", "s2_bins"])
+        said = combine.by_hand(combine.make_part("s27_stock_alerts", PREFIX, "acme_hk", True, KIT / "samples"))
+        self.assertIn(f"two lists (store, alert) and {said}; ", out)
         self.assertIn(said, (folder / "README.md").read_text(encoding="utf-8"))
-        top = (folder / "service" / "dpl" / "sync.py").read_text(encoding="utf-8")[:600]
-        self.assertIn("python3 sync.py run --base", top)                  # the command is where the words send you
+        top = (folder / "service" / "stk" / "run.py").read_text(encoding="utf-8")[:900]
+        self.assertIn("run.py", top)                                       # the command is where the words send you
 
     def test_m35_a_sample_with_no_manifest_of_its_own(self):
         with self.assertRaises(combine.Refused) as e:

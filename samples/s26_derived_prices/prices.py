@@ -3,6 +3,10 @@
 A rule says: every price on the TARGET list is the price on the SOURCE list times FACTOR plus OFFSET, rounded to STEP
 in DIRECTION, never below FLOOR, at the rule's DECIMAL PLACES (the shop's currency precision). Money is ``Decimal`` from end to end; a float never touches a price.
 
+A rule may name an ITEM GROUP (0.3.0): it then prices only that group's items, its sub-groups' included, so one target
+list can take a different mark-up for each category. For an item, the rule of the nearest group wins: the item's own
+group, then its parent, and so on up; a rule with no group prices every item no group rule takes.
+
     rate = max(round_to_step(source × factor + offset), floor)
 
 Everything here is pure, so the laptop tests prove the arithmetic and the rule checks without a shop.
@@ -46,6 +50,8 @@ class Rule:
         dp = raw.get("decimal_places")
         self.places = int(dp) if dp not in (None, "") else 2
         self.direction = raw.get("rounding") or "Nearest"
+        self.group = raw.get("item_group") or ""
+        self.note = raw.get("service_note") or ""
         if self.factor <= 0:
             self.problems.append("the factor must be above 0")
         if self.floor < 0:
@@ -63,7 +69,8 @@ class Rule:
 
     def fingerprint(self) -> str:
         """What a backfill depends on: change any of these and every target price is worked out again."""
-        return "|".join(map(str, (self.source, self.target, self.factor, self.offset, self.step, self.direction, self.floor, self.places)))
+        return "|".join(map(str, (self.source, self.target, self.factor, self.offset, self.step, self.direction, self.floor, self.places,
+                                  self.group)))
 
 
 def derive(source_rate, rule: Rule) -> tuple[Decimal, bool]:
@@ -79,7 +86,8 @@ def derive(source_rate, rule: Rule) -> tuple[Decimal, bool]:
 def usable(raw_rules: list[dict], currency: dict[str, str]) -> tuple[dict[str, Rule], list[dict]]:
     """The enabled rules that may run, and every refused one with its reason. ``currency`` is per list name (a list the
     shop does not have is missing). Refused: a rule's own problems; two lists in different currencies; a step or floor
-    finer than the rule's decimal places; two rules writing one target list; a loop."""
+    finer than the rule's decimal places; two rules writing one target list for the same item group (or both for every
+    item); a loop."""
     refused, ok = [], {}
     for r in (Rule(x) for x in raw_rules):
         if not r.enabled:
@@ -96,13 +104,15 @@ def usable(raw_rules: list[dict], currency: dict[str, str]) -> tuple[dict[str, R
             refused.append({"rule": r.name, "why": "; ".join(why)})
         else:
             ok[r.name] = r
-    by_target: dict[str, list[str]] = {}
+    by_target: dict[tuple[str, str], list[str]] = {}
     for r in ok.values():
-        by_target.setdefault(r.target, []).append(r.name)
-    for target, names in by_target.items():
+        by_target.setdefault((r.target, r.group), []).append(r.name)
+    for (target, group), names in by_target.items():
         if len(names) > 1:
             for n in names:
-                refused.append({"rule": n, "why": f"{len(names)} rules write {target}: one list has one rule"})
+                refused.append({"rule": n, "why": f"{len(names)} rules write {target} for "
+                                                  f"{'the item group ' + group if group else 'every item'}: "
+                                                  "one list has one rule for each item group"})
                 ok.pop(n)
     for n in [n for n in ok if _closes_a_loop(ok, ok[n])]:
         refused.append({"rule": n, "why": "the rule closes a loop of lists (a list worked out, in the end, from itself)"})
@@ -131,9 +141,29 @@ def stamp(rule: str, source_row: str) -> str:
 
 def stamped_by(note: str | None, rule: str) -> bool:
     """True when the note is this rule's stamp (for any source row)."""
-    return (note or "").startswith(f"{STAMP} {rule} ")
+    n = note or ""          # the whole rule name: "Retail" never takes "Retail Dairy"'s rows (0.3.0: rules share a list)
+    return n.startswith(f"{STAMP} {rule} ") and n.rsplit(" ", 1)[0] == f"{STAMP} {rule}"
 
 
 def general(row: dict) -> bool:
     """A price row for everyone: no customer, no supplier, no batch. Only these are derived."""
     return not (row.get("customer") or row.get("supplier") or row.get("batch_no"))
+
+
+def pick(rules: list[Rule], groups: list[str]) -> Rule | None:
+    """The rule that prices one item on one target list: the rule of the nearest group in ``groups`` (the item's own
+    group first, then each parent up to the top), else the rule with no group, else none. ``rules`` all write one list."""
+    by_group = {r.group: r for r in rules}
+    for g in groups:
+        if g in by_group:
+            return by_group[g]
+    return by_group.get("")
+
+
+def lineage(group: str | None, parents: dict[str, str]) -> list[str]:
+    """An item group and its parents, nearest first (``parents``: group -> its parent group); a loop stops it."""
+    out = []
+    while group and group not in out:
+        out.append(group)
+        group = parents.get(group) or ""
+    return out

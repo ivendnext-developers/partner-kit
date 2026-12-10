@@ -1,0 +1,53 @@
+{
+ "app": "price-approvals",
+ "version": "1.1.0",
+ "port": 8080,
+ "health": "/health",
+ "size": "small",
+ "region": "us",
+ "shops": true,
+ "runs": "function",
+ "handler": "samples/s14_approvals_stores/applier/app.lambda_handler",
+ "package": [
+  "tools/app_template/service/function.py",
+  "tools/app_template/service/shops.py",
+  "tools/app_template/service/oneshop.py",
+  "tools/app_template/service/dynamo.py",
+  "tools/app_template/service/ed25519.py",
+  "tools/feed_client/feed_client.py",
+  "samples/s14_approvals_stores/applier/applier.py",
+  "samples/s14_approvals_stores/applier/app.py"
+ ],
+ "schedule": {
+  "pass": "rate(1 minute)"
+ },
+ "timeout": 300,
+ "env": [
+  {
+   "name": "IVN_LIBRARY_APP",
+   "about": "The App library's id of the app this copy serves: ivendnext_apr (Price change approvals) or ivendnext_aps (Price change approvals across stores). Each retailer that installs it connects with a key that names this id.",
+   "purpose": "The app this copy serves, like ivendnext_apr",
+   "required": true,
+   "together": []
+  },
+  {
+   "name": "APR_PREFIX",
+   "about": "The prefix of that app's names in the retailer's iVendNext, in capitals: IVENDNEXT APR or IVENDNEXT APS.",
+   "purpose": "The prefix of the app's names, like IVENDNEXT APR",
+   "required": true,
+   "together": []
+  },
+  {
+   "name": "APR_STORES",
+   "purpose": "1 for the store app (store approvals, margin floors and limits); left out for the company app",
+   "required": false,
+   "together": []
+  },
+  {
+   "name": "PP_STATE",
+   "purpose": "A folder the service may write to, where it keeps the events it has already handled",
+   "required": true,
+   "together": []
+  }
+ ]
+}

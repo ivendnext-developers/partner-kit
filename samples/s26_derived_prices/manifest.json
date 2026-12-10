@@ -3,9 +3,9 @@
  "app": "pp_dpl",
  "prefix": "PP DPL",
  "title": "Derived price lists",
- "version": "0.2.3",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "A price list worked out from another: each rule says the target list's price is the source list's price times a factor, plus an offset, rounded to a step at the shop's decimal places and never below a floor. The app's service, outside the shop, follows price changes on the event feed and writes the target list's item prices; a price a person set at the target is never overwritten. The install makes the role PP DPL Integration and the app's own user that holds it, gives the role read on Item Price (the record the feed follows), and, from role_rights, read on Price List and read, create and write on Item Price. After install: add a PP DPL Rule and tick Enabled. For a service you run yourself, press Generate Keys on the app's user. What leaves the shop: the service reads the rules, the price lists and the item prices, and writes item prices; with these rights its key can change any item price in the shop.",
+ "description": "A price list worked out from another: each rule says the target list's price is the source list's price times a factor, plus an offset, rounded to a step at the shop's decimal places and never below a floor; a rule may name an item group, so each category takes its own mark-up. The app's service, outside the shop, follows price changes on the event feed and writes the target list's item prices; a price a person set at the target is never overwritten. The install makes the role PP DPL Integration and the app's own user that holds it, gives the role read on Item Price (the record the feed follows), and, from role_rights, read on Price List, Item and Item Group and read, create and write on Item Price. The role may also write a rule's What the service says, where the service says why a rule does not run or which prices it kept. After install: add a PP DPL Rule and tick Enabled. For a service you run yourself, press Generate Keys on the app's user. What leaves the shop: the service reads the rules, the price lists, the items and their groups and the item prices, and writes item prices; with these rights its key can change any item price in the shop.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -38,6 +38,13 @@
      "label": "Target price list (written by the app)",
      "options": "Price List",
      "reqd": 1
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Item group (blank: every item; the nearest group's rule wins)",
+     "options": "Item Group",
+     "in_list_view": 1
     },
     {
      "fieldname": "factor",
@@ -76,6 +83,13 @@
      "fieldtype": "Int",
      "label": "Decimal places (the shop's currency precision: 2 for most currencies, 0 for a currency with no cents)",
      "default": "2"
+    },
+    {
+     "fieldname": "service_note",
+     "fieldtype": "Small Text",
+     "label": "What the service says",
+     "read_only": 1,
+     "description": "Written by the app's service: why the rule does not run, or the prices it kept as set by hand."
     }
    ],
    "permissions": [
@@ -94,7 +108,7 @@
     {
      "role": "PP DPL Integration",
      "read": 1,
-     "write": 0,
+     "write": 1,
      "create": 0,
      "delete": 0,
      "report": 0,
@@ -124,6 +138,8 @@
   }
  ],
  "role_rights": [
+  {"doctype": "Item Group", "role": "PP DPL Integration", "rights": ["read"]},
+  {"doctype": "Item", "role": "PP DPL Integration", "rights": ["read"]},
   {"doctype": "Price List", "role": "PP DPL Integration", "rights": ["read"]},
   {"doctype": "Item Price", "role": "PP DPL Integration", "rights": ["read", "create", "write"]}
  ]
