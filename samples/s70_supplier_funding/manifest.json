@@ -1,0 +1,1072 @@
+{
+ "manifest_version": 2,
+ "app": "pp_spf",
+ "prefix": "PP SPF",
+ "title": "Supplier-funded promotions",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Who pays for a promotion and how, the claim worked out from what sold, and each promotion's results and clashes. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one PP SPF Funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days, and, once the promotion has ended on agreed terms, the claim (PP SPF Claim) in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) sends it and marks it agreed; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. The service reads, as the app's user, the promotions, the items, stock valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns line by line; no customers), and writes only the funding and the claim. Nothing moves money. The install makes PP SPF Integration and PP SPF Promotions and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Bin, Warehouse, Company and System Settings for the integration; Select on Promotion Bonus Buys Master, Supplier and Item for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/spf/work"
+ ],
+ "doctypes": [
+  {
+   "name": "PP SPF Funded Item",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP SPF Clash",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "promotion",
+     "fieldtype": "Link",
+     "label": "Promotion",
+     "read_only": 1,
+     "options": "Promotion Bonus Buys Master",
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "title",
+     "fieldtype": "Data",
+     "label": "Description",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "starts",
+     "fieldtype": "Date",
+     "label": "Starts",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "ends",
+     "fieldtype": "Date",
+     "label": "Ends",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "items",
+     "fieldtype": "Small Text",
+     "label": "Items it shares",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Small Text",
+     "label": "Stores it shares",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    }
+   ]
+  },
+  {
+   "name": "PP SPF Claim Line",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Data",
+     "label": "Item",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "units",
+     "fieldtype": "Float",
+     "label": "Units",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Units the promotion gave, less those returned."
+    },
+    {
+     "fieldname": "discount",
+     "fieldtype": "Currency",
+     "label": "Discount",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "The discount the promotion gave, less what returns took back."
+    },
+    {
+     "fieldname": "returned_units",
+     "fieldtype": "Float",
+     "label": "Returned",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Claim",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "Before the cap, if the claim has one."
+    }
+   ]
+  },
+  {
+   "name": "PP SPF Claim",
+   "autoname": "format:SPF-CLM-{#####}",
+   "title_field": "supplier",
+   "search_fields": "supplier,promotion",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SPF Promotions",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Purchase Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SPF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "supplier",
+     "fieldtype": "Link",
+     "label": "Supplier",
+     "read_only": 1,
+     "options": "Supplier",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "promotion",
+     "fieldtype": "Link",
+     "label": "Promotion",
+     "read_only": 1,
+     "options": "Promotion Bonus Buys Master",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "funding",
+     "fieldtype": "Link",
+     "label": "Funding",
+     "read_only": 1,
+     "options": "PP SPF Funding"
+    },
+    {
+     "fieldname": "column_head",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "period_from",
+     "fieldtype": "Date",
+     "label": "From",
+     "read_only": 1
+    },
+    {
+     "fieldname": "period_to",
+     "fieldtype": "Date",
+     "label": "To",
+     "read_only": 1
+    },
+    {
+     "fieldname": "claim_amount",
+     "fieldtype": "Currency",
+     "label": "Claim",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "read_only": 1,
+     "options": "Currency"
+    },
+    {
+     "fieldname": "section_figures",
+     "fieldtype": "Section Break",
+     "label": "How it was worked out"
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "Summary",
+     "read_only": 1
+    },
+    {
+     "fieldname": "basis",
+     "fieldtype": "Data",
+     "label": "The supplier pays",
+     "read_only": 1
+    },
+    {
+     "fieldname": "rate",
+     "fieldtype": "Float",
+     "label": "Rate",
+     "read_only": 1,
+     "description": "The amount a unit, the share of the discount (per cent) or the fixed sum."
+    },
+    {
+     "fieldname": "cap",
+     "fieldtype": "Currency",
+     "label": "Cap",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "column_figures",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "units",
+     "fieldtype": "Float",
+     "label": "Units",
+     "read_only": 1
+    },
+    {
+     "fieldname": "returned_units",
+     "fieldtype": "Float",
+     "label": "Units returned, taken off",
+     "read_only": 1
+    },
+    {
+     "fieldname": "discount",
+     "fieldtype": "Currency",
+     "label": "Discount given",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "amount_before_cap",
+     "fieldtype": "Currency",
+     "label": "Before the cap",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "capped",
+     "fieldtype": "Check",
+     "label": "The cap applied",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_credit",
+     "fieldtype": "Section Break",
+     "label": "Credit note"
+    },
+    {
+     "fieldname": "credit_note",
+     "fieldtype": "Data",
+     "label": "Credit note number",
+     "length": 140,
+     "description": "Type the supplier's credit note number once your accounts have booked it."
+    },
+    {
+     "fieldname": "section_lines",
+     "fieldtype": "Section Break",
+     "label": "By store and item"
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Lines",
+     "read_only": 1,
+     "options": "PP SPF Claim Line"
+    }
+   ]
+  },
+  {
+   "name": "PP SPF Funding",
+   "autoname": "format:SPF-{#####}",
+   "title_field": "promotion",
+   "search_fields": "promotion,supplier,status",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SPF Promotions",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Purchase Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SPF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "promotion",
+     "fieldtype": "Link",
+     "label": "Promotion",
+     "options": "Promotion Bonus Buys Master",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "A promotion made in iVendNext Desk (Promotion Bonus Buys Master), with its start and end dates."
+    },
+    {
+     "fieldname": "supplier",
+     "fieldtype": "Link",
+     "label": "Supplier who pays",
+     "options": "Supplier",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Proposed\nAgreed\nEnded",
+     "default": "Proposed",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "Agreed: the supplier agreed these terms. After the promotion ends, press Work out to make the claim. Ended: its claim is made."
+    },
+    {
+     "fieldname": "column_terms",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "basis",
+     "fieldtype": "Select",
+     "label": "The supplier pays",
+     "options": "Per unit sold\nShare of the discount\nFixed sum",
+     "reqd": 1
+    },
+    {
+     "fieldname": "per_unit",
+     "fieldtype": "Currency",
+     "label": "Amount a unit sold",
+     "depends_on": "eval:doc.basis=='Per unit sold'",
+     "mandatory_depends_on": "eval:doc.basis=='Per unit sold'"
+    },
+    {
+     "fieldname": "share",
+     "fieldtype": "Percent",
+     "label": "Share of the discount",
+     "depends_on": "eval:doc.basis=='Share of the discount'",
+     "mandatory_depends_on": "eval:doc.basis=='Share of the discount'"
+    },
+    {
+     "fieldname": "fixed_sum",
+     "fieldtype": "Currency",
+     "label": "Fixed sum",
+     "depends_on": "eval:doc.basis=='Fixed sum'",
+     "mandatory_depends_on": "eval:doc.basis=='Fixed sum'"
+    },
+    {
+     "fieldname": "cap",
+     "fieldtype": "Currency",
+     "label": "Cap",
+     "description": "The most the supplier pays for this promotion. Leave it blank for no cap."
+    },
+    {
+     "fieldname": "section_items",
+     "fieldtype": "Section Break",
+     "label": "Items the supplier funds"
+    },
+    {
+     "fieldname": "items",
+     "fieldtype": "Table",
+     "label": "Items",
+     "options": "PP SPF Funded Item",
+     "description": "Leave it empty when the supplier funds every item on the promotion. If two suppliers pay for one promotion, list each supplier's own items."
+    },
+    {
+     "fieldname": "like_funding",
+     "fieldtype": "Link",
+     "label": "Last like promotion",
+     "options": "PP SPF Funding",
+     "description": "An earlier funding like this one: its units and funding show here as the forecast."
+    },
+    {
+     "fieldname": "section_results",
+     "fieldtype": "Section Break",
+     "label": "Results"
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "Summary",
+     "read_only": 1
+    },
+    {
+     "fieldname": "promotion_title",
+     "fieldtype": "Data",
+     "label": "Promotion",
+     "read_only": 1,
+     "length": 140
+    },
+    {
+     "fieldname": "start_date",
+     "fieldtype": "Date",
+     "label": "Starts",
+     "read_only": 1
+    },
+    {
+     "fieldname": "end_date",
+     "fieldtype": "Date",
+     "label": "Ends",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Datetime",
+     "label": "Worked out at",
+     "read_only": 1,
+     "description": "Written by Work out. Unchanged figures are not written again."
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "read_only": 1,
+     "options": "Currency"
+    },
+    {
+     "fieldname": "column_results",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "units",
+     "fieldtype": "Float",
+     "label": "Units sold",
+     "read_only": 1,
+     "in_list_view": 1,
+     "description": "The funded items at the promotion's stores in its dates, returns taken off, with or without the promotion."
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales before tax",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "transactions",
+     "fieldtype": "Int",
+     "label": "Sales",
+     "read_only": 1
+    },
+    {
+     "fieldname": "discount",
+     "fieldtype": "Currency",
+     "label": "Discount given",
+     "read_only": 1,
+     "options": "currency",
+     "description": "What the promotion gave on the funded items, less what returns took back."
+    },
+    {
+     "fieldname": "funding",
+     "fieldtype": "Currency",
+     "label": "Funding",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "net_cost",
+     "fieldtype": "Currency",
+     "label": "Net cost of the promotion",
+     "read_only": 1,
+     "options": "currency",
+     "description": "Discount given less funding."
+    },
+    {
+     "fieldname": "column_margin",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "cost",
+     "fieldtype": "Currency",
+     "label": "Cost of the units sold",
+     "read_only": 1,
+     "options": "currency",
+     "description": "At each store's valuation rate when worked out, else the item's; blank when a unit sold has neither."
+    },
+    {
+     "fieldname": "margin",
+     "fieldtype": "Currency",
+     "label": "Margin with funding",
+     "read_only": 1,
+     "options": "currency",
+     "description": "Sales less cost, plus funding."
+    },
+    {
+     "fieldname": "units_before",
+     "fieldtype": "Float",
+     "label": "Units in as many days before",
+     "read_only": 1
+    },
+    {
+     "fieldname": "lift",
+     "fieldtype": "Percent",
+     "label": "Lift in units",
+     "read_only": 1,
+     "description": "Units sold against as many days just before the promotion."
+    },
+    {
+     "fieldname": "forecast_units",
+     "fieldtype": "Float",
+     "label": "Forecast units",
+     "read_only": 1,
+     "description": "The last like promotion's units sold."
+    },
+    {
+     "fieldname": "forecast_funding",
+     "fieldtype": "Currency",
+     "label": "Forecast funding",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "section_clashes",
+     "fieldtype": "Section Break",
+     "label": "Clashes"
+    },
+    {
+     "fieldname": "clashes",
+     "fieldtype": "Table",
+     "label": "Other promotions on these items and stores",
+     "options": "PP SPF Clash",
+     "read_only": 1,
+     "description": "Every other active promotion on a funded item, at one of this promotion's stores, on a day they share."
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP SPF Funding",
+   "link_doctype": "PP SPF Claim",
+   "link_fieldname": "funding",
+   "group": "Claim"
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP SPF Claim",
+   "document_type": "PP SPF Claim",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP SPF Draft",
+     "allow_edit": "PP SPF Promotions",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP SPF Sent",
+     "allow_edit": "Purchase Manager",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP SPF Agreed",
+     "allow_edit": "Purchase Manager",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP SPF Draft",
+     "action": "PP SPF Send",
+     "next_state": "PP SPF Sent",
+     "allowed": "Purchase Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP SPF Sent",
+     "action": "PP SPF Agree",
+     "next_state": "PP SPF Agreed",
+     "allowed": "Purchase Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP SPF Sent",
+     "action": "PP SPF Reopen",
+     "next_state": "PP SPF Draft",
+     "allowed": "Purchase Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 440
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 240
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-2",
+     "type": "transition",
+     "source": "2",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 400
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-3",
+     "type": "transition",
+     "source": "2",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-1",
+     "type": "transition",
+     "source": "action-3",
+     "target": "1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP SPF claim locked once sent",
+   "record_type": "PP SPF Claim",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP SPF Sent",
+    "PP SPF Agreed"
+   ],
+   "locked_fields": [
+    "funding",
+    "promotion",
+    "supplier",
+    "period_from",
+    "period_to",
+    "currency",
+    "summary",
+    "basis",
+    "rate",
+    "cap",
+    "units",
+    "returned_units",
+    "discount",
+    "amount_before_cap",
+    "claim_amount",
+    "capped",
+    "lines"
+   ],
+   "message": "This claim was sent to the supplier: its figures stay as sent. Purchase Manager can reopen it while it is Sent."
+  }
+ ],
+ "print_formats": [
+  {
+   "name": "PP SPF Supplier claim",
+   "doc_type": "PP SPF Claim",
+   "print_format_type": "Jinja",
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if not (state.endswith(\" Sent\") or state.endswith(\" Agreed\")) %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Draft: not yet sent to the supplier.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Supplier claim\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.supplier }} &middot; {{ _(\"Promotion\") }} {{ doc.promotion }} &middot; {{ doc.get_formatted(\"period_from\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"period_to\") }}</p>\n<p style=\"margin: 8px 0;\">{{ doc.summary or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n{% set by_line = doc.basis != \"Fixed sum\" %}\n<tr><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: start;\">{{ _(\"Item\") }}</th><th style=\"text-align: end;\">{{ _(\"Units\") }}</th><th style=\"text-align: end;\">{{ _(\"Returned\") }}</th><th style=\"text-align: end;\">{{ _(\"Discount\") }}</th>{% if by_line %}<th style=\"text-align: end;\">{{ _(\"Claim\") }}</th>{% endif %}</tr>\n{% for r in doc.lines %}<tr><td>{{ r.store }}</td><td>{{ r.item }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"units\") }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"returned_units\") }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"discount\") }}</td>{% if by_line %}<td style=\"text-align: end;\">{{ r.get_formatted(\"amount\") }}</td>{% endif %}</tr>{% endfor %}\n<tr><th style=\"text-align: start;\" colspan=\"2\">{{ _(\"Total\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"units\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"returned_units\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"discount\") }}</th>{% if by_line %}<th style=\"text-align: end;\">{{ doc.get_formatted(\"amount_before_cap\") }}</th>{% endif %}</tr>\n</table>\n{% if doc.capped %}<p style=\"margin: 6px 0;\">{{ _(\"Capped at\") }} {{ doc.get_formatted(\"cap\") }}.</p>{% endif %}\n<p style=\"margin: 8px 0; font-size: 12pt;\"><b>{{ _(\"Claim\") }}: {{ doc.get_formatted(\"claim_amount\") }}</b></p>\n{% if doc.credit_note %}<p style=\"margin: 0;\">{{ _(\"Credit note\") }}: {{ doc.credit_note }}</p>{% endif %}\n</div>"
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP SPF Promotion results",
+   "ref_doctype": "PP SPF Funding",
+   "report_type": "Report Builder",
+   "columns": [
+    "promotion",
+    "supplier",
+    "status",
+    "start_date",
+    "end_date",
+    "units",
+    "transactions",
+    "sales",
+    "discount",
+    "funding",
+    "net_cost",
+    "margin",
+    "lift"
+   ],
+   "filters": [],
+   "order_by": "start_date desc"
+  },
+  {
+   "name": "PP SPF Supplier claims",
+   "ref_doctype": "PP SPF Claim",
+   "report_type": "Report Builder",
+   "columns": [
+    "supplier",
+    "promotion",
+    "period_from",
+    "period_to",
+    "claim_amount",
+    "workflow_state",
+    "credit_note"
+   ],
+   "filters": [],
+   "order_by": "period_to desc"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP SPF Funding",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/supplier_funding.html#the-funding"
+  },
+  {
+   "doc_type": "PP SPF Claim",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/supplier_funding.html#the-claim"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP SPF Supplier funding feed",
+   "description": "the supplier funding service reads promotions and their sales and writes the results and the claim as this user",
+   "events": [
+    "PP SPF Funding"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "work",
+   "point": "desk_action",
+   "label": "Supplier funding",
+   "endpoint_url": "https://host.docker.internal:8125/spf/work",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP SPF Funding",
+   "label": "Work out",
+   "placement": "form",
+   "service": "work",
+   "roles": [
+    "PP SPF Promotions",
+    "Purchase Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": []
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read",
+    "report"
+   ]
+  },
+  {
+   "doctype": "Sales Invoice",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read",
+    "report"
+   ]
+  },
+  {
+   "doctype": "Promotion Bonus Buys Master",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Supplier",
+   "role": "PP SPF Integration",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Promotion Bonus Buys Master",
+   "role": "PP SPF Promotions",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Supplier",
+   "role": "PP SPF Promotions",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP SPF Promotions",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP SPF Funding": "Promotion funding",
+    "PP SPF Claim": "Supplier claim",
+    "PP SPF Funded Item": "Funded item",
+    "PP SPF Clash": "Promotion clash",
+    "PP SPF Claim Line": "Supplier claim line",
+    "PP SPF Draft": "Draft",
+    "PP SPF Sent": "Sent",
+    "PP SPF Agreed": "Agreed",
+    "PP SPF Send": "Send",
+    "PP SPF Agree": "Agree",
+    "PP SPF Reopen": "Reopen",
+    "PP SPF Supplier claim": "Supplier claim",
+    "PP SPF Promotion results": "Promotion results",
+    "PP SPF Supplier claims": "Supplier claims"
+   }
+  }
+ ]
+}

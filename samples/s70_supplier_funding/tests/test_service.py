@@ -1,0 +1,408 @@
+"""S70's laptop tests: the real service, a stand-in for the retailer's record API, and presses signed exactly as the
+retailer signs them (base64 HMAC-SHA256 of ``<timestamp>.<body>``).
+
+    python3 -m unittest discover -s samples/s70_supplier_funding/tests -p 'test_*.py'
+
+The bench harness (the Partner Programme's ``appf_spf_bench.py``) presses the real Desk button on a real funding over real
+till sales; these prove the service's own duties fast, and are what the mutation canary turns RED. The signing helpers
+and the many-retailer shape are S68's (``samples/s68_daily_flash/tests/test_service.py``): a defect there is a defect
+here."""
+
+import base64
+import copy
+import datetime
+import hashlib
+import hmac
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service"), HERE]
+import app  # noqa: E402
+import shops  # noqa: E402
+import spf  # noqa: E402
+
+SECRET = "s70-work-secret"
+URL, SITE = "https://shop.example", "shop.example"
+NOW = datetime.datetime(2026, 12, 10, 4, 0, tzinfo=datetime.timezone.utc).timestamp()   # 07:00 in Nairobi
+CONF = {"IVN_SHOP_URL": URL, "IVN_SHOP_KEY": "k:s", "IVN_WORK_SECRET": SECRET}
+A, B = "Gateway - R1", "Sandton - R1"
+MILK, BREAD = "MILK-1L", "BREAD-WHITE"
+ROW = app._c(app.ROW, "{}")
+
+
+def master(**kw):
+    m = {"name": "P-MILK", "description": "Milk 20% off", "has_valid_date": 1, "start_date": "2026-12-01",
+         "end_date": "2026-12-07", "active": 1,
+         "table_buy_items": [{"source_type": "Item", "source_key": MILK}],
+         "table_get_items": [], "table_applicable_source": [{"source_type": "Warehouse", "source": A},
+                                                             {"source_type": "Warehouse", "source": B}]}
+    m.update(kw)
+    return m
+
+
+class FakeTenant:
+    """The retailer's record API, and every call."""
+
+    def __init__(self):
+        self.fundings = {"SPF-1": {"name": "SPF-1", "promotion": "P-MILK", "supplier": "Dairy Co", "basis": spf.PER_UNIT,
+                                   "per_unit": 2, "cap": 0, "items": [], "status": spf.AGREED_TERMS}}
+        self.claims, self.masters = {}, {"P-MILK": master()}
+        self.calls, self.writes, self.inserts, self.refuse, self.slow, self.after_insert = [], [], [], None, {}, None
+        self.zone = "Africa/Nairobi"
+        self.companies, self.warehouses = [{"name": "Demo", "default_currency": "KES"}], {}
+        self.rows_sold = {"POS Invoice": [{"store": A, "item": MILK, "units": "10", "discount": "8.0"},
+                                          {"store": B, "item": MILK, "units": "5", "discount": "4"}],
+                          "Sales Invoice": [{"store": A, "item": MILK, "units": "1", "discount": "0.8"}]}
+        self.returns = {"POS Invoice": [], "Sales Invoice": []}
+        self.sold_lines = []
+        self.sold_rows = []
+        self.others = [{"name": "P-DAIRY", "description": "Dairy week", "has_valid_date": 1, "start_date": "2026-12-05",
+                        "end_date": "2026-12-14"}]
+        self.other_rows = {"Promotion Buy Side": [{"name": "P-DAIRY", "source_type": "Item Group", "source_key": "Dairy"},
+                                                  {"name": "P-MILK", "source_type": "Item", "source_key": MILK}],
+                           "Promotion Get Side": [],
+                           "Promotion Applicability Detail": [{"name": "P-DAIRY", "source_type": "Warehouse", "source": A}]}
+
+    def _check(self, kind):
+        self.calls.append(kind)
+        if self.refuse:
+            raise app.TenantError("refused", self.refuse)
+        if kind[1] in self.slow:
+            self.slow[kind[1]]()
+
+    def doc(self, doctype, name, timeout=None):
+        self._check(("doc", doctype, name))
+        if doctype == "System Settings":
+            return {"time_zone": self.zone}
+        found = {spf.FUNDING: self.fundings, spf.CLAIM: self.claims, app.MASTER: self.masters}.get(doctype, {}).get(name)
+        if found:
+            return copy.deepcopy(found)
+        raise app.TenantError("not found", 404)
+
+    def rows(self, doctype, fields, filters, timeout=None, group_by=""):
+        self._check(("rows", doctype, json.dumps(fields), json.dumps(filters), group_by))
+        text = json.dumps(fields)
+        if doctype == "Company":
+            return copy.deepcopy(self.companies)
+        if doctype == "Warehouse":
+            names = next(x[2] for x in filters if x[0] == "name")
+            return [{"name": w, "company": self.warehouses.get(w)} for w in names]
+        if doctype == spf.CLAIM:
+            want = next(x[2] for x in filters if x[0] == "funding")
+            return [{"name": n} for n, c in self.claims.items() if c.get("funding") == want]
+        if doctype == "Item":
+            return [{"name": MILK, "item_group": "Dairy", "valuation_rate": 50}, {"name": BREAD, "item_group": "Bakery"}]
+        if doctype == "Bin":
+            return [{"item_code": MILK, "warehouse": A, "valuation_rate": 60}]
+        if doctype == app.MASTER:
+            if '"description"' in text:
+                return copy.deepcopy(self.others)
+            table = next(t for t in self.other_rows if f"`tab{t}`" in text)
+            return copy.deepcopy(self.other_rows[table])
+        if doctype in ("POS Invoice", "Sales Invoice"):
+            if "sum(" in text and "quantity" in text:            # the promotion's rows, by store and item
+                return copy.deepcopy(self.rows_sold[doctype])
+            frm = next((x[2] for x in filters if x[0] == "posting_date" and x[1] == ">="), None)
+            during = frm == "2026-12-01"
+            if "count(distinct" in text:                          # the sales with a funded item
+                return [{"transactions": 12 if doctype == "POS Invoice" else 1}] if during else [{"transactions": 0}]
+            if "sum(" in text:                                    # the funded items' lines, by item and store
+                if doctype == "Sales Invoice":
+                    return [{"item": MILK, "store": A, "units": 1, "sales": 90}] if during else []
+                return [{"item": MILK, "store": A, "units": 10, "sales": 900}, {"item": MILK, "store": B, "units": 5,
+                                                                                  "sales": 450}] if during else \
+                    [{"item": MILK, "store": A, "units": 10, "sales": 1000}]
+            if "return_against" in text:
+                return copy.deepcopy(self.returns[doctype])
+            if "line_name" in text:
+                return copy.deepcopy([r for r in self.sold_lines if r["doctype"] == doctype])
+            if "item_row_reference" in text:
+                return copy.deepcopy([r for r in self.sold_rows if r["doctype"] == doctype])
+        raise AssertionError(f"the stand-in does not know {doctype} {text}")
+
+    def insert(self, doctype, body, timeout=None):
+        self._check(("insert", doctype))
+        name = f"SPF-CLM-{len(self.claims) + 1}"
+        self.claims[name] = dict(copy.deepcopy(body), name=name, workflow_state=spf.DRAFT)
+        self.inserts.append(name)
+        if self.after_insert:
+            self.after_insert()
+        return {"name": name}
+
+    def update(self, doctype, name, body, timeout=None):
+        self._check(("update", doctype, name))
+        self.writes.append((doctype, name, copy.deepcopy(body)))
+        target = self.fundings if doctype == spf.FUNDING else self.claims
+        target[name].update(copy.deepcopy(body))
+        return target[name]
+
+
+def signed(raw, secret=SECRET, ts=None, site=None):
+    ts = str(int(ts if ts is not None else time.time()))
+    sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
+    h = {"X-iVendNext-Timestamp": ts, "X-iVendNext-Signature": sig}
+    if site:
+        h[shops.SITE_HEADER] = site
+    return h
+
+
+def body_for(name="SPF-1", doctype=None, records=None):
+    recs = records if records is not None else [{"doctype": doctype or spf.FUNDING, "name": name, "fields": {"name": name}}]
+    return json.dumps({"point": "desk_action/1", "context": {"v": 1, "action": "a", "label": "Work out",
+                                                             "user": "promo@x", "lang": "en", "idempotency_key": "k",
+                                                             "inputs": {}, "records": recs}}).encode()
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        spf.use_prefix("PP SPF")
+        self.shop, self.clock = FakeTenant(), Clock()
+        self.svc = app.Service(CONF, tenant=self.shop, now=lambda: NOW, clock=self.clock)
+
+    def press(self, name="SPF-1", headers=None, raw=None):
+        raw = raw if raw is not None else body_for(name)
+        code, body, _ = self.svc.handle("POST", "/spf/work", headers or signed(raw), raw)
+        return code, json.loads(body)
+
+    def words(self, answer):
+        return answer["message"]["body"]
+
+    def test_s1_a_press_signed_with_another_secret_or_too_old_is_refused_before_any_read(self):
+        raw = body_for()
+        for h in (signed(raw, secret="other"), signed(raw, ts=time.time() - 3600)):
+            code, _ = self.press(headers=h, raw=raw)
+            self.assertEqual(code, 401)
+        self.assertEqual(self.shop.calls, [])
+
+    def test_s2_a_press_on_anything_but_one_funding_is_refused_before_any_read(self):
+        for raw in (body_for(doctype=spf.CLAIM), body_for(records=[]),
+                    body_for(records=[{"doctype": spf.FUNDING, "name": "A"}, {"doctype": spf.FUNDING, "name": "B"}])):
+            code, _ = self.press(raw=raw)
+            self.assertEqual(code, 400)
+        self.assertEqual(self.shop.calls, [])
+
+    def test_s3_an_ended_promotion_on_agreed_terms_makes_its_claim_in_draft_and_the_funding_ends(self):
+        code, a = self.press()
+        self.assertEqual(code, 200, a)
+        (name,) = self.shop.inserts
+        c = self.shop.claims[name]
+        self.assertEqual((c["units"], c["claim_amount"], c["workflow_state"], c["supplier"]), (15.0, 30.0, spf.DRAFT, "Dairy Co"))
+        self.assertEqual([(x["store"], x["units"]) for x in c["lines"]], [(A, 10.0), (B, 5.0)])     # the till's rows
+        self.assertEqual((c["period_from"], c["period_to"], c["currency"]), ("2026-12-01", "2026-12-07", "KES"))
+        f = self.shop.fundings["SPF-1"]
+        self.assertEqual((f["status"], c["funding"], f["units"], f["sales"], f["funding"]), (spf.ENDED, "SPF-1", 16.0, 1440.0, 30.0))
+        self.assertEqual((f["lift"], f["cost"], f["margin"], f["transactions"]), (60.0, 910.0, 560.0, 13))   # online in the results
+        self.assertEqual([x["promotion"] for x in f["clashes"]], ["P-DAIRY"])
+        self.assertTrue(self.words(a).startswith(f"Claim {name} made: 30.00 KES, in Draft. Worked out."), self.words(a))
+
+    def test_s4_pressed_again_with_nothing_changed_writes_nothing(self):
+        self.press()
+        writes = len(self.shop.writes)
+        code, a = self.press()
+        self.assertEqual(code, 200)
+        self.assertEqual(len(self.shop.writes), writes)
+        self.assertTrue(self.words(a).startswith("Its claim SPF-CLM-1: 30.00 KES, unchanged. No change"), self.words(a))
+        self.assertEqual(len(self.shop.inserts), 1)
+
+    def test_s5_a_claim_sent_stays_as_sent(self):
+        self.press()
+        (name,) = self.shop.inserts
+        self.shop.claims[name]["workflow_state"] = spf.SENT
+        self.shop.rows_sold["POS Invoice"][0]["units"] = "99"
+        code, a = self.press()
+        self.assertEqual(self.shop.claims[name]["units"], 15.0)
+        self.assertFalse([w for w in self.shop.writes if w[0] == spf.CLAIM])
+        self.assertTrue(self.words(a).startswith(f"Its claim {name} was sent, so it stays as sent at 30.00 KES; the sales "
+                                                 "now give 208.00 KES."), self.words(a))
+
+    def test_s6_a_draft_claim_is_worked_out_again(self):
+        self.press()
+        (name,) = self.shop.inserts
+        self.shop.rows_sold["POS Invoice"][1]["units"] = "6"
+        code, a = self.press()
+        self.assertEqual(self.shop.claims[name]["claim_amount"], 32.0)
+        self.assertTrue(self.words(a).startswith(f"Its claim {name} worked out again: 32.00 KES."), self.words(a))
+
+    def test_s7_a_running_promotion_has_its_results_and_no_claim_yet(self):
+        self.shop.masters["P-MILK"]["end_date"] = "2026-12-31"
+        code, a = self.press()
+        self.assertEqual(self.shop.inserts, [])
+        self.assertTrue(self.words(a).startswith("Press Work out again after 2026-12-31, when the promotion has ended, "
+                                                 "to make the claim."), self.words(a))
+        self.assertIn("on the 10 days before", self.shop.fundings["SPF-1"]["summary"])      # the days run so far
+        self.assertEqual(self.shop.fundings["SPF-1"]["status"], spf.AGREED_TERMS)
+        self.assertEqual(self.shop.fundings["SPF-1"]["units"], 16.0)
+
+    def test_s8_proposed_terms_make_no_claim_and_say_so(self):
+        self.shop.fundings["SPF-1"]["status"] = spf.PROPOSED
+        code, a = self.press()
+        self.assertEqual(self.shop.inserts, [])
+        self.assertTrue(self.words(a).startswith("Set Status to Agreed once the supplier agrees, then press again"), self.words(a))
+        self.shop.masters["P-MILK"]["end_date"] = "2026-12-31"
+        code, a = self.press()
+        self.assertTrue(self.words(a).startswith("Set Status to Agreed once the supplier agrees, and press again after "
+                                                 "2026-12-31"), self.words(a))
+
+    def test_s9_units_returned_are_taken_off_the_claim(self):
+        self.shop.returns["POS Invoice"] = [{"name": "R1", "return_against": "S1", "source_line": "L1", "qty": -2}]
+        self.shop.sold_lines = [{"doctype": "POS Invoice", "parent": "S1", "line_name": "L1", "idx": 1, "qty": 4}]
+        self.shop.sold_rows = [{"doctype": "POS Invoice", "parent": "S1", "line": 1, "promotion": "P-MILK", "store": A,
+                                "item": MILK, "units": "4", "discount": "3.2"}]
+        self.press()
+        (name,) = self.shop.inserts
+        c = self.shop.claims[name]
+        self.assertEqual((c["units"], c["returned_units"], c["claim_amount"]), (13.0, 2.0, 26.0))
+
+    def test_s10_the_promotions_rows_are_the_tills_in_its_dates_returns_left_out(self):
+        self.press()
+        rows = [c for c in self.shop.calls if c[0] == "rows" and "quantity" in c[2] and "item_row_reference" not in c[2]]
+        self.assertEqual([c[1] for c in rows], ["POS Invoice"])     # the customers' release has none on Sales Invoice
+        f = json.loads(rows[0][3])
+        self.assertIn([app.ROW, "promotion_name", "=", "P-MILK"], f)
+        self.assertIn(["is_return", "=", 0], f)
+        self.assertIn(["posting_date", ">=", "2026-12-01"], f)
+        self.assertIn(["posting_date", "<=", "2026-12-07"], f)
+        lines = [c for c in self.shop.calls if c[0] == "rows" and "base_net_amount" in c[2]]
+        self.assertEqual({c[1] for c in lines}, {"POS Invoice", "Sales Invoice"})     # the results: till and online
+        self.assertTrue(all(json.dumps(["POS Invoice Item" if c[1] == "POS Invoice" else "Sales Invoice Item",
+                                        "warehouse", "in", [A, B]]) in c[3] for c in lines))
+        self.assertTrue(all(("is_consolidated" in c[3]) == (c[1] == "Sales Invoice") for c in lines))   # no till sale twice
+
+    def test_s10b_the_returns_are_the_tills(self):
+        self.press()
+        rets = [(c[1], json.loads(c[3])) for c in self.shop.calls if c[0] == "rows" and "return_against" in c[2]]
+        self.assertEqual([d for d, _ in rets], ["POS Invoice"])
+        self.assertNotIn(["is_consolidated", "=", 0], rets[0][1])         # POS Invoice has no such field: a 417
+        self.assertIn(["is_return", "=", 1], rets[0][1])
+
+    def test_s10c_stores_in_two_currencies_make_no_figures(self):
+        self.shop.companies = [{"name": "KE", "default_currency": "KES"}, {"name": "UG", "default_currency": "UGX"}]
+        self.shop.warehouses = {A: "KE", B: "UG"}
+        code, a = self.press()
+        self.assertIn("keep more than one currency", self.words(a))
+        self.assertEqual((self.shop.writes, self.shop.inserts), ([], []))
+        self.shop.warehouses = {A: "KE", B: "KE"}                        # both of the promotion's stores in Kenya
+        code, a = self.press()
+        self.assertEqual(self.shop.claims[self.shop.inserts[0]]["currency"], "KES")
+
+    def test_s11_the_funded_items_narrow_the_claim(self):
+        self.shop.masters["P-MILK"]["table_buy_items"].append({"source_type": "Item", "source_key": BREAD})
+        self.shop.rows_sold["POS Invoice"].append({"store": A, "item": BREAD, "units": "7", "discount": "3"})
+        self.shop.fundings["SPF-1"]["items"] = [{"item": MILK}]
+        self.press()
+        (name,) = self.shop.inserts
+        self.assertEqual({x["item"] for x in self.shop.claims[name]["lines"]}, {MILK})
+
+    def test_s12_none_of_the_funded_items_on_the_promotion_says_so(self):
+        self.shop.fundings["SPF-1"]["items"] = [{"item": BREAD}]
+        code, a = self.press()
+        self.assertIn("none of the funding's items is on the promotion P-MILK", self.words(a))
+        self.assertEqual(self.shop.writes, [])
+
+    def test_s13_a_promotion_with_no_dates_says_so_and_writes_nothing(self):
+        self.shop.masters["P-MILK"]["has_valid_date"] = 0
+        code, a = self.press()
+        self.assertIn("has no start and end dates", self.words(a))
+        self.assertEqual(self.shop.writes, [])
+
+    def test_s14_the_retailer_refusing_the_app_says_so(self):
+        self.shop.refuse = 403
+        code, a = self.press()
+        self.assertEqual((code, self.words(a)), (200, app.REFUSED))
+
+    def test_s15_out_of_time_writes_nothing(self):
+        self.shop.masters["P-MILK"]["end_date"] = "2026-12-31"         # no claim: the funding's own save is the last step
+        self.shop.slow["Company"] = lambda: setattr(self.clock, "t", self.clock.t + app.BUDGET_S - 1)
+        code, a = self.press()
+        self.assertEqual(self.words(a), app.LATE)
+        self.assertEqual((self.shop.writes, self.shop.inserts), ([], []))
+
+    def test_s15b_a_claim_made_with_no_time_left_for_the_funding_says_press_again(self):
+        def late():
+            self.clock.t += app.BUDGET_S - 1
+        self.shop.after_insert = late
+        code, a = self.press()
+        (name,) = self.shop.inserts
+        self.assertTrue(self.words(a).startswith(f"Claim {name} made") and "Press again in a minute" in self.words(a),
+                        self.words(a))
+        self.assertEqual([w for w in self.shop.writes if w[0] == spf.FUNDING], [])
+        self.shop.after_insert = None
+        code, a = self.press()                       # the next press finishes the funding, and makes no second claim
+        self.assertEqual(len(self.shop.inserts), 1)
+        self.assertEqual(self.shop.fundings["SPF-1"]["status"], spf.ENDED)
+
+    def test_s15c_the_outcome_survives_the_280_character_cut(self):
+        self.shop.rows_sold["POS Invoice"][0].update(units="1234567", discount="12345678")
+        self.shop.others += [{"name": f"P-LONG-{i}", "description": "x" * 60, "has_valid_date": 0} for i in range(3)]
+        self.shop.other_rows["Promotion Buy Side"] += [{"name": f"P-LONG-{i}", "source_type": "Item", "source_key": MILK}
+                                                       for i in range(3)]
+        code, a = self.press()
+        self.assertTrue(self.words(a).startswith("Claim SPF-CLM-1 made"), self.words(a))
+        self.assertLessEqual(len(self.words(a)), 280)
+
+    def test_s16_the_cap_holds(self):
+        self.shop.fundings["SPF-1"]["cap"] = 25
+        self.press()
+        (name,) = self.shop.inserts
+        c = self.shop.claims[name]
+        self.assertEqual((c["amount_before_cap"], c["claim_amount"], c["capped"]), (30.0, 25.0, 1))
+
+
+class ManyRetailers(unittest.TestCase):
+    def test_the_library_prefix_is_required(self):
+        with self.assertRaises(SystemExit):
+            app.Service({"IVN_LIBRARY_APP": "ivendnext_spf", "IVN_SHOPS_FILE": os.path.join(tempfile.mkdtemp(), "s.json")})
+
+    def test_a_press_before_the_key_arrives_is_answered_in_words_and_reads_nothing(self):
+        d = tempfile.mkdtemp()
+        conf = {"IVN_LIBRARY_APP": "ivendnext_spf", "IVN_SHOPS_FILE": os.path.join(d, "s.json"), "SPF_PREFIX": "IVENDNEXT SPF"}
+        svc = app.Service(conf)
+        svc.store.put(SITE, {"url": URL, "secrets": {"ivendnext_spf:sub:work": SECRET}})
+        raw = body_for(doctype="IVENDNEXT SPF Funding")
+        code, body, _ = svc.handle("POST", "/spf/work", signed(raw, site=SITE), raw)
+        self.assertEqual((code, json.loads(body)["message"]["body"]), (200, app.NOT_SET_UP))
+        spf.use_prefix("PP SPF")
+
+
+class TestCall(unittest.TestCase):
+    def setUp(self):
+        self.shop = FakeTenant()
+        self.svc = app.Service(CONF, tenant=self.shop)
+
+    def test_a_signed_test_call_is_answered_ok_without_the_handler(self):
+        raw = b"{}"
+        h = dict(signed(raw), **{"X-iVendNext-Test": "1"})
+        code, _, _ = self.svc.handle("POST", "/spf/work", h, raw)
+        self.assertEqual(code, 200)
+        self.assertEqual(self.shop.calls, [])
+
+    def test_health_and_an_unknown_route(self):
+        code, body, _ = self.svc.handle("GET", "/health", {}, None)
+        self.assertEqual((code, json.loads(body)), (200, {"ok": 1, "zones": True}))
+        self.assertEqual(self.svc.handle("GET", "/", {}, None)[0], 404)
+
+
+class Chunks(unittest.TestCase):
+    def test_a_long_list_is_cut_by_bytes(self):
+        names = [f"ITEM-{i:05d}" for i in range(1000)]
+        parts = app.chunks(names)
+        self.assertEqual(sum(parts, []), names)
+        self.assertTrue(all(len(json.dumps(p)) <= app.CHUNK_BYTES for p in parts))
+        self.assertEqual(app.chunks([]), [[]])
+
+
+if __name__ == "__main__":
+    unittest.main()
