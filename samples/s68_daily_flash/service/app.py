@@ -72,7 +72,8 @@ ZONE_KEEP_S = 3600
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 RUN_REPORT = "ivendnext_mpos.api.v1.run_report"
 TILL_FIELDS = ["pos_profile as till", "sum(base_net_total) as net", "sum(base_total_taxes_and_charges) as tax",
-               "sum(base_grand_total) as gross", "count(name) as count", "sum(base_change_amount) as change"]
+               "sum(base_grand_total) as gross", "count(name) as count", "sum(base_change_amount) as change_given"]   # never "change": the customers' release
+# passes an alias to the database unquoted, and CHANGE is one of its own words (HTTP 500 on demo-1, 10 Dec)
 INVOICE_FIELDS = ["set_warehouse as store", "sum(base_net_total) as net", "count(name) as count"]
 OPENING_FIELDS = ["name", "pos_profile", "user", "status", "period_start_date", "pos_closing_entry"]
 REPORT_FIELDS = ["name", "flash_date", "company", "workflow_state"]

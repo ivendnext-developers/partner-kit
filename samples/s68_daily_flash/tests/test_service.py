@@ -312,6 +312,17 @@ class ServiceTest(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 1.5)
 
 
+class Aliases(unittest.TestCase):
+    def test_no_sum_is_named_with_one_of_the_databases_own_words(self):
+        """The customers' release passes an alias to the database unquoted: ``sum(...) as change`` answered HTTP 500 on the
+        demo site (CHANGE is one of the database's own words). Every alias the service names is checked against them."""
+        reserved = {"change", "order", "group", "key", "select", "table", "index", "range", "rank", "condition", "desc",
+                    "read", "release", "status_", "interval", "match", "option", "usage"}
+        aliases = [f.rsplit(" as ", 1)[1] for f in app.TILL_FIELDS + app.INVOICE_FIELDS if " as " in f]
+        self.assertTrue(aliases)
+        self.assertFalse(set(aliases) & reserved, aliases)
+
+
 class ManyRetailers(unittest.TestCase):
     def test_the_library_prefix_is_required(self):
         with self.assertRaises(SystemExit):
