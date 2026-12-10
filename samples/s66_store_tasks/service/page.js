@@ -153,14 +153,14 @@
     cam.addEventListener("click", function () { takePhoto(run, r); });
     act.appendChild(cam);
     li.appendChild(act);
-    if (r.result) {
-      var res = r.result === "Finding" ? "Finding." : "In order.";
-      li.appendChild(make("p", "tsk-q-res", res + (r.answered_by ? " Answered by " + r.answered_by + "." : "")));
-    }
-    if (r.finding) {   /* a finding stays with its owner, even when the item is answered again in order */
-      var who = r.sent_to === state.user ? "you: no owner is set for this store, so tell your manager"
-        : (r.sent_to || "its owner");
-      li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + r.finding + " is with " + who + "."));
+    var by = r.answered_by ? " Answered by " + r.answered_by + "." : "";
+    var who = r.sent_to === state.user ? "you" : (r.sent_to || "its owner");
+    if (r.result === "Finding") {
+      li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + (r.finding || "") + " is with " + who + "." + by));
+    } else if (r.result) {
+      li.appendChild(make("p", "tsk-q-res", "In order." + by));
+      /* a finding stays with its owner, even when the item is answered again in order */
+      if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + r.finding + " stays open with " + who + "."));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));
     return li;
