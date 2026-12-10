@@ -39,6 +39,10 @@ More: the [recipe](../../recipes/production_station.md).
 
 The manifest's `role_rights` give the app's own role what its service needs and no more: read on Item, Warehouse and System Settings (the site's time zone, for today's colour), read, write, create and submit on Stock Entry (the carts' two entries), the lookups those need, and, for sell-through, the retailer's own *POS Sale Report* with Read and Report on POS Invoice (the till's sales). From 0.2.0, for a fresh counter, it also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM, creates and submits Material Request, makes and submits a lot-tracked item's Serial and Batch Bundle (read on Batch), and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no customer and sends nothing elsewhere.
 
+![A bakery's station: Made, the walk loaf chosen and how many typed, ready to post](screenshots/05_fresh_made.png)
+
+![A butchery's station: Cut, a forequarter's weight and each cut's](screenshots/06_fresh_cut.png)
+
 **A fresh counter, in this order** (nothing here changes a tagging station):
 
 1. **The recipes.** Each item the counter makes has a default recipe (BOM): *10 Loaf = 5 kg Flour + 0.5 kg Butter*. A carcass's recipe is the main cut's default recipe, with the carcass as its one ingredient and the other cuts in its other outputs: on v16 *Secondary items* with each cut's cost share (bone and trim at 0); on v15 *Scrap items*. Leave *Validate components quantities per BOM* off in Manufacturing Settings (its default): a carcass is cut to its own weights. After a site moves from v15 to v16, make each carcass recipe again with each cut's cost share: the move turns v15's scrap rows into rows valued at their own last rate.
@@ -57,7 +61,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (176 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (178 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -74,6 +78,10 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 - A price at the station is always one of the settings' price points: one-off pieces are priced in the store.
 
 ## Versions
+
+### 0.2.2
+
+- A batch and a cut take the site's own Stock Entry Type of that purpose (a site set up on v16 names its Manufacture type *Kitting*); a site with none is told so at the station.
 
 ### 0.2.1
 

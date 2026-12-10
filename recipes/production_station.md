@@ -56,6 +56,9 @@ A thrift chain's processing room sorts donated goods, prices each piece from a s
 13. Four reports list them: **Production by worker**, **Sell-through by colour**, **Carts** and **Tags** (every tag; Desk groups them by category, hour or price).
 
 <a id="fresh-counters"></a>
+
+![A butchery's station: Cut, a forequarter's weight and each cut's](../samples/s64_production_station/screenshots/06_fresh_cut.png)
+
 ### Fresh counters (0.2.0)
 
 14. **A bakery, deli or butchery** uses the same station: a **PP PST Station** whose **Fresh counter** names one of the settings' **Fresh counters** (its item group, its store, its main store and its staff). A station with that field blank tags as before. The recipes are the engine's own: each item the counter makes has a default recipe (BOM); a carcass's recipe has the carcass as its one ingredient, the main cut as its item and the other cuts as its other outputs (v16 *Secondary items* with each cut's cost share; v15 *Scrap items*); it is the main cut's default recipe. The waste reasons are the retailer's own **Stock Entry Types** with the purpose *Material Issue*. An item made or cut that is tracked by lot needs *Automatically Create New Batch*; the lots drawn are picked oldest first by Stock Settings' *Auto Create Serial and Batch Bundle For Outward* (on by default).
