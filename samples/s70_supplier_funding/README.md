@@ -2,6 +2,8 @@
 
 In a grocery chain a large share of promotions is paid for by suppliers: a supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion the retailer claims that money from the supplier. With this app the funding is a record beside the promotion the retailer already made in iVendNext Desk, **Promotion funding**, and one press works out the promotion's results and, once it has ended, the **Supplier claim** the buyer sends: by store and item, from what each sale gave on the promotion, units returned taken off, the cap applied.
 
+![A promotion funding's results after Work out, on a demo site: units, sales, discount, funding, net cost, margin with funding and lift](screenshots/01_results.png)
+
 **Industries:** Grocery
 
 **When to use it:** a retailer runs promotions that its suppliers pay for, and wants each claim worked out from the sales rather than from a spreadsheet, kept as the statement the supplier agreed.
