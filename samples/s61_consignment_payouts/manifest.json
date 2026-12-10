@@ -3,9 +3,9 @@
  "app": "pp_csg",
  "prefix": "PP CSG",
  "title": "Consignment payouts",
- "version": "0.2.2",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "A resale or consignment store's consignors and their share of each piece sold, worked out from the retailer's own sales and paid once. A consignor (PP CSG Consignor) holds a name, phone, e-mail, the share (a percent of what a piece sold for) and Consigned since (no earlier sale is theirs); two fields on Item name an item's consignor and, where it differs, the item's own share. A payout (PP CSG Payout) for one consignor and company, up to a date, has two Desk buttons while it is a draft: Work out the payout (Accounts User, Accounts Manager) has the service read the consignor's items, every submitted till sale (POS Invoice) and Desk invoice (Sales Invoice that is not the till day's combined invoice) of them in the company from Consigned since up to the date, and the lines other payouts hold, and write the lines no payout that is not Cancelled holds: each line's amount after discounts and before tax, a return's negative, the share and the consignor's part, at most 500 lines, oldest first; a consignor has one draft payout at a time. Pay this payout (Accounts Manager), once the back office has filled Paid with and Paid on, has the service read all of that again, check the lines are exactly what is owed now and on no other payout, and the lock below is switched on, and only then move the payout to Paid: the workflow lets only the app's own role, PP CSG Integration, take that step. A paid payout's Cancel (Accounts Manager) frees its lines for the next payout; a sale cancelled after it was paid is settled once by its balance on the next payout (Taken back, or a Correction when the payout that paid it was cancelled afterwards). A save rule keeps a paid or cancelled payout as it was. The Payout statement prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on POS Invoice, Sales Invoice, Item and Retail Save Rule; the feed is on from the install. The consignor's phone and e-mail stay in the site: the service reads the payout, which carries the consignor's name, and only the consignor's share and date. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "A resale or consignment store's consignors and their share of each piece sold, worked out from the retailer's own sales and paid once. A consignor (PP CSG Consignor) holds a name, phone, e-mail, the share (a percent of what a piece sold for) and Consigned since (no earlier sale is theirs); two fields on Item name an item's consignor and, where it differs, the item's own share. A consignor may also be a Supplier on Cost per unit sold terms: each line is then the units sold (in the stock unit) at the supplier's buying Item Price valid on the sale's date. A return is paid back at the cost on its sale's date. Each line of a supplier's payout shows the sale's tax on it, never part of what is owed. A payout (PP CSG Payout) for one consignor and company, up to a date, has two Desk buttons while it is a draft: Work out the payout (Accounts User, Accounts Manager) has the service read the consignor's items, every submitted till sale (POS Invoice) and Desk invoice (Sales Invoice that is not the till day's combined invoice) of them in the company from Consigned since up to the date, and the lines other payouts hold, and write the lines no payout that is not Cancelled holds: each line's amount after discounts and before tax, a return's negative, the share and the consignor's part, at most 500 lines, oldest first; a consignor has one draft payout at a time. Pay this payout (Accounts Manager), once the back office has filled Paid with and Paid on, has the service read all of that again, check the lines are exactly what is owed now and on no other payout, and the lock below is switched on, and only then move the payout to Paid: the workflow lets only the app's own role, PP CSG Integration, take that step. A paid payout's Cancel (Accounts Manager) frees its lines for the next payout; a sale cancelled after it was paid is settled once by its balance on the next payout (Taken back, or a Correction when the payout that paid it was cancelled afterwards). A save rule keeps a paid or cancelled payout as it was. The Payout statement prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on POS Invoice, Sales Invoice, Item, Item Price and Retail Save Rule; the feed is on from the install. The consignor's phone and e-mail stay in the site: the service reads the payout, which carries the consignor's name, and only the consignor's share, date, terms and supplier. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/csg/work",
   "https://host.docker.internal:8125/csg/pay"
@@ -134,7 +134,26 @@
      "reqd": 1,
      "default": "50",
      "in_list_view": 1,
-     "description": "The consignor's part of what each piece sold for, after discounts and before tax. An item can carry its own."
+     "description": "The consignor's part of what each piece sold for, after discounts and before tax. An item can carry its own.",
+     "depends_on": "eval:doc.terms!='Cost per unit sold'"
+    },
+    {
+     "fieldname": "terms",
+     "fieldtype": "Select",
+     "label": "Terms",
+     "options": "Share of the sale\nCost per unit sold",
+     "default": "Share of the sale",
+     "in_list_view": 1,
+     "description": "Share of the sale: the share above. Cost per unit sold: the supplier's buying price for the item (Item Price, valid on the sale's date) times the units sold; the share is then not used."
+    },
+    {
+     "fieldname": "supplier",
+     "fieldtype": "Link",
+     "label": "Supplier",
+     "options": "Supplier",
+     "in_standard_filter": 1,
+     "mandatory_depends_on": "eval:doc.terms=='Cost per unit sold'",
+     "description": "For a supplier's consignment stock. Its buying prices are the agreed costs, and its payout statement is what you book in your accounts."
     },
     {
      "fieldname": "notes",
@@ -163,7 +182,7 @@
      "options": "Sale\nReturn\nTaken back\nCorrection",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "item_code",
@@ -172,7 +191,7 @@
      "options": "Item",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "item_name",
@@ -184,7 +203,9 @@
      "fieldname": "qty",
      "fieldtype": "Float",
      "label": "Quantity",
-     "read_only": 1
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "sale_amount",
@@ -205,13 +226,31 @@
      "columns": 1
     },
     {
+     "fieldname": "unit_cost",
+     "fieldtype": "Currency",
+     "label": "Cost per unit",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
      "fieldname": "payout",
      "fieldtype": "Currency",
      "label": "Consignor's part",
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
+    },
+    {
+     "fieldname": "tax_amount",
+     "fieldtype": "Currency",
+     "label": "Tax",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "sale_type",
@@ -223,14 +262,16 @@
      "fieldname": "sale",
      "fieldtype": "Data",
      "label": "Sale",
-     "read_only": 1
+     "read_only": 1,
+     "search_index": 1
     },
     {
      "fieldname": "sale_row",
      "fieldtype": "Data",
      "label": "Sale line",
      "read_only": 1,
-     "description": "The sale's own line: it is on one payout at a time."
+     "description": "The sale's own line: it is on one payout at a time.",
+     "search_index": 1
     },
     {
      "fieldname": "sale_line",
@@ -318,6 +359,21 @@
      "in_list_view": 1
     },
     {
+     "fieldname": "supplier",
+     "fieldtype": "Link",
+     "label": "Supplier",
+     "options": "Supplier",
+     "read_only": 1,
+     "in_standard_filter": 1,
+     "description": "The consignor's supplier, written by Work out the payout."
+    },
+    {
+     "fieldname": "terms",
+     "fieldtype": "Data",
+     "label": "Terms",
+     "read_only": 1
+    },
+    {
      "fieldname": "company",
      "fieldtype": "Link",
      "label": "Company",
@@ -387,6 +443,14 @@
      "in_list_view": 1
     },
     {
+     "fieldname": "tax_total",
+     "fieldtype": "Currency",
+     "label": "Tax on these sales",
+     "options": "currency",
+     "read_only": 1,
+     "description": "Shown for the supplier and your accounts; never part of what is owed."
+    },
+    {
      "fieldname": "payment_section",
      "fieldtype": "Section Break",
      "label": "Payment"
@@ -425,6 +489,14 @@
      "label": "Lines paid",
      "read_only": 1,
      "description": "Counted when it was paid: a paid payout whose lines change stops every later payout of the consignor."
+    },
+    {
+     "fieldname": "settled_to",
+     "fieldtype": "Date",
+     "label": "Every line made before this day is settled",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by Pay this payout when it held every line owed: the next work-out reads from this day on."
     }
    ]
   }
@@ -655,7 +727,7 @@
    "name": "PP CSG Payout statement",
    "doc_type": "PP CSG Payout",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if state.endswith(\" Cancelled\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this payout was not paid.\") }}</p>\n{% elif not state.endswith(\" Paid\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Draft: not paid yet.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Consignment payout\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.consignor_name or doc.consignor }} &middot; {{ _(\"Sales up to\") }} {{ doc.get_formatted(\"up_to\") }}</p>\n{% if state.endswith(\" Paid\") %}<p style=\"margin: 0;\">{{ _(\"Paid on\") }} {{ doc.get_formatted(\"paid_on\") }} &middot; {{ doc.paid_with or \"\" }}{% if doc.payment_reference %} &middot; {{ doc.payment_reference }}{% endif %}</p>{% endif %}\n<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Date\") }}</th><th style=\"text-align: start;\">{{ _(\"Item\") }}</th><th style=\"text-align: start;\">{{ _(\"Line\") }}</th><th style=\"text-align: end;\">{{ _(\"Sold for\") }}</th><th style=\"text-align: end;\">{{ _(\"Share\") }}</th><th style=\"text-align: end;\">{{ _(\"Your part\") }}</th></tr>\n{% for r in doc.lines %}<tr><td>{{ r.get_formatted(\"posting_date\") }}</td><td>{{ r.item_name or r.item_code }}</td><td>{{ _(r.kind) }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"sale_amount\", doc) }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"share\") }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"payout\", doc) }}</td></tr>\n{% endfor %}\n<tr><td colspan=\"3\"><b>{{ _(\"Total\") }}</b></td><td style=\"text-align: end;\"><b>{{ doc.get_formatted(\"sales_total\") }}</b></td><td></td><td style=\"text-align: end;\"><b>{{ doc.get_formatted(\"payout_total\") }}</b></td></tr>\n</table>\n<p style=\"margin: 8px 0 0; font-size: 9pt;\">{{ _(\"Sold for is after discounts and before tax. A return comes off.\") }}</p>\n</div>"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}{% set cost = (doc.terms or \"\") == \"Cost per unit sold\" %}{% set tax = doc.supplier %}\n{% if state.endswith(\" Cancelled\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this payout was not paid.\") }}</p>\n{% elif not state.endswith(\" Paid\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Draft: not paid yet.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Consignment payout\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.consignor_name or doc.consignor }}{% if doc.supplier %} &middot; {{ _(\"Supplier\") }} {{ doc.supplier }}{% endif %} &middot; {{ _(\"Sales up to\") }} {{ doc.get_formatted(\"up_to\") }}</p>\n{% if state.endswith(\" Paid\") %}<p style=\"margin: 0;\">{{ _(\"Paid on\") }} {{ doc.get_formatted(\"paid_on\") }} &middot; {{ doc.paid_with or \"\" }}{% if doc.payment_reference %} &middot; {{ doc.payment_reference }}{% endif %}</p>{% endif %}\n<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Date\") }}</th><th style=\"text-align: start;\">{{ _(\"Item\") }}</th><th style=\"text-align: start;\">{{ _(\"Line\") }}</th><th style=\"text-align: end;\">{{ _(\"Sold for\") }}</th>{% if cost %}<th style=\"text-align: end;\">{{ _(\"Units\") }}</th><th style=\"text-align: end;\">{{ _(\"Cost per unit\") }}</th>{% else %}<th style=\"text-align: end;\">{{ _(\"Share\") }}</th>{% endif %}{% if tax %}<th style=\"text-align: end;\">{{ _(\"Tax\") }}</th>{% endif %}<th style=\"text-align: end;\">{{ _(\"Your part\") }}</th></tr>\n{% for r in doc.lines %}<tr><td>{{ r.get_formatted(\"posting_date\") }}</td><td>{{ r.item_name or r.item_code }}</td><td>{{ _(r.kind) }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"sale_amount\", doc) }}</td>{% if cost %}{% set own = r.kind in (\"Sale\", \"Return\") %}<td style=\"text-align: end;\">{{ r.get_formatted(\"qty\") if own else \"\" }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"unit_cost\", doc) if own else \"\" }}</td>{% else %}<td style=\"text-align: end;\">{{ r.get_formatted(\"share\") }}</td>{% endif %}{% if tax %}<td style=\"text-align: end;\">{{ r.get_formatted(\"tax_amount\", doc) if r.tax_amount else \"\" }}</td>{% endif %}<td style=\"text-align: end;\">{{ r.get_formatted(\"payout\", doc) }}</td></tr>\n{% endfor %}\n<tr><td colspan=\"3\"><b>{{ _(\"Total\") }}</b></td><td style=\"text-align: end;\"><b>{{ doc.get_formatted(\"sales_total\") }}</b></td>{% if cost %}<td></td>{% endif %}<td></td>{% if tax %}<td style=\"text-align: end;\"><b>{{ doc.get_formatted(\"tax_total\") if doc.tax_total else \"\" }}</b></td>{% endif %}<td style=\"text-align: end;\"><b>{{ doc.get_formatted(\"payout_total\") }}</b></td></tr>\n</table>\n<p style=\"margin: 8px 0 0; font-size: 9pt;\">{{ _(\"Sold for is after discounts and before tax. A return comes off.\") }}{% if cost %} {{ _(\"Your part is the units sold at the agreed cost on the day of the sale.\") }}{% endif %}{% if tax %} {{ _(\"Tax is the sale's tax on the line, shown for your records: it is not part of your part.\") }}{% endif %}</p>\n</div>"
   }
  ],
  "links": [
@@ -772,6 +844,13 @@
   },
   {
    "doctype": "Retail Save Rule",
+   "role": "PP CSG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Price",
    "role": "PP CSG Integration",
    "rights": [
     "read"
