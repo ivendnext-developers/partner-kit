@@ -12,9 +12,9 @@ On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "func
 answers presses.
 
 It reads with the app's own integration user's key (that user's rights, never the pressing user's): the pressed
-record; the store's POS Profiles; that date's submitted till days (POS Opening Entry) with their opening amounts and
-cash movements, and closes (POS Closing Entry) with their counted methods; the cash-out reasons ticked *Pick-up to the
-safe*; the Mode of Payment types and the cash method's notes and coins; the store's bankings, safe days and *Treasury
+record; the store's POS Profiles; its submitted till days (POS Opening Entry) with their opening amounts and cash
+movements, and closes (POS Closing Entry) with their counted methods, dated since the last closed safe day; the reasons
+ticked *Cash to or from the safe*; the Mode of Payment types and the cash method's notes and coins; the store's bankings, safe days and *Treasury
 above*; the till's spot counts. It writes only the pressed record and, from *Work out the safe*, a variance review
 for each close with a difference that has none. *Close the safe day* and *Hand over* work the record out again and move
 it on only when it adds up and is complete: the workflow lets only the app's own role take those steps. Every write

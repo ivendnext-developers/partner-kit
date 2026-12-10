@@ -14,11 +14,12 @@ banking's notes and coins; ``audit_of`` reads the till's spot counts. ⛔ The an
 writes the record itself, with its own API key and its own rights, BEFORE it answers.
 
 **The safe's day** for a store and date: *Opening* (the store's last closed safe day's count) plus what came in, less
-what went out:
-  - *Float issued* (out): each till day opened that date, its cash opening amount;
-  - *Pick-up* (in): each *Cash Out* on those till days whose reason is ticked *Pick-up to the safe*;
-  - *Till close* (in): each till close submitted that date, the cash its cashier counted;
-  - *Banking* (out): each banking of the store handed over that date;
+what went out, read from the store's records dated from that closed day's date to this one's, less what it counted:
+  - *Float issued* (out): each till day's cash opening amount, and each *Cash In* whose reason is ticked *Cash to or
+    from the safe* (change given out of the safe);
+  - *Pick-up* (in): each *Cash Out* on those till days whose reason is ticked;
+  - *Till close* (in): each till close submitted, the cash its cashier counted;
+  - *Banking* (out): each banking of the store handed over;
   - the clerk's own lines (*Petty cash*, *Other in*, *Other out*): kept as typed.
 The cash method is the one whose Mode of Payment type is *Cash*. Every other method of the closes is shown in *Method
 totals* and never counted in the safe. Amounts are rounded to the cent, half up.
