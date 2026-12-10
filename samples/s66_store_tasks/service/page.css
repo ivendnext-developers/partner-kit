@@ -1,0 +1,37 @@
+/* S66 — the checklist page: a phone first (one column, large taps), drawn with the kit's tokens (ivn-kit.css). */
+body.tsk { margin: 0; background: var(--ivn-bg); color: var(--ivn-text); font-family: var(--ivn-font); }
+.tsk-head { display: flex; align-items: center; gap: var(--ivn-s3); padding: var(--ivn-s3) var(--ivn-s4);
+  background: var(--ivn-surface); border-block-end: 1px solid var(--ivn-border); position: sticky; inset-block-start: 0; z-index: 2; }
+.tsk-head-words { min-inline-size: 0; }
+.tsk-title { font-size: 1.15rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+.tsk-sub { margin: 2px 0 0; font-size: .86rem; color: var(--ivn-text-muted); overflow-wrap: anywhere; }
+.tsk-note { margin: var(--ivn-s3) var(--ivn-s4) 0; scroll-margin-top: 5rem; }   /* clear of the sticky header */
+.tsk-main { padding: var(--ivn-s3) var(--ivn-s4) 6rem; max-inline-size: 760px; margin-inline: auto; }
+.tsk-ask { font-size: 1rem; font-weight: 600; margin: var(--ivn-s2) 0; }
+.tsk-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ivn-s2); }
+.tsk-list { display: flex; flex-direction: column; gap: var(--ivn-s2); }
+.tsk-item { flex-direction: column; align-items: flex-start; min-block-size: 3.4rem; padding: var(--ivn-s2) var(--ivn-s3);
+  text-align: start; inline-size: 100%; font-size: 1rem; }
+.tsk-item-title { font-weight: 600; overflow-wrap: anywhere; }
+.tsk-item-sub { font-size: .86rem; color: var(--ivn-text-muted); font-weight: 400; }
+.tsk-progress { font-size: .9rem; color: var(--ivn-text-muted); margin: var(--ivn-s2) 0 var(--ivn-s3); }
+.tsk-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ivn-s3); }
+.tsk-q { background: var(--ivn-surface); border: 1px solid var(--ivn-border); border-radius: var(--ivn-radius-lg, 10px);
+  padding: var(--ivn-s3); border-inline-start-width: 4px; }
+.tsk-q.is-done { border-inline-start-color: var(--ivn-success, #2e7d32); }
+.tsk-q.is-finding { border-inline-start-color: var(--ivn-danger, #c62828); }
+.tsk-q-text { margin: 0 0 var(--ivn-s1); font-weight: 600; overflow-wrap: anywhere; }
+.tsk-q-range { margin: 0 0 var(--ivn-s2); font-size: .86rem; color: var(--ivn-text-muted); }
+.tsk-q-act { display: flex; flex-wrap: wrap; gap: var(--ivn-s2); align-items: center; }
+.tsk-yn { min-inline-size: 5.5rem; min-block-size: 3rem; font-size: 1.05rem; }
+.tsk-yn[aria-pressed="true"] { background: var(--ivn-primary-strong); border-color: var(--ivn-primary-strong); color: var(--ivn-on-primary); }
+.tsk-in { flex: 1 1 8rem; min-block-size: 3rem; font-size: 1.05rem; }
+.tsk-q-res { margin: var(--ivn-s2) 0 0; font-size: .86rem; color: var(--ivn-text-muted); overflow-wrap: anywhere; }
+.tsk-q-res.tsk-q-found, .tsk-q.is-finding .tsk-q-res { color: var(--ivn-danger-text); font-weight: 600; }
+.tsk-q-unsent { margin: var(--ivn-s1) 0 0; font-size: .86rem; color: var(--ivn-danger-text); }
+.tsk-sign { margin-block-start: var(--ivn-s4); display: flex; flex-direction: column; gap: var(--ivn-s2); }
+.tsk-sign .ivn-btn { min-block-size: 3rem; font-size: 1.05rem; }
+.tsk-unsent { position: fixed; inset-inline: 0; inset-block-end: 0; display: flex; align-items: center; justify-content: space-between;
+  gap: var(--ivn-s3); padding: var(--ivn-s3) var(--ivn-s4); background: var(--ivn-surface); border-block-start: 1px solid var(--ivn-border); }
+.tsk-unsent p { margin: 0; color: var(--ivn-danger-text); font-weight: 600; }
+[hidden] { display: none !important; }

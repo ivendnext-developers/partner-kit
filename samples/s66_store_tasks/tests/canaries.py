@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""S66's canaries: each test that guards the site's signed context, the page's own session, the certify page, a finding
+made once (with its to-do), the grading of each kind of answer, the range, the score, the required items a certification
+waits for, a certified run closed to answers, a write that met another's, a photo kept once, the day's runs made once,
+a resolved finding's to-do closed and only the app's own, must go RED when that check is removed. For each mutation
+this copies the sample (and the kit folders it uses) to a temporary folder, runs the one test named on the unmutated
+copy (it must pass, else BROKEN), applies ONE change (the anchor must match exactly once, and a Python mutant must
+compile), runs the test again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S64's: a
+defect here is a defect there.
+
+    python3 samples/s66_store_tasks/tests/canaries.py      # exit 0 only when every canary is RED
+"""
+
+from __future__ import annotations
+
+import os
+import py_compile
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+S, R = "service/app.py", "tsk.py"
+T = "test_service."
+RU = "test_rules."
+
+CANARIES = [
+    # who is answering
+    ("the context's signature is checked", S,
+     "    if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).digest(), got):\n        return None, \"unknown\"",
+     "    if False:\n        return None, \"unknown\"", T + "OpeningTest.test_a_forged_or_run_out_or_userless_context_is_refused"),
+    ("a run-out context is refused", S, 'now > payload["exp"] or', "False or",
+     T + "OpeningTest.test_a_forged_or_run_out_or_userless_context_is_refused"),
+    ("a context with no user is refused", S, 'if not isinstance(user, str) or not user or user == "Guest":', "if False:",
+     T + "OpeningTest.test_a_forged_or_run_out_or_userless_context_is_refused"),
+    ("the session's signature is checked", S, "        if not any(session_holds(token, s.decode()) for s in secrets):",
+     "        if False:", T + "OpeningTest.test_a_session_runs_out_after_four_hours_and_a_forged_one_is_refused"),
+    ("the session runs out", S, '        if self.now() > claims["x"]:', "        if False:",
+     T + "OpeningTest.test_a_session_runs_out_after_four_hours_and_a_forged_one_is_refused"),
+    ("only the certify page certifies", S, '        if mode != "certify":', "        if False:",
+     T + "AnswerTest.test_only_the_certify_page_certifies"),
+    ("an unsigned call reads nothing", S, "        if not claims:\n            raise", "        if False:\n            raise",
+     T + "RoutesTest.test_an_unsigned_call_is_refused_and_nothing_is_read"),
+    # the answers
+    ("No is a finding", R, 'IN_ORDER if answer == "Yes" else FINDING', "IN_ORDER", RU + "GradeTest.test_yes_is_in_order_and_no_is_a_finding"),
+    ("a figure above the range is a finding", R, "(high is not None and x > high)", "False",
+     RU + "GradeTest.test_a_number_is_checked_against_its_range_ends_included"),
+    ("a figure below the range is a finding", R, "(low is not None and x < low)", "False",
+     RU + "GradeTest.test_a_number_is_checked_against_its_range_ends_included"),
+    ("a photo item needs its photo", R, '        if not (photo or row.get("photo")):', "        if False:",
+     RU + "GradeTest.test_a_photo_needs_the_photo_and_a_text_needs_words"),
+    ("a blank optional item counts neither way", R, '    counted = [r for r in rows if _ticked(r.get("required"), True) or r.get("result")]',
+     "    counted = rows",
+     RU + "RunTest.test_the_score_counts_required_items_and_answered_optional_ones"),
+    ("a certification waits for required items", R, '    if not left:\n        return ""', '    if True:\n        return ""',
+     RU + "RunTest.test_a_certification_waits_for_required_items_only"),
+    ("the service refuses a certification with blank required items", S, "            if why:\n                return _refused(why",
+     "            if False:\n                return _refused(why", T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
+    ("a certified run takes no more answers", S, '            if run.get("status") == tsk.CERTIFIED:\n                raise _Answer(200, _refused(SIGNED_OFF))\n            rows',
+     "            if False:\n                raise _Answer(200, _refused(SIGNED_OFF))\n            rows",
+     T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
+    ("a retry finds the finding it made", S, "        if found:\n            name = found[0][\"name\"]", "        if False:\n            name = found[0][\"name\"]",
+     T + "AnswerTest.test_a_retry_after_a_lost_answer_finds_the_finding_it_made"),
+    ("a retry finds the to-do it made", S, '        if not door.rows(tsk.TODO, ["name"], [["reference_type", "=", tsk.FINDING_DT], ["reference_name", "=", name]], limit=1):',
+     "        if True:", T + "AnswerTest.test_a_retry_after_a_lost_answer_finds_the_finding_it_made"),
+    ("the store's owner gets the finding", R, "    return row.get(\"finding_owner\") or store_owner or keeper or answered_by",
+     "    return row.get(\"finding_owner\") or keeper or answered_by",
+     T + "AnswerTest.test_a_number_out_of_range_raises_one_finding_and_one_todo_for_the_stores_owner"),
+    ("a write that met another's is read and written again", S, "                if e.kind == STALE:\n                    continue\n                raise\n            return saved\n        raise _Answer(200, _refused(BUSY))\n\n    def answer",
+     "                raise\n            return saved\n        raise _Answer(200, _refused(BUSY))\n\n    def answer",
+     T + "AnswerTest.test_two_people_answering_at_once_both_land"),
+    ("the questions are copied once", S, '            if run.get("answers"):\n                return run', '            if False:\n                return run',
+     T + "AnswerTest.test_the_runs_questions_are_copied_from_its_template_once"),
+    ("a photo is kept once", S, '        url = kept[0]["file_url"] if kept else', "        url =",
+     T + "AnswerTest.test_a_photo_is_attached_to_the_run_privately_and_answers_a_photo_item"),
+    ("only a JPEG is taken", S, '        if not raw.startswith(b"\\xff\\xd8"):', "        if not raw:",
+     T + "AnswerTest.test_a_photo_is_attached_to_the_run_privately_and_answers_a_photo_item"),
+    ("a photo too big for the hosting is refused", S, "        if len(raw) > PHOTO_MAX:", "        if False:",
+     T + "AnswerTest.test_a_photo_too_big_or_on_a_certified_run_attaches_nothing"),
+    ("a photo on a certified run attaches nothing", S, '        if run.get("status") == tsk.CERTIFIED:\n            raise _Answer(200, _refused(SIGNED_OFF))\n        row = next(',
+     '        if False:\n            raise _Answer(200, _refused(SIGNED_OFF))\n        row = next(', T + "AnswerTest.test_a_photo_too_big_or_on_a_certified_run_attaches_nothing"),
+    ("a photo after the No reaches the finding", S, '                    door.update(tsk.FINDING_DT, kept["finding"], {"photo": url})', "                    pass",
+     T + "AnswerTest.test_a_photo_taken_after_the_no_reaches_its_finding"),
+    ("head office gets a finding no one else owns", S, '            row, self.store_owner(door, run.get("store") or ""), self.keeper(door, run.get("template") or ""), user)',
+     '            row, self.store_owner(door, run.get("store") or ""), "", user)', T + "AnswerTest.test_no_is_a_finding_and_with_no_owner_set_head_office_gets_it"),
+    # the pass
+    ("a template opens from its hour", R, "    return now.time() >= at", "    return True",
+     T + "PassTest.test_the_pass_opens_one_run_per_store_once_its_hour_has_come"),
+    ("two passes at once make one run", S, "                    if e.kind not in TWICE:\n                        raise", "                    raise",
+     T + "PassTest.test_two_passes_at_once_make_one_run"),
+    ("a site with no retail mark opens named stores", S, "            if e.code in (400, 403, 417):", "            if False:",
+     T + "PassTest.test_a_site_with_no_retail_store_mark_opens_only_named_stores"),
+    ("only a resolved finding's to-do closes", S, '            if t.get("reference_name") in done:', "            if True:",
+     T + "PassTest.test_a_resolved_finding_closes_its_todo_on_the_next_pass"),
+    ("a to-do closed in Desk resolves its finding", S, '            door.update(tsk.FINDING_DT, name, {"status": tsk.F_RESOLVED, "action": tsk.CLOSED_FROM_TODO})',
+     "            pass", T + "PassTest.test_a_todo_its_owner_closed_resolves_its_finding"),
+    # the routes
+    ("a test call is checked with the page's own secret", S, "            if stamp and hmac.compare_digest(want, sig):", "            if stamp:",
+     T + "RoutesTest.test_a_test_call_is_checked_with_the_pages_own_secret"),
+    ("only the page's own files are served", S, "                    if rest in STATIC:", "                    if rest in STATIC or rest.endswith('.py'):",
+     T + "RoutesTest.test_the_page_is_served_at_both_addresses_and_framed_by_the_site"),
+]
+
+
+def run(name, path, anchor, mutant, test) -> tuple[str, str]:
+    tmp = tempfile.mkdtemp(prefix="s66-canary-")
+    try:
+        kit = os.path.dirname(os.path.dirname(ROOT))
+        dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
+        shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "screenshots"))
+        for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
+            shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
+        base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                              capture_output=True, text=True, timeout=120)
+        if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing
+            return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
+        f = os.path.join(dest, path)
+        src = open(f, encoding="utf-8").read()
+        if src.count(anchor) != 1:
+            return "BROKEN", f"anchor found {src.count(anchor)} times"
+        open(f, "w", encoding="utf-8").write(src.replace(anchor, mutant))
+        if f.endswith(".py"):
+            py_compile.compile(f, doraise=True)
+        p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                           capture_output=True, text=True, timeout=120)
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        return ("RED" if p.returncode else "GREEN"), last
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    bad = 0
+    for c in CANARIES:
+        verdict, last = run(*c)
+        bad += verdict != "RED"
+        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    sys.exit(1 if bad else 0)
