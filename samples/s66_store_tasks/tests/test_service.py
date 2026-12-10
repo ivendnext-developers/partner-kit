@@ -135,8 +135,8 @@ class AnswerTest(Base):
                           "7.5 (in order: 0 to 5 °C)", fs.STAFF))
         todos = list(self.shop.db["ToDo"].values())
         self.assertEqual(len(todos), 1)
-        self.assertEqual((todos[0]["allocated_to"], todos[0]["date"], todos[0]["reference_name"]),
-                         (fs.MANAGER, "2026-12-11", nc["name"]))
+        self.assertEqual((todos[0]["allocated_to"], todos[0]["assigned_by"], todos[0]["date"], todos[0]["reference_name"]),
+                         (fs.MANAGER, fs.APP_USER, "2026-12-11", nc["name"]))
         # answered again (in order, then out again): the finding stays the one, the owner resolves it
         self.answer("Chiller temperature", "4")
         self.answer("Chiller temperature", "9")

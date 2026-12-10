@@ -69,6 +69,10 @@ The site opens the page with a context it signs with the page's own secret, and 
 
 ## Versions
 
+### 0.1.1
+
+- The owner's to-do is assigned by the app's own user, so a site on the customers' release accepts it and the pass can close it (found on the demo-site walk).
+
 ### 0.1.0
 
 - First version in the kit: templates with four kinds of answer, the day's runs opened every quarter hour, the page in Desk and in the handheld's browser, photos, findings with a to-do for their owner, the overdue e-mail, certification refused while a required item is blank, and the score.
