@@ -307,14 +307,14 @@ class Service:
         changed = consign.changed_since_paid([r for r in mine if r["name"] in paid], recent_lines)
         if changed:                     # a paid payout's lines changed since Pay counted them: never pay over it
             return [], CHANGED_SINCE_PAID.format(changed[0]), {}
-        # the sale lines a recent paid payout touched, settled by EVERY paid line of this consignor on them (a take-back
-        # older than the bound still counts in the balance)
-        # a sale cancelled in the last SETTLE_DAYS days that a paid payout of this consignor holds is settled by EVERY paid
-        # line of the consignor on it (a take-back on a later payout counts in the balance however old the first one is)
+        # a sale cancelled since the window began (a complete paid payout carried every take-back owed before it) that a
+        # paid payout of this consignor holds is settled by EVERY paid line of the consignor on it, found by the payout
+        # line's own indexed ``sale``; with no window yet, every cancelled sale is looked at, as before 1.2.0
         cancelled = {}
+        since_cancel = [["modified", ">=", start.isoformat()]] if start else []
         for typ in consign.SALE_TYPES:
-            cancelled[typ] = {r.get("name") for r in door.rows(typ, ["name"], [["docstatus", "=", 2],
-                              ["modified", ">=", recent.isoformat()]], timeout=self.left(t0)) if r.get("name")}
+            cancelled[typ] = {r.get("name") for r in door.rows(typ, ["name"], [["docstatus", "=", 2]] + since_cancel,
+                                                                 timeout=self.left(t0)) if r.get("name")}
         names = sorted(set().union(*cancelled.values()))
         settled = [r for r in self._in(door, consign.LINE, PAID_READ, "sale", names, t0, parent=consign.PAYOUT)
                    if r.get("parent") in all_paid and r.get("sale") in cancelled.get(r.get("sale_type"), ())] \

@@ -211,19 +211,36 @@ class SupplierService(unittest.TestCase):
         self.assertIn("Paid:", self.press("pay")[1]["message"]["body"])
         self.assertIsNone(self.s.payouts["SUP-P-1"]["settled_to"])
 
-    def test_a_sale_cancelled_more_than_120_days_ago_is_not_taken_back(self):
+    def test_a_cancelled_sale_is_taken_back_however_long_ago_until_a_complete_payout_carries_it(self):
+        self.press()
+        self.s.sale("POS Invoice", "SP-5", [("m7", "MILK", 1.5)], day="2026-10-26")   # sold after the work-out:
+        self.s.payouts["SUP-P-1"].update(paid_with="Cash", paid_on="2026-10-31")         # the payout is not complete
+        self.press("pay")
+        self.assertIsNone(self.s.payouts["SUP-P-1"]["settled_to"])
+        head = next(h for h in self.s.heads["POS Invoice"] if h["name"] == "SP-2")
+        head["docstatus"], head["modified"] = 2, "2026-03-01 10:00:00"                 # long ago: no window yet
+        self.s.payout("SUP-P-2", consignor="S1")
+        self.press(name="SUP-P-2")
+        self.assertEqual(self.lines("SUP-P-2"), {"m2/1": ("Taken back", 0, None, -0.9, None),
+                                                 "m7": ("Sale", 1.0, 0.9, 0.9, None)})
+        self.s.payouts["SUP-P-2"].update(paid_with="Cash", paid_on="2026-11-02")
+        self.assertIn("Paid:", self.press("pay", name="SUP-P-2")[1]["message"]["body"])
+        self.assertIsNotNone(self.s.payouts["SUP-P-2"]["settled_to"])   # it carried every line owed, the take-back too
+        self.s.payout("SUP-P-3", consignor="S1")
+        self.press(name="SUP-P-3")
+        self.assertEqual(self.lines("SUP-P-3"), {})           # carried by the complete payout: never twice
+
+    def test_a_cancellation_before_the_window_is_not_read_again(self):
         self.press()
         self.s.payouts["SUP-P-1"].update(paid_with="Cash", paid_on="2026-10-31")
         self.press("pay")
         head = next(h for h in self.s.heads["POS Invoice"] if h["name"] == "SP-2")
-        head["docstatus"] = 2
-        head["modified"] = (datetime.date.today() - datetime.timedelta(days=consign.SETTLE_DAYS + 1)).isoformat()
+        head["docstatus"], head["modified"] = 2, datetime.date.today().isoformat() + " 08:00:00"
+        self.s.reads.clear()
         self.s.payout("SUP-P-2", consignor="S1")
         self.press(name="SUP-P-2")
-        self.assertEqual(self.lines("SUP-P-2"), {})
-        head["modified"] = datetime.date.today().isoformat() + " 08:00:00"
-        self.s.payouts["SUP-P-2"]["lines"] = []
-        self.press(name="SUP-P-2")
+        flt = [r for r in self.s.reads if r[1] == "POS Invoice" and r[2] == ("name",)]
+        self.assertEqual(len(flt), 1)
         self.assertEqual(self.lines("SUP-P-2"), {"m2/1": ("Taken back", 0, None, -0.9, None)})
 
 class SupplierFolds(unittest.TestCase):

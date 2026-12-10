@@ -258,14 +258,16 @@
      "fieldname": "sale",
      "fieldtype": "Data",
      "label": "Sale",
-     "read_only": 1
+     "read_only": 1,
+     "search_index": 1
     },
     {
      "fieldname": "sale_row",
      "fieldtype": "Data",
      "label": "Sale line",
      "read_only": 1,
-     "description": "The sale's own line: it is on one payout at a time."
+     "description": "The sale's own line: it is on one payout at a time.",
+     "search_index": 1
     },
     {
      "fieldname": "sale_line",

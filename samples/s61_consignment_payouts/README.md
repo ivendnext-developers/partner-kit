@@ -48,7 +48,7 @@ ivn try
 
 - **A supplier as consignor:** the consignor's *Terms* (*Share of the sale*, the default, or *Cost per unit sold*) and *Supplier*; at *Cost per unit sold* each line pays the units sold (`stock_qty`) at the supplier's buying Item Price valid on the sale's date, and a sale with no such price works nothing out and says which price to add. The app's role reads Item Price.
 - **The tax column**, for a consignor with a supplier: each line's tax (`tax_amount`) and the payout's `tax_total`, shown on the statement and never owed.
-- **Reads that stay inside the press's time:** *Pay* writes `settled_to` when the payout held every line owed, and the next work-out reads only lines submitted or changed from that day on (an item named to the consignor since, and a paid payout cancelled later, bring their lines back in); a sale cancelled in the last 120 days is taken back.
+- **Reads that stay inside the press's time:** *Pay* writes `settled_to` when the payout held every line owed, and the next work-out reads only lines submitted or changed from that day on (an item named to the consignor since, and a paid payout cancelled later, bring their lines back in); a sale cancelled since then is taken back (every cancelled sale until the first such payout), found by the payout line's indexed `sale`.
 - A consignor with no terms answers exactly as before, on this version and on a site still on 1.1. Manifest 0.3.0.
 
 ### 1.1.2
