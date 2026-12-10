@@ -10,6 +10,8 @@ A resale or consignment store sells pieces it does not own. Each piece belongs t
 
 **A supplier as consignor (1.2.0).** A consignor can name a **Supplier** and take *Cost per unit sold* terms. Each line is then the units sold, in the item's stock unit, at the supplier's buying **Item Price** for the item valid on the sale's date (the latest *Valid from* wins, so a cost change in the month is followed line by line). A return is paid back at the cost on the day its units were sold. Every line of a supplier's payout shows the sale's tax on it, read from the sale (v16's *Item Wise Tax Detail*; on the customers' release each tax row's item detail), and the tax is never part of what is owed. The statement names the supplier and prints the units, the cost and the tax. Consignment stock comes in at no value with a **Material Receipt** whose lines tick *Allow Zero Valuation Rate*; the payable itself stays the ERP's.
 
+![A supplier's payout worked out: each line's quantity at the supplier's cost per unit, the tax shown apart](screenshots/06_supplier_payout.png)
+
 ## Start from it
 
 ```bash
