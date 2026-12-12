@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/repairs_by_serial.md
 sample: samples/s58_repairs_by_serial
 request: -
+app: none
 verified: 2026-10-29 · bench
 related: recall-and-disposal, repairs-by-serial
 ---

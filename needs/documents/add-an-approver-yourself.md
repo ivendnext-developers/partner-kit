@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/approvals.md
 sample: samples/s14_approvals_stores
 request: -
+app: none
 verified: 2026-12-07 · a v16 sandbox (POS 2.1.0.779): seven apps' workflows installed with their pictures; two opened laid out in the Workflow Builder
 ---
 ## What you build

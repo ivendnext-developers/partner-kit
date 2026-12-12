@@ -1,5 +1,5 @@
 {
- "_about": "The App library card of each sample that has one (a sample listed as an app). site/build.py puts a line with the card's link under the title of the sample's page and of each recipe that names the sample as its reference implementation. Add a line here when a card is listed from a sample; the card's address is library.ivendnext.app/apps/<app>. S11 has none: the library's *Price change approvals* was made from S11 before S11 became *Purchase Order approval*.",
+ "_about": "The App library card of each sample that has one (a sample listed as an app). site/build.py puts a line with the card's link under the title of the sample's page and of each recipe that names the sample as its reference implementation. Add a line here when a card is listed from a sample, and a need that names the sample in its `sample:` line (`needs.py check` refuses a card no need reaches; the finder and the need's page name the app from it); the card's address is library.ivendnext.app/apps/<app>. S11 has none: the library's *Price change approvals* was made from S11 before S11 became *Purchase Order approval*.",
  "s1_warranty": [
   {
    "app": "ivendnext_wrc",
@@ -76,6 +76,12 @@
   {
    "app": "ivendnext_gcs",
    "title": "Gift card on spend"
+  }
+ ],
+ "s26_derived_prices": [
+  {
+   "app": "ivendnext_dpl",
+   "title": "Derived price lists"
   }
  ],
  "s32_coupon_rules": [
@@ -256,6 +262,48 @@
   {
    "app": "ivendnext_rmc",
    "title": "Room charge"
+  }
+ ],
+ "s64_production_station": [
+  {
+   "app": "ivendnext_pst",
+   "title": "Production station"
+  }
+ ],
+ "s65_cash_office": [
+  {
+   "app": "ivendnext_cof",
+   "title": "Cash office"
+  }
+ ],
+ "s66_store_tasks": [
+  {
+   "app": "ivendnext_tsk",
+   "title": "Store tasks and audits"
+  }
+ ],
+ "s67_loss_prevention": [
+  {
+   "app": "ivendnext_lpc",
+   "title": "Loss-prevention cases"
+  }
+ ],
+ "s68_daily_flash": [
+  {
+   "app": "ivendnext_fls",
+   "title": "Daily flash report"
+  }
+ ],
+ "s69_consent": [
+  {
+   "app": "ivendnext_cns",
+   "title": "Consent"
+  }
+ ],
+ "s70_supplier_funding": [
+  {
+   "app": "ivendnext_spf",
+   "title": "Supplier-funded promotions"
   }
  ]
 }

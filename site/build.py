@@ -990,13 +990,32 @@ def popular(cards: list, src: str) -> str:
     return "".join(f"- {need_link(c, src)} — {c.verdict}\n" for c in cards if c.popular == "yes")
 
 
-def catalogue_json(cards: list, titles: dict | None = None, pages: dict | None = None, related: dict | None = None) -> str:
+def need_apps(c, library: dict | None = None) -> list[dict]:
+    """The App library apps that answer a need: those of its samples (site/sample_cards.json), then its own `app:` line (an app
+    that is no sample). Each is {app, title, url}; the same app once. The finder and the need's own page name them."""
+    library = sample_cards() if library is None else library
+    if getattr(c, "app_off", False):                    # `app: none`: the sample is a starting point, not an app that answers the need
+        return []
+    found = [a for p in c.paths("sample") if p.startswith("samples/") for a in library.get(p.rstrip("/").split("/")[1], [])]
+    found += [{"app": code, "title": title} for code, title in c.library_apps]
+    out, seen = [], set()
+    for a in found:
+        if a["app"] not in seen:
+            seen.add(a["app"])
+            out.append({"app": a["app"], "title": a["title"], "url": LIBRARY_APPS + a["app"]})
+    return out
+
+
+def catalogue_json(cards: list, titles: dict | None = None, pages: dict | None = None, related: dict | None = None,
+                   library: dict | None = None) -> str:
     """Every card for an assistant and for Plan a project (site/assets-src/plan.js): the card's own fields, then what the
     shortlist needs: its door's name and topic's label, its build step and why, its recipes and samples with their titles
     and pages, the request form for each handle, its related needs, and its blueprint row as `needs.py blueprint` prints
-    it, without the row number (the shortlist numbers the rows it joins)."""
+    it, without the row number (the shortlist numbers the rows it joins), and the App library apps that answer it (`apps`, for the
+    finder's line *In the App library*)."""
     import json
     titles, pages, related = titles or {}, pages or {}, related or {}
+    library = sample_cards() if library is None else library
     nxt = next_list()                         # the roadmap's next list: Claim a need is shown for a card it names (J1-09)
 
     def proofs(c, kind):                     # a page of this site, or (a contract page, a tool) the file in the kit on GitHub
@@ -1013,7 +1032,7 @@ def catalogue_json(cards: list, titles: dict | None = None, pages: dict | None =
                         "tell": c.sections.get("Tell the customer", ""), "page": f"needs/{c.area}/{c.id}.html",
                         "door_name": door_name(c.door), "topic_name": topic_name(c), "area_name": catalogue.AREAS[c.area],
                         "build_step": build_step(c.door), "build_why": build_why(c.door),
-                        "recipes": proofs(c, "recipe"), "samples": proofs(c, "sample"),
+                        "recipes": proofs(c, "recipe"), "samples": proofs(c, "sample"), "apps": need_apps(c, library),
                         "request_forms": [{"handle": h, "url": request_url(h, c)} for h in c.requests],
                         "related": [o.id for o in related.get(c.id, [])],
                         "blueprint_row": catalogue.blueprint_rows([c], [c.id])[0][0].removeprefix("| 1 "),
@@ -1045,7 +1064,8 @@ def finder_tool(here: str) -> str:
     return (f'<section id="finder" class="finder" data-root="{up}" aria-labelledby="find-what-fits" hidden>'
             '<h2 id="find-what-fits">Find what fits your customer\'s needs</h2>'
             "<p>Type one need, or paste the customer's list, one need a line. Each line gets the nearest need in the catalogue, whether you "
-            "can build it today, and how: check it is the one your customer means.</p>"
+            "can build it today, and how: check it is the one your customer means. It also names the ready-made apps in the App library "
+            "that answer a need.</p>"
             '<label class="vh" for="finder-list">The customer\'s needs, one a line</label>'
             f'<textarea id="finder-list" rows="4" spellcheck="false" placeholder="{html.escape(chr(10).join(FINDER_EXAMPLE), quote=True)}"></textarea>'
             '<ol id="finder-out" class="finder-out" aria-live="polite"></ol>'
@@ -1407,11 +1427,11 @@ def sample_cards(path: pathlib.Path | None = None) -> dict:
     return {k: v for k, v in data.items() if not k.startswith("_")}
 
 
-def card_line(html_text: str, samples, cards: dict) -> str:
-    """A line under the title of a sample's page, and of a recipe that names the sample as its reference implementation:
-    *In the App library: <card>*. A page that links the card already keeps its own line."""
+def card_line(html_text: str, samples, cards: dict, apps=()) -> str:
+    """A line under the title of a sample's page, of a recipe that names the sample as its reference implementation, and of a need's
+    page (its `apps`, from need_apps): *In the App library: <card>*. A page that links the card already keeps its own line."""
     names = [samples] if isinstance(samples, str) else list(samples or [])
-    found = [c for n in names for c in cards.get(n, []) if LIBRARY_APPS + c["app"] not in html_text]
+    found = [c for c in [x for n in names for x in cards.get(n, [])] + list(apps) if LIBRARY_APPS + c["app"] not in html_text]
     if not found:
         return html_text
     links = " · ".join(f'<a href="{LIBRARY_APPS}{html.escape(c["app"])}">{html.escape(c["title"])}</a>' for c in found)
@@ -1835,6 +1855,7 @@ def build(out_dir: pathlib.Path) -> int:
         up = up_of(g.out)
         if g.out in card_outs:
             g.html = after_first_block(g.html, next_buttons([("What next", "#what-next")], up))
+            g.html = card_line(g.html, [], {}, need_apps(by_id[g.out.split("/")[2].removesuffix(".html")], cards_of))   # its App library apps, under the title
         elif g.out != "needs/index.html":                           # the catalogue's own page has the finder, and its Plan these needs
             g.html = after_first_block(g.html, next_buttons([("Next: Plan a project", "plan.html")], up))
         src_link = (f'<p class="src"><a href="{REPO_URL}/blob/main/{g.src}">This card in the kit</a></p>'

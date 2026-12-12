@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/liquor_excise_returns.md
 sample: samples/s62_liquor_excise_returns
 request: -
+app: none
 related: liquor-excise-returns
 verified: carried 2026-11-09 from S62's README and recipe · not run with a state's form
 ---

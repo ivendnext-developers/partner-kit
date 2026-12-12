@@ -5,6 +5,7 @@
 Each test builds a small kit in a temporary folder (one recipe, one sample, one good card), plants one fault and runs the
 checker over it. The same fixture without the fault is green, so each red is the fault's, not the fixture's.
 """
+import json
 import pathlib
 import subprocess
 import sys
@@ -88,6 +89,40 @@ class CheckerTests(unittest.TestCase):
         self.red(rel("a, b, c, d, e"), "related names 5 cards; at most 4")
         k = self.kit(GOOD, card(rel("line-cap").replace("id: line-cap", "id: other-cap"), title="Other"))
         self.assertEqual([b for b in k.faults() if "related" in b], [])
+
+    def cards_file(self, k: Kit, body: dict) -> None:
+        (k.root / "site").mkdir(exist_ok=True)
+        (k.root / "site" / "sample_cards.json").write_text(json.dumps({"_about": "x", **body}), "utf-8")
+
+    def test_an_app_the_catalogue_lists_that_no_need_reaches_is_red(self):
+        k = self.kit(GOOD)
+        self.cards_file(k, {"s1_rule": [{"app": "ivendnext_rul", "title": "Rule"}]})
+        self.assertEqual(k.faults(), [])                                            # S1 is a card's sample: reached
+        (k.root / "samples" / "s2_gone").mkdir()
+        (k.root / "samples" / "s2_gone" / "README.md").write_text("# S2\n", "utf-8")
+        (k.root / "needs" / "reference.txt").write_text("samples/s2_gone — a technique\n", "utf-8")
+        self.cards_file(k, {"s1_rule": [{"app": "ivendnext_rul", "title": "Rule"}], "s2_gone": [{"app": "ivendnext_gon", "title": "Gone"}]})
+        bad = k.faults()
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn("site/sample_cards.json: Gone is listed from samples/s2_gone, but no need names that sample", bad[0])
+        k.add(card(GOOD.replace("id: line-cap", "id: gone-cap"), sample="samples/s2_gone"), name="gone-cap")
+        self.assertEqual(k.faults(), [])                                            # a need that names the sample answers it
+        k.add(card(GOOD.replace("id: line-cap", "id: gone-cap").replace("verified:", "app: none\nverified:"), sample="samples/s2_gone"), name="gone-cap")
+        self.assertEqual(len(k.faults()), 1)                                        # `app: none` is not naming the app: red again
+
+    def test_an_app_line_is_a_code_and_a_title(self):
+        app = lambda v: GOOD.replace("verified:", f"app: {v}\nverified:")
+        self.assertEqual(self.kit(app("ivendnext_sap_b1 = SAP Business One; ivendnext_x = Another")).faults(), [])
+        self.assertEqual(needs.load(self.kit(app("ivendnext_a = A; ivendnext_b = B")).root)[0].library_apps, [("ivendnext_a", "A"), ("ivendnext_b", "B")])
+        self.red(app("ivendnext_sap_b1"), "is not written as: app: <app code> = <title>")
+        self.red(app("SAP B1 = SAP"), "is not written as: app: <app code> = <title>")
+
+    def test_app_none_opts_a_card_out_and_is_not_an_app_code(self):
+        k = self.kit(GOOD.replace("verified:", "app: none\nverified:"))
+        self.assertEqual(k.faults(), [])
+        c = needs.load(k.root)[0]
+        self.assertTrue(c.app_off)
+        self.assertEqual(c.library_apps, [])
 
     def test_the_good_card_is_green(self):
         self.assertEqual(self.kit(GOOD).faults(), [])

@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/post_sale_feedback.md
 sample: samples/s49_post_sale_feedback
 request: -
+app: none
 related: own-crm, post-sale-feedback, customer-history-on-till
 verified: read against the kit's samples S49 and S57 and the till's customer card 2026-11-22 · not run for a wish list
 ---

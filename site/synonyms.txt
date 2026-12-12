@@ -48,6 +48,7 @@ column, list column, list view
 void, cancel line, delete line, remove line
 return, refund, exchange
 reason code, reason, cause
+required, mandatory, compulsory, must be filled, must be filled in, has to be filled, obligatory
 cash drawer, drawer, float, cash count, cash up, end of day, z report, blind count
 prescription, rx, script
 pharmacy, chemist, drugstore, dispensary

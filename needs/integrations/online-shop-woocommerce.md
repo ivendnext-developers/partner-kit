@@ -10,6 +10,7 @@ blocked-by: -
 recipe: guide/10_integrations.md
 sample: none
 request: -
+app: ivendnext_woocommerce = WooCommerce
 verified: carried 2026-10-15 · not re-run; subscription limit added 2026-11-22, not run
 ---
 ## What you build

@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/save_rules.md
 sample: samples/s18_rule_guard
 request: -
+app: none
 verified: run by the product 2026-10-18 (the eleventh approval refused at the manager's Approve, walked on three frames); not run by a kit sample on a sandbox
 ---
 ## What you build

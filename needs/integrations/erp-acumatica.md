@@ -10,6 +10,7 @@ blocked-by: -
 recipe: guide/10_integrations.md
 sample: none
 request: -
+app: ivendnext_acumatica = Acumatica
 verified: carried 2026-10-15 · not re-run
 ---
 ## What you build

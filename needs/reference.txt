@@ -14,6 +14,5 @@ recipes/webhook_receiver.md — receiving webhooks, the nudge
 samples/s10_ai_manager — the AI manager's sample
 samples/s12_release_gate — the release gate's sample
 samples/s13_portal — the portal's sample
-samples/s3_price_audit — a price-deviation audit on the feed, read through a stand-in
 samples/s6_ai_till_key — the AI till key's sample
 samples/s8_estate_rollout — the estate roll-out's sample

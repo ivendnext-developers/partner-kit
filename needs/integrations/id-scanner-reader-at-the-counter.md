@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/partner_page.md
 sample: samples/s17_partner_page, samples/s37_age_check
 request: -
+app: none
 related: age-check-at-scan-and-pay, id-at-customer-add
 verified: carried 2026-11-09 from the door's page and S37 · not run with a vendor's reader
 ---

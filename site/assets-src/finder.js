@@ -2,7 +2,8 @@
  *
  * Each line is matched to a need by the site's own search (window.ivnSearch, search.js: the same ranking, synonyms and spelling
  * slips as the header box). A line that fits closely shows the need, its verdict and door, what to tell the customer, and the card's
- * own recipes and samples (a page of this site, or the kit file on GitHub); "Not this one?" offers the next two matches, or none of
+ * own recipes and samples (a page of this site, or the kit file on GitHub) and, when the App library has an app that answers it, a line
+ * "In the App library:" with each app linked (the catalogue's `apps`, written at build time; the finder never reads the library); "Not this one?" offers the next two matches, or none of
  * them. A line that fits nothing closely shows no verdict: only the nearest needs to choose from, and "Tell us the need". "Plan these
  * needs" opens Plan a project with the chosen needs (plan.html?needs=id,id). A list can arrive in the address: ?list=… (from the home
  * page's box) or ?q=…. Nothing is sent or stored. Without script the section stays hidden and the page is the catalogue below it.
@@ -39,6 +40,28 @@
 
   function uses(card) {                       // the card's own recipes and samples: those with a page here or a file in the kit
     return (card.recipes || []).concat(card.samples || []).filter(function (u) { return u.page || u.url; });
+  }
+
+  function apps(card) {                       // the App library apps that answer the card: site/build.py's `apps`, each with its address
+    return (card.apps || []).filter(function (a) { return a.title && a.url; });
+  }
+
+  function libraryLine(doc, card) {           // "In the App library: <app> · <app>", or nothing for a card no library app answers
+    var list = apps(card);
+    if (!list.length) return null;
+    var p = doc.createElement("p"), s = doc.createElement("strong");
+    s.textContent = "In the App library: ";
+    p.appendChild(s);
+    list.forEach(function (u, i) {
+      if (i) p.appendChild(doc.createTextNode(" · "));
+      var a = doc.createElement("a");
+      a.textContent = u.title;
+      a.href = u.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      p.appendChild(a);
+    });
+    return p;
   }
 
   function wire(doc) {
@@ -122,6 +145,8 @@
         build.appendChild(link(base + c.page + "#what-next", "What next, for this need"));
       }
       a.appendChild(build);
+      var lib = libraryLine(doc, c);
+      if (lib) a.appendChild(lib);
       var alt = el("p", "fit-alt", "Not this one? ");
       hits.forEach(function (hit, j) { if (j !== pick) alt.appendChild(choice(cards[hit.id].title, text, j, ms)); });
       alt.appendChild(choice("None of these", text, NONE, ms));
@@ -157,7 +182,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { lines: lines, given: given, fits: fits, picked: picked, planHref: planHref, uses: uses, CLOSE: CLOSE, NONE: NONE };
+    module.exports = { lines: lines, given: given, fits: fits, picked: picked, planHref: planHref, uses: uses, apps: apps, libraryLine: libraryLine, wire: wire, CLOSE: CLOSE, NONE: NONE };
   } else if (root.document) {
     wire(root.document);
   }

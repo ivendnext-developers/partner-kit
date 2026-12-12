@@ -53,6 +53,62 @@ for (const [line, id] of Object.entries(THREE)) {
 }
 check("each line offers up to two more matches", finder.fits(search, ms, Object.keys(THREE)[0], cards).length === 3);
 
+// the Consulting team's phrase, and two neighbours: a customer says "mandatory" or "required" for a field that must be filled
+const WALK = "shipping address mandatory for purchase order";
+check(`"${WALK}" finds field-made-mandatory, ahead of the EDI need`, first(WALK)?.id === "field-made-mandatory", first(WALK)?.id);
+check("that need is a Desk setting: door configure, no sample", cards["needs/documents/field-made-mandatory.html"]?.door === "configure" && cards["needs/documents/field-made-mandatory.html"]?.apps.length === 0);
+const PHONE = "customer phone mandatory on a sale";
+check(`"${PHONE}" finds require-new-customer-phone-or-email first`, first(PHONE)?.id === "require-new-customer-phone-or-email", first(PHONE)?.id);
+const REASON = "reason required on a refund";
+check(`"${REASON}" fits reason-codes closely, so it is shown`, first(REASON)?.id === "reason-codes", first(REASON)?.id);
+const topHit = (q) => cards[finder.fits(search, ms, q, cards)[0]?.id]?.id;
+check("must be filled and compulsory reach the same need as mandatory",
+  ["must be filled", "compulsory field on a purchase order"].every((q) => topHit(q) === "field-made-mandatory"), ["must be filled", "compulsory field on a purchase order"].map(topHit).join(", "));
+
+// the App library apps that answer a need: written into catalogue.json at build time; the finder reads no library
+const byId = Object.fromEntries(catalogue.map((c) => [c.id, c]));
+const fakeDoc = { createElement: (tag) => ({ tag, children: [], appendChild(n) { this.children.push(n); return n; }, textContent: "" }),
+                  createTextNode: (text) => ({ text }) };
+const lineOf = (id) => finder.libraryLine(fakeDoc, byId[id]);
+const linkTitles = (p) => p.children.filter((n) => n.tag === "a").map((a) => a.textContent);
+check("a need answered by a sample names the sample's App library app, linked", linkTitles(lineOf("require-new-customer-phone-or-email")).join() === "Till field rules" &&
+  lineOf("require-new-customer-phone-or-email").children.find((n) => n.tag === "a").href === "https://library.ivendnext.app/apps/ivendnext_fld");
+check("its line starts In the App library:", lineOf("require-new-customer-phone-or-email").children[0].textContent === "In the App library: ");
+check("a need answered by a library app that is no sample names it (the app: line)", linkTitles(lineOf("erp-sap-business-one")).join() === "SAP Business One" &&
+  byId["erp-sap-business-one"].apps[0].url === "https://library.ivendnext.app/apps/ivendnext_sap_b1" && byId["erp-sap-business-one"].samples.length === 0);
+// the finder itself, on a stand-in document: the line reaches the row the partner reads (and none where no app answers)
+{
+  const mk = (tag = "div", attrs = {}) => ({ tag, attrs, children: [], listeners: {}, hidden: false, value: "", className: "", _text: "", href: "",
+    getAttribute(k) { return this.attrs[k]; }, addEventListener(k, f) { this.listeners[k] = f; },
+    appendChild(n) { this.children.push(n); return n; },
+    set textContent(v) { this._text = v; if (v === "") this.children = []; }, get textContent() { return this._text; } });
+  const walk = (n, f) => { f(n); (n.children || []).forEach((c) => walk(c, f)); };
+  const run = async (line) => {
+    const ids = { finder: mk("section", { "data-root": "" }), "finder-list": mk("textarea"), "finder-out": mk("ol"), "finder-plan": mk("p"),
+                  "finder-plan-link": mk("a"), "finder-count": mk("span") };
+    const doc = { getElementById: (k) => ids[k], createElement: (tag) => mk(tag), createTextNode: (text) => ({ text }) };
+    Object.assign(globalThis, { ivnSearch: search, MiniSearch, location: { search: "?q=" + encodeURIComponent(line) }, addEventListener() {},
+      fetch: async (url) => ({ json: async () => JSON.parse(readFileSync(path.join(out, url), "utf8")) }) });
+    finder.wire(doc);
+    await new Promise((r) => setTimeout(r, 400));
+    const found = [];
+    walk(ids["finder-out"], (n) => { if (n.tag === "a" && /library\.ivendnext\.app/.test(n.href)) found.push(n); });
+    return found;
+  };
+  const sap = await run("Our SAP Business One receives sales, returns and stock transfers");
+  check("the finder row for an ERP line links the App library app", sap.length === 1 && sap[0].href === "https://library.ivendnext.app/apps/ivendnext_sap_b1" && sap[0].textContent === "SAP Business One",
+    JSON.stringify(sap.map((n) => n.href)));
+  check("a finder row for a need no app answers links no library app", (await run("A coded reason required when a cashier voids")).length === 0);
+}
+check("a need no app answers shows no line", lineOf("reason-codes") === null && lineOf("field-made-mandatory") === null);
+check("a need that uses a sample only as a starting point opts out with app: none", byId["wine-club-shipments-and-allocations"].apps.length === 0 && byId["wine-club-shipments-and-allocations"].samples.length > 0);
+check("every app a card names is an address of the library", catalogue.every((c) => c.apps.every((a) => /^https:\/\/library\.ivendnext\.app\/apps\/[a-z][a-z0-9_]*$/.test(a.url) && a.title)));
+check("an app named twice shows once", catalogue.every((c) => new Set(c.apps.map((a) => a.app)).size === c.apps.length));
+check("the finder calls no library at run time", !/library\.ivendnext\.app/.test(readFileSync(path.join(out, "assets/finder.js"), "utf8").replace(/\/\*[\s\S]*?\*\//, "")));
+check("the box says it also names ready-made apps", /It also names the ready-made apps in the App library/.test(needsPage));
+const needPage = readFileSync(path.join(out, "needs/reports/sales-below-list-price-audit.html"), "utf8");
+check("a need's own page names its App library app under its title", /<\/h1><p class="in-library">In the App library: <a href="https:\/\/library\.ivendnext\.app\/apps\/ivendnext_pda">Price-deviation audit<\/a><\/p>/.test(needPage));
+
 // what a list looks like
 check("a list splits by line, blanks and single letters set aside, a semicolon kept",
   JSON.stringify(finder.lines(" a list \r\n\n bb;c d\nx ")) === JSON.stringify(["a list", "bb;c d"]), JSON.stringify(finder.lines(" a list \r\n\n bb;c d\nx ")));

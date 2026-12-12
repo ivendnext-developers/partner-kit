@@ -10,6 +10,7 @@ blocked-by: -
 recipe: guide/10_integrations.md
 sample: none
 request: -
+app: ivendnext_sap_b1 = SAP Business One
 verified: 2026-11-22 · read from the App library's SAP Business One card; not run on a site for this card
 ---
 ## What you build

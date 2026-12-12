@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/consignment_payouts.md
 sample: samples/s61_consignment_payouts
 request: -
+app: none
 related: store-wallet-at-till, consignment-payouts, donation-intake
 verified: read against the kit's samples S45, S57, S61 and the wallet recipe 2026-11-09 · not run; serial and trade-in limits added 2026-11-22, read in the units-as-serials recipe, not run
 ---

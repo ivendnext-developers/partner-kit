@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/rule_guard.md
 sample: samples/s18_rule_guard
 request: -
+app: none
 verified: run by the product 2026-10-16 · the POS train's walk sent the day and the terminal with each check (pos_opening, pos_terminal); not run with a kit sample
 ---
 ## What you build

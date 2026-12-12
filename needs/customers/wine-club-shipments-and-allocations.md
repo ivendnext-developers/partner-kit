@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/desk_action.md
 sample: samples/s61_consignment_payouts
 request: -
+app: none
 related: member-price-by-tier, consignment-payouts, own-online-shop
 verified: carried 2026-11-09 from the kit's pages and S61 · not run
 ---

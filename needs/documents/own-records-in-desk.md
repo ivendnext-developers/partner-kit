@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/manifest.md
 sample: samples/s2_bins
 request: -
+app: none
 verified: carried 2026-10-15 · not re-run
 ---
 ## What you build
