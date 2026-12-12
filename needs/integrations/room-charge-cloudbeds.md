@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/room_charge.md
 sample: samples/s63_room_charge
 request: -
+app: none
 verified: read from the vendor's public documents 2026-11-08 · the adapter is not built; start from S63's Mews adapter
 ---
 ## What you build

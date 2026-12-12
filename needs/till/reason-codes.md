@@ -3,7 +3,7 @@ id: reason-codes
 title: A coded reason for a void, a return or a discount
 area: till
 topic: cash-voids-returns
-asks: A coded reason when a cashier voids, returns or discounts
+asks: A coded reason required when a cashier voids, returns or discounts
 status: ready-with-limits
 door: configure
 blocked-by: -
@@ -21,4 +21,4 @@ Reason Code Master rows and the switch for each type in Retail Setting (a void r
 - Offline: not run.
 
 ## Tell the customer
-The cashier picks a coded reason for each void, return and discount, and the reason is kept on the sale.
+The till asks the cashier for a coded reason on each void, return and discount, and keeps it on the sale.

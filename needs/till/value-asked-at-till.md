@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/point_handler.md
 sample: samples/s1_warranty
 request: -
+app: none
 verified: carried 2026-10-16 · not re-run
 popular: yes
 ---

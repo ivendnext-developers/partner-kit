@@ -245,6 +245,20 @@
    "class": "none",
    "q": "mortgage",
    "top3": []
+  },
+  {
+   "class": "synonym",
+   "q": "obligatory shipping address on a purchase order",
+   "top3": [
+    "field-made-mandatory"
+   ]
+  },
+  {
+   "class": "synonym",
+   "q": "compulsory phone number for a new customer",
+   "top3": [
+    "require-new-customer-phone-or-email"
+   ]
   }
  ]
 }

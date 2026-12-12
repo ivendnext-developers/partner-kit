@@ -10,8 +10,6 @@ After each booked sale, this sample records every line charged below its price-l
 
 **When to use it:** you want an after-the-sale check on prices, discounts or anything else a booked sale carries.
 
-**Door:** Event feed
-
 ## Start from it
 
 ```bash

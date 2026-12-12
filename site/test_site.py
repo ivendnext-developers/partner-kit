@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 import tempfile
+import types
 import importlib.util
 import json
 import unittest
@@ -973,14 +974,14 @@ The till cannot do this yet; it can stop the sale at Pay.
 
     def test_a_sample_with_no_door_fails_the_site_build(self):
         kit = self.planted_kit("nodoor")
-        self.edit_readme(kit, "s3_price_audit", lambda t: re.sub(r"^\*\*Door:\*\*.*\n\n", "", t, flags=re.M))
+        self.edit_readme(kit, "s8_estate_rollout", lambda t: re.sub(r"^\*\*Door:\*\*.*\n\n", "", t, flags=re.M))
         self.assertEqual(self.build_in(kit), 1)
 
     def test_a_door_of_none_or_request_or_off_the_list_fails_the_site_build(self):
         kit = self.planted_kit("baddoor")
         self.assertEqual(self.build_in(kit), 0)
         for door in ("None", "Request", "Back door", "outside-app"):
-            self.edit_readme(kit, "s3_price_audit", lambda t, d=door: re.sub(r"^\*\*Door:\*\*.*$", f"**Door:** {d}", t, flags=re.M))
+            self.edit_readme(kit, "s8_estate_rollout", lambda t, d=door: re.sub(r"^\*\*Door:\*\*.*$", f"**Door:** {d}", t, flags=re.M))
             self.assertEqual(self.build_in(kit), 1, door)
 
     def test_a_door_line_on_a_sample_a_card_cites_fails_the_site_build(self):
@@ -1905,6 +1906,53 @@ class SampleCardTests(unittest.TestCase):
         cards = {"s2_bins": [{"app": "ivendnext_bln", "title": "Bin locations"}]}
         both = build.start_button(build.card_line("<h1>Bins</h1><p>lead</p>", "s2_bins", cards), "samples/s2_bins", "")
         self.assertLess(both.index("start-app"), both.index("in-library"))          # the start button stays first under the title
+
+
+class NeedAppsTests(unittest.TestCase):
+    """A need names the App library apps that answer it: those of its samples, then its own `app:` line; its page and the finder show them."""
+
+    def card(self, **meta):
+        c = types.SimpleNamespace(sample="samples/s1_warranty", library_apps=[])
+        c.paths = lambda key: [p for p in meta.get(key, c.sample).split(",") if p.strip() and p.strip() != "none"]
+        c.library_apps = meta.get("apps", [])
+        return c
+
+    LIB = {"s1_warranty": [{"app": "ivendnext_wrc", "title": "Warranty terms"}]}
+
+    def test_a_samples_app_then_the_needs_own_apps_each_once_with_its_address(self):
+        got = build.need_apps(self.card(apps=[("ivendnext_sap_b1", "SAP Business One"), ("ivendnext_wrc", "Warranty terms")]), self.LIB)
+        self.assertEqual([a["app"] for a in got], ["ivendnext_wrc", "ivendnext_sap_b1"])
+        self.assertEqual(got[1], {"app": "ivendnext_sap_b1", "title": "SAP Business One", "url": "https://library.ivendnext.app/apps/ivendnext_sap_b1"})
+
+    def test_a_need_that_opts_out_names_no_app_even_when_its_sample_has_one(self):
+        c = self.card(apps=[("ivendnext_sap_b1", "SAP Business One")])
+        c.app_off = True
+        self.assertEqual(build.need_apps(c, self.LIB), [])
+
+    def test_a_need_with_no_sample_card_and_no_app_line_has_none(self):
+        self.assertEqual(build.need_apps(self.card(sample="none"), self.LIB), [])
+        self.assertEqual(build.need_apps(self.card(sample="samples/s2_bins"), self.LIB), [])
+
+    def test_the_needs_page_line_is_under_the_title_once_and_not_where_the_app_is_linked(self):
+        apps = [{"app": "ivendnext_sap_b1", "title": "SAP Business One"}]
+        page = "<h1>An ERP</h1><blockquote>the ask</blockquote>"
+        out = build.card_line(page, [], {}, apps)
+        self.assertIn('<h1>An ERP</h1><p class="in-library">In the App library: <a href="https://library.ivendnext.app/apps/ivendnext_sap_b1">SAP Business One</a></p>', out)
+        self.assertEqual(build.card_line(out, [], {}, apps), out)
+        self.assertEqual(build.card_line(page, [], {}, []), page)
+
+    def test_the_built_catalogue_names_each_apps_need_and_every_listed_app_is_reached(self):
+        catalogue_cards = json.loads((self.out / "catalogue.json").read_text("utf-8"))
+        named = {a["app"] for c in catalogue_cards for a in c["apps"]}
+        listed = {a["app"] for apps in build.sample_cards().values() for a in apps}
+        self.assertEqual(listed - named, set())
+        self.assertEqual(next(c for c in catalogue_cards if c["id"] == "reason-codes")["apps"], [])
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = pathlib.Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, cls.out)
+        (cls.out / "catalogue.json").write_text(build.catalogue_json(build.catalogue.load(build.ROOT)), "utf-8")
 
 
 class MapTests(unittest.TestCase):

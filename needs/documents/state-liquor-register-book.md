@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/regulated_register.md
 sample: samples/s41_regulated_register, contracts/extension_contracts/samples/register_book/accepted/01_ledger_by_item_group.json
 request: -
+app: none
 related: controlled-drug-register, liquor-excise-returns
 verified: carried 2026-11-09 from the door's page and S41 · not run for a liquor book
 ---

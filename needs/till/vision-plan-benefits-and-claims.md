@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/third_party_payer.md
 sample: samples/s43_third_party_payer
 request: -
+app: none
 verified: carried 2026-11-09 · not re-run
 related: insurance-co-payment
 ---

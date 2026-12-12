@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/event_feed.md
 sample: samples/s22_customer_loyalty
 request: -
+app: none
 verified: laptop 2026-10-16 · S22's settings_sync, 2 tests · not run on a retailer's iVendNext
 ---
 ## What you build

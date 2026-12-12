@@ -15,6 +15,7 @@ Python 3 standard library only; no network, no secret. The format and the closed
 from __future__ import annotations
 
 import datetime
+import json
 import pathlib
 import re
 import sys
@@ -64,6 +65,7 @@ UPSTREAM = re.compile(r"fr[a]ppe|erp[n]ext", re.I)
 # "extension point" is never shortened: a bare point or points is refused, except in these phrases.
 POINT_OK = re.compile(r"extension[ -]points?|loyalty points?|points? of sale", re.I)
 HANDLE = re.compile(r"^P-[A-Z0-9]+$")
+APP_CODE = re.compile(r"^[a-z][a-z0-9_]*$")          # an App library app code, as in library.ivendnext.app/apps/<code>
 MAX_RELATED = 4                                   # an optional `related:` line names at most four other cards, by id
 BLUEPRINT_HEAD = "| # | Need (customer's words) | Card | Status | Door | Limits and note |\n|---|---|---|---|---|---|"
 
@@ -106,6 +108,19 @@ class Card:
     def related(self) -> list[str]:                     # the optional hand-written `related:` ids, in the order written
         return [i.strip() for i in self.meta.get("related", "").split(",") if i.strip() and i.strip() != "-"]
 
+    @property
+    def library_apps(self) -> list[tuple[str, str]]:    # the optional `app:` line: App library apps that answer the need and are no sample
+        out = []                                        # `app: ivendnext_sap_b1 = SAP Business One; ivendnext_x = Title`, as (code, title)
+        for part in ([] if self.app_off else self.meta.get("app", "").split(";")):
+            code, _, title = part.partition("=")
+            if code.strip():
+                out.append((code.strip(), title.strip()))
+        return out
+
+    @property
+    def app_off(self) -> bool:                          # `app: none`: its sample is a starting point, not an app that answers the need
+        return self.meta.get("app", "").strip() == "none"
+
     def paths(self, key: str) -> list[str]:
         return [p.strip() for p in self.meta.get(key, "").split(",") if p.strip() and p.strip() != "none"]
 
@@ -131,6 +146,13 @@ def reference(root: pathlib.Path) -> dict[str, str]:
             path, _, reason = line.partition(" — ")
             out[path.strip().rstrip("/")] = reason.strip()
     return out
+
+
+def sample_cards(root: pathlib.Path) -> dict:
+    """site/sample_cards.json: the App library card of each sample that is listed as an app (the site shows each on its sample's page)."""
+    f = root / "site" / "sample_cards.json"
+    data = json.loads(f.read_text("utf-8")) if f.is_file() else {}
+    return {k: v for k, v in data.items() if not k.startswith("_")}
 
 
 def check(root: pathlib.Path = ROOT) -> list[str]:
@@ -167,6 +189,9 @@ def check(root: pathlib.Path = ROOT) -> list[str]:
             for p in c.paths(key):
                 if not (root / p).exists():
                     err(f"{key} {p} does not exist")
+        for code, title in c.library_apps:
+            if not APP_CODE.match(code) or not title:
+                err(f"app {code!r} is not written as: app: <app code> = <title>[; <app code> = <title>]")
         for h in c.requests:
             if not HANDLE.match(h):
                 err(f"request {h!r} is not a handle such as P-CHECK")
@@ -212,6 +237,12 @@ def check(root: pathlib.Path = ROOT) -> list[str]:
                 bad.append(f"{c.rel}: related names the card itself")
             elif i not in ids:
                 bad.append(f"{c.rel}: related names {i}, which is not a card's id")
+    reached = {p.rstrip("/") for c in cards if not c.app_off for p in c.paths("sample")}     # a need with `app: none` does not name the app
+    for sample, apps in sample_cards(root).items():     # an app the catalogue lists must have a need that answers it
+        if f"samples/{sample}" not in reached:
+            names = ", ".join(a["title"] for a in apps)
+            bad.append(f"site/sample_cards.json: {names} is listed from samples/{sample}, but no need names that sample: "
+                       f"add its `sample:` line to the need that answers it, or write the need")
     refs = reference(root)
     for p in refs:
         if not (root / p).exists():

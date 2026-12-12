@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/rule_guard.md
 sample: samples/s18_rule_guard
 request: -
+app: none
 verified: carried 2026-10-16 · not re-run
 ---
 ## What you build

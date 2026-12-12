@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/desk_action.md
 sample: samples/s16_pick_route
 request: -
+app: none
 verified: carried 2026-10-16 · not re-run
 ---
 ## What you build

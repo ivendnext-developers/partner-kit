@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/shop_reports.md
 sample: samples/s54_sell_through
 request: -
+app: none
 related: donation-intake, sell-through-by-size-and-colour
 verified: read against the kit's samples S54 and S57 2026-11-09 · not run
 ---
