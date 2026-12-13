@@ -58,7 +58,7 @@ From the supermarket walk of 10 Dec, a cash office clerk's stumbles:
 - *Counted* says *save, then press Work out the safe* (the button shows on a saved safe day). *To bank* says to close the day, then make its Banking.
 - A Banking on an open safe day is refused at its first save, in the words *Work out the banking* used to give later. The Cash collection receipt is the Banking's default print.
 - *Hand over* appears once the crew's ID and the signed receipt are in, and *Handed over on* starts at today: no confirm that is then refused.
-- *Worked out* is hidden: the service writes the time in UTC, not the store's zone (*Worked out by* and the record's history say when and who).
+- *Worked out* is hidden and no longer written: the service could write only UTC, never the store's zone (*Worked out by* and the record's history say who and when).
 - The recipe's *What the retailer does* gains the step that puts *Safe day* and *Banking* on the Retail workspace.
 
 ### 1.0.0

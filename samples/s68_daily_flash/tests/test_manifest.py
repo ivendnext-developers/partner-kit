@@ -63,6 +63,13 @@ class ManifestTest(unittest.TestCase):
         (re,) = [s for s in wf["states"] if s["state"] == fls.REOPENED]
         self.assertEqual((re["update_field"], re["update_value"]), ("reopened", "1"))
 
+    def test_0_1_2_the_flash_says_who_it_is_mailed_to_and_is_found_by_sales_mail(self):
+        self.assertEqual(self.report["mailed_to"]["default"], "Everyone with the role Daily flash reader, once approved")
+        (n,) = self.m["notifications"]
+        self.assertEqual(n["recipients"], [{"receiver_by_role": f"{n['document_type'].rsplit(' ', 1)[0]} Reader"}])
+        words = self.m["translations"][0]["words"]
+        self.assertIn("sales mail", words[n["document_type"]])
+
     def test_an_approved_flash_is_locked_whole(self):
         (rule,) = self.m["save_rules"]
         self.assertEqual((rule["kind"], rule["states"], rule["mode"]), ("locked_in_state", [fls.APPROVED], "refuse"))

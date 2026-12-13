@@ -107,6 +107,16 @@ class SafeTest(Base):
         self.assertIn("Expected 54,350.00 (opening", out["message"]["body"])      # one word for money: the form's own sign
         self.assertIn("Count the safe", out["message"]["body"])
 
+    def test_s1b_a_till_day_with_no_terminal_names_its_closes_lane(self):
+        """The supermarket walk (COFDESKWALK 4): a float read the POS Profile beside its close's lane."""
+        for o in self.s.openings:
+            o["custom_active_pos_terminal"] = None           # the opening records no terminal; its close does
+        self.press("safe")
+        floats = sorted({x["till"] for x in self.safe()["lines"] if x["kind"] == "Float issued"})
+        closes = sorted({x["till"] for x in self.safe()["lines"] if x["kind"] == "Till close"})
+        self.assertLessEqual(set(closes), set(floats))       # each closed day's float names its close's lane
+        self.assertEqual(sorted(set(floats) - set(closes)), ["Till 2"])   # a day not closed yet keeps its profile
+
     def test_s2_one_review_per_close_with_a_difference_the_large_one_to_treasury_and_never_twice(self):
         self.press()
         self.assertEqual({r["close"]: r["workflow_state"] for r in self.s.own[cof.REV].values() if r["name"] != "VAR-OLD"},

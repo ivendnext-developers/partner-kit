@@ -10,6 +10,12 @@ MANIFEST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 
 
 class ManifestTest(unittest.TestCase):
+    def test_1_3_2_the_no_expiry_section_shows_only_with_rows_in_a_supermarkets_words(self):
+        m = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json")))
+        (w,) = [d for d in m["doctypes"] if d["name"].endswith("Expiry Worklist")]
+        gap = {f["fieldname"]: f for f in w["fields"]}["gap_section"]
+        self.assertEqual((gap["label"], gap.get("depends_on")), ("Lots with no expiry date", "no_expiry"))
+
     def test_what_a_chain_gets_before_it_chooses(self):
         (st,) = [d for d in self.m["doctypes"] if d["name"] == "PP RCL Settings"]
         field = {f["fieldname"]: f for f in st["fields"]}

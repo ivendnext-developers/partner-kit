@@ -623,7 +623,7 @@
      "fieldname": "sb_crew",
      "fieldtype": "Section Break",
      "label": "Hand-over to the cash-in-transit crew",
-     "description": "Fill in the crew's ID and attach the signed receipt: Hand over then appears."
+     "description": "Fill in the crew's ID, attach the signed receipt and save: Hand over then appears."
     },
     {
      "fieldname": "crew_company",

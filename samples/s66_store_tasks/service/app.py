@@ -672,10 +672,8 @@ class Service:
         try:
             blank = door.rows(tsk.RUN, ["name", "template", "store"], [["run_date", "=", today.isoformat()],
                                                                        ["title", "is", "not set"]], limit=500)
-        except TenantError as e:
-            if e.code == 417:
-                return 0
-            raise
+        except TenantError:             # an earlier package (no title field) or any other refusal: the pass goes on
+            return 0
         for r in blank:
             door.update(tsk.RUN, r["name"], {"title": tsk.title_of(r.get("template") or "", r.get("store") or "")})
         return len(blank)

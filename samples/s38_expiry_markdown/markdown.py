@@ -376,7 +376,7 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
         parts.insert(0, f"Did {done} of {total} lots. Press Mark down again for the rest.")
     if swept:
         parts.append(f"Removed {_n(swept, 'expired markdown', 'expired markdowns')}.")
-    lines = due_lines(waiting) + price_lines(shown, currency, exponent)
+    lines = price_lines(shown, currency, exponent) + due_lines(waiting)   # the prices first: they are what the press did
     for i, line in enumerate(lines):          # whole lines only: what does not fit is counted, never cut mid-price
         rest = len(lines) - i - 1
         more = " " + _more(rest) if rest else ""

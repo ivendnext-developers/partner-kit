@@ -260,8 +260,9 @@ class ServiceTest(unittest.TestCase):
 
     def test_s1c_the_answer_names_the_price_the_lot_now_rings_at(self):  # PH-AF2B A1: "I could not find the markdown price"
         code, out = self.press("MILK-L1", "BREAD-L1", "MILK-L3")
-        self.assertEqual(out["message"]["body"], "Marked down 2 lots. 1 lot not yet due. MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 (25% off at 5 days left). MILK-L1 (Fresh milk 1 l): AED 3.99 → 2.99 until "
-                                                 "26 Oct 2026. BREAD-L1 (White loaf): AED 2.50 → 1.75 until 23 Oct 2026.")
+        self.assertEqual(out["message"]["body"], "Marked down 2 lots. 1 lot not yet due. MILK-L1 (Fresh milk 1 l): AED 3.99 → 2.99 until "
+                                                 "26 Oct 2026. BREAD-L1 (White loaf): AED 2.50 → 1.75 until 23 Oct 2026. MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 "
+                                                 "(25% off at 5 days left).")
 
     def test_s1d_prices_that_do_not_fit_are_counted_never_cut(self):
         shown = [(f"VIT-001-MKD-2026120{i}b", "Vitamin C 1000 mg, 30 tablets", 637.5, "2026-12-22", None) for i in range(9)]
@@ -297,6 +298,11 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual([w[0] for w in self.tenant.writes], ["update", "update"])
         self.assertTrue(all(w[2]["modified"] for w in self.tenant.writes))
         self.assertEqual([r["note"] for r in self.tenant.lot_rows("MILK-L1")], ["PP EXM: 50% off until it expires"] * 2)
+
+    def test_s5b_a_disabled_lot_or_one_with_no_stock_says_there_is_nothing_to_mark_down(self):
+        self.tenant.lots["MILK-L1"]["batch_qty"] = 0
+        code, out = self.press("MILK-L1")
+        self.assertEqual(out["message"]["body"], "1 lot disabled or with no stock: nothing to mark down.")
 
     def test_s5_a_lot_not_yet_due_or_with_no_steps_is_never_written(self):
         code, out = self.press("MILK-L3", "NAIL-L1", "BREAD-L2")
