@@ -474,12 +474,37 @@ class ThePost(Base):
         self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted if p["receipt"] == "R1"], [("charge", -117.35)])
         self.assertEqual(self.row("R1")["clearing"], -117.35)
         self.assertNotIn("roundup", self.row("R1"))
+        self.assertEqual(round(self.row("S1")["clearing"] + self.row("R1")["clearing"], 2), 0.65)   # the round-up stays booked
 
     def test_a_cancelled_rounded_up_sale_says_the_round_up_stays(self):
         sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
         self.run_pass(("sale.cancelled", "S1"))
         self.assertEqual((self.row("S1")["status"], self.row("S1")["clearing"]), ("Refused", 118.0))
-        self.assertIn("a round-up to the round-up account", self.row("S1")["message"])
+        self.assertIn("its round-up, to the round-up account", self.row("S1")["message"])
+
+    def test_a_posted_rounded_up_sale_cancelled_names_its_round_up_line(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
+        self.run_pass(("sale.booked", "S1"))
+        ref = self.row("S1")["roundup_reference"]
+        self.run_pass(("sale.cancelled", "S1"))
+        said = self.row("S1")["message"]
+        self.assertIn(ref, said)
+        self.assertIn("its round-up, to the round-up account", said)
+        self.assertNotIn("Tips payable", said)                  # no tip on this sale: none is named
+
+    def test_a_refused_return_of_a_rounded_up_sale_says_the_round_up_stays(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),), room="518", guest="Jones", folio="")
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual(self.row("S1")["status"], "Refused")
+        sale(self.t, "R1", paid=((MODE, -117.35),), is_return=1, against="S1")
+        self.run_pass(("return.booked", "R1"))
+        self.assertIn("its round-up, to the round-up account", self.row("R1")["message"])
+
+    def test_a_blank_tip_code_leaves_the_chip_tip_off_the_folio_and_says_so_in_clearing(self):
+        self.t.db[SET][SET]["stores"][0]["tip_code"] = ""
+        sale(self.t, "S1", paid=((MODE, 106.68),), chip=((MODE, 10.67),), roundup=((MODE, 0.65),))
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual(self.folio_of("S1"), round(self.clearing_put("S1") - 10.67, 2))   # as the tip code's help says
 
     def test_a_round_up_waits_with_its_charge_and_goes_once(self):
         sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))

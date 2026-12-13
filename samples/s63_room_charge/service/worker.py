@@ -33,7 +33,6 @@ LOST = "Sent, and the hotel system never answered. Check the folio: post it by h
 STOPPED = "We stopped while sending this. Check the folio: post it by hand if it isn't there."
 CANCELLED = "Cancelled in Desk. The cancel took it off the clearing account: no entry, unless this sale is in a day's clearing entry; then reverse that part."
 DOWN = "The hotel system isn't answering. We keep trying."
-TIP_STAYS = rooms.STAYS
 TIP_JOURNAL = "Tip"          # the till's tip journals: custom_reference_1 the sale, _2 "Tip", _3 the paying mode (POS tip.py)
 ROUNDUP_JOURNAL = "Round-up"  # its round-up journals (POS build 2.1.0.737 on): the same references, _2 "Round-up"
 
@@ -129,9 +128,7 @@ class Pass:
 
     def cancelled(self, name: str) -> None:
         row = self.t.get(self.table, name)
-        said = CANCELLED
-        if row and float(row.get("clearing") or 0) > float(row.get("amount") or 0):
-            said += TIP_STAYS
+        said = CANCELLED + (rooms.stays(row) if row else "")
         if row:
             if row["status"] == "Posted":
                 refs = ", ".join(r for r in (row.get("charge_reference"), row.get("tip_reference"), row.get("roundup_reference")) if r)
@@ -143,8 +140,7 @@ class Pass:
         s = self.stores.get((inv or {}).get("set_warehouse") or "")
         work = rooms.work_of(inv, s, *self.leg_extras(inv, s["mode"])) if inv and s else None
         if work:
-            if work["clearing"] > work["amount"]:
-                said += TIP_STAYS
+            said += rooms.stays(work)
             try:
                 self.t.insert({"doctype": self.table, **work, "status": "Refused", "message": said})
                 self.count["refused"] += 1

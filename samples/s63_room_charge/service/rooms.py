@@ -180,8 +180,16 @@ def lines_of(row: dict, s: dict) -> list[dict]:
     return lines
 
 
-STAYS = (" What the till booked beside the charge stays booked from the clearing account (a tip to Tips payable, a round-up"
-         " to the round-up account): settle that part.")
+def stays(row: dict) -> str:
+    """What a cancel or a refused return says stays booked beside the charge, from what the row holds: the till booked a
+    chip tip to Tips payable and a round-up to the round-up account, each from the clearing account. "" when neither."""
+    roundup = round(float(row.get("roundup") or 0), 6)
+    tip = round(float(row.get("clearing") or 0) - float(row.get("amount") or 0) - roundup, 6)
+    kinds = [w for w, v in (("its tip, to Tips payable", tip), ("its round-up, to the round-up account", roundup)) if v > 0]
+    if not kinds:
+        return ""
+    return " What the till booked beside the charge stays booked from the clearing account (" + " and ".join(kinds) + \
+        "): settle that part."
 
 
 def return_gate(original: dict | None) -> tuple[str, str]:
@@ -191,7 +199,6 @@ def return_gate(original: dict | None) -> tuple[str, str]:
         return "Waiting", "Waiting for its sale to reach the folio first."
     if status == "Refused":
         why = "Its sale is on the auditor's list. If it is on the folio, take this amount off there. On the clearing account the sale and its return cancel out: no entry."
-        if float(original.get("clearing") or 0) > float(original.get("amount") or 0):
-            why += STAYS
+        why += stays(original)
         return "Refused", why
     return "go", ""

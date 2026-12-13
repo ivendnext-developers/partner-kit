@@ -33,6 +33,7 @@ class FakeShop:
 
     def list(self, dt, filters=None, fields=("name",), order_by="", limit=0):
         def keep(d, f, op, v):
+            assert op in ("=", "in"), f"filter {op} not in the stand-in"
             return d.get(f) in v if op == "in" else d.get(f) == v
         rows = [d for d in self.db.get(dt, {}).values() if all(keep(d, f, op, v) for f, op, v in filters or [])]
         if "*" in fields:
