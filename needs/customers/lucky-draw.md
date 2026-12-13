@@ -23,7 +23,7 @@ A campaign record and two buttons on it: *Count entries* and *Draw winners*. You
 - A credit note made in Desk after the day closed takes no entries off; the till's own returns do.
 - The app never draws a campaign twice, but someone with write on campaigns can still remove a result row or change a drawn one; its history shows it.
 - A draw may need a permit where you sell, and some countries require a free way to enter: both are the retailer's.
-- The sample does not yet show the customer's entries at the till or on the receipt; a service on the extension point `earn` can (card *what-a-sale-earned*).
+- On a site at POS build 2.1.0.782 or later the sample's service says at the till and on the receipt how many entries a sale earned, once its `earn` row is added (card *what-a-sale-earned*); before that build the receipt footer carries the rule.
 
 ## Tell the customer
 Every 200 you spend during the campaign is one entry; after the last day the winners are drawn, each entry with the same chance, and each winner wins once.

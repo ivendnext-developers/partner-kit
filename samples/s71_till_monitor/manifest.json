@@ -1,0 +1,428 @@
+{
+ "manifest_version": 2,
+ "app": "pp_tem",
+ "prefix": "PP TEM",
+ "title": "Till estate monitor",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Every iVendNext POS till device in every store on one Desk list, worst first. The service's pass, every 15 minutes, reads each enrolled device's last contact and the sales it last reported as not yet sent (the till's own Retail Device Trust), the till it is using and its store, and the till's POS day, and writes one PP TEM Till status row per device: Unsent sales, no contact; Day not closed; Unsent sales; No contact (locked, signed out, switched off or with no connection, for over an hour); Off (over three days); OK. A field on Warehouse, Till alerts go to, names a store's person. A Notification e-mails PP TEM IT and that person once when a device with sales it has not sent has had no contact for an hour. The install makes the roles and the app's own user; role_rights give PP TEM Integration read on Retail Device Trust, POS Terminal, POS Profile, Warehouse, POS Opening Entry, POS Closing Entry and System Settings, and PP TEM IT and PP TEM Store select on Warehouse and POS Terminal. It reads no customer, no sale and no amount, and posts nothing. allowed_urls is empty here; a partner writes its own.",
+ "allowed_urls": [],
+ "doctypes": [
+  {
+   "name": "PP TEM Till status",
+   "autoname": "field:device",
+   "title_field": "device_label",
+   "sort_field": "severity",
+   "sort_order": "ASC",
+   "track_changes": 0,
+   "fields": [
+    {
+     "fieldname": "device_label",
+     "fieldtype": "Data",
+     "label": "Till device",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "length": 140,
+     "description": "The device's name as the till enrolled it."
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "read_only": 1,
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2,
+     "description": "The store of the till the device is using, else the store it was enrolled at."
+    },
+    {
+     "fieldname": "till",
+     "fieldtype": "Link",
+     "label": "Till",
+     "read_only": 1,
+     "options": "POS Terminal",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 1,
+     "description": "The till the device is using (the till still names this device)."
+    },
+    {
+     "fieldname": "attention",
+     "fieldtype": "Select",
+     "label": "Attention",
+     "read_only": 1,
+     "options": "Unsent sales, no contact\nDay not closed\nUnsent sales\nNo contact\nOff\nOK",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2,
+     "description": "Worst first: Unsent sales, no contact; Day not closed; Unsent sales; No contact; Off; OK."
+    },
+    {
+     "fieldname": "quiet_since",
+     "fieldtype": "Datetime",
+     "label": "Quiet since",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "When the device last reached iVendNext, while it has had no contact for over an hour. A till checks in every minute while a cashier is signed in and it has a connection; locked (after 15 minutes with no touch), signed out, switched off or with no connection, it does not. Blank while it is in touch."
+    },
+    {
+     "fieldname": "held_sales",
+     "fieldtype": "Int",
+     "label": "Unsent sales",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "The sales the device last reported as not yet sent (at least this many on a device two cashiers share)."
+    },
+    {
+     "fieldname": "column_break_contact",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "at_risk",
+     "fieldtype": "Check",
+     "label": "Unsent sales at risk",
+     "read_only": 1,
+     "description": "Ticked while the device has sales it has not sent and no contact for over an hour: they reach iVendNext only when the cashier who took them signs in on it and presses Send now on the till's bar."
+    },
+    {
+     "fieldname": "held_reported_at",
+     "fieldtype": "Datetime",
+     "label": "Unsent sales reported at",
+     "read_only": 1,
+     "depends_on": "held_sales"
+    },
+    {
+     "fieldname": "held_by",
+     "fieldtype": "Link",
+     "label": "Unsent sales of",
+     "read_only": 1,
+     "options": "User",
+     "description": "The cashier whose unsent sales were counted: they sign in on this till and press Send now to send them.",
+     "depends_on": "held_sales"
+    },
+    {
+     "fieldname": "severity",
+     "fieldtype": "Int",
+     "label": "Severity",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "device",
+     "fieldtype": "Data",
+     "label": "Device record",
+     "read_only": 1,
+     "reqd": 1,
+     "unique": 1,
+     "set_only_once": 1,
+     "length": 140,
+     "description": "The till's own record of this device (Retail Device Trust): one row a device."
+    },
+    {
+     "fieldname": "section_day",
+     "fieldtype": "Section Break",
+     "label": "The till's day",
+     "depends_on": "day"
+    },
+    {
+     "fieldname": "day",
+     "fieldtype": "Data",
+     "label": "Day not closed",
+     "read_only": 1,
+     "length": 140,
+     "description": "The till's POS day still open (a POS Opening Entry)."
+    },
+    {
+     "fieldname": "day_opened",
+     "fieldtype": "Datetime",
+     "label": "Day opened",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_break_day",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "day_cashier",
+     "fieldtype": "Link",
+     "label": "Cashier",
+     "read_only": 1,
+     "options": "User"
+    },
+    {
+     "fieldname": "why_not_closed",
+     "fieldtype": "Data",
+     "label": "Why it is not closed",
+     "read_only": 1,
+     "length": 140
+    },
+    {
+     "fieldname": "alerts_to",
+     "fieldtype": "Link",
+     "label": "Alerts to",
+     "read_only": 1,
+     "options": "User",
+     "description": "The store's Till alerts go to, copied on every pass."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TEM IT",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TEM Store",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TEM Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_tem_alerts_to",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Till alerts go to",
+   "insert_after": "company",
+   "description": "Who gets an e-mail when one of this store's tills goes silent (usually its manager). Blank: head office IT only."
+  }
+ ],
+ "list_marks": [
+  {
+   "record_type": "PP TEM Till status",
+   "label": "Unsent sales, no contact",
+   "colour": "red",
+   "sequence": 10,
+   "conditions": [
+    {
+     "field": "severity",
+     "operator": "=",
+     "value": "1"
+    }
+   ]
+  },
+  {
+   "record_type": "PP TEM Till status",
+   "label": "Day not closed",
+   "colour": "orange",
+   "sequence": 20,
+   "conditions": [
+    {
+     "field": "severity",
+     "operator": "=",
+     "value": "2"
+    }
+   ]
+  },
+  {
+   "record_type": "PP TEM Till status",
+   "label": "Unsent sales",
+   "colour": "orange",
+   "sequence": 30,
+   "conditions": [
+    {
+     "field": "severity",
+     "operator": "=",
+     "value": "3"
+    }
+   ]
+  },
+  {
+   "record_type": "PP TEM Till status",
+   "label": "No contact",
+   "colour": "gray",
+   "sequence": 40,
+   "conditions": [
+    {
+     "field": "severity",
+     "operator": "=",
+     "value": "4"
+    }
+   ]
+  },
+  {
+   "record_type": "PP TEM Till status",
+   "label": "Off",
+   "colour": "gray",
+   "sequence": 50,
+   "conditions": [
+    {
+     "field": "severity",
+     "operator": "=",
+     "value": "5"
+    }
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP TEM Unsent sales",
+   "document_type": "PP TEM Till status",
+   "event": "Value Change",
+   "value_changed": "at_risk",
+   "channel": "Email",
+   "condition": "doc.at_risk == 1",
+   "subject": "Unsent sales: {{ doc.device_label }} at {{ doc.store }}",
+   "message": "<p>{{ doc.device_label }}{% if doc.till %} (till {{ doc.till }}){% endif %}{% if doc.store %} at {{ doc.store }}{% endif %} has {{ doc.held_sales }} sale(s) it has not sent to iVendNext, taken by {{ doc.held_by }}, and no contact since {{ doc.quiet_since }}.</p><p>They reach iVendNext when {{ doc.held_by }} signs in on that till, with a connection, and presses Send now on the till's bar. Until then they are only on the device.</p>{% if doc.day %}<p>Its day {{ doc.day }} is not closed: {{ doc.why_not_closed }}.</p>{% endif %}",
+   "recipients": [
+    {
+     "receiver_by_role": "PP TEM IT"
+    },
+    {
+     "receiver_by_document_field": "alerts_to"
+    }
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP TEM Till status",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/till_monitor.html#the-list"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP TEM Till monitor feed",
+   "description": "the till monitor service reads the till devices, tills, stores and days and writes the till status rows",
+   "events": [
+    "PP TEM Till status"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Retail Device Trust",
+   "role": "PP TEM Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Terminal",
+   "role": "PP TEM Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP TEM Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP TEM Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Opening Entry",
+   "role": "PP TEM Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Closing Entry",
+   "role": "PP TEM Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP TEM Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP TEM IT",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "POS Terminal",
+   "role": "PP TEM IT",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP TEM Store",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "POS Terminal",
+   "role": "PP TEM Store",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP TEM Till status": "Till status",
+    "PP TEM Unsent sales": "Till with unsent sales"
+   }
+  }
+ ]
+}

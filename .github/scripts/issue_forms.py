@@ -36,7 +36,7 @@ def header(src: str) -> str:
 
 def parse(md: str) -> tuple[str, str, str, list[dict]]:
     """name, about, issue title and the form's fields, in order."""
-    name, _, about = md.split("\n", 1)[0].lstrip("# ").partition(" — ")
+    name, _, about = md.split("\n", 1)[0].lstrip("# ").partition(": ")
     block = re.search(r"```markdown\n(.*?)\n```", md, re.S).group(1).split("\n")
     title = block[0].lstrip("# ").split("<")[0]
     fields: list[dict] = []

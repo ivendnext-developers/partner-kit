@@ -149,6 +149,11 @@ CANARIES = [
     ("a cut answer from the shop is unreachable, never a crash", "service/shop.py", 'ConnectionError, http.client.HTTPException) as e:',
      'ConnectionError) as e:',
      "test_service.AnswerCutShort.test_a_shop_answer_cut_short_is_the_shop_unreachable_never_a_crash"),
+    # the till's line (earn): the same rule the card is made by, and only the shop's signed call
+    ("the till's line judges the card's own spend", "service/earn.py", "    spent = gcs.spend(sale)",
+     "    spent = gcs.D(sale.get(\"grand_total\"))", "test_earn.Answers.test_stored_value_does_not_earn_at_the_till_either"),
+    ("an earn call is signed", "service/app.py", "if not secrets or all(earn.verify(ts, sig, raw, s) for s in secrets):",
+     "if False:", "test_earn.OneShopDoor.test_a_bad_or_old_signature_is_refused"),
 ]
 
 
@@ -158,9 +163,11 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
         kit = os.path.dirname(os.path.dirname(ROOT))
         dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
         shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("state", "__pycache__"))
-        for tool in ("feed_client", "manifest", "app_template"):     # app.py imports the template's handshake
+        for tool in ("feed_client", "manifest", "app_template", "contracts"):   # the handshake; earn's contract judge
             shutil.copytree(os.path.join(kit, "tools", tool), os.path.join(tmp, "r", "tools", tool),
                             ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(os.path.join(kit, "contracts"), os.path.join(tmp, "r", "contracts"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
         base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
                               capture_output=True, text=True, timeout=120,
                               env=dict(os.environ, PP_BEFORE=os.path.join(tmp, "before0.json")))

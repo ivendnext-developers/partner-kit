@@ -1,0 +1,49 @@
+# Till estate monitor
+
+A chain's head office needs to see every till at once: which have sales they have not sent while no one is signed in, which left their day open, and which no one is using, without calling every store. This recipe builds one Desk list of every till across the stores, worked out on a schedule from what the till already records, with an e-mail when sales are at risk. **Reference implementation:** `samples/s71_till_monitor/`.
+
+**Doors it uses:**
+
+- a hosted service that runs on a schedule;
+- the record API, read as the app's own user;
+- a manifest (a file of data, not code, that adds record types and settings to the retailer's iVendNext) with the app's one record type, a field on Warehouse, list marks, one notification and a feed registration that makes the app's user.
+
+It adds nothing to the till.
+
+**Who meets it:** head office IT every day (it reads the list and gets the e-mails); store managers when one of their tills has sales at risk.
+
+## Steps
+
+1. **Install the app** (`ivn try`, or from the App library). The install makes the record type, the roles *PP TEM IT* and *PP TEM Store*, a separate user for the app, and the field *Till alerts go to* on Warehouse.
+2. **Give *PP TEM IT*** to the people who watch the tills: each needs a user on the site, with an e-mail address.
+3. **On each store**, set *Till alerts go to* to its manager, and give store managers *PP TEM Store* with a user permission on their store.
+4. **Open *PP TEM Till status*.** The first pass runs within 15 minutes.
+
+## The list
+
+Each *PP TEM Till status* row is one device the till enrolled (the till's own *Retail Device Trust*), named by that device. Every 15 minutes the service reads, side by side, every enrolled device, the tills and their stores, the POS Profiles, the stores' *Till alerts go to*, the POS days still open, the closings still *Queued* or *Failed*, and the site's time zone. It works out each row and writes only the rows that changed:
+
+- **its store:** the store of the till the device is using (while that till still names the device), else the store of the POS Profile it was enrolled at;
+- **its attention**, worst first: *Unsent sales, no contact*; *Day not closed*; *Unsent sales*; *No contact*; *Off*; *OK*. A till checks in every minute while a cashier is signed in and it has a connection; locked (after 15 minutes with no touch), signed out, switched off or with no connection, it does not. So *No contact* (over an hour) never means *down*. Only *Unsent sales, no contact* needs someone now: those sales reach iVendNext when the cashier who took them signs in on that till and presses **Send now** on the till's bar (reconnecting never sends them by itself). A device with no contact for over three days and nothing unsent is *Off* (the till's own stale line);
+- **quiet since**, while it has no contact: when it last reached iVendNext. Blank while it is in touch, so a till that keeps checking in is never written again;
+- **unsent sales**, whose they are and when they were reported;
+- **the day**, when one is open on its till: when it opened, its cashier, and why it is not closed;
+- **alerts to:** the store's *Till alerts go to*.
+
+The list is sorted worst first, and a coloured mark labels each row that needs attention. A device revoked in the till's own device list loses its row on the next pass.
+
+## The e-mail
+
+The notification *PP TEM Unsent sales* fires when a row's *Unsent sales at risk* tick turns on: one e-mail to everyone with *PP TEM IT* and to the row's *Alerts to*, with the till, the store, how many sales are unsent and whose, and since when no one has been signed in. None while it stays at risk, none when the sales are sent. The fix is at the store: the cashier who took the sales signs in on the device, with a connection, and presses **Send now**.
+
+## Limits
+
+- It cannot tell a till that is down from one that is locked, signed out or without a connection: none checks in. A till with no connection reports the sales it takes only once it reconnects.
+- A device already at risk at install sends no e-mail; it is on the list.
+- A shared device's unsent sales are the last reporter's.
+- A day opened late yesterday reads *Day not closed* from midnight (the calendar day, as the daily flash reads it).
+- Handheld devices, and the Desk's own POS screen, are not on the list.
+
+## Make it your own
+
+`TEM_PREFIX` carries the app's prefix; `tools/manifest/rename.py` makes your copy. A service desk connector reads *PP TEM Till status* on its own feed registration and opens a ticket when a row turns *Unsent sales, no contact*.

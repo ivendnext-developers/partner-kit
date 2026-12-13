@@ -1,4 +1,4 @@
-# Blueprint example — Corvane Mobile
+# Blueprint example: Corvane Mobile
 
 *Corvane Mobile is an invented company: no real retailer, its needs and figures made up to show a blueprint filled in.*
 

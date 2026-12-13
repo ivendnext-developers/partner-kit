@@ -2,6 +2,7 @@
 
     POST /press/count   the shop's signed press of *Count entries* (``desk_action/1``)  →  200 {"message": …, "refresh": true}
     POST /press/draw    the shop's signed press of *Draw winners*                     →  200 {"message": …, "refresh": true}
+    POST /ivendnext/earn the shop's signed ``earn/1`` call after a sale is booked: the entries it earned (draw.earn_answer)
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many shops: the app template's handshake (shops.py)
 
@@ -58,6 +59,10 @@ READ_S = 6                           # one read may take this long, within BUDGE
                                      # and a hosted function's cold start (about 2.5 s, APPF run 9) comes first
 SALE_FIELDS = ["name", "customer", "customer_group", "base_grand_total", "base_rounded_total", "posting_date",
                "posting_time", "pos_profile"]
+EARN_PATH = "/ivendnext/earn"           # the till's line after Pay (extension point earn/1)
+EARN_BUDGET_S = 4.5                  # the earn subscription's 5 seconds, less the answer's way back
+EARN_READ_S = 2.0                    # one read inside the earn call
+EARN_CAMPAIGNS = 3                   # running campaigns read for one sale: the 5 seconds hold the sale and three
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
 NOT_SET_UP = ("Lucky draw is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
@@ -129,8 +134,8 @@ class Tenant:
             raise TenantError(f"{method} {path.split('/')[0]} -> an answer with no data")
         return data
 
-    def doc(self, doctype: str, name: str) -> dict:
-        return self._data("GET", f"{doctype}/{name}")
+    def doc(self, doctype: str, name: str, timeout: float | None = None) -> dict:
+        return self._data("GET", f"{doctype}/{name}", timeout=timeout)
 
     def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None) -> list:
         return self._data("GET", doctype, query={"fields": fields, "filters": filters, "limit_page_length": 0},
@@ -168,13 +173,14 @@ class Service:
             self.store = store or shops.open_store(conf)
         else:                                           # one shop, from the settings
             one = oneshop.settings(conf, ["PP_COUNT_SECRET", "PP_DRAW_SECRET"])
-            self.secrets = {"count": one["PP_COUNT_SECRET"], "draw": one["PP_DRAW_SECRET"]}
+            self.secrets = {"count": one["PP_COUNT_SECRET"], "draw": one["PP_DRAW_SECRET"],
+                            "earn": oneshop.value(conf, "PP_EARN_SECRET") or ""}   # the till's line: optional
             self.tenant = tenant
 
     def caller(self, headers, sub: str) -> tuple[str, list[str], object | None]:
         """(the shop's name, the secrets its press may be signed with, its door: None until it handed over a user's key)."""
         if not self.app:
-            return "-", [self.secrets[sub]], self.tenant
+            return "-", [s for s in [self.secrets[sub]] if s], self.tenant
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{sub}")]
@@ -276,6 +282,60 @@ class Service:
             # written unless the one update landed, and a second draw then finds Drawn
             return 502, {"error": str(e)}
 
+    def earn_read(self, door, context: dict, t0: float) -> dict:
+        """What the sale earned in each running campaign of its company (``draw.earn_answer``): the sale, the campaigns
+        whose days hold it (not drawn), and the customer groups when a campaign names some. Nothing is written."""
+        def left() -> float:
+            rest = EARN_BUDGET_S - (self.clock() - t0)
+            if rest <= 0:
+                raise TenantError("the earn call ran out of time")
+            return min(EARN_READ_S, rest)
+        try:
+            sale = door.doc("POS Invoice", context.get("invoice") or "", timeout=left())
+        except TenantError as e:
+            if e.code == 404:                   # a sale booked as another record (a Desk invoice): no draw line
+                return {"verdict": "none"}
+            raise
+        day = sale.get("posting_date")
+        names = door.rows(draw.CAMPAIGN, ["name"], [["company", "=", sale.get("company")], ["from_date", "<=", day],
+                                                      ["to_date", ">=", day]], timeout=left())
+        running, tree = [], None
+        for row in names[:EARN_CAMPAIGNS]:
+            c = door.doc(draw.CAMPAIGN, row["name"], timeout=left())
+            rules = draw.rules_of(c)
+            if draw.already_drawn(c) or isinstance(rules, str):
+                continue
+            groups = None
+            if rules.groups:
+                if tree is None:
+                    tree = door.rows("Customer Group", ["name", "lft", "rgt"], [], timeout=left())
+                groups = draw.groups_under(tree, rules.groups)
+            running.append((c, rules, groups))
+        return draw.earn_answer(sale, running, bool(context.get("walk_in")), context.get("currency_exponent", 2))
+
+    def earn(self, headers, raw: bytes) -> tuple[int, dict]:
+        """``POST /ivendnext/earn``: the shop's signed ``earn/1`` call after a sale is booked, checked like a press."""
+        t0 = self.clock()
+        try:
+            site, secrets, door = self.caller(headers, "earn")
+        except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was checked
+            return 503, {"error": "unavailable"}
+        stamp, signature = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
+        if not secrets or all(draw.verify(stamp, signature, raw, s) for s in secrets):
+            return 401, {"error": "the signature does not match"}
+        if testcall.is_test(headers=headers):
+            return testcall.answer("earn")
+        try:
+            context = json.loads(raw).get("context") or {}
+        except (ValueError, AttributeError):
+            return 400, {"error": "the body is not an earn call"}
+        if door is None:
+            return 200, {"verdict": "none"}     # not connected yet: the sale stands and nothing prints
+        try:
+            return 200, self.earn_read(door, context, t0)
+        except TenantError as e:                # the till reads "no answer"; the count on the campaign is unaffected
+            return 502, {"error": str(e)[:200]}
+
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:
         """One call: (status, answer). The web server below and the function entry both call this."""
         if method == "GET":
@@ -284,6 +344,8 @@ class Service:
             return shops.handle(self.store, self.app, path, headers, raw)
         if path in ROUTES:
             return self.press(ROUTES[path], headers, raw)
+        if path == EARN_PATH:
+            return self.earn(headers, raw)
         return 404, {"error": "not found"}
 
 

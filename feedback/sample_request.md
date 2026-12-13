@@ -1,4 +1,4 @@
-# Sample request — ask for a worked example, or a manifest installed
+# Sample request: ask for a worked example, or a manifest installed
 
 **For:** an iVendNext Partner, a licensed customer's IT team or the CitiXsys Consulting Team. You have placed a need on the ladder but cannot find a sample close enough to start from, or you have a manifest that you want installed on a sandbox. These forms are for members ([who can file](README.md)). **Reference:** the samples ([`../samples/`](../samples/)), the customer archetypes in guide chapter 15 ([Customer archetypes](../needs/README.md)) and the blueprint ([`../kit/blueprint.md`](../kit/blueprint.md)).
 

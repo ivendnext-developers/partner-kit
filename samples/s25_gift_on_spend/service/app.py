@@ -4,9 +4,10 @@
     GET  /health                    200 {"ok": 1}; many shops: 503 once no worker pass has finished for 3 minutes
     POST /ivendnext/connect         many shops: the app template's handshake (tools/app_template/service/shops.py)
     POST /ivendnext/disconnect
+    POST /ivendnext/earn            the shop's signed ``earn/1`` call after a sale is booked: what it earned (earn.py)
 
-The shop never calls this service: it has no till key, no check and no webhook. Everything it does starts from the
-shop's event feed, which it pulls (worker.py).
+The card itself starts from the shop's event feed, which it pulls (worker.py). The one call the shop makes is ``earn``,
+which says at the till what the sale earned and books nothing.
 
 On CitiXsys hosting, many shops run as a FUNCTION on a schedule (app.json "runs": "function", "schedule";
 ``lambda_handler`` below): each scheduled call is one pass of the shops it can claim (the feed, then the releases due), so
@@ -37,11 +38,13 @@ KIT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, HERE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import cards  # noqa: E402
+import earn  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
+import testcall  # noqa: E402
 import worker  # noqa: E402
-from shop import ShopError  # noqa: E402
+from shop import Shop, ShopError  # noqa: E402
 
 HEALTH_GRACE_S = 180
 
@@ -63,6 +66,44 @@ class Service:
             cards.use_prefix(conf["GCS_PREFIX"].strip())
         self.store = (store or shops.open_store(conf)) if self.app else None
 
+    def caller(self, headers) -> tuple[list[str], object | None]:
+        """(the secrets an ``earn`` call may be signed with, the shop's door: None until it handed over a user's key)."""
+        if not self.app:                         # one shop, from the settings
+            secret = oneshop.value(self.conf, "PP_EARN_SECRET")
+            door = (Shop(self.conf["PP_BASE"], self.conf["PP_KEY"], self.conf["PP_SECRET"], timeout=earn.READ_S)
+                    if all(oneshop.value(self.conf, k) for k in ("PP_BASE", "PP_KEY", "PP_SECRET")) else None)
+            return ([secret] if secret else []), door
+        site = shops.site_of(headers.get(shops.SITE_HEADER))
+        record = self.store.get(site) if site else None
+        secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:earn")]
+        try:
+            base, key, secret = api_credentials(record) if record else (None, None, None)
+        except ShopError:
+            return secrets, None
+        return secrets, (Shop(base, key, secret, timeout=earn.READ_S) if base else None)
+
+    def earn(self, headers, raw: bytes) -> tuple[int, dict]:
+        """``POST /ivendnext/earn``: checked like every signed call, then judged by the card's own rules (earn.py)."""
+        try:
+            secrets, door = self.caller(headers)
+        except Exception:                        # noqa: BLE001 — the shops store did not answer: nothing was checked
+            return 503, {"error": "unavailable"}
+        ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
+        if not secrets or all(earn.verify(ts, sig, raw, s) for s in secrets):
+            return 401, {"error": "the signature does not match"}
+        if testcall.is_test(headers):            # checked as a real call; nothing is read
+            return testcall.answer("earn")
+        try:
+            context = json.loads(raw).get("context") or {}
+        except (ValueError, AttributeError):
+            return 400, {"error": "the body is not an earn call"}
+        if door is None:
+            return 200, earn.NONE                # not connected yet: the sale stands and nothing prints
+        try:
+            return 200, earn.answer(door, context)
+        except ShopError as e:                   # the shop did not answer the read: the till reads "no answer"
+            return 502, {"error": str(e)[:200]}
+
     def healthy(self) -> bool:
         if self.scheduled:                       # a function: each scheduled call is its own pass, logged as it ends
             return True
@@ -75,6 +116,8 @@ def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[i
     if method == "POST":
         if svc.app and path in (shops.CONNECT, shops.DISCONNECT):
             return shops.handle(svc.store, svc.app, path, headers, raw, svc.keys)
+        if path == earn.PATH:
+            return svc.earn(headers, raw)
         return 404, {"error": "not found"}
     if path != "/health":
         return 404, {"error": "not found"}

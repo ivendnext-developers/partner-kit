@@ -15,6 +15,7 @@ A blueprint is one page per project that answers six questions: what does the pr
 5. Read (e) against the first four sections. Switch on each module that applies: its extra work joins the project.
 6. Write (f). If you do not write a risk down, you will see it on the day the project goes live.
 7. Keep the blueprint up to date as scope changes. Attach it, or link it, to any [point request](../feedback/point_request.md), [sample request](../feedback/sample_request.md) or [kit defect](../feedback/kit_defect.md) that concerns the project.
+8. Build and hand over every customization you agree as an installable app: [how](../recipes/deliver_as_an_app.md).
 
 **The verdict, in four words** (the needs catalog's). A color or icon may sit beside a word, but never replaces it:
 

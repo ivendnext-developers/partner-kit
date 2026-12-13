@@ -1,4 +1,4 @@
-# Kit defect — tell us a piece of the kit does not do what its recipe says
+# Kit defect: tell us a piece of the kit does not do what its recipe says
 
 **For:** an iVendNext Partner, a licensed customer's IT team or the CitiXsys Consulting Team who followed a kit recipe and got a wrong answer, an error or nothing. These forms are for members ([who can file](README.md)). **Reference:** the recipes ([`../recipes/`](../recipes/)) and the tools they name ([`../tools/`](../tools/)).
 

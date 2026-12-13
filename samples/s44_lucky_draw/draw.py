@@ -23,7 +23,7 @@ import datetime
 import hashlib
 import hmac
 import time
-from decimal import ROUND_FLOOR, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 
 PREFIX = "PP LDW"
 CAMPAIGN = "PP LDW Campaign"
@@ -298,3 +298,48 @@ def already_answer(drawn_on, drawn_by) -> dict:
     when = str(drawn_on or "")[:20] or "an earlier press"
     who = f" by {drawn_by}" if drawn_by else ""
     return message(f"Already drawn on {when}{who}. A draw is never repeated.", "warning", refresh=True)
+
+
+# ---------- what a sale earned, said at the till (the extension point ``earn/1``, contracts/pages/earn.md) ----------
+EARN_WALK_IN = "No entries: no customer on this sale."
+EARN_LINE_MAX = 48
+
+
+def _earn_fit(*options: str) -> str:
+    return next((o for o in options if len(o) <= EARN_LINE_MAX), options[-1][:EARN_LINE_MAX])
+
+
+def earn_answer(sale: dict | None, campaigns: list[tuple[dict, "Rules", set | None]], walk_in: bool,
+                exponent: int = 2) -> dict:
+    """The ``earn`` answer for one booked sale: for each running campaign whose till and group take it, the entries
+    ``entries_of`` gives it (the count the campaign's *Count entries* press will reach for this sale before any return),
+    one line a campaign, at most three. ``campaigns`` is ``(campaign, its rule, its groups or None)``. The lines print on
+    the customer's receipt; a campaign the sale is outside of says nothing. It writes nothing."""
+    def takes(rules: "Rules") -> bool:      # the campaign's days and tills hold the sale, whoever the customer
+        day = date_of((sale or {}).get("posting_date"))
+        return bool(day and rules.start <= day <= rules.end and (not rules.tills or sale.get("pos_profile") in rules.tills))
+    if walk_in or not sale or not sale.get("customer"):
+        return ({"verdict": "none", "lines": [EARN_WALK_IN]} if sale and any(takes(r) for _, r, _ in campaigns)
+                else {"verdict": "none"})
+    earned, short = [], []
+    for c, rules, groups in campaigns:
+        got = entries_of([sale], [], set(), rules, groups)
+        title = str(c.get("title") or c.get("name") or "").replace("<", "").replace(">", "").strip()
+        if got:
+            n = got[0][2]
+            word = "entry" if n == 1 else "entries"
+            earned.append(_earn_fit(f"{n} {word} in {title}.", f"{n} draw {word}."))
+            continue
+        in_scope = takes(rules) and (groups is None or sale.get("customer_group") in groups)
+        total = paid(sale)
+        if in_scope and total is not None and total < rules.spend:
+            cur = str(c.get("currency") or "").strip()
+            places = exponent if isinstance(exponent, int) and 0 <= exponent <= 4 else 2
+            gap = (rules.spend - total).quantize(Decimal(1).scaleb(-places), rounding=ROUND_CEILING)   # never short
+            short.append(_earn_fit(f"Spend {cur} {gap:,.{places}f} more for an entry.".replace("  ", " "),
+                              "Spend a little more for a draw entry."))
+    if earned:
+        return {"verdict": "earned", "lines": earned[:3]}
+    if short:
+        return {"verdict": "none", "lines": short[:3]}
+    return {"verdict": "none"}

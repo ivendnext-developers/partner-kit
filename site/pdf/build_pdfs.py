@@ -212,10 +212,10 @@ def form_body(errors: list, statuses: dict | None = None, src: str = TEMPLATE) -
                 f'<a href="{BASE}kit/blueprint_template.html">the template</a>. Filled in: '
                 f'<a href="{BASE}downloads/blueprint_example.pdf">the example</a>.')
     else:
-        m = re.match(r"# (Blueprint example — (.+))\n", text)
+        m = re.match(r"# (Blueprint example: (.+))\n", text)
         invented = next((p.strip().strip("*") for p in text.split("## ")[0].split("\n\n")[1:2]), "")
         if not m or "invented" not in invented:
-            errors.append(f"{src}: it must open with '# Blueprint example — ⟨name⟩' and a line saying the company is invented")
+            errors.append(f"{src}: it must open with '# Blueprint example: ⟨name⟩' and a line saying the company is invented")
         title, project = (m.group(1), m.group(2)) if m else ("Blueprint example", "")
         lede = (f'{esc(invented)} The blank form: <a href="{BASE}downloads/blueprint_form.pdf">blueprint_form.pdf</a>; '
                 f'how to fill it: <a href="{BASE}downloads/blueprint_how_to_fill.pdf">the one-page guide</a>.')
@@ -327,7 +327,7 @@ def missing_answers(body: str, src: str = EXAMPLE) -> list[str]:
     and each field's answer (a choice answer as its ticked box)."""
     text = (build.ROOT / src).read_text("utf-8")
     fields, _ = parse_template(text)
-    m = re.match(r"# Blueprint example — (.+)\n", text)
+    m = re.match(r"# Blueprint example: (.+)\n", text)
     want = [m.group(1)] if m else ["the retailer's name"]
     want += [p.strip().strip("*") for p in text.split("## ")[0].split("\n\n")[1:2]]
     shown = html.unescape(re.sub(r"<[^>]+>", " ", body))

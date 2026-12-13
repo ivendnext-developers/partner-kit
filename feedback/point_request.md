@@ -1,4 +1,4 @@
-# Extension-point request — ask for a new extension point, or for more from a published one
+# Extension-point request: ask for a new extension point, or for more from a published one
 
 **For:** an iVendNext Partner, a licensed customer's IT team or the CitiXsys Consulting Team whose blueprint has a need that no rung of the ladder can meet. These forms are for members ([who can file](README.md)). **Reference:** the catalog of extension points (guide chapter 9, [The extension points, and how to ask for a new one](../guide/09_points_and_requests.md)).
 
