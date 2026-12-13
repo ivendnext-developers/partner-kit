@@ -500,11 +500,25 @@ class ThePost(Base):
         self.run_pass(("return.booked", "R1"))
         self.assertIn("its round-up, to the round-up account", self.row("R1")["message"])
 
-    def test_a_blank_tip_code_leaves_the_chip_tip_off_the_folio_and_says_so_in_clearing(self):
+    def test_a_blank_tip_code_puts_the_chip_tip_on_the_charge_code_and_the_folio_equals_clearing(self):
+        """S63-TIPBLANK (0.1.6): a store that rings chip tips and leaves Tip code blank still gets a folio equal to what
+        the sale put on the clearing account, to the cent."""
+        self.t.db[SET][SET]["stores"][0]["tip_code"] = ""
+        sale(self.t, "S1", paid=((MODE, 106.68),), chip=((MODE, 10.67),))
+        self.run_pass(("sale.booked", "S1"))
+        charge = self.t.db[SET][SET]["stores"][0]["charge_code"]
+        self.assertEqual([(p["kind"], p["code"], p["amount"]) for p in self.hotel.posted],
+                         [("charge", charge, 106.68), ("tip", charge, 10.67)])
+        self.assert_agree("S1")
+
+    def test_a_blank_tip_code_with_a_round_up_still_agrees_to_the_cent(self):
         self.t.db[SET][SET]["stores"][0]["tip_code"] = ""
         sale(self.t, "S1", paid=((MODE, 106.68),), chip=((MODE, 10.67),), roundup=((MODE, 0.65),))
         self.run_pass(("sale.booked", "S1"))
-        self.assertEqual(self.folio_of("S1"), round(self.clearing_put("S1") - 10.67, 2))   # as the tip code's help says
+        charge = self.t.db[SET][SET]["stores"][0]["charge_code"]
+        self.assertEqual([p["code"] for p in self.hotel.posted if p["kind"] == "tip"], [charge])
+        self.assertEqual(self.folio_of("S1"), self.clearing_put("S1"))
+        self.assert_agree("S1")
 
     def test_a_round_up_waits_with_its_charge_and_goes_once(self):
         sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
@@ -554,11 +568,14 @@ class ThePost(Base):
         self.run_pass(("sale.booked", "S1"))
         self.assertNotIn("Journal Entry", asked)
 
-    def test_no_tip_code_posts_no_tip(self):
+    def test_no_tip_code_posts_a_typed_tip_on_the_charge_code(self):
+        """A tip typed in the Tip detail reaches the folio on the charge code too; it was never in iVendNext's books, so
+        Clearing leaves it out (the recipe says so)."""
         self.t.db[SET][SET]["stores"][0]["tip_code"] = ""
         sale(self.t, "S1", tip="5")
         self.run_pass(("sale.booked", "S1"))
-        self.assertEqual([p["kind"] for p in self.hotel.posted], ["charge"])
+        charge = self.t.db[SET][SET]["stores"][0]["charge_code"]
+        self.assertEqual([(p["kind"], p["code"]) for p in self.hotel.posted], [("charge", charge), ("tip", charge)])
 
     def test_other_events_are_marked_done_unread(self):
         self.feed.waiting = [{"id": "x", "doc_type": "Sales Invoice", "event": "invoice.booked", "doc_name": "ROLLUP-1"},

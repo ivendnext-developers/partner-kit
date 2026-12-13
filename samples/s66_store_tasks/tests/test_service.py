@@ -325,6 +325,15 @@ class DoorTest(Base):
 
 
 class RoutesTest(Base):
+    def test_the_page_says_when_the_checklist_is_done_and_what_follows_a_finding(self):
+        """The cold re-walk of 14 Dec (KITAPPSOWED-LEFT): a done line, a finding's next step, and Take photo's words."""
+        code, body, _ = self.svc.handle("GET", "/tsk/run/page.js", {}, b"")
+        js = body if isinstance(body, str) else body.decode() if isinstance(body, (bytes, bytearray)) else json.dumps(body)
+        for words in ("The checklist is done.", "starred left", "is on your to-do list: fix it, then set the finding to Resolved.",
+                      "is still open: set it to Resolved once it is fixed.", "Take a photo, or pick one from your files."):
+            self.assertIn(words, js)
+        self.assertNotIn('" is with "', js)        # the old words, which named no next step
+
     def test_the_page_is_served_at_both_addresses_and_framed_by_the_site(self):
         for path in ("/tsk/run/", "/tsk/certify/", "/tsk/run/page.js", "/tsk/certify/ivn-kit.css"):
             code, body, hdrs = self.svc.handle("GET", path, {}, b"")

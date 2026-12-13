@@ -44,6 +44,10 @@ ivn try
 
 ## Versions
 
+### 1.1.11
+
+- From the cold re-walks of 14 Dec, service only: a lot found already marked down says so as *already marked down before this press*, with the day its price began (*since 13 Dec 2026, until 14 Dec 2026*), so whoever pressed knows the press did not do it. The manifest is unchanged.
+
 ### 1.1.10
 
 - From the cold re-walks of 14 Dec: A lot whose item group has no *First markdown* is counted as that, never as *not yet due*; the question says the markdown is for every store, and asks one thing. The service changed.

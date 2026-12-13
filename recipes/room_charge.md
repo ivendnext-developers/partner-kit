@@ -40,7 +40,7 @@ An **exchange** of a Room Charge sale is refused at the till: the check dims eve
 
 1. Make the tile, its account and the till's payment row: the [restaurant docs](https://docs.ivendnext.com/docs/hospitality/charge-a-meal-to-a-room) walk the hotel's accounts person through it.
 2. Install the manifest. It adds the details *Room*, *Guest*, *Folio* and *Tip*, the check, the feed, the records and the *Room charges* workspace with its three counts (POS build `2.1.0.696` or later).
-3. On **PP RMC Settings**, one row per store: the hotel system, its connection, the charge code, the tip code, the round-up code (for a charity round-up at Pay; blank: the charge code) and the mode's name (*Room Charge* unless you named yours differently).
+3. On **PP RMC Settings**, one row per store: the hotel system, its connection, the charge code, the tip code (blank: the charge code), the round-up code (for a charity round-up at Pay; blank: the charge code) and the mode's name (*Room Charge* unless you named yours differently).
 4. Hide the details on themes that are not the hotel's: POS Studio, *Fields*, *Sale details*, *Hide*.
 
 ## Add your hotel system
@@ -56,7 +56,7 @@ Read your hotel system's "do not post" flag: some systems do not enforce it on t
 
 ## Limits
 
-- **The tip** reaches the folio once, on the hotel's tip code. From POS build `2.1.0.697`, the server rings it on the till's tip chip. The till books it from the clearing account to Tips payable, and the close names it. The worker posts the tip for that payment, read from the payment's tip journal. The worker posts a **Tip** typed in the detail only when no tip was rung on the chip, so the guest is never charged twice. On a split, a card payer's tip stays on the card.
+- **The tip** reaches the folio once, on the hotel's tip code, or the charge code when the store's tip code is blank. From POS build `2.1.0.697`, the server rings it on the till's tip chip. The till books it from the clearing account to Tips payable, and the close names it. The worker posts the tip for that payment, read from the payment's tip journal. The worker posts a **Tip** typed in the detail only when no tip was rung on the chip, so the guest is never charged twice. On a split, a card payer's tip stays on the card.
 - **The tile is online only,** as the till's Custom tiles are. Offline, the server takes cash or a card, or writes the room on a paper slip for the front desk.
 - **The hotel call** is capped at 1.5 seconds, inside the check's 3.
 - **One room per sale.** A sale carries one Room and one Guest, and all its Room Charge rows go to that folio. When a table splits across rooms, ring each room as a separate sale.

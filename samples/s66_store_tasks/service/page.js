@@ -123,6 +123,14 @@
     var words = answered + " of " + run.rows.length + " answered · score " + run.score + " %";
     if (run.findings) words += " · " + run.findings + (run.findings === 1 ? " finding" : " findings");
     if (run.status === "Certified") words += " · certified by " + run.certified_by;
+    else {
+      /* the line that says she is finished: every starred item answered (KITAPPSOWED's re-walk: no Done anywhere) */
+      var starred = run.rows.some(function (r) { return r.required; });
+      var left = run.rows.filter(function (r) { return r.required && !r.result; }).length;
+      if (left) words += " · " + left + " starred left";
+      else if (answered && answered === run.rows.length) words += " · The checklist is done.";
+      else if (starred) words += " · Every starred item is answered: the checklist is done.";
+    }
     text($("progress"), words);
     var list = $("rows"); list.textContent = "";
     run.rows.forEach(function (r) { list.appendChild(drawRow(run, r)); });
@@ -164,12 +172,16 @@
     li.appendChild(act);
     var by = !r.answered_by ? "" : r.answered_by === state.user ? " Answered by you." : " Answered by " + r.answered_by + ".";
     var who = r.sent_to === state.user ? "you" : (r.sent_to || "its owner");
+    /* what happens next, as the owner's to-do says it (tsk.py): never "is with you" with no next step */
+    var next = r.sent_to === state.user ? " is on your to-do list: fix it, then set the finding to Resolved." :
+      " is on the to-do list of " + who + ", who fixes it.";
     if (r.result === "Finding") {
-      li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + (r.finding || "") + " is with " + who + "." + by));
+      li.appendChild(make("p", "tsk-q-res tsk-q-found", "Not in order. Finding " + (r.finding || "") + next + by));
     } else if (r.result) {
       li.appendChild(make("p", "tsk-q-res", "In order." + by));
       /* a finding stays with its owner, even when the item is answered again in order */
-      if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + r.finding + " stays open with " + who + "."));
+      if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + r.finding + (r.sent_to === state.user ?
+        " is still open: set it to Resolved once it is fixed." : " is still open with " + who + ".")));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));
     return li;
@@ -201,6 +213,8 @@
         answered(run, r, a);
       }).catch(function () { note("Take the photo again: it could not be read."); });
     };
+    /* a browser says nothing when no camera or file picker opens: say first what should open */
+    note("Take a photo, or pick one from your files.");
     input.click();
   }
 

@@ -277,7 +277,13 @@ class Service:
                 if outcome in ("marked", "already") else None
             if now:         # what the lot rings at now, and before, so the person who pressed sees both prices
                 was = markdown.was_price(lot.get("item"), prices, price_list, today, now[2], item.get("stock_uom"))
-                shown.append((name, item.get("item_name") or lot.get("item") or "", *now, was))
+                since = None
+                if outcome == "already":    # the press found it marked down: say since when (the re-walk of 14 Dec)
+                    unit = now[2] or item.get("stock_uom")       # the unit of the price the answer shows
+                    mine = [r for r in prices if r.get("batch_no") == name and markdown.own(r)
+                            and (r.get("price_list") or price_list) == price_list and (r.get("uom") or unit) == unit]
+                    since = max((r.get("valid_from") or "" for r in mine), default="") or None
+                shown.append((name, item.get("item_name") or lot.get("item") or "", *now, was, since))
             elif outcome == "not_due":
                 due = markdown.due_of(lot, item, groups)
                 if due is None:             # no First markdown on its item group: never "not yet due" (the walk of 14 Dec)

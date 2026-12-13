@@ -185,10 +185,11 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((rights["Selling Settings"], rights["Price List"]), (["read"], ["read"]))
         hint = next(x for x in next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Expiry Worklist")["fields"]
                     if x["fieldname"] == "near")["description"]
-        self.assertIn("if your site has the Expiry markdown app; if not,", hint)
+        self.assertIn("if your site has the Expiry markdown app, then come back and press Refresh to see it here; if not,", hint)
         lot = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Worklist Lot")
         f = {x["fieldname"]: x for x in lot["fields"]}
         self.assertTrue(f["price"].get("in_list_view") and f["price"].get("read_only"))
+        self.assertIn("After a Mark down, press Refresh to see the new price here.", f["price"]["description"])
         self.assertEqual(f["days_left"].get("in_list_view"), 0)       # said 0, never left out, so an update drops it
 
     def test_the_one_origin_is_the_services(self):
