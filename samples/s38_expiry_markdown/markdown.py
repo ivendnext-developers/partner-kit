@@ -206,7 +206,7 @@ def due_lines(waiting) -> list[str]:
             day, pct, days = due
             out.append(f"{label}: due on {day_text(day.isoformat())} ({pct:g}% off at {_n(days, 'day', 'days')} left).")
         else:
-            out.append(f"{label}: its item group has no First markdown set.")
+            out.append(f"{label}: no First markdown on its item group.")
     return out
 
 
@@ -385,6 +385,6 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
             parts.append(_more(len(lines) - i))
             break
         parts.append(line)
-    warn = done < total or outcomes.get("changed") or outcomes.get("refused") or outcomes.get("no_price")
+    warn = done < total or outcomes.get("changed") or outcomes.get("refused") or outcomes.get("no_price") or outcomes.get("no_steps")
     return {"refresh": True, "message": {"title": "Mark down", "body": _fit(" ".join(parts) or "Nothing to do."),
                                          "level": "warning" if warn else "success"}}

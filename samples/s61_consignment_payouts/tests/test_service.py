@@ -84,7 +84,7 @@ class OweTest(unittest.TestCase):
         self.assertEqual((c["owed_sales"], c["owed"], c["owed_payout"]), (205.0, 92.0, name))
         self.assertEqual(out["message"]["body"], f"Owed 92.00 USD on 205.00 USD sold since the last payout, up to "
                                                  f"{app.datetime.date.today().day} {app.datetime.date.today().strftime('%b')} "
-                                                 f"{app.datetime.date.today().year}. Payout {name} is a draft: whoever pays consignors checks its lines and pays it.")
+                                                 f"{app.datetime.date.today().year}. Payout {name} is a draft: whoever pays consignors finds it under Payouts on this form.")
         self.assertLessEqual(len(out["message"]["body"]), 280)
         self.assertNotIn("workflow_state", [k for _, _, b in self.s.writes for k in b])   # nothing paid or booked
 

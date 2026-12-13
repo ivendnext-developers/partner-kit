@@ -936,7 +936,7 @@
      "fieldtype": "Table",
      "label": "Near expiry",
      "options": "PP RCL Worklist Lot",
-     "description": "Choose the store, save, then press Refresh to fill this list, with each lot's own price where it has one. To mark a lot down, press its row, then the lot's name (underlined) in the open row: the lot opens; press Mark down there, if your site has the Expiry markdown app; if not, ask whoever sets your prices to give the lot its own price."
+     "description": "Choose the store, save, then press Refresh to fill this list, with each lot's own price where it has one. To mark a lot down, press its row, then the → at the right of its Lot in the open row: the lot opens; press Mark down there, if your site has the Expiry markdown app; if not, ask whoever sets your prices to give the lot its own price."
     },
     {
      "fieldname": "gap_section",

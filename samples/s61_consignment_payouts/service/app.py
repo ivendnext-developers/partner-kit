@@ -439,7 +439,7 @@ class Service:
     def owe(self, door, consignor: str, user: str) -> dict:
         """*Work out a payout* on a consignor (CSGOWEDDOOR): the consignor's draft payout (a new one when it has none, for
         the company of its last payout, else the site's default company), worked out exactly as *Work out the payout*
-        does, then *Sold since the last payout*, *Owed* and the payout written on the consignor, and the payout opened.
+        does, then *Sold since the last payout*, *Owed* and the payout written on the consignor, and the figures said.
         Nothing is paid or booked: the payout stays a draft for whoever pays it."""
         t0 = self.clock()
         if not door.rows(consign.CONSIGNOR, ["name"], [["name", "=", consignor]], timeout=self.left(t0)):
@@ -479,11 +479,11 @@ class Service:
         day = consign.date_of(up_to)
         upto = f"{day.day} {day.strftime('%b')} {day.year}" if day else up_to
         if not float(p.get("payout_total") or 0) and not p.get("lines"):
-            words = f"Nothing owed: nothing of theirs sold since the last payout, up to {upto}. Draft payout {name} is open."
+            words = f"Nothing owed: nothing of theirs sold since the last payout, up to {upto}. Draft payout {name} is a draft."
         else:   # a draft the back office dated earlier keeps its date: the words say which
             words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on "
                      f"{consign.owed_words(p.get('sales_total'), cur)} sold since the last payout, up to {upto}. "
-                     f"Payout {name} is a draft: whoever pays consignors checks its lines and pays it.")
+                     f"Payout {name} is a draft: whoever pays consignors finds it under Payouts on this form.")
         self.fill_shares(door, t0)
         # the figures, and the consignor refreshed with them: never open_record, which the site refuses for a presser who
         # may not read payouts (the walk of 14 Dec: a shop's Role Permissions Manager copy had replaced the app's rights)

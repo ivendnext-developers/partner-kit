@@ -54,7 +54,7 @@ ivn try
 
 ### 1.2.2
 
-- From the cold re-walks of 14 Dec: *Work out a payout* answers with the figures and refreshes the consignor; it no longer opens the payout, which a site refuses for a presser who may not read payouts (a shop's own *Role Permissions Manager* copy replaces the app's rights). The consignor is found by name in Desk's search once saved (a press saves it). The service changed.
+- From the cold re-walks of 14 Dec: *Work out a payout* answers with the figures and refreshes the consignor; it no longer opens the payout, which a site refuses for a presser who may not read payouts (a shop's own *Role Permissions Manager* copy replaces the app's rights). The service changed.
 
 ### 1.2.1
 
