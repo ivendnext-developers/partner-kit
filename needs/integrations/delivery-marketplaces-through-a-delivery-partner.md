@@ -32,6 +32,7 @@ A small service of yours (or one the delivery partner builds) between a delivery
 - To hear of a change without reading, follow *Retail Kitchen Ticket* and *Retail Item Availability* on your event feed (seconds later, and never for your own user's writes). Ignore the sold-out labels and read `item_availability` on each event and on a timer: a sold-out that ends at its own time sends no event, and an item no longer listed is available.
 - Send a scheduled order when it is time to cook it; the board keeps a ticket for 12 hours.
 - Your app's user is set up as for the open check: one user per app, a row for each store with a register that lists each kitchen, *May Work a Kitchen Screen*, create, write, read, submit and cancel on Sales Order (run with the Sales User role: the void follows whoever may cancel the order), and read on *Retail Item Availability*. A printer cabled to a till answers `failed` with no ticket: use a network printer, or none for a kitchen screen only.
+- A grocery or retail store's delivery-app orders come in the same way as Sales Orders and are picked through the card *pick-task-from-a-sales-order* or *click-and-collect-board*, with no kitchen ticket; the catalogue and stock go out from your app. Not run.
 - Settlement is yours, as for any Sales Order: the invoice and the marketplace's payout. Where the marketplace collects the sales tax, agree with the customer how the order books it. Not run.
 
 ## Tell the customer

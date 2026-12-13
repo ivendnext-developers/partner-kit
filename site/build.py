@@ -869,6 +869,7 @@ def card_page(c, titles: dict, related: list = (), by_id: dict | None = None) ->
         return " · ".join(f"[{proof_title(p, titles)}]({rel(p, src)})" for p in ps) or "none yet"
     lines = [f"# {c.title}", "", f"> The customer asks: *{c.asks}*", "",
              f"- **Verdict:** {c.verdict}",
+             f"- **Where the answer comes from:** {catalogue.answer(c, sample_cards()).get('line')}",
              f"- **Door:** [{door_name(c.door)}](site:needs/door/{c.door}.html) · area: [{catalogue.AREAS[c.area]}](site:needs/{c.area}/index.html)"
              f" › [{topic_name(c)}](site:needs/{c.area}/index.html#{slug(topic_name(c))})",
              f"- **Recipe:** {proof('recipe')}", f"- **Sample:** {proof('sample')}"]
@@ -994,16 +995,7 @@ def need_apps(c, library: dict | None = None) -> list[dict]:
     """The App library apps that answer a need: those of its samples (site/sample_cards.json), then its own `app:` line (an app
     that is no sample). Each is {app, title, url}; the same app once. The finder and the need's own page name them."""
     library = sample_cards() if library is None else library
-    if getattr(c, "app_off", False):                    # `app: none`: the sample is a starting point, not an app that answers the need
-        return []
-    found = [a for p in c.paths("sample") if p.startswith("samples/") for a in library.get(p.rstrip("/").split("/")[1], [])]
-    found += [{"app": code, "title": title} for code, title in c.library_apps]
-    out, seen = [], set()
-    for a in found:
-        if a["app"] not in seen:
-            seen.add(a["app"])
-            out.append({"app": a["app"], "title": a["title"], "url": LIBRARY_APPS + a["app"]})
-    return out
+    return [{"app": code, "title": title, "url": LIBRARY_APPS + code} for code, title in catalogue.apps_of(c, library)]
 
 
 def catalogue_json(cards: list, titles: dict | None = None, pages: dict | None = None, related: dict | None = None,
@@ -1029,6 +1021,7 @@ def catalogue_json(cards: list, titles: dict | None = None, pages: dict | None =
     return json.dumps([{"id": c.id, "title": c.title, "area": c.area, "asks": c.asks, "status": c.status, "verdict": c.verdict,
                         "topic": c.topic, "door": c.door, "blocked_by": c.blocked_by, "recipe": c.recipe, "sample": c.sample,
                         "request": c.requests, "verified": c.verified, "limits": c.limits,
+                        "answer": {k: v for k, v in catalogue.answer(c, library).items() if k != "line"},
                         "tell": c.sections.get("Tell the customer", ""), "page": f"needs/{c.area}/{c.id}.html",
                         "door_name": door_name(c.door), "topic_name": topic_name(c), "area_name": catalogue.AREAS[c.area],
                         "build_step": build_step(c.door), "build_why": build_why(c.door),
@@ -1537,7 +1530,7 @@ ASKS_ADDED = {
                 "and which are required or read-only? Which screens can my app add, on the till and in the back office?",
     "guide/01c_how_the_data_travels.html": "A chain has its own loyalty system outside iVendNext: which calls go where on each sale, "
                 "and how does the reward get onto the sale? How does a phone retailer link the till to a telecom provider "
-                "for plan prices and activation?",
+                "for plan prices and activation? Which integration carries what between the till and an outside system?",
 }
 
 

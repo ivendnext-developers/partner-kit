@@ -9,6 +9,7 @@ python3 tools/needs/needs.py search price list from another     # the cards whos
 python3 tools/needs/needs.py show member-price-by-tier          # one card
 python3 tools/needs/needs.py blueprint line-quantity-cap reason-codes   # the rows for kit/blueprint_template.md section (b)
 python3 tools/needs/needs.py check                              # every card against the rules; CI runs it
+python3 tools/needs/needs.py answers                            # where each card's answer comes from, with its RFP code
 ```
 
 ## The verdict, in four words
@@ -76,7 +77,19 @@ One or two sentences the scoper can paste into the proposal.
 - `recipe` and `sample` name a file or folder in this repository, or `none`.
 - `app` (optional) names an App library app that answers the need and is no sample, as `app: <app code> = <title>`, several separated by `;` (the card *erp-sap-business-one*: `ivendnext_sap_b1 = SAP Business One`). The finder and the card's page then show *In the App library:* with each title linked to `library.ivendnext.app/apps/<app code>`, beside the apps of the card's samples (`site/sample_cards.json`). `app: none` turns the apps off for a card whose sample is only a starting point or a technique, not an app that answers the need (and a card with `app: none` does not count as reaching its sample's app). **Every app listed in `site/sample_cards.json` must have a need that names its sample in `sample:`** (or a card of its own): `needs.py check` refuses one no need reaches, so a new library app brings its need with it.
 - `related` (optional) names up to four other cards by id, comma-separated, for the card's *Related needs* list on the site; `needs.py check` refuses an id that is not a card, or the card's own. Most cards need none: the site adds the cards a card's text names (*the card ⟨id⟩*), those that share its sample, those that share its recipe, and those of its topic, up to four in all.
-- `verified` says where and when the card was last checked: `run on a sandbox ⟨date⟩ · POS ⟨version⟩` (naming the claims run when only some were), or `carried ⟨date⟩ · not re-run` for a card moved from an older page. `needs.py stale` lists the old ones; it is a to-do, never a failure.
+- `verified` says where and when the card was last checked: `run on a sandbox ⟨date⟩ · POS ⟨version⟩` (naming the claims run when only some were), `read ⟨date⟩ · ⟨what was read⟩; not run on a site` for a card checked against an App library card or the release's code but not run, or `carried ⟨date⟩ · not re-run` for a card moved from an older page. `needs.py stale` lists the old ones; it is a to-do, never a failure.
+- **Where the answer comes from** is worked out from the card, never written by hand, and shown on the card's page, by `needs.py show` and `needs.py answers`, and as `answer` in catalogue.json, in the words consultants use on an RFP, with its response code:
+
+  | Shown as | Code | When |
+  |---|---|---|
+  | **standard** | S | works as shipped: only where the card says `answer: standard` (below) |
+  | **configure** | C | door `configure`, and no App library app answers it |
+  | **listed app** | C | door `our-connector`, or an App library app answers it (its `app:` line or its sample's app); the app is named |
+  | **partner build** | X | any other door: a partner builds it |
+  | **not yet** | F | status `not-yet`: on our list, with no date |
+  | **not possible** | N | status `not-possible` |
+
+  `answer: standard` (optional) is the one value written by hand, on a *Ready* or *Ready, with limits* card answered by configuration or by our own app, whose `verified:` line names where it was seen working (never `carried` or `not run`); `needs.py check` refuses it anywhere else. T (a third-party product we connect to) is never derived: an app of ours is a listed app.
 - At most 40 lines (aim for 25). "Extension point" in full, never shortened. No customer's name, and no name but iVendNext's for the product.
 
 ## Adding a card

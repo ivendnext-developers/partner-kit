@@ -119,7 +119,7 @@ check("?q= fills it too, and ?list= wins", finder.given("?q=abc") === "abc" && f
 check("a line of nonsense finds no need", finder.fits(search, ms, "zzqxv wqkjh", cards).length === 0);
 
 // a line the catalogue does not hold: no verdict, the nearest offered, nothing in the plan until the reader picks one
-const OFF = ["Staff rota and shift scheduling", "Payroll for store staff", "Biometric login for cashiers", "Weighing scale items",
+const OFF = ["Staff rota and shift scheduling", "Mortgage advice for store staff", "Biometric login for cashiers", "Football pitch bookings",
              "Monthly report of sales by cashier", "Accounting general ledger", "Multi-currency support"];
 for (const line of OFF) check(`"${line}" gets no verdict`, shownFor(line) === null, shownFor(line)?.id);
 const off = finder.fits(search, ms, OFF[1], cards);

@@ -10,7 +10,8 @@ blocked-by: -
 recipe: recipes/payment_connector.md
 sample: none
 request: -
-verified: carried 2026-10-16 · not re-run
+app: ivendnext_pay_remote = Partner payment gateways
+verified: carried 2026-10-16 · not re-run; its app named from the App library 2026-12-13
 ---
 ## What you build
 Your payment connector on the gateway contract `paygw/1`.

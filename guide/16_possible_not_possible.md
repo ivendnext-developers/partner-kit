@@ -40,7 +40,7 @@ The catalogue's cards whose verdict is *Not yet* (a new extension point, or prod
 | A sandboxed function that runs on a till is compiled from Rust | JavaScript started too slowly on a slowed-down till stand-in; a function that only runs on the server may be JavaScript ([the Wasm kit](../tools/wasm_kit/README.md)) |
 | Till keys answer online only, and the request carries no money and no serial numbers | read money and serials from the booked sale, after it is booked |
 | An API key acts with its user's role; there are no scoped keys and no server-to-server sign-in grant | narrow the role; one user per app |
-| The kit's samples read the shared feed, whose key is not limited to one app (a scoped feed is an extension point: chapter 9); webhooks try three times, then stop | use the feed for anything you must not miss; a webhook is only a nudge |
+| The kit's older samples read the shared feed, whose key is not limited to one app; S22 and new apps read the feed scoped to their own app (an extension point: chapter 9); webhooks try three times, then stop | use the feed for anything you must not miss; a webhook is only a nudge |
 | Fields made required by a condition are checked in the Desk form only, not on API writes or imports | your service checks its own writes; a save rule of kind *required when* holds on every save, imports and API writes included (chapter 9) |
 | Who may edit a record in a workflow state is checked in the browser only | a save rule of kind *locked in state* holds on every save (chapter 9) |
 | Permissions hide an action, never a field | hide some fields on the till's screens with field rules, as far as the library's list goes (chapter 9) |

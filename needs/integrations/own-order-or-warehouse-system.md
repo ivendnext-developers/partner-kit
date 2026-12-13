@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/connected_app.md
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
 ---
 ## What you build
 Your outside app over the API and the event feed; the customer's systems stay its own, and you connect to them.

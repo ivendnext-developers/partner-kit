@@ -10,13 +10,13 @@ blocked-by: -
 recipe: recipes/customer_owned_loyalty.md
 sample: samples/s22_customer_loyalty
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
 ---
 ## What you build
 The customer's service reads each booked sale from the feed and credits its own ledger; the ledger may live in iVendNext as your manifest's records.
 
 ## Limits
-- The kit's samples read the shared feed, whose key is not limited to one app (a feed scoped to your app is an extension point, chapter 9).
+- A sale made offline earns when the till reconnects and sends it, which can be hours later.
 - Loyalty points are credited when the service is back: a sale waits in the feed while it is down.
 
 ## Tell the customer

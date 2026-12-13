@@ -7,7 +7,7 @@
 
 - **Handheld has no extension point of its own today.** There is nothing to install into it, no key for it to call, and no screen of yours inside it. Handheld does not print labels: it adds them to the back office's print list (an *Item Label Printing* draft), which a desktop utility prints, and it does not take the till's label layout. The scan source (chapter 9) is read by the till's scan, not by Handheld's.
 - **What Handheld books is a normal stock document in the retailer's iVendNext.** A count posts a Stock Reconciliation; receiving and transfers post the matching standard stock documents. So an outside app reads and reacts to them exactly as it reads anything else in the retailer's iVendNext: over the record API and the [event feed](../recipes/event_feed.md).
-- **Handheld books online only in its first release.** Receiving, transfers and counts need a connection. Nothing is queued on the device to be sent later.
+- **Handheld posts only while it is online.** If the connection drops, the lines already scanned stay on the device, even through sign-out, and the user reviews and posts each piece from *Docs*, *Held work*, when it is back; nothing posts on its own. A held count can expire and is counted again.
 
 ## When to use it
 
@@ -42,7 +42,7 @@ If the need is to **change what a Handheld screen does or shows**, that is produ
 ## When your service is down, and when the till is offline
 
 - **Your service is down:** your events wait in your queue and you catch up when you are back. Handheld is not affected: it books to iVendNext either way.
-- **Handheld is offline:** it does not book. Receiving, transfers and counts need a connection in its first release, so nothing reaches the retailer's iVendNext or your feed from a device with no network.
+- **Handheld is offline:** it does not post. What was scanned waits on the device until the user posts it from *Held work*, so it reaches the retailer's iVendNext and your feed only then.
 - **The till is offline:** unrelated to Handheld; a till's sales arrive when it syncs.
 
 ## Technical notes
@@ -55,7 +55,7 @@ If the need is to **change what a Handheld screen does or shows**, that is produ
 
 - **No Handheld document was booked in any kit test.** Handheld is not installed on the programme's test site. Which standard document each Handheld screen books was read from Handheld's own count code and scoping, not run.
 - **A sample that reacts to a stock document.** The system-sync sample handles sales and returns only; a stock-document handler is yours to write.
-- **Handheld offline,** because it has no offline writes yet.
+- **Handheld's held work,** posted after a connection returns: read from Handheld's code, not run in a kit test.
 
 ### Sources
 

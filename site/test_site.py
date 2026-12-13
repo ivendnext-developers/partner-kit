@@ -485,7 +485,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual([d["id"] for d in data[:len(cards)]], [f"needs/{c.area}/{c.id}.html" for c in build.by_asks(cards)])
         self.assertTrue(all((self.out / d["u"]).exists() for d in data))
         self.assertTrue({"recipe", "sample", "guide"} <= {d["k"] for d in data})
-        self.assertLessEqual((self.out / "search-index.json").stat().st_size, 560 * 1024)   # 173 cards measured 494 kB (22 Nov 2026), 176 cards 503 kB, 180 cards 534 kB (10 Dec); a card adds about 3 kB
+        self.assertLessEqual((self.out / "search-index.json").stat().st_size, 720 * 1024)   # 173 cards measured 494 kB (22 Nov 2026), 176 cards 503 kB, 180 cards 534 kB (10 Dec), 247 cards 623 kB (13 Dec); a card adds about 3 kB
 
     def test_the_synonym_list_is_whole_and_a_bad_group_is_red(self):
         groups = build.synonyms()
@@ -702,6 +702,12 @@ class SiteTests(unittest.TestCase):
         data = json.loads((self.out / "catalogue.json").read_text("utf-8"))
         self.assertEqual(sorted(d["id"] for d in data), sorted(c.id for c in build.catalogue.load(build.ROOT)))
         self.assertTrue(all((self.out / d["page"]).exists() for d in data))
+        self.assertTrue(all(d["answer"]["code"] in "SCXFN" and d["answer"]["words"] for d in data))   # the RFP skill reads it
+        by_id = {d["id"]: d for d in data}
+        self.assertEqual(by_id["erp-netsuite"]["answer"], {"source": "listed-app", "words": "listed app", "code": "C", "apps": ["NetSuite"]})
+        page = (self.out / by_id["erp-netsuite"]["page"]).read_text("utf-8")
+        self.assertIn("Where the answer comes from:", page)
+        self.assertIn("listed app (C): NetSuite", page)
 
     # ── what next, related needs, Plan a project (SITENEXT) ─────────────────────────────────────────────────────────
     def test_every_card_has_a_what_next_panel_by_its_verdict(self):
@@ -1658,7 +1664,7 @@ The till cannot do this yet; it can stop the sale at Pay.
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
-        wanted = "Branch sees only own + HQ stock\r\nItem price list with photos\r\nPayroll for store staff"
+        wanted = "Branch sees only own + HQ stock\r\nItem price list with photos\r\nMortgage advice for store staff"
         url = f"http://127.0.0.1:{server.server_address[1]}/needs/index.html?list={urllib.parse.quote(wanted)}"
         dom = subprocess.run([build_pdfs.chrome(), "--headless=new", "--disable-gpu", "--no-sandbox", "--virtual-time-budget=8000", "--dump-dom", url],
                              capture_output=True, text=True, timeout=120).stdout

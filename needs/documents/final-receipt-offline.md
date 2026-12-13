@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: none
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
 ---
 ## What you build
 Nothing a builder can do.
