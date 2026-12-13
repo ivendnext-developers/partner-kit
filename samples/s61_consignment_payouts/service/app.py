@@ -27,7 +27,7 @@ someone's edit. A press reads for at most ``BUDGET_S`` seconds; past it, it writ
 did not answer in time.
 
 ONE RETAILER (an env file):
-    PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_WORK_SECRET and PP_PAY_SECRET (handed back at install as
+    PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_WORK_SECRET, PP_PAY_SECRET and PP_OWE_SECRET (handed back at install as
     pp_csg:sub:work and pp_csg:sub:pay), PP_PORT (8161)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_csg), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
