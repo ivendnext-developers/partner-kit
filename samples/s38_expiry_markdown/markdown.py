@@ -206,7 +206,7 @@ def due_lines(waiting) -> list[str]:
             day, pct, days = due
             out.append(f"{label}: due on {day_text(day.isoformat())} ({pct:g}% off at {_n(days, 'day', 'days')} left).")
         else:
-            out.append(f"{label}: its item group has no markdown steps. Set them on the item group.")
+            out.append(f"{label}: its item group has no First markdown set.")
     return out
 
 

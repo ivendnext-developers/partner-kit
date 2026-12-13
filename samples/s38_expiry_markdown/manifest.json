@@ -57,7 +57,7 @@
    "on_draft": 1,
    "on_submitted": 0,
    "send_fields": "name, item, expiry_date",
-   "confirm_text": "Mark down each lot you chose that is due? The answer shows its old and new price, or the day it is due."
+   "confirm_text": "Mark down each lot you chose by its item group's first markdown, or its last one nearer expiry? The answer shows old and new price."
   }
  ],
  "role_rights": [
