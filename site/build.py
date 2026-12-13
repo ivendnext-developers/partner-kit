@@ -738,6 +738,7 @@ DOOR_NEXT = {
     "payer": "Test it with your service stopped: the cashier reads that the payer cannot be reached, and the customer pays it all or the sale is held.",
     "register-books": "Install the books on your sandbox, then submit a stock document of an item a book takes: one line per book, numbered, never edited.",
     "open-check": "Send every write twice with the same key: it is written once. Send that key again with other lines: it is refused.",
+    "earn": "Stop your service and ring a sale: the sale stands and the screen after Pay reads no answer; nothing prints for your app.",
     "station-ticket": "Move one ticket the same step twice: the second answers already. Then stop the live connection: your screen must read the whole board again every few seconds.",
     "sandboxed-function": "Run it on the till offline as well as online: it must give the same answer.",
 }
@@ -747,7 +748,7 @@ DOOR_NEXT = {
 EXTENSION_DOORS = {"check-before-payment", "document-check", "capture-on-event", "field-rules", "save-rules", "desk-action",
                    "partner-page", "scan-source", "label-layout", "wallet", "fiscal-reader", "payment-connector",
                    "fulfil-at-sale", "payer", "register-books", "open-check",
-                   "station-ticket"}
+                   "station-ticket", "earn"}
 BUILD_ORDER = [
     ({"configure", "receipt"}, "Configure first: the settings in iVendNext Desk that everything after them relies on."),
     ({"manifest"}, "Then your app's records and fields: the services and screens built after them read and write them."),
@@ -1242,7 +1243,8 @@ WORD_LIMIT = 3000                                         # a page of prose over
 # {a kit file: [(the part's address after the page's own, its title, the id of the heading it starts at)]}. A part runs up to the
 # next part's heading; what comes before the first part stays on the overview. A heading that is gone fails the build.
 SPLIT = {
-    "site/pages/whats_new.md": [("november", "November 2026: builds 2.1.0.697 to 2.1.0.742", "build-210742--30-november")],
+    "site/pages/whats_new.md": [("early-december", "Early December 2026: builds 2.1.0.748 to 2.1.0.779", "build-210779--7-december"),
+                                ("november", "November 2026: builds 2.1.0.697 to 2.1.0.742", "build-210742--30-november")],
     "recipes/manifest.md": [("steps", "Steps: write, check and install a manifest", "steps"),
                             ("more", "More you can add", "adding-details-to-a-sale"),
                             ("card", "What a retailer reads: the card and the guide", "what-a-retailer-reads-the-card-and-the-guide"),

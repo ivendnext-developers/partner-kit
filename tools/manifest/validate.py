@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/business_logic/manifest_check.py,
-# at development fb3dd9fd1af995b4bb3dcfc7c04fdb681213f98e. The shop's own checker (the install screen runs it) is the source;
+# at development 89ac3c693ca07ea1c4f9b71bd82959bd01484255. The shop's own checker (the install screen runs it) is the source;
 # this copy lets you check a manifest before you send it, and refuses the same manifests in the same words. Everything
 # below this header equals the source. A defect here is a defect there: report it with the Kit defect form (feedback/README.md).
 """The companion manifest — the VALIDATOR. Pure Python: no framework import, no network.
@@ -108,12 +108,42 @@ KINDS_V2 = (
     # record type, and default records made at install if missing
     "role_rights",
     "records",
+    # flowskind (2026-12-09): an automation flow (v16 sites), run as the app's own user
+    "automation_flows",
 )
 KINDS = KINDS_V1 + KINDS_V2
 # the manifest's own keys beside its kinds
 TOP_KEYS = {"manifest_version", "app", "prefix", "title", "version", "publisher", "description"}
 TOP_KEYS |= {"allowed_urls", "app_user_rights"}
 STD_FIELDS = {"name", "owner", "creation", "modified", "modified_by", "docstatus", "idx"}
+# The field names the framework keeps for every record. A record type's own field so
+# named refuses its save (*Fieldname owner is restricted*, ``core/doctype/doctype/doctype.py``);
+# a custom field is silently renamed (``custom_field.py`` adds a ``1``), so every read misses it
+RESTRICTED_FIELDNAMES = {
+    "name",
+    "parent",
+    "creation",
+    "owner",
+    "modified",
+    "modified_by",
+    "parentfield",
+    "parenttype",
+    "file_list",
+    "flags",
+    "docstatus",
+    # and the names a record keeps for itself (``model/document.py`` ``RESERVED_KEYWORDS``):
+    # the install refuses them as reserved keywords
+    "doctype",
+    "meta",
+    "permitted_fieldnames",
+    "dont_update_if_missing",
+    "_action",
+    "_doc_before_save",
+    "_parent_doc",
+    "_table_fieldnames",
+    "_non_computed_table_fieldnames",
+    "_weakref",
+}
 
 # ── the till's own records: ONE list (save_rules and partner_doccheck read it from here) ──
 # a sale the till booked and the day close (save rules only flag them; FLAG_ONLY)
@@ -273,6 +303,7 @@ KEYED = {
     "translations": ("language",),
     "role_rights": ("role",),
     "records": ("doctype", "values"),
+    "automation_flows": ("name", "document_type", "trigger_type", "actions"),
 }
 NUMBERING = {"autoname", "naming_rule"}  # a record type's own numbering, set by a property setter
 RECIPIENT_KEYS = {
@@ -293,6 +324,7 @@ NOTIFY_CODE_REASON = (
     "(doc.grand_total > 50000) and show them ({{ doc.field }}), with no call"
 )
 SHORTCUT_SCRIPT_KEYS = {"stats_filter", "format", "color"}
+CONDITION_WORDS_MAX = 140  # librarywalk72: a step's condition in words
 
 REFUSED_FIELD_TYPES = {
     "HTML": "an HTML field shows its own markup in Desk, which can carry script",
@@ -436,6 +468,29 @@ def help_address_ok(value) -> bool:
 _OUTSIDE_URL_RE = re.compile(r"(https?:)?//[A-Za-z0-9]", re.I)
 # the framework is reachable by its other names too (the pattern names them)
 _SHOP_DATA_RE = re.compile(r"\b(frappe|ivendframework|frappeclient)\b", re.I)
+# t3guflowsfinds (1): a template mark, {{ … }} or {% … %}. In a notification's subject or message
+# a mark may read the record (``doc.field``, ``if``, ``or``, a loop) but call nothing: the renderer
+# runs a call such as ``doc.db_set(…)`` with a Server Script's globals (measured on v16: the write
+# is refused and the notification silently never sends). An unclosed mark is refused with it
+_TEMPLATE_MARK_RE = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.S)
+# what a mark may hold beside a read: a quoted word (``or '(not set)'``) and the record's own
+# formatter for one of its fields (``doc.get_formatted('grand_total')``, as the kit's print teaches)
+_TEMPLATE_READS_RE = re.compile(
+    r"\bdoc\.get_formatted\(\s*(['\"])[a-z][a-z0-9_]*\1\s*\)|'[^']*'|\"[^\"]*\"", re.S
+)
+
+
+def template_calls(x) -> bool:
+    """A call inside a template mark (a ``(``), or a mark left open."""
+    if not isinstance(x, str):
+        return False
+    rest = _TEMPLATE_MARK_RE.sub("", x)
+    marks = _TEMPLATE_MARK_RE.findall(x)
+    return any("(" in _TEMPLATE_READS_RE.sub("", t) for t in marks) or bool(
+        re.search(r"\{\{|\{%", rest)
+    )
+
+
 # in a print format, the framework's raw SQL, its query builder and its outside fetchers are
 # refused (a TRIPWIRE: the six known evasions in the module's opening note pass)
 _PRINT_RAW_RE = re.compile(
@@ -669,6 +724,12 @@ def _fields(v: _V, where: str, owner: str, fields: list, engine: bool, single: b
             v.refuse(w, None, "a field must be an object")
             continue
         fn, ft = f.get("fieldname"), f.get("fieldtype")
+        if isinstance(fn, str) and fn in RESTRICTED_FIELDNAMES:
+            v.refuse(
+                w,
+                fn,
+                f"{fn} is a name every record already has; choose another field name",
+            )
         if engine and isinstance(fn, str) and not fn.startswith(v.fprefix):
             v.refuse(
                 w,
@@ -899,7 +960,7 @@ def _notifications(v: _V):
         if any(c and not _PLAIN_CONDITION_RE.fullmatch(str(c).strip()) for c in conditions):
             v.refuse(w, name, NOTIFY_CODE_REASON)
         for k in ("subject", "message"):
-            if isinstance(n.get(k), str) and _SHOP_DATA_RE.search(n[k]):
+            if isinstance(n.get(k), str) and (_SHOP_DATA_RE.search(n[k]) or template_calls(n[k])):
                 v.refuse(f"{w}.{k}", name, NOTIFY_CODE_REASON)
         # the framework sets this field after each alert and saves the record: the app's own field only
         prop = n.get("set_property_after_alert")
@@ -1136,6 +1197,21 @@ def _workflows(v: _V):
         for j, t in enumerate(trs if isinstance(trs, list) else []):
             if isinstance(t, dict):
                 _roles(v, f"{w}.transitions[{j}]", name, [t.get("allowed")])
+                # librarywalk72 (conditionwords): the step's condition in the partner's own words,
+                # shown on the package page in place of "its condition is met"; plain text, as a
+                # shortcut label is
+                words = t.get("condition_words")
+                if "condition_words" in t and not (
+                    isinstance(words, str)
+                    and 0 < len(words.strip()) <= CONDITION_WORDS_MAX
+                    and not set(words) & set('<>"&')
+                ):
+                    v.refuse(
+                        f"{w}.transitions[{j}]",
+                        name,
+                        f"condition_words is plain text of 1 to {CONDITION_WORDS_MAX} characters, "
+                        "with no <, >, \" or &: the step's condition as a store manager would say it",
+                    )
                 if "tasks" in t:
                     _step_tasks(v, f"{w}.transitions[{j}]", name, dt, t, seen)
         if "workflow_data" in wf:
@@ -1299,6 +1375,8 @@ DOWN_ANSWERS = {
     "price": ("no_adjustment",),
     # fixed — a payer service that cannot answer means no cover
     "payer": ("no_cover",),
+    # earn: fixed — the sale stands, nothing prints for that app
+    "earn": ("nothing",),
 }
 PAGE_KEYS = {
     "page_placement",
@@ -1314,6 +1392,11 @@ PAGE_KEYS = {
 def _extension_subscriptions(v: _V):
     for i, s in enumerate(v.list_of("extension_subscriptions")):
         w, key = f"extension_subscriptions[{i}]", s.get("key")
+        # librarywalk72 (checklabel): the install's save refuses it (partner_point.
+        # validate_subscription), so Check says it first, in its words
+        label = s.get("label")
+        if not isinstance(label, str) or not 0 < len(label.strip()) <= 40:
+            v.refuse(w, key, "The label must be 1 to 40 characters.")
         if "max_discount_percent" in s:
             v.refuse(
                 w,
@@ -1487,6 +1570,343 @@ def _records(v: _V):
         for k, x in values.items():
             if isinstance(x, str):
                 v.no_script(w, name if isinstance(name, str) else k, x)
+
+
+# ── flowskind: an automation flow in a package (v16 sites) ───────────────────
+# When a record is made, changed, submitted or cancelled, the site does the flow's steps, later, in
+# a background job, as the app's own user (``manifest_install.flow_values``). The four steps a
+# package may carry, by the words the flow's form shows, with the keys each takes and the engine's
+# own name for it (the installer writes that one).
+FLOW_TRIGGERS = (
+    "Doc Created",
+    "Doc Updated",
+    "Field Value Changed",
+    "Doc Submitted",
+    "Doc Cancelled",
+)
+FLOW_SET, FLOW_ADD = "Set Field Value", "Increment Field Value"
+FLOW_MAKE, FLOW_TELL = "Create Document", "Send Notification"
+FLOW_STEPS = {
+    FLOW_SET: ("SetFieldValue", ("field", "value", "values")),
+    FLOW_ADD: ("IncrementFieldValue", ("field", "amount")),
+    FLOW_MAKE: ("CreateDocument", ("doctype", "values")),
+    FLOW_TELL: ("SendNotification", ("channel", "recipients", "subject", "message")),
+}
+FLOW_WRITES = (FLOW_SET, FLOW_ADD)  # the two that save the record they aim at
+FLOW_KEYS = {
+    "name",
+    "document_type",
+    "trigger_type",
+    "trigger_field",
+    "from_value",
+    "to_value",
+    "filters",
+    "actions",
+}
+FLOW_STEP_KEYS = {"action_type", "target", "target_doctype"}
+# Python the engine evaluates inside the save (the flow's) or in the job (a step's), and the steps
+# that need one
+FLOW_CODE_KEYS = {"condition", "step_condition", "related_condition", "parent_step", "branch"}
+FLOW_USER_KEYS = {"run_as", "automation_user"}
+FLOW_REFUSED_STEPS = {
+    "callwebhook": "a flow in a package calls no address: the webhooks kind is the door, with an "
+    "address the consent shows and the thin body",
+    "assigntouser": "a flow in a package assigns nobody: it would name a user of the shop, which "
+    "a package cannot know; tell the record's owner (Send Notification to @owner)",
+    "runscript": "a script step runs partner code inside the shop's site",
+}
+# our own retail task, by its code and by its words (``APPLY_PRICE``): an admin's own flow may
+# pick it, a package's never
+for _k in ("applyapprovedprice", "applytheapprovedprice"):
+    FLOW_REFUSED_STEPS[_k] = (
+        "the approved price is applied when a person approves: name the task on the approval "
+        "step (workflows, tasks), never in a flow that runs by itself"
+    )
+FLOW_OPERATORS = ("=", "!=", ">", ">=", "<", "<=", "in", "not in", "like", "not like", "is")
+FLOW_NUMBERS = ("Int", "Float", "Currency", "Percent")
+FLOW_RECIPIENTS = ("@owner", "@assignees")
+FLOW_CHANNELS = ("Email", "System")
+# the one template a step's text may hold: a whole reference to a field of the record the step
+# aims at (doc) or of the record that started the flow (trigger)
+_FLOW_REFERENCE_RE = re.compile(r"\{\{\s*(doc|trigger)\.[a-z][a-z0-9_]*\s*\}\}")
+_FLOW_TEMPLATE_RE = re.compile(r"\{\{|\}\}|\{%|%\}|\{#|#\}")
+FLOW_TEMPLATE_REASON = (
+    "a step's text is a template the site runs with a Server Script's globals (reads with no "
+    "rights, writes, outside calls): it holds plain text and whole field references only, "
+    "{{ doc.field }} for the record the step aims at and {{ trigger.field }} for the record "
+    "that started the flow"
+)
+
+
+def _flow_text_ok(x) -> bool:
+    """Plain text, or text whose only template marks are whole field references."""
+    return not isinstance(x, str) or not _FLOW_TEMPLATE_RE.search(_FLOW_REFERENCE_RE.sub("", x))
+
+
+def _flow_filters_ok(filters) -> bool:
+    """A flow's filters as the form's builder stores them: rows ``[field, operator, value]``,
+    ``"and"`` / ``"or"`` between them, a nested list for a group. Field matches only."""
+    if not isinstance(filters, list):
+        return False
+    for x in filters:
+        if x in ("and", "or"):
+            continue
+        if isinstance(x, list) and x and isinstance(x[0], list):
+            if not _flow_filters_ok(x):
+                return False
+            continue
+        if not (
+            isinstance(x, list)
+            and len(x) == 3
+            and isinstance(x[0], str)
+            and _FIELD_RE.match(x[0])
+            and x[1] in FLOW_OPERATORS
+            and all(_plain_value(y) for y in (x[2] if isinstance(x[2], list) else [x[2]]))
+        ):
+            return False
+    return True
+
+
+def flow_step_name(x) -> str:
+    return re.sub(r"[^a-z]", "", str(x).lower())
+
+
+def flow_targets(f: dict) -> dict:
+    """``{link field: record type}`` for every record a flow's steps aim at besides the trigger."""
+    return {
+        s["target"]: s.get("target_doctype")
+        for s in f.get("actions") or []
+        if isinstance(s, dict) and isinstance(s.get("target"), str) and s["target"]
+    }
+
+
+def flow_rights(f: dict) -> dict:
+    """``{record type: rights}`` the app's own user needs to run a flow, and no more: the engine
+    asks read on the trigger and write on the record each step aims at (the trigger, unless the
+    step names a link) before any step runs, and create to make a record. Never submit. The
+    install gives its role exactly these (``manifest_install.grant_flow_rights``) and the consent
+    names them."""
+    out: dict = {}
+    steps = [s for s in f.get("actions") or [] if isinstance(s, dict)]
+
+    def give(dt, *rights):
+        if isinstance(dt, str) and dt:
+            out[dt] = sorted(set(out.get(dt, [])) | set(rights))
+
+    give(f.get("document_type"), "read")
+    for s in steps:
+        if s.get("target"):
+            give(s.get("target_doctype"), "read", "write")
+        else:
+            give(f.get("document_type"), "write")
+        if s.get("action_type") == FLOW_MAKE:
+            give(s.get("doctype"), "read", "write", "create")
+    return out
+
+
+def _automation_flows(v: _V):
+    """flowskind: what a flow in a package may hold. It acts by itself, as the app's own user, so
+    its refusals are the guard: field matches only, four steps, the app's own fields and record
+    types, the record's own people, never the till's own records."""
+    own_types = {
+        d.get("name"): d
+        for d in v.m.get("doctypes") or []
+        if isinstance(d, dict) and isinstance(d.get("name"), str)
+    }
+    for i, f in enumerate(v.list_of("automation_flows")):
+        w, name, dt = f"automation_flows[{i}]", f.get("name"), f.get("document_type")
+        if _within(dt, TILL_RECORDS):
+            v.refuse(
+                w,
+                name,
+                f"a flow on {dt}, one of the till's own records, is matched and queued inside "
+                "the till's save, and an error there stops the sale: start the flow from a "
+                "record the till does not write (a purchase order, a supplier, a record of the "
+                "app's own)",
+            )
+            continue
+        changed = f.get("trigger_type") == "Field Value Changed"
+        if (
+            f.get("trigger_type") not in FLOW_TRIGGERS
+            or (changed and not isinstance(f.get("trigger_field"), str))
+            # the site reads the two values only for a field's change, as plain text
+            or any(
+                k in f and not (changed and _plain_value(f[k])) for k in ("from_value", "to_value")
+            )
+        ):
+            v.refuse(
+                w,
+                name,
+                f"trigger_type is one of {', '.join(FLOW_TRIGGERS)}; Field Value Changed names "
+                "its trigger_field, and it alone takes from_value and to_value, each a plain "
+                "value (on any other trigger, match the value in filters)",
+            )
+        if set(f) & FLOW_CODE_KEYS or any(
+            isinstance(s, dict)
+            and (set(s) & FLOW_CODE_KEYS or s.get("step_type", "Action") != "Action")
+            for s in f.get("actions") or []
+        ):
+            v.refuse(
+                w,
+                name,
+                "a flow's conditions are field matches in filters ([field, operator, value]): "
+                "condition, step_condition and related_condition are Python the site evaluates "
+                "inside the shop's saves; an If needs one, and a Wait or a branch is not in a "
+                "package",
+            )
+        if set(f) & FLOW_USER_KEYS:
+            v.refuse(
+                w,
+                name,
+                "a flow in a package always runs as the app's own user, with its one role: "
+                "leave run_as and automation_user out",
+            )
+        for k in sorted(set(f) - FLOW_KEYS - FLOW_CODE_KEYS - FLOW_USER_KEYS):
+            v.refuse(
+                w,
+                name,
+                "'enabled' is not read: the install switches the flow on, and the administrator "
+                "switches it off on its record"
+                if k == "enabled"
+                else f"a flow carries {', '.join(sorted(FLOW_KEYS))}: '{k}' is not read",
+            )
+        if "filters" in f and not _flow_filters_ok(f["filters"]):
+            v.refuse(
+                w,
+                name,
+                "filters is a list of field matches, each [field, operator, value] with a plain "
+                f"value and one of {', '.join(FLOW_OPERATORS)}, joined by 'and' or 'or'",
+            )
+        steps = f.get("actions")
+        if not isinstance(steps, list) or any(not isinstance(s, dict) for s in steps):
+            v.refuse(w, name, "actions is a list of steps, each an object with its action_type")
+            continue
+        for j, s in enumerate(steps):
+            _flow_step(v, f"{w}.actions[{j}]", name, dt, s, own_types)
+
+
+def _flow_step(v: _V, w: str, name, dt, s: dict, own_types: dict):
+    kind = s.get("action_type")
+    if kind not in FLOW_STEPS:
+        v.refuse(
+            w,
+            name,
+            FLOW_REFUSED_STEPS.get(
+                flow_step_name(kind),
+                f"action_type is one of {', '.join(FLOW_STEPS)}: a flow in a package sets or "
+                "adds to the app's own field, makes one of the app's own records, or tells the "
+                "record's people",
+            ),
+        )
+        return
+    for k in sorted(
+        set(s) - FLOW_STEP_KEYS - set(FLOW_STEPS[kind][1]) - FLOW_CODE_KEYS - {"step_type"}
+    ):
+        v.refuse(
+            w,
+            name,
+            f"a {kind} step takes {', '.join(FLOW_STEPS[kind][1])}, and target with "
+            f"target_doctype: '{k}' is not read",
+        )
+    aimed = dt
+    if kind != FLOW_TELL and ("target" in s or "target_doctype" in s):
+        aimed = s.get("target_doctype")
+        if not (
+            isinstance(s.get("target"), str)
+            and _FIELD_RE.match(s["target"])
+            and isinstance(aimed, str)
+            and aimed
+        ):
+            v.refuse(
+                w,
+                name,
+                "target names a Link field of the flow's record type, and target_doctype the "
+                "record type that field links to: the step then acts on that linked record",
+            )
+            return
+        if _within(aimed, TILL_RECORDS):
+            v.refuse(
+                w,
+                name,
+                f"a step never aims at {aimed}, one of the till's own records: a save there "
+                "from the background can meet the till's own save of the same record; keep the "
+                "count on a record of the app's own that links to it",
+            )
+            return
+    texts = [s.get(k) for k in ("value", "subject", "message")]
+    values = s.get("values")
+    if (
+        ("values" in s and not (isinstance(values, dict) and values))
+        or not all(_plain_value(x) for x in [*(values or {}).values(), s.get("value", "")])
+        or (kind == FLOW_SET and ("field" in s) != ("value" in s))
+    ):
+        v.refuse(
+            w,
+            name,
+            "a step's values are plain (text or a number): value beside its field, or values "
+            "as an object of field names and plain values",
+        )
+        return
+    texts += list((values or {}).values())
+    if not all(_flow_text_ok(x) for x in texts):
+        v.refuse(w, name, FLOW_TEMPLATE_REASON)
+    for x in texts:
+        v.no_script(w, name, x)
+    if kind in FLOW_WRITES:
+        field = s.get("field") if isinstance(s.get("field"), str) else None
+        fields = set(values or {}) | ({field} if field else set())
+        own = _own_fields(v, aimed) - STD_FIELDS
+        if not fields or fields - own or any((aimed, x) in v.results for x in fields):
+            v.refuse(
+                w,
+                name,
+                f"a {kind} step writes one of the app's own fields on {aimed} (a field the "
+                "package adds there, or on its own record type): the step saves the record, so "
+                "a standard field (a price, a status, a discount) would change a figure nobody "
+                "chose",
+            )
+        elif kind == FLOW_ADD:
+            types = {x.get("fieldname"): x.get("fieldtype") for x in _added_fields(v, aimed)}
+            amount = s.get("amount")
+            if (
+                types.get(field) not in FLOW_NUMBERS
+                or isinstance(amount, bool)
+                or not isinstance(amount, (int, float))
+            ):
+                v.refuse(
+                    w,
+                    name,
+                    "Increment Field Value adds amount, a number, to one of the app's own "
+                    f"number fields ({', '.join(FLOW_NUMBERS)})",
+                )
+    elif kind == FLOW_MAKE:
+        d = own_types.get(s["doctype"]) if isinstance(s.get("doctype"), str) else None
+        fields = {x.get("fieldname") for x in (d or {}).get("fields") or [] if isinstance(x, dict)}
+        if d is None or d.get("istable") or d.get("issingle") or set(values or {}) - fields:
+            v.refuse(
+                w,
+                name,
+                "Create Document makes one of the app's own record types (a list this package "
+                "adds, never a table inside another record or a settings record), from values "
+                "that name its own fields: a flow never makes one of the shop's records",
+            )
+    elif kind == FLOW_TELL:
+        to = s.get("recipients")
+        if (
+            s.get("channel") not in FLOW_CHANNELS
+            or not isinstance(to, list)
+            or not to
+            or any(x not in FLOW_RECIPIENTS for x in to)
+            or "target" in s
+        ):
+            v.refuse(
+                w,
+                name,
+                "Send Notification goes by Email or System (the in-app bell) to the owner "
+                "(@owner) of the record that started the flow and the people it is assigned to "
+                "(@assignees), with its own subject and message: never a named user, an address "
+                "or an e-mail template, and it takes no target",
+            )
 
 
 def _desk_actions(v: _V):
@@ -1786,6 +2206,42 @@ def _translations(v: _V):
             v.no_script(f"translations[{i}]", t.get("language"), text)
 
 
+def _flow_warnings(m: dict) -> list[dict]:
+    """flowskind: a flow that installs and then does not do what its partner meant."""
+    out = []
+    flows = m.get("automation_flows")
+    for i, f in enumerate(
+        x for x in (flows if isinstance(flows, list) else []) if isinstance(x, dict)
+    ):
+        saves_trigger = any(
+            isinstance(s, dict) and s.get("action_type") in FLOW_WRITES and not s.get("target")
+            for s in f.get("actions") or []
+        )
+        if saves_trigger and f.get("trigger_type") == "Doc Updated":
+            out.append(
+                {
+                    "what": "flow_starts_itself",
+                    "where": f"automation_flows[{i}]",
+                    "text": "this flow starts on Doc Updated and its step saves the same record, "
+                    "so it starts itself again: three runs for one change (the site stops it "
+                    "there and logs an error). Give it a filter its own step makes false, or "
+                    "start it on Field Value Changed",
+                }
+            )
+        if saves_trigger and f.get("trigger_type") in ("Doc Submitted", "Doc Cancelled"):
+            out.append(
+                {
+                    "what": "flow_writes_a_submitted_record",
+                    "where": f"automation_flows[{i}]",
+                    "text": "this flow's step saves the record after it is submitted or "
+                    "cancelled: a cancelled record cannot be saved, and a submitted one only "
+                    "where the field is allow_on_submit and the app's own role has the submit "
+                    "right (role_rights; the install gives it write, never submit)",
+                }
+            )
+    return out
+
+
 def warnings(m) -> list[dict]:
     """What installs but needs the shop before it works, each ``{what, where, text}``. The product refuses a fiscal
     reader at ENABLE, not at insert (its writer rule runs only on an enabled reader), so the kit names it here.
@@ -1798,6 +2254,7 @@ def warnings(m) -> list[dict]:
         for k in m
         if k not in KINDS and k not in TOP_KEYS and k not in REFUSED_KINDS
     ]
+    out += _flow_warnings(m)
     # print formats warn with or without fiscal readers
     pf = _print_format_warnings(m)
     if not isinstance(m.get("fiscal_readers"), list):
@@ -1922,6 +2379,7 @@ def validate(m) -> list[dict]:
         _app_user_rights,
         _role_rights,
         _records,
+        _automation_flows,
     ):
         check(v)
     return v.out

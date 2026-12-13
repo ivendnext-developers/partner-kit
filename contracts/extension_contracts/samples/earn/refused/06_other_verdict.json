@@ -1,0 +1,10 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "A verdict earn does not take (a check's refuse): the sale is never stopped, so the answer is refused.",
+  "payload": {
+    "verdict": "refuse",
+    "reason": "Over the limit"
+  },
+  "expect_refusal": "the verdict is not earned or none"
+}

@@ -1,0 +1,12 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "Markup in a line: the whole answer is refused.",
+  "payload": {
+    "verdict": "earned",
+    "lines": [
+      "<b>1 gift card</b>"
+    ]
+  },
+  "expect_refusal": "each line must be plain text of 1 to 48 characters"
+}

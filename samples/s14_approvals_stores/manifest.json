@@ -3,7 +3,7 @@
  "app": "pp_aps",
  "prefix": "PP APS",
  "title": "Price change approvals across stores",
- "version": "0.4.0",
+ "version": "0.4.1",
  "publisher": "Partner Programme sample",
  "description": "A request to change a selling price names its STORE, the price now and the new price, and moves Requested -> Approved or Rejected by a native workflow. A store manager approves a change of up to 10% from the price now, for their own store's requests only (a User Permission on the store, one per person); head office approves any change. Approving runs iVendNext's own task Apply the approved price, which sets the new price on the price list in the same step (v16 sites); nobody approves their own request, and the approvers are mailed when a request waits.",
  "doctypes": [
@@ -160,7 +160,7 @@
      "next_state": "PP APS Approved",
      "allowed": "PP APS Store Manager",
      "allow_self_approval": 0,
-     "condition": "doc.price_now > 0 and doc.new_rate >= doc.price_now * 0.9 - 0.000001 and doc.new_rate <= doc.price_now * 1.1 + 0.000001",
+     "condition": "doc.price_now > 0 and doc.new_rate >= doc.price_now * 0.9 - 0.000001 and doc.new_rate <= doc.price_now * 1.1 + 0.000001", "condition_words": "the price now is set and the new price is within 10% of it",
      "tasks": [
       {
        "task": "Apply the approved price"

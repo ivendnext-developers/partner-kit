@@ -1,0 +1,77 @@
+{
+  "manifest_version": 2,
+  "app": "pp_flo",
+  "prefix": "PP FLO",
+  "version": "1.0.0",
+  "publisher": "PP FLO",
+  "doctypes": [
+    {
+      "name": "PP FLO Follow Up",
+      "autoname": "hash",
+      "fields": [
+        {
+          "fieldname": "purchase_order",
+          "fieldtype": "Link",
+          "options": "Purchase Order",
+          "label": "Purchase Order",
+          "reqd": 1
+        },
+        {
+          "fieldname": "note",
+          "fieldtype": "Small Text",
+          "label": "Note"
+        }
+      ]
+    }
+  ],
+  "custom_fields": [
+    {
+      "dt": "Supplier",
+      "fieldname": "pp_flo_orders",
+      "fieldtype": "Int",
+      "label": "Orders placed",
+      "read_only": 1
+    }
+  ],
+  "automation_flows": [
+    {
+      "name": "PP FLO Count an order on its supplier",
+      "document_type": "Purchase Order",
+      "trigger_type": "Doc Submitted",
+      "filters": [
+        [
+          "docstatus",
+          "=",
+          1
+        ]
+      ],
+      "actions": [
+        {
+          "action_type": "Increment Field Value",
+          "target": "supplier",
+          "target_doctype": "Supplier",
+          "field": "pp_flo_orders",
+          "amount": 1
+        },
+        {
+          "action_type": "Create Document",
+          "doctype": "PP FLO Follow Up",
+          "values": {
+            "purchase_order": "{{ doc.name }}",
+            "note": "Check the delivery date"
+          }
+        },
+        {
+          "action_type": "Send Notification",
+          "channel": "System",
+          "recipients": [
+            "@owner",
+            "@assignees"
+          ],
+          "subject": "Order {{ doc.name }} is counted",
+          "message": "A follow-up was made."
+        }
+      ]
+    }
+  ]
+}

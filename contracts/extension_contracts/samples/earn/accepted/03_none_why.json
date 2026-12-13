@@ -1,0 +1,11 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "A walk-in: no draw entries, and the line says why.",
+  "payload": {
+    "verdict": "none",
+    "lines": [
+      "No entries: no customer on this sale."
+    ]
+  }
+}

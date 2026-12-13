@@ -1,0 +1,8 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "Nothing to say: nothing shows and nothing prints for this app.",
+  "payload": {
+    "verdict": "none"
+  }
+}

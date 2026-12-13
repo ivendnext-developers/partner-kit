@@ -1,0 +1,57 @@
+{
+  "extension_point": "earn",
+  "contract": "sale_request",
+  "about": "A booked sale of 1,200.00, paid by card: what an earn service is sent once, after the booking.",
+  "payload": {
+    "point": "earn/1",
+    "context": {
+      "v": 1,
+      "point": "earn",
+      "stage": "sale",
+      "currency_exponent": 2,
+      "sale_ref": "POS-INV-00042",
+      "store": "Mall Branch - NM",
+      "pos_profile": "Mall Till 1",
+      "company": "Northgate Market",
+      "currency": "ZAR",
+      "lang": "en",
+      "operator": "cashier@northgate.example",
+      "customer": "CUST-0007",
+      "customer_group": "Individual",
+      "price_list": "Standard Selling",
+      "coupon_codes": [],
+      "sale_attributes": [],
+      "lines": [
+        {
+          "line_no": 1,
+          "item_code": "SHOE-42",
+          "item_name": "Trail Shoe 42",
+          "item_group": "Footwear",
+          "qty_milli": 1000,
+          "uom": "Nos",
+          "rate_minor": 120000,
+          "amount_minor": 120000,
+          "discount_minor": 0,
+          "is_free_item": 0,
+          "promo_qty_milli": 0,
+          "line_attributes": []
+        }
+      ],
+      "totals": {
+        "net_minor": 104348,
+        "tax_minor": 15652,
+        "discount_minor": 0,
+        "grand_minor": 120000
+      },
+      "offered_tenders": [],
+      "pos_opening": "POS-OPE-2026-00012",
+      "pos_terminal": "Mall Till 1 - Counter A",
+      "call": "sale",
+      "invoice": "POS-INV-00042",
+      "walk_in": false,
+      "paid_by": [
+        "Credit Card"
+      ]
+    }
+  }
+}

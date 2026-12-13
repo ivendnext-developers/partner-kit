@@ -16,7 +16,7 @@ verified: carried 2026-10-16 · not re-run; message limit added 2026-11-22, not 
 An outside app reads booked sales from the feed and issues the retailer's own gift card, released after the hold.
 
 ## Limits
-- The card is made after the sale, not on its receipt.
+- The card is made after the sale; the sample does not yet say so at the till or on the receipt, which a service on the extension point `earn` can (card *what-a-sale-earned*).
 - The kit has no way yet to send the number to the customer (the recipe, step 8). A route to try: a record of yours holding the customer's mobile number or e-mail, and the retailer's own Notification, as the card *post-sale-feedback* does by SMS. Not run for a gift card, and a Notification fires when your app writes the record, not at the till.
 - A return without the receipt names no sale, so it voids nothing.
 - The hold runs from the card's issue.

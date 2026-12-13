@@ -1,0 +1,12 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "A line of 49 characters: the whole answer is refused.",
+  "payload": {
+    "verdict": "earned",
+    "lines": [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ]
+  },
+  "expect_refusal": "each line must be plain text of 1 to 48 characters"
+}

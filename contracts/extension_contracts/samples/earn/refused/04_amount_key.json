@@ -1,0 +1,13 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "An amount in the answer: an answer never changes a sale, so the whole answer is refused.",
+  "payload": {
+    "verdict": "earned",
+    "lines": [
+      "1 gift card"
+    ],
+    "amount": 100
+  },
+  "expect_refusal": "the answer's keys are not the ones earned takes"
+}

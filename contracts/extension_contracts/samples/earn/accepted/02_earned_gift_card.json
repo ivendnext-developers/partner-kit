@@ -1,0 +1,11 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "Over the threshold: one gift card. Shown with a tick after Pay; printed on the customer's paper as 'Gift card: You earned 1 gift card, R100.'",
+  "payload": {
+    "verdict": "earned",
+    "lines": [
+      "You earned 1 gift card, R100."
+    ]
+  }
+}

@@ -17,7 +17,7 @@ A manifest with two record types: the **Consent** (customer, purpose, channel, G
 
 ## Limits
 - A sender that does not ask is not stopped: each sender reads the consent before it sends.
-- Uninstalling leaves the evidence files behind: delete the consents you no longer keep first.
+- Uninstalling keeps the evidence files, private, among the app's package record's attachments (from POS build 2.1.0.795), where a System Manager opens or deletes them; erasing a customer afterwards does not reach them, so delete the consents you no longer keep first.
 - E-mail's own unsubscribe link stays as it is; the app does not read it.
 
 ## Tell the customer

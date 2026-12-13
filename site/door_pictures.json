@@ -23,6 +23,7 @@
   "register-books": null,
   "open-check": "samples/s55_front_of_house/screenshots/05_floor_counter.png",
   "station-ticket": "samples/s59_kitchen_screen/screenshots/01_station.png",
+  "earn": null,
   "payment-connector": null,
   "our-connector": null,
   "receipt": null

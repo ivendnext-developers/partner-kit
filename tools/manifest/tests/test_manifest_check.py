@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/tests/test_manifest_check.py,
-# at development fb3dd9fd1af995b4bb3dcfc7c04fdb681213f98e; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
+# at development 89ac3c693ca07ea1c4f9b71bd82959bd01484255; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
 # report it with the Kit defect form (feedback/README.md).
 """Validator tests: stdlib only, no bench. Every fixture passes; each kept gate, planted into a good
 manifest, is refused with its own reason and nothing else; what Desk allows the shop's administrator
@@ -415,6 +415,26 @@ KEPT = [
         lambda m: m["workspaces"][0]["shortcuts"][0].update(stats_filter="x"),
         "stats_filter",
     ),
+    # Check refuses what the install's save refuses (a service label of 1 to 40 characters)
+    ("a long service label", KINDS, _sub(label="x" * 41), "1 to 40 characters"),
+    ("an empty service label", KINDS, _sub(label="  "), "1 to 40 characters"),
+    # a step's condition in the partner's words is plain text
+    (
+        "condition words with markup",
+        V2,
+        lambda m: m["workflows"][0]["transitions"][1].update(
+            condition="doc.x > 1", condition_words="<b>big</b>"
+        ),
+        "condition_words",
+    ),
+    (
+        "condition words too long",
+        V2,
+        lambda m: m["workflows"][0]["transitions"][1].update(
+            condition="doc.x > 1", condition_words="x" * 141
+        ),
+        "condition_words",
+    ),
     (
         "a shortcut label with markup",
         FULL,
@@ -444,6 +464,14 @@ KEPT = [
 
 # what Desk lets the shop's administrator do, which the checker refused before
 ALLOWED = [
+    (
+        "a step's condition in the partner's words",
+        V2,
+        lambda m: m["workflows"][0]["transitions"][1].update(
+            condition="doc.x > 1", condition_words="the price is above 1"
+        ),
+    ),
+    ("a service label of 40 characters", KINDS, _sub(label="x" * 40)),
     ("a record type without the prefix", FULL, lambda m: m["doctypes"][0].update(name="Line")),
     (
         "a notification on a shop type with a condition",

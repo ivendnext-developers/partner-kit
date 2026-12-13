@@ -1,0 +1,15 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "Four lines: the whole answer is refused.",
+  "payload": {
+    "verdict": "earned",
+    "lines": [
+      "a",
+      "b",
+      "c",
+      "d"
+    ]
+  },
+  "expect_refusal": "lines must be 1 to 3 lines"
+}

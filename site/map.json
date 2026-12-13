@@ -56,7 +56,8 @@
   "set_item_availability": "Mark an item sold out at one store (until a time or until cleared), clear it, or set the hours it is sold; not fenced to your user's stores.",
   "sales_order_to_kitchen": "Sends a submitted Sales Order's lines to the kitchen's stations: only what the kitchen does not have yet.",
   "item_names": "Each item's name in a language you name: a guest-ordering page shows the guest's language.",
-  "item_prices": "Many items' list prices at one store in one read: a guest-ordering page prices a whole menu in one call."
+  "item_prices": "Many items' list prices at one store in one read: a guest-ordering page prices a whole menu in one call.",
+  "assistant": "The address a person's own AI assistant connects to (v16): it works as that person, with that person's rights, once the retailer's administrator has switched the connection on. Not a call for your app."
  },
  "other_calls": [
   {
@@ -105,6 +106,10 @@
   "workflows": [
    "Workflows",
    "Approval states and the buttons that move a record between them, each limited to a role."
+  ],
+  "automation_flows": [
+   "Automation flows (v16)",
+   "When a record is made, changed, submitted or cancelled, set or add to your app's own fields, make one of your own records, or tell the record's owner, as your app's own user."
   ],
   "notifications": [
    "Notifications",
@@ -376,6 +381,15 @@
    ],
    "limit": "the time to answer (3 seconds unless raised, at most 10)",
    "sees": "`allow_and_flag` (the default: the submit goes on and the log row is flagged), `refuse` (*did not answer, so this document can't be submitted yet*), or `ask` (*did not answer. Submit anyway?*)"
+  },
+  {
+   "page": "earn",
+   "table": "calls",
+   "when": "Asked after the sale is booked, at any door",
+   "sends": "the booked sale once",
+   "answer": "`lines`: 1 to 3 lines of at most 48 plain characters (no markup).",
+   "limit": "3 seconds unless raised, at most 5",
+   "sees": "*⟨your label⟩: no answer.*"
   },
   {
    "page": "event_feed",

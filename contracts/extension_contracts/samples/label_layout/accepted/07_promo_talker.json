@@ -1,0 +1,13 @@
+{
+  "extension_point": "label_layout",
+  "contract": "declaration",
+  "about": "A 60 x 40 mm shelf talker for an item on promotion: the promotion's words (wrapping), the till's price, the price without the promotion and the end date. The promotion's three are empty for an item no promotion prices down; {price} still prints.",
+  "payload": {
+    "doctype": "Retail Label Layout",
+    "label_name": "LIB1 Talker",
+    "width_mm": 60,
+    "height_mm": 40,
+    "enabled": 1,
+    "template": "<div style=\"font:bold 10pt sans-serif\">{promo_text}</div><div style=\"font:9pt sans-serif;white-space:nowrap;overflow:hidden\">{item_name}</div><div style=\"font:bold 20pt sans-serif\">{currency} {price}</div><div style=\"font:8pt sans-serif\">Was {regular_price} · Until {promo_end}</div>"
+  }
+}
