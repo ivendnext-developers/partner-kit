@@ -1,13 +1,16 @@
 """What the shop's INSTALL stops on that its checker (``validate.py``, a byte-equal copy of the shop's own) passes.
 
 The install screen runs ``validate.py`` first; then the installer saves each record, and iVendNext's own save rules stop the
-install, which takes back what it had made. Two of those stops are worth knowing before you send the app, so ``ivn check`` says
+install, which takes back what it had made. Three of those stops are worth knowing before you send the app, so ``ivn check`` says
 them first, in the words the install would use:
 
 1. **A feed registration's description holds at most 140 characters.** The shop's Registered Application keeps its description
    in a field of 140 characters: *"'Application Description' ... will get truncated, as max characters allowed is 140"*.
 2. **A record type's name holds at most 61 characters.** iVendNext keeps a table for each: *"Doctype name is limited to 61
    characters"*. A long app name with a sample's long names can reach it.
+3. **A field of your record type is never both hidden and required with no default.** Nobody could fill it in Desk:
+   *"Field ⟨label⟩ in row ⟨n⟩ cannot be hidden and mandatory without default"* (POS build 2.1.0.798, APPF run 27). Show it read
+   only instead, or give it a default.
 
     python3 tools/manifest/site_rules.py samples/s33_click_and_collect/manifest.json    # exit 0 = none; 1 = refused
 
@@ -42,6 +45,11 @@ def refusals(m: dict) -> list[dict]:
         if isinstance(name, str) and len(name) > NAME_MAX:
             out.append({"where": f"doctypes[{i}]", "name": name,
                         "reason": f"Doctype name is limited to {NAME_MAX} characters ({len(name)}): use a shorter app name"})
+        for j, f in enumerate(_rows(d, "fields")):
+            if f.get("hidden") and f.get("reqd") and f.get("default") in (None, ""):
+                out.append({"where": f"doctypes[{i}].fields[{j}]", "name": f.get("fieldname"),
+                            "reason": f"Field {f.get('label') or f.get('fieldname')} in row {j + 1} cannot be hidden and "
+                                      "mandatory without default: show it read only, or give it a default"})
     for i, r in enumerate(_rows(m, "registered_applications")):
         d = r.get("description")
         if isinstance(d, str) and len(d) > DESCRIPTION_MAX:

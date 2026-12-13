@@ -41,6 +41,24 @@ class LongNames(unittest.TestCase):
         self.assertIn("limited to 61", site(m)[0]["reason"])
 
 
+class HiddenAndRequired(unittest.TestCase):
+    def test_a_hidden_required_field_with_no_default_is_refused_and_shown_or_defaulted_passes(self):
+        m = copy.deepcopy(BASE)
+        m["doctypes"] = [{"name": "PP CCB Row", "fields": [{"fieldname": "key", "fieldtype": "Data", "label": "Key",
+                                                            "reqd": 1, "hidden": 1}]}]
+        self.assertIn("cannot be hidden and mandatory without default", site(m)[0]["reason"])
+        m["doctypes"][0]["fields"][0]["default"] = "x"
+        self.assertEqual(site(m), [])
+        m["doctypes"][0]["fields"][0].pop("default")
+        m["doctypes"][0]["fields"][0]["hidden"] = 0
+        self.assertEqual(site(m), [])
+
+    def test_no_sample_has_one(self):
+        for f in sorted((HERE.parents[2] / "samples").glob("*/manifest.json")):
+            bad = [r for r in site(json.loads(f.read_text())) if "hidden" in r["reason"]]
+            self.assertEqual(bad, [], f.parent.name)
+
+
 class FeedDescription(unittest.TestCase):
     """The shop's Registered Application keeps 140 characters of description."""
 
