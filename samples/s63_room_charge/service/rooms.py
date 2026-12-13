@@ -163,7 +163,7 @@ def work_of(inv: dict, s: dict, leg_tip: float | None = 0.0, roundup: float = 0.
     row = {"sale": inv["name"], "status": "Sending", "day": inv.get("posting_date"), "store": s["store"], "room": room,
            "guest": guest, "folio": folio_id(d[FOLIO]) if fits else "", "currency": inv.get("currency"), "amount": amount,
            "tip": tip, "clearing": round(amount + leg_tip + roundup, 6), "return_of": inv.get("return_against") if is_return else None}
-    if roundup:                 # only then: a site still on an earlier package has no Round-up field on its Post rows
+    if roundup:                 # a site on an earlier package drops it (no such field); the worker reads it again to resend
         row["roundup"] = roundup
     return row
 

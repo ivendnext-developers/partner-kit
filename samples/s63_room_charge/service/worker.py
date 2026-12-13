@@ -170,8 +170,10 @@ class Pass:
         if "roundup" in row or row.get("return_of") or not float(row.get("clearing") or 0) > float(row.get("amount") or 0):
             return row
         inv, s = self.t.get("POS Invoice", row["name"]), self.stores.get(row.get("store") or "")
-        roundup = self.leg_extras(inv, s["mode"])[1] if inv and s else 0.0
-        return dict(row, roundup=roundup) if roundup else row
+        tip, roundup = self.leg_extras(inv, s["mode"]) if inv and s else (0.0, 0.0)
+        # only a round-up its Clearing already counts: a row the earlier function left Waiting at the update counted none
+        counted = abs(float(row["clearing"]) - float(row["amount"]) - float(tip or 0) - roundup) < 0.005
+        return dict(row, roundup=roundup) if roundup and counted else row
 
     def rows(self, status: str) -> list[dict]:
         # every field ("*"): a site still on an earlier package has no Round-up field, and a read naming it would be refused

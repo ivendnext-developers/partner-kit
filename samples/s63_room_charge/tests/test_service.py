@@ -534,6 +534,15 @@ class ThePost(Base):
         self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 117.35), ("roundup", 0.65)])
         self.assert_agree("S1")
 
+    def test_a_row_the_earlier_function_left_waiting_is_resent_as_it_counted(self):
+        """At the update, a row 0.1.4 wrote (Clearing without the round-up) is resent as it was: no line its Clearing
+        does not count (Fable's review)."""
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
+        self.t.put(POST, "S1", sale="S1", status="Waiting", day="2026-11-08", store=STORE, room="412", guest="Smith",
+                   folio="R-1001", currency="USD", amount=117.35, tip=0.0, clearing=117.35, return_of=None)
+        self.run_pass()
+        self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 117.35)])
+
     def test_a_sale_with_neither_reads_no_journal(self):
         sale(self.t, "S1", paid=((MODE, 117.35),))
         real, asked = self.t.list, []
