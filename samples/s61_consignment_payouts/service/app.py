@@ -203,8 +203,8 @@ class Service:
 
     def caller(self, headers, sub: str) -> tuple[str, list[str], object | None]:
         """(the site's name, the secrets its press may be signed with, its door: None until it handed over a user's key)."""
-        if not self.app:
-            return "-", [self.secrets[sub]], self.tenant
+        if not self.app:                # an unset secret signs nothing (PP_OWE_SECRET before 1.2.1)
+            return "-", [self.secrets[sub]] if self.secrets[sub] else [], self.tenant
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{sub}")]
@@ -411,6 +411,11 @@ class Service:
                                                 "settled_to": min(up_to, datetime.date.today()
                                                                   - datetime.timedelta(days=1)).isoformat()
                                                 if complete else None})
+        try:                            # the consignor's owed figures were this payout's: now paid (CSGOWEDDOOR)
+            door.update(consign.CONSIGNOR, p["consignor"], {"owed": 0, "owed_sales": 0, "owed_payout": "",
+                                                           "owed_on": datetime.date.today().isoformat()})
+        except TenantError:             # a site still on 1.2.0 has no such fields: the payout is paid all the same
+            pass
         return consign.paid_answer(p.get("payout_total") or 0, p.get("currency") or "")
 
     def owe(self, door, consignor: str, user: str) -> dict:
@@ -450,11 +455,17 @@ class Service:
         if said["message"]["level"] == "warning":
             return said
         p = door.doc(consign.PAYOUT, name, timeout=self.left(t0))
-        cur = p.get("currency") or ""
+        cur, up_to = p.get("currency") or "", str(p.get("up_to") or datetime.date.today().isoformat())[:10]
         door.update(consign.CONSIGNOR, consignor, {"owed_sales": p.get("sales_total") or 0, "owed": p.get("payout_total") or 0,
-                                                  "owed_on": datetime.date.today().isoformat(), "owed_payout": name})
-        words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on {consign.owed_words(p.get('sales_total'), cur)} sold "
-                 f"since the last payout. Payout {name} is a draft: check its lines, then pay it.")
+                                                  "owed_on": up_to, "owed_payout": name})
+        day = consign.date_of(up_to)
+        upto = f"{day.day} {day.strftime('%b')} {day.year}" if day else up_to
+        if not float(p.get("payout_total") or 0) and not p.get("lines"):
+            words = f"Nothing owed: nothing of theirs sold since the last payout, up to {upto}. Draft payout {name} is open."
+        else:   # a draft the back office dated earlier keeps its date: the words say which
+            words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on "
+                     f"{consign.owed_words(p.get('sales_total'), cur)} sold since the last payout, up to {upto}. "
+                     f"Payout {name} is a draft: check its lines, then pay it.")
         return {"message": {"title": "Consignment payouts", "body": consign._fit(words), "level": "success"},
                 "open_record": {"doctype": consign.PAYOUT, "name": name}}
 

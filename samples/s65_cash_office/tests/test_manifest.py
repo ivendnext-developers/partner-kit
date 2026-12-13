@@ -74,6 +74,19 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(steps[(f"{P} Variance Review", f"{P} With treasury", f"{P} Accepted")], {"Accounts Manager"})
         self.assertEqual(self.flows[f"{P} Variance Review"]["states"][0]["state"], f"{P} To review")
 
+    def test_1_0_1_banking_after_the_day_closes_hand_over_when_ready_and_the_receipt_by_default(self):
+        """The supermarket walk of 10 Dec (COFDESKWALK 5, 6, 7)."""
+        bank = {f["fieldname"]: f for f in self.types[f"{P} Banking"]["fields"]}
+        self.assertEqual(bank["safe_day_state"].get("fetch_from"), "safe_day.workflow_state")
+        (rule,) = [r for r in self.m["save_rules"] if r["record_type"] == f"{P} Banking" and r["kind"] == "required_when"]
+        self.assertEqual((rule["field"], rule["conditions"]), ("close_first", [{"field": "safe_day_state", "operator": "=",
+                                                                                  "value": f"{P} Open"}]))   # cof.S_OPEN
+        (h,) = [a for a in self.m["desk_actions"] if a["service"] == "handover"]
+        self.assertIn({"field": "crew_id", "operator": "is set"}, h["conditions"])
+        self.assertIn({"field": "receipt", "operator": "is set"}, h["conditions"])
+        self.assertIn({"doc_type": f"{P} Banking", "property": "default_print_format", "property_type": "Data",
+                       "value": f"{P} Cash collection receipt"}, self.m["property_setters"])
+
     def test_a_closed_day_a_handed_over_banking_and_an_accepted_review_are_locked(self):
         locks = {r["record_type"]: r for r in self.m["save_rules"] if r["kind"] == "locked_in_state"}
         safe = {f for f in self.fields("Safe Day") if not f.startswith(("cb_", "sb_"))}

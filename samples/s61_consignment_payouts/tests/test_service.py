@@ -82,8 +82,9 @@ class OweTest(unittest.TestCase):
         self.assertNotIn("refresh", out)                   # the answer opens the payout: never both
         c = self.s.consignors["C1"]
         self.assertEqual((c["owed_sales"], c["owed"], c["owed_payout"]), (205.0, 92.0, name))
-        self.assertEqual(out["message"]["body"], f"Owed 92.00 USD on 205.00 USD sold since the last payout. Payout {name} "
-                                                 "is a draft: check its lines, then pay it.")
+        self.assertEqual(out["message"]["body"], f"Owed 92.00 USD on 205.00 USD sold since the last payout, up to "
+                                                 f"{app.datetime.date.today().day} {app.datetime.date.today().strftime('%b')} "
+                                                 f"{app.datetime.date.today().year}. Payout {name} is a draft: check its lines, then pay it.")
         self.assertLessEqual(len(out["message"]["body"]), 280)
         self.assertNotIn("workflow_state", [k for _, _, b in self.s.writes for k in b])   # nothing paid or booked
 
@@ -110,6 +111,27 @@ class OweTest(unittest.TestCase):
         self.assertEqual(self.owe(secret="w-secret")[0], 401)
         raw = body("CSG-P-1")                               # a payout sent to the consignor's button
         self.assertEqual(self.svc.handle("POST", "/csg/owe", signed(raw, "o-secret"), raw)[0], 400)
+
+    def test_o7_paying_the_payout_clears_the_consignors_owed_figures(self):
+        code, out = self.owe()
+        name = out["open_record"]["name"]
+        self.s.payouts[name].update(paid_with="Cash", paid_on="2026-12-14")
+        raw = body(name)
+        code, out = self.svc.handle("POST", "/csg/pay", signed(raw, "p-secret"), raw)
+        self.assertEqual(self.s.payouts[name]["workflow_state"], consign.PAID, out)
+        c = self.s.consignors["C1"]
+        self.assertEqual((c["owed"], c["owed_sales"], c["owed_payout"]), (0, 0, ""))
+
+    def test_o8_a_back_office_draft_keeps_its_date_and_the_words_say_it(self):
+        self.s.payout("CSG-P-00007", up_to="2026-10-31")
+        code, out = self.owe()
+        self.assertIn("up to 31 Oct 2026", out["message"]["body"])
+        self.assertEqual(self.s.consignors["C1"]["owed_on"], "2026-10-31")
+
+    def test_o9_nothing_owed_says_so(self):
+        self.s.items = [i for i in self.s.items if i["name"] == "Z"]      # C1 has no item left
+        code, out = self.owe()
+        self.assertTrue(out["message"]["body"].startswith("Nothing owed"), out)
 
     def test_o6_a_work_out_that_cannot_run_writes_nothing_on_the_consignor(self):
         self.s.payout("CSG-P-00007")
@@ -174,9 +196,10 @@ class ServiceTest(unittest.TestCase):
         code, out = self.press("pay", user="boss@shop.example")
         self.assertEqual(code, 200)
         self.assertIn("Paid: 64.00 USD", out["message"]["body"])
-        self.assertEqual(self.s.writes[n:], [(consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID,
-                                                                       "paid_by": "boss@shop.example", "lines_paid": 4,
-                                                                       "settled_to": "2026-10-31"})])
+        self.assertEqual(self.s.writes[n:n + 1], [(consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID,
+                                                                             "paid_by": "boss@shop.example", "lines_paid": 4,
+                                                                             "settled_to": "2026-10-31"})])
+        self.assertEqual([w[:2] for w in self.s.writes[n + 1:]], [(consign.CONSIGNOR, "C1")])    # its owed figures cleared
         self.s.payout("CSG-P-00002")
         self.press(name="CSG-P-00002")
         self.assertEqual(self.lines("CSG-P-00002"), {})                       # nothing is ever paid twice

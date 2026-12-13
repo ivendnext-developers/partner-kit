@@ -640,6 +640,7 @@ class Service:
         temps = [t for t in door.rows(tsk.TEMPLATE, ["name", "every_day", "opens_at", "due_by", "disabled"],
                                       [["every_day", "=", 1], ["disabled", "=", 0]], limit=500) if tsk.opens_now(t, now)]
         if not temps:
+            self.name_runs(door, today)      # runs made in Desk get their title on every pass
             return 0
         have = {r.get("run_key") for r in door.rows(tsk.RUN, ["run_key"], [["run_date", "=", today.isoformat()]],
                                                     limit=10000)}

@@ -254,7 +254,7 @@ class BankingTest(Base):
             r["count"] = {1000.0: 49, 500.0: 1, 200.0: 2, 100.0: 1}.get(r["value"], 0)
         code, out = self.press("banking", "BANK-1")
         self.assertEqual((self.bank()["prepared"], self.bank()["difference"]), (50000.0, 0.0))
-        self.assertIn("prepared 50,000.00 KES in 4 kinds of notes and coins.", self.bank()["summary"])
+        self.assertIn("prepared 50,000.00 in 4 kinds of notes and coins.", self.bank()["summary"])
         self.assertEqual(out, {"refresh": True})
 
     def test_b2b_hand_over_before_any_count_is_refused_and_the_first_press_asks_for_the_counts(self):
@@ -313,7 +313,7 @@ class AuditTest(Base):
         self.assertEqual([(t["till"], t["difference"], t["counted_by"]) for t in a["tills"]],
                          [("Till 1-T", -100.0, "mgr@shop.example")])
         self.assertEqual((a["safe_expected"], a["safe_difference"], a["tills_difference"]), (54350.0, -350.0, -100.0))
-        self.assertIn("The safe is short by 350.00 KES", out["message"]["body"])
+        self.assertIn("The safe is short by 350.00", out["message"]["body"])
 
 
 class CallTest(Base):

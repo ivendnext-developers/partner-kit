@@ -344,7 +344,9 @@ def _fit(text: str, most: int = 280) -> str:
 
 
 def _amt(v, currency: str = "") -> str:
-    return f"{Decimal(str(v)):,.2f}" + (f" {currency}" if currency else "")
+    """An amount in the words, with no currency code: the form shows its own sign (*Sh*), and the walk met *KES* beside it
+    (COFDESKWALK polish). ``currency`` is kept for the callers' shape."""
+    return f"{Decimal(str(v)):,.2f}"
 
 
 def safe_summary(out: dict, reviews: int, treasury: int, currency: str = "") -> str:
@@ -354,7 +356,6 @@ def safe_summary(out: dict, reviews: int, treasury: int, currency: str = "") -> 
         (FLOAT, "float issued", "floats issued"), (PICKUP, "pick-up", "pick-ups"), (CLOSE, "till close", "till closes"),
         (BANKING, "banking", "bankings"), ("Petty cash", "petty cash line", "petty cash lines"),
         ("Other in", "other in", "others in"), ("Other out", "other out", "others out")) if n[k]]
-    currency = ""                   # the form shows its own currency sign: one word for money (COFDESKWALK polish)
     text = (f"Expected {_amt(out['expected'], currency)} (opening {_amt(out['opening'])}, in {_amt(out['total_in'])}, "
             f"out {_amt(out['total_out'])}).")
     if not out["counted_in"]:

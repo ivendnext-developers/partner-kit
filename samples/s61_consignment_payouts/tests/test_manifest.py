@@ -89,6 +89,13 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((f["pp_csg_consignor"]["dt"], f["pp_csg_consignor"]["options"]), ("Item", f"{P} Consignor"))
         self.assertEqual((f["pp_csg_share"]["dt"], f["pp_csg_share"]["fieldtype"]), ("Item", "Percent"))
 
+    def test_the_list_shows_the_share_as_a_number_copied_on_save(self):
+        c = {f["fieldname"]: f for f in self.types[f"{P} Consignor"]["fields"]}
+        self.assertEqual((c["share"].get("in_list_view"), c["share_shown"].get("in_list_view")), (1, 1))
+        (rule,) = [r for r in self.m["save_rules"] if r["kind"] == "derived"]
+        self.assertEqual((rule["record_type"], rule["field"], rule["formula"], rule["source"]),
+                         (f"{P} Consignor", "share_shown", "scale", "share"))
+
     def test_the_addresses_are_the_services(self):
         self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]])
         self.assertEqual({s["key"]: s["point"] for s in self.m["extension_subscriptions"]},

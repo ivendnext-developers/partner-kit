@@ -135,7 +135,8 @@
      "reqd": 1,
      "default": "50",
      "description": "The consignor's part of what each piece sold for, after discounts and before tax. An item can carry its own.",
-     "depends_on": "eval:doc.terms!='Cost per unit sold'"
+     "depends_on": "eval:doc.terms!='Cost per unit sold'",
+     "in_list_view": 1
     },
     {
      "fieldname": "share_shown",
@@ -144,7 +145,7 @@
      "read_only": 1,
      "in_list_view": 1,
      "depends_on": "eval:doc.terms!='Cost per unit sold'",
-     "description": "The consignor's share, as the list shows it. Set it in Consignor's share."
+     "description": "The consignor's share as a number, beside its bar in the list. Set it in Consignor's share: it is copied on each save."
     },
     {
      "fieldname": "terms",
@@ -196,7 +197,7 @@
     {
      "fieldname": "owed_on",
      "fieldtype": "Date",
-     "label": "Worked out on",
+     "label": "Sold up to",
      "read_only": 1
     },
     {
