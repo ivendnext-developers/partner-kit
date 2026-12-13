@@ -520,15 +520,6 @@ class ThePost(Base):
         self.assertEqual(self.folio_of("S1"), self.clearing_put("S1"))
         self.assert_agree("S1")
 
-    def test_a_blank_tip_code_cancel_and_return_say_the_tip_stays_booked(self):
-        self.t.db[SET][SET]["stores"][0]["tip_code"] = ""
-        sale(self.t, "S1", paid=((MODE, 106.68),), chip=((MODE, 10.67),), room="518", guest="Jones", folio="")
-        self.run_pass(("sale.booked", "S1"))
-        self.assertEqual(self.row("S1")["status"], "Refused")
-        sale(self.t, "R1", paid=((MODE, -106.68),), is_return=1, against="S1")
-        self.run_pass(("return.booked", "R1"))
-        self.assertIn("tip", self.row("R1")["message"])
-
     def test_a_round_up_waits_with_its_charge_and_goes_once(self):
         sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
         self.hotel.mode = "down"

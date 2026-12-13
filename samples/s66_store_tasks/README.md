@@ -81,7 +81,7 @@ The site opens the page with a context that it signs with the page's secret, and
 
 ### 0.1.5
 
-- From the cold re-walks of 14 Dec, page only: the run's line says *The checklist is done* once every starred item is answered (else how many starred are left); a finding says whose to-do list it is on and what happens next, never *is with you*; *Take photo* says the camera opens, or to pick a photo from the phone, since a browser says nothing when neither opens. The manifest's services are unchanged.
+- From the cold re-walks of 14 Dec, page only: the run's line says *The checklist is done* once every starred item is answered (else how many starred are left); a finding says whose to-do list it is on and what happens next, never *is with you*; *Take photo* says to take a photo or pick one from the files, since a browser says nothing when no camera opens; a checklist with no starred items reads done once every item is answered. The manifest's services are unchanged.
 
 ### 0.1.4
 

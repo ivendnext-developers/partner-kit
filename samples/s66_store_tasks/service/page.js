@@ -125,9 +125,11 @@
     if (run.status === "Certified") words += " · certified by " + run.certified_by;
     else {
       /* the line that says she is finished: every starred item answered (KITAPPSOWED's re-walk: no Done anywhere) */
+      var starred = run.rows.some(function (r) { return r.required; });
       var left = run.rows.filter(function (r) { return r.required && !r.result; }).length;
-      words += left ? " · " + left + " starred left" :
-        answered === run.rows.length ? " · The checklist is done." : " · Every starred item is answered: the checklist is done.";
+      if (left) words += " · " + left + " starred left";
+      else if (answered && answered === run.rows.length) words += " · The checklist is done.";
+      else if (starred) words += " · Every starred item is answered: the checklist is done.";
     }
     text($("progress"), words);
     var list = $("rows"); list.textContent = "";
@@ -178,7 +180,8 @@
     } else if (r.result) {
       li.appendChild(make("p", "tsk-q-res", "In order." + by));
       /* a finding stays with its owner, even when the item is answered again in order */
-      if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + r.finding + " stays open with " + who + "."));
+      if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + r.finding + (r.sent_to === state.user ?
+        " is still open: set it to Resolved once it is fixed." : " is still open with " + who + ".")));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));
     return li;
@@ -211,7 +214,7 @@
       }).catch(function () { note("Take the photo again: it could not be read."); });
     };
     /* a browser says nothing when no camera or file picker opens: say first what should open */
-    note("The camera opens. No camera? Pick a photo from the phone.");
+    note("Take a photo, or pick one from your files.");
     input.click();
   }
 
