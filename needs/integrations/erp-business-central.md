@@ -17,7 +17,7 @@ Nothing yet: our Business Central connector is *Coming soon* on the help site's 
 
 ## Limits
 - **Ask us:** whether it will be released in time for the customer's go-live; what it does can still change before its release.
-- Until then, Business Central is connected like any other system: an outside app (the card *erp-in-step-both-ways*).
+- Today, Business Central is connected like any other system: an outside app (the card *erp-in-step-both-ways*).
 
 ## Tell the customer
 Our Business Central connector is coming, with no date yet; until then a partner connects Business Central with an outside app (the card *erp-in-step-both-ways*).
