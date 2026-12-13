@@ -1,14 +1,14 @@
-# S30 — Units as serial numbers: each pack's printed code, tracked by iVendNext itself
+# S30: Units as serial numbers
 
-Some retailers track every pack or handset by its own printed code. iVendNext already does this when the code is a serial number of an item that has both batches and serial numbers. This sample sets that up, moves an existing unit table onto it, and tells a lost unit from a sold one. No code runs in the retailer's iVendNext: the scripts run once on the administrator's computer, with the administrator's key.
+Some retailers track every pack or handset by the code printed on it. iVendNext already does this when the code is a serial number of an item that has both batches and serial numbers. This sample sets that up and moves an existing unit table onto it. It also tells a lost unit apart from a sold one. No code runs in the retailer's iVendNext: the scripts run once on the administrator's computer, with the administrator's key.
 
 **Industries:** Beauty and cosmetics, Electronics and phones, Pharmacy
 
-**When to use it.** Each unit carries a code the retailer must check on every stock document, not only at the till. When the codes live in a table of the retailer's own and only the till needs to read them, a scan source is lighter: [S19](../s19_unit_codes/README.md).
+**When to use it.** Each unit carries a code the retailer must check on every stock document, not only at the till. When the codes are in a table that the retailer keeps, and only the till needs to read them, a scan source is simpler: [S19](../s19_unit_codes/README.md).
 
 ## Start from it
 
-**Copy by hand: not an app made here.** Copy `samples/s30_units_as_serials/` into your own repository and set `config.json` to the retailer's names.
+**Copy by hand: not an app made here.** Copy `samples/s30_units_as_serials/` into your repository and set `config.json` to the retailer's names.
 
 ## What to change
 

@@ -1,6 +1,6 @@
-# S56 — Guest ordering (a QR code at the table and a kiosk, to the table's check)
+# S56: Guest ordering
 
-Guests order for themselves. At the table a guest scans the table's QR code, reads the menu on their phone and sends an order: it lands on that table's check on the till, waiting for the server. At a kiosk a counter-service guest orders on a tablet, is shown an order code, and pays at the counter. Staff stay in charge: the app never sends anything to the kitchen and the guest never pays in the app. The page asks no name, phone or e-mail.
+This app lets guests order for themselves, from a QR code at the table or from a kiosk, to the table's check. At the table, a guest scans the table's QR code, reads the menu on their phone and sends an order. The order goes to that table's check on the till and waits for the server. At a kiosk, a counter-service guest orders on a tablet, sees an order code, and pays at the counter. Staff stay in charge: the app never sends anything to the kitchen, and the guest never pays in the app. The page asks for no name, phone or e-mail.
 
 ![The table card: the table's name, its QR code and Scan to order](screenshots/01_table_card.png)
 
@@ -16,17 +16,25 @@ ivn new acme_guest --from s56
 
 What a partner usually changes:
 
-- **The page:** its look is the kit's guest-page template (`service/ivn-kit.css` and `service/guest.css`, copied beside the page: the tokens, dark mode by the device's setting, right to left); your own touches go in `service/page.css`, in the kit's tokens. The languages are the `WORDS` table in `service/page.js`; the dishes' names in a guest's language are the store's own translations (the till's `item_names`).
-- **The menu:** allergens from the retailer's own records, in the service's menu read. A dish's picture (its public file on the retailer's site) and its sizes (an Item for each size, named by its template) already reach the page: the page shows the picture or a plain tile, and a dish's sizes together under the dish.
-- **The limits:** the course word, and the most lines an order and the most of one dish (no limit of their own unless set), on each row of `PP GOR Store` in `manifest.json`.
+- **The page:** its look is the kit's guest-page template (`service/ivn-kit.css` and `service/guest.css`, copied beside the page: the tokens, dark mode by the device's setting, right to left). Your changes go in `service/page.css`, in the kit's tokens. The languages are the `WORDS` table in `service/page.js`; the dishes' names in a guest's language are the store's translations (the till's `item_names`).
+- **The menu:** allergens from the retailer's records, in the service's menu read. A dish's picture (its public file on the retailer's site) and its sizes (an Item for each size, named by its template) already reach the page: the page shows the picture or a plain tile, and a dish's sizes together under the dish.
+- **The limits:** the course word, the most lines in an order, and the most of one dish (no limit unless the store sets one), on each row of `PP GOR Store` in `manifest.json`.
 - **A new channel:** payment at the kiosk through the retailer's gateway, or a delivery or collection channel.
 - **The record types' names:** `GOR_PREFIX` for the service.
 
-Keep the rule that a guest's lines wait unsent: an app given *send to the kitchen* turns a stranger's photo of a table card into food cooked for nobody.
+Keep the rule that a guest's lines wait unsent. If an app could send them to the kitchen, anyone with a photo of a table card could have food cooked that nobody at the table ordered.
 
 More: the [recipe](../../recipes/guest_ordering.md).
 
-**The customer sets:** the register with **Table Service** ticked, its item groups and price list; the tables as the till's own floor; one `PP GOR Settings` record for the company with a row per store (*Orders from the tables*, *Orders from the kiosk*); the role **PP GOR Manager** for whoever makes the codes; and one *PP GOR Code* for each table and kiosk, made with **Make code** and printed. Nothing for the app's user: the install makes it (the manifest's `app_user_rights`): its own Retail Permission with only *open a check*, *add to a check* and *see the checks*, **Is POS User**, a row for every store (on its Table Service register if it has one), and a Shift Profile.
+**The customer sets:**
+
+- the till (its POS Profile) with **Table Service** ticked, its item groups and price list;
+- the tables on the till's floor;
+- one `PP GOR Settings` record for the company with a row per store (*Orders from the tables*, *Orders from the kiosk*);
+- the role **PP GOR Manager**, for whoever makes the codes;
+- one *PP GOR Code* for each table and kiosk, made with **Make code** and printed.
+
+The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is POS User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile.
 
 ## Run it
 
@@ -41,13 +49,13 @@ ivn try
 - Send an order from the phone; it waits on the table's check on the till.
 - Close the till day when you are done.
 
-The hosted service reserves 10 of the account's concurrent copies, shared by every store that installs it; a menu read is kept two minutes per copy, so a busy evening's guests read the store once a copy rather than once a guest.
+The hosted service reserves 10 of the account's concurrent copies, shared by every store that installs it. Each copy keeps a menu read for two minutes, so on a busy evening the guests read the store once a copy rather than once a guest.
 
 ## Versions
 
 ### 1.3.2
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.3.1
 
@@ -59,7 +67,7 @@ Manifest 0.2.5.
 
 Manifest 0.2.4. Needs POS build `2.1.0.697` or later.
 
-- The page wears the kit's guest-page look (`guest.css` on `ivn-kit.css`): the kit's buttons, size chips and tokens in place of the page's own colours, so it follows the device's light or dark setting and reads right to left, and every control is at least 44px. The ordering steps are the same.
+- The page uses the kit's guest-page look (`guest.css` on `ivn-kit.css`): the kit's buttons, size chips and tokens in place of the page's earlier colors. So it follows the device's light or dark setting and reads right to left, and every control is at least 44px. The ordering steps are the same.
 - A guest whose phone is set to a language the page has words for (not English) sees the dishes' and choices' names (and the dish a size belongs to) in that language where the store has translated them; the size label, the section heading and a choice group's label stay as written, read with the till's `item_names` (one call for up to 500 items, kept 2 minutes per store and language). A name the store has not translated, or a till that does not answer, shows the name as written. The till, the kitchen ticket and the receipt show the name as written, so a translated dish reads differently on the guest's phone.
 
 ### 1.2.3
@@ -72,7 +80,7 @@ Manifest 0.2.3. Needs POS build `2.1.0.697` or later.
 
 Needs POS build 2.1.0.682 or later. Manifest 0.2.2.
 
-- The manifest's `app_user_rights` make the app's own user at the install: its own Retail Permission with only *open a check*, *add to a check* and *see the checks*, **Is POS User**, a row for every store (on its Table Service register if it has one), and a Shift Profile, so the administrator sets nothing up by hand (a user already set up by hand stays as it is).
+- The manifest's `app_user_rights` make the app's user at the install, with a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is POS User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile. So the administrator sets nothing up manually (a user already set up manually stays as it is).
 
 ### 1.2.1
 
@@ -84,10 +92,10 @@ Manifest 0.2.1.
 ### 1.2.0
 
 - The guest page reads like a menu: each dish has its picture (a plain tile where it has none), a dish sold in sizes shows once with its sizes together, prices carry the store's plain currency sign, and a running total sits beside *Send order* while the order stays in view.
-- A menu priced more slowly than the read allows no longer stays blank: the service reads prices in as few calls as it can (1.2.3: one call for up to 500 items) and keeps a late menu only 2 seconds, and the page asks again after 3 seconds, up to three times, taking the prices into the menu the guest holds. A store that answers *busy* or slowly gets those prices asked at the next read.
-- A dish the till refuses at the add (sold out, or not sold now) is said to the guest in the till's own words, naming the dish (*Not available now: Latte (sold out). Take it off to carry on.*).
-- Sizes show cheapest first and the cheapest is picked; a size's line on the order reads *Dish · Size*; an answer to *Send order* is scrolled into view above the sticky panel.
-- The retailer's words sit in `<bdi>` inside a block of the page's own direction, never a guessed one (as S59).
+- A menu priced more slowly than the read allows no longer stays blank. The service reads prices in as few calls as it can (1.2.3: one call for up to 500 items) and keeps a late menu only 2 seconds. The page asks again after 3 seconds, up to three times, and takes the prices into the menu the guest has open. For a store that answers *busy* or slowly, the service asks for those prices at the next read.
+- The page tells the guest about a dish the till refuses at the add (sold out, or not sold now) in the till's words, naming the dish (*Not available now: Latte (sold out). Take it off to carry on.*).
+- Sizes show cheapest first, and the cheapest is picked; a size's line on the order reads *Dish · Size*; the page scrolls an answer to *Send order* into view above the sticky panel.
+- The page puts the retailer's words in a `<bdi>` inside a block set to the page's direction, never a guessed one (as S59 does).
 - A link whose number is written in non-ASCII digits no longer works.
 
 ### 1.1.0
@@ -96,7 +104,7 @@ Manifest 0.2.1.
 
 ### 1.0.1
 
-- Two guests at a free table land on one check with no wait; the limits on an order are blank unless the store sets them; a dish sold out since the menu says so.
+- Orders from two guests at a free table go to one check with no wait; the limits on an order are blank unless the store sets them; a dish that sold out after the menu loaded says so.
 
 ### 1.0.0
 

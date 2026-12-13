@@ -1,6 +1,15 @@
-# S68 — Daily flash report (`pp_fls`): yesterday against target, approved first
+# S68: Daily flash report (`pp_fls`)
 
-A chain's head office reads a flash every morning: yesterday's sales by store against the day's target, last year and the like-for-like stores, with every till's close confirmed, approved by finance before it reaches management. With this app the flash is a record, **Daily flash**, that iVendNext makes by itself overnight for each company that sold, and works out again every hour for four days until it is approved, so a till that closed late is in by the morning: sales before tax by store and till, the till against invoices made in Desk or by a connector, takings by store and tender, each store against its **target** and its **last year** (the same weekday 52 weeks back), the **like-for-like** stores (those that sold on both days), and every **till not closed**, named with its store and cashier. Finance reads it, presses **Work out again** if a till has closed since, and **approves** it; iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash reopened and worked out again is its next version; the earlier figures stay in its history.
+This app makes a daily flash report: yesterday's sales against target, approved by finance first. A flash is a short report of yesterday's sales. A chain's head office reads one every morning: yesterday's sales by store against the day's target, last year and the like-for-like stores, with every till's close confirmed. Finance approves it before it reaches management. With this app, the flash is a record, **Daily flash**. iVendNext makes it by itself overnight for each company that sold. It works the flash out again every hour for four days until finance approves it, so a till that closed late is in by the morning. A flash shows:
+
+- sales before tax by store and till;
+- the till's sales against invoices made in Desk or by a connector;
+- takings by store and tender;
+- each store against its **target** and its **last year** (the same weekday 52 weeks back);
+- the **like-for-like** stores (those that sold on both days);
+- every **till not closed**, named with its store and cashier.
+
+Finance reads it, presses **Work out again** if a till has closed since, and **approves** it. iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash that finance reopens and works out again becomes its next version; the earlier figures stay in its history.
 
 ![A daily flash's stores against their targets, its tills, and its takings by store and tender, on a demo site](screenshots/02_stores.png)
 
@@ -18,12 +27,12 @@ ivn new acme_flash --from s68
 
 What a partner usually changes:
 
-- **The figures:** `fls.figures` (sales before tax by store and till, from the till's own totals and the invoices'; takings by store and tender from the Tender Collection Report, less the change given). Sales with tax, margin or units are a partner's version.
-- **Last year:** `fls.LAST_YEAR_DAYS` (364, the same weekday). A retail calendar of its own (4-4-5 weeks) is a partner's version.
+- **The figures:** `fls.figures` (sales before tax by store and till, from the till's totals and the invoices'; takings by store and tender from the Tender Collection Report, less the change given). Sales with tax, margin or units are a partner's version.
+- **Last year:** `fls.LAST_YEAR_DAYS` (364, the same weekday). A retail calendar (4-4-5 weeks) is a partner's version.
 - **Like-for-like:** a store that sold on both days (`fls.figures`). A rule by opening date is a partner's version.
-- **Who approves:** the workflow in `manifest.json` (Accounts Manager approves and reopens). The retailer can change it in Desk, as its own record.
+- **Who approves:** the workflow in `manifest.json` (Accounts Manager approves and reopens). The retailer can change it in Desk, because the workflow is a record on their site.
 - **Who receives it:** the notification's role, *PP FLS Reader*, and its words and print (`notifications`, `print_formats` in `manifest.json`).
-- **When it is made:** the pass every hour (`app.json` `schedule`); yesterday is the site's own day.
+- **When it is made:** the pass every hour (`app.json` `schedule`); yesterday is the site's day, in its time zone.
 - **The names:** the record types in `manifest.json`; `FLS_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/daily_flash.md).
@@ -31,10 +40,15 @@ More: the [recipe](../../recipes/daily_flash.md).
 **The customer sets, in this order:**
 
 1. The role **PP FLS Reader** for the people who receive the approved flash (the install makes it with no user). Each needs a user on the site, with an e-mail address.
-2. The day targets: in *PP FLS Target*, **Data Import** a spreadsheet of store, day and target sales before tax, one row a store and day. In the first year on iVendNext, add *Last year's sales before tax* from the old system in the same row: the flash uses it where iVendNext holds no sales for that store and weekday. A target is named by its store and day, so a second row for the same store and day is refused. To change targets, export them (Data Import's *Export*, with the *ID* column), edit the amounts and import the file with *Update existing records*.
+2. The day targets: in *PP FLS Target*, **Data Import** a spreadsheet of store, day and target sales before tax, one row a store and day. In the first year on iVendNext, add *Last year's sales before tax* from the old system in the same row: the flash uses it where iVendNext has no sales for that store and weekday. The app names a target by its store and day, so the site refuses a second row for the same store and day. To change targets, export them (Data Import's *Export*, with the *ID* column), edit the amounts and import the file with *Update existing records*.
 3. Each morning, yesterday's flash is ready in *PP FLS Report*: an Accounts Manager reads it and approves it.
 
-What the app's own role may do, and no more: on the app's own record types, read the targets and read, write and create the flashes (`permissions` in `manifest.json`); from `role_rights`, run the Tender Collection Report, and read the day's POS Invoices (and report on them), Sales Invoices, till days and closes, tills, stores, companies and System Settings (the site's time zone), with a look-up of payment methods and users (the report's filters). It reads the invoices as totals only: no line, no customer. It posts nothing.
+What the app's role may do, and no more:
+
+- on the record types the app adds, read the targets, and read, write and create the flashes (`permissions` in `manifest.json`);
+- from `role_rights`, run the Tender Collection Report, and read the day's POS Invoices (and report on them), Sales Invoices, till days and closes, tills, stores, companies and System Settings (the site's time zone), with a look-up of payment methods and users (the report's filters).
+
+It reads the invoices as totals only: no line, no customer. It posts nothing.
 
 ## Run it
 
@@ -55,30 +69,30 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 ## How the figures are made
 
-- **Sales before tax** are the till's own totals (`base_net_total` of the day's submitted POS Invoices, returns taken off) and the invoices' (`base_net_total` of the day's submitted Sales Invoices that a till's day close did not make: those are the till's sales again). The record API adds them up by till and by store (`sum(...)` with `group_by`), so a chain of 750 tills is one read.
-- **Takings** come from the retailer's own Tender Collection Report, *Report By* POS, through `run_report`: each till's takings by tender, refunds taken off, loyalty points redeemed as their own tender, added up by store. The report counts cash as it was handed over, so the change given (the POS Invoices' `base_change_amount`) is a line of its own, taken off, as the till's close does.
-- **A sale that sold nothing** (a payment on account or a layaway instalment taken at the till) is not counted.
-- **A till not closed** is a till day (POS Opening Entry) whose closing (POS Closing Entry) is still *Queued* or *Failed*, or a till day still *Open* with no closing, of the day or earlier. A closing's merge leaves its till day *Open* until it works, so the closing is read first.
-- **The day** is the site's own: its time zone from System Settings.
-- An unchanged flash is not written again, so its history keeps only real changes.
+- **Sales before tax** are the till's totals (`base_net_total` of the day's submitted POS Invoices, returns taken off) and the invoices' (`base_net_total` of the day's submitted Sales Invoices that a till's day close did not make: those are the till's sales again). The record API adds them up by till and by store (`sum(...)` with `group_by`), so a chain of 750 tills is one read.
+- **Takings** come from the retailer's Tender Collection Report, *Report By* POS, through `run_report`: each till's takings by tender, with refunds taken off and loyalty points redeemed shown as a separate tender, added up by store. The report counts cash as it was handed over, so the app shows the change given (the POS Invoices' `base_change_amount`) as a separate line and takes it off, as the till's close does.
+- The app does not count **a sale that sold nothing** (a payment on account or a layaway instalment taken at the till).
+- **A till not closed** is a till day (POS Opening Entry) whose closing (POS Closing Entry) is still *Queued* or *Failed*, or a till day still *Open* with no closing, of the day or earlier. A closing's merge leaves its till day *Open* until it works, so the app reads the closing first.
+- **The day** is the site's day, in its time zone from System Settings.
+- The app does not write an unchanged flash again, so its history keeps only real changes.
 
 ## When something is down
 
-- A press that cannot finish its reads in the time Desk waits writes nothing and says so; a draft is worked out by the next hour's pass, a reopened flash by pressing again.
-- A refusal (the app's user, its role, the report) is said in words with what to check; the pass logs a flash it could not work out.
+- A press that cannot finish its reads in the time Desk waits writes nothing and says so. The next hour's pass works out a draft, and pressing again works out a reopened flash.
+- The app words each refusal (the app's user, its role, the report) with what to check; the pass logs a flash it could not work out.
 - The pass works out the drafts of the last four days; it never touches an approved or a reopened flash.
 
 ## What it does not do
 
 - It does not stop the approval while a till is not closed: finance decides, and the e-mail says how many were not closed.
-- It sends no mail itself: iVendNext's own notification does, from the retailer's own e-mail account.
-- The branch's end-of-day mail is iVendNext's own **Auto Email Report** of any report, set up in Desk: no app is needed for it.
+- It sends no mail itself: iVendNext's notification does, from the retailer's e-mail account.
+- The branch's end-of-day mail is iVendNext's **Auto Email Report** of any report, set up in Desk: no app is needed for it.
 
 ## Versions
 
 ### 0.1.1
 
-- The change given is read under a name the customers' release accepts (`change_given`): the first read of a site on that release refused the sum (found on the demo-site walk).
+- The app reads the change given under a name the customers' release accepts (`change_given`): on that release, the site refused the sum on the first read (found in a test on the demo site).
 
 ### 0.1.0
 

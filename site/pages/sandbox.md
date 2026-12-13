@@ -1,60 +1,60 @@
 # Request a sandbox
 
-A sandbox site is an iVendNext site of your company's, hosted by us. It is where you build and test before you touch a customer's site. You choose its made-up demo data: [Demo data for your sandbox](demo_data.md). A sandbox comes with the iVendNext partner programme: a company that is not a partner yet can still ask, and when the request names the company it reaches our partner team as a partner application.
+A sandbox site is an iVendNext site that we host for your company. You build and test on it before you touch a customer's site. You choose its made-up demo data: [Demo data for your sandbox](demo_data.md). A sandbox comes with the iVendNext partner program. A company that is not a partner yet can still ask. When the request names the company, our partner team receives it as a partner application.
 
-- **One free sandbox for your company.** Every developer of your company sees it on **My sites** and tries on it.
-- **Your customer's own test site for customer work.** Add it on **My sites** with a key you make there, and Try installs there in one press.
-- **A sandbox we hand out goes back if nobody signs in to it for 60 days.** **My sites** shows the date under it, and anyone at work on the site moves it on.
+- **One free sandbox for your company.** Every developer of your company sees it on **My sites** and can try apps on it.
+- **For customer work:** add your customer's test site on **My sites** with a key you make there. Try then installs your app there in one press.
+- **Sixty days with no sign-in:** a sandbox we give out goes back to us if nobody signs in to it for 60 days. **My sites** shows the date under it, and anyone who works on the site starts the 60 days again.
 
-Your site's address looks like `sandbox-partner-13.staging.ivendnext.com`. It is on your partner portal home, and on **My sites** for your developers.
+Your site's address looks like `sandbox-partner-13.staging.ivendnext.com`. It is on the home page of your partner portal (the website where partners work with us), and on **My sites** for your developers.
 
 ## How to ask
 
-Fill in the sandbox request form on ivendnext.com with your **work e-mail address**. The address you ask with decides what happens next, and the answer comes to it by e-mail within minutes.
+Fill in the sandbox request form on ivendnext.com with your **work e-mail address**. The address you use decides what happens next. We reply to that address by e-mail within minutes.
 
 | You are | What happens |
 |---|---|
 | An owner or a member of a partner company, on the partner portal | The e-mail says where your company's sandbox is: on your partner portal home. For another one, an owner presses **Ask for another sandbox** there. |
-| A developer at a partner company, asking from an address at your company's own domain | The e-mail carries a link. Open it, enter your GitHub login and confirm it is yours. The next time you sign in to My apps with GitHub you are in your company, and its sandbox is on your **My sites**. Your company's owners are told that you joined, and an owner can remove a developer on the partner portal, under **People**. |
+| A developer at a partner company, asking from an address at your company's domain | The e-mail carries a link. Open it, enter your GitHub login and confirm it is yours. The next time you sign in to My apps with GitHub, you are in your company, and its sandbox is on your **My sites**. We tell your company's owners that you joined. An owner can remove a developer on the partner portal, under **People**. |
 | Anyone else: a personal mailbox such as Gmail, or a company we do not know yet | If you name your company on the form, your request becomes a partner application and our partner team writes to you. If you do not, the e-mail links the partner application. |
 
-Already an iVendNext customer? Ask your account manager for your test site instead of using the form.
+If you are already an iVendNext customer, ask your account manager for your test site instead of using the form.
 
-If your company already works with us, ask on the form before you press **Set up my company** on My apps. That button makes a new company of your own there, and a person in one company cannot be added to another. The link in the e-mail joins you to your company's own.
+If your company already works with us, ask on the form before you press **Set up my company** on My apps. That button makes a new, separate company there, and nobody can move a person from one company to another. The link in the e-mail adds you to your existing company.
 
-A developer whose company's addresses are at a public mailbox, or whose company's domain we do not hold, is added by an owner instead: **People** on the partner portal, **Add a developer**, with the developer's GitHub login. A company that joined before the partner portal is written to by our partner team.
+Some developers have company addresses at a public mailbox, or at a company domain we do not know. An owner adds them instead: on the partner portal, open **People**, press **Add a developer** and enter the developer's GitHub login. If your company joined before the partner portal existed, our partner team writes to you.
 
-No GitHub account? Make a free one in two minutes with any e-mail.
+If you have no GitHub account, make a free one in two minutes with any e-mail address.
 
 [Open the sandbox request form](https://www.ivendnext.com/developers/sandbox/)
 
 ## When access comes
 
-Your company's first sandbox comes when our partner team approves your partner application. It is on your partner portal home: everyone of your company there sees its address, and your owners see its logins (an administrator's, a store manager's and two cashiers') until one of them presses **I have saved it**, so keep the administrator's then; the manager's and the cashiers' stay under **Show its logins**. A referral partner's owner first accepts the iVendNext Developer Terms there.
+Your company's first sandbox comes when our partner team approves your partner application. It appears on your partner portal home, where everyone from your company sees its address. Your owners also see its logins: an administrator's, a store manager's and two cashiers'. The logins show until an owner presses **I have saved it**, so save the administrator's login before that. The manager's and the cashiers' logins stay under **Show its logins**. A referral partner's owner first accepts the iVendNext Developer Terms there.
 
-**It arrives with a demo chain loading.** The demo chain Multi-category retail is ready to sell about three minutes after the approval: the card says *Getting your demo chain ready*, then *Ready to sell*, and shows the manager's and the cashiers' logins, each with its role and till ID, once they work.
+**It arrives with a demo chain loading.** The demo chain Multi-category retail is ready to sell about three minutes after the approval. The card says *Getting your demo chain ready*, then *Ready to sell*. Once the logins work, the card shows the manager's and the cashiers' logins, each with its role and till ID.
 
-**To sell,** open the till: the site's address followed by `/pos`. Tap **Use your password instead** on its first screen, sign in as a cashier with the till ID and password shown, open the day (the till asks for the cash in the drawer) and ring a sale.
+**To sell,** open the till: the site's address followed by `/pos`. Tap **Use your password instead** on its first screen. Sign in as a cashier with the till ID and password shown. Open the day (the till asks for the cash in the drawer) and ring a sale.
 
-**To change the demo chain,** an owner resets or removes it, or loads another (Electronics and phones only after this one is removed), under **Demo data** on the same card; your developers do the same under **Demo data** on **My sites**. An owner's own further sandbox arrives the same way; a sandbox handed to a developer starts empty, theirs to choose.
+**To change the demo chain,** an owner resets or removes it, or loads another (Electronics and phones only after this one is removed), under **Demo data** on the same card. Your developers do the same under **Demo data** on **My sites**. A further sandbox for an owner arrives the same way. A sandbox given to a developer starts empty, and the developer chooses its demo data.
 
 Every developer of your company sees the site on **My sites**, named after your company. Try on My apps installs on it, and `ivn sites` lists it. There is no key to paste.
 
-A sandbox handed to you as a developer is yours: it is your default, and **Show its logins** on **My sites** shows its administrator's login once, so keep it then. Press **Demo data** there to load a demo pack; a pack's own logins stay under its **Show its logins**. Your colleagues see it under your name.
+A sandbox given to you as a developer is yours, and it is your default. **Show its logins** on **My sites** shows its administrator's login once, so save it then. Press **Demo data** there to load a demo pack. The pack's logins stay under its **Show its logins**. Your colleagues see the sandbox under your name.
 
 ## Another sandbox
 
-Your company's sandbox is free. For a customer's work, add your customer's own test site on **My sites**: you test on their data and settings, and it costs you nothing. For another sandbox, press **Ask for another sandbox** on **My sites**, with a line on what it is for if you like. Our partner management team approves it, and it appears on your **My sites** with its logins, shown once, and becomes your default. Until then **My sites** says the day you asked. A company that has no partner account with us yet asks by the sandbox request form instead, and the button opens it. A partner's owner asks on the partner portal home.
+Your company's sandbox is free. For a customer's work, add your customer's test site on **My sites**. You test on their data and settings, and it costs you nothing. For another sandbox, press **Ask for another sandbox** on **My sites**, with a line on what it is for if you like. Our partner management team approves it. It then appears on your **My sites** with its logins, shown once, and becomes your default. Until then, **My sites** shows the day you asked. A company that has no partner account with us yet uses the sandbox request form instead, and the button opens that form. A partner's owner asks on the partner portal home.
 
 ## Sixty days with no sign-in
 
-A sandbox we hand out goes back to us if nobody signs in to it for 60 days, and we make it fresh for the next company. **My sites** and `ivn sites` show the date under it: *Goes back to the pool on ⟨date⟩ unless someone signs in to it.* Anyone at work on the site, a cashier on the till or a manager in Desk, moves the date on. When it goes back, it leaves your list, and so does any key you added for it.
+A sandbox we give out goes back to us if nobody signs in to it for 60 days, and we reset it for the next company. **My sites** and `ivn sites` show the date under it: *Goes back to the pool on ⟨date⟩ unless someone signs in to it.* Anyone at work on the site, a cashier on the till or a manager in Desk, starts the 60 days again. When it goes back, it leaves your list, and so does any key you added for it.
 
-## Your own sites and your customers'
+## Your sites and your customers' sites
 
-**My sites** lists every site your company tries on and publishes to, and adds any iVendNext site you administer: a customer's test site or their live site. Type its address and paste an API key you make on that site, on your own user, one with System Manager: your *User* record, its *Settings* tab, *API Access*, *Generate Keys*. Never make it on Administrator: making keys there replaces its secret. Without a key, the site's administrator installs from the shelf key Try shows, in **App library**.
+**My sites** lists every site your company tries on and publishes to, and adds any iVendNext site you administer: a customer's test site or their live site. Type its address and paste an API key that you make on that site, on your user. Your user needs the System Manager role. To make the key, open your *User* record, its *Settings* tab, *API Access*, *Generate Keys*. Never make the key on the Administrator user: making keys there replaces the Administrator's secret. Without a key, the site's administrator installs your app in **App library**, with the shelf key that Try shows.
 
-Label each site with the customer's name and *test* or *live*. A *test* site gets what you try: with its key, Try installs there in one press. A *live* site (*live*, *prod* or *production* in its label; never one of our sandboxes) gets what you publish, and Try never goes there: label a customer's live site *live* in the same step you add it (**Label** on *Add a site*, or `ivn sites add --label`). On a live site you added with its key, **Install now** shows what installing a published version changes and installs it in one press. In a terminal: `ivn sites add`, `ivn sites label`, `ivn sites use` and `ivn sites remove`.
+Label each site with the customer's name and *test* or *live*. A *test* site gets what you try: with its key, Try installs there in one press. A *live* site (*live*, *prod* or *production* in its label; never one of our sandboxes) gets what you publish, and Try never installs there. So label a customer's live site *live* in the same step that you add it (**Label** on *Add a site*, or `ivn sites add --label`). On a live site you added with its key, **Install now** shows what installing a published version changes and installs it in one press. In a terminal: `ivn sites add`, `ivn sites label`, `ivn sites use` and `ivn sites remove`.
 
 ## What you receive
 

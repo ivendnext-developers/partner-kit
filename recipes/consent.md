@@ -1,12 +1,19 @@
-# Consent — the recipe
+# Consent
 
-A retailer that sends offers, feedback requests or loyalty messages, or shares customers' details with partners, must be able to show each customer's consent: for what, on which channel, since when, where it came from and the evidence. This recipe gives the retailer that record in iVendNext Desk, and gives every sender one way to ask before it sends. It is for an iVendNext Partner, or the CitiXsys Consulting Team, who builds a sender or the chain's own app, or sets a retailer up for a data-protection law.
+A consent is a customer's yes to messages for one purpose, on one channel. A retailer who sends offers, feedback requests or loyalty messages, or shares customers' details with partners, must be able to show each customer's consent:
+
+- for what, and on which channel;
+- since when;
+- where it came from;
+- the evidence.
+
+This recipe gives the retailer that record in iVendNext Desk, and gives every sender one way to ask before it sends. The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, who builds a sender or the chain's app, or sets a retailer up for a data-protection law.
 
 **Reference implementation:** `samples/s69_consent/`.
 
-**When to use it.** Messages to customers go out today from more than one place (the till's feedback request, a WhatsApp app, loyalty statements, a partner's campaign tool), and nothing says who agreed to what. Under Kenya's, the EU's, South Africa's or the Gulf's data-protection laws, a message for a purpose the customer did not agree to is the retailer's problem.
+**When to use it.** Messages to customers go out today from more than one place (the till's feedback request, a WhatsApp app, loyalty statements, a partner's campaign tool), and nothing records who consented to what. Under the data-protection laws of Kenya, the EU, South Africa, the Gulf and others, a message for a purpose that the customer did not consent to is the retailer's problem.
 
-**The four rules, here.** No code runs inside the retailer's iVendNext. No address is called: the app is a manifest of two record types, three save rules, a report, a role and a section on the customer. A sender asks by **reading** the consent records with its own key; nothing answers on the app's behalf. It moves no money and no stock.
+**The four rules, here.** No code runs inside the retailer's iVendNext. The app calls no address: it is a manifest of two record types, three save rules, a report, a role and a section on the customer. A sender asks by **reading** the consent records with its key; nothing answers on the app's behalf. It moves no money and no stock.
 
 ## What the care team sees
 
@@ -21,9 +28,9 @@ A retailer that sends offers, feedback requests or loyalty messages, or shares c
 
 One **Consent** for each customer, purpose and channel:
 
-| Field | What it holds |
+| Field | What it has |
 |---|---|
-| Customer | Whose consent it is. The customer's name is copied beside it, read only. |
+| Customer | The customer who gave the consent. iVendNext copies the customer's name beside it, read only. |
 | Purpose | One of the retailer's purposes (below). |
 | Channel | Email, SMS, WhatsApp, Phone call, Post, App notification, or Data sharing (for a purpose that shares the customer's details, not a message). |
 | Status | **Given** or **Withdrawn**. A customer with no record has not given it. |
@@ -44,28 +51,28 @@ The record is named `CNS-0000001`, never after the customer, so its name and its
 
 ## Asking before you send
 
-A sender reads two things, with its own user's key (a user holding *Consent reader* alone):
+A sender reads two things, with its user's key (a user who has *Consent reader* alone):
 
 The record types are `PP CNS Consent` and `PP CNS Purpose` in the sample, and `IVENDNEXT CNS Consent` and `IVENDNEXT CNS Purpose` on a site that installed the App library's copy (`ask.py` reads the prefix from `CNS_PREFIX`).
 
 1. **The purpose:** `GET /api/resource/PP CNS Purpose?filters=[["name","=","Offers and news"]]&fields=["name","needs_no_consent"]`. None: **no** (*no such purpose*). *Needs no consent*: **yes**.
 2. **The consent:** `GET /api/resource/PP CNS Consent?filters=[["customer","=","CUST-0042"],["purpose","=","Offers and news"],["channel","=","SMS"]]&fields=["name","status"]&order_by=modified desc&limit_page_length=1`. *Given*: **yes**. *Withdrawn*: **no**. None: **no** (*no record*).
 
-A campaign reads its whole audience in one list read, a page at a time, just before it sends: `filters=[["purpose","=",…],["channel","=",…]]`, `fields=["customer","status"]`, `order_by=customer asc, modified desc`, and each customer's first row decides (a customer holding two records, as a merge of two customers leaves, is decided by the newer, as above). A read the site refuses (a wrong key, a lost connection) is **no answer**: do not send. A purpose the site does not list stops the campaign. `samples/s69_consent/ask.py` does exactly this; copy it as it is (on the command line it exits 0 only on yes).
+A campaign reads its whole audience in one list read, a page at a time, just before it sends: `filters=[["purpose","=",…],["channel","=",…]]`, `fields=["customer","status"]`, `order_by=customer asc, modified desc`, and each customer's first row decides (for a customer who has two records, as a merge of two customers leaves, the newer record decides, as above). A read the site refuses (a wrong key, a lost connection) is **no answer**: do not send. A purpose the site does not list stops the campaign. `samples/s69_consent/ask.py` does exactly this; copy it as it is (on the command line it exits 0 only on yes).
 
-## The chain's own app
+## The chain's app
 
-The chain's app writes the customer's own choices over the record API, with its own user (Sales User):
+The chain's app writes the customer's choices over the record API, with its user (Sales User):
 
 - **Given:** read the customer's consent for that purpose and channel first. None: `POST /api/resource/PP CNS Consent` with `customer`, `purpose`, `channel`, `status: "Given"`, `source: "App"` and what the customer did (*Given on* is today unless sent). One already there (the customer gives it again): `PUT` it with `status: "Given"`, `given_on` and `withdrawn_on: null`; a second `POST` is refused.
-- **The evidence:** `POST /api/resource/File` with the file's `content` (base64, `decode: 1`), `is_private: 1`, `attached_to_doctype: "PP CNS Consent"`, `attached_to_name` and `attached_to_field: "evidence"`; then `PUT` the consent's `evidence` with the returned `file_url`. A private file is refused to a caller with no key.
+- **The evidence:** `POST /api/resource/File` with the file's `content` (base64, `decode: 1`), `is_private: 1`, `attached_to_doctype: "PP CNS Consent"`, `attached_to_name` and `attached_to_field: "evidence"`; then `PUT` the consent's `evidence` with the returned `file_url`. iVendNext refuses a private file to a caller with no key.
 - **Withdrawn:** `PUT /api/resource/PP CNS Consent/<name>` with `status: "Withdrawn"` and `withdrawn_on`. Without the date the site answers 417 *Withdrawn on is required.*
 
 ## Steps
 
 1. Install from the App library. Nothing to switch on: the three save rules are on from the install.
 2. Open **Consent purpose**: keep or add the purposes your sign-up form and app mention; tick *Needs no consent* only on service messages.
-3. A **System Manager** imports the consents you hold today with **Data Import** on Consent: customer, purpose, channel, status, given on, withdrawn on, source, what the customer saw and did. **One row per customer, purpose and channel, holding the latest status** (an old system that keeps one row per event exports the latest event only): a second row for the same customer, purpose and channel is refused, so read the import's log for refused rows. Do this before any sender asks: until then, every answer is no. Once the import is checked, delete the **Data Import** record: its file holds every imported customer's choices, and goes with it.
+3. A **System Manager** imports the consents you have today with **Data Import** on Consent: customer, purpose, channel, status, given on, withdrawn on, source, what the customer saw and did. Import **one row** per customer, purpose and channel, with the latest status (an old system that keeps one row per event exports the latest event only). iVendNext refuses a second row for the same customer, purpose and channel, so read the import's log for refused rows. Do this before any sender asks: until then, every answer is no. Once you have checked the import, delete the **Data Import** record. Its file has every imported customer's choices, and the file goes with the record.
 4. Give the care team and the sign-up desk **Sales User**, and a care manager **Sales Manager** (deletes a customer's consents on a deletion request).
 5. For each system that sends (a WhatsApp app, a feedback or loyalty app, a partner's campaign tool), give its user **Consent reader** (`PP CNS Reader`) beside what it already reads to send, and switch the sender to ask before it sends.
 
@@ -74,14 +81,14 @@ The chain's app writes the customer's own choices over the record API, with its 
 On a customer's deletion request, a care manager (Sales Manager):
 
 1. Opens **Consent**, filtered on the customer, selects all and presses **Delete**. Their evidence files are deleted with them, and the site's background worker drops their history shortly after.
-2. Asks a **System Manager** to open **Deleted Document**, filtered on *Deleted DocType* = `PP CNS Consent` (`IVENDNEXT CNS Consent` for the App library's copy) and *Data* containing the customer's ID, and delete those rows: the site keeps a full copy of every deleted record there, with the customer's ID and name. A deleted evidence file leaves a row there too (*Deleted DocType* = *File*), holding its file name, not its content.
-3. Then erases the customer the retailer's own way: a customer cannot be deleted while a consent names it (the site answers *You can disable this Customer instead of deleting it.*), so the consents go first.
+2. Asks a **System Manager** to open **Deleted Document**, filtered on *Deleted DocType* = `PP CNS Consent` (`IVENDNEXT CNS Consent` for the App library's copy) and *Data* containing the customer's ID, and delete those rows. The site keeps a full copy of every deleted record there, with the customer's ID and name. A deleted evidence file leaves a row there too (*Deleted DocType* = *File*), with its file name, not its content.
+3. Then erases the customer in the retailer's usual way. Nobody can delete a customer while a consent names them (the site answers *You can disable this Customer instead of deleting it.*), so the consents go first.
 
 ## Limits
 
-- **A sender that does not ask is not stopped:** the app holds the consent; each sender reads it. WhatsApp messages, a feedback app or a loyalty app asks only once its own owner has switched it to.
+- **The app does not stop a sender** that does not ask. The app keeps the consent, and each sender reads it. A WhatsApp app, a feedback app or a loyalty app asks only once its owner has switched it to ask.
 - **Uninstalling** removes every consent and purpose; the export the uninstall makes keeps them, with their history, as a private file on the package record. Evidence files are left behind, attached to a record type that no longer exists, and Desk cannot delete them: delete the consents you no longer keep before you uninstall (their evidence goes with them).
-- **E-mail's own unsubscribe link** (`Email Unsubscribe`) stays as it is, for e-mails the site sends; it has no purpose and the app does not read it.
-- One consent per customer, purpose and channel is checked when a consent is saved: two saves of the same new consent at the same moment could both pass, and a merge of two customers moves both their consents to one. A sender reads the newest; after a merge, delete the older duplicate.
-- **Channels and sources** are the app's own choices: a channel the retailer needs that is not listed (Telegram, say) is added in a partner's copy of the app, never on the installed record type (the app's next update puts its own list back).
-- *Consent reader* reads consents and purposes only: a sending system needs its own reads of the customer's phone or e-mail besides.
+- **The e-mail unsubscribe link** (`Email Unsubscribe`) stays as it is, for e-mails the site sends; it has no purpose and the app does not read it.
+- The site checks for one consent per customer, purpose and channel when someone saves a consent: two saves of the same new consent at the same moment could both pass, and a merge of two customers moves both their consents to one. A sender reads the newest; after a merge, delete the older duplicate.
+- **Channels and sources** are the app's choices. A partner adds a channel that the retailer needs and that is not listed (Telegram, for example) in a partner's copy of the app, never on the installed record type (the app's next update puts its list back).
+- *Consent reader* reads consents and purposes only. A sending system also needs a separate read of the customer's phone or e-mail.

@@ -1,12 +1,12 @@
-# Your own screen inside the retailer's frame (a partner page) — the recipe
+# A partner page: your screen inside iVendNext
 
 ![A partner page on the till and in Desk](../samples/s17_partner_page/screenshots/s17_flow.gif)
 
 *A cashier presses **Deliveries** on a sale; the partner's order board opens over the sale; when the cashier applies the till's confirm sheet, the delivery number is on it.*
 
-A partner page is your own screen, served from your own server, that iVendNext shows inside its frame: a delivery partner's order board on the till, a console in Desk. Use it when your work needs **its own screen** beside the retailer's. **Reference implementation:** `samples/s17_partner_page/` — an order board.
+A partner page is a screen that your server serves and that iVendNext shows inside its frame. Examples are a delivery partner's order board on the till, or a console in Desk. Use it when your work needs **a separate screen** beside the retailer's screens. **Reference implementation:** `samples/s17_partner_page/`, an order board.
 
-**How it differs from an app inside the retailer's iVendNext.** Nothing of yours runs inside the retailer's iVendNext. Your page stays on **your** server and iVendNext frames it: on the till (counter and tablet) as a sheet over the sale, in Desk as a page for a record. The frame keeps your page on its own origin, so it cannot read iVendNext's screen, session or storage. The phone shows no app keys, so no page either.
+**How it differs** from an app inside the retailer's iVendNext: nothing of yours runs inside the retailer's iVendNext. Your page stays on **your** server and iVendNext frames it. On the till (counter and tablet) it is a sheet over the sale, and in Desk it is a page for a record. The frame keeps your page on its origin (your server's address), so it cannot read iVendNext's screen, session or storage. The phone shows no app keys, so no page either.
 
 ## Steps
 
@@ -23,41 +23,41 @@ A partner page is your own screen, served from your own server, that iVendNext s
 
    Ask only for what your page uses: the consent text is built from these settings.
    - `page_send_user` sends the viewer's login (personal data). S17 does not need it, so it leaves it at 0.
-   - `page_send_sale` sends the sale as the till holds it, **which includes the cashier's login (`operator`) and the customer's id** (personal data too). Send it only if your page uses the sale.
+   - `page_send_sale` sends the sale as the till has it. That **includes the cashier's login** (`operator`) and **the customer's id**, which are personal data too. Send it only if your page uses the sale.
 
-   **Look like the till.** The context carries the till's own design tokens (`theme.vars`: background, card, ink, muted text, lines, accent, corner radius, text scale). Draw with them the way the till's own sheets do: the till's type, a bold title, muted detail rows, one full-width button in the accent, and a `page_height` that fits what you show (S17 asks for 45, a share of the screen's height on the counter; a tablet shows a page full height). S17's `board.html` is the pattern. Or load the design kit (`kit/design/`) and call `ivnKit.applyTheme(theme)`: it maps these names onto the kit's own tokens (card → surface, ink → text, muted → text-muted, line → border, accent → primary).
+   **Look like the till.** The context carries the till's design tokens (`theme.vars`: background, card, ink, muted text, lines, accent, corner radius, text scale). Design tokens are the named colors and sizes the till draws with. Draw with them the way the till's sheets do: the till's type, a bold title, muted detail rows, one full-width button in the accent, and a `page_height` that fits what you show (S17 asks for 45, a share of the screen's height on the counter; a tablet shows a page full height). S17's `board.html` is the pattern. Or load the design kit (`kit/design/`) and call `ivnKit.applyTheme(theme)`: it maps these names onto the kit's tokens (card → surface, ink → text, muted → text-muted, line → border, accent → primary).
 
-   Your page must be on **your own host**: iVendNext refuses a page on its own site's address at install.
+   Your page must be on **your host**: at install, iVendNext refuses a page on the retailer's site address.
 
-2. **What the retailer does after install.** It reads what the page will receive (the consent text is built from the declaration) when it ticks the install's one consent. The page is on from the install, and the Desk page opens straight away. The **Deliveries** key reaches a till when the retailer switches it on in **POS Studio → Apps**; until then no cashier sees it.
+2. **What the retailer does after install.** The retailer reads what the page will receive when they tick the install's one consent (iVendNext builds the consent text from the declaration). The page is on from the install, and the Desk page opens straight away. The **Deliveries** key reaches a till when the retailer switches it on in **POS Studio → Apps**; until then no cashier sees it.
 
    ![the Deliveries key on a sale](../samples/s17_partner_page/screenshots/01_till_deliveries_key.png)
 
    *A sale on the till, with the **Deliveries** key beside the till's other keys.*
 
-3. **Read the context on your server, never trust it in the browser.** iVendNext opens your page with `#ctx=<payload>.<signature>` in the address. The **fragment** never reaches a server log or a `Referer`. Your page's script reads it once, takes it out of the address bar, and sends it to your own server. Your server checks two things:
-   - the **signature**: base64url HMAC-SHA256 of the payload's bytes, with the secret the installer handed back (`pp_pge:sub:board`) — checked before you parse it;
+3. **Read the context on your server.** Never trust it in the browser. iVendNext opens your page with `#ctx=<payload>.<signature>` in the address. The **fragment** never reaches a server log or a `Referer`. Your page's script reads it once, takes it out of the address bar, and sends it to your server. Your server checks two things:
+   - the **signature**: base64url HMAC-SHA256 of the payload's bytes, with the secret the installer handed back (`pp_pge:sub:board`). Check it before you parse the payload;
    - the **expiry**: `exp`, fifteen minutes after it was made.
 
-   The payload says where it was opened: on the till, the store, the POS Profile and the sale as the till holds it (no money); in Desk, the record type and name. Show what it says with `textContent`, never as markup. It also carries a `nonce`; step 4 sends it back as `ctx_nonce`. Your server refuses a forged context and an expired one, and the same context may open again until it runs out.
+   The payload says where it was opened: on the till, the store, the POS Profile and the sale as the till has it (no money); in Desk, the record type and name. Show what it says with `textContent`, never as markup. It also carries a `nonce`; step 4 sends it back as `ctx_nonce`. Your server refuses a forged context and an expired one, and the same context may open again until it runs out.
 
-4. **Answer the till, server to server.** Your **server** (never the browser, which never holds the secret) posts `{"ctx_nonce", "result"}` to `/api/method/ivendnext_mpos.api.page.submit`. It is signed like every extension point's call: `X-iVendNext-Timestamp` and `X-iVendNext-Signature` = base64 HMAC-SHA256 of `<timestamp>.<body>`. The result is the till's own vocabulary: a `message` and `sale_attributes` (no money). Then your page may `postMessage({type: "ivendnext:done"})` to the till. The till checks the message's origin and reads nothing else from it.
+4. **Answer the till, server to server.** Your **server** (never the browser, which never has the secret) posts `{"ctx_nonce", "result"}` to `/api/method/ivendnext_mpos.api.page.submit`. It is signed like every extension point's call: `X-iVendNext-Timestamp` and `X-iVendNext-Signature` = base64 HMAC-SHA256 of `<timestamp>.<body>`. The result uses the till's vocabulary: a `message` and `sale_attributes` (no money). Then your page may `postMessage({type: "ivendnext:done"})` to the till. The till checks the message's origin and reads nothing else from it.
 
-   iVendNext takes one answer. A second is refused, with *"This page has already answered."* until the till has picked up the first, and with *"This page is closed, or its time ran out. Nothing was added to the sale."* after that. The till picks up the first.
+   iVendNext takes one answer. It refuses a second answer, with *"This page has already answered."* until the till has picked up the first, and with *"This page is closed, or its time ran out. Nothing was added to the sale."* after that. The till picks up the first.
 
    ![the board framed over the sale](../samples/s17_partner_page/screenshots/02_board_on_till.png)
 
-   *The board, framed as a sheet over the sale, drawn with the till's own tokens.*
+   *The board, framed as a sheet over the sale, drawn with the till's tokens.*
 
    ![after *Attach to sale*, the till's confirm sheet](../samples/s17_partner_page/screenshots/03_till_confirm_sheet.png)
 
-   *After **Attach to sale**: the till's own confirm sheet, with the sale detail and the number. The cashier presses **Apply**.*
+   *After **Attach to sale**: the till's confirm sheet, with the sale detail and the number. The cashier presses **Apply**.*
 
    ![the delivery number on the sale](../samples/s17_partner_page/screenshots/04_sale_detail_on_sale.png)
 
    *The delivery number is on the sale.*
 
-5. **In Desk, the server checks who may open it.** `/app/partner-page/<page>?doctype=Sales Order&name=…` (`/desk/partner-page/<page>` on a release that serves Desk at `/desk`; a link that begins `/app/` works on every release and is sent on to `/desk/` where that applies) asks iVendNext for a context. `page_roles` says who may open it: S17's *Desk User* is every staff user, and the retailer can narrow it in *Who may open the Desk page* on the record. iVendNext gives a context only to a user who holds one of those roles **and** may read that record. Anyone else is told *"You can't open this page for that record."*
+5. **Who may open it in Desk.** iVendNext's server checks this. `/app/partner-page/<page>?doctype=Sales Order&name=…` (`/desk/partner-page/<page>` on a release that serves Desk at `/desk`; a link that begins `/app/` works on every release and is sent on to `/desk/` where that applies) asks iVendNext for a context. `page_roles` says who may open it: S17's *Desk User* is every staff user, and the retailer can narrow it in *Who may open the Desk page* on the record. iVendNext gives a context only to a user who has one of those roles **and** may read that record. Anyone else sees *"You can't open this page for that record."*
 
    ![the board as a Desk page for a Sales Order](../samples/s17_partner_page/screenshots/05_board_as_desk_page.png)
 
@@ -68,8 +68,8 @@ A partner page is your own screen, served from your own server, that iVendNext s
 ## When your page is down, and offline
 
 - If your page does not load within 10 seconds, the till says *"⟨label⟩ isn't answering."* and adds nothing.
-- If **iVendNext** cannot be reached when your server answers, say so on your page and let the cashier press again. If the answer never arrived, the retry lands. If only the reply was lost, the retry is told *"This page has already answered."*: the first answer stands, and the till shows it when your page sends `ivendnext:done` or the cashier presses **Close**.
-- An answer after the context ran out is refused to you, in words.
+- If **iVendNext** cannot be reached when your server answers, say so on your page and let the cashier press again. If the answer never arrived, the retry gets through. If only the reply was lost, the retry gets *"This page has already answered."*: the first answer stands, and the till shows it when your page sends `ivendnext:done` or the cashier presses **Close**.
+- iVendNext refuses an answer after the context ran out, and says why.
 - The page key is dimmed when the till is offline: a page is online only.
 
 ## Technical notes
@@ -77,11 +77,11 @@ A partner page is your own screen, served from your own server, that iVendNext s
 ### What was proven where
 
 - Proven on our test bench on 2026-10-07.
-- Own host, **on the bench:** the same manifest with the retailer's own address was refused at install, in the product's words — *"A partner page cannot be on this site's own address."* — and left nothing.
+- Your host, **on the bench:** the install refused the same manifest with the retailer's address, and left nothing. It said, in the product's words: *"A partner page cannot be on this site's own address."*
 - The context, **on the bench:** the board saw the till, its store and this sale; a forged context and an expired one (signed with the real secret, its time gone) were refused.
 - The answer, **on the bench:** the till picked up the delivery order number and the message, **once** (a second pick-up found nothing). A second answer for one context was refused by **iVendNext**: *"This page has already answered."* The till still got the first answer only.
-- Desk, **on the bench:** with the sample's earlier roles, a Stock User got the context for an order of its own customer, and the board read the record from it; a Stock User without read on another customer's order was told *"You can't open this page for that record."*
-- The 10-second timeout is the extension point's own rule; not driven on our bench.
+- Desk, **on the bench:** with the sample's earlier roles, a Stock User got the context for an order of a customer they may read, and the board read the record from it; a Stock User without read on another customer's order was told *"You can't open this page for that record."*
+- The 10-second timeout is the extension point's rule. We did not drive it on our bench.
 - Tests: the mutation canary removes the signature check and the tests go RED.
 
 ### Screenshots
@@ -92,4 +92,4 @@ A partner page is your own screen, served from your own server, that iVendNext s
 
 ### Figures beside the run that measured them
 
-Our test bench, 2026-10-07: the till's press, the framed page over HTTPS, one answer, one pick-up, the double answer refused, the Desk context and its refusals, the address change — **19 of 19**; the POS day the till opened was closed in the same test. Re-run after the restyle at `page_height` 45: 19 of 19.
+Our test bench, 2026-10-07: the till's press, the framed page over HTTPS, one answer, one pick-up, the double answer refused, the Desk context and its refusals, the address change: **19 of 19**; the POS day the till opened was closed in the same test. Re-run after the restyle at `page_height` 45: 19 of 19.

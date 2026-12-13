@@ -203,8 +203,8 @@
         box.checked = chosen.some(function (c) { return c.id === box.value; });
       });
       if (unknown.length) {
-        out.appendChild(el("p", "plan-note", "Not in the catalogue, and left out: " + unknown.join(", ") +
-                           ". The address may be older than the catalogue, or mistyped."));
+        out.appendChild(el("p", "plan-note", "Not in the catalog, and left out: " + unknown.join(", ") +
+                           ". The address may be older than the catalog, or mistyped."));
       }
       if (!chosen.length) {
         out.appendChild(el("p", "plan-empty", "No need ticked yet. Find the customer's first need above."));

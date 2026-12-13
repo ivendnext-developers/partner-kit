@@ -1,10 +1,10 @@
-# S63 — Room charge (`pp_rmc`): a hotel's restaurant charging a meal to a guest's room
+# S63: Room charge (`pp_rmc`)
 
-A hotel's restaurant or bar puts a meal on the guest's room. The server types the room and surname on the check, a wrong room is stopped at Pay, and the charge reaches the guest's folio within about a minute. A night auditor reads one list of what was posted, what is waiting and what was refused.
+This app lets a hotel's restaurant or bar charge a meal to the guest's room. The server types the room and surname on the check, and the till stops a wrong room at Pay. The charge reaches the guest's folio, their bill in the hotel system, within about a minute. A night auditor reads one list of what the app posted, what is waiting and what the hotel system refused.
 
 **Industries:** Hospitality
 
-**When to use it:** any restaurant, bar or room service in a hotel whose hotel system can find a guest and take a charge. It also shows a check that fills a sale detail, and a worker that posts once per sale with no state of its own.
+**When to use it:** any restaurant, bar or room service in a hotel whose hotel system can find a guest and take a charge. It also shows a check that fills a sale detail, and a worker that posts once per sale and keeps no state.
 
 ## Start from it
 
@@ -23,9 +23,9 @@ More: the [recipe](../../recipes/room_charge.md).
 
 **The customer sets:** the *Room Charge* mode and its clearing account first (the restaurant docs show how), then one row per store on *PP RMC Settings*: hotel system, connection, charge code, tip code.
 
-**The app's role needs:** nothing from the retailer's administrator. The install makes *PP RMC Integration* and the app's own user, and gives the role read on POS Invoice, which the feed follows, and read on Journal Entry (`role_rights`), where the till books a tip rung on the Room Charge leg. Give the night auditor the role *PP RMC Auditor*. Only the System Manager changes the hotel system's settings, unless the retailer gives that right to someone else.
+**The app's role needs:** nothing from the retailer's administrator. The install makes *PP RMC Integration* and a separate user for the app. It gives the role read on POS Invoice, which the feed follows, and read on Journal Entry (`role_rights`), where the till books a tip rung on the Room Charge leg. Give the night auditor the role *PP RMC Auditor*. Only the System Manager changes the hotel system's settings, unless the retailer gives that right to someone else.
 
-**Who carries the hosting plan's charge:** the app is free to install. Its one-minute schedule needs a hosting plan. CitiXsys carries that plan's charge for the listed app; you carry it for your own copy.
+**Who carries the hosting plan's charge:** the app is free to install. Its one-minute schedule needs a hosting plan. CitiXsys carries that plan's charge for the listed app; you carry it for your copy.
 
 ## Run it
 
@@ -59,7 +59,7 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 
 ### 0.1.3
 
-- A tip the server rings with the till's tip chip on a Room Charge leg reaches the guest's folio once. The app posts that leg's own tip, read from the till's tip journal for the leg, else the *Tip* sale detail, never both. On a split, a card payer's tip stays on the card. Each charge's new **Clearing** figure is what it put on the clearing account (the charge plus a chip tip); the night auditor's day entry is that column summed for the day (*Group By* *Posted on*, *Sum* of *Clearing*), and a cancel or a refused return of a chip-tipped sale says the tip stays booked. The app's role gains read on Journal Entry: the update asks the manager's consent again, naming *Rights for its role … on Journal Entry: read*. Until a site takes the update, its sales post the *Tip* detail as 0.1.2 did. **Needs POS build `2.1.0.697` or later** for the tip chip on Room Charge; on an earlier build the *Tip* detail works as before.
+- A tip the server rings with the till's tip chip on a Room Charge leg reaches the guest's folio once. The app posts the tip on that leg, read from the till's tip journal for the leg, else the *Tip* sale detail, never both. On a split, a card payer's tip stays on the card. Each charge's new **Clearing** figure is what it put on the clearing account (the charge plus a chip tip). The night auditor's day entry is that column summed for the day (*Group By* *Posted on*, *Sum* of *Clearing*). A cancel or a refused return of a chip-tipped sale says the tip stays booked. The app's role gains read on Journal Entry: the update asks the manager's consent again, naming *Rights for its role … on Journal Entry: read*. Until a site takes the update, its sales post the *Tip* detail as 0.1.2 did. **Needs POS build `2.1.0.697` or later** for the tip chip on Room Charge; on an earlier build the *Tip* detail works as before.
 
 ### 0.1.2
 

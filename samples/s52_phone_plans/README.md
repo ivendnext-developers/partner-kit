@@ -1,10 +1,10 @@
-# S52 — Phone plans from a telecom company (`pp_tel`), sold with the phone
+# S52: Phone plans (`pp_tel`)
 
-A phone retailer sells mobile plans from a telecom company at its tills, each retailer with its own account with the telecom company. The cashier scans the phone and presses **Plans** to see the plans that fit it, with their prices. The cashier adds the chosen plan as its own item, priced from the retailer's price list, which your service keeps in step with the telecom company's prices. At Pay the check confirms the plan with the telecom company, and after payment the plan is activated and its number written back to a row under the sale.
+This app lets a phone retailer sell mobile plans from a telecom company at its tills, with the phone. Each retailer has a separate account with the telecom company. The cashier scans the phone and presses **Plans** to see the plans that fit it, with their prices. The cashier adds the chosen plan as a separate item, priced from the retailer's price list, which your service keeps in sync with the telecom company's prices. At Pay, the check confirms the plan with the telecom company. After payment, the app activates the plan and writes its number back to a row under the sale.
 
 **Industries:** Electronics and phones
 
-**When to use it:** any link between the till and an outside system that prices something per retailer account (the outside system confirming each customer at Pay) and must hear about the sale afterwards: a telecom company's plans, an insurer's device cover, a utility's connection. Chapter 1c of the guide walks this sample hop by hop ([How the data travels](../../guide/01c_how_the_data_travels.md)).
+**When to use it:** any link between the till and an outside system that prices something per retailer account and must hear about the sale afterwards, with the outside system confirming each customer at Pay. Examples are a telecom company's plans, an insurer's device cover and a utility's connection. Chapter 1c of the guide follows this sample step by step, from one system to the next ([How the data travels](../../guide/01c_how_the_data_travels.md)).
 
 ## Start from it
 
@@ -25,9 +25,13 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/point_handler.md).
 
-**The customer sets:** its own telecom account and key in the `Default` record of *PP TEL Settings*, the item group the plans are in (one item for each plan, the telecom company's plan code as its item code), and the price list the plans are sold from.
+**The customer sets:**
 
-**The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP TEL Integration* and the app's own user, and gives the role **read on POS Invoice**, the record type the feed follows. The manifest's `role_rights` give the rest: read on Item and Price List, and read, create and write on Item Price. **Needs POS build `2.1.0.691` or later:** on an earlier site the install warns `role_rights` as unknown and skips it, and gives the feed's user no read, so the events wait; the service's log says which record type was refused (`ivn logs`) ([What goes where](../../guide/07_manifests.md#what-goes-where)).
+- the retailer's telecom account and key, in the `Default` record of *PP TEL Settings*;
+- the item group the plans are in: one item for each plan, with the telecom company's plan code as its item code;
+- the price list the plans are sold from.
+
+**The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP TEL Integration* and a separate user for the app. It gives the role **read on POS Invoice**, the record type the feed follows. The manifest's `role_rights` give the rest: read on Item and Price List, and read, create and write on Item Price. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install warns that `role_rights` is unknown and skips it, and gives the feed's user no read, so the events wait. The service's log says which record type the site refused (`ivn logs`) ([What goes where](../../guide/07_manifests.md#what-goes-where)).
 
 ## Run it
 
@@ -45,7 +49,7 @@ python3 standin/telecom_api.py
 ## Try it at the till
 
 - Scan a phone and press Plans; the till lists its plans.
-- Add a plan as its own line and press Pay; the till confirms it with the telecom company.
+- Add a plan as a separate line and press Pay; the till confirms it with the telecom company.
 - Close the till day when you are done.
 
 ## Versions
@@ -58,4 +62,4 @@ python3 standin/telecom_api.py
 
 - First version in the kit: a telecom company's plans sold with the phone, priced, checked at Pay and activated after payment.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.
-- A cut-short answer from a retailer's site is handled as an unknown outcome, like a site that cannot be reached, never a crash.
+- The app treats a cut-short answer from a retailer's site as an unknown outcome, like a site it cannot reach, and never crashes.

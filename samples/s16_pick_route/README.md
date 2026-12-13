@@ -1,8 +1,8 @@
-# S16 — *Assign pick route* (`pp_pck`): a Desk action
+# S16: A Desk action that assigns a pick route (`pp_pck`)
 
-A stock user presses **Warehouse → Assign pick route** on a submitted Sales Order, picks a colleague and a priority, and your service creates a pick task that opens and is listed under the order. It is a button in iVendNext Desk that hands a record to your own service, which does real work and answers. From the order list the same button runs on up to 20 orders at once, one task each. The Sales Order itself does not change.
+A Desk action is a button in iVendNext Desk that sends a record to your service. Your service does the work and sends an answer back. In this sample, a stock user presses **Warehouse → Assign pick route** on a submitted Sales Order and chooses a colleague and a priority. Your service then creates a pick task, which opens and is listed under the order. From the order list, the same button runs on up to 20 orders at once, with one task for each order. The Sales Order does not change.
 
-![The Warehouse menu on a submitted Sales Order, holding Assign pick route](screenshots/01_warehouse_menu.png)
+![The Warehouse menu on a submitted Sales Order, with Assign pick route](screenshots/01_warehouse_menu.png)
 
 **Industries:** Distribution and warehousing
 
@@ -18,9 +18,9 @@ ivn new acme_pick --from s16
 
 What a partner usually changes:
 
-- the service's address: `allowed_urls` and the `endpoint_url` of the *route* subscription in `manifest.json` both name the sample's test address (`host.docker.internal`); write your own, with a certificate the customer's server trusts;
+- the service's address: `allowed_urls` and the `endpoint_url` of the *route* subscription in `manifest.json` both name the sample's test address (`host.docker.internal`); write the address of your service, with a certificate that the customer's server trusts;
 - who sees the button: `roles` on the Desk action (*Stock User*, *Stock Manager*);
-- the dialog's fields, `Picker` and `Priority`, and the task's own record type, `PP PCK Pick Task`;
+- the dialog's fields, `Picker` and `Priority`, and the record type of the task, `PP PCK Pick Task`;
 - what is sent: `send_fields` includes `customer`; drop it if the service does not need it;
 - how the lines are ordered: `route.py` sorts by warehouse, then item; sort by bin instead if you have bin data (see [S2](../s2_bins/README.md));
 - `timeout_seconds` on the subscription (5 here, at most 10).
@@ -46,10 +46,10 @@ ivn try
 
 ### 1.0.1
 
-- A second press with the same key finds the first's task instead of being refused, and the press asks no confirmation.
+- A second press with the same key finds the task from the first press, where before it was refused. The button no longer asks for a confirmation.
 
 ### 1.0.0
 
 - First version in the kit: a Desk action that assigns a pick route, serving many retailers as a function.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.
-- The set-up steps say the install makes the app's own user (POS 2.1.0.667 or later).
+- The set-up steps say that the install makes a user for the app (POS 2.1.0.667 or later).

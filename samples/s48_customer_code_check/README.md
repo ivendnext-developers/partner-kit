@@ -1,12 +1,12 @@
-# S48 — Customer code check (`pp_ccc`): a one-time code before a customer's account is used
+# S48: Customer code check (`pp_ccc`)
 
-The retailer decides which groups of its customers must prove they are at the counter before a sale can use their account: loyalty members before their points are spent, account customers before they buy on account. When the cashier puts such a customer on a sale, iVendNext texts a one-time code to the mobile number on the customer's record, and the cashier types the code the customer reads out. Until the code is right, no door that takes payment takes that customer; three wrong codes end the check and the customer is off the sale.
+This app asks for a one-time code before a sale can use a customer's account. The retailer decides which customer groups must prove they are at the counter: loyalty members before they spend their points, and account customers before they buy on account. When the cashier puts such a customer on a sale, iVendNext texts a one-time code to the mobile number on the customer's record. The cashier types the code the customer reads out. Until the code is right, nothing that charges or books the sale (the card push, a wallet, the payment itself, a layaway or order deposit) takes that customer. Three wrong codes end the check, and the customer is off the sale.
 
 ![The code field, naming the last two digits of the number the code went to](screenshots/customer-code-check-code-field.png)
 
 **Industries:** Beauty and cosmetics
 
-**When to use it:** a customer's points, store credit or account must not be used by someone who only knows their name or number, and iVendNext sends text messages through its own SMS gateway.
+**When to use it:** only the customer may use their points, store credit or account, not someone who only knows their name or number, and iVendNext sends text messages through the retailer's SMS gateway.
 
 ## Start from it
 
@@ -21,13 +21,18 @@ What a partner usually changes:
 - **Who is asked:** `on_select` and `deciding` in `codecheck.py` (a code only for customers with a balance to spend, or only at some POS Profiles).
 - **The code:** `new_code` in `codecheck.py` (its length, 4 to 8 letters and digits, and its life).
 - **The rule's fields:** `PP CCC Rule` in `manifest.json` (`customer_group`, `ask`, `without_mobile`, `words`).
-- **The channel:** a different Notification on `PP CCC Code`, or your own gateway called by the service.
+- **The channel:** a different Notification on `PP CCC Code`, or your gateway, called by the service.
 - **Your address:** `allowed_urls` in `manifest.json`.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 
 More: the [recipe](../../recipes/customer_code_check.md).
 
-**The customer sets:** the retailer's SMS gateway in *SMS Settings*; one **Notification** on *Customer check code* (`PP CCC Code`) (*Send Alert On* New, *Channel* SMS, the receiver the field `mobile`, a message holding `{{ doc.code }}`); one *Customer code rule* (`PP CCC Rule`) for each customer group that needs one; and who may change a customer's group and phone number.
+**The customer sets:**
+
+- the retailer's SMS gateway in *SMS Settings*;
+- one **Notification** on *Customer check code* (`PP CCC Code`): *Send Alert On* New, *Channel* SMS, the receiver the field `mobile`, and a message that has `{{ doc.code }}` in it;
+- one *Customer code rule* (`PP CCC Rule`) for each customer group that needs one;
+- who may change a customer's group and phone number.
 
 ## Run it
 
@@ -47,7 +52,7 @@ ivn try
 
 ### 1.1.3
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.1.2
 

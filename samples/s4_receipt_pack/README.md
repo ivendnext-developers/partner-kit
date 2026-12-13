@@ -1,6 +1,6 @@
-# S4 — the receipt pack: a UAE tax invoice on the till sale
+# S4: The receipt pack for a UAE tax invoice
 
-A manifest with one POS Invoice print format. The till's Print sheet shows the company's tax registration number and address, a logo, one line per item with its VAT rate, the taxable value at each rate, and every label in English beside Arabic. Nothing leaves the retailer's iVendNext: the logo sits inside the layout and the layout reads the sale alone.
+This sample is a manifest with one POS Invoice print format. A manifest is the file that describes what an app installs. The till's Print sheet shows the company's tax registration number and address, a logo, one line for each item with its VAT rate, the taxable value at each rate, and every label in English beside Arabic. Nothing leaves the retailer's iVendNext: the logo is inside the layout, and the layout reads only the sale.
 
 ![A sale at two VAT rates, and its tax invoice in the till's Print sheet](screenshots/01_till_sale_two_rates.png)
 
@@ -18,7 +18,7 @@ ivn new acme_receipt --from s4
 
 What a partner usually changes:
 
-- **The layout and wording:** `receipt.html`, then run `python3 build.py` in the same folder (in an app you made, `service/rcp/`): it writes the layout into the app's `manifest.json`, the one the site installs, and nothing else changes. The tests read the printed text: the totals rows by their English labels (*Total*, *Rounding*, *Discount included in the total*), and the whole receipt against `tests/golden/`. After a change you mean, rewrite the goldens as the top of `tests/test_clean.py` says.
+- **The layout and wording:** `receipt.html`, then run `python3 build.py` in the same folder (in an app you made, `service/rcp/`): it writes the layout into the app's `manifest.json`, the one the site installs, and nothing else changes. The tests read the printed text: the totals rows by their English labels (*Total*, *Rounding*, *Discount included in the total*), and the whole receipt against `tests/golden/`. After a change that you intend, rewrite the golden files (the expected output), as the top of `tests/test_clean.py` says.
 - **The logo:** replace `logo.png`, then run `build.py` the same way.
 - **The labels:** the English and Arabic pairs in `receipt.html`; change the pair for your market.
 - **The tax rows:** the VAT rate and taxable-value rows in `receipt.html`. For a real market, start from a copy of the seeded `mPOS Receipt` rather than this simple layout.
@@ -38,11 +38,11 @@ ivn try
 
 ### 0.1.5
 
-- The VAT line is every tax the sale books, a charge's own tax included (*Fulfillment Tax*, *Surcharge Tax*), and *Charges* is the charge money alone, as the till and its seeded receipt print them since POS build 2.1.0.726 (`receipt_tax.receipt_tax_figure`). Before, a delivery's or an item charge's own tax was printed inside *Charges*, so the VAT read low on such a sale. A taxed charge's base prints as *Taxable value, charges*, so the taxable values explain the VAT.
+- The VAT line now has every tax that the sale books, including the tax on a charge (*Fulfillment Tax*, *Surcharge Tax*). *Charges* has the charge money alone. This matches how the till and its seeded receipt print them from POS build 2.1.0.726 (`receipt_tax.receipt_tax_figure`). Before, the receipt printed the tax on a delivery or an item charge inside *Charges*, so the VAT was too low on such a sale. The base of a taxed charge prints as *Taxable value, charges*, so the taxable values explain the VAT.
 
 ### 0.1.4
 
-- `build.py` writes the layout into the manifest's receipt and changes nothing else; in an app made from S4 it writes the app's own `manifest.json` (and the copy its tests read), so *edit `receipt.html`, then run `build.py`* reaches the site. Before, it wrote a `manifest.json` beside itself that the app never read.
+- `build.py` writes the layout into the manifest's receipt and changes nothing else; in an app made from S4 it writes the app's `manifest.json` (and the copy its tests read), so *edit `receipt.html`, then run `build.py`* reaches the site. Before, it wrote a `manifest.json` beside itself that the app never read.
 - *The customer sets* says to set the POS Profile's *Print Format* back to what it was (or empty it) before removing the app; *What to change* says which labels the tests read.
 
 ### 0.1.3

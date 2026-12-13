@@ -1,6 +1,6 @@
-# S53 — Alterations and made-to-measure tickets (`pp_alt`)
+# S53: Alterations and made-to-measure tickets (`pp_alt`)
 
-A fashion store's ticket for each alteration and each made-to-measure piece, kept in iVendNext Desk: what to do to which garment, the measurements, the fitting, the date it is ready, the tailor's progress, a slip for the customer with a tag for the garment, the tickets due, and who collected it. The charge and any deposit are rung at the till as before. The app calls nothing outside: no service, no outside address.
+This app keeps a fashion store's ticket for each alteration and each made-to-measure piece, in iVendNext Desk. A ticket has what to do to which garment, the measurements, the fitting, the date the piece is ready and the tailor's progress. The app prints a slip for the customer with a tag for the garment, lists the tickets due, and records who collected each piece. Staff ring the charge and any deposit at the till as before. The app calls nothing outside: no service, no outside address.
 
 ![What installing it changes, read before the install](screenshots/01_install.png)
 
@@ -25,11 +25,14 @@ What a partner usually changes:
 - **The report:** *Tickets Due* in `reports`.
 - **The naming series:** `ALT-` in the ticket's `autoname`.
 
-The ticket holds no amount: the charge and the deposit belong to the till's sale and order.
+The ticket has no amount: the charge and the deposit belong to the till's sale and order.
 
 More: the [recipe](../../recipes/alteration_tickets.md).
 
-**The customer sets:** who gets the role **Sales User** (they take, move and print tickets), and its own Notification on **Ready to collect** to tell the customer by e-mail or SMS; the app sends nothing itself.
+**The customer sets:**
+
+- who gets the role **Sales User** (they take, move and print tickets);
+- a Notification on **Ready to collect**, to tell the customer by e-mail or SMS. The app sends nothing itself.
 
 ## Run it
 
@@ -50,7 +53,7 @@ ivn try
 
 ### 0.1.2
 
-- The slip says *Collect at* with the store's own name (a read-only *Store name* field), not the warehouse's record name with the company suffix. A slip saved before the update prints the old name until it is saved again.
+- The slip says *Collect at* with the store's name (a read-only *Store name* field), not the warehouse's record name with the company suffix. A slip saved before the update prints the old name until someone saves it again.
 
 ### 0.1.1
 

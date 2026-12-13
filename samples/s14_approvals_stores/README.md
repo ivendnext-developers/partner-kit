@@ -1,14 +1,14 @@
-# S14 — price-change approvals across stores
+# S14: Price-change approvals across stores
 
-A chain wants a price change to need a yes: a store manager's yes for a small change, head office's yes for anything bigger, with each store seeing only its own requests. A request names its store, the price now and the new price. The store's manager approves a change of up to 10% from the price now; head office approves any change. **Approving sets the price**: iVendNext's own task *Apply the approved price* writes the new price on the price list in the same step, and tells the approver. One workflow on the sample's own record type, with no service.
+This sample makes a price change wait for a yes. A store manager approves a small change, and head office approves anything bigger. Each store sees only its requests. A request names its store, the price now and the new price. The store's manager approves a change of up to 10% from the price now, and head office approves any change. **Approving sets the price**: iVendNext's task *Apply the approved price* writes the new price on the price list in the same step, and tells the approver. The sample is one workflow on a record type that the sample creates, with no service.
 
 ![The workflow in the Workflow Builder: Requested, then Approve by the store manager or head office, or Reject](screenshots/01_the_flow_in_the_builder.png)
 
 **Industries:** Thrift and resale
 
-**When to use it:** an approval whose approver depends on the store, and on how big the change is. For one retailer with one approver, S11 is enough.
+**When to use it:** an approval whose approver depends on the store and on the size of the change. For one retailer with one approver, S11 is enough.
 
-**Needs a v16 site to set the price.** On a v15 site the workflow installs without its task: approving moves the request to *Approved* and sets no price, so someone allowed to change prices sets it on the price list.
+**Needs a v16 site to set the price.** On a v15 site, the workflow installs without its task. Approving moves the request to *Approved* but sets no price, so a person who may change prices sets it on the price list.
 
 ## Start from it
 
@@ -20,13 +20,13 @@ ivn new acme_store_approvals --from s14
 
 What a partner usually changes:
 
-- **The roles:** `allowed` on each step in `manifest.json` (*PP APS Requester*, *PP APS Store Manager*, *PP APS Head Office*; Desk shows them as *Store price requester*, *Store price approver* and *Head office price approver*). Use the chain's own roles if it has them.
-- **The limit:** the store manager's *Approve* step's `condition`, `doc.new_rate` within 10% of `doc.price_now`. Change the two numbers, or the customer's administrator changes them in the Workflow Builder; your next version keeps her change ([what an update does](../../recipes/approvals.md#when-the-customers-administrator-changes-it)). *Price now* is what the requester typed when raising the request, so the store manager checks it, and it may be out of date by the time she approves.
+- **The roles:** `allowed` on each step in `manifest.json` (*PP APS Requester*, *PP APS Store Manager*, *PP APS Head Office*; Desk shows them as *Store price requester*, *Store price approver* and *Head office price approver*). If the chain already has roles for this, use them.
+- **The limit:** the `condition` on the store manager's *Approve* step: `doc.new_rate` within 10% of `doc.price_now`. Change the two numbers, or let the customer's administrator change them in the Workflow Builder. Your next version keeps the administrator's change ([what an update does](../../recipes/approvals.md#when-the-customers-administrator-changes-it)). *Price now* is the price that the requester typed when they raised the request. The store manager checks it, because it may be out of date by the time they approve.
 - **The fields of a request:** `item`, `price_list`, `store`, `price_now`, `new_rate` in `manifest.json`. The task reads `item`, `price_list` and `new_rate` by those names.
 
 More: the [recipe](../../recipes/approvals_stores.md).
 
-**The customer sets:** who holds each role, and each store manager's and requester's store (a User Permission on *POS Profile*). Head office has none, so it sees every store; a store manager or requester given the role without one sees and approves every store too. A manager who also raises requests cannot approve her own: they go to head office.
+**The customer sets:** who has each role, and the store of each store manager and requester (a User Permission on *POS Profile*). Head office has no User Permission, so it sees every store. A store manager or requester who has the role but no User Permission also sees and approves every store. A manager who also raises requests cannot approve a request they raised: it goes to head office.
 
 ## Run it
 
@@ -35,32 +35,32 @@ ivn check
 ivn try
 ```
 
-Then, on your v16 sandbox: as a requester, raise a request with *Price now* 500 and *New price* 525; as that store's manager, open it, then **Actions** → **Approve**. It reads *Approved*, the message says the item's new price, and the price list shows it. Raise one at 750: the store manager's **Actions** hold only **Reject**, and head office approves it.
+Then try it on your v16 sandbox, the test site you use with the kit. As a requester, raise a request with *Price now* 500 and *New price* 525. As that store's manager, open it, then press **Actions** → **Approve**. The request shows *Approved*, the message gives the item's new price, and the price list shows it. Raise a request at 750: the store manager's **Actions** menu offers only **Reject**, and head office approves it.
 
 ![The store manager approves; the new price is set and said](screenshots/02_approved_price_set.png)
 
 ## The App library's copies, and their price service (`applier/`)
 
-The App library's *Price change approvals* (`ivendnext_apr`) and *Price change approvals across stores* (`ivendnext_aps`) keep this sample's earlier shape: an *Approved* state (*Store Approved* or *Head Office Approved* in the store app), then *Price set*. Since their 1.1.0, `applier/` sets their prices: a function with a pass a minute, hosted once for each app, that follows each app's feed on its requests and
+The App library's *Price change approvals* (`ivendnext_apr`) and *Price change approvals across stores* (`ivendnext_aps`) keep this sample's earlier shape: an *Approved* state (*Store Approved* or *Head Office Approved* in the store app), then *Price set*. From their version 1.1.0, `applier/` sets their prices. It is a function that runs once a minute, hosted once for each app. It follows each app's feed of requests, and it:
 
 - works out each raised request's figures: the price now, the cost from a buying price list, the margin at the new price, the units sold in the last four weeks and the margin change at those units;
-- writes an approved price on its list **dated from the request's *Takes effect on*** (a new Item Price row; the row in force before ends the day before), so a price approved today for Monday is on every till before Monday, and moves the request to *Price set*;
-- in the store app, holds a store manager's yes for head office when the margin is below the item group's floor (*Margin floor*, the nearest group's counting) or the change is beyond that manager's limit (the approval rule's `limit_pct`), and says why on the request;
-- counts, for each price set in the last 30 days, the tills selling from its price list (a price list has no store, so in the store app too) that have been in touch since, and names the others by store (a device's own label, such as *Mac (BYOD)*, repeats at every store) (`Retail Device Trust.last_contact`: any contact, not the price itself) and names those still to take it.
+- writes an approved price on its price list from the request's *Takes effect on* date. It adds a new Item Price row, and the row in force before it ends the day before. So a price approved today for Monday is on every till before Monday. It then moves the request to *Price set*;
+- in the store app, sends a request on to head office after the store manager's yes when the margin is below the item group's minimum (*Margin floor*; the value of the nearest group counts), or when the change is above that manager's limit (the approval rule's `limit_pct`). It says why on the request;
+- for each price set in the last 30 days, counts the tills that sell from its price list and have been in touch since (`Retail Device Trust.last_contact`: any contact, not the price itself). It names the other tills, the ones still to take the price, by store. A price list has no store, so the store app counts in the same way. A device's label, such as *Mac (BYOD)*, can repeat at every store.
 
-It runs on sites where iVendNext's own *Apply the approved price* task does not (v15), and it dates a price, which that task does not. Settings: `IVN_LIBRARY_APP`, `APR_PREFIX` (`IVENDNEXT APR` or `IVENDNEXT APS`), `APR_STORES=1` for the store app, `PP_STATE`. Its tests are `tests/test_applier.py`.
+It runs on v15 sites, where iVendNext's *Apply the approved price* task does not run. It also dates a price, which that task does not do. Settings: `IVN_LIBRARY_APP`, `APR_PREFIX` (`IVENDNEXT APR` or `IVENDNEXT APS`), `APR_STORES=1` for the store app, `PP_STATE`. Its tests are `tests/test_applier.py`.
 
 ## Versions
 
 ### 0.4.0
 
-- **No service.** Approving runs iVendNext's own task *Apply the approved price* (v16), which sets the new price on the price list in the same step and tells the approver; `approvals_stores.py`, its *Apply* step (*Mark price set*) and the *Store price applier* role are gone. The price row is the one a sale is priced by today, chosen by iVendNext.
-- **The store manager's limit is the step's condition:** a change of up to 10% from the request's *Price now* (a new field). Above it, or for a first price, only head office's *Approve* is offered.
-- Three states, *Requested*, *Approved* and *Rejected*; nobody approves their own request (`allow_self_approval: 0` on both approve steps); the approvers are mailed when a request waits (`send_email_alert`).
-- The workflow opens laid out in the Workflow Builder (`workflow_data`).
-- The day's export went with the service: head office exports the requests from the list's Report view (the install gives it report and export), and each request's timeline says who approved it.
+- **No service.** Approving runs iVendNext's task *Apply the approved price* (v16). The task sets the new price on the price list in the same step and tells the approver. This version removes `approvals_stores.py`, its *Apply* step (*Mark price set*) and the *Store price applier* role. iVendNext chooses the price row: the same row that prices a sale today.
+- The store manager's limit is now the step's condition: a change of up to 10% from the request's *Price now* (a new field). Above the limit, or for a first price, Desk offers only head office's *Approve*.
+- Three states, *Requested*, *Approved* and *Rejected*; nobody approves a request they raised (`allow_self_approval: 0` on both approve steps); iVendNext mails the approvers when a request waits (`send_email_alert`).
+- The workflow opens already laid out in the Workflow Builder (`workflow_data`).
+- The day's export was removed with the service. Head office exports the requests from the list's Report view, because the install gives it the report and export rights. Each request's timeline says who approved it.
 - **Updating from 0.3:** a request still in *Store Approved* or *Head Office Approved* has no step out after the update; apply or reject it before updating.
-- An approved or rejected request is closed to editing, and *Price list* offers selling lists only.
+- Nobody can edit an approved or rejected request, and *Price list* offers only selling price lists.
 
 ### Earlier versions
 

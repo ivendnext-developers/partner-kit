@@ -1,6 +1,6 @@
-# S37 — Age-restricted sale check (a capture on scan and a check before payment)
+# S37: Age-restricted sale check
 
-A retailer that sells alcohol, tobacco, vapes, knives or some medicines must see the customer's ID before it sells them. Each restricted item group (or item) gets its age. When the cashier scans a restricted item, the till shows the date of birth the customer must be born on or before, and one tap records the check on the sale. At **Pay**, a restricted line the sale's check does not cover is refused, in words that say what to do. No date of birth or ID number is asked or kept: the sale records the age band the cashier confirmed. A refund is never judged.
+This sample is a capture on scan and a check before payment. A retailer who sells alcohol, tobacco, vapes, knives or some medicines must see the customer's ID before they sell them. Each restricted item group (or item) gets a minimum age. When the cashier scans a restricted item, the till shows the latest date of birth that is allowed, and one tap records the check on the sale. At **Pay**, the till refuses a restricted line that the sale's check does not cover, with words that say what to do. The app does not ask for or keep a date of birth or an ID number: the sale records the age band that the cashier confirmed. The app never judges a refund.
 
 ![What the install will change, read before consent](screenshots/01_install.png)
 
@@ -21,11 +21,11 @@ What a partner usually changes:
 - **The settings record:** `hours_from_utc` and `look_under` on `PP AGE Settings` in `manifest.json` (the retailer's hours from UTC; ask for ID from anyone who looks under that age).
 - **The age:** the field *Customers must be at least this old* on Item Group and on Item, in `custom_fields`.
 - **The sale detail:** `PP AGE ID Checked` in `sale_attributes`.
-- **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your own there.
+- **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there.
 
 More: the [recipe](../../recipes/age_check.md).
 
-**The customer sets:** the age on each restricted item group (or item), its hours from UTC in the settings record, and the restricted groups on the scan service's settings (`"item_groups": ["Alcohol", "Tobacco"]`).
+**The customer sets:** the age on each restricted item group (or item), their hours from UTC in the settings record, and the restricted groups on the scan service's settings (`"item_groups": ["Alcohol", "Tobacco"]`).
 
 ## Run it
 
@@ -37,7 +37,7 @@ ivn try
 ## Try it at the till
 
 - First, in iVendNext Desk, make the *Age check settings* record `Default` with *Hours from UTC at your store* (-5 for New York), so the till counts the store's day, not UTC's.
-- Then set *Customers must be at least this old* on the wine's item group (21, say), and name that group for the scan: in Desk, *Retail Extension Subscription*, the *Age check* row whose *Partner* is your app, box *Settings for this extension point*. Make it read `{"event": "scan", "item_field": "<prefix>_age_min_age", "item_groups": ["<your group>"]}`, keeping the `item_field` it already holds, and save.
+- Then set *Customers must be at least this old* on the wine's item group (21, say), and name that group for the scan: in Desk, *Retail Extension Subscription*, the *Age check* row whose *Partner* is your app, box *Settings for this extension point*. Make it read `{"event": "scan", "item_field": "<prefix>_age_min_age", "item_groups": ["<your group>"]}`, keep the `item_field` that it already has, and save.
 - Scan a bottle of wine; the till shows the date of birth to check. Press Add with these details.
 - To see the check at *Checkout*, type 19 in *ID checked* under *Sale details* and press *Checkout*: the till refuses the sale and names the wine.
 - Close the till day when you are done.
@@ -46,7 +46,7 @@ ivn try
 
 ### 1.1.9
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`. This app reads its records itself and follows the feed only to get its user. So the package's connection test, which `ivn try` and the hosting dashboard read, reports the feed as *Passed* on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.1.8
 
@@ -54,8 +54,8 @@ ivn try
 
 ### 1.1.7
 
-- *Try it at the till* names the screen for the scan's item groups (*Retail Extension Subscription*, the app's *Age check* row, *Settings for this extension point*) and the whole settings line it should read, and its last step types 19 in *ID checked* and presses *Checkout*, where the till refuses the sale and names the item (picking an item from the list asks the age too, so that step could not be done).
-- The tests check the refusal's facts (the item, its line, the age needed, the age typed), not its sentence, so the words in `agecheck.py` can be changed with them green. The service and the manifest are unchanged.
+- *Try it at the till* names the screen for the scan's item groups (*Retail Extension Subscription*, the app's *Age check* row, *Settings for this extension point*) and the whole settings line it should have. Its last step types 19 in *ID checked* and presses *Checkout*, where the till refuses the sale and names the item. The old step picked an item from the list, which asks the age too, so nobody could do that step.
+- The tests check the refusal's facts (the item, its line, the age needed, the age typed), not its sentence, so you can change the words in `agecheck.py` and the tests stay green. The service and the manifest are unchanged.
 
 ### 1.1.6
 
@@ -71,11 +71,11 @@ ivn try
 
 ### 1.1.3
 
-- At Pay, an age typed in *Sale details* under the item's age (*19* for a wine at 21) is refused with *under 21, take it off; if their ID shows 21 or over, enter 21*, no longer *enter 21* alone; every refusal names the item by its name, not its code. The service changes; the manifest is unchanged. *Try it at the till* starts with the age on the item group.
+- At Pay, when the age typed in *Sale details* is under the item's age (*19* for a wine at 21), the till refuses it with *under 21, take it off; if their ID shows 21 or over, enter 21*, no longer with *enter 21* alone. Every refusal names the item by its name, not its code. The service changes; the manifest is unchanged. *Try it at the till* starts with the age on the item group.
 
 ### 1.1.2
 
-- Manifest 0.2.2: the scan waits 3 seconds and the check at Pay 4, as the App library copy does (a hosted function can be slow on its first call after a quiet spell). The service is unchanged.
+- Manifest 0.2.2: the scan waits 3 seconds and the check at Pay 4, as the App library copy does (a hosted function can be slow on its first call after a period with no calls). The service is unchanged.
 
 ### 1.1.1
 
@@ -89,4 +89,4 @@ ivn try
 
 - First version in the kit: the date of birth to check at the scan, recorded on the sale, and Pay refused without it.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.
-- The set-up steps say the install makes the app's own user (POS 2.1.0.667 or later).
+- The set-up steps say that the install makes a user for the app (POS 2.1.0.667 or later).

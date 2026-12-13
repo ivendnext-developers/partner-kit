@@ -722,7 +722,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn("Ask us", (self.out / "needs/integrations/erp-netsuite.html").read_text("utf-8").split('id="what-next"')[1])
         settings = (self.out / "needs/stock/branch-sees-own-stock.html").read_text("utf-8").split('id="what-next"')[1]
         self.assertNotIn("the kit's checks", settings)                      # nothing to code: checked and released as settings
-        self.assertIn("Make the same settings on the customer's site", settings)
+        self.assertIn("Make the same settings</strong> on the customer's site", settings)
         self.assertNotIn("To lift a limit", settings)                       # its extension point shipped: no request left
         lift = (self.out / "needs/documents/invoice-layout-per-customer.html").read_text("utf-8").split('id="what-next"')[1]
         self.assertIn("To lift a limit, ask for", lift)                     # a Ready card with a request handle
@@ -1672,7 +1672,7 @@ The till cannot do this yet; it can stop the sale at Pay.
                              capture_output=True, text=True, timeout=120).stdout
         self.assertEqual(dom.count('<li class="fit">'), 3, dom[:400])
         self.assertIn("plan.html?needs=branch-sees-own-stock,price-list-with-photos", dom)
-        self.assertIn("No need in the catalogue fits this closely.", dom)
+        self.assertIn("No need in the catalog fits this closely.", dom)
         self.assertIn("Is it one of these?", dom)
         self.assertIn("None of these", dom)
         self.assertIn("2 needs from 3 lines", dom)

@@ -1,8 +1,8 @@
-# S67 — Loss-prevention cases (`pp_lpc`): the till's exceptions scored into cases
+# S67: Loss-prevention cases (`pp_lpc`)
 
-A supermarket chain's loss-prevention team wants to know, every day, which cashier, till or store is refunding, voiding, discounting or opening the drawer more than it should, and to follow each pattern to its end with the video beside it. With this app the team writes **rules** (*3 refunds by one cashier within 8 hours*, *2 refunds without a receipt at one till*, *3 EAS alarms at one store within an hour*), each with a score. Every quarter of an hour the app reads the day's till records after the sale, writes one **event** for each refund, void, manual discount, typed price, no-sale drawer open, manager approval and loyalty redemption, and opens a **case** for the cashier, till, store or customer that meets a rule, with its events listed and its score. The case gathers that cashier's other events of the shift as they come, has an owner, and is closed with a finding. A CCTV, alarm or EAS system writes its own events over the record API with the clip's address, and the clip lands on the case. **Open a case** on a sale does the same by hand.
+This app scores the till's exceptions into loss-prevention cases. A supermarket chain's loss-prevention team wants to know, every day, which cashier, till or store refunds, voids, discounts or opens the drawer more than it should. The team also wants to follow each pattern to its end, with the video beside it. With this app, the team writes **rules**, each with a score: *3 refunds by one cashier within 8 hours*, *2 refunds without a receipt at one till*, *3 EAS alarms at one store within an hour*. Every quarter of an hour, the app reads the day's till records after the sale. It writes one **event** for each refund, void, manual discount, typed price, no-sale drawer open, manager approval and loyalty redemption. It opens a **case**, with its events listed and its score, for the cashier, till, store or customer that meets a rule. The case gathers that cashier's other events of the shift as they come, has an owner, and closes with a finding. A CCTV, alarm or EAS system (electronic article surveillance: the tag alarms at the door) writes its events over the record API with the clip's address, and the clip appears on the case. **Open a case** on a sale does the same manually.
 
-![A case on a demo site: its owner, store and why, the sale flagged by hand and the CCTV event on it, each with its clip](screenshots/case.png)
+![A case on a demo site: its owner, store and why, the sale flagged manually and the CCTV event on it, each with its clip](screenshots/case.png)
 
 **Industries:** every industry
 
@@ -19,20 +19,25 @@ ivn new acme_lpc --from s67
 What a partner usually changes:
 
 - **The rules:** none in code. The nine example rules are records the retailer edits (`records` in `manifest.json`), installed switched off: the count, the window, the amount, the score, who owns the cases.
-- **What counts as an event:** each kind is read in `service/app.py` (`read_kind`) and built in `lpc.py` (`refund_events`, `void_events`, `discount_event`, `price_event`, `drawer_event`, `request_event`, `override_log_event`, `loyalty_event`). A kind of your own (a gift card sold and refunded the same day, say) is a function there and an option on *Event*.
+- **What counts as an event:** `service/app.py` reads each kind (`read_kind`) and `lpc.py` builds it (`refund_events`, `void_events`, `discount_event`, `price_event`, `drawer_event`, `request_event`, `override_log_event`, `loyalty_event`). A new kind (for example, a gift card sold and refunded the same day) is a function there and an option on *Event*.
 - **The score:** each rule met adds its score once (`lpc.Case.meet`). A weighted or decaying score is a partner's version.
-- **The outside systems:** a video vendor's overlay (finding the clip for a sale, writing its event) is the partner's own: it writes a *PP LPC Event* as below.
+- **The outside systems:** a video vendor's overlay (finding the clip for a sale, writing its event) is the partner's to build: it writes a *PP LPC Event* as below.
 - **The names:** the record types in `manifest.json`; `LPC_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/loss_prevention.md).
 
 **The customer sets, in this order:**
 
-1. The role **PP LPC Investigator** for the loss-prevention team and for store managers (the install makes it with no user). With it they may also change the rules. A store manager the retailer already limits to their store with a user permission on it sees that store's cases and events, and those with no store.
-2. The nine example rules come switched off. Change the counts, the windows and the scores to your own, set **Cases go to** (who owns a case the rule opens; they are e-mailed when it opens), and tick **Enabled** on the ones you want. The first pass reads back about a day. A rule's *Store* tries it in one store first.
+1. The role **PP LPC Investigator** for the loss-prevention team and for store managers (the install makes it with no user). With it they may also change the rules. If the retailer already limits a store manager to their store with a user permission, that manager sees the store's cases and events, and those with no store.
+2. The nine example rules come switched off. Change the counts, the windows and the scores to yours, set **Cases go to** (who owns a case the rule opens; the app e-mails them when it opens), and tick **Enabled** on the ones you want. The first pass reads back about a day. A rule's *Store* tries it in one store first.
 3. For each CCTV, alarm or EAS system that writes events: a user (tick *Is Desk User*; it never signs in) with the role **PP LPC Outside System** alone (it creates and reads events, nothing else), and its API key (*Generate Keys* on the user).
 
-What the app's own role may do, and no more: on the app's own record types, read the rules and read, write and create events and cases (`permissions` in `manifest.json`); from `role_rights`, read POS Invoice, Cash Drawer Log, Retail Override Request, Manager Override Log, Loyalty Journal, POS Profile, POS Terminal, POS Opening Entry and System Settings. It writes nothing to a sale and holds no loyalty account. *PP LPC Investigator* reads sales and POS Profiles (the button re-checks that whoever presses it may read the sale, and the sale's form reads its profile) and may pick a store and a customer (select on Warehouse and Customer).
+What the app's role may do, and no more:
+
+- on the record types the app adds, read the rules, and read, write and create events and cases (`permissions` in `manifest.json`);
+- from `role_rights`, read POS Invoice, Cash Drawer Log, Retail Override Request, Manager Override Log, Loyalty Journal, POS Profile, POS Terminal, POS Opening Entry and System Settings.
+
+It writes nothing to a sale and keeps no loyalty account. *PP LPC Investigator* reads sales and POS Profiles (the button checks again that whoever presses it may read the sale, and the sale's form reads its profile), and may pick a store and a customer (select on Warehouse and Customer).
 
 ## Run it
 
@@ -54,7 +59,7 @@ The tests: `python3 -m unittest discover -s samples/s67_loss_prevention/tests -p
 
 ## An outside system writes an event
 
-One call, with the outside system's own key: its user holds *PP LPC Outside System* alone, and *Generate Keys* on it gives an API Key and an API Secret (shown once). Send `Authorization: token <API Key>:<API Secret>` and `Content-Type: application/json`, and write the spaces in the address as `%20`:
+One call, with the outside system's key: its user has *PP LPC Outside System* alone, and *Generate Keys* on it gives an API Key and an API Secret (shown once). Send `Authorization: token <API Key>:<API Secret>` and `Content-Type: application/json`, and write the spaces in the address as `%20`:
 
 ```
 POST /api/resource/PP%20LPC%20Event
@@ -64,24 +69,24 @@ POST /api/resource/PP%20LPC%20Event
  "event_key": "CCTV-42"}
 ```
 
-`at` is the site's own clock (System Settings' time zone), written as above with no zone. `event_key` is the system's own id for the event, begun with the system's name (`CCTV-42`, `EAS-42`) so two systems never share one: a second write with the same key is refused, so a retry never doubles it. `store` is the warehouse's name exactly as Desk lists it (a wrong one is refused); `till` the till's name as POS Terminal lists it; `detail` up to 140 characters. Name the store, and the till or the sale where the system knows them; an event that names a sale takes the sale's cashier, till and store on the next pass, and lands on every open case holding that sale, however late it comes.
+`at` uses the site's clock (System Settings' time zone), written as above with no zone. `event_key` is the system's id for the event, starting with the system's name (`CCTV-42`, `EAS-42`), so two systems never share one. The site refuses a second write with the same key, so a retry never doubles an event. `store` is the warehouse's name exactly as Desk lists it (the site refuses a wrong one); `till` is the till's name as POS Terminal lists it; `detail` is up to 140 characters. Name the store, and the till or the sale where the system knows them. An event that names a sale takes the sale's cashier, till and store on the next pass, and joins every open case that has that sale, however late it comes.
 
 ## When something is down, and offline
 
-- Each kind is read from its own newest event (less an hour, at most 26 hours back): a pass that did not run, or a rule switched on mid-day, catches up on the next. Each event is written once (its key is unique). A record the site refuses to take as an event is skipped and named in the pass's log line (`failed`), and a record type the app may not read is named there too (`missed`): a rule that never fires is looked up there.
-- A sale rung offline is read when its till's queue posts it.
-- A case someone is editing in Desk at the moment the pass writes it is left alone, and the next pass adds what it found.
-- **Open a case** answers within the button's 8 seconds; if the service is down the site says so and nothing is written.
+- The app reads each kind from that kind's newest event (less an hour, at most 26 hours back): a pass that did not run, or a rule switched on mid-day, catches up on the next. The app writes each event once (its key is unique). It skips a record the site refuses to take as an event, and names it in the pass's log line (`failed`); it also names there a record type it may not read (`missed`). Look there for a rule that never fires.
+- The app reads a sale rung offline when its till's queue posts it.
+- The pass leaves alone a case that someone is editing in Desk at that moment, and the next pass adds what it found.
+- **Open a case** answers within the button's 8 seconds; if the service is down, the site says so and the app writes nothing.
 
 ## What it does not do
 
 - It changes nothing at the till: *Till guard rules* and *Price-deviation audit* stay the till's guards.
-- It counts the cashier's own whole-sale discount and lines discounted by hand: a promotion (on the basket or a line) and a coupon are not counted, and nor is a sale discount given at the Desk POS, which carries no cashier's mark.
+- It counts the discount a cashier gives on the whole sale, and lines the cashier discounts manually. It does not count a promotion (on the whole transaction or on a line), a coupon, or a sale discount given at the Desk POS, which carries no cashier's mark.
 - A loyalty redemption is points taken out on a sale; a return taking back the points its sale earned is not one.
 - A sale to a POS Profile's walk-in customer names no customer, so a rule per customer never counts the anonymous sales together.
 - A store's case lists the events that met its rules; a till's case those and the outside events at that till; a cashier's or a customer's case also gathers that person's other events of the window.
-- It holds no loyalty account: a hold is the loyalty program's own setting.
-- It adds no case board page: the list of cases, sorted by score, with its filters (and Desk's Kanban view of it) is the board.
+- It keeps no loyalty account: a hold period on points is a setting of the loyalty program.
+- It adds no separate page of cases: the list of cases, sorted by score, with its filters (and Desk's Kanban view of it) serves that purpose.
 
 ## Versions
 
@@ -89,6 +94,6 @@ POST /api/resource/PP%20LPC%20Event
 
 - First version in the kit: nine example rules (switched off) over refunds, refunds without a receipt, voids, manual discounts, typed prices, no-sale drawer opens, manager approvals, loyalty redemptions and outside events; the quarter-hour pass; cases with their events, score, owner and finding; outside events with their clip; *Open a case* on a sale.
 
-## Make it your own
+## Adapt it for a retailer
 
 Rename the prefix with `tools/manifest/rename.py` (the service reads it from `LPC_PREFIX`), change the rules and kinds above, and move a retailer's rules between sites with `tools/deploy/copy_records.py`.

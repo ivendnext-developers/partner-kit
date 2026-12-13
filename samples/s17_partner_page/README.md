@@ -1,12 +1,12 @@
-# S17 — an order board (`pp_pge`): a partner page
+# S17: A partner page with an order board (`pp_pge`)
 
-Your own screen, shown inside iVendNext: on the till as a sheet over the sale, and in Desk as a page for a record. A cashier presses the **Deliveries** key on a sale, the partner's board opens in the till's own look, and after *Attach to sale* the delivery number is on the sale. iVendNext opens the page with a signed context, which the board checks on its own server.
+A partner page is your screen, shown inside iVendNext. On the till, it opens as a sheet over the sale. In Desk, it opens as a page for a record. In this sample, a cashier presses the **Deliveries** key on a sale, and the partner's order board opens in the till's look. After the cashier presses *Attach to sale*, the delivery number is on the sale. iVendNext opens the page with a signed context: details of the sale and the user, signed by iVendNext so that the board can trust them. The board checks the context on its server.
 
 ![A sale with one item; the Deliveries key sits with the till's other keys](screenshots/01_till_deliveries_key.png)
 
 **Industries:** every industry
 
-**When to use it:** your service needs its own screen in the till or in Desk, and may hand one answer back to the sale.
+**When to use it:** your service needs a screen in the till or in Desk, and may send one answer back to the sale.
 
 ## Start from it
 
@@ -18,11 +18,11 @@ ivn new acme_board --from s17
 
 What a partner usually changes:
 
-- **The page's address:** `allowed_urls` in `manifest.json`. Write your own, on your own host; iVendNext refuses an address on its own site.
+- **The page's address:** `allowed_urls` in `manifest.json`. Write the address of your page, on your host. iVendNext refuses an address on the retailer's iVendNext site.
 - **The board:** `service/board.html`, and `service/app.py` for what it offers and answers with.
 - **What the till sends:** `page_send_sale` (the sale, with the cashier's login and the customer's id) and `page_send_user` in `manifest.json`. Set `page_send_sale` to 0 if the board does not need the sale.
 - **Who may open it in Desk:** `page_roles` in `manifest.json` (*Desk User* here: every staff user; the retailer can narrow it in *Who may open the Desk page* on the record).
-- **The answer:** the sale detail *PP PGE Delivery Order*, which the board answers with; a partner's copy shows its own name.
+- **The answer:** the sale detail *PP PGE Delivery Order*, which the board answers with. In a partner's copy, the sale detail has the name that the partner gives it.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 
 More: the [recipe](../../recipes/partner_page.md).
@@ -45,7 +45,7 @@ ivn try
 
 ### 0.2.1
 
-- The board no longer refuses a context it has seen: it may open again until it runs out. Every staff user may open it in Desk. iVendNext takes one answer; the board no longer keeps its own count.
+- The board no longer refuses a context it has seen: it may open again until the context expires. Every staff user may open it in Desk. iVendNext takes one answer, so the board no longer counts the answers.
 
 ### 0.2.0
 
@@ -54,5 +54,5 @@ ivn try
 ### 0.1.0
 
 - First version in the kit: an order board as a partner page.
-- A cut-short answer from a retailer's site is handled as an unknown outcome, like a site that cannot be reached, never a crash.
-- The README says to put your own service's address in the manifest before you install.
+- The app treats a cut-short answer from a retailer's site as an unknown outcome, like a site that cannot be reached, and does not crash.
+- The README says to put your service's address in the manifest before you install.

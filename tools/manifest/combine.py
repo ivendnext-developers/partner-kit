@@ -183,7 +183,7 @@ def mount_url(url: str, tag: str) -> str:
 def readme_title(folder: pathlib.Path) -> str:
     """A sample's own title from its README's heading, without its number (``S5 — the configuration pack…``)."""
     m = re.search(r"^# +(.+?)\s*$", sample_info.readme(folder), re.M)
-    return re.sub(r"^S\d+\s*[—–-]\s*", "", re.sub(r"[`*]", "", m.group(1)).strip()) if m else folder.name
+    return re.sub(r"^S\d+\s*[—–:-]\s*", "", re.sub(r"[`*]", "", m.group(1)).strip()) if m else folder.name
 
 
 def make_part(sample: str, prefix: str, app: str, tagged: bool, samples_dir: pathlib.Path) -> Part:
@@ -1600,6 +1600,6 @@ def newer(app_folder, index) -> list[Newer]:
             continue
         lines = [(v.get("version"), list(v.get("lines") or [])) for v in s.get("versions") or []
                  if sample_info.vtuple(v.get("version")) > sample_info.vtuple(r.get("version"))]
-        title = s.get("short") or re.sub(r"^S\d+\s*\u2014\s*", "", s.get("title") or "") or r["name"]   # its own title
+        title = s.get("short") or re.sub(r"^S\d+\s*(?:\u2014|:)\s*", "", s.get("title") or "") or r["name"]   # its own title
         out.append(Newer(r["name"], title, r.get("version"), s["version"], lines))
     return out

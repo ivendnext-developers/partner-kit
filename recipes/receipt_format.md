@@ -1,30 +1,36 @@
-# A receipt laid out for your market — the recipe
+# A receipt laid out for your market: the recipe
 
 ![A sale and its tax invoice in the till's Print sheet](../samples/s4_receipt_pack/screenshots/s4_flow.gif)
 
 *A sale at two VAT rates, then its tax invoice, in English beside Arabic, in the till's Print sheet.*
 
-This recipe makes the till's receipt look the way a country's tax rules or a retailer's brand require: a tax invoice with the company's tax number, an address, a logo, a line for each VAT rate, and a second language beside the first. It is for an iVendNext Partner, or the CitiXsys Consulting Team. The sample to copy is `samples/s4_receipt_pack/`: a UAE tax invoice, English beside Arabic.
+This recipe makes the till's receipt follow a country's tax rules or a retailer's brand. It prints a tax invoice with:
+
+- the company's tax number, an address and a logo;
+- a line for each VAT rate;
+- a second language beside the first.
+
+It is for an iVendNext Partner, or the CitiXsys Consulting Team. The sample to copy is `samples/s4_receipt_pack/`: a UAE tax invoice, English beside Arabic.
 
 **When to use it:** you want a different **layout** of figures iVendNext has already worked out. It is Rung 4 of the guide's build ladder: a manifest with one print format.
 
-A receipt prints money; it never decides money. If you need the tax authority's QR code or seal on the receipt, this recipe does not do it: the [fiscal reader](../contracts/pages/fiscal_reader.md) records them and the shipped `mPOS Receipt` prints them (no kit sample yet). A format of your own prints them on paper only if its template calls `receipt_fiscal_marks(doc)` (the fiscal reader page, *What the receipt prints*); this recipe's template does not.
+A receipt prints money; it never decides money. This recipe does not print the tax authority's QR code or seal. The [fiscal reader](../contracts/pages/fiscal_reader.md) records them, and the shipped `mPOS Receipt` prints them (no kit sample yet). Your format prints them on paper only if its template calls `receipt_fiscal_marks(doc)` (the fiscal reader page, *What the receipt prints*). This recipe's template does not call it.
 
 ## Steps
 
-1. **Put the facts where iVendNext keeps them, not in the layout.** In iVendNext Desk, put the company's **tax ID** on the Company, link an **Address** to the Company, and set the **Company Address** on the till's **POS Profile**. When a sale is saved, iVendNext puts the company's address on it (the profile's, or else the Company's own address) and a field on the sale copies the tax ID. The template prints what the sale holds and reads no other record, so one layout serves every company.
+1. **Keep the facts in iVendNext.** Do not put them in the layout. In iVendNext Desk, put the company's **tax ID** on the Company, link an **Address** to the Company, and set the **Company Address** on the till's **POS Profile**. When the till saves a sale, iVendNext puts the company's address on it: the profile's address, or else the Company's address. A field on the sale copies the tax ID. The template prints what the sale has and reads no other record, so one layout serves every company.
    - **The tax ID** is a field your package adds to the POS Invoice (`pp_rcp_company_tax_id` in the sample: *Data*, read-only, `fetch_from` `company.tax_id`). A retailer whose UAE setup has already added `company_trn` to the sale needs no field: the sample reads that first. A sale saved before your package was installed has no copy, so it reprints without the number.
    - **The address** prints as the retailer's address layout sets it, usually on several lines. A sale whose profile and Company have no address prints none, and no error.
 
-2. **Copy the sample and edit its template.** `samples/s4_receipt_pack/receipt.html` is the layout: a readable Jinja template, with comments. `logo.png` is the logo. Change the words, the order and the logo. Your print format's name is your own (`PP RCP …` in the sample).
-   - **Rates come from the sale's own lines.** Never type a rate into the template. Each line shows the VAT rate it was **booked** with (the line's `item_tax_rate`), and the summary shows the taxable value at each rate. A reprint of an old sale keeps its old rate, even if the retailer's tax setup has changed since. When a retailer changes its VAT setup, the receipt follows with no edit.
+2. **Copy the sample and edit its template.** `samples/s4_receipt_pack/receipt.html` is the layout: a readable Jinja template, with comments. `logo.png` is the logo. Change the words, the order and the logo. You choose your print format's name (`PP RCP …` in the sample).
+   - **Rates come from the sale's lines.** Never type a rate into the template. Each line shows the VAT rate it was **booked** with (the line's `item_tax_rate`), and the summary shows the taxable value at each rate. A reprint of an old sale keeps its old rate, even if the retailer's tax setup has changed since. When a retailer changes its VAT setup, the receipt follows with no edit.
    - **Arabic beside English:** every label sits in a two-column row. The Arabic cell is marked `dir="rtl" lang="ar"`. Keep the Arabic words in the template as plain text.
-   - **A template reads the sale and nothing else.** No call to read another record, and no name of the framework: the sample's tests fail on either. A figure the layout works out itself (a taxable value, the VAT, a charge) has no field to format, so the sample puts it on the sale's `write_off_amount` in memory, formats it with the retailer's own currency and number format, and puts the value back; the print view loads the sale afresh for each print and never saves it. Do not print `write_off_amount` in a layout built from this one. A direct way to format a figure in a template is a request to ask for, through the feedback forms.
-   - **Another record on a receipt, from POS build 2.0.0.654** (guidance, not a promise the sample keeps): a print format may read other records through `ivn_rows` and `ivn_value`, with the rights of the person viewing the print ([the manifest guide](../guide/07_manifests.md), the [print template readers page](../contracts/pages/print_template_readers.md)). A print sent from the e-mail queue, a background print, a share key or a receipt rendered as another user shows its own record only, so a receipt meant to be sent must read well with those rows empty. Read no other record by any other means: the kit's checker warns on any other reader. For a customer's address or contact on the receipt, print the sale's own display fields. S4's layouts read the sale only.
+   - **The template reads only the sale.** It makes no call to read another record and names no framework: the sample's tests fail on either. A figure that the layout works out (a taxable value, the VAT, a charge) has no field to format. So the sample puts the figure on the sale's `write_off_amount` in memory, formats it with the retailer's currency and number format, and puts the old value back. The print view loads the sale again for each print and never saves it. Do not print `write_off_amount` in a layout built from this one. If you want a direct way to format a figure in a template, ask for it through the feedback forms.
+   - **Other records, from POS build 2.0.0.654** (guidance, not a promise the sample keeps): a print format may read other records through `ivn_rows` and `ivn_value`. It reads them with the rights of the person who views the print ([the manifest guide](../guide/07_manifests.md), the [print template readers page](../contracts/pages/print_template_readers.md)). Some prints show only the sale itself: a print sent from the e-mail queue, a background print, a print opened with a share key, and a receipt rendered as another user. So a receipt that you send must read well with those rows empty. Read no other record by any other means: the kit's checker warns on any other reader. For a customer's address or contact on the receipt, print the sale's display fields. S4's layouts read the sale only.
    - **The logo is inline.** `build.py` writes the small PNG into the page as a data address, so printing needs no outside fetch.
    - A template may not contain script, frames or event attributes. The checker refuses them.
 
-3. **Build and check, before anyone installs it** (in an app you made from S4, run `python3 build.py` in `service/rcp/` instead: it writes the app's own `manifest.json`, then `ivn check`):
+3. **Build and check it** before anyone installs it. In an app you made from S4, run `python3 build.py` in `service/rcp/` instead: it writes the app's `manifest.json`, then runs `ivn check`.
 
    ```bash
    python3 samples/s4_receipt_pack/build.py
@@ -33,7 +39,7 @@ A receipt prints money; it never decides money. If you need the tax authority's 
 
 4. **Try it** on your sandbox with `ivn try`; a customer's administrator installs it from **App library**.
 
-5. **Set the format on the till's POS Profile.** This is configuration: iVendNext Desk → **POS Profile** → open the profile → the **Print Format** field → pick your format → **Save**. ⚠ A manifest cannot do this step yet. It may not change a POS Profile: the manifest key for a register's format has not shipped. The till reads the profile's format each time it prints, so the change is live on the next receipt, with no restart. **Before the app is removed** (*Export and uninstall*), set the profile's **Print Format** back to what it was (or empty it): otherwise the profile names a format that is gone, and the till prints the sale's plain form.
+5. **Set the format on the POS Profile.** This step is configuration: iVendNext Desk → **POS Profile** → open the profile → the **Print Format** field → pick your format → **Save**. ⚠ A manifest cannot do this step yet. A manifest may not change a POS Profile, and the manifest key for a till's format has not shipped. The till reads the profile's format each time it prints, so the change is live on the next receipt, with no restart. **Before the app is removed** (*Export and uninstall*), set the profile's **Print Format** back to what it was (or empty it): otherwise the profile names a format that is gone, and the till prints the sale's plain form.
 
 6. **Look at a real sale.** Book a sale on the till. Here, one item at 15% VAT and one zero-rated:
 
@@ -43,7 +49,7 @@ A receipt prints money; it never decides money. If you need the tax authority's 
 
    ![the invoice's header](../samples/s4_receipt_pack/screenshots/02_tax_invoice_header.png)
 
-   Each item has its own line, with the VAT rate it was booked with:
+   Each item has a separate line, with the VAT rate it was booked with:
 
    ![its lines and rates](../samples/s4_receipt_pack/screenshots/03_lines_and_vat_rates.png)
 
@@ -51,9 +57,9 @@ A receipt prints money; it never decides money. If you need the tax authority's 
 
    ![the taxable value per rate](../samples/s4_receipt_pack/screenshots/04_taxable_value_per_rate.png)
 
-## What a customised format gives up
+## What you give up with a customized format
 
-The seeded receipt (`mPOS Receipt`) carries more than the sample does, and a format of your own **stops receiving our fixes**.
+The seeded receipt (`mPOS Receipt`) prints more than the sample does. A format that you make **stops receiving our fixes**.
 
 The sample keeps the seeded receipt's VAT figure, and shows charge money on a **Charges** row (copied, with its source, from the seeded format). It leaves out:
 - the per-item charge rows under each item;
@@ -64,7 +70,7 @@ The sample keeps the seeded receipt's VAT figure, and shows charge money on a **
 - the payment-receipt wording;
 - the local barcode.
 
-Copy back any of those your market needs from the seeded format (`ivendnext_mpos/install.py`, `RECEIPT_FORMAT_HTML`), and test it. A defect in a copied line is a defect there: report it on the POS app's board.
+Copy back any of those your market needs from the seeded format (`ivendnext_mpos/install.py`, `RECEIPT_FORMAT_HTML`), and test it. A defect in a copied line is a defect in the seeded format: report it to the POS app's team.
 
 ## When the till is offline
 
@@ -72,12 +78,17 @@ There is **no offline final receipt.** An offline sale prints a provisional slip
 
 ## Limits
 
-- **No QR or fiscal mark, no hidden or required field, no label layout here.** Each has shipped as its own extension point: the tax authority's QR and seal through the [fiscal reader](../contracts/pages/fiscal_reader.md) (no kit sample yet; a format of your own prints them only if its template calls `receipt_fiscal_marks(doc)`, which this one does not), field rules ([their recipe](field_rules.md)), labels through the [label layout](../contracts/pages/label_layout.md) (no kit sample yet). A market that needs one of these adds it beside this recipe.
-- **A retailer with several tax heads** (two or more tax rows on a sale) takes the template's other branch. That branch prints the per-head lines from the till's own reader. It has not been tried yet, and the kit's print check expects one `VAT` row, so it would report a difference there. Verify it before use.
+- **No QR, no hidden field, no label layout.** This recipe has no QR or fiscal mark, no hidden or required field and no label layout. Each has shipped as a separate extension point (a published place where your app can add to iVendNext):
+  - the tax authority's QR and seal, through the [fiscal reader](../contracts/pages/fiscal_reader.md) (no kit sample yet). Your format prints them only if its template calls `receipt_fiscal_marks(doc)`, and this one does not;
+  - field rules ([their recipe](field_rules.md));
+  - labels, through the [label layout](../contracts/pages/label_layout.md) (no kit sample yet).
+
+  A market that needs one of these adds it beside this recipe.
+- **A retailer with several tax heads** (two or more tax rows on a sale) takes the template's other branch. That branch prints the lines for each tax head from the till's reader. It has not been tried yet, and the kit's print check expects one `VAT` row, so it would report a difference there. Verify it before use.
 - Some parts of the template have not been tried on a real sale yet (listed in Technical notes). Check any you rely on.
-- The taxable value shown at each rate is the sum of the sale's net line amounts at that rate. The VAT line is the sale's own tax figure. So a sale with two **different non-zero rates under one tax account** shows each taxable value but a single VAT total.
-- The format is for the till sale (`POS Invoice`). A back-office invoice has its own formats (S29, `recipes/print_pack.md`).
-- **A sale saved before the package was installed** reprints with *—* for the tax number, because the field fills when a sale is saved. The package cannot fill it for old sales.
+- The taxable value shown at each rate is the sum of the sale's net line amounts at that rate. The VAT line is the sale's tax figure. So a sale with two different non-zero rates under **one tax account** shows each taxable value but a single VAT total.
+- The format is for the till sale (`POS Invoice`). A back-office invoice has separate formats (S29, `recipes/print_pack.md`).
+- **An older sale** (saved before you installed the package) reprints with *—* for the tax number, because the field fills when the till saves a sale. The package cannot fill it for old sales.
 
 ## Technical notes
 
@@ -86,19 +97,41 @@ The GIF and the four stills come from our test bench (2026-10-10, iVendNext POS 
 
 ### What the sample was proven to do (our test bench)
 
-Three sales, one for each tax shape (standard-rated, zero-rated, a mix of both), each printed through the till's own receipt read, and each element read **from the receipt's own text, beside its label**: the logo, the company name, the tax number, the address, the English and Arabic titles and labels, right-to-left on the Arabic, the invoice number, the customer, every item **with the VAT rate it was booked with**, the taxable value at each rate, and the **Total and the VAT beside their own labels, equal to the booked figures**, with the taxable values adding up to the sale's net total. Canaries: the seeded receipt has no tax number, no Arabic, no logo and no right-to-left mark; a receipt whose Total row shows another figure is caught, and one with no VAT row is caught. A sale with 30.00 of charge money (built in memory: the bench has no surcharge set up) prints the VAT as the tax alone and the charge on its own **Charges** row. Uninstall, reinstall: the site's schema as found, and as it was before the first install. 
+The test printed three sales, one for each tax shape: standard-rated, zero-rated, and a mix of both. It printed each through the till's receipt read. It then read each element from the receipt's text, beside its label:
 
-**0.1.2 (the layout reads only the sale), checked on our sandbox on 2026-10-16** through the print view, not the till's Print sheet: the 0.1.1 and 0.1.2 formats printed the same draft sales (standard-rated, zero-rated, a mix) with every money line, label and Arabic cell equal; the address moved to several lines; sales saved before the install showed *—* for the tax number and sales saved after it showed the number; a sale with no address anywhere printed none and no error. Not run on the sandbox: a returned sale, a charge row, a discount or rounding (the laptop tests render them against stand-in sales and compare with what 0.1.1 printed), a UAE company's own `company_trn`, and the till's Print sheet. The four photographs on this page show 0.1.1: the address on one line.
+- the logo, the company name, the tax number and the address;
+- the English and Arabic titles and labels, with right-to-left on the Arabic;
+- the invoice number and the customer;
+- every item, with the VAT rate it was booked with;
+- the taxable value at each rate;
+- the **Total** and the **VAT** beside their labels, equal to the booked figures, with the taxable values adding up to the sale's net total.
+
+Canaries (checks that must fail on a wrong receipt): the seeded receipt has no tax number, no Arabic, no logo and no right-to-left mark. The test catches a receipt whose Total row shows another figure, and one with no VAT row. A sale with 30.00 of charge money (built in memory: the bench has no surcharge set up) prints the VAT as the tax alone and the charge on a separate **Charges** row. After an uninstall and a reinstall, the site's schema matched what the test found, and what it was before the first install.
+
+**Version 0.1.2** (the layout reads only the sale) was checked on our sandbox on 2026-10-16, through the print view, not the till's Print sheet:
+
+- the 0.1.1 and 0.1.2 formats printed the same draft sales (standard-rated, zero-rated, a mix), with every money line, label and Arabic cell equal;
+- the address moved to several lines;
+- sales saved before the install showed *—* for the tax number, and sales saved after it showed the number;
+- a sale with no address anywhere printed none, and no error.
+
+The sandbox did not run a returned sale, a charge row, a discount or rounding. The laptop tests render those against stand-in sales and compare them with what 0.1.1 printed. The sandbox also did not run a UAE company's `company_trn` or the till's Print sheet. The four photographs on this page show 0.1.1, with the address on one line.
 
 ### What it has not proven
 
-⚠ **Not proven:** Arabic shaping and right-to-left order in the **PDF or printer** path (the checks read the page's text and its `dir="rtl"` marks, not a printed page); **AED and 5% VAT** (the bench's company is ZAR at 15%; the layout reads whatever the retailer has); a real Item Surcharge or fulfilment charge (only the in-memory case above); a **returned** sale (the Credit Note title is in the template and was not booked on the bench).
+⚠ **Not proven:**
+
+- Arabic shaping and right-to-left order in the **PDF or printer** path. The checks read the page's text and its `dir="rtl"` marks, not a printed page.
+- **AED and 5% VAT.** The bench's company is ZAR at 15%; the layout reads whatever the retailer has.
+- A real Item Surcharge or fulfillment charge (only the in-memory case above).
+- A **returned** sale. The Credit Note title is in the template, but no return was booked on the bench.
 
 - **Several tax heads:** that branch was **not run** here (every bench sale had one tax row).
 - Parts of the template that no check rendered: the **Customer TRN** row, the **DUPLICATE** mark, the **Discount** row, a serial number under an item, and the **Credit Note** title. A reprint keeping its old rate after a tax change follows from reading the booked rate, but was not tested.
 
 ### Tests
 
-- `python3 tools/manifest/validate.py samples/s4_receipt_pack/manifest.json` — the manifest, without a retailer's iVendNext.
-- `python3 -m unittest discover -s samples/s4_receipt_pack/tests` — the printed text of seven sale shapes, the totals, the tax number and the address (needs `jinja2`; skipped without it, and said); `python3 samples/s4_receipt_pack/tests/canaries.py` — each guard shown able to fail.
-- The pack's bench test — install, set on a profile, three sales, the render, uninstall and reinstall, tear-down — passed on our test bench.
+- `python3 tools/manifest/validate.py samples/s4_receipt_pack/manifest.json` checks the manifest, without a retailer's iVendNext.
+- `python3 -m unittest discover -s samples/s4_receipt_pack/tests` checks the printed text of seven sale shapes, the totals, the tax number and the address. It needs `jinja2`; without it, the tests are skipped and say so.
+- `python3 samples/s4_receipt_pack/tests/canaries.py` shows that each guard is able to fail.
+- The pack's bench test passed on our test bench: install, set on a profile, three sales, the render, uninstall and reinstall, and tear-down.

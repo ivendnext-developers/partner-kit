@@ -31,15 +31,15 @@ MIN_DESC, MAX_DESC = 120, 160
 OG_SIZE = (1200, 630)
 OG_KINDS = ("home", "needs", "guide", "recipes", "samples", "card")
 OG_ALT = {"home": "iVendNext Developers: build custom retail POS apps, integrations and extensions",
-          "needs": "iVendNext Developers needs catalogue: what retailers ask for, and whether it can be built today",
+          "needs": "iVendNext Developers needs catalog: what retailers ask for, and whether it can be built today",
           "guide": "iVendNext Developers guide: the ladder of ways in, chapter by chapter",
           "recipes": "iVendNext Developers recipes: one recipe for each job, with its steps and commands",
           "samples": "iVendNext Developers samples: small working examples of each way in, with their tests",
           "card": "An iVendNext Developers needs card: the customer's words, the verdict and the way to build it"}
 KIND_SENTENCE = {"guide": "A chapter of the iVendNext Developers guide.", "recipe": "A recipe for builders on iVendNext.",
                  "sample": "A sample for builders on iVendNext, with its tests.",
-                 "card": "A card in the iVendNext Developers needs catalogue.",
-                 "needs": "A list in the iVendNext Developers needs catalogue.",
+                 "card": "A card in the iVendNext Developers needs catalog.",
+                 "needs": "A list in the iVendNext Developers needs catalog.",
                  "feedback": "A form on the iVendNext Developers site.", "page": "A page of the iVendNext Developers site."}
 TECH_KINDS = {"guide", "recipe", "sample", "card"}
 ALLOWED_LD_TYPES = {"Organization", "WebSite", "BreadcrumbList", "TechArticle", "ListItem", "SearchAction", "EntryPoint",
@@ -344,7 +344,7 @@ def sitemap(urls: dict[str, str]) -> str:
 
 
 # ── llms.txt ───────────────────────────────────────────────────────────────────────────────────────────────────────
-LLMS_INTRO = ("The iVendNext Developers site is the guide, recipes, samples and needs catalogue for anyone who builds for an "
+LLMS_INTRO = ("The iVendNext Developers site is the guide, recipes, samples and needs catalog for anyone who builds for an "
               "iVendNext customer: custom retail POS apps, integrations and extensions, built beside iVendNext without changing it. "
               "Every page is built from the partner kit's own files.")
 

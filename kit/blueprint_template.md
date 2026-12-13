@@ -1,8 +1,8 @@
-# Blueprint template — copy it into your project
+# Blueprint template
 
 **See it filled first:** [the blueprint example](blueprint_example.md) (also [as a PDF](https://developer.ivendnext.com/downloads/blueprint_example.pdf)), an invented chain of phone stores with every section filled in.
 
-Copy this file into your project, change this heading to *Blueprint:* and the project's name, and fill it in: each section's line in italics says what goes there. [The project blueprint](https://developer.ivendnext.com/kit/blueprint.html) says how to fill each section. To fill it on paper instead, print the [blueprint form (PDF)](https://developer.ivendnext.com/downloads/blueprint_form.pdf).
+Copy this file into your project. Change this heading to *Blueprint:* and the project's name, and fill it in. Each section's line in italics says what goes there. [The project blueprint](https://developer.ivendnext.com/kit/blueprint.html) says how to fill each section. To fill it on paper instead, print the [blueprint form (PDF)](https://developer.ivendnext.com/downloads/blueprint_form.pdf).
 
 | Field | Your answer |
 |---|---|
@@ -10,7 +10,7 @@ Copy this file into your project, change this heading to *Blueprint:* and the pr
 | **Date** | |
 | **Version** | |
 | **Kit version** (the version of the kit you worked from) | |
-| **Sandbox / staging site** (the site you tried it on) | |
+| **Sandbox / test site** (the site you tried it on) | |
 
 ## (a) The project in two lines
 
@@ -36,8 +36,8 @@ Copy this file into your project, change this heading to *Blueprint:* and the pr
 | Tills per store, by kind (counter · phone · tablet · Handheld) | | |
 | Active products (and variants) | | |
 | Customers on file | | |
-| Sales per day per till — an average day | | |
-| Sales per day per till — the busiest day | | |
+| Sales per day per till, on an average day | | |
+| Sales per day per till, on the busiest day | | |
 | Lines per sale (average) | | |
 | Peak-hour share (share of a day's sales in the busiest hour) | | |
 | Offline hours expected per till per week; the longest single outage | | |

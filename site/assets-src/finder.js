@@ -108,7 +108,7 @@
       li.appendChild(a);
       var pick = picked(hits, chosen[text]);
       if (pick === NONE) {
-        a.appendChild(el("p", null, hits.length ? "No need in the catalogue fits this closely." : "No need in the catalogue matches these words."));
+        a.appendChild(el("p", null, hits.length ? "No need in the catalog fits this closely." : "No need in the catalog matches these words."));
         if (hits.length) {
           var near = el("p", "fit-alt", "Is it one of these? ");
           hits.forEach(function (hit, j) { near.appendChild(choice(cards[hit.id].title, text, j, ms)); });
@@ -172,7 +172,7 @@
     function go() {
       clearTimeout(timer);
       timer = setTimeout(function () {
-        load().then(render, function () { out.textContent = "The finder could not load the catalogue. Use the search above."; });
+        load().then(render, function () { out.textContent = "The finder could not load the catalog. Use the search above."; });
       }, 150);
     }
     list.addEventListener("focus", load);

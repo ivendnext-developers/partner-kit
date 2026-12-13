@@ -94,7 +94,7 @@ def calls(have: set[str], src: str = MAP_SRC, root: pathlib.Path = ROOT, d: dict
     out = ["### Records: read and write any record type", "",
            "Every record call is the same few addresses for every record type, `/api/resource/⟨Record Type⟩`. The calls the "
            f"samples make, each with its parameters and answers on the [API reference]({api}); every record type with its "
-           f"fields on its own page ([all record types](site:records/index.html)).", "",
+           f"fields on a separate page ([all record types](site:records/index.html)).", "",
            "| Call | Address | What it does | Record type |", "|---|---|---|---|"]
     for m, path, summary in operations(root):
         out.append(f"| `{m}` | [`{path}`]({api}#{api_anchor(path)}) | {cell(summary)} | {record_link(record_type_of(path), have, src)} |")
@@ -113,7 +113,7 @@ def calls(have: set[str], src: str = MAP_SRC, root: pathlib.Path = ROOT, d: dict
     out += ["", "### Reports and reading many records at once", "",
             f"- **The retailer's own reports:** `run_report` and `prepare_report` above; what to watch for: [reading the retailer's reports]({rel('recipes/shop_reports.md', src)}).",
             f"- **Many records in one call** (sale lines, totals and groups): [read many records at once]({rel('recipes/bulk_reads.md', src)}).",
-            f"- **Signing in:** every call carries `Authorization: token ⟨api key⟩:⟨api secret⟩` and runs as your app's own user ([security and the handshake]({rel('site/pages/security.md', src)})).", ""]
+            f"- **Signing in:** every call carries `Authorization: token ⟨api key⟩:⟨api secret⟩` and runs as your app's user ([security and the handshake]({rel('site/pages/security.md', src)})).", ""]
     return "\n".join(out)
 
 
@@ -153,13 +153,13 @@ def points(src: str = MAP_SRC, root: pathlib.Path = ROOT, d: dict | None = None)
     for kind, head, cols, lede in (
             ("calls", "Calls on your service", CALL_COLS,
              "iVendNext calls your service's address over HTTPS, signed with that retailer's secret, at the moment named. "
-             "Each cell is the contract page's own words."),
+             "Each cell quotes the contract page."),
             ("declared", "Declared, not called", DECLARED_COLS,
              "Nothing calls your service at run time. Some you declare as data in your manifest (save rules, field rules, "
              "list marks, register books, a fiscal reader, a scan source, a label layout, a sandboxed price module); some are records or settings the "
              "retailer makes in Desk (the receipt's lines); the print readers are what a print "
              "format may call; and the event feed, the open check and the station ticket are calls your app makes (part a). Each contract page "
-             "says which. Each cell is the contract page's own words.")):
+             "says which. Each cell quotes the contract page.")):
         out += [f"### {head}", "", lede, "", "| Extension point | " + " | ".join(c[1] for c in cols) + " |",
                 "|---" * (len(cols) + 1) + "|"]
         for stem in contract_pages(root):
@@ -217,7 +217,7 @@ def link_file(path: str, src: str) -> str:
 def manifest(src: str = MAP_SRC, root: pathlib.Path = ROOT, d: dict | None = None) -> str:
     d = d or data()
     guide = rel("guide/07_manifests.md", src)
-    out = [f"Every kind of thing a manifest can install, from the manifest's own schema ([`{posixpath.basename(SCHEMA)}`]({rel(SCHEMA, src)})). "
+    out = [f"Every kind of thing a manifest can install, from the manifest's schema ([`{posixpath.basename(SCHEMA)}`]({rel(SCHEMA, src)})). "
            f"How to write each: [chapter 7]({guide}) and [the manifest recipe]({rel('recipes/manifest.md', src)}); check yours with "
            "`python3 tools/manifest/validate.py manifest.json`.", "",
            "| You can add | Manifest key | What it is | An example |", "|---|---|---|---|"]
@@ -226,7 +226,7 @@ def manifest(src: str = MAP_SRC, root: pathlib.Path = ROOT, d: dict | None = Non
             continue
         label, what = d["manifest"].get(key, ["", ""])
         out.append(f"| {label} | `{key}` | {cell(what)} | {link_file(example_of(key, root), src)} |")
-    out.append(f"| Roles | none: name them where they are used | Each role your manifest names (in its record types' permissions, workflows or Desk buttons) that starts with your prefix is made, empty, by the install, and removed at uninstall; the retailer gives it to people. With an event feed the install also makes your app's own user with the role `⟨PREFIX⟩ Integration`. The install gives the feed's user read on every record type the feed follows, and the manifest's `role_rights` give your own roles any other right, on the retailer's own record types too ([chapter 7]({guide}); [the app's user]({rel('recipes/integration_user.md', src)})). | {link_file(example_of('workflows', root), src)} |")
+    out.append(f"| Roles | none: name them where they are used | Each role your manifest names (in its record types' permissions, workflows or Desk buttons) that starts with your prefix is made, empty, by the install, and removed at uninstall; the retailer gives it to people. With an event feed the install also makes a user for your app with the role `⟨PREFIX⟩ Integration`. The install gives the feed's user read on every record type the feed follows, and the manifest's `role_rights` give your roles any other right, on the retailer's record types too ([chapter 7]({guide}); [the app's user]({rel('recipes/integration_user.md', src)})). | {link_file(example_of('workflows', root), src)} |")
     out.append(f"| Settings | `doctypes`, with `\"issingle\": 1` | One record of your app's settings, no list, edited by the retailer in Desk and read by your service at `/api/resource/⟨type⟩/⟨type⟩` ([chapter 7]({guide})). | {link_file(single_example(root), src)} |")
     out += ["", "The keys that describe the app itself, not something it adds: " + ", ".join(f"`{k}`" for k in d["app_keys"]) + ".", ""]
     return "\n".join(out)
@@ -247,7 +247,7 @@ def screens(src: str = MAP_SRC, d: dict | None = None) -> str:
 
 # ── the record-type pages ───────────────────────────────────────────────────────────────────────────────────────────
 STANDARD_NOTE = ("Every record also has `name` (its id, in the address), `owner`, `creation`, `modified`, `modified_by` and "
-                 "`docstatus` (0 a draft, 1 submitted, 2 cancelled), all read-only.")
+                 "`docstatus` (0 a draft, 1 submitted, 2 *Cancelled*), all read-only.")
 
 
 def record_index(root: pathlib.Path = ROOT) -> dict:
@@ -297,11 +297,11 @@ def record_page(rec: dict, have: set[str], release: str, root: pathlib.Path = RO
              f"**Area:** {rec['area']} · **Why it is here:** {rec['why']} · **Fields:** {len(rec['fields'])}"
              + (" · **Submitted** (booked) records: send `docstatus: 1` to book it as you create it, or submit a draft with `submit`."
                 if rec["submittable"] and not rec.get("written_elsewhere") else "")
-             + (" · **One record** (a settings record): read it at its own name." if rec["single"] else ""), ""]
+             + (" · **One record** (a settings record): read it by its name." if rec["single"] else ""), ""]
     if rec.get("description"):
         lines += [f"*iVendNext's own description:* {rec['description']}", ""]
     lines += ["## Read and write it", "",
-              "Every call runs as your app's own user, with its key in one header, at the retailer's own address. "
+              "Every call runs as your app's user, with its key in one header, at the retailer's address. "
               f"The user reads and writes only what its role allows: [your app's user, and the rights the retailer gives it]({rel('recipes/integration_user.md', src)}).", "",
               "Read a list (only `name` unless you ask for `fields`):", "",
               "```bash", f"curl -s \"https://⟨site⟩{addr}?fields=%5B%22*%22%5D&limit_page_length=20\" \\",
@@ -309,7 +309,7 @@ def record_page(rec: dict, have: set[str], release: str, root: pathlib.Path = RO
               "Read one, with its tables:" if rec["tables"] else "Read one:", "",
               "```bash", f"curl -s \"https://⟨site⟩{addr}/⟨name⟩\" -H \"Authorization: token ⟨api key⟩:⟨api secret⟩\"", "```", ""]
     if rec.get("written_elsewhere"):
-        lines += [f"**Your app reads it; it does not write it here:** {rec['written_elsewhere']} All the record calls and their "
+        lines += [f"Your app reads it here and does not write it: {rec['written_elsewhere']} All the record calls and their "
                   f"answers: [the API reference]({rel('site/pages/api.md', src)}).", ""]
     else:
         required = [f["fieldname"] for f in rec["fields"] if f["required"] and not f["read_only"]]
@@ -322,7 +322,7 @@ def record_page(rec: dict, have: set[str], release: str, root: pathlib.Path = RO
     used = samples_using(name, root)
     if used:
         lines += ["## Samples that use it", "", " · ".join(f"[{s.split('/')[1]}]({rel(s, src)})" for s in used), ""]
-    lines += ["## Fields", "", f"Read from the product at {release or 'the kit’s pinned release'}: its own fields, the fields "
+    lines += ["## Fields", "", f"Read from the product at {release or 'the kit’s pinned release'}: its fields, the fields "
               "iVendNext adds to it, and iVendNext's changes to any of them. *Read-only* fields are set by iVendNext; a "
               "*hidden* one is not on the form but can be read. " + STANDARD_NOTE, "", field_table(rec["fields"], have, src), ""]
     for child, t in rec["tables"].items():
@@ -341,7 +341,7 @@ def index_page(idx: dict) -> tuple[str, str, str, str]:
              "which are required, which are read-only, what each links to, and the address to read and write it. They are read "
              f"from the product itself at {idx.get('release') or 'the kit’s pinned release'}, with the fields iVendNext adds, and "
              "are read again at each release. Every other record type is reached the same way, at `/api/resource/⟨Record Type⟩`.", "",
-             f"**{len(recs)} record types.** Browse by area, or find one in the A to Z list. Your own record types come from your "
+             f"**{len(recs)} record types.** Browse by area, or find one in the A to Z list. The record types your app adds come from your "
              f"manifest ([what a manifest can add]({rel('site/pages/map.md', src)}#c-what-a-manifest-can-add)).", "",
              "**Areas:** " + " · ".join(f"[{a}](#{re.sub(r'[^\w\- ]', '', a.lower()).replace(' ', '-')})" for a in idx["areas"]
                                          if any(r["area"] == a for r in recs)), ""]

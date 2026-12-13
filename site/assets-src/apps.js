@@ -488,7 +488,7 @@
 
   function sampleNumber(name) { var m = /^s(\d+)/.exec(name || ""); return m ? "S" + m[1] : ""; }
   // a sample's own short title (the samples index's `short`, else its card title without the number)
-  function sampleTitle(s) { return (s && (s.short || String(s.title || "").replace(/^S\d+\s*[—-]\s*/, ""))) || ""; }
+  function sampleTitle(s) { return (s && (s.short || String(s.title || "").replace(/^S\d+\s*[—:-]\s*/, ""))) || ""; }
   function sampleLabel(s) { return sampleNumber(s.name) + " " + sampleTitle(s); }
   function sampleOf(path) { var m = /samples\/(s\d+[a-z0-9_]*)/.exec(path || ""); return m ? m[1] : ""; }
   function needSamples(c) {

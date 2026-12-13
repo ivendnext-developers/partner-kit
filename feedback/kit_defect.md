@@ -1,13 +1,13 @@
 # Kit defect — tell us a piece of the kit does not do what its recipe says
 
-**For:** an iVendNext Partner, a licensed customer's IT team or the CitiXsys Consulting Team who followed a kit recipe and got a wrong answer, an error or nothing. These forms are for onboarded members ([who can file](README.md)). **Reference:** the recipes ([`../recipes/`](../recipes/)) and the tools they name ([`../tools/`](../tools/)).
+**For:** an iVendNext Partner, a licensed customer's IT team or the CitiXsys Consulting Team who followed a kit recipe and got a wrong answer, an error or nothing. These forms are for members ([who can file](README.md)). **Reference:** the recipes ([`../recipes/`](../recipes/)) and the tools they name ([`../tools/`](../tools/)).
 
-A defect is a gap between what a kit piece **says it does** and what it **does**. Two short answers and the piece with its version let us repeat it.
+A defect is a gap between what a kit piece **says it does** and what it **does**. Give us two short answers, and the piece with its version, and we can repeat the defect.
 
 ## When to use it
 
 - A kit piece gives a wrong answer, refuses valid input, accepts invalid input, crashes, or does nothing.
-- The kit's result differs from what the recipe, or the kit's own output, says it should be.
+- The kit's result differs from what the recipe, or the kit's output, says it should be.
 
 **The kit pieces** (name one in the first line of the form): event feed client · manifest · Wasm kit · MCP server · design kit · sign-in recipe · scale-profile kit · money kit · self-check.
 
@@ -31,10 +31,10 @@ Kit piece and version: <The kit piece, and the version it prints or the date you
 
 ## What we may ask you next, in the issue
 
-How often it happens · the smallest input that still shows it (we may ask you to attach it) · your language, runtime and sandbox or staging site, and the date you made it · what it costs you (blocks the build, wrong answer, passes something it should refuse, refuses something it should pass) · any workaround.
+How often it happens · the smallest input that still shows it (we may ask you to attach it) · your language, runtime and sandbox or test site, and the date you made it · what it does to your work (blocks the build, wrong answer, passes something it should refuse, refuses something it should pass) · any workaround.
 
 ## What happens after you send it
 
-- It is given an **id**, which comes back to you in the issue.
-- It is answered in the issue with one of: **answered**, **needs more** (a question back to you), **planned** (a fix, and the kit version that carries it) or **declined** (with the reason).
-- A defect that touches money or the till, or lets bad work pass intake, is looked at first.
+- We give it an **id**, and you see the id in the issue.
+- We answer in the issue with one of: **answered**, **needs more** (a question back to you), **planned** (a fix, and the kit version that includes it) or **declined** (with the reason).
+- We look first at a defect that touches money or the till, or that lets bad work pass our checks.

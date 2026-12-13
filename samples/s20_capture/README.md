@@ -1,6 +1,12 @@
-# S20 — Warranty capture and a member code (capture)
+# S20: Warranty capture and a member code
 
-Three capture services, each at its own address. **On scan** of an item in the named item groups, the service answers with a warranty reference for the line, and the cashier confirms it. **On customer add**, it refuses a customer without a mobile number or with a barred one, and otherwise sends a one-time code: the customer is created only after the right code, and a wrong code is counted. **On a quantity change** of a line in the iPad group, it asks above the limit you set and refuses above the most you set; with none set, it allows. No answer writes a customer field or moves money.
+A capture is a service that the till asks at a set moment, such as a scan or a new customer. Your service can let the step go on, put a value on the line, ask a question or refuse the step. This sample has three capture services, each at a separate address.
+
+- **On scan** of an item in the named item groups, the service answers with a warranty reference for the line, and the cashier confirms it.
+- **On customer add**, it refuses a customer with no mobile number or with a barred number. Otherwise it sends a one-time code. The till creates the customer only after the right code, and the service counts each wrong code.
+- **On a quantity change** of a line in the iPad group, it asks the cashier to confirm above the limit you set, and refuses above the maximum you set. With no limit set, it allows the change.
+
+No answer writes a customer field or moves money.
 
 ![A warranty reference captured when a handset is scanned](screenshots/01_warranty_capture_sheet.png)
 
@@ -16,14 +22,14 @@ ivn new acme_capture --from s20
 
 What a partner usually changes:
 
-- **first,** the item groups each service asks about: `item_groups` in each service's `settings`. The sample names *iPhone* and *iPad*, and a site without those groups refuses the install, so write the customer's own;
-- the service addresses: `allowed_urls` and each service's `endpoint_url` in `manifest.json` name the sample's test address; write your own;
+- **first,** the item groups each service asks about: `item_groups` in each service's `settings`. The sample names *iPhone* and *iPad*, and a site without those groups refuses the install, so write the customer's item groups;
+- the service addresses: `allowed_urls` and each service's `endpoint_url` in `manifest.json` name the sample's test address; write your service's address;
 - the handset count: `PP_QTY_ASK_ABOVE` and `PP_QTY_MOST`; blank means no limit;
 - the barred numbers: `PP_BARRED_PHONES`;
-- the line attribute that holds the warranty reference: `PP_LINE_ATTRIBUTE`;
-- your message gateway: `CAP_MESSAGE_URL` is posted the phone and the code; with none, a customer is added with no code.
+- the line attribute that keeps the warranty reference: `PP_LINE_ATTRIBUTE`;
+- your message gateway: the service posts the phone number and the code to `CAP_MESSAGE_URL`. With no gateway set, the till adds a customer with no code.
 
-A serial- or lot-tracked line is never asked about a quantity change, so name only groups the retailer sells without serial numbers.
+The till never asks the service about a quantity change on a line tracked by serial or lot, so name only groups that the retailer sells without serial numbers.
 
 More: the [recipe](../../recipes/capture.md).
 
@@ -40,23 +46,23 @@ ivn try
 
 - Scan an iPhone; the till shows a warranty reference. Press Add with these details.
 - With your message gateway set, add a new customer; the till asks for the code just sent to their mobile.
-- The Handset count service, on a quantity change, has not yet been pressed on a till by us; it ran in the laptop tests, and the till's side of a quantity change was walked by the product.
+- We have not yet tried the Handset count service on a till, on a quantity change. It ran in the laptop tests, and the product team walked the till's side of a quantity change.
 - Close the till day when you are done.
 
 ## Versions
 
 ### 0.4.1
 
-- When the service is down a new customer goes on and is flagged, unless the customer chooses to refuse it; blank quantity limits mean no limit.
+- When the service is down, a new customer still goes through, with a flag on it, unless the retailer chooses to refuse it. Blank quantity limits mean no limit.
 
 ### 0.4.0
 
-- New app makes it into an app we host, for many sites (`Hosted` in `service/app.py`, `app.json`); codes are kept so any copy can check them.
+- New app makes it into an app we host, for many sites (`Hosted` in `service/app.py`, `app.json`); the service keeps the codes so that any copy can check them.
 
 ### 0.3.0
 
 - A third capture, Handset count, asks on a quantity change (POS build 2.0.0.654 or later).
-- The README says to put your own service's address in the manifest before you install.
+- The README says to put your service's address in the manifest before you install.
 
 ### 0.1.0
 

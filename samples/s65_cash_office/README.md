@@ -1,6 +1,6 @@
-# S65 — Cash office (`pp_cof`): the safe, the banking, cash audits and till differences
+# S65: Cash office (`pp_cof`)
 
-Everything between the till drawer and the bank, in iVendNext Desk. The cash-office clerk opens the day's **safe day**, counts the safe and presses **Work out the safe**: the app adds the day up from the retailer's own till days and closes (the floats issued, the pick-ups to the safe and the change given out of it, the cash each cashier counted at the close, the banking handed over) with the clerk's own petty cash lines, and shows the difference. The same press makes a **variance review** for each till close that is over or short, sent straight to treasury when it is above the store's limit. The clerk then prepares the **banking** by notes and coins, prints the **Cash collection receipt** and hands it to the cash-in-transit crew, who sign it. A **cash audit** reads the managers' spot counts of the tills and checks the safe. Nothing is booked to the ledger.
+This app runs the cash office in iVendNext Desk: the safe, the banking, cash audits and till differences, everything between the till drawer and the bank. The cash-office clerk opens the day's **safe day**, counts the safe and presses **Work out the safe**. The app adds up the day from the retailer's till days and closes: the floats issued, the pick-ups to the safe (cash taken out of a till during the day) and the change given out of it, the cash each cashier counted at the close, and the banking handed over. It adds the clerk's petty cash lines and shows the difference. The same press makes a **variance review** for each till close that is over or short, and sends it straight to treasury when it is above the store's limit. The clerk then prepares the **banking** by notes and coins, prints the **Cash collection receipt** and hands it to the cash-in-transit crew, who sign it. A **cash audit** reads the managers' spot counts of the tills and checks the safe. The app books nothing to the ledger.
 
 ![A safe day worked out on a demo site: the floats issued and the till closes of one store's day](screenshots/01_safe_day.png)
 
@@ -19,13 +19,20 @@ ivn new acme_cash_office --from s65
 What a partner usually changes:
 
 - **The safe's lines:** a change fund kept apart from the takings, a second safe, or cash sent between stores (`cof.py` `safe_lines`).
-- **The banking:** a second count by another person before the hand-over, several bags per banking, or the crew's own receipt number (`cof.py` `handover_refusal`, the print *PP COF Cash collection receipt* in `manifest.json`).
+- **The banking:** a second count by another person before the hand-over, several bags per banking, or the crew's receipt number (`cof.py` `handover_refusal`, the print *PP COF Cash collection receipt* in `manifest.json`).
 - **Posting:** cash in transit booked to the ledger when the banking is handed over, and cleared from the bank statement. That books money: review it as such.
 - **The fields:** `pp_cof_pickup` on Reason Code Master and `pp_cof_treasury_above` on Warehouse, and the records `PP COF Safe Day`, `PP COF Banking`, `PP COF Cash Audit` and `PP COF Variance Review` in `manifest.json`. `COF_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/cash_office.md).
 
-**The customer sets:** which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master), each store's *Treasury above* (on the Warehouse), the cash method's notes and coins (on its Mode of Payment, *Currency Denomination*), and the roles: Accounts Users keep the safe and the banking, Retail Managers accept the reviews and run the audits, Accounts Managers accept the reviews sent to treasury and reopen a closed safe day. Whoever chooses a store on a safe day or an audit needs *Select* on Warehouse: give it to Retail Manager and Accounts Manager in Role Permissions Manager where your site has not.
+**The customer sets:**
+
+- which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master);
+- each store's *Treasury above* (on the Warehouse);
+- the cash method's notes and coins (on its Mode of Payment, *Currency Denomination*);
+- the roles: Accounts Users keep the safe and the banking; Retail Managers accept the reviews and run the audits; Accounts Managers accept the reviews sent to treasury and reopen a closed safe day.
+
+Whoever chooses a store on a safe day or an audit needs *Select* on Warehouse: give it to Retail Manager and Accounts Manager in Role Permissions Manager where your site has not.
 
 ## Run it
 
@@ -45,4 +52,4 @@ ivn try
 
 ### 1.0.0
 
-- First version in the kit: the safe's day worked out from the tills' own days and closes, the banking and its hand-over, cash audits, and a variance review of every till close with a difference.
+- First version in the kit: the safe's day worked out from the tills' days and closes, the banking and its hand-over, cash audits, and a variance review of every till close with a difference.

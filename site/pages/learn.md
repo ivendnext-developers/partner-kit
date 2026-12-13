@@ -1,13 +1,13 @@
 # Learn the kit
 
-What you can build on iVendNext, and how: the ways in, the needs customers ask for, working samples, and the reference behind them. You know what you are building? This page is the way from a placed need to a working app: the ladder, the recipe and sample for the rung, your sandbox, and the tests that let it ship.
+This page shows what you can build on iVendNext, and how: the ways in, the needs customers ask for, working samples, and the reference behind them. If you know what you are building, this page takes you from a placed need to a working app. It gives the ladder, the recipe and sample for the rung, your sandbox, and the tests that let the app ship.
 
 ## What you can build
 
 {{card: What you can use | map.md | Every endpoint your app calls, every call iVendNext makes to your service, what a manifest can add and the screens you can make.}}
-{{card: Needs catalogue | ../../needs/README.md | What retailers ask for, in their own words, and whether you can build it today. Not sure the need is placed? Look it up here first.}}
+{{card: Needs catalog | ../../needs/README.md | What retailers ask for, in the words they use, and whether you can build it today. If you are not sure where a need goes on the ladder, look it up here first.}}
 {{card: Plan a project | plan.md | From a customer's list of needs to a release: the order to build them in and the limits to put in the quote.}}
-{{card: How it all works | ../../guide/01a_how_it_all_works.md | Where your app runs, where the data lives, and why customers never collide, in ten minutes.}}
+{{card: How it all works | ../../guide/01a_how_it_all_works.md | Where your app runs, where the data is kept, and why each customer's data stays separate, in ten minutes.}}
 
 ## Start from working code
 
@@ -25,15 +25,15 @@ What you can build on iVendNext, and how: the ways in, the needs customers ask f
 
 ## Reference
 
-{{card: Recipes | ../../recipes/ | One recipe for each job, with its steps and commands.}}
+{{card: Recipes | ../../recipes/ | One recipe for each task, with its steps and commands.}}
 {{card: The guide | ../../guide/README.md | The chapters behind the recipes and the samples.}}
 {{card: Videos | videos.md | Short films on building, publishing and hosting an app, from the first sample to your customer's install.}}
 {{card: Record types | site:records/index.html | The record types an app most often reads or writes, with their fields.}}
 {{card: API reference | api.md | Every record call the samples make: address, method, parameters and answers.}}
 {{card: Security and the handshake | security.md | How a retailer and your app trust each other.}}
 {{card: Starters for local work | starters.md | Starting points for a local ERP, a payment gateway, a wallet, loyalty, messaging or delivery.}}
-{{card: The release gate | ../../recipes/release_gate.md | Testing and release, in the customer's own CI.}}
+{{card: The release gate | ../../recipes/release_gate.md | Tests and release, in the customer's CI (the build server that tests each change).}}
 
 ## Your sandbox
 
-{{card: Request a sandbox | sandbox.md | Your own hosted site to build and test on.}}
+{{card: Request a sandbox | sandbox.md | A hosted site where you build and test your app.}}

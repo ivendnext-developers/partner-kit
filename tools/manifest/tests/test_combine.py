@@ -481,7 +481,7 @@ class Refusals(Base):
             self.assertTrue(calls and all(c.startswith(f"/{tag}/") for c in calls), (sample, calls))   # its calls: its own points
 
     def test_what_is_in_it_has_no_brackets_inside_brackets(self):  # F7
-        for sample, words in (("s3_price_audit", "runs on its own server and keeps one list (deviation)"),
+        for sample, words in (("s3_price_audit", "a service that runs on your server, and one list (deviation)"),
                               ("s1_warranty", "a till key, a warranty registered on each booked sale and one list (warranty term)"),
                               ("s2_bins", "a till key and five lists (bin movement, location, aisle and 2 more)"),
                               ("s28_merge_and_history", "a button in Desk and a page"),
@@ -545,7 +545,7 @@ class Refusals(Base):
             self.make(["s5_config_pack", "s23_till_guard"])
         self.assertEqual(e.exception.code, "M35")
         self.assertEqual(e.exception.text,
-                         "S5 the configuration pack: reasons, IMEI, a line detail, member pricing has no manifest of its "
+                         "S5 Configuration pack has no manifest of its "
                          "own: it cannot be made into an app. Copy it by hand as its README says.")
         self.assertFalse((self.into / "apps").exists())
 
