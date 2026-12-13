@@ -1,4 +1,4 @@
-# Recipe or document gap — tell us what a page is missing, or has wrong
+# Recipe or document gap: tell us what a page is missing, or has wrong
 
 **For:** an iVendNext Partner, a licensed customer's IT team or the CitiXsys Consulting Team who found a guide chapter, recipe, sample read-me or the API description missing, wrong, out of date, unclear or broken. These forms are for members ([who can file](README.md)). **Reference:** the guide ([`../guide/README.md`](../guide/README.md)) and the recipes ([`../recipes/`](../recipes/)).
 

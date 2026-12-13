@@ -197,7 +197,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(build.label_errors(build.collect()), [])
         pages = build.collect()
         twin = next(p for p in pages if p.src == build.EXAMPLE)
-        twin.title = "The project blueprint — a planted twin"
+        twin.title = "The project blueprint: a planted twin"
         self.assertEqual(len(build.label_errors(pages)), 1, build.label_errors(pages))
 
     def test_the_example_is_a_page_and_a_download_and_holds_to_its_cards(self):

@@ -76,6 +76,15 @@ A check before payment is the last decision on a sale before the till takes mone
 
 7. **Test it.** Unit-test your rule and your service on your laptop with calls signed the way iVendNext signs them (`samples/s18_rule_guard/tests/`), and check every answer against the contract. Then press Pay on a sandbox. The money kit (`tools/moneykit/`) rings every test sale through your check: an allowed sale must book exactly as without it, and a refused one must book nothing.
 
+## When more than one app checks the sale
+
+A store may have several apps that check one Pay. From the development line's build 2.1.0.798 the till asks every check at an address in scope **at once** and reads the answers in each check's `sequence`; before it, they were asked one after the other and their times added up.
+
+- **Pay waits for the slowest check, not the sum.** With two checks of a second each, the check at Pay took 2.1 seconds in turn and 1.1 seconds together (in our test, with two stand-in checks).
+- **The first refusal in `sequence` is the one the cashier reads**, whichever check answered first.
+- **Your service may be asked about a sale another check refuses.** Write nothing when you are asked: a counter or a used coupon would count a sale that never went through.
+- **Every sale at the store waits for your answer.** Our own two checks take a third to half a second each. Answer from what you hold and the context you are sent, and call nothing slow, and aim to answer within half a second. The time to answer you declare (3 seconds unless raised, 10 at most) is the limit, never the target.
+
 ## A coupon, and what the check receives for it
 
 A coupon is **configuration**, not something your service owns: iVendNext makes a *Coupon* record in Desk (or a configuration script makes it over the record API). Your check only reads what the sale carries. A partner who has not seen a coupon may miss three things:

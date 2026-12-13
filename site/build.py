@@ -135,7 +135,7 @@ class Page:
 
     @property
     def short(self) -> str:                      # the nav label: a chapter's number and name; a sample keeps its whole title
-        return self.title if self.group == "samples" else self.title.split(" — ")[0].strip()
+        return self.title if self.group == "samples" else self.title.split(": ")[0].strip()
 
 
 EXAMPLE = "kit/blueprint_example.md"                # the blueprint filled in for an invented retailer
@@ -1229,7 +1229,7 @@ def next_steps(page, pages: list, sample_of: dict, index_by_folder: dict) -> lis
         return [(f"Next: the sample, {s[0]}", s[1]) if s else ("Next: Build your first app", "first_app.html"), ("All recipes", "recipes/index.html")]
     if page.group == "samples":
         e = index_by_folder.get(page.src.removesuffix("/README.md"))
-        steps = [(f"The recipe: {e['recipe_title'].split(' — ')[0]}", e["recipe"])] if e and e.get("recipe") and e.get("recipe_title") else []
+        steps = [(f"The recipe: {e['recipe_title'].split(': ')[0]}", e["recipe"])] if e and e.get("recipe") and e.get("recipe_title") else []
         if e and (e["config_pack"] or e["by_hand"]):
             steps.append(("The sample's README", f"{REPO_URL}/blob/main/{page.src}"))
         return steps

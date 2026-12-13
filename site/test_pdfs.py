@@ -179,7 +179,7 @@ class PdfTests(unittest.TestCase):
     def test_the_example_prints_its_answers_and_one_without_them_is_red(self):
         body = build_pdfs.example_body([])
         self.assertEqual(build_pdfs.missing_answers(body), [])
-        self.assertIn("Blueprint example — Corvane Mobile", body)
+        self.assertIn("Blueprint example: Corvane Mobile", body)
         blank = build_pdfs.field_rows
         with mock.patch.object(build_pdfs, "field_rows", lambda fields, project="", errors=None: blank([[f[0]] for f in fields])):
             stripped = build_pdfs.example_body([])
