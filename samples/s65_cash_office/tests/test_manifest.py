@@ -87,13 +87,11 @@ class ManifestTest(unittest.TestCase):
         self.assertIn({"doc_type": f"{P} Banking", "property": "default_print_format", "property_type": "Data",
                        "value": f"{P} Cash collection receipt"}, self.m["property_setters"])
 
-    def test_1_0_3_a_second_safe_day_for_a_store_and_date_is_refused_in_words(self):
+    def test_1_0_3_the_date_says_one_safe_day_a_store_and_date(self):
         """The cold re-walk of 14 Dec: a second safe day for a date already made met the framework's Duplicate Name.
-        A unique_across rule runs at validate, before the insert, and says what to do."""
-        (rule,) = [r for r in self.m["save_rules"] if r["record_type"] == f"{P} Safe Day" and r["kind"] == "unique_across"]
-        self.assertEqual((rule["field"], rule["scope_fields"], rule["mode"]), ("date", ["store"], "refuse"))
-        self.assertIn("open it from the Safe day list", rule["message"])
-        self.assertLessEqual(len(rule["message"]), 140)
+        A save rule cannot refuse it first (unique_across leaves out a record of the same name, and the day's name is
+        made from the store and date: measured on the bench, KITAPPSOWED2), so the Date field says it."""
+        self.assertFalse([r for r in self.m["save_rules"] if r["kind"] == "unique_across"])
         day = {f["fieldname"]: f for f in self.types[f"{P} Safe Day"]["fields"]}
         self.assertIn("One safe day a store and date", day["date"]["description"])
 

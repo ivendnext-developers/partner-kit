@@ -1829,17 +1829,6 @@
     }
    ],
    "message": "Close the safe day first (Close the safe day on it): the banking is worked out from its count."
-  },
-  {
-   "rule_name": "PP COF one safe day a store and date",
-   "record_type": "PP COF Safe Day",
-   "kind": "unique_across",
-   "mode": "refuse",
-   "field": "date",
-   "scope_fields": [
-    "store"
-   ],
-   "message": "This store already has a safe day for this date: open it from the Safe day list (a closed one stays as it was)."
   }
  ],
  "print_formats": [
