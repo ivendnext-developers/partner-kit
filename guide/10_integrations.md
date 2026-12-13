@@ -13,7 +13,7 @@ This chapter covers the three integrations a large retailer asks for first. Each
 | "Set up fifty stores the same way, change them together, and check them afterwards." | the **estate roll-out** |
 | "Our analysts need every sale, line and payment in our warehouse, and the day must agree with the retailer's own report." | the **BI feed** |
 
-Our own WooCommerce and Acumatica connectors are ours to build; the kit does not test or document them, and chapter 16 states what we say of their limits. Any other system is an outside app, as here. No extension point places a connector of your own on our integration framework: the extension-point library lists none (chapters 9 and 16).
+Our own connectors are App library apps sold by key, which you or we add to the site: SAP Business One, SAP S/4HANA, NetSuite, Acumatica, Sage 300 and Sage X3 for the books, WooCommerce and Amazon for online orders, and Avalara AvaTax for sales tax. Each has its own need card in the *ERP* and *Online shops* topics, with the limits to tell the customer; the kit does not test them. Any other system is an outside app, as here. No extension point places a connector of your own on our integration framework: the extension-point library lists none (chapters 9 and 16).
 
 **What the three share.**
 - None of them writes a price onto a sale or sets a stock quantity.

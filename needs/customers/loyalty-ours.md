@@ -10,7 +10,8 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+app: ivend_loyality = iVendNext Loyalty
+verified: carried 2026-10-15 · not re-run; its app named from the App library 2026-12-13
 ---
 ## What you build
 Our loyalty, set up in iVendNext. The kit has no recipe for it.

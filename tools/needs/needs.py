@@ -7,6 +7,7 @@
     python3 tools/needs/needs.py blueprint <id> [<id> …]  # the rows for section (b) of kit/blueprint_template.md
     python3 tools/needs/needs.py stale [--days N]         # cards checked more than N days ago (default 90): a to-do, never a failure
     python3 tools/needs/needs.py backlinks                # for each recipe and sample, the needs it serves
+    python3 tools/needs/needs.py answers                  # each card's answer source and RFP code (see ANSWERS), one a line
 
 A card is front matter (`key: value` lines between two `---` lines) and three sections: *What you build*, *Limits* and *Tell the
 customer*. The site build (site/build.py) imports load() and check() from this file, so the tool and the site cannot disagree.
@@ -56,6 +57,12 @@ TOPICS = {
                      "outside-systems": "Outside systems at the till"},
     "setup": {"companies-and-servers": "Companies, countries and servers", "roles-and-data-rules": "Roles, lists and data rules"},
 }
+# Where a card's answer comes from, in the words consultants use on an RFP, with its response code: S standard (works as shipped),
+# C configuration, X customisation, T third party, F on the roadmap with no date, N not available. Derived from the card by
+# answer(), never hand-filled; only *standard* is written by hand (`answer: standard`), on a card someone has seen work as shipped.
+# T is for a third-party product we connect to and is never derived: an app of ours is a listed app.
+ANSWERS = {"standard": ("standard", "S"), "configure": ("configure", "C"), "listed-app": ("listed app", "C"),
+           "partner-build": ("partner build", "X"), "not-yet": ("not yet", "F"), "not-possible": ("not possible", "N")}
 BLOCKED = {"extension-point", "product-work"}
 KEYS = ("id", "title", "area", "topic", "asks", "status", "door", "blocked-by", "recipe", "sample", "request", "verified")
 SECTIONS = ("What you build", "Limits", "Tell the customer")
@@ -129,6 +136,43 @@ class Card:
         return datetime.date.fromisoformat(m.group()) if m else None
 
 
+def apps_of(c: Card, library: dict) -> list[tuple[str, str]]:
+    """The App library apps that answer a need, as (code, title): those of its samples (site/sample_cards.json), then its own
+    `app:` line; the same app once; none for a card with `app: none`. The site's need_apps() and answer() both read this."""
+    if getattr(c, "app_off", False):
+        return []
+    found = [(a["app"], a["title"]) for p in c.paths("sample") if p.startswith("samples/")
+             for a in library.get(p.rstrip("/").split("/")[1], [])] + c.library_apps
+    out, seen = [], set()
+    for code, title in found:
+        if code not in seen:
+            seen.add(code)
+            out.append((code, title))
+    return out
+
+
+def answer(c: Card, library: dict) -> dict:
+    """Where the card's answer comes from (ANSWERS): not possible, not yet, then standard where the card says so, then a listed
+    app (door our-connector, or an App library app that answers it), configure, and any other door a partner build. Returns
+    {"source", "words", "code", "apps"} with the apps' titles, and "line", the words shown on the card's page."""
+    apps = [t for _, t in apps_of(c, library)]
+    if c.status == "not-possible":
+        key = "not-possible"
+    elif c.status == "not-yet":
+        key = "not-yet"
+    elif c.meta.get("answer") == "standard":
+        key = "standard"
+    elif c.door == "our-connector" or apps:
+        key = "listed-app"
+    elif c.door == "configure":
+        key = "configure"
+    else:
+        key = "partner-build"
+    words, code = ANSWERS[key]
+    line = f"{words} ({code})" + (f": {', '.join(apps)}" if apps and key in ("standard", "listed-app") else "")
+    return {"source": key, "words": words, "code": code, "apps": apps if key in ("standard", "listed-app") else [], "line": line}
+
+
 def load(root: pathlib.Path = ROOT) -> list[Card]:
     return [Card(p, root) for p in sorted((root / "needs").glob("*/*.md"))]
 
@@ -158,6 +202,7 @@ def sample_cards(root: pathlib.Path) -> dict:
 def check(root: pathlib.Path = ROOT) -> list[str]:
     """Every rule a card must keep. Returns one line per fault; an empty list is green."""
     cards, bad = load(root), []
+    library = sample_cards(root)
     seen: dict[str, str] = {}
     for c in cards:
         err = lambda msg, c=c: bad.append(f"{c.rel}: {msg}")
@@ -227,6 +272,15 @@ def check(root: pathlib.Path = ROOT) -> list[str]:
             err("door none is for not-possible cards only")
         if c.door == "request" and c.status != "not-yet":
             err("door request is for not-yet cards only")
+        if "answer" in c.meta:
+            if c.meta["answer"] != "standard":
+                err(f"answer {c.meta['answer']!r}: the only answer written by hand is standard (the rest is derived)")
+            elif c.status not in ("ready", "ready-with-limits"):
+                err("answer: standard is for a card you can build today (ready or ready-with-limits)")
+            elif c.door not in ("configure", "our-connector") and not apps_of(c, library):
+                err("answer: standard is for what works as shipped: a configure card, or one our own app answers")
+            elif "not run" in c.verified or c.verified.startswith("carried"):
+                err("answer: standard needs a verified: line naming where it was seen working, not 'carried' or 'not run'")
     ids = {c.id for c in cards}
     for c in cards:
         rel = c.related
@@ -336,7 +390,8 @@ def main(argv: list[str]) -> int:
         return 0 if hits else 1
     if cmd == "show" and len(args) == 1:
         c = next((c for c in cards if c.id == args[0]), None)
-        print(c.text if c else f"no card {args[0]}: try `needs.py search <words>`")
+        print((c.text + f"\nWhere the answer comes from: {answer(c, sample_cards(ROOT))['line']}") if c
+              else f"no card {args[0]}: try `needs.py search <words>`")
         return 0 if c else 1
     if cmd == "blueprint" and args:
         rows, missing = blueprint_rows(cards, args)
@@ -356,6 +411,11 @@ def main(argv: list[str]) -> int:
         for c in old:
             print(f"{c.id:40} {c.verified}")
         print(f"{len(old)} of {len(cards)} cards checked more than {days} days ago (a to-do, not a failure)")
+        return 0
+    if cmd == "answers":
+        library = sample_cards(ROOT)
+        for c in cards:
+            print(f"{c.id:40} {answer(c, library)['line']}")
         return 0
     if cmd == "backlinks":
         for path, cs in sorted(backlinks(cards).items()):

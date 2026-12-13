@@ -11,10 +11,10 @@ recipe: guide/10_integrations.md
 sample: none
 request: -
 app: ivendnext_woocommerce = WooCommerce
-verified: carried 2026-10-15 · not re-run; subscription limit added 2026-11-22, not run
+verified: carried 2026-10-15 · not re-run; subscription limit added 2026-11-22, not run; what it does read 2026-12-13 from the App library's WooCommerce card
 ---
 ## What you build
-Our WooCommerce connector: online orders in, stock and prices out. Ask us which release carries it for the customer.
+Our WooCommerce connector, an App library app sold by key: products, prices, tax rates and stock out to the web store; customers, paid orders, payments and refunds in, as a Sales Order or a Sales Invoice. Shoppers can collect a web order from a store. You add it to the site with its key.
 
 ## Limits
 - It does not reserve stock.

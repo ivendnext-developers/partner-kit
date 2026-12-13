@@ -124,6 +124,32 @@ class CheckerTests(unittest.TestCase):
         self.assertTrue(c.app_off)
         self.assertEqual(c.library_apps, [])
 
+    def test_the_answer_source_is_derived_from_status_door_and_apps(self):
+        k = self.kit()
+        self.cards_file(k, {"s1_rule": [{"app": "ivendnext_rul", "title": "Rule"}]})
+        lib = needs.sample_cards(k.root)
+        def ans(text):
+            k.add(text)
+            return needs.answer(needs.load(k.root)[0], lib)
+        self.assertEqual(ans(GOOD)["line"], "listed app (C): Rule")                  # its sample is a listed app
+        self.assertEqual(ans(card(GOOD.replace("verified:", "app: none\nverified:")))["line"], "partner build (X)")
+        self.assertEqual(ans(card(GOOD, sample="none", door="configure"))["line"], "configure (C)")
+        self.assertEqual(ans(card(GOOD, sample="none", door="our-connector"))["line"], "listed app (C)")
+        self.assertEqual(ans(card(GOOD, sample="none").replace("verified:", "app: ivendnext_x = X\nverified:"))["code"], "C")
+        self.assertEqual(ans(card(GOOD, status="not-yet", door="request"))["code"], "F")
+        self.assertEqual(ans(card(GOOD, status="not-possible", door="none"))["code"], "N")
+        std = card(GOOD, sample="none", door="configure", verified="run on a sandbox 2026-12-13 · POS 26.12.0").replace("verified:", "answer: standard\nverified:")
+        self.assertEqual(ans(std)["line"], "standard (S)")
+
+    def test_answer_standard_only_by_hand_on_a_card_seen_working_as_shipped(self):
+        std = lambda **m: card(GOOD, sample="none", **m).replace("verified:", "answer: standard\nverified:")
+        seen = "run on a sandbox 2026-12-13 · POS 26.12.0"
+        self.assertEqual([b for b in self.kit(std(door="configure", verified=seen)).faults() if "answer" in b], [])
+        self.red(std(door="configure"), "needs a verified: line naming where it was seen working")
+        self.red(std(door="check-before-payment", verified=seen), "a configure card, or one our own app answers")
+        self.red(std(status="not-yet", door="request", verified=seen), "for a card you can build today")
+        self.red(card(GOOD).replace("verified:", "answer: configure\nverified:"), "the only answer written by hand is standard")
+
     def test_the_good_card_is_green(self):
         self.assertEqual(self.kit(GOOD).faults(), [])
 

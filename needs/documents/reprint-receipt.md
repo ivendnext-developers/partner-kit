@@ -10,13 +10,15 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
 ---
 ## What you build
-Reprint is part of the till; no set-up beyond the receipt format.
+Reprint is part of the till: give the cashier's role the reprint permission, or a manager approves each reprint.
 
 ## Limits
-- A reprint keeping the sale's old VAT rate: not run.
+- The reprint is marked Duplicate and prints the same receipt number.
+- Offline, only an offline sale's provisional slip can be printed again.
+- A reprint prints the sale's own booked tax lines, so the old VAT rate stays (read, not run).
 
 ## Tell the customer
 The cashier can reprint the receipt of a past sale.

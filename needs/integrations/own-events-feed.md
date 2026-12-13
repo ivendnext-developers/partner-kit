@@ -10,13 +10,14 @@ blocked-by: -
 recipe: recipes/event_feed.md
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
 ---
 ## What you build
 The event feed extension point: your app pulls its own queue (sales, customers, stock) and marks each item done.
 
 ## Limits
-- The kit's feed client and its samples have not been run against this extension point: not run.
+- The kit's client has read this feed on a test site; a restart after a crash has not been run against it: not run.
+- An offline sale reaches the queue when the till reconnects, which can be hours later; a change may arrive twice.
 
 ## Tell the customer
 Your app reads its own queue of changes and nothing is lost while it is down.

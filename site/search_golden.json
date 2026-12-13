@@ -119,7 +119,7 @@
    "class": "scoper",
    "q": "Its own loyalty — redeeming at the till",
    "top3": [
-    "store-wallet-at-till"
+    "loyalty-ours"
    ]
   },
   {
@@ -168,7 +168,7 @@
    "class": "typo",
    "q": "alret",
    "top3": [
-    "expiry-alert-before-date"
+    "stock-and-expiry-alerts"
    ]
   },
   {
@@ -223,7 +223,7 @@
   },
   {
    "class": "none",
-   "q": "payroll",
+   "q": "mortgage",
    "top3": []
   },
   {

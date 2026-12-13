@@ -20,7 +20,7 @@ An outside app reads booked sales from the feed and issues the retailer's own gi
 - The kit has no way yet to send the number to the customer (the recipe, step 8). A route to try: a record of yours holding the customer's mobile number or e-mail, and the retailer's own Notification, as the card *post-sale-feedback* does by SMS. Not run for a gift card, and a Notification fires when your app writes the record, not at the till.
 - A return without the receipt names no sale, so it voids nothing.
 - The hold runs from the card's issue.
-- The kit's samples read the shared feed, whose key is not limited to one app (a feed scoped to your app is an extension point, chapter 9).
+- Read the event feed scoped to your app (the card *own-events-feed*); the kit's older samples read the shared feed, whose key is not limited to one app.
 - Offline, gift cards wait for a connection: the card cannot be spent on an offline till.
 
 ## Tell the customer

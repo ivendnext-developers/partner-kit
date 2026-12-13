@@ -10,14 +10,15 @@ blocked-by: -
 recipe: recipes/connected_app.md
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: carried 2026-10-15 · not re-run; the campaigns line added 2026-12-13, not run
 ---
 ## What you build
 Your outside app reads customers and sales over the API and the feed and writes them to the CRM.
 
 ## Limits
-- The kit's samples read the shared feed, whose key is not limited to one app (a feed scoped to your app is an extension point, chapter 9).
+- Read the event feed scoped to your app (the card *own-events-feed*); the kit's older samples read the shared feed, whose key is not limited to one app.
 - The feed reports a change after it is saved, so your app corrects after the fact.
+- A marketing platform's campaigns can read each customer's consent before every send (the card *customer-consent*); segments and journeys are the platform's own.
 
 ## Tell the customer
 The CRM receives customers and sales shortly after they are saved.

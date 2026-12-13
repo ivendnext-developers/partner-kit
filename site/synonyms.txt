@@ -39,7 +39,11 @@ online shop, e-commerce, ecommerce, webshop, web shop, online store, shopify, wo
 payment, tender, pay, payment method
 card terminal, pin pad, eft, payment terminal, card machine
 mobile money, mpesa, m-pesa, upi
-buy now pay later, bnpl, instalments, installments, pay later, klarna, afterpay, tabby, tamara
+hold, park, suspend, put on hold
+erase, gdpr, right to be forgotten, delete personal data
+clock in, time and attendance, timesheet, time clock
+buy now pay later, bnpl, pay later, klarna, afterpay, tabby, tamara
+layaway, lay-by, layby, instalment, installment
 tax, vat, gst, sales tax
 e-invoicing, e-invoice, fiscal, fiscalisation, fiscalization, tax authority, zatca
 role, permission, access rights, user rights, user role

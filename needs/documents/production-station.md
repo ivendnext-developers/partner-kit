@@ -20,6 +20,7 @@ A station screen your service serves, opened by a signed link on the station's o
 - A price is one of the prices the settings list for its category: one-off pieces are priced in the store.
 - A site whose labels do not carry the price their scan reads back (before the engine's label fix of 12 October 2026) refuses the prices it cannot carry, and says so.
 - A cart holds at most 5,000 tags; a report covers at most 92 days. Sold counts every unit of a colour's items in the week's window.
+- The App library's Production station also records what a fresh counter made, wasted and cut, with the day's plan and requisition (its card, read 2026-12-13; not run).
 - Not in the sample, so each is a version of your own: a condition or grade on each piece, more than one level of category, raw printer commands through an agent on each station, the price tagged against the price sold.
 
 ## Tell the customer

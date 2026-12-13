@@ -10,7 +10,8 @@ blocked-by: -
 recipe: contracts/pages/receipt.md
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+app: ivend_whatsapp = WhatsApp messages
+verified: carried 2026-10-15 · not re-run; its app named from the App library 2026-12-13
 ---
 ## What you build
 WhatsApp on the till's Print sheet: a store setting.

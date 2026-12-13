@@ -55,14 +55,14 @@ check("planted: a card removed from the index turns its query red",
       planted1.some((f) => f.includes("Merge several Stock Reconciliations")), planted1.join("\n  "));
 
 // planted fault 2: a synonym group taken out of the cards' words (what an emptied line of synonyms.txt does to the index)
-const group = ["buy now pay later", "bnpl", "instalments", "installments", "pay later", "klarna", "afterpay", "tabby", "tamara"];
+const group = ["buy now pay later", "bnpl", "pay later", "klarna", "afterpay", "tabby", "tamara"];
 const words = group.join(" ");               // build.py writes a matched group's words in a row, in the file's order
 check("the group is in the index as build.py writes it", docs.some((d) => d.s.includes(words)));
 const planted2 = failures(docs.map((d) => ({ ...d, s: d.s.replace(words, "") })));
 check("planted: a synonym group removed turns its query red", planted2.some((f) => f.includes('"bnpl"')), planted2.join("\n  "));
 
 const size = readFileSync(path.join(out, "search-index.json")).length;
-check(`the index is at most 560 kB before compression (${Math.round(size / 1024)} kB)`, size <= 560 * 1024);   // 180 cards 522 kB (10 Dec); site/test_site.py holds the same limit
+check(`the index is at most 720 kB before compression (${Math.round(size / 1024)} kB)`, size <= 720 * 1024);   // 180 cards 522 kB (10 Dec), 247 cards 623 kB (13 Dec); site/test_site.py holds the same limit
 
 const ms = search.create(docs, MiniSearch);
 const inst = (q) => search.instant(search.rank(ms, q), 6);
