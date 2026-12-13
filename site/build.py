@@ -434,7 +434,7 @@ def shell(page_title: str, body: str, out: str, *, side: str = "", toc: list | N
             + item("publish", ' class="sec"') + item("roadmap", ' class="child"')
             + f'<li class="split"><a href="{up}sandbox.html">Request a sandbox</a></li><li><a href="{up}feedback.html">Feedback</a></li>')
     li = lambda items: "".join(f'<li><a href="{h}">{html.escape(t)}</a></li>' for t, h in items)
-    foot_learn = li([("Learn the kit", up + "learn.html"), ("Needs catalogue", up + "needs/index.html"), ("Plan a project", up + "plan.html"),
+    foot_learn = li([("Learn the kit", up + "learn.html"), ("Needs catalog", up + "needs/index.html"), ("Plan a project", up + "plan.html"),
                      ("Samples", up + "samples/index.html"), ("Recipes", up + "recipes/index.html"), ("The guide", up + "guide/index.html"),
                      ("Request a sandbox", up + "sandbox.html"), ("The kit on GitHub", REPO_URL)])
     foot_publish = li([("Build your first app", up + "first_app.html"), ("Publish your app", up + "publish.html"), ("My apps", up + "apps.html"),
@@ -484,7 +484,7 @@ def shell(page_title: str, body: str, out: str, *, side: str = "", toc: list | N
 <footer class="bottom">
 <div class="foot-in">
 <div class="foot-brand"><img src="{up}assets/logo-on-dark.svg" alt="iVendNext" width="132" height="24">
-<p>This site is built from the iVendNext partner kit's own guide{(" · build " + sha) if sha else ""}.</p></div>
+<p>This site is built from the iVendNext partner kit's guide{(" · build " + sha) if sha else ""}.</p></div>
 <nav aria-label="Learn the kit"><h2>Learn the kit</h2><ul>{foot_learn}</ul></nav>
 <nav aria-label="Publish your app"><h2>Publish your app</h2><ul>{foot_publish}</ul></nav>
 <nav aria-label="iVendNext"><h2>iVendNext</h2><ul>{li(FOOT_CORP)}</ul></nav>
@@ -734,7 +734,7 @@ DOOR_NEXT = {
     "check-before-payment": "Test it with your service stopped: the till applies the answer you declared for when it is down.",
     "capture-on-event": "Test it with your service stopped: the till applies the answer you declared for when it is down.",
     "fulfil-at-sale": "Test it with your service stopped: the sale stands, the receipt waits, and a refund of the line waits for the cancel.",
-    "manifest": "Install it on your sandbox the way the shop's administrator will; the checker refuses a manifest that declares code.",
+    "manifest": "Install it on your sandbox the way the retailer's administrator will; the checker refuses a manifest that declares code.",
     "payer": "Test it with your service stopped: the cashier reads that the payer cannot be reached, and the customer pays it all or the sale is held.",
     "register-books": "Install the books on your sandbox, then submit a stock document of an item a book takes: one line per book, numbered, never edited.",
     "open-check": "Send every write twice with the same key: it is written once. Send that key again with other lines: it is refused.",
@@ -750,7 +750,7 @@ EXTENSION_DOORS = {"check-before-payment", "document-check", "capture-on-event",
                    "station-ticket"}
 BUILD_ORDER = [
     ({"configure", "receipt"}, "Configure first: the settings in iVendNext Desk that everything after them relies on."),
-    ({"manifest"}, "Then your own records and fields: the services and screens built after them read and write them."),
+    ({"manifest"}, "Then your app's records and fields: the services and screens built after them read and write them."),
     ({"our-connector", "outside-app", "event-feed"}, "Then the connectors and outside apps: they run on a server and keep the records filled."),
     ({"till-key"}, "Then the till keys: the cashier's buttons, which call a service that is already running."),
     (EXTENSION_DOORS, "Then the extension points: your service answers the till or Desk at a published moment."),
@@ -815,15 +815,15 @@ def step_lines(c, titles: dict, src: str, by_id: dict | None = None) -> list[str
         "sample": lambda: [f"**Copy the sample:** {' · '.join(link(p) for p in c.paths('sample'))}, and change it."] if c.paths("sample") else [],
         "sandbox": lambda: [f"**Build and test it on your sandbox** ([request one]({rel('site/pages/sandbox.md', src)}) if you "
                             f"have none; [what is on it]({rel('site/pages/sandbox.md', src)}#what-is-on-your-site))."],
-        "checks": lambda: [f"**Run the checks:** your own tests, the kit's checks and the money kit's release gate "
+        "checks": lambda: [f"**Run the checks:** your tests, the kit's checks and the money kit's release gate "
                            f"([the release gate]({rel('recipes/release_gate.md', src)}))."],
-        "release": lambda: [f"**Release** through the customer's own release gate ({link('recipes/release_gate.md')}); "
+        "release": lambda: [f"**Release** through the customer's release gate ({link('recipes/release_gate.md')}); "
                             f"an app other retailers install goes through the [App library]({rel('site/pages/publish.md', src)})."],
         "check-settings": lambda: [f"**Check it on your sandbox** as the people who will use it; where it touches a price or a "
                                    f"total, the money kit's release gate proves it ([the release gate]"
                                    f"({rel('recipes/release_gate.md', src)}))."],
-        "release-settings": lambda: ["**Make the same settings on the customer's site**, from the list you wrote down, through "
-                                     "the customer's own change process."],
+        "release-settings": lambda: ["**Make the same settings** on the customer's site, from the list you wrote down, through "
+                                     "the customer's change process."],
         "more": lambda: ([f"**To lift a limit, ask for** " + " · ".join(f"[{h}]({rel('site/pages/feedback.md', src)}#open-a-form)" for h in c.requests)
                           + " (the extension-point request)."] if c.requests else []),
         "ask": lambda: [f"**Ask for it:** " + " · ".join(f"[the extension-point request for {h}]({rel('site/pages/feedback.md', src)}#open-a-form)" for h in c.requests)
@@ -896,12 +896,12 @@ def catalogue_pages(cards: list, titles: dict) -> list[GenPage]:
             letter = first
             az += ["", f"### {letter}", ""]
         az.append(f"- {need_link(c, src)} — {c.verdict}")
-    top = ["# Needs catalogue", "",
-           "What retailers ask for, in their own words, and the answer for each: can you build it today, by which door, "
+    top = ["# Needs catalog", "",
+           "What retailers ask for, in the words they use, and the answer for each: can you build it today, by which door, "
            "from which recipe and sample, and what to tell the customer. Start here when a customer sends you a list of needs. "
            f"[Plan a project](../site/pages/plan.md) shows the whole path from that list to a release.", "",
            "{{finder: needs}}", "",
-           "Type the need in the search box at the top of the page, find it in the **A to Z** list below (the customer's own words), "
+           "Type the need in the search box at the top of the page, find it in the **A to Z** list below (in the words customers use), "
            "or browse by area (each grouped by topic), by verdict or by door. "
            "Each card's verdict is one of four words: **Ready** · **Ready, with limits** (tell the customer each limit) · "
            "**Not yet** (it needs a new extension point or product work: the card says what to ask for) · **Not possible** "
@@ -924,15 +924,15 @@ def catalogue_pages(cards: list, titles: dict) -> list[GenPage]:
             for d in catalogue.DOORS if any(c.door == d for c in cards)]
     top += ["", "## All needs on one page", "", "[Every card in full on one page](site:needs/all.html), for your browser's find.",
             "", "## A to Z"] + az
-    pages = [GenPage(src, "needs/index.html", "Needs catalogue", "\n".join(top),
-                     "What retailers ask for, in their own words, and whether each can be built on iVendNext today: the verdict, the door, the recipe and the limits.")]
+    pages = [GenPage(src, "needs/index.html", "Needs catalog", "\n".join(top),
+                     "What retailers ask for, in the words they use, and whether each can be built on iVendNext today: the verdict, the door, the recipe and the limits.")]
     for a, name in catalogue.AREAS.items():
         pages.append(area_page(a, name, [c for c in cards if c.area == a]))
     for st, word in catalogue.STATUSES.items():
         mine = [c for c in cards if c.status == st]
         pages.append(GenPage(f"needs/status/{st}.md", f"needs/status/{st}.html", f"Needs: {word.lower()}",
                              f"# Needs: {word.lower()}\n\n{len(mine)} needs. [All needs](site:needs/index.html).\n\n" + need_table(mine, f"needs/status/{st}.md"),
-                             f"Every need in the iVendNext Developers catalogue whose verdict is {word.lower()}, each with the card that says what to do about it."))
+                             f"Every need in the iVendNext Developers catalog whose verdict is {word.lower()}, each with the card that says what to do about it."))
     for d in catalogue.DOORS:
         mine = [c for c in cards if c.door == d]
         if not mine:
@@ -942,8 +942,8 @@ def catalogue_pages(cards: list, titles: dict) -> list[GenPage]:
         pages.append(GenPage(f"needs/door/{d}.md", f"needs/door/{d}.html", f"Needs by door: {door_name(d).lower()}",
                              f"# Needs by door: {door_name(d).lower()}\n\n{len(mine)} needs.{how} [All needs](site:needs/index.html).\n\n"
                              + need_table(mine, f"needs/door/{d}.md"),
-                             f"Every need in the iVendNext Developers catalogue {("built through the door called " + door_name(d).lower()) if d != "none" else "that has no door"}, with its verdict and the card for each."))
-    full = ["# All needs", "", "Every card in full, by area, for your browser's find. [The catalogue](site:needs/index.html) · "
+                             f"Every need in the iVendNext Developers catalog {("built through the door called " + door_name(d).lower()) if d != "none" else "that has no door"}, with its verdict and the card for each."))
+    full = ["# All needs", "", "Every card in full, by area, for your browser's find. [The catalog](site:needs/index.html) · "
             "[the A to Z list](site:needs/index.html#a-to-z).", ""]
     for a, name in catalogue.AREAS.items():
         full += [f"## {name}", ""]
@@ -951,7 +951,7 @@ def catalogue_pages(cards: list, titles: dict) -> list[GenPage]:
             body = re.sub(r"^## (.+)$", r"**\1.**", c.body.strip(), flags=re.M)
             full += [f"### {c.title}", "", f"*{c.asks}* — **{c.verdict}** · {door_name(c.door)} · [the card]({rel(c.rel, 'needs/all.md')})", "", body, ""]
     pages.append(GenPage("needs/all.md", "needs/all.html", "All needs", "\n".join(full),
-                         "Every card of the iVendNext Developers needs catalogue in full on one page, for your browser's find: the verdict, the door, the recipe and the limits."))
+                         "Every card of the iVendNext Developers needs catalog in full on one page, for your browser's find: the verdict, the door, the recipe and the limits."))
     np = ["# What is not possible, and what to do instead", "",
           "Needs iVendNext cannot meet today. **Not yet** means a new extension point (ask for it with the request named on the card) "
           "or product work on our side (ask us). **Not possible** means it breaks one of the four rules (guide chapter 3); "
@@ -1041,7 +1041,7 @@ def plan_tool(here: str) -> str:
     return (f'<section id="plan-tool" class="plan-tool" data-root="{up}" data-head="{e(catalogue.BLUEPRINT_HEAD)}" hidden>'
             '<h2 id="build-the-shortlist">Build the shortlist</h2>'
             "<p>Find each of the customer's needs and tick it. The shortlist below gives the order to build them in, the recipes "
-            "and samples once each, the limits to tell the customer and the requests to file. It lives in this page's address: "
+            "and samples once each, the limits to tell the customer and the requests to file. The shortlist is kept in this page's address: "
             "copy the address to send it to a colleague.</p>"
             '<p class="plan-q"><label for="plan-q">Find a need</label>'
             '<input id="plan-q" type="search" autocomplete="off" spellcheck="false" placeholder="In the customer\'s words"></p>'
@@ -1056,7 +1056,7 @@ def finder_tool(here: str) -> str:
     up = "../" * (here.count("/") + 1) if here else ""
     return (f'<section id="finder" class="finder" data-root="{up}" aria-labelledby="find-what-fits" hidden>'
             '<h2 id="find-what-fits">Find what fits your customer\'s needs</h2>'
-            "<p>Type one need, or paste the customer's list, one need a line. Each line gets the nearest need in the catalogue, whether you "
+            "<p>Type one need, or paste the customer's list, one need a line. Each line gets the nearest need in the catalog, whether you "
             "can build it today, and how: check it is the one your customer means. It also names the ready-made apps in the App library "
             "that answer a need.</p>"
             '<label class="vh" for="finder-list">The customer\'s needs, one a line</label>'
@@ -1198,7 +1198,7 @@ ROOT_NEXT = {"learn.html": [("Next: Build your first app", "first_app.html"), ("
              "business.html": [("Next: Publish your app", "publish.html")],
              "samples/index.html": [("Next: Build your first app", "first_app.html"), ("Find the sample for a need", "needs/index.html")],
              "plan.html": [("Next: Build your first app", "first_app.html"), ("The project blueprint", "kit/blueprint.html")],
-             "map.html": [("Next: Build your first app", "first_app.html"), ("Needs catalogue", "needs/index.html")],
+             "map.html": [("Next: Build your first app", "first_app.html"), ("Needs catalog", "needs/index.html")],
              "guide/01_welcome.html": [("Next: Build your first app", "first_app.html"), ("3. The ladder and the four rules", "guide/03_ladder_and_never_list.html")],
              "guide/01a_how_it_all_works.html": [("Next: Build your first app", "first_app.html")],
              "guide/01c_how_the_data_travels.html": [("Next: What you can use", "map.html")],
@@ -1263,7 +1263,7 @@ SPLIT = {
                                         ("asking", "Asking for a new extension point, or for more from one", "asking-for-a-new-extension-point-or-for-more-from-one"),
                                         ("down", "When your service is down, and when the till is offline", "when-your-service-is-down-and-when-the-till-is-offline"),
                                         ("notes", "Technical notes", "technical-notes")],
-    "guide/01c_how_the_data_travels.md": [("loyalty", "Example 1: a chain's own loyalty system", "example-1-a-chains-own-loyalty-system"),
+    "guide/01c_how_the_data_travels.md": [("loyalty", "Example 1: a chain's loyalty system", "example-1-a-chains-loyalty-system"),
                                           ("phone", "Example 2: a phone retailer's mobile plans from a telecom company", "example-2-a-phone-retailers-mobile-plans-from-a-telecom-company"),
                                           ("notes", "What both outside systems share", "what-both-outside-systems-share")],
     "guide/16_possible_not_possible.md": [("possible", "Possible today", "possible-today"),
@@ -1665,7 +1665,7 @@ def not_found_body(cards: list) -> str:
             '<label for="q-404">Search for</label><input id="q-404" name="q" type="search" autocomplete="off" spellcheck="false">'
             '<button class="site-btn" type="submit">Search</button></p></form>'
             '<ul class="plain"><li><a href="/needs/index.html">A customer sent me a list of needs</a></li>'
-            '<li><a href="/learn.html">I know what I\'m building</a></li><li><a href="/first_app.html">I\'m new</a></li></ul>'
+            '<li><a href="/learn.html">I know what I am building</a></li><li><a href="/first_app.html">I am new</a></li></ul>'
             f'<h2>Every need, A to Z</h2>{az}')
 
 
@@ -1878,7 +1878,7 @@ def build(out_dir: pathlib.Path) -> int:
     write("samples/index.json", json.dumps(sample_index, ensure_ascii=False, indent=1) + "\n")
     write("search-index.json", json.dumps(search_docs(pages, need_cards, groups, rec_pages), ensure_ascii=False, separators=(",", ":")) + "\n")
     write("search.html", shell("Search", search_page(), "search.html", sha=sha, noindex=True,
-                               desc="Search the iVendNext Developers site: the needs catalogue first, then the recipes, samples and guide."))
+                               desc="Search the iVendNext Developers site: the needs catalog first, then the recipes, samples and guide."))
 
     rec = [p for p in pages if p.group == "recipes" and p.out != "recipes/index.html"]
     body, toc = recipes_page(rec, need_cards, metas, sample_of)
@@ -1944,7 +1944,7 @@ def build(out_dir: pathlib.Path) -> int:
         ("Recipes", rows(lambda o, m: o.startswith("recipes/"))),
         ("Samples", rows(lambda o, m: o.startswith("samples/"))),
         ("Record types", rows(lambda o, m: o.startswith("records/"))),
-        ("Machine-readable", [("The needs catalogue as JSON", f"https://{DOMAIN}/catalogue.json",
+        ("Machine-readable", [("The needs catalog as JSON", f"https://{DOMAIN}/catalogue.json",
                                "Every need card with its verdict, door, recipes, samples and limits, for an assistant."),
                               ("The samples index as JSON", f"https://{DOMAIN}/samples/index.json",
                                "Every kit sample with its version and versions, industries, door, needs, recipe and what to try at the till."),

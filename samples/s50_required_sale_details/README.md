@@ -1,12 +1,12 @@
-# S50 — Required sale details (`pp_rsd`): the details a customer group gives before paying
+# S50: Required sale details (`pp_rsd`)
 
-The retailer decides which sale details a group of its customers must give before they pay: an account customer's purchase order number, an insured patient's policy number, a contractor's project. When the cashier presses **Pay** and a detail the customer's group needs is empty, the till refuses the sale in the retailer's words. The cashier fills the detail under the sale's details and presses Pay again.
+This app makes a customer group give some sale details before they pay. The retailer decides which details each group must give: an account customer's purchase order number, an insured patient's policy number, a contractor's project. When the cashier presses **Pay** and a detail the customer's group needs is empty, the till refuses the sale in the retailer's words. The cashier fills the detail under the sale's details and presses Pay again.
 
 ![The sale refused at Pay in the rule's words](screenshots/required-sale-details-refused.png)
 
 **Industries:** every industry
 
-**When to use it:** a sale detail matters for some customers only. A Sale Attribute's own *Required* switch holds for every customer on every till; this app holds it for the groups and tills the retailer names.
+**When to use it:** a sale detail matters for some customers only. The *Required* switch on a Sale Attribute applies to every customer on every till; this app applies it only to the groups and tills the retailer names.
 
 ## Start from it
 
@@ -26,7 +26,11 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/required_sale_details.md).
 
-**The customer sets:** the sale details themselves (one **Sale Attribute** for each, switched on, with no default value and its own *Required* left off), one *Required sale details rule* (`PP RSD Rule`) for each customer group that needs one, and who may change a customer's group.
+**The customer sets:**
+
+- the sale details themselves: one **Sale Attribute** for each, switched on, with no default value and its *Required* switch left off;
+- one *Required sale details rule* (`PP RSD Rule`) for each customer group that needs one;
+- who may change a customer's group.
 
 ## Run it
 
@@ -46,7 +50,7 @@ ivn try
 
 ### 1.1.3
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.1.2
 

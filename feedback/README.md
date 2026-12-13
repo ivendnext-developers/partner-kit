@@ -1,18 +1,18 @@
-# The feedback channel — six short forms, and which one to use
+# The feedback forms, and which one to use
 
-If you build for an iVendNext customer and find something missing or broken, these forms are how you tell us; the fifth asks us to list an app you built, and the sixth claims a need from our roadmap. Each is a short GitHub issue form: a few questions, and for two of them a tick box for money or the till.
+The feedback channel has six short forms. If you build for an iVendNext customer and find something missing or broken, use a form to tell us. The fifth form asks us to list an app you built, and the sixth claims a need from our roadmap. Each form is a short GitHub issue form with a few questions. Two of them also have a tick box for money or the till.
 
 ## Who can file
 
-The forms are for **onboarded members**: an iVendNext Partner, a licensed customer's IT team, and the CitiXsys Consulting Team. Onboarding invites your GitHub account to one of three teams, and the team can then open the forms in a private repository, `ivendnext-developers/partner-feedback`. Anyone else sees "page not found" there. Access comes with onboarding. **Not yet a member?** Become an iVendNext Partner through the partner form at <https://www.ivendnext.com/partners/apply/>. A licensed customer's IT team may use that form or ask its account manager.
+The forms are for **members**: an iVendNext Partner, a licensed customer's IT team, and the CitiXsys Consulting Team. When you become a member, we invite your GitHub account to one of three teams. Your team can then open the forms in a private repository, `ivendnext-developers/partner-feedback`. Anyone else sees "page not found" there. **Not yet a member?** Become an iVendNext Partner through the partner form at <https://www.ivendnext.com/partners/apply/>. A licensed customer's IT team may use that form or ask their account manager.
 
 **Every member can read every issue**, other partners' and other customers' teams too. See "Before you fill one in" below.
 
 **When to use it:** a piece of the kit failed, a page is wrong, you want a worked example, or no extension point meets your need.
 
-**Reference:** the six forms in this folder; the extension-point catalogue (guide chapter 9, [The extension points, and how to ask for a new one](../guide/09_points_and_requests.md)).
+**Reference:** the six forms in this folder, and the catalog of extension points (guide chapter 9, [The extension points, and how to ask for a new one](../guide/09_points_and_requests.md)).
 
-We do not interview builders or customers. The analysis we already hold is the evidence, and **a form is how a new need reaches us**. The forms ask only what we need to start. Anything else we need, we ask in the issue.
+We do not interview builders or customers. The analysis we already have is the evidence, and a form is how a new need reaches us. The forms ask only what we need to start. Anything else we need, we ask in the issue.
 
 ## Which form for what
 
@@ -39,24 +39,24 @@ If one problem fits two forms, send the one that names the cause. If you send tw
 - **Do the blueprint first** ([`../kit/blueprint.md`](../kit/blueprint.md)). A request without a placed need is hard to answer, and most needs turn out to be configuration, an outside app or a manifest.
 - **One subject per form.** Two needs mean two forms.
 - **Never put a secret in a form.** No API key or secret, no password, no signing secret, no token. Black them out of any log you paste.
-- **Every member reads every issue.** Do not name your customer unless the customer has agreed; describe them in general terms ("a forty-store pharmacy chain").
-- **No shoppers' personal data.** Use made-up customers and made-up sales.
-- **Say where you tried it:** your sandbox site, or the customer's staging site, or that you were only reading.
+- **Every member reads every issue.** Do not name your customer unless the customer has given permission. Describe them in general terms ("a forty-store pharmacy chain").
+- **No personal data.** Put in no personal data about the retailer's customers. Use made-up customers and made-up sales.
+- **Say where you tried it:** your sandbox site, the customer's test site, or nowhere because you were only reading.
 
 ## What a form is not
 
 - Not a support request for a customer's live site. Support is not decided yet.
-- Not a licence or price question.
+- Not a license or price question.
 - Not a way to ask us to set aside one of the four rules: a total changed after the cashier has seen it, overrides or patches, outside code inside a customer's site, your JavaScript inside Desk or the till. Those are closed by design. A request that needs one of them is read as a request for an extension point that meets the need another way.
 
 ## What happens after you send one
 
-Every form says the same in its own words:
-- It is given an **id**, which comes back to you in the issue.
-- It is answered in the issue with one of: **answered** (a door already exists), **needs more** (a question back to you), **planned** (it joins the work we do and you can follow it) or **declined** (with the reason).
-- Requests of the same kind are collected into a periodic roll-up that decides what we build next. We give no date.
+Every form makes the same promises:
+- We give it an **id**, and you see the id in the issue.
+- We answer in the issue with one of: **answered** (a door already exists), **needs more** (a question back to you), **planned** (it joins the work we do and you can follow it) or **declined** (with the reason).
+- We collect requests of the same kind into a regular summary, and that summary decides what we build next. We give no date.
 
-**When you hear back.** We answer a form in its issue within a week. A request that is **planned** hears back there again when it is built, with the build that carries it; one we drop is marked **declined** there, with the reason. Either way the issue is then closed.
+**When you hear back.** We answer a form in its issue within a week. When we build a **planned** request, we reply in its issue again and name the build that includes it. When we drop a request, we mark it **declined** there and give the reason. Either way, we then close the issue.
 
 ## If you change a form (for the kit's code owners)
 

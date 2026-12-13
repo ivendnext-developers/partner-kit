@@ -1,6 +1,6 @@
-# S47 — Customers by store (`pp_cbs`): at which stores each customer group may buy
+# S47: Customers by store (`pp_cbs`)
 
-The retailer decides at which stores each group of its customers may buy: account customers only at the store that holds their account, a trade group only at the trade counters, staff only at the staff store. When the cashier puts a customer on a sale at any other store, the till takes the customer off the sale with the retailer's words, and no door that charges or books a new sale takes payment for that customer there. A group with no rule, and the walk-in customer, are never asked.
+This app decides at which stores each customer group may buy. The retailer sets the rules. For example, account customers buy only at the store that keeps their account, a trade group only at the trade counters, and staff only at the staff store. When the cashier puts a customer on a sale at any other store, the till takes the customer off the sale and shows the retailer's words. No way of charging or booking a new sale (the card push, a wallet, the payment itself, a layaway or order deposit) takes payment for that customer there. The app never asks about a group with no rule, or about the walk-in customer.
 
 ![What the install will change, read before you consent](screenshots/01_install.png)
 
@@ -22,7 +22,7 @@ What a partner usually changes:
 - **A code instead of a refusal:** answer `challenge` in `storerules.py` for a customer from another store.
 - **When the service is down:** the capture's down answer in `manifest.json` is `allow_and_flag`; `refuse` stops every pick while the service is down.
 - **The record type's name:** `CBS_PREFIX` (default `PP CBS`).
-- **Your service's address:** `allowed_urls` in `manifest.json` names the sample's test address; write your own.
+- **Your service's address:** `allowed_urls` in `manifest.json` names the sample's test address; write your service's address there.
 
 More: the [recipe](../../recipes/customers_by_store.md).
 
@@ -44,7 +44,7 @@ ivn try
 
 ### 1.1.2
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.1.1
 
@@ -62,4 +62,4 @@ ivn try
 
 - First version in the kit: at which stores each customer group may buy.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.
-- The set-up steps say the install makes the app's own user (POS 2.1.0.667 or later).
+- The set-up steps say the install makes a separate user for the app (POS 2.1.0.667 or later).

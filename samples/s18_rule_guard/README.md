@@ -1,8 +1,8 @@
-# S18 — Members-only rule guard (a check before payment)
+# S18: Members-only rule guard
 
-When the cashier presses **Pay**, the retailer's server prices the basket and asks this service. It **refuses** a sale that holds a members-only item for a customer who is not a member, in its own words, and **asks** the cashier for ID when the sale is at or above the retailer's limit. Everything else is allowed. A refused sale books nothing.
+This sample is a check before payment. When the cashier presses **Pay**, the retailer's server prices the sale and asks this service. The service **refuses** a sale that has a members-only item when the customer is not a member, and says why in a sentence that the app writes. It **asks** the cashier for ID when the sale is at or above the retailer's limit. The service allows everything else. A refused sale books nothing.
 
-![A walk-in's basket holding the members-only item](screenshots/01_walk_in_basket.png)
+![A walk-in customer's sale with the members-only item](screenshots/01_walk_in_basket.png)
 
 **Industries:** every industry
 
@@ -16,10 +16,10 @@ ivn new acme_rule_guard --from s18
 
 What a partner usually changes:
 
-- **The rules:** one `PP RGD Rule` record per rule, written by the customer in Desk: a members-only item, a members-only item group, a member customer group, or *Ask for ID at or above* an amount. The service reads the switched-on records and keeps them a minute.
-- **The service's address:** every `host.docker.internal` in `allowed_urls` and the check's `endpoint_url` (`manifest.json`) is a test address; put your own service's address there.
+- **The rules:** one `PP RGD Rule` record for each rule, which the customer writes in Desk: a members-only item, a members-only item group, a member customer group, or *Ask for ID at or above* an amount. The service reads the records that are switched on, and keeps them for a minute.
+- **The service's address:** every `host.docker.internal` in `allowed_urls` and the check's `endpoint_url` (`manifest.json`) is a test address; put your service's address there.
 - **The answers:** `decide` in `rule.py`, and the sentences it returns.
-- **If the service is down:** the sale goes on and is flagged on *Sales to review*. A customer who must never sell a members-only item in an outage sets *When the service is down* to refuse on the record.
+- **If the service is down:** the sale goes on, and *Sales to review* lists it. A customer who must never sell a members-only item during an outage sets *When the service is down* to refuse on the record.
 
 More: the [recipe](../../recipes/rule_guard.md).
 
@@ -42,7 +42,7 @@ ivn try
 
 ### 1.2.2
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`. This app reads its records itself and follows the feed only to get its user. So the package's connection test, which `ivn try` and the hosting dashboard read, reports the feed as *Passed* on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.2.1
 
@@ -54,10 +54,10 @@ ivn try
 
 ### 1.1.2
 
-- When the service is down the sale goes on and is flagged, unless the customer chooses to refuse it.
+- When the service is down, the sale goes on and *Sales to review* lists it, unless the customer chooses to refuse it.
 
 ### 1.1.1
 
-- First version in the kit: a members-only rule checked before payment, each retailer judged by its own rule records.
-- A line quantity that is not a whole number is refused, and an item handed back inside a sale is no longer refused.
+- First version in the kit: a members-only rule checked before payment. The service judges each retailer's sales by that retailer's rule records.
+- The service refuses a line quantity that is not a whole number, and no longer refuses an item handed back inside a sale.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.

@@ -1,8 +1,8 @@
-# S29 — a layout of its own for each distributor's invoice, and a price list with photos
+# S29: Invoice layouts and a photo price list
 
-A distributor sells to four or five other distributors, and each wants its own invoice layout. The distributor also sends each a price list with a photo of every item, so nearly identical products can be told apart. This sample does both without touching the till: two ways to give the back-office sales invoice a layout for each customer, and the photo price list two ways, a print format on the price list itself and a small program that makes it as one page that prints to PDF.
+A distributor sells to four or five other distributors, and each customer wants a different invoice layout. The distributor also sends each customer a price list with a photo of every item, so that buyers can tell nearly identical products apart. This sample does both, and does not change the till. It gives two ways to give the back-office sales invoice a layout for each customer. It also makes the photo price list in two ways: as a print format on the price list, and as a small program that makes one page that prints to PDF.
 
-![The price list page: sections, photos, a grey box where an item has none](screenshots/01_price_list_page.png)
+![The price list page: sections, photos, a gray box where an item has none](screenshots/01_price_list_page.png)
 
 **Industries:** Distribution and warehousing
 
@@ -14,11 +14,11 @@ A distributor sells to four or five other distributors, and each wants its own i
 
 What a partner usually changes:
 
-- **Who gets which layout:** each distributor's name in `customers.json`, exactly as the customer's record is named. A renamed customer falls to the plain layout.
+- **Who gets which layout:** each distributor's name in `customers.json`, exactly as the customer's record is named. A renamed customer gets the plain layout.
 - **The layouts:** `layouts/layout_a.html`, `layout_b.html`, `layout_c.html`, and `layout_plain.html` for any other customer. Copy your market's tax lines and tax numbers into the plain one first.
 - **The logo:** replace `logo.png`.
-- **Which package:** install **one** of `branch_manifest.json` (the invoice picks the layout by customer) or `each_manifest.json` (a person picks it in the print dialog). They carry the same app name, so a site holds one. `price_list_manifest.json` installs beside either.
-- **The price list page:** `catalogue.py`, which reads general prices and each item's *Image* field; an item without one prints a grey box.
+- **Which package:** install **one** of `branch_manifest.json` (the invoice picks the layout by customer) or `each_manifest.json` (a person picks it in the print dialog). They have the same app name, so a site can have only one of them. `price_list_manifest.json` installs beside either.
+- **The price list page:** `catalogue.py`, which reads general prices and each item's *Image* field; an item without one prints a gray box.
 
 A changed layout needs a higher `version`.
 
@@ -38,9 +38,9 @@ python3 -m unittest discover -s samples/s29_print_pack/tests -p 'test_*.py'
 
 ### 1.0.1
 
-- The catalogue file writes each value as it is.
+- The catalog file writes each value without changing it.
 
 ### 1.0.0
 
-- First version in the kit: a layout of its own for each distributor's invoice, and a price list with photos.
-- A cut-short answer from a retailer's site is handled as an unknown outcome, like a site that cannot be reached, never a crash.
+- First version in the kit: an invoice layout for each distributor, and a price list with photos.
+- The app treats a cut-short answer from a retailer's site as an unknown outcome, like a site that cannot be reached, and does not crash.

@@ -1,10 +1,10 @@
 # App listing request — ask us to list your app in the App library, for every retailer
 
-**You can list it yourself.** `ivn publish --public`, or **Publish** then **To everyone** on [My apps](https://developer.ivendnext.com/apps), lists your app from any computer: the first listing waits for one approval by us, and that is all ([Publish your app](../site/pages/publish.md)). Use this form only if that does not work for you.
+**You can list it yourself.** Run `ivn publish --public`, or choose **Publish** then **To everyone** on [My apps](https://developer.ivendnext.com/apps). Either way lists your app from any computer. Your first listing waits for one approval from us, and nothing else ([Publish your app](../site/pages/publish.md)). Use this form only if that does not work for you.
 
-**For:** an iVendNext Partner, a licensed customer's IT team or the CitiXsys Consulting Team who has built an app (a manifest) that any retailer could use, and wants it listed in the App library (`https://library.ivendnext.app`), where retailers find it and install it from iVendNext Desk. These forms are for onboarded members ([who can file](README.md)). **Reference:** guide chapter 7 ([manifests](../guide/07_manifests.md)) and the developer site's *Publish your app* page.
+**For:** an iVendNext Partner, a licensed customer's IT team or the CitiXsys Consulting Team. You have built an app (a manifest, which is a file of data that adds record types, fields and screens) that any retailer could use. You want it listed in the App library (`https://library.ivendnext.app`), where retailers find apps and install them from iVendNext Desk. These forms are for members ([who can file](README.md)). **Reference:** guide chapter 7 ([manifests](../guide/07_manifests.md)) and the developer site's *Publish your app* page.
 
-**An app for one customer only** is not listed here: every member of the programme reads these issues, and the request names the customer's site. Ask through **Help** (`https://help.ivendnext.com`) or your account manager instead, with the customer's site address; the app then appears only in that customer's Desk, on its own *Made for you* shelf.
+**An app for one customer only** does not go in this form. Every member of the program reads these issues, and the request names the customer's site. Instead, ask through **Help** (`https://help.ivendnext.com`) or your account manager, and give the customer's site address. The app then appears only in that customer's Desk, on the *Made for you* shelf.
 
 ## When to use it
 
@@ -39,7 +39,7 @@ Who answers a retailer's questions about it · whether it sends anything outside
 
 ## What happens after you send it
 
-- It is given an **id**, which comes back to you in the issue.
+- We give it an **id**, and you see the id in the issue.
 - We check the app against the listing bar.
-- It is answered in the issue with one of: **listed**, **needs more** or **declined** (with the reason).
+- We answer in the issue with one of: **listed**, **needs more** or **declined** (with the reason).
 - A listed app shows your company as its maker. A later version you publish yourself: a new version number and a changelog line, listed at once unless it does more than the one before.

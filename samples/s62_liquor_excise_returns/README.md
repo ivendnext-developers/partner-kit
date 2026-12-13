@@ -1,12 +1,12 @@
-# S62 — Liquor excise returns (`pp_exr`): excise figures from your stock, kept as filed
+# S62: Liquor excise returns (`pp_exr`)
 
-A liquor store files an excise return every month or quarter: what it held and what moved, in volume, by duty class (spirits, wine, beer ...), and often the volume of pure alcohol too. The app works those figures out from the retailer's own stock: per store and period, for each duty class, the opening stock, what came in, what went out, what stock counts changed and the closing stock, each in units, volume and pure alcohol. A filed return is **kept as filed**: its figures are locked. Nothing changes at the till, and the worksheet prints one table per duty class.
+This app works out a liquor store's excise return from the retailer's stock, and keeps each return as filed. A liquor store files an excise return every month or quarter: what stock it had and what moved, in volume, by duty class (spirits, wine, beer ...), and often the volume of pure alcohol too. For each store, period and duty class, the app works out the opening stock, what came in, what went out, what stock counts changed and the closing stock, each in units, volume and pure alcohol. The app keeps a filed return **as filed**: its figures are locked. Nothing changes at the till, and the worksheet prints one table per duty class.
 
 ![A return worked out: the summary and the first duty class's lines](screenshots/03_return.png)
 
 **Industries:** Liquor and wine
 
-**When to use it:** the retailer sells alcohol and reports volumes to an excise or licensing authority. The authority's own form, its codes and duty rates differ by country and state: they are the partner's version, built on these figures.
+**When to use it:** the retailer sells alcohol and reports volumes to an excise or licensing authority. The authority's form, its codes and its duty rates differ by country and state: they are the partner's version, built on these figures.
 
 ## Start from it
 
@@ -18,15 +18,21 @@ ivn new acme_excise --from s62
 
 What a partner usually changes:
 
-- **The authority's form:** the print *PP EXR Excise return worksheet* in `manifest.json`, in the authority's own layout, line codes or file.
+- **The authority's form:** the print *PP EXR Excise return worksheet* in `manifest.json`, in the authority's layout, line codes or file.
 - **The duty:** a rate per class or strength band, worked out from these volumes in `exr.py`.
-- **More goods:** tobacco by stick or weight, or sweetened drinks by litre, in place of the item's `pp_exr_ml` and `pp_exr_abv`.
+- **More goods:** tobacco by stick or weight, or sweetened drinks by liter, in place of the item's `pp_exr_ml` and `pp_exr_abv`.
 - **The period:** a return per month for every store at once, made by one press.
 - **The record types' names:** `EXR_PREFIX` for the service.
 
 More: the [recipe](../../recipes/liquor_excise_returns.md).
 
-**The customer sets:** its duty classes (each with the authority's code), and on each liquor item its **Duty class**, **Millilitres per stock unit** and **Alcohol by volume**: an item with no duty class is left out of every return. Stock Users make returns and work them out; the Stock Manager files them. Close each till's last day of the period before midnight, so that day's sales fall in the right period.
+**The customer sets:**
+
+- the retailer's duty classes, each with the authority's code;
+- on each liquor item, its **Duty class**, **Millilitres per stock unit** and **Alcohol by volume**. The app leaves an item with no duty class out of every return;
+- the roles: Stock Users make returns and work them out; the Stock Manager files them.
+
+Close each till's last day of the period before midnight, so that day's sales fall in the right period.
 
 ## Run it
 
@@ -58,5 +64,5 @@ ivn try
 ### 1.0.0
 
 - First version in the kit: excise return figures per store and period, worked out from the stock ledger and kept as filed.
-- When a till's sales are dated follows the company's till posting setting.
+- The company's till posting setting decides the date of a till's sales.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.

@@ -1,12 +1,12 @@
-# S8 — an estate roll-out as code: fifty stores and three regions from one file
+# S8: Estate roll-out as code
 
-Your whole estate (regions, prices, stores, tills, cashiers) written down in one file, and a script that makes iVendNext match it. `plan` previews every change by store and field, `apply` makes them (running it again changes nothing), `verify` reads everything back and goes RED on a hand edit, and `remove` takes the estate out.
+This sample writes your whole estate, meaning all your regions, prices, stores, tills and cashiers, in one file, with a script that makes iVendNext match it. Its example rolls out fifty stores and three regions from that one file. `plan` previews every change by store and field, and `apply` makes the changes (running it again changes nothing). `verify` reads everything back and goes RED on a manual edit, and `remove` takes the estate out.
 
 **What is in it:** `estate.json` (3 regions, 51 stores), `generate_estate.py` that writes it, and `rollout.py` with `plan`, `apply`, `verify` and `remove`.
 
 **Industries:** every industry
 
-**When to use it:** you open or change stores in numbers, and need to see what will change before it does and prove afterwards that iVendNext matches the file.
+**When to use it:** you open or change many stores at a time, and need to see what will change before it does and prove afterwards that iVendNext matches the file.
 
 **Door:** Configure
 
@@ -25,7 +25,7 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/estate_rollout.md).
 
-**The customer sets:** the roles (the sample names *Retail Cashier* and *Retail Manager*), the receipt formats and the items must already be in the retailer's iVendNext, or `plan` stops and names the blocker. Enrolling the till devices for the users it makes is a step of its own.
+**The customer sets:** the roles (the sample names *Retail Cashier* and *Retail Manager*), the receipt formats and the items. They must already be in the retailer's iVendNext; otherwise `plan` stops and names what is missing. Enrolling the till devices for the users the script makes is a separate step.
 
 ## Run it
 
@@ -34,7 +34,7 @@ PP_BASE=https://shop.example PP_KEY=… PP_SECRET=… python3 samples/s8_estate_
 python3 -m unittest discover -s samples/s8_estate_rollout/tests -p 'test_*.py'
 ```
 
-Swap `plan` for `apply`, `verify` or `remove`. A store with a booked sale is retired, not deleted, by `remove`, and the script keeps the reason switches' earlier values in a `state/` folder so `remove` can put them back.
+Swap `plan` for `apply`, `verify` or `remove`. `remove` retires a store with a booked sale and does not delete it. The script keeps the reason switches' earlier values in a `state/` folder, so `remove` can put them back.
 
 ## Versions
 

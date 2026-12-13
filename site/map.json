@@ -556,8 +556,8 @@
    "name": "The connect, after an install",
    "source": "guide/01a_how_it_all_works.md",
    "table": "calls",
-   "when": "the chain's site connects by itself once it is installed",
-   "sends": "it sends your service its library key, its address and the secrets the install made",
+   "when": "the chain's site connects automatically once the app is installed",
+   "sends": "It sends your service its library key, its address and the secrets the install made",
    "answer": "none",
    "limit": "none",
    "sees": "none"

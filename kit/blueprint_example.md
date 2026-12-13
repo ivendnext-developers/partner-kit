@@ -2,7 +2,7 @@
 
 *Corvane Mobile is an invented company: no real retailer, its needs and figures made up to show a blueprint filled in.*
 
-A chain of nine phone and electronics stores in one country, with a web store, on our Acumatica and WooCommerce connectors. Every handset is tracked by its IMEI. Each row of (b) names its card in the [needs catalogue](../needs/README.md), and the site's build checks each row's verdict and door against that card, so a card whose verdict or door changes fails the build until the row is updated. The limits and figures are as they stood on 2026-10-16.
+A chain of nine phone and electronics stores in one country, with a web store, on our Acumatica and WooCommerce connectors. Every handset is tracked by its IMEI. Each row of (b) names its card in the [needs catalog](../needs/README.md). The site's build checks each row's verdict and door against that card. If a card's verdict or door changes, the build fails until someone updates the row. The limits and figures are as they stood on 2026-10-16.
 
 Print it beside the blank form: [this example as a PDF](https://developer.ivendnext.com/downloads/blueprint_example.pdf) · [the blank form (PDF)](https://developer.ivendnext.com/downloads/blueprint_form.pdf) · [the template](blueprint_template.md) to copy · [the project blueprint](blueprint.md), which says how to fill each section.
 
@@ -12,7 +12,7 @@ Print it beside the blank form: [this example as a PDF](https://developer.ivendn
 | **Date** | 2026-10-16 |
 | **Version** | 2 |
 | **Kit version** (the version of the kit you worked from) | the kit of 2026-10-21 |
-| **Sandbox / staging site** (the site you tried it on) | the partner's own sandbox site |
+| **Sandbox / test site** (the site you tried it on) | the partner's sandbox site |
 
 ## (a) The project in two lines
 
@@ -27,12 +27,12 @@ Corvane Mobile wants its nine stores and its web store on iVendNext, with every 
 | # | Need (customer's words) | Card | Status | Door | Limits and note |
 |---|---|---|---|---|---|
 | 1 | Every phone we sell is recorded by its IMEI, and the same IMEI can never be sold twice | imei-per-phone-sold | Ready, with limits | Configure | Offline: not run. The IMEI is the item's serial number, received with the stock. |
-| 2 | Scan the IMEI label on the box, and the till refuses a handset already sold | unit-code-at-scan | Ready, with limits | Scan source | A unit sold on another till a moment before: not run in the kit (the product's own tests cover it). |
+| 2 | Scan the IMEI label on the box, and the till refuses a handset already sold | unit-code-at-scan | Ready, with limits | Scan source | A unit sold on another till a moment before: not run in the kit (the product's tests cover it). |
 | 3 | A phone bought as a present goes with a receipt that shows no price | gift-receipt | Ready | Configure | The till builds it; nothing of ours to build. |
 | 4 | When a customer brings a phone back, the cashier sees whether it is still under the maker's warranty | warranty-check-at-till | Ready, with limits | Till key | Online only: the key is dimmed on an offline till; when the service is down the sale goes on; the key's request carries no serial numbers (risk 3). |
 | 5 | A manager approves any sale over 1,500 before it is paid | manager-for-large-sale | Ready, with limits | Check before payment | Answered at Pay, not when the line is entered; the manager signs in on the till (no approval by e-mail). |
 | 6 | No more than two of a new launch phone in one sale | line-quantity-cap | Ready, with limits | Check before payment | Answered at Pay, not when the quantity is typed; the card's check is per line (risk 5). |
-| 7 | Prepaid airtime top-ups: the PIN is made when the sale is paid and printed on the receipt | voucher-at-payment | Ready, with limits | Fulfil at sale | The PIN is made after the sale is paid, one per line, and prints on the receipt; a top-up is sold online only, and its refund waits until the PIN is cancelled with the provider. |
+| 7 | Prepaid airtime top-ups: the PIN is made when the sale is paid and printed on the receipt | voucher-at-payment | Ready, with limits | Fulfil at sale | The PIN is made after the sale is paid, one per line, and prints on the receipt; a top-up is sold online only, and its refund waits until the PIN is canceled with the provider. |
 | 8 | Customers can pay for a phone in instalments with a pay-later provider | buy-now-pay-later | Ready, with limits | Payment connector | Certified by our conformance kit before it takes a payment; no pay-later provider's connector has been certified yet. |
 | 9 | Take the customer's old phone as a trade-in, valued at the till and taken off the new one | none | Not yet | Request | No card. Nearest request class: payment / tender (the trade-in as a tender, so the new phone's price never changes after the cashier has seen it, rule 1). An extension-point request to send. |
 | 10 | Every sale, stock move and purchase goes to our Acumatica | erp-acumatica | Ready, with limits | Our connector | About 2.75 complete sales a minute per connection (165 an hour): the launch-day peak is above it (risk 1); one ERP per company. |
@@ -47,10 +47,10 @@ Corvane Mobile wants its nine stores and its web store on iVendNext, with every 
 |---|---|---|
 | Stores | 9 | counted |
 | Tills per store, by kind (counter · phone · tablet · Handheld) | 2 counters, 2 phones, 1 Handheld (18 counters, 18 phones and 9 Handhelds in all) | counted |
-| Active products (and variants) | 4,200 items; the 1,100 phones among them come in 3,600 colour and storage variants | counted |
+| Active products (and variants) | 4,200 items; the 1,100 phones among them come in 3,600 color and storage variants | counted |
 | Customers on file | 60,000 | counted |
-| Sales per day per till — an average day | 45 on a counter, 12 on a phone | estimated from last year's till reports |
-| Sales per day per till — the busiest day | 3 times the average, on a flagship phone's launch day | estimated from last year's launch |
+| Sales per day per till, on an average day | 45 on a counter, 12 on a phone | estimated from last year's till reports |
+| Sales per day per till, on the busiest day | 3 times the average, on a flagship phone's launch day | estimated from last year's launch |
 | Lines per sale (average) | 1.6 | counted |
 | Peak-hour share (share of a day's sales in the busiest hour) | 15% | estimated |
 | Offline hours expected per till per week; the longest single outage | 1 hour; 5 hours (a cut line at a mall store last year) | estimated |
@@ -69,7 +69,7 @@ Corvane Mobile wants its nine stores and its web store on iVendNext, with every 
 | Acumatica | out | event feed | the stores' sales, stock moves, purchases and transfers | about 2,800 a day; 154 sales at the peak hour, 462 on a launch day (web orders: risk 1) | the customer's finance team and its Acumatica partner | our Acumatica connector | the connector | not covered by the kit: ask us how the connector catches up (risk 1) |
 | WooCommerce web store | out and in | API | orders in; stock and prices out | about 140 orders a day; 420 on a launch day | the customer's e-commerce agency | our WooCommerce connector | the connector | orders wait on the retailer's side; stock is not reserved meanwhile |
 | Airtime top-up provider | out and in | fulfil at sale | the paid top-up line out; the PIN in | about 200 a day (one sale in five carries a top-up) | the airtime provider | the partner's outside service | the outside service | the sale stands and the receipt waits; the cashier prints without the PIN and reprints it once the provider answers |
-| Phone makers' warranty services | in | till key | the warranty of a phone brought back | about 30 a day (returns and repairs, about 3% of sales) | each phone maker | the partner's outside service | — | the key says it could not finish, nothing is added, and the sale goes on |
+| Phone makers' warranty services | in | till key | the warranty of a phone brought back | about 30 a day (returns and repairs, about 3% of sales) | each phone maker | the partner's outside service | none | the key says it could not finish, nothing is added, and the sale goes on |
 
 ## (e) What this blueprint switches on
 
@@ -90,7 +90,7 @@ Corvane Mobile wants its nine stores and its web store on iVendNext, with every 
 |---|---|---|---|---|
 | 1 | The launch-day peak (462 sales an hour) is 2.8 times one Acumatica connection; whether the 140 web orders a day count against the same connection, and what the connector does while Acumatica is down, are not in the kit | row 10, (c), (d) | the scale proof on the sandbox; how many connections the customer's release carries, and how the connector catches up | us; the builder |
 | 2 | A top-up cannot be sold offline, and a store's sale waits on the provider's PIN for its receipt | row 7, (d) | the outage rehearsal on the sandbox (risk 4), and the provider's answer time measured against the till's 5 seconds | the builder; the airtime provider |
-| 3 | The maker's warranty is held per IMEI, but the till key's request carries no serial numbers | row 4 | answer by model and the original sale's date at the till, or by IMEI once the return is booked; try both on the sandbox | the builder; the customer |
+| 3 | The maker keeps the warranty per IMEI, but the till key's request carries no serial numbers | row 4 | answer by model and the original sale's date at the till, or by IMEI once the return is booked; try both on the sandbox | the builder; the customer |
 | 4 | A five-hour outage at a mall store: Handhelds cannot receive or count, and the warranty key is dimmed | rows 4 and 12, (c) | a rehearsal on the sandbox with the till offline, and a paper fallback for deliveries | the builder; the customer's store operations team |
-| 5 | The two-per-sale limit is checked per line, so a cashier could put the launch phone on two lines | row 6 | a basket test on the sandbox: the service adds up the phone's lines before it answers | the builder |
-| 6 | Trade-ins have no door: stores value them by hand until the extension-point request is answered | row 9 | the answer to the extension-point request | us |
+| 5 | The two-per-sale limit is checked per line, so a cashier could put the launch phone on two lines | row 6 | a test sale on the sandbox: the service adds up the phone's lines before it answers | the builder |
+| 6 | Trade-ins have no door: stores value them manually until we answer the extension-point request | row 9 | the answer to the extension-point request | us |

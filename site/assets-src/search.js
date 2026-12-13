@@ -275,7 +275,7 @@
                                  : "Type what the customer asked for, in their words."]]));
         if (q) {
           out.appendChild(para([["If a customer needs it, "], ["tell us the need", base + "feedback/point_request.html"],
-                                [": it is how we learn what to build next. Or browse "], ["the needs catalogue", base + "needs/index.html"],
+                                [": it is how we learn what to build next. Or browse "], ["the needs catalog", base + "needs/index.html"],
                                 [" or "], ["every need on one page", base + "needs/all.html"], ["."]]));
         }
         return;

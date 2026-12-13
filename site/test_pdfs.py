@@ -84,7 +84,7 @@ class PdfTests(unittest.TestCase):
         body = build_pdfs.data_travels_body([])
         self.assertEqual(body.count("<svg "), 3)                                             # the three pictures, in the page
         self.assertNotIn("Download:", body)                                                  # the PDF does not link itself
-        for words in ("Example 1: a chain's own loyalty system", "Every hop of the telecom link", "Two chains, same app, same second"):
+        for words in ("Example 1: a chain's loyalty system", "Every hop of the telecom link", "Two chains, same app, same second"):
             self.assertIn(words, html.unescape(body))
         kit = self.planted("guide/01c_how_the_data_travels.md", lambda t: re.sub(r"!\[[^\]]*\]\(img/data-travels-[^)]*\)", "", t))
         errors = []

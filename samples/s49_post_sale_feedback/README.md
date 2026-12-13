@@ -1,12 +1,12 @@
-# S49 — Post-sale feedback (`pp_psf`): ask each customer how their visit was
+# S49: Post-sale feedback (`pp_psf`)
 
-After a till sale, the retailer's own message asks the customer how the visit was, with a link to a one-page answer: three answers in the retailer's words, an optional comment, and *Stop these messages*. A manager presses *Send feedback requests* on a rule and one request is made per customer to ask. A customer already asked is not asked again within the rule's *Days back a press reaches*; the press's answer counts those sales. Each answer lands once on the retailer's own record of that request, and a report lists the answers by store. A walk-in customer, a return or a sale with no customer is never asked.
+This app asks each customer how their visit was after a till sale. The retailer's message goes to the customer with a link to a one-page answer: three answers in the retailer's words, an optional comment, and *Stop these messages*. A manager presses *Send feedback requests* on a rule, and the app makes one request for each customer to ask. The app does not ask a customer again within the rule's *Days back a press reaches*; the press's answer counts those sales. The app saves each answer once, on the retailer's record of that request, and a report lists the answers by store. The app never asks a walk-in customer, and never asks about a return or a sale with no customer.
 
 ![What the install will change, read before you consent](screenshots/post-sale-feedback-install.png)
 
 **Industries:** every industry
 
-**When to use it:** the retailer wants answers kept in iVendNext, by sale and store, sent through its own SMS gateway, e-mail account or WhatsApp app.
+**When to use it:** the retailer wants answers kept in iVendNext, by sale and store, and sent through their SMS gateway, e-mail account or WhatsApp app.
 
 ## Start from it
 
@@ -19,9 +19,9 @@ ivn new acme_feedback --from s49
 What a partner usually changes:
 
 - **The answers:** a score out of five or ten, or a second question (the answer field's options and `ANSWERS` in `feedback.py`).
-- **Who is asked:** only sales above an amount, or some customer groups (`choose` in `feedback.py`; the app's user then needs read on what holds them).
+- **Who is asked:** only sales above an amount, or some customer groups (`choose` in `feedback.py`; the app's user then needs read on the record that has them).
 - **The page:** `service/page.html`, `page.js` and `page.css`.
-- **Your service's address:** every `host.docker.internal` address in `manifest.json` is the sample's test address; write your own, and `PSF_PAGE_URL` for the links.
+- **Your service's address:** every `host.docker.internal` address in `manifest.json` is the sample's test address; write your service's address there, and in `PSF_PAGE_URL` for the links.
 - **The channel:** WhatsApp's reply buttons through one provider's API, called by your service.
 
 More: the [recipe](../../recipes/post_sale_feedback.md).
@@ -39,14 +39,14 @@ ivn try
 
 - Sell to a customer who has a mobile number.
 - In Desk, press Send feedback requests on a rule; the customer is sent the question.
-- SMS was measured on our bench; e-mail and WhatsApp were not.
+- We measured SMS on our bench; we did not measure e-mail or WhatsApp.
 - Close the till day when you are done.
 
 ## Versions
 
 ### 1.1.5
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.1.4
 
@@ -64,7 +64,7 @@ Manifest 0.2.2.
 
 Manifest 0.2.1 (unchanged: the page is served by the hosted service).
 
-- The page puts the retailer's words (its name, the question, each answer) in a `<bdi>` inside a block of the page's own direction, as the kitchen screen does, so each reads in its own order and keeps one edge on an Arabic page; the guest's own comment keeps `dir="auto"`.
+- The page puts the retailer's words (their name, the question, each answer) in a `<bdi>` inside a block set to the page's direction, as the kitchen screen does. Each one then reads in the order of its language and keeps one edge on an Arabic page. The guest's comment keeps `dir="auto"`.
 
 ### 1.1.1
 
@@ -78,16 +78,16 @@ Manifest 0.2.1.
 
 ### 1.0.3
 
-- On a phone set to Arabic, each line of the page aligns by its own direction.
+- On a phone set to Arabic, each line of the page aligns by the direction of its language.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.
 
 ### 1.0.2
 
-- The page keeps the retailer's words in their own direction; pictures from the demo-site walk.
+- The page keeps the retailer's words in the direction of their language; pictures from the demo-site walk.
 
 ### 1.0.1
 
-- Fixes from the completeness pass: stops kept by number and e-mail, no closed links sent, the link key's words.
+- Fixes from a review: the app keeps each stop by number and by e-mail, sends no closed link, and corrects the link key's words.
 
 ### 1.0.0
 

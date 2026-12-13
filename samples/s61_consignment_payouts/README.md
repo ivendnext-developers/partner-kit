@@ -1,14 +1,14 @@
-# S61 — Consignment payouts (`pp_csg`): each consignor's share of what sold, paid once
+# S61: Consignment payouts (`pp_csg`)
 
-A resale or consignment store sells pieces it does not own. Each piece belongs to a consignor, who is owed an agreed share of what it sold for. The app keeps the consignors, names the consignor on each item, and works each payout out from the retailer's own till sales and Desk invoices: what sold, less what came back, at the share. **Each sold line is paid once:** a line on a payout is never put on another, and a payout is marked paid only after the app's service has checked every line again. A paid payout is locked, and prints as the consignor's statement.
+This app works out each consignor's share of what sold, and pays each sold line once. A resale or consignment store sells pieces it does not own. Each piece belongs to a consignor, who is owed a set share of what it sold for. The app keeps the consignors, names the consignor on each item, and works each payout out from the retailer's till sales and Desk invoices: what sold, less what came back, at the share. **Each sold line is paid once:** the app never puts a line on a second payout, and marks a payout paid only after its service has checked every line again. The app locks a paid payout, which prints as the consignor's statement.
 
 ![A payout worked out: three pieces sold at the tills, each at its share](screenshots/04_payout.png)
 
 **Industries:** Grocery, Thrift and resale
 
-**When to use it:** the retailer sells goods on consignment (second-hand clothing, furniture, books, collectables, luxury resale) and pays consignors a share of each sale; or a supermarket sells a supplier's stock on consignment and pays the supplier an agreed cost per unit sold, with a statement per supplier for the ERP's payable.
+**When to use it:** the retailer sells goods on consignment (second-hand clothing, furniture, books, collectables, luxury resale) and pays consignors a share of each sale. Or a supermarket sells a supplier's stock on consignment and pays the supplier a set cost per unit sold, with a statement per supplier for the ERP's payable.
 
-**A supplier as consignor (1.2.0).** A consignor can name a **Supplier** and take *Cost per unit sold* terms. Each line is then the units sold, in the item's stock unit, at the supplier's buying **Item Price** for the item valid on the sale's date (the latest *Valid from* wins, so a cost change in the month is followed line by line). A return is paid back at the cost on the day its units were sold. Every line of a supplier's payout shows the sale's tax on it, read from the sale (v16's *Item Wise Tax Detail*; on the customers' release each tax row's item detail), and the tax is never part of what is owed. The statement names the supplier and prints the units, the cost and the tax. Consignment stock comes in at no value with a **Material Receipt** whose lines tick *Allow Zero Valuation Rate*; the payable itself stays the ERP's.
+**A supplier as consignor (1.2.0).** A consignor can name a **Supplier** and take *Cost per unit sold* terms. Each line is then the units sold, in the item's stock unit, at the supplier's buying **Item Price** for the item valid on the sale's date. The latest *Valid from* wins, so each line follows a cost change within the month. A return is paid back at the cost on the day its units were sold. Every line of a supplier's payout shows the sale's tax on it, read from the sale (v16's *Item Wise Tax Detail*; on the customers' release, each tax row's item detail), and the tax is never part of what is owed. The statement names the supplier and prints the units, the cost and the tax. Consignment stock comes in at no value, with a **Material Receipt** whose lines tick *Allow Zero Valuation Rate*; the payable itself stays the ERP's.
 
 ![A supplier's payout worked out: each line's quantity at the supplier's cost per unit, the tax shown apart](screenshots/06_supplier_payout.png)
 
@@ -24,12 +24,18 @@ What a partner usually changes:
 
 - **How a consignor is paid:** store credit at a higher share than cash, a minimum payout, a fee off each payout, or the payout booked as a purchase invoice to the consignor as a supplier (`consign.py`, `service/app.py`).
 - **The terms:** a date after which an unsold piece goes back to the consignor, or a markdown by age before the share is worked out.
-- **What the consignor sees:** a page of their own, or the statement e-mailed by the retailer's own Notification (the print *PP CSG Payout statement* in `manifest.json`).
+- **What the consignor sees:** a page for them, or the statement e-mailed by a Notification the retailer sets up (the print *PP CSG Payout statement* in `manifest.json`).
 - **The fields:** `pp_csg_consignor` and `pp_csg_share` on Item, and the records `PP CSG Consignor` and `PP CSG Payout` in `manifest.json`. `CSG_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/consignment_payouts.md).
 
-**The customer sets:** each consignor's share and *Consigned since* (set it to the day after the last sale already paid to them: no sale before it is ever theirs), the consignor named on each item, and the roles: Accounts Users work payouts out and record how each was paid, Accounts Managers press *Pay this payout* and cancel a paid one. Write on Item and on the consignor decides what a payout pays, so give it only to whom you trust with prices.
+**The customer sets:**
+
+- each consignor's share and *Consigned since*: set it to the day after the last sale already paid to them, because no sale before it is ever theirs;
+- the consignor named on each item;
+- the roles: Accounts Users work payouts out and record how each was paid; Accounts Managers press *Pay this payout* and cancel a paid one.
+
+Write on Item and on the consignor decides what a payout pays, so give it only to people you trust with prices.
 
 ## Run it
 
@@ -50,7 +56,7 @@ ivn try
 
 - **A supplier as consignor:** the consignor's *Terms* (*Share of the sale*, the default, or *Cost per unit sold*) and *Supplier*; at *Cost per unit sold* each line pays the units sold (`stock_qty`) at the supplier's buying Item Price valid on the sale's date, and a sale with no such price works nothing out and says which price to add. The app's role reads Item Price.
 - **The tax column**, for a consignor with a supplier: each line's tax (`tax_amount`) and the payout's `tax_total`, shown on the statement and never owed.
-- **Reads that stay inside the press's time:** *Pay* writes `settled_to` when the payout held every line owed, and the next work-out reads only lines submitted or changed from that day on (an item named to the consignor since, and a paid payout cancelled later, bring their lines back in); a sale cancelled since then is taken back (every cancelled sale until the first such payout), found by the payout line's indexed `sale`.
+- **Reads within the press's time:** *Pay* writes `settled_to` when the payout had every line owed. The next work-out then reads only lines submitted or changed from that day on. An item named to the consignor since then, and a paid payout canceled later, bring their lines back in. The work-out takes back a sale canceled since then (every canceled sale until the first such payout), and finds it by the payout line's indexed `sale`.
 - A consignor with no terms answers exactly as before, on this version and on a site still on 1.1. Manifest 0.3.0.
 
 ### 1.1.2
@@ -72,4 +78,4 @@ ivn try
 
 ### 1.0.0
 
-- First version in the kit: each consignor's share of what sold, worked out from the retailer's own sales and paid once.
+- First version in the kit: each consignor's share of what sold, worked out from the retailer's sales and paid once.

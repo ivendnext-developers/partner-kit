@@ -1,6 +1,6 @@
-# S45 — Restaurant back office (recipes off stock, allergens, food cost, sales by day part)
+# S45: Restaurant back office
 
-A café or restaurant rings its dishes at the till as it does today. A dish is a plain item that is not stocked, with a **recipe** on it: the parts and how much of each makes one dish. Once a day, after the close, the manager presses **Issue ingredients** and the ingredients of everything sold come off the kitchen's stock. Two more buttons work out the food cost and check the dishes' allergens, and the till shows a dish's allergens under its line and on the receipt.
+This app runs a restaurant's back office from its till sales: recipes off stock, allergens, food cost, and sales by day part. A café or restaurant rings its dishes at the till as it does today. A dish is a plain item that is not stocked, with a **recipe** on it: the parts, and how much of each makes one dish. Once a day, after the close, the manager presses **Issue ingredients**, and the ingredients of everything sold come off the kitchen's stock. Two more buttons work out the food cost and check the dishes' allergens. The till shows a dish's allergens under its line and on the receipt.
 
 ![A dish rung at the till: its allergens under the line](screenshots/01_till_line.png)
 
@@ -16,16 +16,24 @@ ivn new acme_back_office --from s45
 
 What a partner usually changes:
 
-- **The allergen list, the day parts and the holds:** the settings record `PP RBO Settings` (`allergens`, `day_parts`, `holds`), per company.
+- **The allergens, day parts and holds:** the settings record `PP RBO Settings` (`allergens`, `day_parts`, `holds`), per company. Each row under *Holds* is an ingredient left out of a dish, such as *No Onion*.
 - **The ingredients' rule:** `backoffice.py`: how a recipe opens into parts, the day part of a sale, the grouping per store and day.
 - **The buttons:** *Issue ingredients*, *Work out food cost* and *Check allergens* in `desk_actions` in `manifest.json`.
 - **The allergens field:** `pp_rbo_allergens` on Item in `custom_fields`.
-- **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your own there.
-- **A schedule instead of a press:** a container or a function schedule on your own hosting, calling the same issue.
+- **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there.
+- **A schedule instead of a press:** a container or a function schedule on your hosting, calling the same issue.
 
 More: the [recipe](../../recipes/restaurant_back_office.md).
 
-**The customer sets:** *Issue sales booked from* (now), the kitchen store where one kitchen cooks for several stores, the day parts, the holds and the allergen list in `PP RBO Settings`; a submitted default recipe on each dish; and the *Allergens* field shown on each till theme in POS Studio. A recipe is the engine's Bill of Materials, made in Desk by whoever owns the menu: that person needs the role **Manufacturing User** (or **Manufacturing Manager**), and the site and that user must keep the **Manufacturing** module open, or Desk answers *Page bom not found*. The app's own role reads recipes without either.
+**The customer sets:**
+
+- *Issue sales booked from* (now);
+- the kitchen store, where one kitchen cooks for several stores;
+- the day parts, the *Holds* rows and the allergen list in `PP RBO Settings`;
+- a submitted default recipe on each dish;
+- the *Allergens* field, shown on each till theme in POS Studio.
+
+A recipe is the engine's Bill of Materials. Whoever owns the menu makes the recipes in Desk. That person needs the role **Manufacturing User** (or **Manufacturing Manager**), and the site and that user must keep the **Manufacturing** module open, or Desk answers *Page bom not found*. The app's role reads recipes without either.
 
 ## Run it
 
@@ -44,7 +52,7 @@ ivn try
 
 ### 1.2.6
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.2.5
 
@@ -54,7 +62,7 @@ ivn try
 
 Manifest 0.3.3 (unchanged: the service only).
 
-- An issue written before 1.2.3 read 0 covers, 0 turns and 0.00 tips on *Covers, turns and tips*, though its checks hold them. Each press of **Issue ingredients** now gives such issues their day's covers, turns and tips from their own checks, newest day first, up to 60 issues a press with the time it has left, and says *N earlier issues now show their covers, turns and tips.* The next presses fill older days. An issue with no checks (counter sales only) keeps its 0.
+- An issue written before 1.2.3 read 0 covers, 0 turns and 0.00 tips on *Covers, turns and tips*, though its checks have them. Each press of **Issue ingredients** now gives such issues their day's covers, turns and tips from their checks. It fills the newest day first, up to 60 issues a press in the time it has left, and says *N earlier issues now show their covers, turns and tips.* The next presses fill older days. An issue with no checks (counter sales only) keeps its 0.
 
 ### 1.2.3
 
@@ -82,10 +90,10 @@ Manifest 0.3.1.
 
 ### 1.2.0
 
-- A hold (*No Onion*) leaves its ingredient out of the dish it is rung under, from a row under *Holds* on the settings. A swap (oat milk for whole) is the menu: the README and recipe say how.
+- An ingredient left out of a dish (*No Onion*, a row under *Holds* on the settings) stays out of the stock the dish takes. A swap (oat milk for whole) is the menu: the README and recipe say how.
 - Each issue lists its sales with the check's table, server, covers, table turn and the tip taken at Pay, and a new report, *Covers, turns and tips*, adds them up. *Sales by item* names each check's server.
 - Desk shows plain names (*Ingredient issue*, *Restaurant back office settings*) through the manifest's `translations` block.
-- The role reads the till's checks and may write the stock entry's batch bundles (*Serial and Batch Bundle*): on a fresh install iVendNext asked for that right before it booked an issue. An update over 1.1.0 works from POS build `2.1.0.696` (a manifest with its own record types and `role_rights` was refused on update before that); a fresh install always worked.
+- The role reads the till's checks and may write the stock entry's batch bundles (*Serial and Batch Bundle*): on a fresh install, iVendNext asked for that right before it booked an issue. An update over 1.1.0 works from POS build `2.1.0.696` (before that build, the site refused on update a manifest that adds record types and `role_rights`); a fresh install always worked.
 
 ### 1.1.0
 
@@ -95,4 +103,4 @@ Manifest 0.3.1.
 
 - First version in the kit: recipes off stock, allergens on the till and receipt, food cost, and sales by item, till user and day part.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.
-- The set-up steps say the install makes the app's own user (POS 2.1.0.667 or later).
+- The set-up steps say the install makes a separate user for the app (POS 2.1.0.667 or later).

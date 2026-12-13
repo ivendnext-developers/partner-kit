@@ -1,21 +1,21 @@
-# Call-centre orders by district: send each phone order to its store — the recipe
+# Call-centre orders by district
 
-A retailer with a call centre takes orders by phone and ships each one from the store that serves the customer's district. The agent should enter the order once and not have to know which store that is. This recipe does it with the retailer's own district tree and one button. The manager sets a **Serving store** on each district of the **Territory** tree. The agent presses **Send to store** on the draft order. Your service writes that store's warehouse on the order and on every line, and the store then sees the order in its own list. It is for an iVendNext Partner, or the CitiXsys Consulting Team, who wants orders routed by district without code inside the retailer's iVendNext.
+This recipe sends each phone order to the store that serves the customer's district. A retailer with a call center takes orders by phone and ships each one from that store. The agent should enter the order once, without having to know that store. The recipe uses the retailer's district tree and one button. The manager sets a **Serving store** on each district of the **Territory** tree. The agent presses **Send to store** on the draft order. Your service writes that store's warehouse on the order and on every line, and the store then sees the order in its list. The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, who wants to route orders by district without code inside the retailer's iVendNext.
 
 **Reference implementation:** `samples/s35_call_centre_orders/`.
 
-**When to use it.** The routing table belongs to iVendNext (district → store) and the routing is the same every time, but iVendNext cannot do it alone: a manifest cannot fetch into the order's own warehouse field, a save rule writes only numbers, and iVendNext never copies the header's warehouse down to the lines. So a service writes it, and a Desk action is how a person asks for it. For a check that only refuses a wrong warehouse at submit, use a document check ([recipe](document_check.md)) instead; it never routes.
+**When to use it.** Use it when the routing table belongs to iVendNext (district → store) and the routing is the same every time. iVendNext cannot do the routing alone. A manifest cannot fetch into the order's warehouse field, a save rule writes only numbers, and iVendNext never copies the header's warehouse down to the lines. So a service writes the warehouse, and a person asks for it with a Desk action. For a check that only refuses a wrong warehouse at submit, use a document check ([recipe](document_check.md)) instead; it never routes.
 
-**The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when someone presses the button. The service changes only the warehouses on a draft order: it sets no price, never touches a submitted order, and never writes over an edit someone saved after it read the order. iVendNext's own save may re-rate the order at the new warehouse (a store's own tax): the agent is told.
+**The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when someone presses the button. The service changes only the warehouses on a draft order: it sets no price, never touches a submitted order, and never writes over an edit someone saved after it read the order. iVendNext's save may work out the order's prices again at the new warehouse (a store's tax), and the service tells the agent.
 
 ## What the agent and the store see
 
 1. The agent enters the order as today. Its **Territory** comes from the customer and can be changed for this order (a gift, a second address). The agent saves it.
 2. The agent presses **Send to store**.
-3. *Sent to store — This order and its 2 lines now ship from Maadi Store, the store for Maadi.* The form reloads with the store in *Set Source Warehouse* and on every line. A district with no store of its own says which territory's store it took: *"…the store for Cairo, which Heliopolis is part of."*
+3. The service answers *Sent to store* with the sentence *This order and its 2 lines now ship from Maadi Store, the store for Maadi.* The form reloads with the store in *Set Source Warehouse* and on every line. For a district with no store set, the answer says which territory's store it took: *"…the store for Cairo, which Heliopolis is part of."*
 
    ![Sent to store on a demo site: This order and its 2 lines now ship from Store 2, the store for Sandton](../samples/s35_call_centre_orders/screenshots/06_sent_to_store.png)
-4. The agent submits the order. The store's staff find it in their Sales Order list, filtered on their own *Set Source Warehouse*. Its delivery note ships from their warehouse.
+4. The agent submits the order. The store's staff find it in their Sales Order list, filtered on their *Set Source Warehouse*. Its delivery note ships from their warehouse.
 
 Pressed again, the button says *Already with its store* and changes nothing.
 
@@ -30,7 +30,7 @@ Pressed again, the button says *Already with its store* and changes nothing.
       "description": "The store whose warehouse ships call-centre orders for customers in this territory. Leave it empty to use the store of the territory above."}]
    ```
 
-2. **Add the button on a draft Sales Order's form**, for the roles that take orders, sending only the order's name and territory (your service reads the rest itself), and the service that answers it ([Desk action recipe](desk_action.md)):
+2. Add the button on a draft **Sales Order's form**, for the roles that take orders, sending only the order's name and territory (your service reads the rest itself), and the service that answers it ([Desk action recipe](desk_action.md)):
 
    ```json
    "extension_subscriptions": [
@@ -41,7 +41,7 @@ Pressed again, the button says *Already with its store* and changes nothing.
       "roles": ["Sales User", "Sales Manager"], "on_draft": 1, "on_submitted": 0, "send_fields": "name, territory"}]
    ```
 
-3. **Add a feed registration** for the app's user (it follows Sales Order). Name no user: from POS version 2.1.0.667 the install makes the app's own user and names it. A hosted service that serves many retailers is handed that user's key by the retailer's site after the install or an update (*Connect again* only if the site could not reach the app, or a key was lost or changed):
+3. **Add a feed registration** for the app's user (it follows Sales Order). Name no user: from POS version 2.1.0.667 the install makes a separate user for the app and names it. The retailer's site hands that user's key to a hosted service that serves many retailers, after the install or an update (*Connect again* only if the site could not reach the app, or a key was lost or changed):
 
    ```json
    "registered_applications": [
@@ -56,43 +56,43 @@ Pressed again, the button says *Already with its store* and changes nothing.
    - read that warehouse and refuse in words a group, a disabled one or another company's (iVendNext saves a draft with any of these and refuses it only at submit);
    - if the order already ships from that store, answer *Already with its store* and write nothing;
    - otherwise write `{"set_warehouse": store, "items": [every line as read, its warehouse changed], "modified": <as read>}` with `PUT /api/resource/Sales Order/<name>` (every line, a supplier-delivered one too: iVendNext clears the header when the lines differ; and a bundle's parts, `packed_items`, whose warehouse iVendNext fills only when it is empty), compare the saved totals with the totals as read, then answer `{"refresh": true, "message": …}`, saying the new total if it moved;
-   - a stale write (HTTP 417 `TimestampMismatchError`): read once more, answer *Already* if routed, else ask the agent to reload; never retry the write; any other 417: *The shop would not save this order*, never the retailer's own text.
+   - a stale write (HTTP 417 `TimestampMismatchError`): read once more, answer *Already* if routed, else ask the agent to reload; never retry the write; any other 417: *The shop would not save this order*, never the retailer's text.
 
 5. **Check it before it reaches a retailer:** `python3 tools/check/check.py samples/s35_call_centre_orders` (iVendNext's checker and its install's two extra refusals).
 
 ## What the retailer does
 
-1. **Install the app.** The install adds the Serving store field and the app's own user, `pp_cco@integration.example` (`pp_cco@integration.invalid` where an install before POS build 2.1.0.769 made it; the install makes it from POS version 2.1.0.667), which holds the role *PP CCO Integration*, made empty, and works through the API only.
-2. **The role's rights come with the install.** The install gives *PP CCO Integration* read on Sales Order, the record type the feed follows, and the manifest's `role_rights` give the rest, so the retailer's administrator grants none. **This needs POS build `2.1.0.691` or later.** The rights, each for its reason:
+1. **Install the app.** The install adds the Serving store field and a separate user for the app, `pp_cco@integration.example` (`pp_cco@integration.invalid` where an install before POS build 2.1.0.769 made it; the install makes it from POS version 2.1.0.667), which has the role *PP CCO Integration*, made empty, and works through the API only.
+2. **The role's rights come with the install.** The install gives *PP CCO Integration* read on Sales Order, the record type the feed follows, and the manifest's `role_rights` give the rest, so the retailer's administrator grants none. This needs **POS build `2.1.0.691`** or later. The rights, each for its reason:
 
    | Record type | Right | Why |
    |---|---|---|
    | Sales Order | Read, Write | the service reads the order and writes its warehouses |
    | Territory | Read | the walk up the district tree |
-   | Customer | Read | the order's own save reads its customer with a rights check |
-   | Address | Read | the order's own save reads its customer's billing and shipping addresses (the order's, or the customer's default ones) with a rights check |
-   | Warehouse | Read | the store is checked before the write |
+   | Customer | Read | the order's save reads its customer with a rights check |
+   | Address | Read | the order's save reads its customer's billing and shipping addresses (the order's, or the customer's default ones) with a rights check |
+   | Warehouse | Read | the service checks the store before the write |
 
    The role reaches every sales order (read and write) and every customer, address, territory and warehouse (read; suppliers' and the company's addresses too, as a Sales User reads them): it belongs to the app's user alone.
-3. **The feed** *PP CCO Routing feed* is on from the install. A hosted service is connected by the site itself after the install or an update, and handed the user's key (**Connect again** on the app only if the site could not reach the app, or a key was lost or changed).
+3. **The feed** *PP CCO Routing feed* is on from the install. The site itself connects a hosted service after the install or an update, and hands it the user's key (**Connect again** on the app only if the site could not reach the app, or a key was lost or changed).
 4. **Read what the service is sent** in **Retail Extension Subscription** (*Send to store service*). The service and the button (*Send to store*) are on from the install.
 5. **Set a Serving store on the districts** (a Sales Master Manager): a store warehouse of the same company, never a group. A governorate's store serves its districts that have none.
 
    ![The district Sandton on a demo site, with Store 2 as its Serving store](../samples/s35_call_centre_orders/screenshots/04_serving_store.png)
-6. **Each store saves its list once**: the Sales Order list filtered on its own *Set Source Warehouse*.
+6. **Each store saves its list once**: the Sales Order list filtered on its *Set Source Warehouse*.
 
    ![The Sales Order list filtered on Store 2's Set Source Warehouse, on a demo site](../samples/s35_call_centre_orders/screenshots/08_store_list.png)
 
-   With a User Permission on its own warehouse, a store's staff see the orders sent to their store and not those sent to another; an order whose Set Source Warehouse is empty (none set, or lines on different warehouses) is seen by every store.
+   With a User Permission on its warehouse, a store's staff see the orders sent to their store and not those sent to another. Every store sees an order whose Set Source Warehouse is empty (none set, or lines on different warehouses).
 
 ## Limits
 
-- **The territory is the customer's.** An order for another district needs its territory changed before the press.
+- **The territory is the customer's.** For an order to another district, change its territory before the press.
 - **The order must be saved first:** iVendNext reads the saved order, never the form's copy.
 - **Only drafts.** To send a submitted order elsewhere, cancel and amend it.
 - **No notice to the store.** The store's filtered list is its inbox.
 - **One order at a time:** the button is on the form only.
-- **Removing the app removes the Serving stores** with the field (the uninstall's export keeps a copy).
+- **Removing the app** also removes the Serving stores with the field (the uninstall's export keeps a copy).
 
 ## Technical notes
 
@@ -100,14 +100,14 @@ Pressed again, the button says *Already with its store* and changes nothing.
 
 - **Each press sends** the order's name and territory, the pressing user (an e-mail address) and the language. The consent the System Manager reads lists exactly these.
 - **The service reads** the whole order (customer, addresses, lines, quantities and prices), the territories up the tree and the store's warehouse, **and writes the order back**. A table is replaced whole on a write, so every line goes back as read with only its warehouse changed. iVendNext never copies the header's warehouse down to the lines (it only clears the header when the lines differ), so the service writes both.
-- **What moves besides the warehouses:** each line's stock figures, and its cost at the new warehouse (`valuation_rate`) and the profit worked out from it (`gross_profit`), as when someone changes the warehouse in Desk. On our bench's untaxed order the price, the amounts and every total stayed as they were. The service sets no price, but iVendNext's own save works the order out again at the new warehouse: a store's own item tax, or a price limited to a warehouse, can change the total, and the answer then says so (*Its total is now … (was …)*).
-- **An edit saved meanwhile is never overwritten:** the write carries the order's `modified` as read, and iVendNext refuses a stale one (`TimestampMismatchError`, HTTP 417). The service reads the order once more without writing: *Already with its store* if a second press routed it meanwhile, otherwise it asks the agent to reload. It never retries the write, so a warehouse a person chose meanwhile stands.
-- **iVendNext's own words never reach the agent.** The service branches on the error's type (`exc_type`), never shows its message, and answers in its own sentences.
-- **A repeated press is harmless.** The routing is the same every time, so a second press, a retry or two copies of a hosted function find the order routed and write nothing. Two writes racing on one order are settled by the retailer's `modified` check.
+- **What moves besides the warehouses:** each line's stock figures, and its cost at the new warehouse (`valuation_rate`) and the profit worked out from it (`gross_profit`), as when someone changes the warehouse in Desk. On our bench's untaxed order the price, the amounts and every total stayed as they were. The service sets no price, but iVendNext's save works the order out again at the new warehouse: a store's item tax, or a price limited to a warehouse, can change the total, and the answer then says so (*Its total is now … (was …)*).
+- **The service never overwrites** an edit saved meanwhile. The write carries the order's `modified` as read, and iVendNext refuses a stale one (`TimestampMismatchError`, HTTP 417). The service reads the order once more without writing: *Already with its store* if a second press routed it meanwhile, otherwise it asks the agent to reload. It never retries the write, so a warehouse a person chose meanwhile stands.
+- **The agent never sees** iVendNext's error text. The service branches on the error's type (`exc_type`), never shows its message, and answers in its sentences.
+- **A repeated press is harmless.** The routing is the same every time, so a second press, a retry or two copies of a hosted function find the order routed and write nothing. When two writes race on one order, the retailer's `modified` check settles them.
 
 ### What was proven where
 
 - **Laptop:** `samples/s35_call_centre_orders/tests/` (47 tests: the store, the store above, a second press, no store, no territory, a submitted order, an edit in between, a group, disabled or other company's store, a bundle's parts, a changed total, a double press, an order iVendNext will not save, a refused key, a missing right, an order whose customer has an address, many retailers, the function entry, the contract) and `tests/canaries.py` (30 mutations, each turns its test RED).
-- **Our test bench** (2026-10-21, iVendNext POS app at beta's build): the manifest installed. The app's user held an iVendNext role with exactly the rights above. A Sales User's presses went through the button's own call: the Maadi order went to Maadi's store, a Heliopolis order to Cairo's, and an order with a supplier-delivered line to Maadi's on every line (a second press: *Already with its store*). A product bundle's part moved to Maadi's warehouse with its line. A draft stored with a wrong total came back *Its total is now 250.46 (was 999.0)*: iVendNext's save works the order out again and the service says so. Every field of the order and its lines was compared before and after, and only the fields above moved; the totals were equal. A second press wrote nothing. A district with no store, and a group warehouse, were refused in words. A submitted order and a user without a Sales role were refused before the service was called. A stale write was refused by iVendNext, and the press after the edit kept it. Maadi's Stock User saw the Maadi order and not Cairo's, and saw an order whose Set Source Warehouse was empty too; the routed order's delivery note took Maadi's warehouse. An order iVendNext would not save was answered in the service's own words. The feed recorded nothing. In a real browser, the agent pressed the button and the form reloaded with Cairo's store; the manager set a Serving store on Territory; the store user opened the filtered list. The uninstall left the site as found.
+- **Our test bench** (2026-10-21, iVendNext POS app at beta's build): the manifest installed. The app's user had an iVendNext role with exactly the rights above. A Sales User's presses went through the button's call: the Maadi order went to Maadi's store, a Heliopolis order to Cairo's, and an order with a supplier-delivered line to Maadi's on every line (a second press: *Already with its store*). A product bundle's part moved to Maadi's warehouse with its line. A draft stored with a wrong total came back *Its total is now 250.46 (was 999.0)*: iVendNext's save works the order out again and the service says so. Every field of the order and its lines was compared before and after, and only the fields above moved; the totals were equal. A second press wrote nothing. A district with no store, and a group warehouse, were refused in words. A submitted order and a user without a Sales role were refused before the service was called. A stale write was refused by iVendNext, and the press after the edit kept it. Maadi's Stock User saw the Maadi order and not Cairo's, and saw an order whose Set Source Warehouse was empty too; the routed order's delivery note took Maadi's warehouse. The service answered an order that iVendNext would not save in its words. The feed recorded nothing. In a real browser, the agent pressed the button and the form reloaded with Cairo's store; the manager set a Serving store on Territory; the store user opened the filtered list. The uninstall left the site as found.
 - **A demo site, from its App library** (2026-10-22, the hosted service at `call-centre-orders.ivendnext.app`): *Get a free key*, the install, the app's user with the rights above but Address (added in 1.1.1), *Connect again* (the service received the user's key), the button on, a Serving store set on a district in a browser. As a Sales User, *Send to store* sent a Sandton order to Sandton's store on both lines (1.5 s), a second press said *Already with its store*, and a Soweto order took the store of Gauteng, *"which Soweto is part of"*. The store's filtered list showed its order.
-- **Measured, not assumed:** with read on Sales Order and Territory alone iVendNext refused the write (*"does not have doctype access via role permission for document Customer"*); with read on Customer it passed. The pharmacy walk met the same refusal for Address: an order whose customer has an address (the order's own, or the customer's default one the save fills in) was refused, so 1.1.1 gives the role read on Address. iVendNext saved a draft whose lines named a group warehouse, which is why the service checks the store first.
+- **Measured, not assumed:** with read on Sales Order and Territory alone iVendNext refused the write (*"does not have doctype access via role permission for document Customer"*); with read on Customer it passed. The pharmacy walk saw the same refusal for Address: iVendNext refused an order whose customer has an address (the order's address, or the customer's default one that the save fills in), so 1.1.1 gives the role read on Address. iVendNext saved a draft whose lines named a group warehouse, which is why the service checks the store first.

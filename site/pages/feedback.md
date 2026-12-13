@@ -1,8 +1,8 @@
 # Feedback: tell us what is missing
 
-If you build for an iVendNext customer and find something missing or broken, four short forms are how you tell us; a fifth asks us to list an app you built, and a sixth claims a need from [our roadmap](roadmap.md).
+If you build for an iVendNext customer and find something missing or broken, use one of four short forms to tell us. A fifth form asks us to list an app you built, and a sixth claims a need from [our roadmap](roadmap.md).
 
-**The forms are for onboarded members:** an iVendNext Partner, a licensed customer's IT team, and the CitiXsys Consulting Team. Filing is for members, and membership comes with onboarding. **Not yet a member?** [Become an iVendNext Partner](https://www.ivendnext.com/partners/apply/) first; a licensed customer's IT team may use that form too, or ask its account manager. A sandbox has its own short form: [request a sandbox](sandbox.md).
+**The forms are for members:** an iVendNext Partner, a licensed customer's IT team, and the CitiXsys Consulting Team. **Not yet a member?** [Become an iVendNext Partner](https://www.ivendnext.com/partners/apply/) first. A licensed customer's IT team may use the partner form too, or ask their account manager. To ask for a sandbox, use its short form: [request a sandbox](sandbox.md).
 
 ## Open a form
 
@@ -17,9 +17,9 @@ If you build for an iVendNext customer and find something missing or broken, fou
 
 Sent here from *My apps* or *Plan a project*? The need's words are already copied: paste them into the form.
 
-Each form opens on GitHub, in a private repository. Signed in to GitHub as an onboarded member, you see the form. Anyone else sees GitHub's "page not found": that is the repository being private, not a broken link.
+Each form opens on GitHub, in a private repository. If you are signed in to GitHub as a member, you see the form. Anyone else sees GitHub's "page not found", because the repository is private. The link is not broken.
 
-**Every member can read every issue**, other partners' and other customers' teams too. So **never put a secret in one** (no key, password, signing secret or token), no shoppers' personal data, and no customer's name unless the customer has agreed.
+**Every member can read every issue**, other partners' and other customers' teams too. So **never put a secret in one** (no key, password, signing secret or token). Put in no personal data about the retailer's customers, and no customer's name unless the customer has given permission.
 
 ## Which form for what
 

@@ -1,12 +1,12 @@
-# S42 — Optical prescriptions and lab orders (`pp_opt`)
+# S42: Optical prescriptions and lab orders (`pp_opt`)
 
-The worked sample for an optical store: eye tests, lab jobs and one rule at the till. The retailer's **prescriptions** and **lab orders** are its own records in Desk, with a workflow, a lab job sheet and a report, **Lab orders to chase**. At Pay, a check refuses a lens line when the customer has no prescription of that kind in date, in words the cashier reads, and asks your service for only two fields of the prescription: its kind and **Valid until**.
+This is the worked sample for an optical store: eye tests, lab orders and one rule at the till. The retailer keeps **prescriptions** and **lab orders** as records in Desk, with a workflow, a lab job sheet and a report, **Lab orders to chase**. At Pay, a check refuses a lens line when the customer has no prescription of that kind in date, in words that the cashier reads. The check asks your service for only two fields of the prescription: its kind and **Valid until**.
 
 ![What the install will change, read before you consent](screenshots/01_install.png)
 
 **Industries:** Optical
 
-**When to use it:** a store keeps a record about its customers that decides whether some items may be sold, and the till must hold the rule while the record's contents stay in the retailer's iVendNext.
+**When to use it:** a store keeps a record about its customers that decides whether some items may be sold, and the till must apply the rule while the record's contents stay in the retailer's iVendNext.
 
 ## Start from it
 
@@ -18,15 +18,15 @@ ivn new acme_optical --from s42
 
 What a partner usually changes:
 
-- **The records:** a country's own prescription fields or a lab's own order fields, in the record types in `manifest.json` (`PP OPT Prescription`, `PP OPT Lab Order`).
+- **The records:** the prescription fields that a country needs, or the order fields that a lab needs, in the record types in `manifest.json` (`PP OPT Prescription`, `PP OPT Lab Order`).
 - **The rule:** `optical.py`, for example a prescription that only warns, or a contact lens fitting that must be newer than a year.
 - **The lab:** the order's workflow (*Ordered, Sent to lab, Ready to collect, Collected*) in `manifest.json`.
 - **The mark:** `pp_opt_needs` on Item Group and Item (*Sold against a prescription*).
-- **Your service's address:** `allowed_urls` in `manifest.json` names the sample's test address; write your own. `OPT_PREFIX` names the records for the service.
+- **Your service's address:** `allowed_urls` in `manifest.json` names the sample's test address; write your service's address. `OPT_PREFIX` names the records for the service.
 
 More: the [recipe](../../recipes/optical_prescriptions.md).
 
-**The customer sets:** **Hours from UTC** in the settings record **Default** (the retailer's own day decides whether a prescription is in date), the mark on its lens item groups, the stores whose check is on, and the roles **PP OPT Optometrist** and **Sales User** for staff. Whoever chooses a lab needs a role that can see suppliers. To link the till sale on a lab order (its **Sale**), give **PP OPT Optometrist** *Select* on **POS Invoice** in Role Permissions Manager: without it, *Sale* offers no sale and the order saves without one. Never enter a prescription on a walk-in customer: every walk-in sale would pass. A prescription is health-related personal data.
+**The customer sets:** **Hours from UTC** in the settings record **Default** (the retailer's local day decides whether a prescription is in date), the mark on their lens item groups, the stores whose check is on, and the roles **PP OPT Optometrist** and **Sales User** for staff. Whoever chooses a lab needs a role that can see suppliers. To link the till sale on a lab order (its **Sale**), give **PP OPT Optometrist** *Select* on **POS Invoice** in Role Permissions Manager: without it, *Sale* offers no sale and the order saves without one. Never enter a prescription on a walk-in customer: every walk-in sale would pass. A prescription is health-related personal data.
 
 ## Run it
 
@@ -37,7 +37,7 @@ ivn try
 
 ## Try it at the till
 
-- First, in iVendNext Desk, open the item group of your prescription lenses and set *Sold against a prescription* to *Spectacles*: until a group carries the mark, the till sells its lenses to anyone.
+- First, in iVendNext Desk, open the item group of your prescription lenses and set *Sold against a prescription* to *Spectacles*: until a group has the mark, the till sells its lenses to anyone.
 - Sell a lens from that group to a customer with no valid prescription; the till stops it at Pay.
 - In Desk, enter the customer's prescription, then try again.
 - Close the till day when you are done.
@@ -46,39 +46,39 @@ ivn try
 
 ### 1.1.8
 
-- The workflow opens laid out in the Workflow Builder: the manifest carries its picture (`workflow_data`) and each state's and step's box (`workflow_builder_id`). Nothing else changed. Manifest 0.2.7.
+- The workflow opens already laid out in the Workflow Builder. The manifest carries the workflow's picture (`workflow_data`) and the box for each state and step (`workflow_builder_id`). Nothing else changed. Manifest 0.2.7.
 
 ### 1.1.7
 
-- The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get its own user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
+- The manifest marks its event feed `"reads_events": false`. This app reads its records itself and follows the feed only to get its user. So the package's connection test, which `ivn try` and the hosting dashboard read, reports the feed as *Passed* on POS build 2.1.0.728 or later. No logic changed.
 
 ### 1.1.6
 
-- *Try it at the till* starts with marking the lens item group *Spectacles*: the first sale of a try went through, as no group carried the mark. Words only; the service and the manifest are unchanged (manifest 0.2.5).
+- *Try it at the till* starts with marking the lens item group *Spectacles*: the first sale of a try went through, because no group had the mark. Words only; the service and the manifest are unchanged (manifest 0.2.5).
 
 ### 1.1.5
 
 - Manifest 0.2.5.
-- The prescription sheet and the lab job sheet print each power to two places, signed as an optometrist writes it (*-1.00*, *+2.00*, *0.00*), the prism to two places, the axis as a whole number (blank when there is no cylinder), and a contact lens's base curve and diameter to one place (*14.0*): a field's own format dropped a whole number's decimals (*-1*).
+- The prescription sheet and the lab job sheet print each power to two places, signed as an optometrist writes it (*-1.00*, *+2.00*, *0.00*), the prism to two places, the axis as a whole number (blank when there is no cylinder), and a contact lens's base curve and diameter to one place (*14.0*). Before, a field's format dropped a whole number's decimals (*-1*).
 
 ### 1.1.4
 
 - Manifest 0.2.4.
-- *Print* on a prescription opens its own sheet (the prescription's default print format): *Right eye* and *Left eye* rows with each value in its field's format, and a contact lens's base curve, diameter and brand only on a contact-lens prescription.
+- *Print* on a prescription opens the prescription sheet (the prescription's default print format): *Right eye* and *Left eye* rows with each value in its field's format, and a contact lens's base curve, diameter and brand only on a contact-lens prescription.
 - Desk shows plain names (*Prescription*, *Lab order*, *Sent to lab*, *Lab orders to chase*) through the manifest's `translations` block.
 - *The customer sets* says how to let an optometrist link the till sale on a lab order.
 
 ### 1.1.3
 
 - Manifest 0.2.3.
-- The lab job sheet says *Collect at* with the store's own name (a read-only *Store name* field on the lab order), not the warehouse's record name with the company suffix. A lab order saved before the update prints the old name until it is saved again.
+- The lab job sheet says *Collect at* with the store's name (a read-only *Store name* field on the lab order), not the warehouse's record name with the company suffix. A lab order saved before the update prints the old name until it is saved again.
 - The two eye rows read *Right eye* and *Left eye*: the shared language files translate a bare *Right* and *Left* as general words (a right, to leave), which a lab reads wrong.
 
 ### 1.1.2
 
 - Manifest 0.2.2.
-- The lab job sheet prints through the language files (`_()`) and takes its direction from the text (`dir="auto"`), so its words can be translated (Desk, Translation) and its direction follows the text, which reads right in a right-to-left language once translated; the lens values still print in their fields' own format.
-- The *Ready to collect* field's help text reads as a sentence, not a code condition. The condition for your own Notification is in the [recipe](../../recipes/optical_prescriptions.md).
+- The lab job sheet prints through the language files (`_()`) and takes its direction from the text (`dir="auto"`), so its words can be translated (Desk, Translation) and its direction follows the text, which reads right in a right-to-left language once translated; the lens values still print in their fields' format.
+- The *Ready to collect* field's help text reads as a sentence, not a code condition. The condition to use in your Notification is in the [recipe](../../recipes/optical_prescriptions.md).
 - *Your* where the text said *the shop's* (the description's Notifications and the Registered Application's settings).
 
 ### 1.1.1
@@ -94,6 +94,6 @@ ivn try
 
 ### 1.0.0
 
-- First version in the kit: eye tests and lab jobs as the retailer's own records, and lenses refused at Pay without a prescription of their kind in date.
+- First version in the kit: eye tests and lab orders as the retailer's records, and lenses refused at Pay without a prescription of their kind in date.
 - Each setting in app.json says its purpose (the line the Settings screen shows), whether it is required, and which settings go with it.
-- The set-up steps say the install makes the app's own user (POS 2.1.0.667 or later).
+- The set-up steps say that the install makes a user for the app (POS 2.1.0.667 or later).

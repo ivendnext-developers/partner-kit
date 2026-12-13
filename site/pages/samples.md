@@ -1,21 +1,21 @@
 # Samples
 
-Start here when you want working code to begin from. A sample shows one way into iVendNext, once, with its tests: pick the nearest one to your project, run it against your sandbox, and change it. A reference app is a whole product built through those ways in. Each card's command makes an app: put your company's own first word in place of `acme`.
+Start here when you want working code to begin from. A sample shows one way into iVendNext, once, with its tests. Pick the sample nearest to your project, run it against your sandbox, and change it. A reference app is a whole product built through those ways in. Each card's command makes an app: put your company's first word in place of `acme`.
 
 {{samples: cards}}
 
 ## Reference apps
 
-Two have a repository so far, built by the CitiXsys Consulting Team through this same kit and a sandbox made the way yours is. Both have a brief and nothing to download yet. Whatever the team finds missing goes into the kit through the same [feedback forms](feedback.md) members use.
+Two reference apps have a repository so far. The CitiXsys Consulting Team builds them with this kit, on a sandbox made the same way as yours. Both have a brief and nothing to download yet. When the team finds something missing, they send it to the kit through the same [feedback forms](feedback.md) that members use.
 
-{{reference-app: Quick-commerce hub | A store's iVendNext site and a quick-commerce marketplace kept in step: orders arrive as sales orders, stock goes out, staff pick and pack from an order board. | Outside app, Till key, Manifest, Desk action, Partner page | Brief ready | quick-commerce-hub}}
+{{reference-app: Quick-commerce hub | A store's iVendNext site and a quick-commerce marketplace kept in sync: orders arrive as sales orders, stock goes out, and staff pick and pack from an order board. | Outside app, Till key, Manifest, Desk action, Partner page | Brief ready | quick-commerce-hub}}
 {{reference-app: Third-party logistics and shipping | The warehouse side of an order: a pick route from a sales order. | Outside app, Till key, Manifest, Desk action, Partner page | Brief ready | 3pl-shipping}}
 
 ## Where a sample ends and a reference app begins
 
 | | **Sample** | **Reference app** |
 |---|---|---|
-| Home | a folder in the kit, `samples/` | its own repository in the `ivendnext-developers` organisation |
+| Home | a folder in the kit, `samples/` | a separate repository in the `ivendnext-developers` organization |
 | Size | shows one door (sometimes two), once, with its tests | a complete product that combines several doors, with a brief, a manifest, a service, a stand-in for the far side, tests and docs |
-| You use it to | copy a piece into your own app | start a product: fork the whole repository, once it is open |
-| It counts as one when | its change is merged into the kit | its repository exists; it is called *Ready to copy* once it is delivered through the kit only |
+| You use it to | copy a piece into your app | start a product: fork the whole repository, once it is open |
+| It counts as one when | we merge its change into the kit | its repository exists; we call it *Ready to copy* once we deliver it through the kit only |

@@ -303,7 +303,7 @@ def index(samples: list[dict], pages: list, backlinks: dict, doors: dict, root) 
         path = pathlib.Path(root) / folder
         cited = backlinks.get(folder, [])
         recipe = recipe_of(folder, text, cited, root)
-        short = (sample_info.manifest(path) or {}).get("title") or re.split(r":\s", re.sub(r"^S\d+\s*\u2014\s*", "", s["title"]))[0]
+        short = (sample_info.manifest(path) or {}).get("title") or re.split(r":\s", re.sub(r"^S\d+\s*(?:\u2014|:)\s*", "", s["title"]))[0]
         short = short[:1].upper() + short[1:]
         uses = ([recipe] if recipe else []) + sorted({r for c in cited for r in c.paths("recipe")
                                                      if r.startswith("recipes/") and r != recipe and (pathlib.Path(root) / r).is_file()})
@@ -314,8 +314,8 @@ def index(samples: list[dict], pages: list, backlinks: dict, doors: dict, root) 
                     "picture": index_picture(s, pictures, root),
                     "door": doors[s["doors"][0]] if s["doors"] else None,
                     "needs": [c.id for c in cited], "recipe": recipe.removesuffix(".md") + ".html" if recipe else None,
-                    "recipe_title": titles.get(recipe, "").removesuffix(" \u2014 the recipe") or None if recipe else None,
-                    "recipes": [{"path": html_of(r), "title": titles.get(r, "").removesuffix(" \u2014 the recipe") or None} for r in uses],
+                    "recipe_title": titles.get(recipe, "").removesuffix(" \u2014 the recipe").removesuffix(": the recipe") or None if recipe else None,
+                    "recipes": [{"path": html_of(r), "title": titles.get(r, "").removesuffix(" \u2014 the recipe").removesuffix(": the recipe") or None} for r in uses],
                     "industries": sample_info.industries(text) or [], "till": sample_info.till_lines(text),
                     "config_pack": sample_info.config_pack(path), "by_hand": sample_info.by_hand(path)})
     return {"about": "Every kit sample, read from its README at the kit merge this site was built from: the New app page's "
