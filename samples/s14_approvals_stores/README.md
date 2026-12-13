@@ -21,7 +21,7 @@ ivn new acme_store_approvals --from s14
 What a partner usually changes:
 
 - **The roles:** `allowed` on each step in `manifest.json` (*PP APS Requester*, *PP APS Store Manager*, *PP APS Head Office*; Desk shows them as *Store price requester*, *Store price approver* and *Head office price approver*). If the chain already has roles for this, use them.
-- **The limit:** the `condition` on the store manager's *Approve* step: `doc.new_rate` within 10% of `doc.price_now`. Change the two numbers, or let the customer's administrator change them in the Workflow Builder. Your next version keeps the administrator's change ([what an update does](../../recipes/approvals.md#when-the-customers-administrator-changes-it)). *Price now* is the price that the requester typed when they raised the request. The store manager checks it, because it may be out of date by the time they approve.
+- **The limit:** the `condition` on the store manager's *Approve* step: `doc.new_rate` within 10% of `doc.price_now`. Change the two numbers (and the step's `condition_words`, which says the limit in words on the install screen), or let the customer's administrator change them in the Workflow Builder. Your next version keeps the administrator's change ([what an update does](../../recipes/approvals.md#when-the-customers-administrator-changes-it)). *Price now* is the price that the requester typed when they raised the request. The store manager checks it, because it may be out of date by the time they approve.
 - **The fields of a request:** `item`, `price_list`, `store`, `price_now`, `new_rate` in `manifest.json`. The task reads `item`, `price_list` and `new_rate` by those names.
 
 More: the [recipe](../../recipes/approvals_stores.md).
@@ -51,6 +51,10 @@ The App library's *Price change approvals* (`ivendnext_apr`) and *Price change a
 It runs on v15 sites, where iVendNext's *Apply the approved price* task does not run. It also dates a price, which that task does not do. Settings: `IVN_LIBRARY_APP`, `APR_PREFIX` (`IVENDNEXT APR` or `IVENDNEXT APS`), `APR_STORES=1` for the store app, `PP_STATE`. Its tests are `tests/test_applier.py`.
 
 ## Versions
+
+### 0.4.1
+
+- The store manager's *Approve* step says its condition in words (`condition_words`): the install screen reads *PP APS Approve is offered only when the price now is set and the new price is within 10% of it* (POS build 2.1.0.785 or later; an older site installs it as 0.4.0 did).
 
 ### 0.4.0
 

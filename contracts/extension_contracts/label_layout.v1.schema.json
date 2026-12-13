@@ -60,7 +60,7 @@
           "allOf": [
             {
               "not": {
-                "pattern": "\\{(?!(?:item_code|item_name|barcode|barcode_svg|price|currency|uom|batch_no|expiry_date|manufacturing_date|weight|unit_price|store|item\\.[a-z][a-z0-9_]{0,139}|detail\\.[^{}]+)\\})[^{}]*\\}"
+                "pattern": "\\{(?!(?:item_code|item_name|barcode|barcode_svg|price|currency|uom|batch_no|expiry_date|manufacturing_date|weight|unit_price|store|promo_price|regular_price|promo_end|promo_text|item\\.[a-z][a-z0-9_]{0,139}|detail\\.[^{}]+)\\})[^{}]*\\}"
               }
             },
             {

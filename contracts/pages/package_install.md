@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ 89ac3c693ca0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -464,6 +464,9 @@ workflow on a record type makes iVendFramework add its *Workflow State* field th
 shop's, as it does when a workflow made in Desk is deleted.
 A transition takes Desk's default for `allow_self_approval`: a person may take a step on their own document. A step that
 must stay two-person says `"allow_self_approval": 0`.
+A transition with a condition may say it in words, `"condition_words": "the new price is under 100,000"`: the package
+page reads *Approve is offered only when the new price is under 100,000* instead of *its condition is met* (the code
+stays under *Show details*). Plain text of 1 to 140 characters, with no `<`, `>`, `"` or `&`; *Check* refuses any other.
 
 **A list's settings** (`list_settings`): any record type may set how its Desk list looks, the shop's (Purchase Order)
 as well as the app's own: `disable_count`, `disable_sidebar_stats`, `disable_comment_count`, `disable_auto_refresh`,
@@ -625,6 +628,11 @@ elements, and every new outside address), consent, update. An update:
   neither version names stays as the shop set it;
 - keeps the shop's own switch on a changed notification, webhook, workflow or save rule: one the shop switched off stays off,
   one left on stays on (a save rule the update adds follows the install's rule);
+- leaves a workflow the shop changed since the install (a state or step added in the Workflow Builder, a role or
+  a condition changed) or deleted exactly as it is: the app's new version of that workflow is not applied, and
+  **What changes** says so, naming each state and step the new version adds, changes or drops, so the administrator
+  can add them herself in the Workflow Builder. Moving the boxes on the picture is no change. A workflow the shop
+  left alone takes the new version, and keeps the picture the shop laid out when the new version brings none;
 - keeps the shop's switch on a check, at the till or on the Desk, that will refuse or ask when its service is down,
   whether the new version declares that or the shop chose it. While it is on without a valid consent (the shop withdrew it) it is asked nothing and gives
   that answer: the till refuses (or asks) *"… is waiting for a manager to
@@ -679,8 +687,9 @@ for a consent to the whole new version. Nothing else asks: an added workflow, sa
 app's own role no right passes. So does a module's new version, which sends nothing out (a pricing service keeps the
 limit the shop set), and a new pricing service, whose limit starts at 0. **What changes** records it.
 
-A workflow is written whole, too: a step on a site keeps its setting until a version changes that workflow; then a step
-that does not say takes Desk's default, and the update does not ask. A step that must stay two-person says `0`.
+A workflow the shop left alone is written whole: a step keeps its setting until a version changes that workflow; then a
+step that does not say takes Desk's default, and the update does not ask. A step that must stay two-person says `0`.
+A workflow the shop changed or deleted is not written at all (above).
 
 ## 5. Uninstall
 
@@ -696,8 +705,9 @@ leave the site with it. The export holds every child table whole, in one file, s
 makes a large file. Two paths outside the uninstall remove child rows without a fresh export: **Finish** on a failed
 install, and the undo of a failed update (rows typed into the update's new field before the undo); the update's own
 export was written before those rows existed. The uninstall deletes those comments and that history with the
-records, so the export is where they are kept; a file attached to one of the records stays among the site's files,
-no longer linked to a record. The schema is left as it was found, except four kept on purpose: a sale detail that booked sales point at (kept,
+records, so the export is where they are kept; a file attached to one of the records is kept, private, among the
+package record's attachments (the export's `files` names the record each one was on), and the to-dos, bell
+notifications and shares that pointed at the app's records go with them. The schema is left as it was found, except four kept on purpose: a sale detail that booked sales point at (kept,
 switched off, adopted again on reinstall; if it listed your record type, it now reads *No Validation* with no record type, and a list the customer set on it stays), a workflow state or action another workflow uses, a partner module
 (withdrawn, its record kept, §11), and the app's own user while a record of the point of sale still names it (an open
 check it opened, a line it added, a kitchen ticket it moved): kept switched off, with no role, password, key or till grant (the POS user tick, its Retail Permission, shift and stores), so the

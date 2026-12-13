@@ -1,0 +1,13 @@
+{
+  "extension_point": "earn",
+  "contract": "answer",
+  "about": "Three lines, the most an answer may carry.",
+  "payload": {
+    "verdict": "earned",
+    "lines": [
+      "3 entries in this month's draw.",
+      "Draw on 31 December.",
+      "Winners are called."
+    ]
+  }
+}

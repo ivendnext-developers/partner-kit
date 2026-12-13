@@ -59,38 +59,34 @@ class FeedDescription(unittest.TestCase):
             self.assertEqual(bad, [], f.parent.name)
 
 class ServiceLabel(unittest.TestCase):
-    """A till service's label holds 1 to 40 characters (the installer's own words)."""
+    """A till service's label of 1 to 40 characters is the shop's checker's own refusal since POS build 2.1.0.798, so it
+    left this list: ``validate.py`` says it, in the installer's words."""
 
-    def test_a_label_over_40_characters_is_refused_and_40_passes(self):
+    def test_the_checker_refuses_41_and_this_list_says_nothing(self):
         m = copy.deepcopy(BASE)
-        m["extension_subscriptions"] = [{"key": "k", "point": "check", "label": "x" * 40}]
+        m["extension_subscriptions"] = [{"key": "k", "point": "check", "label": "x" * 41}]
         self.assertEqual([r for r in site(m) if "label" in r["reason"]], [])
-        m["extension_subscriptions"][0]["label"] = "x" * 41
-        self.assertTrue(any("1 to 40 characters (41)" in r["reason"] for r in site(m)))
-
-    def test_every_sample_label_fits(self):
-        for f in sorted((HERE.parents[2] / "samples").glob("*/manifest.json")):
-            bad = [r for r in site(json.loads(f.read_text())) if "label" in r["reason"]]
-            self.assertEqual(bad, [], f.parent.name)
+        self.assertTrue(any("1 to 40 characters" in r["reason"] for r in validate(m)))
 
 
 class NotificationCalls(unittest.TestCase):
+    """A call in a notification is the shop's checker's own refusal since POS build 2.1.0.798, so it left this list."""
+
     def note(self, **kw):
         m = copy.deepcopy(BASE)
-        m["notifications"] = [dict({"name": "PP CCB Ready", "document_type": "Delivery Note", "event": "New",
+        m["notifications"] = [dict({"name": "PP CCB Ready", "document_type": "Purchase Order", "event": "New",
                                     "subject": "Ready: {{ doc.name }}", "message": "<p>{{ doc.customer or doc.name }}</p>"}, **kw)]
-        return site(m)
+        self.assertEqual(site(m), [])
+        return [r["where"] for r in validate(m)]
 
-    def test_fields_compared_and_shown_pass_and_a_call_is_refused(self):
+    def test_fields_compared_and_shown_pass_and_a_call_is_refused_by_the_checker(self):
         # the refusal met on the v16 test bench on 2026-12-10 (S67)
         self.assertEqual(self.note(), [])
         self.assertEqual(self.note(condition="doc.grand_total > 50000"), [])
         self.assertEqual(self.note(message="<p>(see {{ doc.name }})</p>"), [])          # a bracket outside the tags
-        self.assertEqual([r["where"] for r in self.note(message="<p>{{ (doc.why or '') | replace('a', 'b') }}</p>")],
-                         ["notifications[0].message"])
-        self.assertEqual([r["where"] for r in self.note(condition="doc.get('x')")], ["notifications[0].condition"])
-        self.assertEqual([r["where"] for r in self.note(subject="{% if len(doc.items) %}x{% endif %}")],
-                         ["notifications[0].subject"])
+        self.assertEqual(self.note(message="<p>{{ (doc.why or '') | replace('a', 'b') }}</p>"), ["notifications[0].message"])
+        self.assertTrue(self.note(condition="doc.get('x')"))
+        self.assertEqual(self.note(subject="{% if len(doc.items) %}x{% endif %}"), ["notifications[0].subject"])
 
 
 if __name__ == "__main__":

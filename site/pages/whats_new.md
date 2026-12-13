@@ -4,9 +4,90 @@ This page has one entry for each iVendNext POS release train, newest first. Each
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
+## Build 2.1.0.798 · 12 December
+
+- The partner checks at an address are asked at the same time. Every check at an address in scope at a POS Profile is asked at once, so Pay waits for the slowest check, not the sum. The answers are still read in `sequence`, and the first refusal in `sequence` is the one the cashier reads. Your service may now be asked about a sale another check refuses, so do not count an ask as a sale. Each check at an address gets up to ten seconds to answer ([the partner check page](../../contracts/pages/partner_check.md)).
+- Nothing else new for developers: no other extension page, contract, check or `v1` read changed.
+
+## Build 2.1.0.797 · 12 December
+
+- A variant's sale line from the till is booked with its attribute words (*iPhone 15 Pro · Natural Titanium · 256GB*, at most 140 characters) where the item still has a coded name. Code that matches POS Invoice lines by `item_name` should match by `item_code`.
+
+## Build 2.1.0.796 · 12 December
+
+- At a store whose cash rounds to a coin, every cash payment at the till pays the coin figure with a *Cash rounding* line, and the day's close books the difference to Round Off, as the Desk does. Card, store credit and splits stay exact. While a partner check is in scope, a cash sale whose total is off the coin is refused with *The sale changed after the check. Press Pay again.*
+
+## Build 2.1.0.795 · 12 December
+
+- *Check* refuses the field names and words the install would refuse. A field your manifest adds may not take a name a record keeps for itself (such as `owner`, `name` or `docstatus`) or a reserved word; *Check* and `ivn check` now say so before the install, instead of the install stopping partway through. Rename the field.
+- An uninstall keeps your records' files and clears what pointed at them. A file attached to one of your app's records is kept, as private or public as it was, among the package record's attachments (the export's `files` names the record each one was on), and the to-dos, bell notifications and shares that pointed at your records are deleted with the records; the uninstall's confirm says so ([the package install page](../../contracts/pages/package_install.md)). Before this build those files stayed behind, linked to no record.
+- A one-per-scope rule names its scope on the install screen.
+
+## Build 2.1.0.794 · 11 December
+
+- Nothing new for developers: this build brings the fixes of release 26.12.0 into the next release.
+
+## Build 2.1.0.793 · 11 December
+
+- Nothing new for developers: no extension page, contract, check or `v1` read changed.
+
+## Build 2.1.0.792 · 11 December
+
+- Nothing new for developers: no extension page, contract, check or `v1` read changed.
+
+## Build 2.1.0.791 · 11 December
+
+- Four label placeholders for a shelf talker: `{promo_price}`, `{regular_price}`, `{promo_end}` and `{promo_text}`, filled only for an item that one active promotion prices down for one unit at the till's store today, and printing nothing otherwise ([the label layout page](../../contracts/pages/label_layout.md), with a 60 × 40 mm talker; sample `07_promo_talker` in `contracts/extension_contracts/samples/label_layout/accepted/`). A checker older than this build refuses a layout that has them, so a talker layout needs this build on the retailer's site.
+- A *Returnable container* tick on Item (`custom_mpos_returnable_container`), which a catalog sync may set: the till takes such an item back without a manager.
+
+## Build 2.1.0.790 · 10 December
+
+- Nothing new for developers: no extension page, contract, check or `v1` read changed.
+
+## Build 2.1.0.788 · 9 December
+
+- *Check* refuses a call inside a notification's subject or message, with its reason. The record's fields and their formatting pass.
+- On v16 an update's permission changes reach the site. When your new version changes the permissions on your app's record type, the site's copied permission rows follow: a role your update drops loses its row, and given back later, the row comes back as it stood. A copied row the retailer changed before this build stays as the retailer left it.
+- An automation flow is owned by the administrator who consented, so the site's breaker, which switches a flow off after ten failed runs in a row, tells that person; your next update switches back on a flow the breaker switched off. The flow still runs as your app's user.
+- The till writes each `earn` state with your label (*⟨your label⟩: no answer…*), and the `earn` page now says to register on the event feed too: `sale.booked` waits in the feed while your service is down.
+
+## Build 2.1.0.787 · 9 December
+
+- An automation flow in your package (`automation_flows`, manifest version 2, v16 sites). When a record is made, changed, submitted or cancelled, matched by field filters, a flow can set or add to your app's fields, make one of your app's records, or tell the record's owner or assignees, also on a record the trigger links to. It runs as your app's user with exactly the rights its steps need, named in the consent; no script, no outside call, and never on sales or other records the till makes. *Check* refuses every other shape with its reason ([what an app may not do](../../contracts/pages/what_an_app_may_not_do.md)); a v15 site refuses the package in one line saying the kind needs version 16. Sample: `22_a_flow_that_keeps_the_apps_own_count` in `contracts/extension_contracts/samples/package_manifest/accepted/`, and one refused sample per refusal (`35` to `51`).
+- The assistant connection's read-only mode runs reports (v16): a person's assistant may run the site's reports through `run_report`, as that person, with their report rights.
+
+## Build 2.1.0.786 · 9 December
+
+- A paid sale you send through `submit`, `bulk_update` or `apply_workflow` that sells a recalled or expired lot is refused, as the Desk refuses it. The till's Pay is unchanged.
+- A print template can call `sale_discount_shown(doc)`: the whole-sale discount as one figure before tax, the one the till, the customer display and the 3-inch paper show. The seeded *mPOS Receipt* prints that one figure after the upgrade (a site that edited its Discount row keeps its own); a template of your own is unchanged.
+
+## Build 2.1.0.785 · 9 December
+
+- *Check* refuses a till service's label that is missing or outside 1 to 40 characters, in the words the install uses (before this build the update stopped on it). A manifest that passed *Check* before may need a label.
+- A workflow step may say its condition in words. `condition_words` on a transition, plain text of 1 to 140 characters with no `<`, `>`, `"` or `&`: the package page reads *⟨action⟩ is offered only when …* in your wording instead of *its condition is met*, and the code stays under *Show details*. *Check* refuses any other value ([the approvals recipe](../../recipes/approvals.md)). An older site installs the step and does not show the words.
+- On v16 your package's Desk page is headed by its title, not its code: the install makes one site-wide sidebar label for your module when the site has none, and removes it with the module.
+- An `earn` answer that arrives after the receipt screen is drawn appears on that screen without a new read. The contract is unchanged.
+- A *Not for layaway* tick on Item and Item Group (`custom_mpos_not_for_layaway`), which a catalog sync may set.
+
+## Build 2.1.0.782 · 7 December
+
+- A new extension point, `earn`: say what a sale earned with your app. After a sale with goods is booked, at any door, each app subscribed to `earn` is asked once; your answer shows under the change after Pay and prints in the receipt's footer. Answer `earned` with 1 to 3 lines, or `none` with up to 3 saying why not, each at most 48 plain characters, in the customer's words. The sale is never held for you ([the earn page](../../contracts/pages/earn.md); its stand-in, `contracts/extension_contracts/standins/earn_service.py`, answers as a gift card on spend and a monthly draw would).
+- An update leaves a workflow the retailer changed or deleted as it is, and the update's screen names each state and step your new version would add, change or drop ([the package install page](../../contracts/pages/package_install.md), now copied with this rule).
+- An app installed from a file shows *Update* on its App library card, naming the version the new file brings; the installed form opens each approval flow your app made.
+- A free app's key is asked once more at its connect when the first ask was refused or slow.
+- The assistant connection (v16): an administrator can let people connect their AI assistant through `/api/method/ivendnext_mpos.api.v1.assistant`; each call runs as that person, with that person's rights, and is recorded ([the API page](../../api/README.md)).
+
+## Build 2.1.0.781 · 7 December
+
+- Nothing new for developers: this build brings release 26.12.0's offline figures on v16 and the day's sales total into the next release; no call, hook or field changed.
+
+## Build 2.1.0.780 · 7 December
+
+- A till you make through the API may take the newest till's Payment Template on an updated site, and then offers that template's tenders instead of its own. Clear the till's `custom_payment_template` to keep the till's tenders.
+
 ## Build 2.1.0.779 · 7 December
 
-- Your update no longer overwrites a workflow an administrator changed. If the administrator changed your package's workflow in the Workflow Builder, your next version leaves it as they left it. The update's screen tells them what your new version would have changed, so they can add it in the Builder. If they deleted the workflow, it stays deleted and the update goes on. A webhook they deleted behaves the same way: it stays deleted and the update goes on, as a page and a field rule already did. Code that expected an update to put your workflow or webhook back must not expect that now. (The *update* section of the package install page, copied at this build, still describes the earlier rule, that an update writes a workflow whole; this entry is the newer one.)
+- Your update no longer overwrites a workflow an administrator changed. If the administrator changed your package's workflow in the Workflow Builder, your next version leaves it as they left it. The update's screen tells them what your new version would have changed, so they can add it in the Builder. If they deleted the workflow, it stays deleted and the update goes on. A webhook they deleted behaves the same way: it stays deleted and the update goes on, as a page and a field rule already did. Code that expected an update to put your workflow or webhook back must not expect that now.
 - A workflow in your package can carry its picture. A workflow in `workflows` may carry `workflow_data`, the Workflow Builder's layout as the Builder stores it (a list of boxes), with each state's `workflow_builder_id`, so it opens laid out. The checker refuses a layout that is not a list of boxes, one carrying script, and an arrow that names a box no state or step carries. v16's three switches (`enable_action_confirmation`, a step's `send_email_to_creator`, a state's `send_email`) are written only where the site's record type has the field. The accepted manifest sample `20_a_workflow_that_opens_laid_out` (in `contracts/extension_contracts/samples/package_manifest/accepted/`) shows it.
 - **A step of your workflow can act (v16).** A transition may carry `tasks`, each one thing: `{"webhook": "<one of your package's webhooks>"}`, told of that step alone after it is saved (the webhook's event is `workflow_transition` on the workflow's record type; a condition on it is refused, because the step never reads it: filter in your service), or `{"task": "Apply the approved price"}`, which writes the request's `new_rate` for its `item` and `price_list` through the item price's save, inside the step, so a refused price refuses the step. That task needs the fields `item`, `price_list` and `new_rate` on your request's record type; the new price must be above zero and the item must not be a style (an item with variants), or the step is refused. The price is written with the workflow's authority, so whoever may take the step sets the price, whatever their Item Price rights: give that step only to the people who may change prices. Any other task name is refused, a script included. Two steps that leave one state by one action carry the same `tasks`. A site on v15 runs none, and a site moved from v15 to v16 does not gain a webhook your step names. The accepted manifest sample `21_a_step_that_acts` (same folder) shows it.
 - An install refuses, before anything is made, a workflow state that submits or cancels a record type that cannot be submitted. On v16 the site's check would refuse it partway through.
@@ -114,7 +195,7 @@ Nothing new for developers: no extension page, contract, check or `v1` read chan
 
 Nothing new for developers: no extension page, contract, check or `v1` read changed.
 
-No developer changelog was written for these two releases. The kit's copies of the product's files at build 2.1.0.779 are the reference.
+No developer changelog was written for these two releases. The kit's copies of the product's files at build 2.1.0.798 are the reference.
 
 ## Build 2.1.0.717 · 17 November
 

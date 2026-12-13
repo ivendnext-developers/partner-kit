@@ -21,6 +21,7 @@ can check an answer against these before it reaches a shop. They are what the [s
 | Receipt (store settings: the retailer's own lines, WhatsApp, a checked layout) | [pages/receipt.md](pages/receipt.md) | none: store settings, not a declaration |
 | Capture at the till | [pages/partner_capture.md](pages/partner_capture.md) | [partner_capture.v1.schema.json](extension_contracts/partner_capture.v1.schema.json) |
 | Check at the till | [pages/partner_check.md](pages/partner_check.md) | [partner_check.v1.schema.json](extension_contracts/partner_check.v1.schema.json) |
+| Earn (`earn/1`: after a sale is booked, your service says what it earned, a gift card or draw entries, or why not, after Pay and on the receipt) | [pages/earn.md](pages/earn.md) | [earn.v1.schema.json](extension_contracts/earn.v1.schema.json) |
 | Open check (`open_check/1`: an outside app opens a table's, a tab's or a pre-order's running order and adds lines; the till prices it and takes the payment) | [pages/open_check.md](pages/open_check.md) | [open_check.v1.schema.json](extension_contracts/open_check.v1.schema.json) |
 | Partner page | [pages/partner_page.md](pages/partner_page.md) | [partner_page.v1.schema.json](extension_contracts/partner_page.v1.schema.json) |
 | Payer (`payer/1`: your service pays part of a sale for someone else, such as an insurer) | [pages/payer.md](pages/payer.md) | [payer.v1.schema.json](extension_contracts/payer.v1.schema.json) |

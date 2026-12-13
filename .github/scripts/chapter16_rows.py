@@ -20,6 +20,7 @@ TITLE_DOOR = {
     "Partner capture": "capture-on-event",
     "Desk action": "desk-action",
     "Document check": "document-check",
+    "Earn — what a sale earned with your app, after Pay and on the receipt": "earn",
     "Event feed": "event-feed",
     "Field rules": "field-rules",
     "Fiscal reader": "fiscal-reader",

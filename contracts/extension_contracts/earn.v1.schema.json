@@ -1,0 +1,320 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ivendnext.com/extending/contracts/earn.v1.schema.json",
+ "title": "Earn, version 1",
+ "description": "Extension point earn: what iVendNext POS sends a partner's HTTPS service after a sale is booked, at any door (the till, the Desk, the API, a sale that synced after the till was offline), and what the service answers: what this sale earned with the app (a gift card, draw entries) or why not. Asked once per sale, never on a return, a cancel, an order or a layaway plan; no retry. Answers are judged by business_logic/partner_earn.py validate_answer: one bad key or value refuses the whole answer, which then reads as no answer (the screen after Pay says the app did not answer and nothing prints). An answer never changes or stops a sale. The lines show on the screen after Pay and print in the receipt's footer as '<label>: <line>'; a receipt printed before the answer lands lacks them, and a reprint carries them.",
+ "$defs": {
+  "sale_request": {
+   "type": "object",
+   "required": [
+    "point",
+    "context"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "point": {
+     "const": "earn/1"
+    },
+    "context": {
+     "$ref": "#/$defs/sale_context"
+    }
+   }
+  },
+  "sale_context": {
+   "description": "The booked sale, built by the check's own builder (business_logic/partner_check.py build_context) from the submitted record: the server's numbers. Money is a whole number of minor units with the currency's digits; quantity is in thousandths. No card data, lot or serial. invoice is the sale's number: keep it to take back what you gave when the event feed says return.booked or sale.cancelled.",
+   "type": "object",
+   "required": [
+    "v",
+    "point",
+    "stage",
+    "currency_exponent",
+    "sale_ref",
+    "store",
+    "pos_profile",
+    "company",
+    "currency",
+    "lang",
+    "operator",
+    "customer",
+    "customer_group",
+    "price_list",
+    "coupon_codes",
+    "sale_attributes",
+    "lines",
+    "totals",
+    "offered_tenders",
+    "call",
+    "invoice",
+    "paid_by",
+    "walk_in"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "v": {
+     "const": 1
+    },
+    "point": {
+     "const": "earn"
+    },
+    "stage": {
+     "const": "sale"
+    },
+    "currency_exponent": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 4
+    },
+    "sale_ref": {
+     "type": "string",
+     "maxLength": 140
+    },
+    "store": {
+     "type": "string"
+    },
+    "pos_profile": {
+     "type": "string"
+    },
+    "company": {
+     "type": "string"
+    },
+    "currency": {
+     "type": "string"
+    },
+    "lang": {
+     "description": "The language the sale was booked in.",
+     "type": "string"
+    },
+    "operator": {
+     "description": "The seller who booked the sale (the signed-in user at the till, the Desk or the API). Personal data.",
+     "type": "string"
+    },
+    "customer": {
+     "description": "Personal data.",
+     "type": "string"
+    },
+    "customer_group": {
+     "type": "string"
+    },
+    "price_list": {
+     "type": "string"
+    },
+    "coupon_codes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "sale_attributes": {
+     "description": "The details the cashier captured, which may hold health data such as a prescription.",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "name",
+       "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "value": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "lines": {
+     "type": "array",
+     "maxItems": 500,
+     "items": {
+      "type": "object",
+      "required": [
+       "line_no",
+       "item_code",
+       "item_name",
+       "item_group",
+       "qty_milli",
+       "uom",
+       "rate_minor",
+       "amount_minor",
+       "discount_minor",
+       "line_attributes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "line_no": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "item_code": {
+        "type": "string"
+       },
+       "item_name": {
+        "type": "string"
+       },
+       "item_group": {
+        "type": "string"
+       },
+       "qty_milli": {
+        "type": "integer"
+       },
+       "uom": {
+        "type": "string"
+       },
+       "rate_minor": {
+        "type": "integer"
+       },
+       "amount_minor": {
+        "type": "integer"
+       },
+       "discount_minor": {
+        "type": "integer"
+       },
+       "line_attributes": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "name",
+          "value"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "value": {
+           "type": "string"
+          }
+         }
+        }
+       },
+       "is_free_item": {
+        "description": "1 on a row the store's pricing rule added free, else 0. Never 1 from a till offline: the rule adds its row when the sale reaches the server. Added after version 1 first shipped.",
+        "type": "integer",
+        "enum": [
+         0,
+         1
+        ]
+       },
+       "promo_qty_milli": {
+        "description": "The units of the line the sale's promotions marked as theirs, in thousandths; 0 when none. A promotion's free article on a line of its own reads rate_minor 0 with promo_qty_milli equal to qty_milli; a cashier's 100% line discount reads rate_minor 0 with promo_qty_milli 0. Added after version 1 first shipped.",
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "totals": {
+     "type": "object",
+     "required": [
+      "net_minor",
+      "tax_minor",
+      "discount_minor",
+      "grand_minor"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "net_minor": {
+       "type": "integer"
+      },
+      "tax_minor": {
+       "type": "integer"
+      },
+      "discount_minor": {
+       "type": "integer"
+      },
+      "grand_minor": {
+       "type": "integer"
+      }
+     }
+    },
+    "offered_tenders": {
+     "description": "Always empty for earn: the sale is already paid (paid_by names how).",
+     "type": "array",
+     "maxItems": 0
+    },
+    "pos_opening": {
+     "description": "The POS day (opening entry) the sale or refund is taken under; empty when none is open. Part of the fingerprint: a verdict for one day never pays under another.",
+     "type": "string",
+     "maxLength": 140
+    },
+    "pos_terminal": {
+     "description": "That day's POS Terminal, so a rule can hold per terminal; empty when the day names none. Part of the fingerprint: a day resumed at another terminal is asked again.",
+     "type": "string",
+     "maxLength": 140
+    },
+    "call": {
+     "const": "sale"
+    },
+    "invoice": {
+     "type": "string",
+     "minLength": 1
+    },
+    "paid_by": {
+     "description": "The names of the payment methods that paid the sale.",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "walk_in": {
+     "description": "true when nobody was named at the till: no customer, or the store's own anonymous customer that a walk-in sale carries; false when a customer was named.",
+     "type": "boolean"
+    }
+   }
+  },
+  "answer": {
+   "description": "HTTP 2xx, a JSON object of at most 64 KB, within the subscription's time to answer (3 seconds unless raised, at most 5). earned: 1 to 3 lines of at most 48 plain characters, shown with a tick. none: why not, in 1 to 3 such lines, or no lines to say nothing. No other key.",
+   "oneOf": [
+    {
+     "type": "object",
+     "required": [
+      "verdict",
+      "lines"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "verdict": {
+       "const": "earned"
+      },
+      "lines": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 3,
+       "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48,
+        "pattern": "^[^<>]*\\S[^<>]*$"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "verdict"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "verdict": {
+       "const": "none"
+      },
+      "lines": {
+       "type": "array",
+       "maxItems": 3,
+       "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48,
+        "pattern": "^[^<>]*\\S[^<>]*$"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

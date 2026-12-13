@@ -533,6 +533,20 @@ class Parked(unittest.TestCase):
         self.assertEqual([t.get("tasks") for t in again["workflows"][0]["transitions"]],
                          [[{"task": "Apply the approved price"}]] * 2)
 
+    def test_a_second_capture_keeps_the_condition_words_while_the_condition_is_the_same(self):
+        site = {"Workflow": [{"name": "PO flow", "owner": ME, "document_type": "Purchase Order", "is_active": 1,
+                              "states": [{"state": "Draft", "doc_status": "0", "allow_edit": "Purchase User"},
+                                         {"state": "Done", "doc_status": "0", "allow_edit": "Purchase User"}],
+                              "transitions": [{"state": "Draft", "action": "Finish", "next_state": "Done",
+                                               "allowed": "Purchase User", "condition": "doc.x > 1"}]}]}
+        first, _ = C.write(BASE, C.capture(site, [], BASE, "x"))
+        first["workflows"][0]["transitions"][0]["condition_words"] = "x is above 1"   # the developer words it by hand
+        again, _ = C.write(first, C.capture(site, [], first, "x"))
+        self.assertEqual(again["workflows"][0]["transitions"][0].get("condition_words"), "x is above 1")
+        site["Workflow"][0]["transitions"][0]["condition"] = "doc.x > 2"               # changed in the Builder: the words go
+        changed, _ = C.write(again, C.capture(site, [], again, "x"))
+        self.assertNotIn("condition_words", changed["workflows"][0]["transitions"][0])
+
     def test_a_workflow_with_no_picture_carries_none(self):
         self.assertNotIn("workflow_data", C.capture(SITE, INSTALLS, BASE, "x")["entries"]["workflows"][0])
 

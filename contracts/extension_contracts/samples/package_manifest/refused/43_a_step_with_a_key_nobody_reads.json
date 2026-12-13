@@ -1,0 +1,94 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A notification step that names an e-mail template of the shop's.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_flw",
+    "prefix": "PP FLW",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP FLW Follow Up",
+        "autoname": "hash",
+        "fields": [
+          {
+            "fieldname": "purchase_order",
+            "fieldtype": "Link",
+            "options": "Purchase Order",
+            "label": "Purchase Order",
+            "reqd": 1,
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "supplier",
+            "fieldtype": "Link",
+            "options": "Supplier",
+            "label": "Supplier",
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "note",
+            "fieldtype": "Small Text",
+            "label": "Note",
+            "in_list_view": 1
+          }
+        ],
+        "permissions": [
+          {
+            "role": "Purchase User",
+            "read": 1,
+            "write": 1
+          }
+        ]
+      }
+    ],
+    "custom_fields": [
+      {
+        "dt": "Supplier",
+        "fieldname": "pp_flw_orders",
+        "fieldtype": "Int",
+        "label": "Orders placed",
+        "read_only": 1,
+        "insert_after": "supplier_group"
+      }
+    ],
+    "automation_flows": [
+      {
+        "name": "PP FLW Count an order on its supplier",
+        "document_type": "Purchase Order",
+        "trigger_type": "Doc Submitted",
+        "actions": [
+          {
+            "action_type": "Increment Field Value",
+            "target": "supplier",
+            "target_doctype": "Supplier",
+            "field": "pp_flw_orders",
+            "amount": 1
+          },
+          {
+            "action_type": "Create Document",
+            "doctype": "PP FLW Follow Up",
+            "values": {
+              "purchase_order": "{{ doc.name }}",
+              "supplier": "{{ doc.supplier }}",
+              "note": "Check the delivery date with the supplier"
+            }
+          },
+          {
+            "action_type": "Send Notification",
+            "channel": "System",
+            "recipients": [
+              "@owner"
+            ],
+            "subject": "Order {{ doc.name }} is counted for {{ doc.supplier }}",
+            "message": "A follow-up was made for order {{ doc.name }}.",
+            "email_template": "Order placed"
+          }
+        ]
+      }
+    ]
+  },
+  "expect_refusal": "'email_template' is not read",
+  "beyond_schema": true
+}

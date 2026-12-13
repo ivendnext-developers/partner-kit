@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 89ac3c693ca0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -185,8 +185,10 @@ to 140 characters, and never rides `refuse`; `buttons` rides only `ask`, names b
 and nothing else, each plain text of 1 to 30 characters. Anything else refuses
 the whole answer, and your down answer applies.
 
-**Several checks** are asked in `sequence`: the first refusal ends the round, exclusions add up, questions
-are asked in turn, each with its own buttons.
+**Several checks** are asked at once, so Pay waits for the slowest, not the sum, and their answers are
+read in `sequence`: the first refusal in `sequence` ends the round (its words are the ones the cashier
+reads, whichever check answered first), exclusions add up, questions are asked in turn, each with its
+own buttons. Your service may be asked for a sale another check refuses.
 
 ⚠ A card terminal cannot tell a credit card from a debit card before it charges. Excluding the store's
 **first** card method stops card payments at the till and the exchange (the split screen checks the type
@@ -275,8 +277,8 @@ asks nobody until a System Manager ticks it again.
 
 **Down, slow, or an answer refused whole:** the declared down answer — `allow_and_flag` (the sale goes on;
 the round is flagged), `refuse` or `ask` — and one log row (no body, no secret). **Ten seconds is the most
-one pass of a POS Profile's checks makes a cashier wait:** each call gets what is left, however long your
-time to answer, and past the ten seconds each remaining check at an address is asked nothing and takes its
+one pass of a POS Profile's checks makes a cashier wait:** the checks at an address are asked at once,
+each for its own time to answer (at most ten seconds), and one that has not answered by then takes its
 down answer, flagged. A module still runs: the clock never decides its answer.
 
 ## 6. Offline, and a check that runs on the till

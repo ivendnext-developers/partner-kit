@@ -34,9 +34,9 @@ In `manifest.json`, under `workflows`:
     {"state": "Cancelled", "doc_status": 2, "allow_edit": "Purchase Manager"}
   ],
   "transitions": [
-    {"state": "Draft", "action": "Approve", "next_state": "Approved", "allowed": "Purchase Manager", "allow_self_approval": 0, "condition": "doc.base_grand_total > 50000"},
-    {"state": "Draft", "action": "Reject", "next_state": "Rejected", "allowed": "Purchase Manager", "condition": "doc.base_grand_total > 50000"},
-    {"state": "Draft", "action": "Submit", "next_state": "Approved", "allowed": "Purchase User", "allow_self_approval": 1, "condition": "doc.base_grand_total <= 50000"},
+    {"state": "Draft", "action": "Approve", "next_state": "Approved", "allowed": "Purchase Manager", "allow_self_approval": 0, "condition": "doc.base_grand_total > 50000", "condition_words": "the order total, in the company's currency, is over 50,000"},
+    {"state": "Draft", "action": "Reject", "next_state": "Rejected", "allowed": "Purchase Manager", "condition": "doc.base_grand_total > 50000", "condition_words": "the order total, in the company's currency, is over 50,000"},
+    {"state": "Draft", "action": "Submit", "next_state": "Approved", "allowed": "Purchase User", "allow_self_approval": 1, "condition": "doc.base_grand_total <= 50000", "condition_words": "the order total, in the company's currency, is 50,000 or less"},
     {"state": "Rejected", "action": "Review", "next_state": "Draft", "allowed": "Purchase User", "allow_self_approval": 1},
     {"state": "Approved", "action": "Cancel", "next_state": "Cancelled", "allowed": "Purchase Manager", "allow_self_approval": 1}
   ]
@@ -47,6 +47,7 @@ In `manifest.json`, under `workflows`:
 - **`allowed`:** the role that may press the action. **`allow_edit`:** the role that may edit the document in that state.
 - **`allow_self_approval`:** 0 stops the person who raised the document from taking this step, so nobody approves an order they raised. 1 lets them take it, and a step that the buyer takes needs 1. A step that says nothing lets the person who raised the document take it (Desk's setting, 1), so name `0` on every step that must stay two-person.
 - **`condition`:** when the action is offered, written with the document's fields (`doc.base_grand_total`, the total in the company's currency, or `doc.company`). Keep every state reachable: above, *Submit* takes what *Approve* does not.
+- **`condition_words`:** the condition in your words, for the administrator who reads the package before installing: the install screen reads *Approve is offered only when the order total, in the company's currency, is over 50,000* (the step's action name, then your words) instead of *its condition is met*, and the code stays under *Show details*. Optional; plain text of 1 to 140 characters, with no `<`, `>`, `"` or `&` (`ivn check` and the shop's *Check* refuse any other). From POS build 2.1.0.785; an older site installs the step and does not show the words.
 - **`send_email_alert`:** 1 mails whoever may act next.
 - `workflow_data` and `workflow_builder_id`: the picture, as captured. Leave them out and the Builder draws the flow in one row.
 - **v16's three switches:** `enable_action_confirmation: 1` asks for a confirmation before a step; a state's `send_email: 0` mails nobody when a document reaches it (1 is the default); a step's `send_email_to_creator: 1` also mails the person who raised the document when they may take that step themselves. A site without one ignores it.

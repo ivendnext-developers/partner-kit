@@ -601,7 +601,7 @@ def _manifest(base: dict, entries: dict) -> dict:
 def _replace(m: dict, kind: str, new: list) -> None:
     """``m[kind]`` with ``new`` in, each replacing an entry of the same key. A workflow captured again keeps the ``tasks``
     the developer named by hand on a step (capture does not read them), where the new step leaves out the same state and
-    action and names none of its own."""
+    action and names none of its own, and its ``condition_words`` while the step's condition is unchanged."""
     key = _key_of(kind)
     mine = {tuple(r.get(x) for x in key) for r in new}
     old = [r for r in m.get(kind) or [] if tuple(r.get(x) for x in key) in mine]
@@ -612,6 +612,13 @@ def _replace(m: dict, kind: str, new: list) -> None:
             for t in w.get("transitions") or []:
                 if isinstance(t, dict) and not t.get("tasks") and (w.get("name"), t.get("state"), t.get("action")) in named:
                     t["tasks"] = named[(w.get("name"), t.get("state"), t.get("action"))]
+        worded = {(w.get("name"), t.get("state"), t.get("action"), t.get("condition")): t["condition_words"]
+                  for w in old for t in w.get("transitions") or [] if isinstance(t, dict) and t.get("condition_words")}
+        for w in new:
+            for t in w.get("transitions") or []:
+                k = (w.get("name"), t.get("state"), t.get("action"), t.get("condition")) if isinstance(t, dict) else None
+                if k in worded and not t.get("condition_words"):
+                    t["condition_words"] = worded[k]
     m[kind] = [r for r in m.get(kind) or [] if tuple(r.get(x) for x in key) not in mine] + new
 
 

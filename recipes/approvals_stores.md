@@ -28,6 +28,7 @@ This recipe extends [Approvals by workflow](approvals.md) (S11) for a chain. Eac
    {"state": "PP APS Requested", "action": "PP APS Approve", "next_state": "PP APS Approved",
     "allowed": "PP APS Store Manager", "allow_self_approval": 0,
     "condition": "doc.price_now > 0 and doc.new_rate >= doc.price_now * 0.9 - 0.000001 and doc.new_rate <= doc.price_now * 1.1 + 0.000001",
+    "condition_words": "the price now is set and the new price is within 10% of it",
     "tasks": [{"task": "Apply the approved price"}]},
    {"state": "PP APS Requested", "action": "PP APS Approve", "next_state": "PP APS Approved",
     "allowed": "PP APS Head Office", "allow_self_approval": 0,

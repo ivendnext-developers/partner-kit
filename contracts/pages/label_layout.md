@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/label_layout.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/label_layout.md @ 89ac3c693ca0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Label layout
 
 **Contract:** [`label_layout.v1.schema.json`](../extension_contracts/label_layout.v1.schema.json)
@@ -31,7 +31,9 @@ closed list, `{weight}` and `{unit_price}`: a layout that holds neither is uncha
 this one refuses a layout that holds them. Version 2.1.0.664 adds two **named** placeholders beside the list,
 `{item.<fieldname>}` and `{detail.<attribute>}`, and prints a basket line's label in that line's unit: a layout that
 holds neither is unchanged, the item card's label is unchanged, and a checker copy older than this one refuses a
-layout that holds them.
+layout that holds them. Version 2.1.0.791 adds four placeholders to the closed list for a shelf talker,
+`{promo_price}`, `{regular_price}`, `{promo_end}` and `{promo_text}`: a layout that holds none of them is unchanged,
+and a checker copy older than this one refuses a layout that holds them.
 
 ## 3. What you declare
 
@@ -50,7 +52,8 @@ Print label row is dimmed with its reason.
 
 **Placeholders:** `{item_code}` · `{item_name}` · `{barcode}` · `{barcode_svg}` (a Code-128 drawn inline, on
 the server) · `{price}` · `{currency}` · `{uom}` · `{batch_no}` · `{expiry_date}` · `{manufacturing_date}` ·
-`{weight}` · `{unit_price}` · `{store}`, and two named ones:
+`{weight}` · `{unit_price}` · `{store}` · `{promo_price}` · `{regular_price}` · `{promo_end}` · `{promo_text}` (a
+shelf talker), and two named ones:
 
 - **`{item.<fieldname>}`** — one of the item's own fields, by its field name (`{item.custom_strength}`,
   `{item.custom_route}`, an allergen list): **at most three** per template, each a **Data, Select, Int or Check**
@@ -100,6 +103,20 @@ Every value is escaped; none is code. Any `{…}` in the template is read as a p
   it shows a price per unit.
 - **`{expiry_date}` · `{manufacturing_date}`** are the batch's own dates, in the site's date format.
 - **`{store}`** is the cashier's store.
+- ⭐ **A shelf talker: `{promo_price}` · `{regular_price}` · `{promo_end}` · `{promo_text}`.** Filled only when
+  one promotion (a Promotion Bonus Buys Master) prices **one** of the item down at the cashier's store today, read
+  off the same till answer as `{price}`, so a talker never shows a promotion the till does not ring.
+  `{promo_price}` is the till's price (the same as `{price}`); `{regular_price}` is the item's price today without
+  the promotion (its price list rate), not a price history: where the law says a *was* price must be the lowest of
+  the last 30 days, write that figure into the layout yourself; `{promo_end}` is the promotion's end date, in the
+  site's date format, when it has one; `{promo_text}` is the promotion's description, else its name. All four
+  print nothing for an item with no such promotion: none active, ended, at another store, one that needs more than
+  one unit (*3 for 10*), or one off the whole sale. The layout's own words (*Was*, *until*) print either way, so
+  keep a talker layout for the items on promotion and the shelf label for the rest. A promotion held to some days
+  or hours prints only its end date: put the days or hours in its description. A promotion that has not started
+  yet prints none of them, so print its talkers on or after its first day. The Print label sheet keeps the layout
+  picked last, so a week's talkers print item after item. A scale label prints none of the four. On a `zpl` layout, a description holding `^` or `~` is refused like any other value (§4): print that
+  talker on a sheet.
 - **`{item.<fieldname>}`** is the item's field as it reads when the label prints (an Int 0 prints `0`, a Check
   `1` or `0`). Checked when the layout is saved and read again when it prints: a field the shop deleted, retyped,
   made virtual or limited to some roles since prints nothing in its place, with no refusal.
@@ -335,6 +352,20 @@ has no room for the 16.4 mm Code-128 and two lines):
 
 7 labels print as three rows of three, three and one.
 
+**A 60 × 40 mm shelf talker** (an item on promotion; no barcode):
+
+```html
+<div style="font:bold 10pt sans-serif">{promo_text}</div>
+<div style="font:9pt sans-serif;white-space:nowrap;overflow:hidden">{item_name}</div>
+<div style="font:bold 20pt sans-serif">{currency} {price}</div>
+<div style="font:8pt sans-serif">Was {regular_price} · Until {promo_end}</div>
+```
+
+For a coffee at USD 50.00 with a 10% promotion described *Spring coffee 10% off* that ends on 17 Dec, it reads
+`Spring coffee 10% off` (the words wrap: a long description takes a second line) · the item's name · `USD 45.00`
+· `Was 50.00 · Until 17-12-2026`. The big figure is `{price}`, so printed for an item with no promotion it still
+shows the till's price, with *Was · Until* and nothing after them.
+
 ## 9. Telling an AI assistant
 
 > Write an iVendNext POS label layout, version 1 (kind `html`, or `zpl` for a counter's Zebra printer: `^XA` … `^XZ`,
@@ -342,7 +373,8 @@ has no room for the 16.4 mm Code-128 and two lines):
 > `label_layout.v1.schema.json` (`$defs/declaration`); the samples under `samples/label_layout/` are
 > known-good and known-bad records. The template is HTML with only these placeholders: {item_code}
 > {item_name} {barcode} {barcode_svg} {price} {currency} {uom} {batch_no} {expiry_date}
-> {manufacturing_date} {weight} {unit_price} {store}, plus up to three of the item's own fields as
+> {manufacturing_date} {weight} {unit_price} {store} {promo_price} {regular_price} {promo_end} {promo_text} (the
+> last four filled only for an item one promotion prices down for one unit, empty otherwise), plus up to three of the item's own fields as
 > {item.<fieldname>} (Data, Select, Int or Check, stored on the item and open to every role — never a money field)
 > and one basket-line
 > detail as {detail.<attribute>} (an active Transaction Item Attribute) — never Jinja, never a script, frame, form or event handler, and no other `{…}`

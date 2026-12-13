@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/receipt.md @ fb3dd9fd1af9, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/receipt.md @ 89ac3c693ca0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Receipt: the retailer's own lines, WhatsApp, a checked layout
 
 **Contract:** none. These are store settings on the register, not a declaration a manifest carries.
@@ -50,6 +50,8 @@ sends with).
   store's). Your **own** receipt layout prints them only if it calls `receipt_lines(doc, "header")` /
   `receipt_lines(doc, "footer")` (as a copy of the engine's 3" does) or `receipt_shop_additions(doc)` (a
   Jinja method returning `{"header": [lines], "footer": [lines]}`).
+- **What a sale earned with an app** ([earn](earn.md)) opens the footer, before the register's own lines, as
+  *⟨label⟩: ⟨line⟩*, through the same footer reader: every shipped layout and a reprint print it with no change.
 - **A sale's delivery** (items that arrived later, nothing to pay) prints with no totals on both shipped
   receipts (*DELIVERY* on `mPOS Receipt`, *Delivery* on the engine's). The two decide it a little
   differently: `mPOS Receipt` and the till's screen ask `receipt_handover(doc)` (the source is a sale and
