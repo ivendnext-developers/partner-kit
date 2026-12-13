@@ -33,8 +33,9 @@ LOST = "Sent, and the hotel system never answered. Check the folio: post it by h
 STOPPED = "We stopped while sending this. Check the folio: post it by hand if it isn't there."
 CANCELLED = "Cancelled in Desk. The cancel took it off the clearing account: no entry, unless this sale is in a day's clearing entry; then reverse that part."
 DOWN = "The hotel system isn't answering. We keep trying."
-TIP_STAYS = " Its tip, rung on the till, stays booked from the clearing account to Tips payable: settle that part."
+TIP_STAYS = rooms.STAYS
 TIP_JOURNAL = "Tip"          # the till's tip journals: custom_reference_1 the sale, _2 "Tip", _3 the paying mode (POS tip.py)
+ROUNDUP_JOURNAL = "Round-up"  # its round-up journals (POS build 2.1.0.737 on): the same references, _2 "Round-up"
 
 
 class Pass:
@@ -71,8 +72,12 @@ class Pass:
             return self.write(name, "Refused", message=LOST)
         except H.HotelRefused as e:
             return self.write(name, "Refused", message=rooms.plain(str(e), 280))
-        self.write(name, "Posted", folio=folio, charge_reference=refs[0], tip_reference=refs[1] if len(refs) > 1 else "",
-                   posted_on=datetime.date.today().isoformat(), message="")
+        posted = {"folio": folio, "posted_on": datetime.date.today().isoformat(), "message": ""}
+        kinds = [ln["kind"] for ln in rooms.lines_of(row, s)]
+        for kind, ref in zip(kinds, refs):
+            posted[f"{kind}_reference"] = ref
+        posted.setdefault("tip_reference", "")
+        self.write(name, "Posted", **posted)
 
     def folio_for(self, row: dict, hotel) -> str:
         """A blank Folio (the cashier's Yes while the hotel system was down, or the service was down): the return's sale's
@@ -85,29 +90,35 @@ class Pass:
             raise H.HotelRefused("No room and guest on the sale.")
         return hotel.find(row["room"], row["guest"])
 
-    def leg_tip(self, inv: dict, mode: str) -> float | None:
-        """The tip the till booked on this sale's Room Charge leg with its tip chip: the sum of that leg's own tip journals
-        (one per tipped leg). 0 when the sale carries no chip tip or no Room Charge share, so such a sale reads no journal.
-        The read is the app's own role's (``role_rights``: read on Journal Entry, from 0.1.3). A site still on an earlier
-        package refuses it (403) until its manager updates the app: None, and the sale then posts as 0.1.2 did, with the
-        *Tip* detail, so nothing waits on the update."""
-        if not float(inv.get("custom_mpos_tip_amount") or 0) or not rooms.share_of(inv, mode):
-            return 0.0
+    def leg_extras(self, inv: dict, mode: str) -> tuple[float | None, float]:
+        """(tip, round-up) the till booked on this sale's Room Charge leg: the sums of that leg's own *Tip* and *Round-up*
+        journals, read together (one per tipped or rounded-up leg). (0, 0) when the sale carries neither or no Room Charge
+        share, so such a sale reads no journal. The read is the app's own role's (``role_rights``: read on Journal Entry,
+        from 0.1.3). A site still on an earlier package refuses it (403) until its manager updates the app: (None, 0), and the
+        sale then posts as 0.1.2 did, with the *Tip* detail, so nothing waits on the update."""
+        if not (float(inv.get("custom_mpos_tip_amount") or 0) or float(inv.get("custom_mpos_roundup_amount") or 0)) \
+                or not rooms.share_of(inv, mode):
+            return 0.0, 0.0
         try:
-            rows = self.t.list("Journal Entry", [["custom_reference_1", "=", inv["name"]], ["custom_reference_2", "=", TIP_JOURNAL],
-                                                 ["custom_reference_3", "=", mode], ["docstatus", "=", 1]], ["total_debit"])
+            rows = self.t.list("Journal Entry", [["custom_reference_1", "=", inv["name"]],
+                                                 ["custom_reference_2", "in", [TIP_JOURNAL, ROUNDUP_JOURNAL]],
+                                                 ["custom_reference_3", "=", mode], ["docstatus", "=", 1]],
+                               ["total_debit", "custom_reference_2"])
         except ShopError as e:
             if e.status == 403:
-                return None
+                return None, 0.0
             raise
-        return round(sum(float(r.get("total_debit") or 0) for r in rows), 6)
+
+        def total(kind):
+            return round(sum(float(r.get("total_debit") or 0) for r in rows if r.get("custom_reference_2") == kind), 6)
+        return total(TIP_JOURNAL), total(ROUNDUP_JOURNAL)
 
     def booked(self, name: str) -> None:
         inv = self.t.get("POS Invoice", name)
         if not inv or inv.get("docstatus") != 1:
             return
         s = self.stores.get(inv.get("set_warehouse") or "")
-        work = rooms.work_of(inv, s, self.leg_tip(inv, s["mode"])) if s else None
+        work = rooms.work_of(inv, s, *self.leg_extras(inv, s["mode"])) if s else None
         if not work:
             return
         try:
@@ -123,14 +134,14 @@ class Pass:
             said += TIP_STAYS
         if row:
             if row["status"] == "Posted":
-                refs = ", ".join(r for r in (row.get("charge_reference"), row.get("tip_reference")) if r)
+                refs = ", ".join(r for r in (row.get("charge_reference"), row.get("tip_reference"), row.get("roundup_reference")) if r)
                 said += f" It is on the folio ({refs}): take it off there."
             elif row["status"] == "Refused" and row.get("message"):
                 said += f" {row['message']}"
             return self.write(name, "Refused", message=said)
         inv = self.t.get("POS Invoice", name)
         s = self.stores.get((inv or {}).get("set_warehouse") or "")
-        work = rooms.work_of(inv, s, self.leg_tip(inv, s["mode"])) if inv and s else None
+        work = rooms.work_of(inv, s, *self.leg_extras(inv, s["mode"])) if inv and s else None
         if work:
             if work["clearing"] > work["amount"]:
                 said += TIP_STAYS
@@ -157,8 +168,8 @@ class Pass:
                 return
 
     def rows(self, status: str) -> list[dict]:
-        return self.t.list(self.table, [["status", "=", status]],
-                           ["name", "sale", "store", "room", "guest", "folio", "currency", "amount", "tip", "return_of"])
+        # every field ("*"): a site still on an earlier package has no Round-up field, and a read naming it would be refused
+        return self.t.list(self.table, [["status", "=", status]], ["*"])
 
     def run(self) -> dict:
         for row in self.rows("Sending"):        # a pass that stopped mid-call: it may be on the folio

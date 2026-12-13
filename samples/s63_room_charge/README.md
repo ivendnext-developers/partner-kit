@@ -21,9 +21,9 @@ ivn new acme_rmc --from s63
 
 More: the [recipe](../../recipes/room_charge.md).
 
-**The customer sets:** the *Room Charge* mode and its clearing account first (the restaurant docs show how), then one row per store on *PP RMC Settings*: hotel system, connection, charge code, tip code.
+**The customer sets:** the *Room Charge* mode and its clearing account first (the restaurant docs show how), then one row per store on *PP RMC Settings*: hotel system, connection, charge code, tip code and, if the store offers a charity round-up at Pay, its round-up code (blank: the charge code).
 
-**The app's role needs:** nothing from the retailer's administrator. The install makes *PP RMC Integration* and a separate user for the app. It gives the role read on POS Invoice, which the feed follows, and read on Journal Entry (`role_rights`), where the till books a tip rung on the Room Charge leg. Give the night auditor the role *PP RMC Auditor*. Only the System Manager changes the hotel system's settings, unless the retailer gives that right to someone else.
+**The app's role needs:** nothing from the retailer's administrator. The install makes *PP RMC Integration* and a separate user for the app. It gives the role read on POS Invoice, which the feed follows, and read on Journal Entry (`role_rights`), where the till books a tip and a charity round-up rung on the Room Charge leg. Give the night auditor the role *PP RMC Auditor*. Only the System Manager changes the hotel system's settings, unless the retailer gives that right to someone else.
 
 **Who carries the hosting plan's charge:** the app is free to install. Its one-minute schedule needs a hosting plan. CitiXsys carries that plan's charge for the listed app; you carry it for your copy.
 
@@ -51,6 +51,10 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.1.5
+
+- A charity round-up the guest adds at Pay with the room (the POS Profile's *Offer a Round-up at Pay*, POS build `2.1.0.737` or later) reaches the folio on its own line, on the store's new **Round-up code** (blank: the charge code). The app reads the leg's *Round-up* journal with its *Tip* journal, in one read. Each charge shows its **Round-up**, and **Clearing** now adds it: the charge, a chip tip and a round-up, which is what the sale put on the clearing account, so the day's clearing entry and the folios agree to the cent. A card payer's round-up stays on the card; a return takes off the charge only, and a cancel says the round-up stays booked to the round-up account. The new fields keep the services switched on: no consent is asked again.
 
 ### 0.1.4
 

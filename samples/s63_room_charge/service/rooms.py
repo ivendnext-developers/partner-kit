@@ -27,6 +27,7 @@ def settings_of(doc: dict | None) -> dict:
             out[row["store"]] = {"store": row["store"], "system": row.get("hotel_system") or "",
                                  "connection": row.get("connection") or "", "charge_code": (row.get("charge_code") or "").strip(),
                                  "tip_code": (row.get("tip_code") or "").strip(),
+                                 "roundup_code": (row.get("roundup_code") or "").strip(),
                                  "mode": (row.get("mode_of_payment") or "").strip() or MODE}
     return out
 
@@ -125,19 +126,23 @@ def share_of(inv: dict, mode: str) -> float:
     return round(sum(float(p.get("amount") or 0) for p in inv.get("payments") or [] if p.get("mode_of_payment") == mode), 6)
 
 
-def work_of(inv: dict, s: dict, leg_tip: float | None = 0.0) -> dict | None:
-    """The row a Room Charge sale or return writes, or None when it has no Room Charge row. A return posts no tip: the tip
-    stays posted, as the till's own tips do.
+def work_of(inv: dict, s: dict, leg_tip: float | None = 0.0, roundup: float = 0.0) -> dict | None:
+    """The row a Room Charge sale or return writes, or None when it has no Room Charge row. A return posts no tip and no
+    round-up: they stay booked, as the till's own tips and round-ups do.
 
     The tip is ONE of two, never both: ``leg_tip``, the tip the till booked on this sale's Room Charge leg (its tip chip,
     read by the worker from that leg's own tip journal), else the *Tip* sale detail the server typed, and the detail only
     on a sale with no chip tip at all (a detail typed beside a card payer's chip tip is that payer's). On a split, a card
     payer's tip is on the card's journal, so it never reaches the guest's folio.
 
-    ``clearing`` is what the sale put on the Room charges clearing account: the Room Charge row plus the leg's chip tip
-    (the till books that tip from the clearing account to Tips payable). The auditor's day entry is its total. A typed
-    detail tip is never in iVendNext's books, so it is not in ``clearing``. ``leg_tip`` None: the site has not given the
-    app its journal read yet (an earlier package), so the sale posts the detail as 0.1.2 did."""
+    ``roundup`` is the charity round-up the till booked on the same leg (its *Round-up* journal, POS build 2.1.0.737 on):
+    the guest paid it with the room, so it reaches the folio on its own line. A card payer's round-up stays on the card.
+
+    ``clearing`` is what the sale put on the Room charges clearing account: the Room Charge row plus the leg's chip tip and
+    round-up (the till books each from the clearing account: the tip to Tips payable, the round-up to the round-up account).
+    The auditor's day entry is its total. A typed detail tip is never in iVendNext's books, so it is not in ``clearing``.
+    ``leg_tip`` None: the site has not given the app its journal read yet (an earlier package), so the sale posts the detail
+    as 0.1.2 did."""
     amount = share_of(inv, s["mode"])
     if not amount:
         return None
@@ -145,6 +150,7 @@ def work_of(inv: dict, s: dict, leg_tip: float | None = 0.0) -> dict | None:
     room, guest = d.get(ROOM, ""), d.get(GUEST, "")
     unread = leg_tip is None
     leg_tip = 0.0 if is_return or unread else round(float(leg_tip or 0), 6)
+    roundup = 0.0 if is_return or unread else round(float(roundup or 0), 6)
     if is_return:
         tip = 0.0
     elif leg_tip:
@@ -154,17 +160,28 @@ def work_of(inv: dict, s: dict, leg_tip: float | None = 0.0) -> dict | None:
     else:
         tip = float(tip_of(d.get(TIP, ""), 3) or 0)
     fits = folio_fits(d.get(FOLIO, ""), room, guest)
-    return {"sale": inv["name"], "status": "Sending", "day": inv.get("posting_date"), "store": s["store"], "room": room,
-            "guest": guest, "folio": folio_id(d[FOLIO]) if fits else "", "currency": inv.get("currency"), "amount": amount,
-            "tip": tip, "clearing": round(amount + leg_tip, 6), "return_of": inv.get("return_against") if is_return else None}
+    row = {"sale": inv["name"], "status": "Sending", "day": inv.get("posting_date"), "store": s["store"], "room": room,
+           "guest": guest, "folio": folio_id(d[FOLIO]) if fits else "", "currency": inv.get("currency"), "amount": amount,
+           "tip": tip, "clearing": round(amount + leg_tip + roundup, 6), "return_of": inv.get("return_against") if is_return else None}
+    if roundup:                 # only then: a site still on an earlier package has no Round-up field on its Post rows
+        row["roundup"] = roundup
+    return row
 
 
 def lines_of(row: dict, s: dict) -> list[dict]:
-    """The folio's lines: the charge, and the tip when the store names a tip code."""
+    """The folio's lines: the charge, the tip when the store names a tip code, and the round-up on the store's round-up
+    code, else on its charge code (so the folio always carries what the guest paid with the room)."""
     lines = [{"kind": "charge", "code": s["charge_code"], "amount": float(row["amount"]), "label": "Restaurant charge"}]
     if float(row.get("tip") or 0) and s["tip_code"]:
         lines.append({"kind": "tip", "code": s["tip_code"], "amount": float(row["tip"]), "label": "Tip"})
+    if float(row.get("roundup") or 0):
+        lines.append({"kind": "roundup", "code": s.get("roundup_code") or s["charge_code"], "amount": float(row["roundup"]),
+                      "label": "Round-up for charity"})
     return lines
+
+
+STAYS = (" What the till booked beside the charge stays booked from the clearing account (a tip to Tips payable, a round-up"
+         " to the round-up account): settle that part.")
 
 
 def return_gate(original: dict | None) -> tuple[str, str]:
@@ -175,6 +192,6 @@ def return_gate(original: dict | None) -> tuple[str, str]:
     if status == "Refused":
         why = "Its sale is on the auditor's list. If it is on the folio, take this amount off there. On the clearing account the sale and its return cancel out: no entry."
         if float(original.get("clearing") or 0) > float(original.get("amount") or 0):
-            why += " Its tip, rung on the till, stays booked from the clearing account to Tips payable: settle that part."
+            why += STAYS
         return "Refused", why
     return "go", ""

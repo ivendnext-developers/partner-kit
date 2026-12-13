@@ -400,6 +400,109 @@ class ThePost(Base):
         self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 120.0), ("tip", 20.0)])
         self.assertEqual(self.row("S1")["status"], "Posted")
 
+    # ---- the charity round-up (S63-ROUNDUP): the folio carries what the sale put on the clearing account, to the cent ----
+
+    def clearing_put(self, name):
+        """What the till put on the Room charges clearing account for this sale: its Room Charge rows plus that leg's own
+        live Tip and Round-up journals (POS tip.py books each from the leg's tender account)."""
+        inv = self.t.db["POS Invoice"][name]
+        rows = sum(p["amount"] for p in inv["payments"] if p["mode_of_payment"] == MODE)
+        jvs = sum(j["total_debit"] for j in self.t.db.get("Journal Entry", {}).values()
+                  if j["custom_reference_1"] == name and j["custom_reference_3"] == MODE and j["docstatus"] == 1
+                  and j["custom_reference_2"] in ("Tip", "Round-up"))
+        return round(rows + jvs, 2)
+
+    def folio_of(self, name):
+        return round(sum(p["amount"] for p in self.hotel.posted if p["receipt"] == name), 2)
+
+    def assert_agree(self, name):
+        self.assertEqual(self.folio_of(name), self.clearing_put(name))
+        self.assertEqual(round(self.row(name)["clearing"], 2), self.clearing_put(name))
+
+    def test_a_charge_alone_agrees_to_the_cent(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),))
+        self.run_pass(("sale.booked", "S1"))
+        self.assert_agree("S1")
+
+    def test_a_charge_and_a_chip_tip_agree_to_the_cent(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),), chip=((MODE, 11.74),))
+        self.run_pass(("sale.booked", "S1"))
+        self.assert_agree("S1")
+
+    def test_a_round_up_reaches_the_folio_on_its_own_line(self):
+        self.t.db[SET][SET]["stores"][0]["roundup_code"] = "CHARITY"
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual([(p["kind"], p["code"], p["amount"]) for p in self.hotel.posted],
+                         [("charge", "FNB", 117.35), ("roundup", "CHARITY", 0.65)])
+        self.assertEqual((self.row("S1")["roundup"], self.row("S1")["clearing"]), (0.65, 118.0))
+        self.assertTrue(self.row("S1")["roundup_reference"].startswith("L-"))
+        self.assertEqual(self.row("S1")["tip_reference"], "")
+        self.assert_agree("S1")
+
+    def test_a_round_up_with_no_code_of_its_own_goes_on_the_charge_code(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))      # a row from an earlier package: no field
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual([(p["kind"], p["code"]) for p in self.hotel.posted], [("charge", "FNB"), ("roundup", "FNB")])
+        self.assert_agree("S1")
+
+    def test_a_charge_a_chip_tip_and_a_round_up_agree_to_the_cent(self):
+        sale(self.t, "S1", paid=((MODE, 106.68),), chip=((MODE, 10.67),), roundup=((MODE, 0.65),))
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 106.68), ("tip", 10.67), ("roundup", 0.65)])
+        refs = self.row("S1")
+        self.assertEqual(len({refs["charge_reference"], refs["tip_reference"], refs["roundup_reference"]}), 3)
+        self.assert_agree("S1")
+
+    def test_a_card_legs_round_up_never_reaches_the_folio(self):
+        sale(self.t, "S1", paid=(("Credit Card", 50.0), (MODE, 70.35)), roundup=(("Credit Card", 0.65),))
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 70.35)])
+        self.assert_agree("S1")
+
+    def test_a_typed_detail_tip_and_a_round_up_put_only_the_round_up_in_clearing(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),), tip="5", roundup=((MODE, 0.65),))
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 117.35), ("tip", 5.0), ("roundup", 0.65)])
+        self.assertEqual(round(self.row("S1")["clearing"], 2), self.clearing_put("S1"))
+
+    def test_a_return_of_a_rounded_up_sale_takes_off_only_its_charge(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
+        self.run_pass(("sale.booked", "S1"))
+        sale(self.t, "R1", paid=((MODE, -117.35),), is_return=1, against="S1")
+        self.run_pass(("return.booked", "R1"))
+        self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted if p["receipt"] == "R1"], [("charge", -117.35)])
+        self.assertEqual(self.row("R1")["clearing"], -117.35)
+        self.assertNotIn("roundup", self.row("R1"))
+
+    def test_a_cancelled_rounded_up_sale_says_the_round_up_stays(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
+        self.run_pass(("sale.cancelled", "S1"))
+        self.assertEqual((self.row("S1")["status"], self.row("S1")["clearing"]), ("Refused", 118.0))
+        self.assertIn("a round-up to the round-up account", self.row("S1")["message"])
+
+    def test_a_round_up_waits_with_its_charge_and_goes_once(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
+        self.hotel.mode = "down"
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual(self.row("S1")["status"], "Waiting")
+        self.hotel.mode = "up"
+        self.run_pass()
+        self.run_pass()
+        self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 117.35), ("roundup", 0.65)])
+        self.assert_agree("S1")
+
+    def test_a_sale_with_neither_reads_no_journal(self):
+        sale(self.t, "S1", paid=((MODE, 117.35),))
+        real, asked = self.t.list, []
+
+        def spy(dt, *a, **k):
+            asked.append(dt)
+            return real(dt, *a, **k)
+        self.t.list = spy
+        self.run_pass(("sale.booked", "S1"))
+        self.assertNotIn("Journal Entry", asked)
+
     def test_no_tip_code_posts_no_tip(self):
         self.t.db[SET][SET]["stores"][0]["tip_code"] = ""
         sale(self.t, "S1", tip="5")
