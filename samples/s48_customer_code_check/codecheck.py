@@ -180,8 +180,10 @@ def prompt(rule: dict, phone: str, name: str = "") -> str:
         f"Ask the customer for the {LENGTH}-digit code we sent to their phone ending {digits(phone)[-2:]}."
     if "cancel" in words.casefold():
         return words
+    last = words.rstrip(MARKS)[-1:]                          # the shop's own words with no stop: never run two together
+    stop = "." if last.isalnum() else ""
     for who in (plain(name, 140), "them"):
-        tail = f" No code: Cancel takes {who} off the sale."
+        tail = f"{stop} No code: Cancel takes {who} off the sale."
         if who and len(words) + len(tail) <= TEXT_MAX:
             return words + tail
     return words

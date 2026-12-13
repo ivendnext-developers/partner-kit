@@ -3,7 +3,7 @@
  "app": "pp_tsk",
  "prefix": "PP TSK",
  "title": "Store tasks and audits",
- "version": "0.1.1",
+ "version": "0.1.2",
  "publisher": "Partner Programme sample",
  "description": "A store's checklists (pre-opening, close-down, promotion readiness and any the retailer writes) answered on a page in Desk or in a handheld's browser, one tap an item, with photos. PP TSK Template holds the questions (Yes or no, Number with the range that is in order, Photo, Text), whether each is required, who gets its finding and in how many days, and which stores it opens in every day (blank: every warehouse marked a retail store). The service's pass, every 15 minutes, makes each store's PP TSK Run for the day and closes the to-dos of findings that are resolved. Two Desk pages, each sent the signed-in user: Checklists (every Desk user) and Certify checklists (PP TSK Supervisor). An answer No, or a number outside its range, makes a PP TSK Finding (store, question, answer, owner, fix-by date, status) and a ToDo for its owner, once; a photo is a private File attached to the run. Certification is refused while a required item has no answer. A field on Warehouse, Checklist findings go to, names a store's owner. A Notification e-mails a finding's owner the day after its fix-by date while it is open. The install makes the roles and the app's own user; role_rights give PP TSK Integration read on Warehouse and System Settings, and PP TSK Supervisor select on Warehouse. It reads no customer and posts nothing. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -433,7 +433,7 @@
      "fieldname": "section_answers",
      "fieldtype": "Section Break",
      "label": "Answers",
-     "description": "Answered on the Checklists page; an item out of order opens a finding for its owner."
+     "description": "Press Answer this checklist (on a phone, in the ⋯ menu at the top) to answer it, one tap an item. An item out of order opens a finding for its owner."
     },
     {
      "fieldname": "answers",

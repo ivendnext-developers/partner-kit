@@ -50,6 +50,10 @@ ivn try
 
 ## Versions
 
+### 1.0.2
+
+- From the cold re-walks of 14 Dec: *To bank* says to press **+** beside *Banking* at the top of the form (v16 shows no *Connections* heading). Manifest only.
+
 ### 1.0.1
 
 From the supermarket walk of 10 Dec, a cash office clerk's stumbles:

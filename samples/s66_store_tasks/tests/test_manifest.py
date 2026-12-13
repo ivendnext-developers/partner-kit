@@ -63,6 +63,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((a["record_type"], a["label"], a["service"], a["send_fields"]),
                          (tsk.RUN, "Answer this checklist", "door", "name"))
         self.assertEqual(set(subs), {"run", "certify"})
+        run = {f["fieldname"]: f for d in self.m["doctypes"] if d["name"] == tsk.RUN for f in d["fields"]}
+        self.assertIn("Answer this checklist", run["section_answers"]["description"])     # the re-walk of 14 Dec
         for s in subs.values():
             self.assertEqual((s["point"], s["page_placement"], s["page_send_user"], s["page_send_sale"]),
                              ("page", "Desk page", 1, 0))

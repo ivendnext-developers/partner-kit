@@ -206,7 +206,7 @@ def due_lines(waiting) -> list[str]:
             day, pct, days = due
             out.append(f"{label}: due on {day_text(day.isoformat())} ({pct:g}% off at {_n(days, 'day', 'days')} left).")
         else:
-            out.append(f"{label}: its item group has no First markdown set.")
+            out.append(f"{label}: no First markdown on its item group.")
     return out
 
 
@@ -293,6 +293,7 @@ def _n(n: int, one: str, many: str) -> str:
 WORDS = [("marked", "Marked down {}.", "lot", "lots"), ("already", "{} already marked down.", "lot", "lots"),
          ("removed", "Took the markdown off {}.", "lot", "lots"), ("not_due", "{} not yet due.", "lot", "lots"),
          ("past", "{} past its expiry date: take it off the shelf.", "lot", "lots"),
+         ("no_steps", "{} whose item group has no First markdown: ask whoever sets your prices to set one.", "lot", "lots"),
          ("idle", "{} disabled or with no stock: nothing to mark down.", "lot", "lots"),
          ("own_price", "{} with a price of the shop's own, left as it is.", "lot", "lots"),
          ("no_price", "{} whose item has no price on the list.", "lot", "lots"),
@@ -384,6 +385,6 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
             parts.append(_more(len(lines) - i))
             break
         parts.append(line)
-    warn = done < total or outcomes.get("changed") or outcomes.get("refused") or outcomes.get("no_price")
+    warn = done < total or outcomes.get("changed") or outcomes.get("refused") or outcomes.get("no_price") or outcomes.get("no_steps")
     return {"refresh": True, "message": {"title": "Mark down", "body": _fit(" ".join(parts) or "Nothing to do."),
                                          "level": "warning" if warn else "success"}}

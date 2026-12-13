@@ -306,9 +306,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_s5_a_lot_not_yet_due_or_with_no_steps_is_never_written(self):
         code, out = self.press("MILK-L3", "NAIL-L1", "BREAD-L2")
-        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "3 lots not yet due. MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 (25% off at 5 days left). NAIL-L1 (NAIL): its item group "
-                                                                  "has no First markdown set. BREAD-L2 (White loaf): due on 23 Oct 2026 "
-                                                                  "(30% off at 1 day left)."))
+        self.assertEqual((self.tenant.writes, out["message"]["body"], out["message"]["level"]), ([], '2 lots not yet due. 1 lot whose item group has no First markdown: ask whoever sets your prices to set one. MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 (25% off at 5 days left). And 2 more: press Mark down on one lot to read its price.', "warning"))
 
     def test_s6_the_nearest_group_with_steps_wins(self):
         self.press("BREAD-L1")     # Bakery's own 1 day 30%, not Food's 50%

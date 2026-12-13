@@ -73,6 +73,10 @@ class Select(unittest.TestCase):
         self.assertLessEqual(len(said), 140)
         self.assertTrue(codecheck.prompt(rule, "+254 700 000 301", "Savannah Ridge Hotels Ltd").endswith(
             "No code: Cancel takes Savannah Ridge Hotels Ltd off the sale."))
+        self.assertEqual(codecheck.prompt({"words": "Ask the buyer for the code we texted to their phone"}, "+254 700 000 301",
+                                          "Savannah Ridge Hotels Ltd"),
+                         "Ask the buyer for the code we texted to their phone. No code: Cancel takes Savannah Ridge Hotels Ltd off "
+                         "the sale.")                      # the walk of 14 Dec: the shop's words had no stop
         for words in ("Ask for the code. Cancel if they have none.", "x" * 120):
             self.assertEqual(codecheck.prompt({"words": words}, "+254 700 000 301", "Savannah Ridge Hotels Ltd"), words)
 

@@ -50,6 +50,10 @@ ivn try
 
 ## Versions
 
+### 1.1.5
+
+- From the cold re-walks of 14 Dec: The shop's own *Words the cashier reads* with no full stop get one before the Cancel sentence, so the two never run together. The service changed.
+
 ### 1.1.4
 
 - The words with the code field say what the till's *Cancel* does: *No code: Cancel takes ⟨the customer⟩ off the sale.*, naming the customer where it fits the till's 140 characters, else *them*. Cancel takes the customer off with no word, so a cashier whose buyer has no code to hand knows why the company is gone before she presses it. A retailer's own *Words the cashier reads* keep theirs, and gain the sentence where it fits and they do not already speak of Cancel. The service changed; the manifest's description says so, and nothing else in it changed.
