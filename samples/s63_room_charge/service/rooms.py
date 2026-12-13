@@ -150,7 +150,7 @@ def work_of(inv: dict, s: dict, leg_tip: float | None = 0.0, roundup: float = 0.
     room, guest = d.get(ROOM, ""), d.get(GUEST, "")
     unread = leg_tip is None
     leg_tip = 0.0 if is_return or unread else round(float(leg_tip or 0), 6)
-    roundup = 0.0 if is_return or unread else round(float(roundup or 0), 6)
+    roundup = 0.0 if unread else round(float(roundup or 0), 6)      # a return never carries one (the till refuses it)
     if is_return:
         tip = 0.0
     elif leg_tip:

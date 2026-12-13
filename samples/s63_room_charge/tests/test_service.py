@@ -492,6 +492,23 @@ class ThePost(Base):
         self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 117.35), ("roundup", 0.65)])
         self.assert_agree("S1")
 
+    def test_a_site_not_yet_updated_resends_a_waiting_round_up_whole(self):
+        """The hosted service moves before a site updates its app: that site's Post has no Round-up field, so the row it
+        keeps after a hotel outage holds the round-up only inside Clearing (Opus's review of S63 0.1.5)."""
+        sale(self.t, "S1", paid=((MODE, 117.35),), roundup=((MODE, 0.65),))
+        real = self.t.insert
+
+        def no_field(doc):                      # the site drops a key its record type does not have
+            return real({k: v for k, v in doc.items() if k != "roundup"})
+        self.t.insert = no_field
+        self.hotel.mode = "down"
+        self.run_pass(("sale.booked", "S1"))
+        self.assertNotIn("roundup", self.row("S1"))
+        self.hotel.mode = "up"
+        self.run_pass()
+        self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 117.35), ("roundup", 0.65)])
+        self.assert_agree("S1")
+
     def test_a_sale_with_neither_reads_no_journal(self):
         sale(self.t, "S1", paid=((MODE, 117.35),))
         real, asked = self.t.list, []

@@ -167,6 +167,16 @@ class Pass:
             if page is None:
                 return
 
+    def with_roundup(self, row: dict) -> dict:
+        """A row to send again, with its round-up. A site still on an earlier package has no Round-up field, so its row
+        keeps the round-up only inside Clearing: read it again from the sale's journal, or the resend would post the
+        charge without it (the first send posted both)."""
+        if "roundup" in row or row.get("return_of") or not float(row.get("clearing") or 0) > float(row.get("amount") or 0):
+            return row
+        inv, s = self.t.get("POS Invoice", row["name"]), self.stores.get(row.get("store") or "")
+        roundup = self.leg_extras(inv, s["mode"])[1] if inv and s else 0.0
+        return dict(row, roundup=roundup) if roundup else row
+
     def rows(self, status: str) -> list[dict]:
         # every field ("*"): a site still on an earlier package has no Round-up field, and a read naming it would be refused
         return self.t.list(self.table, [["status", "=", status]], ["*"])
@@ -177,7 +187,7 @@ class Pass:
         self.read_feed()
         for row in self.rows("Waiting"):
             self.t.update(self.table, row["name"], {"status": "Sending"})
-            self.send(row)
+            self.send(self.with_roundup(row))
         return self.count
 
 
