@@ -44,6 +44,10 @@ ivn try
 
 ## Versions
 
+### 1.1.9
+
+- A lot not yet due says when: *MVF-DA-01 (Natural yoghurt 500 ml): due on 11 Dec 2026 (25% off at 2 days left).* It read only *1 lot not yet due.* A lot whose item group has no markdown steps says so; a lot past its expiry date says *take it off the shelf*; a disabled lot or one with no stock says there is nothing to mark down. A lot marked down shows its old and new price: *AED 3.99 → 2.99 until 26 Oct 2026.* The question reads *Mark down each lot you chose that is due? The answer shows its old and new price, or the day it is due.*: a question is fixed text, so the prices are in the answer. Manifest 0.2.7; the service changed.
+
 ### 1.1.8
 
 - *Mark down*'s question says in a stock officer's words what the press does, for one lot or many: *Lower the price of each lot you chose by its item group's first markdown, or its last one nearer expiry, until the lot expires?* It read *these lots* for one lot, and *steps* where the item group says *First markdown* and *Last markdown*. The question is fixed text, so the answer still names each lot's price and its last day. Manifest 0.2.6; the service is unchanged.

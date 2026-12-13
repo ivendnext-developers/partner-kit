@@ -50,6 +50,10 @@ ivn try
 
 ## Versions
 
+### 1.1.4
+
+- The words with the code field say what the till's *Cancel* does: *No code: Cancel takes ⟨the customer⟩ off the sale.*, naming the customer where it fits the till's 140 characters, else *them*. Cancel takes the customer off with no word, so a cashier whose buyer has no code to hand knows why the company is gone before she presses it. A retailer's own *Words the cashier reads* keep theirs, and gain the sentence where it fits and they do not already speak of Cancel. The service changed; the manifest's description says so, and nothing else in it changed.
+
 ### 1.1.3
 
 - The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.

@@ -170,13 +170,21 @@ def mobile_of(phone: str) -> str:
     return number
 
 
-def prompt(rule: dict, phone: str) -> str:
+def prompt(rule: dict, phone: str, name: str = "") -> str:
     """The words with the code field: the rule's own, else the app's, which name the last two digits of the number the
-    code went to, so the customer can say *that is not my number*."""
+    code went to, so the customer can say *that is not my number*. Then what the till's Cancel does (CCCCANCELWORDS: it
+    takes the customer off the sale with no word), naming the customer where it fits the till's 140 characters, else
+    *them*; a retailer's own words that already speak of Cancel, or leave no room, stay as they are."""
     own = plain(rule["words"])
-    if own.strip(MARKS):
-        return own
-    return f"Ask the customer for the {LENGTH}-digit code we sent to their phone ending {digits(phone)[-2:]}."
+    words = own if own.strip(MARKS) else \
+        f"Ask the customer for the {LENGTH}-digit code we sent to their phone ending {digits(phone)[-2:]}."
+    if "cancel" in words.casefold():
+        return words
+    for who in (plain(name, 140), "them"):
+        tail = f" No code: Cancel takes {who} off the sale."
+        if who and len(words) + len(tail) <= TEXT_MAX:
+            return words + tail
+    return words
 
 
 def on_select(ctx: dict, rules: dict, tree: dict) -> dict:
@@ -195,7 +203,8 @@ def on_select(ctx: dict, rules: dict, tree: dict) -> dict:
             return {"verdict": "allow"}
         return {"verdict": "refuse",
                 "reason": plain(f"Customers in {plain(name, 40)} need a code, and this customer has no mobile number.")}
-    return {"verdict": "challenge", "prompt": prompt(rule, mobile_of(who["phone"])), "length": LENGTH}
+    return {"verdict": "challenge", "prompt": prompt(rule, mobile_of(who["phone"]), who.get("customer_name") or ""),
+            "length": LENGTH}
 
 
 def new_code() -> str:

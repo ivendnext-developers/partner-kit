@@ -252,7 +252,7 @@ class Service:
         groups = markdown.groups_of(door.rows("Item Group", ["name", "lft", "rgt", *markdown.DAYS, *markdown.PCT], []))
         prices = door.rows("Item Price", PRICE_FIELDS, [["price_list", "in", [price_list, *others]],
                                                         ["item_code", "in", items]]) if items else []
-        outcomes, done, shown = {}, 0, []
+        outcomes, done, shown, waiting = {}, 0, [], []
         for name in lots:
             if done and self.clock() - t0 > BUDGET_S:
                 break
@@ -264,13 +264,22 @@ class Service:
                 if why:
                     outcome = why
                     break
+            if outcome == "not_due":        # say why, and when, never a bare count (APPDESKWORDS)
+                expiry = markdown.date_of(lot.get("expiry_date"))
+                if expiry and expiry < today:
+                    outcome = "past"
+                elif lot.get("disabled") or (isinstance(lot.get("batch_qty"), (int, float)) and lot["batch_qty"] <= 0):
+                    outcome = "idle"
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
             done += 1
             item = item_rows.get(lot.get("item")) or {}
             now = markdown.shown_price(name, prices, writes, price_list, item.get("stock_uom")) \
                 if outcome in ("marked", "already") else None
-            if now:         # what the lot rings at now, so the person who pressed sees the price, not just a count
-                shown.append((name, item.get("item_name") or lot.get("item") or "", *now))
+            if now:         # what the lot rings at now, and before, so the person who pressed sees both prices
+                was = markdown.was_price(lot.get("item"), prices, price_list, today, now[2], item.get("stock_uom"))
+                shown.append((name, item.get("item_name") or lot.get("item") or "", *now, was))
+            elif outcome == "not_due":
+                waiting.append((name, item.get("item_name") or lot.get("item") or "", markdown.due_of(lot, item, groups), ""))
         swept = 0
         if self.clock() - t0 <= BUDGET_S:
             old = door.rows("Item Price", ["name", "note", "valid_upto"],
@@ -280,7 +289,7 @@ class Service:
                     break
                 if not self.write(door, ("delete", r)):
                     swept += 1
-        return markdown.answer(outcomes, done, len(lots), swept, shown, pl.get("currency") or "", exponent)
+        return markdown.answer(outcomes, done, len(lots), swept, shown, pl.get("currency") or "", exponent, waiting)
 
     def timed(self, door, lots: list[str]) -> dict:
         """``mark_down`` with every site call sharing one deadline, ``PRESS_S`` from now."""
