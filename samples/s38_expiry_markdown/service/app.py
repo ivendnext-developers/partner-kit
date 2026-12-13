@@ -279,8 +279,9 @@ class Service:
                 was = markdown.was_price(lot.get("item"), prices, price_list, today, now[2], item.get("stock_uom"))
                 since = None
                 if outcome == "already":    # the press found it marked down: say since when (the re-walk of 14 Dec)
+                    unit = now[2] or item.get("stock_uom")       # the unit of the price the answer shows
                     mine = [r for r in prices if r.get("batch_no") == name and markdown.own(r)
-                            and (r.get("price_list") or price_list) == price_list]
+                            and (r.get("price_list") or price_list) == price_list and (r.get("uom") or unit) == unit]
                     since = max((r.get("valid_from") or "" for r in mine), default="") or None
                 shown.append((name, item.get("item_name") or lot.get("item") or "", *now, was, since))
             elif outcome == "not_due":
