@@ -109,7 +109,7 @@
   ],
   "automation_flows": [
    "Automation flows (v16)",
-   "When a record is made, changed, submitted or cancelled, set or add to your app's own fields, make one of your own records, or tell the record's owner, as your app's own user."
+   "When a record is made, changed, submitted or cancelled, set or add to your app's own fields, make one of your own records, or tell the record's owner or assignees, as your app's own user ([the recipe](../../recipes/automation_flows.md))."
   ],
   "notifications": [
    "Notifications",

@@ -92,7 +92,7 @@ KINDS = (
     ("scan_sources", "a table of your customer's own unit codes the till's scan reads", "s19", "recipes/unit_codes.html"),
     ("register_books", "the books of a regulated-stock register", "s41", "recipes/regulated_register.html"),
     ("automation_flows", "a flow (v16) that sets your app's own fields or makes your own record when a record changes, as your "
-     "app's own user", None, "contracts/pages/what_an_app_may_not_do.md"),
+     "app's own user", None, "recipes/automation_flows.html"),
     ("fiscal_readers", "one outside fiscal service's result on the sale", None, "guide/07_manifests.html"),
     ("extension_modules", "a certified module for the check before payment or pricing", None, "guide/07_manifests.html"),
 )
@@ -128,7 +128,7 @@ def readme(prefix: str, app: str) -> str:
         elif ex:
             how = f"needs a service: start from sample {ex.upper()}, `ivn add {ex}`"
         elif kind == "automation_flows":
-            how = "v16 sites only; no service: read the reference"
+            how = "v16 sites only; no service: read the recipe"
         else:
             how = "needs a service and a certificate: read its chapter"
         label = "the recipe" if page.startswith("recipes/") else "the guide" if page.startswith("guide/") else "the reference"

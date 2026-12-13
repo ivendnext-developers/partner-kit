@@ -10,7 +10,7 @@ A manifest is a file of data, not code. It adds your record types, fields, scree
 >
 > *Technical note:* a package installs from the **App library**, or manually from the **Retail Extension Package** screen in Desk; a module is a **Retail Extension Module** record that the retailer's administrator adds in Desk, or your package installs, at an extension point that takes one ([the Wasm kit](../tools/wasm_kit/README.md)).
 
-**Reference implementation:** [Ship your data in a manifest](../recipes/manifest.md) · [Approvals by workflow](../recipes/approvals.md) · the checker [`../tools/manifest/`](../tools/manifest/) · [`../samples/s11_approvals/manifest.json`](../samples/s11_approvals/manifest.json) (one workflow on the customer's Purchase Order) · [`../samples/s2_bins/manifest.json`](../samples/s2_bins/manifest.json) (five record types, a field on Item, a print format, a workspace, webhooks) · [`../samples/s4_receipt_pack/`](../samples/s4_receipt_pack/) (a print format alone).
+**Reference implementation:** [Ship your data in a manifest](../recipes/manifest.md) · [Approvals by workflow](../recipes/approvals.md) · [Automation flows](../recipes/automation_flows.md) (v16) · the checker [`../tools/manifest/`](../tools/manifest/) · [`../samples/s11_approvals/manifest.json`](../samples/s11_approvals/manifest.json) (one workflow on the customer's Purchase Order) · [`../samples/s2_bins/manifest.json`](../samples/s2_bins/manifest.json) (five record types, a field on Item, a print format, a workspace, webhooks) · [`../samples/s4_receipt_pack/`](../samples/s4_receipt_pack/) (a print format alone).
 
 ## When to use it
 
