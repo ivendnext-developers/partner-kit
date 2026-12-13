@@ -145,7 +145,12 @@ def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict]
     banking handed over after the clerk closed) is counted here. A ticked reason on a *Cash Out* is a pick-up to the
     safe; on a *Cash In* it is change from the safe, counted with the floats issued."""
     counted = counted or set()
-    days = {o["name"]: o for o in openings if o.get("name")}
+    # a till day that names no terminal takes its close's (COFDESKWALK 4: a float read *MVF Thika Road — Checkout*, the
+    # profile, beside its close's *Lane 1*), so the clerk matches each float to its lane
+    lane = {c.get("pos_opening_entry"): c.get("custom_pos_terminal") for c in closes
+            if c.get("pos_opening_entry") and c.get("custom_pos_terminal")}
+    days = {o["name"]: (o if o.get("custom_active_pos_terminal") or o["name"] not in lane
+                        else dict(o, custom_active_pos_terminal=lane[o["name"]])) for o in openings if o.get("name")}
     shut = {c["name"]: c for c in closes if c.get("name") and (CLOSE, c["name"], "") not in counted}
     lines = []
 
@@ -349,6 +354,7 @@ def safe_summary(out: dict, reviews: int, treasury: int, currency: str = "") -> 
         (FLOAT, "float issued", "floats issued"), (PICKUP, "pick-up", "pick-ups"), (CLOSE, "till close", "till closes"),
         (BANKING, "banking", "bankings"), ("Petty cash", "petty cash line", "petty cash lines"),
         ("Other in", "other in", "others in"), ("Other out", "other out", "others out")) if n[k]]
+    currency = ""                   # the form shows its own currency sign: one word for money (COFDESKWALK polish)
     text = (f"Expected {_amt(out['expected'], currency)} (opening {_amt(out['opening'])}, in {_amt(out['total_in'])}, "
             f"out {_amt(out['total_out'])}).")
     if not out["counted_in"]:

@@ -50,6 +50,17 @@ ivn try
 
 ## Versions
 
+### 1.0.1
+
+From the supermarket walk of 10 Dec, a cash office clerk's stumbles:
+- *Work out the safe*, *Close the safe day* and *Work out the banking* answer with the form itself once a count is in: no box over a form that kept its old *Difference* and *To bank* until the box closed. With nothing counted yet, the box still says what to do next. The safe's words use the form's own money sign (it read *KES* beside *Sh*).
+- The safe's float lines name the lane, as its till closes do: a till day that names no terminal takes its close's (it read the POS Profile).
+- *Counted* says *save, then press Work out the safe* (the button shows on a saved safe day). *To bank* says to close the day, then make its Banking.
+- A Banking on an open safe day is refused at its first save, in the words *Work out the banking* used to give later. The Cash collection receipt is the Banking's default print.
+- *Hand over* appears once the crew's ID and the signed receipt are in, and *Handed over on* starts at today: no confirm that is then refused.
+- *Worked out* is hidden: the service writes the time in UTC, not the store's zone (*Worked out by* and the record's history say when and who).
+- The recipe's *What the retailer does* gains the step that puts *Safe day* and *Banking* on the Retail workspace.
+
 ### 1.0.0
 
 - First version in the kit: the safe's day worked out from the tills' days and closes, the banking and its hand-over, cash audits, and a variance review of every till close with a difference.

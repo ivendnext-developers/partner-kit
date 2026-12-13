@@ -239,7 +239,7 @@ class Service:
                                                                        "custom_active_pos_terminal"], when, timeout=t)}
         if with_closes:
             calls["closes"] = lambda t: door.rows("POS Closing Entry", ["name", "pos_profile", "posting_date",
-                                                                        "custom_pos_terminal", "user"], when,
+                                                                        "custom_pos_terminal", "user", "pos_opening_entry"], when,
                                                   timeout=t)
         out.update(self.side(t0, **calls))
         return out
@@ -322,7 +322,7 @@ class Service:
                                "total_in": out["total_in"], "total_out": out["total_out"],
                                "expected": out["expected"], "difference": out["difference"],
                                "to_bank": out["to_bank"], "company": out["company"], "currency": out["currency"],
-                               "worked_out_by": user, "worked_out_at": _now(),
+                               "worked_out_by": user,   # worked_out_at: hidden from 1.0.1, the service cannot know the site's zone
                                "modified": d.get("modified")})
 
     def safe(self, door, d: dict, user: str, t0: float, close: bool = False) -> dict:
@@ -345,8 +345,10 @@ class Service:
         if refused:
             return _warning(refused, refresh=True)
         if close:
-            return cof.message("Closed. " + words, refresh=True)
-        return cof.message(words, "success" if out["counted_in"] and not out["difference"] else "info", refresh=True)
+            return {"refresh": True}       # the form is the answer: closed, its figures and summary (COFDESKWALK 3)
+        if out["counted_in"]:              # counted: the form is the answer, never a box over its old figures (COFDESKWALK 3)
+            return {"refresh": True}
+        return cof.message(words, "info", refresh=True)     # nothing counted yet: the box says what to do next
 
     # ── the banking ──
 
@@ -403,7 +405,9 @@ class Service:
             return _warning(refused, refresh=True)
         if hand_over:
             return cof.message(f"Handed over: {cof._amt(out['prepared'], cur)}. The banking is locked.", refresh=True)
-        return cof.message(words, "success" if counted else "info", refresh=True)
+        if counted:                        # the banking's figures and summary are on its form
+            return {"refresh": True}
+        return cof.message(words, "info", refresh=True)
 
     # ── the audit ──
 

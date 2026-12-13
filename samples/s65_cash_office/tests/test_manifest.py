@@ -80,7 +80,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(set(locks[f"{P} Safe Day"]["locked_fields"]),
                          safe - {"store", "date", "company", "currency"})
         bank = {f for f in self.fields("Banking") if not f.startswith(("cb_", "sb_"))}
-        self.assertEqual(set(locks[f"{P} Banking"]["locked_fields"]), bank - {"store", "company", "currency"})
+        self.assertEqual(set(locks[f"{P} Banking"]["locked_fields"]), bank - {"store", "company", "currency", "safe_day_state", "close_first"})   # 1.0.1: the save rule's helpers, never typed
         self.assertEqual(locks[f"{P} Variance Review"]["states"], [f"{P} Accepted"])
 
     def test_five_buttons_each_sending_only_the_name_to_its_own_address(self):

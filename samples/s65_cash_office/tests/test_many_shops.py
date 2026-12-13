@@ -73,7 +73,7 @@ class ManyShops(unittest.TestCase):
 
     def test_each_site_is_written_with_its_own_key_under_the_librarys_prefix(self):
         for secret, site in (("safe-a", A), ("safe-b", B)):
-            self.assertIn("Expected 54,350.00 KES", self.press(secret, site)[1]["message"]["body"])
+            self.assertIn("Expected 54,350.00 (opening", self.press(secret, site)[1]["message"]["body"])
         self.assertEqual({u: d.key for u, d in self.doors.items()},
                          {f"https://{A}": "key-a:sec-a", f"https://{B}": "key-b:sec-b"})
         self.assertEqual((cof.SAFE, cof.FIELD, cof.R_TREAS),
