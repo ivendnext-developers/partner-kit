@@ -4,25 +4,24 @@ title: Selling on Amazon from the stores' stock and prices
 area: integrations
 topic: online-shops-and-orders
 asks: Our Amazon.com or Amazon.ca seller account's orders come in, and our stock and prices go to our Amazon listings
-status: ready-with-limits
-door: our-connector
-blocked-by: -
+status: not-yet
+door: request
+blocked-by: product-work
 recipe: guide/10_integrations.md
 sample: none
 request: -
-app: ivendnext_marketplaces = Amazon
-verified: read 2026-12-13 · the App library's Amazon card; not run on a site
+verified: read 2026-12-13 · the help site's *Which systems connect today* (*Coming soon*) and the App library's Amazon card; not run on a site
 ---
 ## What you build
-Our Amazon connector, an App library app sold by key. Every five minutes it brings each new Amazon order in as a sales order with Amazon's own prices and tax, for the store to pick, pack and deliver, or with its delivery note and invoice when Amazon ships it. It sends the free stock of the chosen warehouses, less a buffer, and the prices to the customer's listings, and checks each Amazon settlement against the invoices.
+Nothing yet: our Amazon connector is *Coming soon* on the help site's *Which systems connect today*, with no date, and cannot be added to a site until that page marks it *Available*. As built today, every five minutes it brings each new Amazon order in as a sales order with Amazon's own prices and tax, for the store to pick, pack and deliver, or with its delivery note and invoice when Amazon ships it. It sends the free stock of the chosen warehouses, less a buffer, and the prices to the customer's listings, and checks each Amazon settlement against the invoices.
 
 ## Limits
-- Ask us which release carries it for the customer before you quote it: each connector is proved against the customer's own system before it goes live.
-- Amazon.com and Amazon.ca only.
-- It updates listings that already exist on Amazon; it creates none.
-- An order waits until Amazon releases its prices; a cancelled order cancels its sales order.
-- Settlement differences are recorded for a person to review; Amazon's fees and payouts are not posted to the books.
-- Amazon asks the seller to give iVendNext access again after 365 days.
+- **Ask us:** whether it will be released in time for the customer's go-live; what it does can still change before its release.
+- As built today: Amazon.com and Amazon.ca only.
+- As built today: it updates listings that already exist on Amazon; it creates none.
+- As built today: an order waits until Amazon releases its prices; a cancelled order cancels its sales order.
+- As built today: settlement differences are recorded for a person to review; Amazon's fees and payouts are not posted to the books.
+- As built today: Amazon asks the seller to give iVendNext access again after 365 days.
 
 ## Tell the customer
-Orders from your Amazon.com or Amazon.ca seller account arrive as sales orders against your stores' stock, and your stock and prices go to your existing Amazon listings; settlements are checked against your invoices.
+Our Amazon connector is coming, with no date yet; until then a partner brings Amazon orders in and sends stock with an outside app (the card *own-online-shop*).

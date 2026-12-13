@@ -3,24 +3,24 @@ id: first-expiry-first-out
 title: First-expiry-first-out at the till
 area: stock
 topic: batches-and-expiry
-asks: The till sells the batch that expires first
+asks: The till sells the lot that expires first, and a lot too close to its date is warned or refused
 status: ready-with-limits
 door: configure
 blocked-by: -
 recipe: none
 sample: none
 request: -
-verified: carried 2026-10-16 · not re-run (read in the product's `serial_batch.py` `list_lots` at POS origin/development 3a2335e0a; not walked on a till)
+verified: read 2026-12-13 · the till's and the engine's code in the December release (the POS Profile's lot fields and the till's lot policy); not run on a site
 ---
 ## What you build
-Nothing of yours: switch batch tracking on for the item (card batches-and-expiry). At the batch pick the till lists the item's lots with the earliest expiry first, lots with no expiry last and empty lots at the bottom, and proposes the earliest-expiry lot or lots for the quantity, splitting across lots when one is short for a line in the stock unit (`list_lots`, `business_logic/serial_batch.py`).
+Settings in iVendNext Desk, on the POS Profile: *Lot choice at the till* (*Suggest* proposes the lot that expires first; *Enforce first expiry* needs a manager and a reason for any other lot), *Minimum days left on a lot* and *A lot under the minimum* (*Warn* or *Refuse*). An item can set its own minimum and choice. The lot sold prints on the receipt, and a lot near its date shows its days left in the search. Batch tracking on the item comes first (the card *batches-and-expiry*).
 
 ## Limits
-- The cashier confirms the pick: a proposal, not an assignment. The server checks the pick again at checkout and refuses one that does not add up to the quantity.
-- A line sold in a pack unit takes one lot for the whole line: the earliest lot that holds it, or none.
-- The order is by expiry date alone. It does not follow the retailer's Stock Settings choice of first-in or first-expiry; a till that assigns lots by itself in that order is a product decision, not a door (ask us if the customer needs it).
-- For an item that has both batches and serial numbers, the till books each unit with the batch its serial number carries.
-- Offline, a batch line is added without a pick (read in the till's code, not walked).
+- Set Stock Settings *Pick Serial / Batch Based On* to *Expiry*: the POS Profile warns while it is not.
+- Offline the till proposes the first-expiring lot and keeps the policy; choosing another lot needs a connection, and the manager's override needs the approve-override right.
+- Only the till applies the policy: Desk's own POS and the API do not.
+- A line sold in a pack unit takes one lot for the whole line.
+- Not run on a site.
 
 ## Tell the customer
-At the batch pick the till suggests the lot that expires first, and the cashier confirms it.
+The till sells the lot that expires first; another lot needs a manager and a reason, and a lot too close to its date is warned or refused, as you choose.

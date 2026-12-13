@@ -114,9 +114,9 @@ check("planted: chapter 1c out of the index turns its words red", planted4.lengt
 
 const filtered = search.rank(ms, "approval", { area: "till" });
 check("a filter narrows the results to needs of that area", filtered.length > 0 && filtered.every((r) => r.k === "need" && r.ar === "till"));
-const browse = search.rank(ms, "", { status: "not-possible" });
+const browse = search.rank(ms, "", { status: "not-yet" });
 check("a filter with no words lists every need it matches",
-      browse.length === docs.filter((d) => d.st === "not-possible").length && browse.length > 0);
+      browse.length === docs.filter((d) => d.st === "not-yet").length && browse.length > 0);
 
 // the developer's words (HOWITWORKS-B): each finds the map or the record types among the first six pages (the questions page,
 // which answers them in a line and links the map, may lead), and the map or the record types is first or second for the words

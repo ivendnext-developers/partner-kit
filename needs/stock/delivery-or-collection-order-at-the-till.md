@@ -1,0 +1,27 @@
+---
+id: delivery-or-collection-order-at-the-till
+title: A delivery or collection order taken at the till, with a deposit
+area: stock
+topic: moves-and-orders
+asks: Take an order at the till for delivery or for collection on a later day, with a deposit and the rest paid at hand-over
+status: ready-with-limits
+door: configure
+blocked-by: -
+recipe: none
+sample: none
+request: -
+related: sell-from-another-stores-stock, layaway-and-special-orders
+verified: read 2026-12-13 · the help site's *Endless Aisle and Delivery* and the till's code in the December release; not run on a site
+---
+## What you build
+Nothing to build: the till's order screen. The order goes on a delivery plan, with its dates and delivery charge, and the customer's address, or on the store's pickup plan for a day. The cashier takes a deposit (half, full or any amount), and the balance is taken when the goods are delivered or collected.
+
+## Limits
+- Needs a named customer, a plan for every line and, for a delivery, an address; checked again when the order is submitted.
+- An order rings apart from goods taken today.
+- An order with a serial or lot item is handed over at a register, where the unit is scanned.
+- Delivery charges come from the plan; the cashier does not type them.
+- Not run on a site.
+
+## Tell the customer
+Customers order at the till for delivery or for collection, pay a deposit, and pay the rest when the goods are handed over.

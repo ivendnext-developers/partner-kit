@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/configure_no_code.md
 sample: samples/s5_config_pack
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-13 · the engine's promotion in the December release (a customer group can only be excluded; its *Loyalty Level* option is not read); the rest carried 2026-10-15, not re-run
 popular: yes
 ---
 ## What you build

@@ -40,7 +40,8 @@ class Chapter16Rows(unittest.TestCase):
 
     def test_a_door_whose_only_card_is_removed_is_red(self):
         kit = self.kit()
-        (kit / "needs" / "integrations" / "outside-fiscal-result.md").unlink()     # the only card on door fiscal-reader
+        for card in ("integrations/outside-fiscal-result.md", "setup/country-tax-rules.md"):     # the cards on door fiscal-reader
+            (kit / "needs" / card).unlink()
         r = self.run_on(kit)
         self.assertEqual(r.returncode, 1)
         self.assertIn("no Ready card has door fiscal-reader", r.stdout)

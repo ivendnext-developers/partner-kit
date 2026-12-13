@@ -704,10 +704,12 @@ class SiteTests(unittest.TestCase):
         self.assertTrue(all((self.out / d["page"]).exists() for d in data))
         self.assertTrue(all(d["answer"]["code"] in "SCXFN" and d["answer"]["words"] for d in data))   # the RFP skill reads it
         by_id = {d["id"]: d for d in data}
-        self.assertEqual(by_id["erp-netsuite"]["answer"], {"source": "listed-app", "words": "listed app", "code": "C", "apps": ["NetSuite"]})
-        page = (self.out / by_id["erp-netsuite"]["page"]).read_text("utf-8")
+        self.assertEqual(by_id["erp-sap-business-one"]["answer"],
+                         {"source": "listed-app", "words": "listed app", "code": "C", "apps": ["SAP Business One"]})
+        page = (self.out / by_id["erp-sap-business-one"]["page"]).read_text("utf-8")
         self.assertIn("Where the answer comes from:", page)
-        self.assertIn("listed app (C): NetSuite", page)
+        self.assertIn("listed app (C): SAP Business One", page)
+        self.assertEqual(by_id["erp-netsuite"]["answer"], {"source": "not-yet", "words": "not yet", "code": "F", "apps": []})
 
     # ── what next, related needs, Plan a project (SITENEXT) ─────────────────────────────────────────────────────────
     def test_every_card_has_a_what_next_panel_by_its_verdict(self):
@@ -717,7 +719,7 @@ class SiteTests(unittest.TestCase):
                       'href="../../samples/s23_till_guard/index.html"', 'href="../../sandbox.html"', "Run the checks", "Release"):
             self.assertIn(words, part)
         self.assertIn('href="../../plan.html?needs=line-quantity-cap"', part)
-        self.assertIn("Instead:", (self.out / "needs/prices/fee-or-surcharge.html").read_text("utf-8").split('id="what-next"')[1])
+        self.assertIn("Ask us", (self.out / "needs/integrations/erp-netsuite.html").read_text("utf-8").split('id="what-next"')[1])
         settings = (self.out / "needs/stock/branch-sees-own-stock.html").read_text("utf-8").split('id="what-next"')[1]
         self.assertNotIn("the kit's checks", settings)                      # nothing to code: checked and released as settings
         self.assertIn("Make the same settings on the customer's site", settings)
@@ -728,8 +730,8 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn("Until then", (self.out / "needs/till/money-columns-on-till.html").read_text("utf-8"))   # a restriction is no stop-gap
         self.assertIn("Start from:</strong> <a", (self.out / "needs/documents/receipt-own-lines.html").read_text("utf-8"))
         self.assertNotIn(">contracts/pages/receipt.md<", (self.out / "needs/documents/receipt-own-lines.html").read_text("utf-8"))
-        named = (self.out / "needs/setup/country-tax-rules.html").read_text("utf-8")
-        self.assertIn('(the card <a href="../integrations/outside-fiscal-result.html">', named)    # the card a limit names, linked
+        named = (self.out / "needs/integrations/erp-business-central.html").read_text("utf-8").split('id="what-next"')[1]
+        self.assertRegex(named, r'\(the card <a href="(\.\./integrations/)?erp-in-step-both-ways\.html">')    # the card a limit names, linked
 
     def test_a_not_yet_card_waiting_on_an_extension_point_asks_for_it(self):
         # since POS train T12 no card in the kit waits on an extension point: the test plants one in a copy of the kit
@@ -814,7 +816,7 @@ class SiteTests(unittest.TestCase):
 
     def test_chapter_16_carries_the_tables_built_from_the_cards(self):
         self.assertIn('href="../needs/till/line-quantity-cap.html"', (self.out / "guide/16_possible_not_possible-possible-more.html").read_text("utf-8"))   # Possible today
-        self.assertIn('href="../needs/prices/fee-or-surcharge.html"', (self.out / "guide/16_possible_not_possible-rules.html").read_text("utf-8"))          # When the product has no door
+        self.assertIn('href="../needs/integrations/erp-netsuite.html"', (self.out / "guide/16_possible_not_possible-rules.html").read_text("utf-8"))      # When the product has no door
 
     def test_recipes_and_samples_show_the_needs_they_serve_and_a_reference_recipe_shows_none(self):
         self.assertIn('id="needs-this-serves"', (self.out / "recipes/till_guard.html").read_text("utf-8"))

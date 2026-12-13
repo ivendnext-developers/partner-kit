@@ -74,11 +74,17 @@ const waiting = { ...productWork, id: "a-planted-need-waiting-on-an-extension-po
 check("every request form in the catalogue opens the public feedback page",
       forms.length > 0 && forms.every((f) => f.url === FORM), JSON.stringify(forms[0]));
 
+// A Not possible card, built here: since NEEDSCAT catch-up 2 (13 Dec) no card in the kit is Not possible. It is a card of the
+// kit's given the verdict, the door none and its last build step, and an Instead line.
+const [base] = pick(["line-quantity-cap"]);
+const breaksARule = { ...base, id: "a-planted-need-that-breaks-a-rule", status: "not-possible", verdict: "Not possible", door: "none",
+  build_step: Math.max(...catalogue.map((c) => c.build_step)) + 1, limits: ["**Instead:** put the fee on the sale as an item the cashier adds."] };
+
 // 3. a set with a Not yet card and a Not possible one: they come last; the request is filed once, the Instead line kept
 {
-  const cards = [waiting, ...pick(["fee-or-surcharge", "line-quantity-cap"])];
+  const cards = [waiting, breaksARule, ...pick(["line-quantity-cap"])];
   check("not yet: the ready need first, then the request, then the not possible one",
-        same(idsOf(plan.order(cards)), ["line-quantity-cap", waiting.id, "fee-or-surcharge"]), idsOf(plan.order(cards)).join(", "));
+        same(idsOf(plan.order(cards)), ["line-quantity-cap", waiting.id, breaksARule.id]), idsOf(plan.order(cards)).join(", "));
   const rq = plan.requests(cards);
   check("not yet: one request to file, P-PLANTED, with its form",
         rq.forms.length === 1 && rq.forms[0].handle === "P-PLANTED" && rq.forms[0].url === FORM, JSON.stringify(rq.forms));
