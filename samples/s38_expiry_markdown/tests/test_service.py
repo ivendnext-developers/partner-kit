@@ -306,7 +306,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_s5_a_lot_not_yet_due_or_with_no_steps_is_never_written(self):
         code, out = self.press("MILK-L3", "NAIL-L1", "BREAD-L2")
-        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "2 lots not yet due. 1 lot whose item group has no First markdown: set one on the item group. "
+        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "2 lots not yet due. 1 lot whose item group has no First markdown: ask whoever sets your prices to set one. "
                                                                   "MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 (25% off at 5 days left). "
                                                                   "BREAD-L2 (White loaf): due on 23 Oct 2026 (30% off at 1 day left)."))
 

@@ -483,7 +483,7 @@ class Service:
         else:   # a draft the back office dated earlier keeps its date: the words say which
             words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on "
                      f"{consign.owed_words(p.get('sales_total'), cur)} sold since the last payout, up to {upto}. "
-                     f"Payout {name} is a draft: check its lines, then pay it.")
+                     f"Payout {name} is a draft: whoever pays consignors checks its lines and pays it.")
         self.fill_shares(door, t0)
         # the figures, and the consignor refreshed with them: never open_record, which the site refuses for a presser who
         # may not read payouts (the walk of 14 Dec: a shop's Role Permissions Manager copy had replaced the app's rights)

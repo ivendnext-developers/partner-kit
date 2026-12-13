@@ -69,6 +69,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(n["recipients"], [{"receiver_by_role": f"{n['document_type'].rsplit(' ', 1)[0]} Reader"}])
         words = self.m["translations"][0]["words"]
         self.assertIn("sales mail", words[n["document_type"]])
+        self.assertIn("Daily flash reader", self.report["section_day"]["description"])   # shown on every flash
 
     def test_an_approved_flash_is_locked_whole(self):
         (rule,) = self.m["save_rules"]

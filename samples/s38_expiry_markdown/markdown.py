@@ -293,7 +293,7 @@ def _n(n: int, one: str, many: str) -> str:
 WORDS = [("marked", "Marked down {}.", "lot", "lots"), ("already", "{} already marked down.", "lot", "lots"),
          ("removed", "Took the markdown off {}.", "lot", "lots"), ("not_due", "{} not yet due.", "lot", "lots"),
          ("past", "{} past its expiry date: take it off the shelf.", "lot", "lots"),
-         ("no_steps", "{} whose item group has no First markdown: set one on the item group.", "lot", "lots"),
+         ("no_steps", "{} whose item group has no First markdown: ask whoever sets your prices to set one.", "lot", "lots"),
          ("idle", "{} disabled or with no stock: nothing to mark down.", "lot", "lots"),
          ("own_price", "{} with a price of the shop's own, left as it is.", "lot", "lots"),
          ("no_price", "{} whose item has no price on the list.", "lot", "lots"),

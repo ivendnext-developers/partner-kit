@@ -33,7 +33,7 @@ More: the [recipe](../../recipes/store_tasks.md).
 2. On each store's warehouse, **Checklist findings go to**: the store's manager. A question may name a different owner on the template (*Finding goes to*). With neither, the finding goes to whoever last saved the template (head office), and the page says who has it.
 3. The three example templates (*Pre-opening*, *Close-down*, *Promotion readiness*): change the questions to yours, tick **Opens every day**, set *Opens at* and *Due by* (the site's time zone, the same for every store), and list the stores (blank: every warehouse marked a retail store). To run a template that does not open every day, make a run in Desk: the checklist, the store, the day.
 4. On each handheld, open **Partner pages** (`/app/partner-page`) in the browser, tap **Checklists**, and add it to the home screen. In Desk, **Answer this checklist** on a run opens the page at that run.
-5. Make a workspace of your own, *Checklists*, with a link to **Checklist run** (a Workspace Manager: *+ New Workspace* on the side menu), so a manager finds today's run without searching: an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
+5. Make a workspace of your own, *Checklists*, with a link to **Checklist run** (a Workspace Manager: *+ New Workspace* on the side menu, its **Module** the app's own), so a manager finds today's run without searching: an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
 
 What the app's role may do, and no more:
 

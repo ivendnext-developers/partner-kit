@@ -63,7 +63,7 @@ ivn try
 
 ### 1.3.3
 
-- From the cold re-walks of 14 Dec: The worklist's help says to press the lot's name in its row: the lot opens, with *Mark down* there (there is no arrow). Manifest only.
+- From the cold re-walks of 14 Dec: The worklist's help says to press the row, then the lot's name in the open row: the lot opens, with *Mark down* there (there is no arrow). Manifest only.
 
 ### 1.3.2
 
