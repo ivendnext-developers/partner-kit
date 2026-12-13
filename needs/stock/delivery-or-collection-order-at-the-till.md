@@ -19,6 +19,7 @@ Nothing to build: the till's order screen. The order goes on a delivery plan, wi
 ## Limits
 - Needs a named customer, a plan for every line and, for a delivery, an address; checked again when the order is submitted.
 - An order rings apart from goods taken today.
+- The cashier needs the Retail Permission *Order* (off by default) or a manager's approval (read in the till's code).
 - An order with a serial or lot item is handed over at a register, where the unit is scanned.
 - Delivery charges come from the plan; the cashier does not type them.
 - Not run on a site.

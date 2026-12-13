@@ -10,15 +10,18 @@ blocked-by: -
 recipe: recipes/donation_intake.md
 sample: samples/s57_donation_intake
 request: -
-verified: 2026-10-29 · bench
+verified: read 2026-12-13 · the help site's *What iVendNext offers a thrift chain* and the App library's Donation intake card (1.0.4), for the roles, the cancel and the letter head (not run on a site); run on a bench 2026-10-29 · the rest
 ---
 ## What you build
-A donation as your manifest's own record type: the donor (a customer, a name typed at the door, or no one named), the donor's address, the store and the day, and the goods by kind, count and condition. A workflow *Received → Receipt given* (or *Cancelled*), and a save rule that then locks the donor, the store, the day and the goods on every door, so the receipt holds. A print format gives the donor receipt under the retailer's own letter head, stating no value; a report lists the donations; a field on Stock Entry names the donation whose goods a Material Receipt takes into stock.
+The App library's Donation intake with a donor receipt answers it as listed; sample S57 is the same app to copy and change. A donation in Desk: the donor (a customer, a name typed at the door, or no one named), the address, the store and the day, and the goods by kind, count and condition. *Give receipt* locks the donor, the store, the day and the goods on every door, so the receipt holds; the donor receipt prints under the retailer's own Letter Head and states no value. The *Donations* list shows every donation not cancelled, and a Material Receipt's *Donation* field names the donation its goods came from.
 
 ## Limits
+- The people at the donation door hold Sales User; a Sales Manager cancels a given receipt, and no store role deletes a donation.
+- The charity's name, registration number and the sentence about anything given in return sit on the Letter Head the store prints with.
 - The receipt states no value: a valuation for a tax claim, or the UK's Gift Aid, is a version of your own.
 - The donation is written in iVendNext Desk; a till key that takes it at the till is a version of your own.
-- A manifest's notification goes only to the retailer's own users: e-mailing the receipt to the donor is the retailer's own Notification.
+- E-mailing the receipt to the donor is the retailer's own Notification on *Receipt given*, attaching the donor receipt. Not run.
+- The app runs in the retailer's own site and sends nothing out; it moves no money and no stock.
 
 ## Tell the customer
 Each donation is recorded at the door with who gave what, and the donor gets a receipt that stays as it was given; the stock entry that takes the goods in can name the donation.

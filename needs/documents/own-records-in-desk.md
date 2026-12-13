@@ -11,14 +11,15 @@ recipe: recipes/manifest.md
 sample: samples/s2_bins
 request: -
 app: none
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-13 · the till app's manifest check and installer in the December release, and the kit's *Manifests* chapter; not run on a site
 ---
 ## What you build
-A manifest declares your record types, fields, print formats, notifications and workspaces, with native screens; they can be listed under ours.
+A manifest declares your record types (child tables, multi-select fields and a settings record too), fields on ours, print formats, notifications, reports, number cards, charts, list settings, workflows and a Desk page, with Desk's own screens; a link lists your records on ours.
 
 ## Limits
-- Your workspace is never in the Desk's menu: the retailer's administrator opens it from the App library, and your app's users find it with the search bar.
-- A manifest may carry a multi-select field and a settings record of its own (one record, no list) (`guide/07_manifests.md`).
+- Your Desk page is hidden from Desk's menu as installed and opens for your app's roles and the administrator: the administrator opens it from the App library, and users find it with the search bar.
+- An HTML field and a custom block on your page are refused: both run script in the browser.
+- A settings record has no list, report or date notification, and an update cannot turn a record type into one or back: ship a new one.
 
 ## Tell the customer
-Your records live in iVendNext Desk, with their own screens, lists and reports.
+Your records live in iVendNext Desk, with their own screens, lists, reports and print formats.

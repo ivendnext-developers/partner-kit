@@ -5,19 +5,23 @@ area: integrations
 topic: events
 asks: Our system hears about every sale, return and stock move
 status: ready-with-limits
-door: outside-app
+door: event-feed
 blocked-by: -
-recipe: recipes/connected_app.md
+recipe: recipes/event_feed.md
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+related: own-events-feed
+verified: read 2026-12-13 · the till app's event feed in the December release and the kit's event feed recipe; not run on a site
 ---
 ## What you build
-An outside app reads the event feed and reacts to each sale, return and stock move.
+Your outside app reads its own event feed and reacts to each label: *sale.booked*, *return.booked*, *sale.cancelled*, *stock.moved* (transfers and other stock entries), *goods.received* and *stock.counted*. The event feed recipe.
 
 ## Limits
-- Webhooks try three times, then stop: use the feed for anything you must not miss.
-- An offline sale's events appear when the till syncs, possibly hours later.
+- At least once, and several events per sale: act on the label you need, mark every event done, and ignore a repeat.
+- A return to a supplier also reads *goods.received*: check whether the receipt is a return.
+- A sale rung offline reaches the feed when the till syncs, possibly hours later.
+- If you follow both till sales and invoices, skip the day's roll-up invoice, or every sale counts twice.
+- Webhooks are tried three times within seconds, then dropped: use the feed for anything you must not miss.
 
 ## Tell the customer
-Your system hears of each sale, return and stock move shortly after it is saved.
+Your system hears of each sale, return and stock move shortly after it is saved, and catches up on what it missed while it was down.

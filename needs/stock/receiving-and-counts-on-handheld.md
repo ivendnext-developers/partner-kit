@@ -11,14 +11,16 @@ recipe: guide/12_handheld_and_other_apps.md
 sample: none
 request: -
 app: ivendnext_handheld = iVendNext Handheld
-verified: carried 2026-10-15 · not re-run; the connection line read 2026-12-13 in Handheld's code in the December release
+verified: read 2026-12-13 · the App library's iVendNext Handheld card, the help site's *Receive stock*, *Count stock* and *Your documents*, and Handheld's code in the December release; not run on a site
 ---
 ## What you build
-Handheld, our app, set up for the stores.
+iVendNext Handheld, our app, set up for the stores: goods received against a purchase order (serials, batches and the supplier's delivery note), and stock counted item by item, blind if the store chooses, with the difference posted as a stock reconciliation. Each user needs a Retail Permission (*Handheld Operator*, or *Handheld Manager*), the stock roles and their stores.
 
 ## Limits
-- Posting needs a connection. If it drops, the lines already scanned stay on the device, even through sign-out, and the user reviews and posts them from *Held work* when it is back; a held count can expire and is counted again.
-- A count has no in-app approval step.
+- Posting needs a connection. Lines scanned without one stay on the device, even through sign-out, and the user reviews and posts them from *Docs*, *Held work*, when it is back; nothing posts on its own.
+- A held count can post for 7 days unless the store sets another number; after that it is counted again.
+- Receiving more than ordered follows the site's settings, and an expired batch is refused when the receipt is saved.
+- A count posts at once: Handheld has no approval step, and a posted count is not cancelled; a new count replaces it.
 - Handheld offers no extension point.
 
 ## Tell the customer

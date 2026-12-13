@@ -69,7 +69,7 @@ member, membership, tier, vip
 coupon, promo code, discount code, voucher code
 quantity, qty, number of units
 company, legal entity, subsidiary
-currency, multi-currency, fx, exchange rate, foreign currency, foreign cash
+currency, fx, exchange rate, foreign currency, foreign cash
 offline, no internet, network down, connection lost
 event, events feed, event feed, webhook
 phone, telephone, mobile number, cell
