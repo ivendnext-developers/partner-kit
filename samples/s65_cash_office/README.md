@@ -50,6 +50,10 @@ ivn try
 
 ## Versions
 
+### 1.0.3
+
+- From the cold re-walks of 14 Dec: a second safe day for a store and a date that already has one is refused at its save in words: *This store already has a safe day for this date: open it from the Safe day list (a closed one stays as it was).* It met the framework's *Duplicate Name*. A save rule (`unique_across` on *Date*, by *Store*) and the *Date* field's help; an added save rule keeps the services switched on.
+
 ### 1.0.2
 
 - From the cold re-walks of 14 Dec: *To bank* says to press **+** beside *Banking* at the top of the form (v16 shows no *Connections* heading). Manifest only.

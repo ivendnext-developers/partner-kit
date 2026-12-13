@@ -290,7 +290,7 @@ def _n(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
 
-WORDS = [("marked", "Marked down {}.", "lot", "lots"), ("already", "{} already marked down.", "lot", "lots"),
+WORDS = [("marked", "Marked down {}.", "lot", "lots"), ("already", "{} already marked down before this press.", "lot", "lots"),
          ("removed", "Took the markdown off {}.", "lot", "lots"), ("not_due", "{} not yet due.", "lot", "lots"),
          ("past", "{} past its expiry date: take it off the shelf.", "lot", "lots"),
          ("no_steps", "{} whose item group has no First markdown: ask whoever sets your prices to set one.", "lot", "lots"),
@@ -351,6 +351,7 @@ def price_lines(shown, currency: str, exponent: int) -> list[str]:
     for row in shown:
         lot, item, rate, upto, unit = row[:5]
         was = row[5] if len(row) > 5 else None
+        since = day_text(row[6]) if len(row) > 6 else ""   # a lot this press found marked down already: since when
         if not isinstance(rate, (int, float)) or isinstance(rate, bool):
             continue
         label = f"{lot} ({item})" if item and item != lot else lot
@@ -359,7 +360,8 @@ def price_lines(shown, currency: str, exponent: int) -> list[str]:
         if isinstance(was, (int, float)) and not isinstance(was, bool) and was != rate:
             money = f"{currency} {was:,.{exponent}f} → {rate:,.{exponent}f}".strip()
         per = f" per {unit}" if unit else ""
-        out.append(f"{label}: {money}{per}" + (f" until {until}." if until else "."))
+        out.append(f"{label}: {money}{per}" + (f" since {since}" if since else "") +
+                   (f"{',' if since else ''} until {until}." if until else "."))
     return out
 
 

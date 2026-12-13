@@ -169,11 +169,11 @@ def work_of(inv: dict, s: dict, leg_tip: float | None = 0.0, roundup: float = 0.
 
 
 def lines_of(row: dict, s: dict) -> list[dict]:
-    """The folio's lines: the charge, the tip when the store names a tip code, and the round-up on the store's round-up
-    code, else on its charge code (so the folio always carries what the guest paid with the room)."""
+    """The folio's lines: the charge, the tip on the store's tip code and the round-up on its round-up code, each on the
+    charge code when its own is blank (so the folio always carries what the guest paid with the room)."""
     lines = [{"kind": "charge", "code": s["charge_code"], "amount": float(row["amount"]), "label": "Restaurant charge"}]
-    if float(row.get("tip") or 0) and s["tip_code"]:
-        lines.append({"kind": "tip", "code": s["tip_code"], "amount": float(row["tip"]), "label": "Tip"})
+    if float(row.get("tip") or 0):
+        lines.append({"kind": "tip", "code": s["tip_code"] or s["charge_code"], "amount": float(row["tip"]), "label": "Tip"})
     if float(row.get("roundup") or 0):
         lines.append({"kind": "roundup", "code": s.get("roundup_code") or s["charge_code"], "amount": float(row["roundup"]),
                       "label": "Round-up for charity"})

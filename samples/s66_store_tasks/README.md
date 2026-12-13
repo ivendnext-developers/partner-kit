@@ -79,6 +79,10 @@ The site opens the page with a context that it signs with the page's secret, and
 
 ## Versions
 
+### 0.1.5
+
+- From the cold re-walks of 14 Dec, page only: the run's line says *The checklist is done* once every starred item is answered (else how many starred are left); a finding says whose to-do list it is on and what happens next, never *is with you*; *Take photo* says the camera opens, or to pick a photo from the phone, since a browser says nothing when neither opens. The manifest's services are unchanged.
+
 ### 0.1.4
 
 - From the cold re-walks of 14 Dec: The run's *Answers* box says to press **Answer this checklist** (on a phone, in the ⋯ menu at the top). It said *Answered on the Checklists page*, and the store manager looked for answers there. Manifest only.
@@ -93,7 +97,7 @@ From the supermarket walk of 10 Dec (a store manager on her phone):
 
 ### 0.1.2
 
-- An item's finding reads in one line: who has it and who answered; a finding that the person answering owns reads *is with you* (found in a test on the demo site).
+- An item's finding reads in one line: who has it and who answered; a finding says whose to-do list it is on and what happens next: on the answerer's own, *fix it, then set the finding to Resolved* (from the cold re-walks of 14 Dec).
 
 ### 0.1.1
 
