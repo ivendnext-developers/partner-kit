@@ -66,7 +66,7 @@ An audit has a store and a date, and is a spot audit or a scheduled one. A sched
 3. **Give the cash method its notes and coins** (Mode of Payment, *Currency Denomination*), if it has none.
 4. **Give Select on Warehouse** to Retail Manager and Accounts Manager (Role Permissions Manager) where your site has not: whoever chooses a store on a safe day or an audit needs it.
 5. **Decide who does what:** the safe and the banking (Accounts User), the reviews and the audits (Retail Manager), treasury's reviews and reopening a closed day (Accounts Manager).
-6. **Put the cash office on the Retail workspace,** so a clerk finds it without searching: on the Retail workspace, *Edit*, add a link card *Cash office* with *Safe day* and *Banking*, then *Save*. An app cannot add to the engine's own workspaces.
+6. **Make a workspace of the shop's own, *Cash office*,** with *Safe day* and *Banking* (a Workspace Manager: *+ New Workspace*), so a clerk finds them without searching: an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
 
 ## Limits
 

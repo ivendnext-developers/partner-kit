@@ -29,6 +29,8 @@ def _match(row: dict, flt) -> bool:
         return got in v
     if op == ">=":
         return got is not None and str(got) >= str(v)
+    if op == "is":
+        return (got in (None, "")) if v == "not set" else (got not in (None, ""))
     raise AssertionError(f"filter {op} not in the stand-in")
 
 

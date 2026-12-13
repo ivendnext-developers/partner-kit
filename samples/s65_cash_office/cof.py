@@ -145,8 +145,8 @@ def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict]
     banking handed over after the clerk closed) is counted here. A ticked reason on a *Cash Out* is a pick-up to the
     safe; on a *Cash In* it is change from the safe, counted with the floats issued."""
     counted = counted or set()
-    # a till day that names no terminal takes its close's (COFDESKWALK 4: a float read *MVF Thika Road — Checkout*, the
-    # profile, beside its close's *Lane 1*), so the clerk matches each float to its lane
+    # a till day that names no terminal takes its close's (COFDESKWALK 4: a float read *Store 1 — Checkout*, the
+    # profile, beside its close's *Till A*), so the clerk matches each float to its lane
     lane = {c.get("pos_opening_entry"): c.get("custom_pos_terminal") for c in closes
             if c.get("pos_opening_entry") and c.get("custom_pos_terminal")}
     days = {o["name"]: (o if o.get("custom_active_pos_terminal") or o["name"] not in lane

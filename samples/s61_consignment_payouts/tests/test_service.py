@@ -128,6 +128,11 @@ class OweTest(unittest.TestCase):
         self.assertIn("up to 31 Oct 2026", out["message"]["body"])
         self.assertEqual(self.s.consignors["C1"]["owed_on"], "2026-10-31")
 
+    def test_o10_a_press_gives_consignors_saved_before_1_2_1_their_list_share(self):
+        self.s.consignors["C2"]["share"] = 50
+        self.owe()
+        self.assertEqual(self.s.consignors["C2"].get("share_shown"), 50)
+
     def test_o9_nothing_owed_says_so(self):
         self.s.items = [i for i in self.s.items if i["name"] == "Z"]      # C1 has no item left
         code, out = self.owe()

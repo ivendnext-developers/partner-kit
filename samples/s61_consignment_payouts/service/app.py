@@ -68,6 +68,7 @@ RIGHTS_KINDS = ("PermissionError", "WorkflowPermissionError")   # a 417 that is 
 CHUNK = 200                          # names a read: fewer reads in the press's time, the address still short
 READ_S = 6                           # one read may take this long, within BUDGET_S; the site waits 10 seconds at most,
                                      # and a hosted function's cold start (about 2.5 s, APPF run 9) comes first
+SHARES_A_PRESS = 50                  # consignors given their list share by one press (fill_shares)
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
 LINE_READ = ["name", "parent", "item_code", "item_name", "qty", "stock_qty", "base_net_amount"]
 HEAD_READ = {"POS Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "return_against"],
@@ -391,6 +392,7 @@ class Service:
                                                 "payout_total": float(part), "summary": words, "worked_out_by": user,
                                                 "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
                                                 "tax_total": float(tax), "modified": p.get("modified")})
+        self.fill_shares(door, t0)
         return consign.message(words, "success" if kept else "info", refresh=True)
 
     def pay(self, door, p: dict, user: str, t0: float) -> dict:
@@ -417,6 +419,22 @@ class Service:
         except TenantError:             # a site still on 1.2.0 has no such fields: the payout is paid all the same
             pass
         return consign.paid_answer(p.get("payout_total") or 0, p.get("currency") or "")
+
+    def fill_shares(self, door, t0: float) -> int:
+        """Consignors saved before 1.2.1 have no *Share (%)* in the list (a rule copies it on save): any press fills up to
+        ``SHARES_A_PRESS`` of them while it has time. Best effort: a site on 1.2.0 (no such field) or a refused read is left."""
+        try:
+            if BUDGET_S - (self.clock() - t0) < 1.5:
+                return 0
+            blank = door.rows(consign.CONSIGNOR, ["name", "share"], [["share_shown", "is", "not set"]],
+                              timeout=self.left(t0))[:SHARES_A_PRESS]
+            for r in blank:
+                if BUDGET_S - (self.clock() - t0) < 1.0:
+                    break
+                door.update(consign.CONSIGNOR, r["name"], {"share_shown": r.get("share") or 0})
+            return len(blank)
+        except TenantError:
+            return 0
 
     def owe(self, door, consignor: str, user: str) -> dict:
         """*Work out a payout* on a consignor (CSGOWEDDOOR): the consignor's draft payout (a new one when it has none, for
@@ -466,6 +484,7 @@ class Service:
             words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on "
                      f"{consign.owed_words(p.get('sales_total'), cur)} sold since the last payout, up to {upto}. "
                      f"Payout {name} is a draft: check its lines, then pay it.")
+        self.fill_shares(door, t0)
         return {"message": {"title": "Consignment payouts", "body": consign._fit(words), "level": "success"},
                 "open_record": {"doctype": consign.PAYOUT, "name": name}}
 

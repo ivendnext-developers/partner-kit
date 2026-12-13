@@ -73,7 +73,7 @@ class ManyShops(unittest.TestCase):
         self.assertEqual((consign.PAYOUT, consign.FIELD, consign.PAID),
                          ("IVENDNEXT CSG Payout", "ivendnext_csg_", "IVENDNEXT CSG Paid"))
         for d in self.doors.values():
-            self.assertEqual(len(d.writes), 1)
+            self.assertEqual(len([w for w in d.writes if w[0] != consign.CONSIGNOR]), 1)   # the list shares aside
 
     def test_each_button_has_its_own_secret(self):
         self.assertEqual(self.press("wk-a", A, sub="pay")[0], 401)
@@ -235,7 +235,7 @@ class AsAFunction(unittest.TestCase):
         raw = body(doctype=consign.PAYOUT)
         out = self.entry(self.event("/csg/work", raw, dict(signed(raw, "py-a"), **{shops.SITE_HEADER: A})))
         self.assertEqual(out["statusCode"], 401)
-        self.assertEqual(len(self.door.writes), 2)
+        self.assertEqual(len([w for w in self.door.writes if w[0] != consign.CONSIGNOR]), 2)   # the consignors given their list share aside
 
     def test_the_module_entry_is_the_templates(self):
         self.assertTrue(callable(app.lambda_handler))
