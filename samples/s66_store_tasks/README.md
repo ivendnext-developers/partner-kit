@@ -79,6 +79,10 @@ The site opens the page with a context that it signs with the page's secret, and
 
 ## Versions
 
+### 0.1.4
+
+- From the cold re-walks of 14 Dec: The run's *Answers* box says to press **Answer this checklist** (on a phone, in the ⋯ menu at the top). It said *Answered on the Checklists page*, and the store manager looked for answers there. Manifest only.
+
 ### 0.1.3
 
 From the supermarket walk of 10 Dec (a store manager on her phone):

@@ -47,7 +47,7 @@ CANARIES = [
      R + "test_every_sentence_is_plain_and_at_most_140"),
     ("empty words fall back", "codecheck.py", "    words = own if own.strip(MARKS) else", "    words = own if True else",
      R + "test_words_that_come_out_empty_fall_back_to_the_apps_own"),
-    ("the prompt says what Cancel does", "codecheck.py", '        tail = f" No code: Cancel takes {who} off the sale."', '        tail = ""',
+    ("the prompt says what Cancel does", "codecheck.py", '        tail = f"{stop} No code: Cancel takes {who} off the sale."', '        tail = ""',
      R + "test_the_prompt_says_what_cancel_does_within_the_tills_140"),
     ("a wrong code is refused", "codecheck.py", 'if not hmac.compare_digest(record["code"].encode(), ctx["code"].encode()):',
      "if False:", V + "test_a_wrong_code_is_refused_in_words"),

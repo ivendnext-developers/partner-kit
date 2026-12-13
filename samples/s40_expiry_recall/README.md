@@ -61,6 +61,10 @@ ivn try
 
 ## Versions
 
+### 1.3.3
+
+- From the cold re-walks of 14 Dec: The worklist's help says to press the lot's name in its row: the lot opens, with *Mark down* there (there is no arrow). Manifest only.
+
 ### 1.3.2
 
 - The expiry worklist: *Refresh* fills the list and says nothing more, so no box covers the rows (the rows are the answer). The table's words say to choose the store and save first (*Refresh* appears on a saved worklist), and to open a lot by pressing its row, then the arrow beside its *Lot* (the row's own pencil edits the row). *Lots with no expiry date* (it read *Medicine lots…*) shows only when it has rows, so a supermarket with none never meets it. Manifest 0.4.2; the service changed. From the supermarket walk of 10 Dec.

@@ -78,8 +78,8 @@ class OweTest(unittest.TestCase):
         (name,) = self.s.payouts
         p = self.s.payouts[name]
         self.assertEqual((p["consignor"], p["company"], p["sales_total"], p["payout_total"]), ("C1", "Shop Co", 205.0, 92.0))   # up to today: 5 Nov too
-        self.assertEqual(out["open_record"], {"doctype": consign.PAYOUT, "name": name})
-        self.assertNotIn("refresh", out)                   # the answer opens the payout: never both
+        self.assertTrue(out["refresh"])                    # the consignor shows the figures; no open_record (a presser may
+        self.assertNotIn("open_record", out)               # not read payouts: the site would refuse the whole answer)
         c = self.s.consignors["C1"]
         self.assertEqual((c["owed_sales"], c["owed"], c["owed_payout"]), (205.0, 92.0, name))
         self.assertEqual(out["message"]["body"], f"Owed 92.00 USD on 205.00 USD sold since the last payout, up to "
@@ -91,7 +91,7 @@ class OweTest(unittest.TestCase):
     def test_o2_a_consignors_draft_is_worked_out_again_never_a_second(self):
         self.s.payout("CSG-P-00007", up_to="2026-10-31")
         code, out = self.owe()
-        self.assertEqual((list(self.s.payouts), out["open_record"]["name"]), (["CSG-P-00007"], "CSG-P-00007"))
+        self.assertEqual((list(self.s.payouts), self.s.consignors["C1"]["owed_payout"]), (["CSG-P-00007"], "CSG-P-00007"))
         self.assertFalse([w for w in self.s.writes if w[0] == "insert"])
 
     def test_o3_a_new_payout_takes_the_company_of_the_consignors_last_payout(self):
@@ -114,7 +114,7 @@ class OweTest(unittest.TestCase):
 
     def test_o7_paying_the_payout_clears_the_consignors_owed_figures(self):
         code, out = self.owe()
-        name = out["open_record"]["name"]
+        name = self.s.consignors["C1"]["owed_payout"]
         self.s.payouts[name].update(paid_with="Cash", paid_on="2026-12-14")
         raw = body(name)
         code, out = self.svc.handle("POST", "/csg/pay", signed(raw, "p-secret"), raw)

@@ -90,6 +90,10 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 ## Versions
 
+### 0.1.3
+
+- From the cold re-walks of 14 Dec: Every flash says who it is mailed to, in its *The day* section, also on a flash made before the update (an empty *Mailed to* stays hidden). Manifest only.
+
 ### 0.1.2
 
 - Each flash says who receives it: **Mailed to** reads *Everyone with the role Daily flash reader, once approved*, and its help says how to add a manager. The target's store says the same. Desk names the flash *Daily flash (sales mail)*, so a search for *sales mail* finds it as well as *daily*. Manifest 0.1.1; the service is unchanged. From the supermarket walk of 10 Dec.

@@ -279,7 +279,12 @@ class Service:
                 was = markdown.was_price(lot.get("item"), prices, price_list, today, now[2], item.get("stock_uom"))
                 shown.append((name, item.get("item_name") or lot.get("item") or "", *now, was))
             elif outcome == "not_due":
-                waiting.append((name, item.get("item_name") or lot.get("item") or "", markdown.due_of(lot, item, groups), ""))
+                due = markdown.due_of(lot, item, groups)
+                if due is None:             # no First markdown on its item group: never "not yet due" (the walk of 14 Dec)
+                    outcomes["not_due"] -= 1
+                    outcomes["no_steps"] = outcomes.get("no_steps", 0) + 1
+                else:
+                    waiting.append((name, item.get("item_name") or lot.get("item") or "", due, ""))
         swept = 0
         if self.clock() - t0 <= BUDGET_S:
             old = door.rows("Item Price", ["name", "note", "valid_upto"],

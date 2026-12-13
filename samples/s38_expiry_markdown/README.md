@@ -44,6 +44,10 @@ ivn try
 
 ## Versions
 
+### 1.1.10
+
+- From the cold re-walks of 14 Dec: A lot whose item group has no *First markdown* is counted as that, never as *not yet due*; the question says the markdown is for every store, and asks one thing. The service changed.
+
 ### 1.1.9
 
 - A lot not yet due says when: *MVF-DA-01 (Natural yoghurt 500 ml): due on 11 Dec 2026 (25% off at 2 days left).* It read only *1 lot not yet due.* A lot whose item group has no *First markdown* says so; a lot past its expiry date says *take it off the shelf*; a disabled lot or one with no stock says there is nothing to mark down. A lot marked down shows its old and new price: *AED 3.99 → 2.99 until 26 Oct 2026.* The question ends *The answer shows old and new price.*: a question is fixed text, so the prices are in the answer. Manifest 0.2.7; the service changed.

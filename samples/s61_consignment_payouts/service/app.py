@@ -3,7 +3,7 @@ library only).
 
     POST /csg/work     the retailer's signed press of *Work out the payout* (``desk_action/1``)  →  200 {"message": …, "refresh": true}
     POST /csg/pay      the retailer's signed press of *Pay this payout*                          →  200 {"message": …, "refresh": true}
-    POST /csg/owe      the retailer's signed press of *Work out a payout*, on a consignor          →  200 {"message": …, "open_record": …}
+    POST /csg/owe      the retailer's signed press of *Work out a payout*, on a consignor          →  200 {"message": …, "refresh": true}
     GET  /health       200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -485,8 +485,9 @@ class Service:
                      f"{consign.owed_words(p.get('sales_total'), cur)} sold since the last payout, up to {upto}. "
                      f"Payout {name} is a draft: check its lines, then pay it.")
         self.fill_shares(door, t0)
-        return {"message": {"title": "Consignment payouts", "body": consign._fit(words), "level": "success"},
-                "open_record": {"doctype": consign.PAYOUT, "name": name}}
+        # the figures, and the consignor refreshed with them: never open_record, which the site refuses for a presser who
+        # may not read payouts (the walk of 14 Dec: a shop's Role Permissions Manager copy had replaced the app's rights)
+        return consign.message(words, "success", refresh=True)
 
     def run(self, door, sub: str, name: str, user: str) -> dict:
         t0 = self.clock()
