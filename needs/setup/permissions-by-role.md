@@ -10,14 +10,16 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+related: field-only-some-roles, till-fields-shown-renamed-hidden
+verified: run on a sandbox 2026-12-13 · POS 2.1.0.749 · a role made in Desk, given read on one record type at level 0 and at level 1, read back as set, then removed; not run: a user holding the role refused what it lacks, the till's and Handheld's rights
 ---
 ## What you build
-Roles and permissions set up in iVendNext Desk.
+Roles in iVendNext Desk, each with its rights per record type in the Role Permissions Manager, given to users. At the till and on Handheld, each person's *Retail Permission* sheet ticks what they may do, with their discount and price caps; *Cashier* and *Manager* ship ready.
 
 ## Limits
-- Permissions hide an action, never a field: hide some till fields with field rules (the card *till-fields-shown-renamed-hidden*).
-- The kit has no recipe for permissions per till action.
+- A Desk field is limited by role with a permission level on the field (Customize Form) and a rule at that level; a till field is shown or hidden with field rules (the card *till-fields-shown-renamed-hidden*).
+- The till and Handheld go by the person's sheet, never a role name: two people with one role can hold different rights. A right left off asks for a manager at the till.
+- After install, six till rights reach nobody until ticked, a return with no receipt among them: tick them before go-live.
 
 ## Tell the customer
-Each role is given only the actions it needs.
+Each role sees and changes only the records it needs in iVendNext Desk, and each person's till rights, discount caps included, are ticked on their own permission sheet.

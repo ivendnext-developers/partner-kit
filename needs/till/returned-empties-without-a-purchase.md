@@ -1,23 +1,28 @@
 ---
 id: returned-empties-without-a-purchase
-title: Empty bottles and cylinders handed back without a new purchase
+title: The deposit on bottles and cylinders, charged at the sale and refunded for empties
 area: till
 topic: cash-voids-returns
-asks: Empty bottles and gas cylinders handed back at the till for their deposit, without a new purchase
+asks: A deposit added to the sale for each bottle or gas cylinder, and empties handed back at the till for their deposit, without a new purchase
 status: ready-with-limits
 door: configure
 blocked-by: -
 recipe: none
 sample: none
 request: -
-verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
+verified: read 2026-12-13 · the help site's *What iVendNext offers a liquor chain* and *Surcharge*, and the till's and the engine's code in the December release; not run on a site
 ---
 ## What you build
-Mark the container item Returnable in iVendNext Desk; at the till, *Return items without the sale* refunds its deposit.
+The deposit on the sale: a Surcharge in iVendNext Desk, a flat amount marked *Refundable*, listed on the item's Surcharge List as type *Sale*. The till adds it to the line for each unit sold.
+
+Empties handed back on their own: a container item marked Returnable in iVendNext Desk, priced at the deposit; at the till, *Return items without the sale* refunds it.
 
 ## Limits
-- A manager approves it, unless the cashier holds the *refund without a receipt* right.
-- Not offline.
+- A return with the receipt gives the refundable deposit back with the goods (read from the code, not run).
+- The Surcharge needs its account row for the company, or the sale is refused; offline the till adds the item's deposit too (read from the code, not run).
+- Whether the deposit is taxed: not run.
+- An empty refunded without the sale is not matched to the sale that charged its deposit.
+- A refund without the sale needs a manager's approval, unless the cashier holds the *refund without a receipt* right; it is not offline.
 
 ## Tell the customer
-Empties are refunded at the till, with a manager's approval or by cashiers given that right.
+The deposit is added to the sale for each bottle or cylinder and given back on a return with the receipt; empties brought back on their own are refunded at the till, with a manager's approval or by cashiers given that right.

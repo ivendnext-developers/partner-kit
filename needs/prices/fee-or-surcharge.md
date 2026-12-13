@@ -19,7 +19,7 @@ A setting in iVendNext Desk: a Surcharge, with the company's Surcharge Accounts 
 - No charge follows the payment method by itself: a card fee is a surcharge the cashier adds.
 - An item's own surcharge is worked out offline too; one the cashier adds needs a connection.
 - Taking a service mode's service charge off needs its own right, or a manager.
-- No surcharge shows until the company has a Surcharge Accounts row.
+- Without the company's Surcharge Accounts row the sale carrying the surcharge is refused (read in the engine's code, not run).
 - A surcharge marked non-refundable stays when the sale is returned.
 - Not run on a site.
 

@@ -10,14 +10,14 @@ blocked-by: -
 recipe: recipes/click_and_collect.md
 sample: samples/s33_click_and_collect
 request: -
-verified: 2026-10-18 · bench; arrival and no-show limits added 2026-11-22, not run
+verified: 2026-10-18 · bench; arrival and no-show limits added 2026-11-22, not run; the till board's limit read 2026-12-13 in the till's code in the December release, not run on a site
 ---
 ## What you build
 A manifest: a Report Builder report of the web orders still to pick, two fields on the delivery note that can be set after it is submitted, *Handed over* (a list column and filter: the Delivery Note list filtered on Status To Bill or Completed, Is Return No, % Returned less than 100, Handed over No, Customer's Purchase Order No set, the store's warehouse and a date on or after the install is the waiting list) and *Collected by*, and a workspace that opens both. A web order is an order with the web store's order number. Nothing leaves the retailer's iVendNext.
 
 ## Limits
-- The lists are in Desk. From POS version 2.1.0 the workspace is never in the Desk's menu: the retailer's administrator opens it from the App library, and store staff find it with the search bar. The till's own pickup board lists till sales only, and a page on the till opens only over a sale.
-- Who handed an order over, and when, is the delivery note's own history, not a field.
+- The lists are in Desk. From POS version 2.1.0 the workspace is never in the Desk's menu: the retailer's administrator opens it from the App library, and store staff find it with the search bar. The till's *Pickup & curbside* board lists these web orders too: *Ready* there posts the delivery note, and *Handed over* ticks *Handed over* here (the card *collection-queue-at-the-till*). A page of your own on the till opens only over a sale.
+- An order handed over on the till's board writes who and when on its delivery note; one ticked here in Desk keeps it only in the note's own history (read in the till's code, not run).
 - The waiting list is a filtered list, not a report: a report cannot use a field its own manifest adds.
 - An order returned before collection stays on the list (a return does not yet update its original): cancel its note instead.
 - Notes from before the install would wait too: add a date to the saved filter. A return or an amended note copies the two fields.

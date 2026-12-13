@@ -10,15 +10,15 @@ blocked-by: -
 recipe: recipes/configure_no_code.md
 sample: samples/s5_config_pack
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: run on a sandbox 2026-12-13 · POS 2.1.0.749 · a Sale Discount reason with *Comment Required* saved and listed among the active reasons of its type, one with no description refused, then deleted; the Retail Setting switches read; not run: the till asking for a reason, a sale keeping it
 ---
 ## What you build
-Reason Code Master rows and the switch for each type in Retail Setting (a void reason also needs `save_voided_transaction`).
+Reason Code Master rows (a description, a type, *Is Active*, and *Comment Required* for a note) and, on Retail Setting's *Reason Code Required* tab, the switch for each type: void, suspend, cash in and out, sale and item return, sale and item discount, price override. A void reason also needs *Save Voided Transaction*.
 
 ## Limits
-- The till asks for the reason, but the server does not insist: a sale discount with no reason code still books.
-- Item-return and sale-return reasons: not run.
-- Offline: not run.
+- With a switch on, the till asks; for a void, a return, a held sale and cash in or out its server also refuses one with no reason. A discount or price override with no reason still books, and a sale entered in Desk or over the API is never refused for one.
+- A type with no active reasons: the cashier types one (a void offers a short built-in list). A line void uses the *Void Sale* reasons.
+- Offline, voids and returns are refused; a discount's reason taken offline is kept when the sale posts.
 
 ## Tell the customer
-The till asks the cashier for a coded reason on each void, return and discount, and keeps it on the sale.
+The till asks the cashier for a coded reason, with a note where you require one, on each void, return, hold, cash movement and discount you switch on, and keeps it on the sale.
