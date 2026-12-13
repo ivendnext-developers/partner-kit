@@ -942,7 +942,7 @@
      "fieldname": "gap_section",
      "fieldtype": "Section Break",
      "label": "Lots with no expiry date",
-     "depends_on": "eval:(doc.no_expiry || []).length"
+     "depends_on": "no_expiry"
     },
     {
      "fieldname": "no_expiry",
