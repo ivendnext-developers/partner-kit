@@ -35,6 +35,17 @@ class Core(unittest.TestCase):
         self.assertEqual([(x["kind"], x["amount_in"], x["amount_out"]) for x in lines],
                          [("Float issued", D("0"), D("40.00")), ("Pick-up", D("10.00"), D("0"))])
 
+    def test_a_till_day_that_names_no_terminal_takes_its_closes_lane(self):
+        """The supermarket walk (COFDESKWALK 4): floats read *Store 1 — Checkout* (the profile) beside *Till A*."""
+        lines, _ = cof.safe_lines(
+            [{"name": "O1", "pos_profile": "Store 1 — Checkout"}, {"name": "O2", "pos_profile": "Store 1 — Checkout"}],
+            [{"parent": "O1", "mode_of_payment": "Cash", "opening_amount": 5000},
+             {"parent": "O2", "mode_of_payment": "Cash", "opening_amount": 5000}], [], set(),
+            [{"name": "C1", "pos_profile": "Store 1 — Checkout", "custom_pos_terminal": "Till A", "pos_opening_entry": "O1"}],
+            [{"parent": "C1", "mode_of_payment": "Cash", "closing_amount": 6515}], {"Cash"}, [])
+        self.assertEqual(sorted((x["kind"], x["till"]) for x in lines),
+                         sorted([("Float issued", "Till A"), ("Float issued", "Store 1 — Checkout"), ("Till close", "Till A")]))
+
     def test_a_reviews_size_adds_each_methods_difference_without_its_sign(self):
         closes = [{"name": "C1", "pos_profile": "T"}, {"name": "C2", "pos_profile": "T"}]
         rows = [{"parent": "C1", "mode_of_payment": "Cash", "expected_amount": 100, "closing_amount": 60},

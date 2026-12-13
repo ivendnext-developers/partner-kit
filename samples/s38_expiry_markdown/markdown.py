@@ -184,6 +184,32 @@ def base_rows(rows: list[dict], item: str, today: datetime.date) -> dict:
     return out
 
 
+def due_of(lot: dict, item: dict | None, groups: dict) -> tuple[datetime.date, float, int] | None:
+    """For a lot *not yet due* (APPDESKWORDS): (the day its first markdown starts, that step's percent, its days left), so
+    the press can say when; None when its item group has no markdown steps or the lot has no expiry date."""
+    expiry = date_of(lot.get("expiry_date"))
+    steps = steps_for((item or {}).get("item_group") or "", groups)
+    if not expiry or not steps:
+        return None
+    days, pct = max(steps)
+    return expiry - datetime.timedelta(days=days), pct, days
+
+
+def due_lines(waiting) -> list[str]:
+    """One line per lot not yet due: ``waiting`` holds ``(lot, item name, due_of(...) or None, why)``."""
+    out = []
+    for lot, item, due, why in waiting:
+        label = f"{lot} ({item})" if item and item != lot else lot
+        if why:
+            out.append(f"{label}: {why}.")
+        elif due:
+            day, pct, days = due
+            out.append(f"{label}: due on {day_text(day.isoformat())} ({pct:g}% off at {_n(days, 'day', 'days')} left).")
+        else:
+            out.append(f"{label}: its item group has no First markdown set.")
+    return out
+
+
 def plan(lot: dict, item: dict | None, rows: list[dict], groups: dict, today: datetime.date, price_list: str,
          exponent: int, others: tuple = ()) -> tuple[str, list]:
     """(the lot's outcome, the writes): ``("create", body)``, ``("update", row, body)`` or ``("delete", row)``.
@@ -266,6 +292,8 @@ def _n(n: int, one: str, many: str) -> str:
 
 WORDS = [("marked", "Marked down {}.", "lot", "lots"), ("already", "{} already marked down.", "lot", "lots"),
          ("removed", "Took the markdown off {}.", "lot", "lots"), ("not_due", "{} not yet due.", "lot", "lots"),
+         ("past", "{} past its expiry date: take it off the shelf.", "lot", "lots"),
+         ("idle", "{} disabled or with no stock: nothing to mark down.", "lot", "lots"),
          ("own_price", "{} with a price of the shop's own, left as it is.", "lot", "lots"),
          ("no_price", "{} whose item has no price on the list.", "lot", "lots"),
          ("not_tracked", "{} not found.", "lot", "lots"), ("changed", "{} changed meanwhile: press again.", "lot", "lots"),
@@ -279,6 +307,16 @@ def day_text(v) -> str:
     """A date as every reader of every date format reads it: 31 Dec 2026."""
     d = date_of(v)
     return f"{d.day} {MONTHS[d.month - 1]} {d.year}" if d else ""
+
+
+def was_price(item_code: str, rows: list[dict], price_list: str, today: datetime.date, unit, stock_uom: str | None = None):
+    """The item's own price on ``price_list`` in the unit ``shown_price`` names (None: the stock unit): what the lot rang
+    at before its markdown, so the answer reads *old → new*. None when there is none."""
+    base = base_rows([r for r in rows if (r.get("price_list") or price_list) == price_list], item_code, today)
+    for (uom, packing), r in base.items():
+        if (unit is None and uom == stock_uom and not packing) or (unit is not None and uom == unit):
+            return r.get("price_list_rate")
+    return None
 
 
 def shown_price(name: str, rows: list[dict], writes: list, price_list: str, stock_uom: str | None = None):
@@ -309,12 +347,16 @@ def shown_price(name: str, rows: list[dict], writes: list, price_list: str, stoc
 def price_lines(shown, currency: str, exponent: int) -> list[str]:
     """One line per lot the press left marked down: its name, its item and the price it now rings at, until when."""
     out = []
-    for lot, item, rate, upto, unit in shown:
+    for row in shown:
+        lot, item, rate, upto, unit = row[:5]
+        was = row[5] if len(row) > 5 else None
         if not isinstance(rate, (int, float)) or isinstance(rate, bool):
             continue
         label = f"{lot} ({item})" if item and item != lot else lot
         until = day_text(upto)
         money = f"{currency} {rate:,.{exponent}f}".strip()
+        if isinstance(was, (int, float)) and not isinstance(was, bool) and was != rate:
+            money = f"{currency} {was:,.{exponent}f} → {rate:,.{exponent}f}".strip()
         per = f" per {unit}" if unit else ""
         out.append(f"{label}: {money}{per}" + (f" until {until}." if until else "."))
     return out
@@ -324,7 +366,8 @@ def _more(n: int) -> str:
     return f"And {n} more: press Mark down on one lot to read its price."
 
 
-def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), currency: str = "", exponent: int = 2) -> dict:
+def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), currency: str = "", exponent: int = 2,
+           waiting=()) -> dict:
     """The reply once the press's writes are made: a count per outcome, the lots left for another press, the expired
     markdowns removed, and each marked-down lot's own price now (as many as fit; ``shown`` holds ``(lot, item name,
     rate, valid_upto, unit)``). ``refresh`` reloads the list or the lot."""
@@ -333,7 +376,7 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
         parts.insert(0, f"Did {done} of {total} lots. Press Mark down again for the rest.")
     if swept:
         parts.append(f"Removed {_n(swept, 'expired markdown', 'expired markdowns')}.")
-    lines = price_lines(shown, currency, exponent)
+    lines = price_lines(shown, currency, exponent) + due_lines(waiting)   # the prices first: they are what the press did
     for i, line in enumerate(lines):          # whole lines only: what does not fit is counted, never cut mid-price
         rest = len(lines) - i - 1
         more = " " + _more(rest) if rest else ""

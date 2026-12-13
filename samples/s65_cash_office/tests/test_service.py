@@ -104,8 +104,18 @@ class SafeTest(Base):
         self.assertEqual({m["mode_of_payment"]: (m["expected"], m["counted"], m["closes"]) for m in d["methods"]},
                          {"M-Pesa": (50000.0, 50000.0, 2), "Card": (8000.0, 8000.0, 1)})
         self.assertEqual((d["company"], d["currency"], d["worked_out_by"]), ("Quick Shop", "KES", "clerk@shop.example"))
-        self.assertIn("Expected 54,350.00 KES", out["message"]["body"])
+        self.assertIn("Expected 54,350.00 (opening", out["message"]["body"])      # one word for money: the form's own sign
         self.assertIn("Count the safe", out["message"]["body"])
+
+    def test_s1b_a_till_day_with_no_terminal_names_its_closes_lane(self):
+        """The supermarket walk (COFDESKWALK 4): a float read the POS Profile beside its close's lane."""
+        for o in self.s.openings:
+            o["custom_active_pos_terminal"] = None           # the opening records no terminal; its close does
+        self.press("safe")
+        floats = sorted({x["till"] for x in self.safe()["lines"] if x["kind"] == "Float issued"})
+        closes = sorted({x["till"] for x in self.safe()["lines"] if x["kind"] == "Till close"})
+        self.assertLessEqual(set(closes), set(floats))       # each closed day's float names its close's lane
+        self.assertEqual(sorted(set(floats) - set(closes)), ["Till 2"])   # a day not closed yet keeps its profile
 
     def test_s2_one_review_per_close_with_a_difference_the_large_one_to_treasury_and_never_twice(self):
         self.press()
@@ -140,7 +150,7 @@ class SafeTest(Base):
         self.assertEqual(self.safe()["workflow_state"], cof.S_OPEN)
         self.safe().update(difference_reason="a 50 note in the wrong bag")
         code, out = self.press("close")
-        self.assertEqual((out["message"]["level"], self.safe()["workflow_state"]), ("success", cof.S_CLOSED))
+        self.assertEqual((out, self.safe()["workflow_state"]), ({"refresh": True}, cof.S_CLOSED))
         self.assertEqual((self.safe()["difference"], self.safe()["to_bank"]), (-50.0, 54300.0))
         code, out = self.press("safe")
         self.assertEqual(out["message"]["body"], app.NOT_OPEN)
@@ -150,7 +160,8 @@ class SafeTest(Base):
         code, out = self.press("close")
         self.assertEqual(self.safe()["workflow_state"], cof.S_CLOSED, out)
         self.assertEqual((self.safe()["difference"], self.safe()["to_bank"]), (0.0, 44350.0))
-        self.assertIn("The count adds up", out["message"]["body"])
+        self.assertIn("The count adds up", self.safe()["summary"])
+        self.assertEqual(out, {"refresh": True})
 
     def test_s6_the_first_safe_day_keeps_its_typed_opening(self):
         for n in ("SAFE-0", "SAFE-00"):
@@ -253,7 +264,8 @@ class BankingTest(Base):
             r["count"] = {1000.0: 49, 500.0: 1, 200.0: 2, 100.0: 1}.get(r["value"], 0)
         code, out = self.press("banking", "BANK-1")
         self.assertEqual((self.bank()["prepared"], self.bank()["difference"]), (50000.0, 0.0))
-        self.assertIn("prepared 50,000.00 KES in 4 kinds of notes and coins.", out["message"]["body"])
+        self.assertIn("prepared 50,000.00 in 4 kinds of notes and coins.", self.bank()["summary"])
+        self.assertEqual(out, {"refresh": True})
 
     def test_b2b_hand_over_before_any_count_is_refused_and_the_first_press_asks_for_the_counts(self):
         code, out = self.press("banking", "BANK-1")
@@ -311,7 +323,7 @@ class AuditTest(Base):
         self.assertEqual([(t["till"], t["difference"], t["counted_by"]) for t in a["tills"]],
                          [("Till 1-T", -100.0, "mgr@shop.example")])
         self.assertEqual((a["safe_expected"], a["safe_difference"], a["tills_difference"]), (54350.0, -350.0, -100.0))
-        self.assertIn("The safe is short by 350.00 KES", out["message"]["body"])
+        self.assertIn("The safe is short by 350.00", out["message"]["body"])
 
 
 class CallTest(Base):

@@ -145,7 +145,12 @@ def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict]
     banking handed over after the clerk closed) is counted here. A ticked reason on a *Cash Out* is a pick-up to the
     safe; on a *Cash In* it is change from the safe, counted with the floats issued."""
     counted = counted or set()
-    days = {o["name"]: o for o in openings if o.get("name")}
+    # a till day that names no terminal takes its close's (COFDESKWALK 4: a float read *Store 1 — Checkout*, the
+    # profile, beside its close's *Till A*), so the clerk matches each float to its lane
+    lane = {c.get("pos_opening_entry"): c.get("custom_pos_terminal") for c in closes
+            if c.get("pos_opening_entry") and c.get("custom_pos_terminal")}
+    days = {o["name"]: (o if o.get("custom_active_pos_terminal") or o["name"] not in lane
+                        else dict(o, custom_active_pos_terminal=lane[o["name"]])) for o in openings if o.get("name")}
     shut = {c["name"]: c for c in closes if c.get("name") and (CLOSE, c["name"], "") not in counted}
     lines = []
 
@@ -339,7 +344,9 @@ def _fit(text: str, most: int = 280) -> str:
 
 
 def _amt(v, currency: str = "") -> str:
-    return f"{Decimal(str(v)):,.2f}" + (f" {currency}" if currency else "")
+    """An amount in the words, with no currency code: the form shows its own sign (*Sh*), and the walk met *KES* beside it
+    (COFDESKWALK polish). ``currency`` is kept for the callers' shape."""
+    return f"{Decimal(str(v)):,.2f}"
 
 
 def safe_summary(out: dict, reviews: int, treasury: int, currency: str = "") -> str:

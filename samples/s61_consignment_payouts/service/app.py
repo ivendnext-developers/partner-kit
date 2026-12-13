@@ -3,6 +3,7 @@ library only).
 
     POST /csg/work     the retailer's signed press of *Work out the payout* (``desk_action/1``)  →  200 {"message": …, "refresh": true}
     POST /csg/pay      the retailer's signed press of *Pay this payout*                          →  200 {"message": …, "refresh": true}
+    POST /csg/owe      the retailer's signed press of *Work out a payout*, on a consignor          →  200 {"message": …, "open_record": …}
     GET  /health       200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -26,7 +27,7 @@ someone's edit. A press reads for at most ``BUDGET_S`` seconds; past it, it writ
 did not answer in time.
 
 ONE RETAILER (an env file):
-    PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_WORK_SECRET and PP_PAY_SECRET (handed back at install as
+    PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_WORK_SECRET, PP_PAY_SECRET and PP_OWE_SECRET (handed back at install as
     pp_csg:sub:work and pp_csg:sub:pay), PP_PORT (8161)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_csg), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
@@ -60,13 +61,14 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-ROUTES = {"/csg/work": "work", "/csg/pay": "pay"}   # the manifest's extension_subscriptions[].key for each
+ROUTES = {"/csg/work": "work", "/csg/pay": "pay", "/csg/owe": "owe"}   # the manifest's extension_subscriptions[].key
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
 RIGHTS_KINDS = ("PermissionError", "WorkflowPermissionError")   # a 417 that is a rights problem;
                                      # any other 417 (a value the site refused) takes the site's own did-not-answer words
 CHUNK = 200                          # names a read: fewer reads in the press's time, the address still short
 READ_S = 6                           # one read may take this long, within BUDGET_S; the site waits 10 seconds at most,
                                      # and a hosted function's cold start (about 2.5 s, APPF run 9) comes first
+SHARES_A_PRESS = 50                  # consignors given their list share by one press (fill_shares)
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
 LINE_READ = ["name", "parent", "item_code", "item_name", "qty", "stock_qty", "base_net_amount"]
 HEAD_READ = {"POS Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "return_against"],
@@ -92,6 +94,9 @@ NOT_DRAFT = "Only a draft payout can be worked out. This one is already paid or 
 NO_CONSIGNOR = "Choose the consignor and the company first, then save the payout."
 CHANGED_SINCE_PAID = ("Paid payout {} no longer has the lines it was paid with. Nothing is worked out or paid until it is "
                       "put back as it was paid (its history shows the change).")
+GONE_CONSIGNOR = "This consignor was not found. Open it again from the list."
+NO_COMPANY = ("Your site has no default company, so the payout cannot be made here. Add a payout under Payouts below and "
+              "choose its company.")
 OTHER_DRAFT = ("Payout {} for this consignor is still a draft. Pay it, work it out again, or drop it (Actions, Drop) "
                "first: a consignor has one draft payout at a time.")
 
@@ -166,6 +171,9 @@ class Tenant:
     def update(self, doctype: str, name: str, body: dict) -> dict:
         return self._data("PUT", f"{doctype}/{name}", body)
 
+    def insert(self, doctype: str, body: dict) -> dict:
+        return self._data("POST", doctype, body)
+
 
 def tenant_of(url: str, key: str) -> Tenant:
     """A retailer's door from the key the retailer's site handed over ("<api key>:<api secret>")."""
@@ -189,14 +197,15 @@ class Service:
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
             one = oneshop.settings(conf, ["PP_WORK_SECRET", "PP_PAY_SECRET"])
-            self.secrets = {"work": one["PP_WORK_SECRET"], "pay": one["PP_PAY_SECRET"]}
+            self.secrets = {"work": one["PP_WORK_SECRET"], "pay": one["PP_PAY_SECRET"],
+                            "owe": oneshop.value(conf, "PP_OWE_SECRET") or ""}   # 1.2.1: unset, the button answers 401
             self.tenant = tenant
         self._lock = threading.Lock()    # one retailer: one press at a time
 
     def caller(self, headers, sub: str) -> tuple[str, list[str], object | None]:
         """(the site's name, the secrets its press may be signed with, its door: None until it handed over a user's key)."""
-        if not self.app:
-            return "-", [self.secrets[sub]], self.tenant
+        if not self.app:                # an unset secret signs nothing (PP_OWE_SECRET before 1.2.1)
+            return "-", [self.secrets[sub]] if self.secrets[sub] else [], self.tenant
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{sub}")]
@@ -383,6 +392,7 @@ class Service:
                                                 "payout_total": float(part), "summary": words, "worked_out_by": user,
                                                 "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
                                                 "tax_total": float(tax), "modified": p.get("modified")})
+        self.fill_shares(door, t0)
         return consign.message(words, "success" if kept else "info", refresh=True)
 
     def pay(self, door, p: dict, user: str, t0: float) -> dict:
@@ -403,7 +413,80 @@ class Service:
                                                 "settled_to": min(up_to, datetime.date.today()
                                                                   - datetime.timedelta(days=1)).isoformat()
                                                 if complete else None})
+        try:                            # the consignor's owed figures were this payout's: now paid (CSGOWEDDOOR)
+            door.update(consign.CONSIGNOR, p["consignor"], {"owed": 0, "owed_sales": 0, "owed_payout": "",
+                                                           "owed_on": datetime.date.today().isoformat()})
+        except TenantError:             # a site still on 1.2.0 has no such fields: the payout is paid all the same
+            pass
         return consign.paid_answer(p.get("payout_total") or 0, p.get("currency") or "")
+
+    def fill_shares(self, door, t0: float) -> int:
+        """Consignors saved before 1.2.1 have no *Share (%)* in the list (a rule copies it on save): any press fills up to
+        ``SHARES_A_PRESS`` of them while it has time. Best effort: a site on 1.2.0 (no such field) or a refused read is left."""
+        try:
+            if BUDGET_S - (self.clock() - t0) < 1.5:
+                return 0
+            blank = door.rows(consign.CONSIGNOR, ["name", "share"], [["share_shown", "is", "not set"]],
+                              timeout=self.left(t0))[:SHARES_A_PRESS]
+            for r in blank:
+                if BUDGET_S - (self.clock() - t0) < 1.0:
+                    break
+                door.update(consign.CONSIGNOR, r["name"], {"share_shown": r.get("share") or 0})
+            return len(blank)
+        except TenantError:
+            return 0
+
+    def owe(self, door, consignor: str, user: str) -> dict:
+        """*Work out a payout* on a consignor (CSGOWEDDOOR): the consignor's draft payout (a new one when it has none, for
+        the company of its last payout, else the site's default company), worked out exactly as *Work out the payout*
+        does, then *Sold since the last payout*, *Owed* and the payout written on the consignor, and the payout opened.
+        Nothing is paid or booked: the payout stays a draft for whoever pays it."""
+        t0 = self.clock()
+        if not door.rows(consign.CONSIGNOR, ["name"], [["name", "=", consignor]], timeout=self.left(t0)):
+            return _warning(GONE_CONSIGNOR)
+        mine = door.rows(consign.PAYOUT, ["name", "workflow_state", "company", "creation"],
+                         [["consignor", "=", consignor]], timeout=self.left(t0))
+        drafts = sorted(r["name"] for r in mine if (r.get("workflow_state") or consign.DRAFT) == consign.DRAFT)
+        if drafts:
+            name = drafts[0]
+        else:
+            body = {"consignor": consignor, "up_to": datetime.date.today().isoformat()}
+            last = max((r for r in mine if r.get("company")), key=lambda r: str(r.get("creation") or ""), default=None)
+            if last:
+                body["company"] = last["company"]
+            self.left(t0)
+            try:
+                name = door.insert(consign.PAYOUT, body)["name"]
+            except TenantError as e:
+                if e.code == 417 and e.kind == "MandatoryError":
+                    return _warning(NO_COMPANY)
+                raise
+        p = door.doc(consign.PAYOUT, name, timeout=self.left(t0))
+        if not p.get("company"):
+            return _warning(NO_COMPANY)
+        try:
+            said = self.work(door, p, user, t0)
+        except TenantError as e:
+            if e.kind == STALE:
+                return _warning(CHANGED)
+            raise
+        if said["message"]["level"] == "warning":
+            return said
+        p = door.doc(consign.PAYOUT, name, timeout=self.left(t0))
+        cur, up_to = p.get("currency") or "", str(p.get("up_to") or datetime.date.today().isoformat())[:10]
+        door.update(consign.CONSIGNOR, consignor, {"owed_sales": p.get("sales_total") or 0, "owed": p.get("payout_total") or 0,
+                                                  "owed_on": up_to, "owed_payout": name})
+        day = consign.date_of(up_to)
+        upto = f"{day.day} {day.strftime('%b')} {day.year}" if day else up_to
+        if not float(p.get("payout_total") or 0) and not p.get("lines"):
+            words = f"Nothing owed: nothing of theirs sold since the last payout, up to {upto}. Draft payout {name} is open."
+        else:   # a draft the back office dated earlier keeps its date: the words say which
+            words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on "
+                     f"{consign.owed_words(p.get('sales_total'), cur)} sold since the last payout, up to {upto}. "
+                     f"Payout {name} is a draft: check its lines, then pay it.")
+        self.fill_shares(door, t0)
+        return {"message": {"title": "Consignment payouts", "body": consign._fit(words), "level": "success"},
+                "open_record": {"doctype": consign.PAYOUT, "name": name}}
 
     def run(self, door, sub: str, name: str, user: str) -> dict:
         t0 = self.clock()
@@ -436,16 +519,17 @@ class Service:
             return testcall.answer(sub)
         try:
             body = json.loads(raw)
-            name, user = consign.payout_of(body)
+            name, user = (consign.consignor_of if sub == "owe" else consign.payout_of)(body)
         except ValueError as e:         # json's own errors are ValueErrors too
             return 400, {"error": str(e)}
         if door is None:
             return 200, _warning(NOT_SET_UP)
         try:
+            go = (lambda: self.owe(door, name, user)) if sub == "owe" else (lambda: self.run(door, sub, name, user))
             if not self.app:
                 with self._lock:        # one retailer: one press at a time
-                    return 200, self.run(door, sub, name, user)
-            return 200, self.run(door, sub, name, user)
+                    return 200, go()
+            return 200, go()
         except TenantError as e:
             if e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS):   # the site refused the app's user
                 return 200, _warning(REFUSED + (CONNECT_AGAIN if self.app and e.code == 401 else ""))

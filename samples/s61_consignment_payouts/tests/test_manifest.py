@@ -59,7 +59,10 @@ class ManifestTest(unittest.TestCase):
                           "worked_out_by", "paid_with", "paid_on", "payment_reference", "paid_by", "lines_paid"})
 
     def test_the_buttons_are_on_a_draft_payout_and_send_only_its_name(self):
-        work, pay = self.m["desk_actions"]
+        work, pay, owe = self.m["desk_actions"]
+        self.assertEqual((owe["record_type"], owe["label"], owe["service"], owe["send_fields"], owe.get("conditions")),
+                         (f"{P} Consignor", "Work out a payout", "owe", "name", None))   # its own service: no consent lost
+        self.assertLessEqual(len(owe["confirm_text"]), 140)
         self.assertEqual((work["label"], work["service"], work["roles"]),
                          ("Work out the payout", "work", ["Accounts User", "Accounts Manager"]))
         self.assertEqual((pay["label"], pay["service"], pay["roles"]), ("Pay this payout", "pay", ["Accounts Manager"]))
@@ -72,9 +75,9 @@ class ManifestTest(unittest.TestCase):
     def test_nobody_but_a_system_manager_deletes_a_payout(self):
         perms = {p["role"]: p for p in self.types[f"{P} Payout"]["permissions"]}
         self.assertEqual(sorted(r for r, p in perms.items() if p["delete"]), ["System Manager"])
-        self.assertEqual(sorted(k for k, v in perms[INT].items() if v == 1), ["read", "write"])
+        self.assertEqual(sorted(k for k, v in perms[INT].items() if v == 1), ["create", "read", "write"])   # owe makes a draft
         self.assertEqual(sorted(k for k, v in {p["role"]: p for p in self.types[f"{P} Consignor"]["permissions"]}[INT]
-                                .items() if v == 1), ["read"])
+                                .items() if v == 1), ["read", "write"])          # owe writes the owed figures
 
     def test_a_payouts_consignor_and_company_are_set_once_and_pay_counts_its_lines(self):
         self.assertEqual((self.pay["consignor"].get("set_only_once"), self.pay["company"].get("set_only_once")), (1, 1))
@@ -86,10 +89,17 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((f["pp_csg_consignor"]["dt"], f["pp_csg_consignor"]["options"]), ("Item", f"{P} Consignor"))
         self.assertEqual((f["pp_csg_share"]["dt"], f["pp_csg_share"]["fieldtype"]), ("Item", "Percent"))
 
+    def test_the_list_shows_the_share_as_a_number_copied_on_save(self):
+        c = {f["fieldname"]: f for f in self.types[f"{P} Consignor"]["fields"]}
+        self.assertEqual((c["share"].get("in_list_view"), c["share_shown"].get("in_list_view")), (1, 1))
+        (rule,) = [r for r in self.m["save_rules"] if r["kind"] == "derived"]
+        self.assertEqual((rule["record_type"], rule["field"], rule["formula"], rule["source"]),
+                         (f"{P} Consignor", "share_shown", "scale", "share"))
+
     def test_the_addresses_are_the_services(self):
         self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]])
         self.assertEqual({s["key"]: s["point"] for s in self.m["extension_subscriptions"]},
-                         {"work": "desk_action", "pay": "desk_action"})
+                         {"work": "desk_action", "pay": "desk_action", "owe": "desk_action"})
 
     def test_the_english_words_cover_every_name_the_store_sees(self):   # Desk shows people's words, never the code
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json"), encoding="utf-8") as f:

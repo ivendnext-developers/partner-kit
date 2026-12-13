@@ -90,6 +90,10 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 ## Versions
 
+### 0.1.2
+
+- Each flash says who receives it: **Mailed to** reads *Everyone with the role Daily flash reader, once approved*, and its help says how to add a manager. The target's store says the same. Desk names the flash *Daily flash (sales mail)*, so a search for *sales mail* finds it as well as *daily*. Manifest 0.1.1; the service is unchanged. From the supermarket walk of 10 Dec.
+
 ### 0.1.1
 
 - The app reads the change given under a name the customers' release accepts (`change_given`): on that release, the site refused the sum on the first read (found in a test on the demo site).

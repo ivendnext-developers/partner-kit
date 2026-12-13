@@ -32,7 +32,12 @@ class FakeShop:
         return copy.deepcopy(d) if d else None
 
     def list(self, dt, filters=None, fields=("name",), order_by="", limit=0):
-        rows = [d for d in self.db.get(dt, {}).values() if all(d.get(f) == v for f, _, v in filters or [])]
+        def keep(d, f, op, v):
+            assert op in ("=", "in"), f"filter {op} not in the stand-in"
+            return d.get(f) in v if op == "in" else d.get(f) == v
+        rows = [d for d in self.db.get(dt, {}).values() if all(keep(d, f, op, v) for f, op, v in filters or [])]
+        if "*" in fields:
+            return [copy.deepcopy(d) for d in rows]
         return [{k: d.get(k) for k in set(fields) | {"name"}} for d in rows]
 
     def insert(self, doc):
@@ -68,22 +73,31 @@ class FakeFeed:
         self.notes[id_] = note
 
 
-def hotel_shop(system="Simulator", tip_code="TIP", store=STORE) -> FakeShop:
+def hotel_shop(system="Simulator", tip_code="TIP", store=STORE, roundup_code=None) -> FakeShop:
+    """``roundup_code`` None: the row as a site still on an earlier package holds it (no such field)."""
     t = FakeShop()
-    t.put(SET, SET, stores=[{"store": store, "hotel_system": system, "connection": "", "charge_code": "FNB", "tip_code": tip_code,
-                             "mode_of_payment": "Room Charge"}])
+    row = {"store": store, "hotel_system": system, "connection": "", "charge_code": "FNB", "tip_code": tip_code,
+           "mode_of_payment": "Room Charge"}
+    if roundup_code is not None:
+        row["roundup_code"] = roundup_code
+    t.put(SET, SET, stores=[row])
     return t
 
 
 def sale(t: FakeShop, name: str, room="412", guest="Smith", folio="R-1001 (412 Smith)", paid=(("Room Charge", 120.0),), tip="",
-         is_return=0, against=None, store=STORE, chip=()):
+         is_return=0, against=None, store=STORE, chip=(), roundup=()):
     """``chip``: the tips the till's tip chip booked, ((mode, amount), ...): one tip journal per tipped leg, as POS tip.py
-    writes them (the sale, "Tip", the mode), and their sum on the sale's ``custom_mpos_tip_amount``."""
+    writes them (the sale, "Tip", the mode), and their sum on the sale's ``custom_mpos_tip_amount``. ``roundup``: the same
+    for the charity round-ups (the sale, "Round-up", the mode; their sum on ``custom_mpos_roundup_amount``)."""
     details = [("Room", room), ("Guest", guest), ("Folio", folio), ("Tip", tip)]
     for n, (mode, amount) in enumerate(chip):
         t.put("Journal Entry", f"JV-{name}-{n}", docstatus=1, custom_reference_1=name, custom_reference_2="Tip",
               custom_reference_3=mode, total_debit=amount)
+    for n, (mode, amount) in enumerate(roundup):
+        t.put("Journal Entry", f"JV-{name}-R{n}", docstatus=1, custom_reference_1=name, custom_reference_2="Round-up",
+              custom_reference_3=mode, total_debit=amount)
     return t.put("POS Invoice", name, docstatus=1, is_return=is_return, return_against=against, set_warehouse=store, currency="USD",
                  posting_date="2026-11-08", payments=[{"mode_of_payment": m, "amount": a} for m, a in paid],
                  custom_mpos_tip_amount=round(sum(a for _m, a in chip), 2),
+                 custom_mpos_roundup_amount=round(sum(a for _m, a in roundup), 2),
                  custom_pos_invoice_sale_attribute=[{"sale_attribute": k, "attribute_value": v} for k, v in details if v])

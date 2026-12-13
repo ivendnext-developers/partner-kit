@@ -57,6 +57,11 @@ class ManifestTest(unittest.TestCase):
 
     def test_two_desk_pages_send_the_user_and_only_certify_is_limited(self):
         subs = {s["key"]: s for s in self.m["extension_subscriptions"]}
+        door = subs.pop("door")              # 0.1.3: *Answer this checklist*, a button with a service of its own
+        self.assertEqual((door["point"], door["endpoint_url"] in self.m["allowed_urls"]), ("desk_action", True))
+        (a,) = self.m["desk_actions"]
+        self.assertEqual((a["record_type"], a["label"], a["service"], a["send_fields"]),
+                         (tsk.RUN, "Answer this checklist", "door", "name"))
         self.assertEqual(set(subs), {"run", "certify"})
         for s in subs.values():
             self.assertEqual((s["point"], s["page_placement"], s["page_send_user"], s["page_send_sale"]),

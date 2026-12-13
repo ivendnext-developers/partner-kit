@@ -51,7 +51,7 @@ class Select(unittest.TestCase):
     def test_a_group_whose_rule_asks_gets_a_code_named_by_its_last_two_digits(self):
         self.assertEqual(select(group="Members"), {
             "verdict": "challenge", "length": 6,
-            "prompt": "Ask the customer for the 6-digit code we sent to their phone ending 47."})
+            "prompt": "Ask the customer for the 6-digit code we sent to their phone ending 47. No code: Cancel takes Mona Adel off the sale."})
 
     def test_a_group_with_no_rule_takes_the_nearest_rule_above_it(self):
         self.assertEqual(select(group="Gold members")["verdict"], "challenge")
@@ -63,7 +63,18 @@ class Select(unittest.TestCase):
         self.assertEqual(select(group="Retail"), {"verdict": "allow"})
 
     def test_the_rules_own_words_go_with_the_code_field(self):
-        self.assertEqual(select(group="Trade")["prompt"], "Ask the buyer for the code we texted.")
+        self.assertEqual(select(group="Trade")["prompt"], "Ask the buyer for the code we texted. No code: Cancel takes Mona Adel off the sale.")
+
+    def test_the_prompt_says_what_cancel_does_within_the_tills_140(self):
+        rule = {"words": ""}
+        long_name = "Savannah Ridge Hotels and Conference Centres of East Africa Limited"
+        said = codecheck.prompt(rule, "+254 700 000 301", long_name)
+        self.assertTrue(said.endswith("No code: Cancel takes them off the sale."))
+        self.assertLessEqual(len(said), 140)
+        self.assertTrue(codecheck.prompt(rule, "+254 700 000 301", "Savannah Ridge Hotels Ltd").endswith(
+            "No code: Cancel takes Savannah Ridge Hotels Ltd off the sale."))
+        for words in ("Ask for the code. Cancel if they have none.", "x" * 120):
+            self.assertEqual(codecheck.prompt({"words": words}, "+254 700 000 301", "Savannah Ridge Hotels Ltd"), words)
 
     def test_no_mobile_number_takes_the_customer_off_where_the_rule_says(self):
         for phone in ("", "  ", "+20 1"):
@@ -81,7 +92,7 @@ class Select(unittest.TestCase):
                           ("(+44)7700900123", "(+44)7700900123"), ("12345", ""), ("ext 2", ""), ("", ""),
                           ("+1 234 567 890 123 456 789 0123", "")):
             self.assertEqual(codecheck.mobile_of(raw), want, raw)
-        self.assertEqual(select(group="Members", phone="+20 100 555 0147 / 0100")["prompt"][-3:], "47.")
+        self.assertIn("ending 47.", select(group="Members", phone="+20 100 555 0147 / 0100")["prompt"])
 
     def test_a_record_whose_phone_holds_no_number_is_no_mobile(self):
         self.assertEqual(select(group="Members", phone="ask at desk")["verdict"], "refuse")

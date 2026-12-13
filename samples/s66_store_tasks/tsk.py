@@ -256,6 +256,11 @@ def due_at(template: dict, day: datetime.date) -> str:
     return datetime.datetime.combine(day, at).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def title_of(template: str, store: str) -> str:
+    """What the run list shows for a run, a phone's only column (TSKDESKDOOR): *Pre-opening · Thika Road*."""
+    return f"{template} · {store}"[:140]
+
+
 def new_run(template: dict, store: str, day: datetime.date) -> dict:
     return {"template": template["name"], "store": store, "run_date": day.isoformat(), "due": due_at(template, day),
-            "status": OPEN, "run_key": run_key(template["name"], store, day)}
+            "status": OPEN, "run_key": run_key(template["name"], store, day), "title": title_of(template["name"], store)}

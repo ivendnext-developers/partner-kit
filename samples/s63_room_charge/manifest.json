@@ -3,7 +3,7 @@
  "app": "pp_rmc",
  "prefix": "PP RMC",
  "title": "Room charge",
- "version": "0.1.4",
+ "version": "0.1.5",
  "publisher": "Partner Programme sample",
  "description": "A hotel's restaurant or bar charges a meal to a guest's room. The server types the room and surname on the check's Sale details; at Pay the check asks the hotel system, fills the reservation as Folio, and dims the Room Charge tile with its reason for a room it cannot confirm. Within about a minute of the sale booking the service reads the event feed and posts the charge to the guest's folio, one post per sale, keeping the hotel's reference. A night auditor reads the Room charges workspace: posted, waiting and refused. The till books first and the folio follows. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -51,6 +51,12 @@
      "label": "Tip code",
      "in_list_view": 1,
      "description": "The hotel system's code for a tip. Blank: no tip is posted to the folio, though a tip rung on the till's tip chip is still booked in iVendNext."
+    },
+    {
+     "fieldname": "roundup_code",
+     "fieldtype": "Data",
+     "label": "Round-up code",
+     "description": "The hotel system's code for a charity round-up the guest added at Pay (the POS Profile's Offer a Round-up at Pay). Blank: the round-up goes on the folio with the charge code."
     },
     {
      "fieldname": "mode_of_payment",
@@ -225,12 +231,20 @@
      "read_only": 1
     },
     {
+     "fieldname": "roundup",
+     "fieldtype": "Currency",
+     "options": "currency",
+     "label": "Round-up",
+     "read_only": 1,
+     "description": "A charity round-up the guest added at Pay with the room. It reaches the folio on its own line."
+    },
+    {
      "fieldname": "clearing",
      "fieldtype": "Currency",
      "options": "currency",
      "label": "Clearing",
      "read_only": 1,
-     "description": "What this charge put on the Room charges clearing account: the charge plus a tip rung on the till's tip chip. The day's clearing entry is the total of this column."
+     "description": "What this charge put on the Room charges clearing account: the charge plus a tip rung on the till's tip chip and a round-up. The day's clearing entry is the total of this column."
     },
     {
      "fieldname": "charge_reference",
@@ -242,6 +256,12 @@
      "fieldname": "tip_reference",
      "fieldtype": "Data",
      "label": "Hotel's reference for the tip",
+     "read_only": 1
+    },
+    {
+     "fieldname": "roundup_reference",
+     "fieldtype": "Data",
+     "label": "Hotel's reference for the round-up",
      "read_only": 1
     },
     {
@@ -408,6 +428,7 @@
     "folio",
     "amount",
     "tip",
+    "roundup",
     "clearing",
     "status",
     "charge_reference",

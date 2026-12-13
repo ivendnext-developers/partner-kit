@@ -3,7 +3,7 @@
  "app": "pp_cof",
  "prefix": "PP COF",
  "title": "Cash office",
- "version": "0.1.0",
+ "version": "0.1.1",
  "publisher": "Partner Programme sample",
  "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals. The same press makes a Variance review (PP COF Variance Review) for each close with a difference, straight to treasury above the store's Treasury above (a field on Warehouse). A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the service, after working it out again) refuses without the crew's name, ID, date, time and signed receipt. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -267,7 +267,7 @@
      "fieldtype": "Currency",
      "label": "Counted",
      "options": "currency",
-     "description": "Count the safe, type the total, then press Work out the safe."
+     "description": "Count the safe, type the total, save, then press Work out the safe."
     },
     {
      "fieldname": "float_kept",
@@ -337,7 +337,7 @@
      "fieldtype": "Currency",
      "label": "To bank",
      "options": "currency",
-     "description": "Counted less Float kept.",
+     "description": "Counted less Float kept. Close the safe day, then make its Banking: under Connections, + beside Banking.",
      "read_only": 1
     },
     {
@@ -375,7 +375,8 @@
      "fieldname": "worked_out_at",
      "fieldtype": "Datetime",
      "label": "Worked out at (UTC)",
-     "read_only": 1
+     "read_only": 1,
+     "hidden": 1
     }
    ],
    "allow_rename": 0
@@ -508,6 +509,21 @@
      "set_only_once": 1
     },
     {
+     "fieldname": "safe_day_state",
+     "fieldtype": "Data",
+     "label": "Safe day's state",
+     "read_only": 1,
+     "hidden": 1,
+     "fetch_from": "safe_day.workflow_state"
+    },
+    {
+     "fieldname": "close_first",
+     "fieldtype": "Data",
+     "label": "Close the safe day first",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
      "fieldname": "store",
      "fieldtype": "Link",
      "label": "Store",
@@ -606,7 +622,8 @@
     {
      "fieldname": "sb_crew",
      "fieldtype": "Section Break",
-     "label": "Hand-over to the cash-in-transit crew"
+     "label": "Hand-over to the cash-in-transit crew",
+     "description": "Fill in the crew member's name and ID, attach the signed receipt and save: Hand over then appears."
     },
     {
      "fieldname": "crew_company",
@@ -630,12 +647,14 @@
     {
      "fieldname": "handed_over_on",
      "fieldtype": "Date",
-     "label": "Handed over on"
+     "label": "Handed over on",
+     "default": "Today"
     },
     {
      "fieldname": "handed_over_at",
      "fieldtype": "Time",
-     "label": "Time"
+     "label": "Time",
+     "default": "Now"
     },
     {
      "fieldname": "receipt",
@@ -1794,6 +1813,21 @@
     "explanation"
    ],
    "message": "This review was accepted: its explanation stays as it was."
+  },
+  {
+   "rule_name": "PP COF banking after its safe day closes",
+   "record_type": "PP COF Banking",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "close_first",
+   "conditions": [
+    {
+     "field": "safe_day_state",
+     "operator": "=",
+     "value": "PP COF Open"
+    }
+   ],
+   "message": "Close the safe day first (Close the safe day on it): the banking is worked out from its count."
   }
  ],
  "print_formats": [
@@ -1848,6 +1882,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/cash_office.html#variance-reviews"
+  },
+  {
+   "doc_type": "PP COF Banking",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP COF Cash collection receipt"
   }
  ],
  "registered_applications": [
@@ -1979,6 +2019,14 @@
      "field": "workflow_state",
      "operator": "=",
      "value": "PP COF Prepared"
+    },
+    {
+     "field": "crew_id",
+     "operator": "is set"
+    },
+    {
+     "field": "receipt",
+     "operator": "is set"
     }
    ],
    "confirm_text": "Hand this banking to the crew? Check the counts, the crew's name and ID and the signed receipt first: a handed-over banking cannot change."

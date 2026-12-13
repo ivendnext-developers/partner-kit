@@ -30,7 +30,9 @@ Each sale or return gets one **PP RMC Post** row, *named by the invoice*. The wo
 | The hotel system said no (a guest who left, a blocked folio) | *Refused*, with its sentence | |
 | Someone canceled the sale in Desk | *Refused*, reading *Cancelled in Desk* | a posted one also names the folio line to take off |
 
-A **return** posts its Room Charge row as a negative line, on the sale's folio, and posts nothing if it has none. The tip stays posted, as the till's tips do. A return waits while its sale is still *Waiting*. The worker refuses the return if its sale never reached the folio.
+A **charity round-up** the guest adds at Pay with the room (POS build `2.1.0.737` on, where the POS Profile ticks *Offer a Round-up at Pay*) is a line of its own on the folio, on the store's round-up code. The till books it from the Room Charge payment's clearing account to the round-up account, and the worker reads that payment's *Round-up* journal with its *Tip* one. A card payer's round-up stays on the card.
+
+A **return** posts its Room Charge row as a negative line, on the sale's folio, and posts nothing if it has none. The tip and the round-up stay posted, as the till's own do. A return waits while its sale is still *Waiting*. The worker refuses the return if its sale never reached the folio.
 
 An **exchange** of a Room Charge sale is refused at the till: the check dims every tender that did not pay the sale, Store Credit with them. Return it and ring it again.
 
@@ -38,7 +40,7 @@ An **exchange** of a Room Charge sale is refused at the till: the check dims eve
 
 1. Make the tile, its account and the till's payment row: the [restaurant docs](https://docs.ivendnext.com/docs/hospitality/charge-a-meal-to-a-room) walk the hotel's accounts person through it.
 2. Install the manifest. It adds the details *Room*, *Guest*, *Folio* and *Tip*, the check, the feed, the records and the *Room charges* workspace with its three counts (POS build `2.1.0.696` or later).
-3. On **PP RMC Settings**, one row per store: the hotel system, its connection, the charge code, the tip code and the mode's name (*Room Charge* unless you named yours differently).
+3. On **PP RMC Settings**, one row per store: the hotel system, its connection, the charge code, the tip code, the round-up code (for a charity round-up at Pay; blank: the charge code) and the mode's name (*Room Charge* unless you named yours differently).
 4. Hide the details on themes that are not the hotel's: POS Studio, *Fields*, *Sale details*, *Hide*.
 
 ## Add your hotel system
@@ -55,11 +57,10 @@ Read your hotel system's "do not post" flag: some systems do not enforce it on t
 ## Limits
 
 - **The tip** reaches the folio once, on the hotel's tip code. From POS build `2.1.0.697`, the server rings it on the till's tip chip. The till books it from the clearing account to Tips payable, and the close names it. The worker posts the tip for that payment, read from the payment's tip journal. The worker posts a **Tip** typed in the detail only when no tip was rung on the chip, so the guest is never charged twice. On a split, a card payer's tip stays on the card.
-- **A round-up for a charity** is available from POS build `2.1.0.737`, where the POS Profile ticks *Offer a Round-up at Pay*. When a round-up comes with a Room Charge payment, the till books it as a separate journal from that payment's clearing account (`custom_reference_2` *Round-up*). This sample does not post it to the folio yet, so the **Clearing** column below falls short of the clearing account by those round-ups. Until it does, leave round-ups off on a store that charges rooms, or read the *Round-up* journals as the worker reads the *Tip* ones.
 - **The tile is online only,** as the till's Custom tiles are. Offline, the server takes cash or a card, or writes the room on a paper slip for the front desk.
 - **The hotel call** is capped at 1.5 seconds, inside the check's 3.
 - **One room per sale.** A sale carries one Room and one Guest, and all its Room Charge rows go to that folio. When a table splits across rooms, ring each room as a separate sale.
-- **The clearing entry** takes the report by *Posted on*, so a charge that waited overnight is in the next one. Its amount is the total of the **Clearing** column: each charge, plus a tip rung on the till's tip chip. That is what the till put on the clearing account. A tip typed in the *Tip* detail reaches the folio but was never in iVendNext's books, so it is not in *Clearing*.
+- **The clearing entry** takes the report by *Posted on*, so a charge that waited overnight is in the next one. Its amount is the total of the **Clearing** column: each charge, plus a tip rung on the till's tip chip and a round-up. That is what the till put on the clearing account. A tip typed in the *Tip* detail reaches the folio but was never in iVendNext's books, so it is not in *Clearing*.
 - **The guest's surname stays on the sale** as a sale detail, so the auditor can settle a dispute.
 - **The Folio detail** carries the room and guest it was found for, such as `R-1001 (412 Smith)`. If staff correct the room after the check, the service looks it up again, and never posts to the first guest.
 - The service does nothing for a store that the settings do not name.

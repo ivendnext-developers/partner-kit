@@ -44,7 +44,7 @@ Each till close of the date with a difference on any method gets one review, mad
 
 ## The banking
 
-The *Expected* comes from a closed safe day: its *To bank*, less the store's other bankings of that day that are not canceled. The notes and coins are those of the cash method (*Currency Denomination* on its Mode of Payment), largest first, each keeping a count already typed. *Hand over* works it out again and refuses, in words, until the crew member's name, ID, the date and time and the signed receipt are in, and a difference has a reason.
+The *Expected* comes from a closed safe day: its *To bank*, less the store's other bankings of that day that are not canceled. The notes and coins are those of the cash method (*Currency Denomination* on its Mode of Payment), largest first, each keeping a count already typed. A Banking is made once its safe day is closed: a rule refuses one on an open safe day at its first save, in words. The receipt is the Banking's default print. *Hand over* appears once the crew member's ID and the signed receipt are in (the date is today's unless changed); it works the banking out again and refuses, in words, until the crew member's name and the time are in too, and a difference has a reason.
 
 ## Cash audits
 
@@ -55,7 +55,7 @@ An audit has a store and a date, and is a spot audit or a scheduled one. A sched
 1. **Add the record types** to your manifest (`doctypes`, their tables with `"istable": 1`, every worked-out field `read_only`), the two fields on Reason Code Master and Warehouse (`custom_fields`), and `allow_auto_repeat` on the audit.
 2. **Add the workflows** (`workflows`): closing a safe day and handing a banking over `allowed` your integration role only, so only your service, after checking, takes those steps. Your service makes a review in its first state, then moves it to treasury by a step that your role may take. iVendFramework refuses a record made straight into a later state.
 3. **Add the locks and the review's rule** (`save_rules`, `locked_in_state` and `required_when`).
-4. **Add the five buttons** (`desk_actions`, `send_fields` `name`, `conditions` on the state) and their services (`extension_subscriptions`, point `desk_action`). Read the store's POS Profiles, then that date's till days and closes, then their rows through each record's table (`parent`), side by side so a store far from your service pays three waits, not fifteen. Each write of the pressed record carries its `modified` as read.
+4. **Add the five buttons** (`desk_actions`, `send_fields` `name`, `conditions` on the state, and on *Hand over* the crew's ID and receipt) and their services (`extension_subscriptions`, point `desk_action`). Read the store's POS Profiles, then that date's till days and closes, then their rows through each record's table (`parent`), side by side so a store far from your service pays three waits, not fifteen. Each write of the pressed record carries its `modified` as read.
 5. **Add the receipt** (`print_formats`, Jinja, placing the letter head itself), the Connections (`links`), and a `documentation` property setter per record type.
 6. **Check it before it reaches a retailer:** `python3 tools/check/check.py samples/s65_cash_office`.
 
@@ -66,6 +66,7 @@ An audit has a store and a date, and is a spot audit or a scheduled one. A sched
 3. **Give the cash method its notes and coins** (Mode of Payment, *Currency Denomination*), if it has none.
 4. **Give Select on Warehouse** to Retail Manager and Accounts Manager (Role Permissions Manager) where your site has not: whoever chooses a store on a safe day or an audit needs it.
 5. **Decide who does what:** the safe and the banking (Accounts User), the reviews and the audits (Retail Manager), treasury's reviews and reopening a closed day (Accounts Manager).
+6. **Make a workspace of the shop's own, *Cash office*,** with *Safe day* and *Banking* (a Workspace Manager: *+ New Workspace*), so a clerk finds them without searching: an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
 
 ## Limits
 

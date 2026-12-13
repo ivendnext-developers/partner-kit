@@ -555,7 +555,10 @@ class Service:
             "refreshed_on": recall.stamp(recall.now_at(settings.get("hours_from_utc"), self.now)),
             "modified": doc.get("modified")})
         where = f" in {store}" if store else ""
-        return recall.message("Worklist", recall.worklist_words(len(rows), window, where, len(missing)), "success")
+        # the rows are the answer: no box over them to close (APPDESKWORDS); the counts stay in the log line
+        print(json.dumps({"worklist": name, "words": recall.worklist_words(len(rows), window, where, len(missing))}),
+              file=sys.stderr, flush=True)
+        return {"refresh": True}
 
     def home_list(self, door) -> tuple:
         """(the shop's default selling price list, its currency), from Selling Settings; (None, None) when it names none

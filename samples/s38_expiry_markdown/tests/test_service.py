@@ -260,8 +260,9 @@ class ServiceTest(unittest.TestCase):
 
     def test_s1c_the_answer_names_the_price_the_lot_now_rings_at(self):  # PH-AF2B A1: "I could not find the markdown price"
         code, out = self.press("MILK-L1", "BREAD-L1", "MILK-L3")
-        self.assertEqual(out["message"]["body"], "Marked down 2 lots. 1 lot not yet due. MILK-L1 (Fresh milk 1 l): AED 2.99 until "
-                                                 "26 Oct 2026. BREAD-L1 (White loaf): AED 1.75 until 23 Oct 2026.")
+        self.assertEqual(out["message"]["body"], "Marked down 2 lots. 1 lot not yet due. MILK-L1 (Fresh milk 1 l): AED 3.99 → 2.99 until "
+                                                 "26 Oct 2026. BREAD-L1 (White loaf): AED 2.50 → 1.75 until 23 Oct 2026. MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 "
+                                                 "(25% off at 5 days left).")
 
     def test_s1d_prices_that_do_not_fit_are_counted_never_cut(self):
         shown = [(f"VIT-001-MKD-2026120{i}b", "Vitamin C 1000 mg, 30 tablets", 637.5, "2026-12-22", None) for i in range(9)]
@@ -276,7 +277,7 @@ class ServiceTest(unittest.TestCase):
     def test_s1e_a_lot_priced_only_by_another_unit_names_the_unit(self):
         self.tenant.items["MILK"]["stock_uom"] = "Litre"         # priced by Nos and Crate only
         code, out = self.press("MILK-L1")
-        self.assertEqual(out["message"]["body"], "Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 33.75 per Crate until 26 Oct 2026.")
+        self.assertEqual(out["message"]["body"], "Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 45.00 → 33.75 per Crate until 26 Oct 2026.")
 
     def test_s2_a_lot_in_its_last_step_takes_the_last_percent(self):
         self.press("MILK-L2")
@@ -286,8 +287,8 @@ class ServiceTest(unittest.TestCase):
         self.press("MILK-L1", "MILK-L2")
         n = len(self.tenant.writes)
         code, out = self.press("MILK-L1", "MILK-L2")
-        self.assertEqual((len(self.tenant.writes), out["message"]["body"]), (n, "2 lots already marked down. MILK-L1 (Fresh milk 1 l): AED 2.99 until 26 Oct 2026. "
-                                                                 "MILK-L2 (Fresh milk 1 l): AED 1.99 until 23 Oct 2026."))
+        self.assertEqual((len(self.tenant.writes), out["message"]["body"]), (n, "2 lots already marked down. MILK-L1 (Fresh milk 1 l): AED 3.99 → 2.99 until 26 Oct 2026. "
+                                                                 "MILK-L2 (Fresh milk 1 l): AED 3.99 → 1.99 until 23 Oct 2026."))
 
     def test_s4_a_lot_that_reaches_its_last_step_is_changed_with_the_row_as_read(self):
         self.press("MILK-L1")
@@ -298,9 +299,16 @@ class ServiceTest(unittest.TestCase):
         self.assertTrue(all(w[2]["modified"] for w in self.tenant.writes))
         self.assertEqual([r["note"] for r in self.tenant.lot_rows("MILK-L1")], ["PP EXM: 50% off until it expires"] * 2)
 
+    def test_s5b_a_disabled_lot_or_one_with_no_stock_says_there_is_nothing_to_mark_down(self):
+        self.tenant.lots["MILK-L1"]["batch_qty"] = 0
+        code, out = self.press("MILK-L1")
+        self.assertEqual(out["message"]["body"], "1 lot disabled or with no stock: nothing to mark down.")
+
     def test_s5_a_lot_not_yet_due_or_with_no_steps_is_never_written(self):
         code, out = self.press("MILK-L3", "NAIL-L1", "BREAD-L2")
-        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "3 lots not yet due."))
+        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "3 lots not yet due. MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 (25% off at 5 days left). NAIL-L1 (NAIL): its item group "
+                                                                  "has no First markdown set. BREAD-L2 (White loaf): due on 23 Oct 2026 "
+                                                                  "(30% off at 1 day left)."))
 
     def test_s6_the_nearest_group_with_steps_wins(self):
         self.press("BREAD-L1")     # Bakery's own 1 day 30%, not Food's 50%
@@ -330,7 +338,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_s7b_a_lot_past_its_date_is_never_marked_down(self):
         code, out = self.press("MILK-L4")
-        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "1 lot not yet due."))
+        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "1 lot past its expiry date: take it off the shelf."))
 
     def test_s8_a_price_the_shop_typed_for_a_lot_is_never_changed(self):
         self.tenant.prices["ip-own"] = {"name": "ip-own", "item_code": "MILK", "uom": "Nos", "price_list": PL,
@@ -518,7 +526,7 @@ class OtherLists(unittest.TestCase):
     def test_m1_a_member_pays_the_steps_percent_off_the_member_price_never_more_than_a_walk_in(self):
         self.assertEqual((rings(self.tenant, PL, "MILK-L1"), rings(self.tenant, MEMBER, "MILK-L1")), (3.99, 3.49))
         code, out = self.press("MILK-L1")
-        self.assertEqual(out["message"]["body"], "Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 2.99 until 26 Oct 2026.")
+        self.assertEqual(out["message"]["body"], "Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 3.99 → 2.99 until 26 Oct 2026.")
         self.assertEqual((rings(self.tenant, PL, "MILK-L1"), rings(self.tenant, MEMBER, "MILK-L1")), (2.99, 2.61))
         self.assertEqual(rings(self.tenant, MEMBER, "MILK-L1", uom="Crate"), 29.99)   # 39.99 less 25%, rounded down
         self.assertEqual(rings(self.tenant, MEMBER, "MILK-L3"), 3.49)       # another lot of the same milk: the member price
@@ -545,7 +553,7 @@ class OtherLists(unittest.TestCase):
                          {PL: 1.99, MEMBER: 1.74, STAFF: 1.25, AUSTIN: 2.14, CLUB: 1.99})
         self.tenant.writes.clear()
         code, out = self.press("MILK-L1")
-        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "1 lot already marked down. MILK-L1 (Fresh milk 1 l): AED 1.99 until 24 Oct 2026."))
+        self.assertEqual((self.tenant.writes, out["message"]["body"]), ([], "1 lot already marked down. MILK-L1 (Fresh milk 1 l): AED 3.99 → 1.99 until 24 Oct 2026."))
 
     def test_m5_a_list_whose_price_changed_is_marked_down_from_its_new_price_at_the_next_press(self):
         self.press("MILK-L1")
@@ -583,7 +591,7 @@ class OtherLists(unittest.TestCase):
                                                     price_list_rate=rate, batch_no="MILK-L1", valid_from=TODAY.isoformat(),
                                                     valid_upto=day(4), note="PP EXM: 25% off until it expires")
         code, out = self.press("MILK-L1")
-        self.assertEqual(out["message"]["body"], "Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 2.99 until 26 Oct 2026.")
+        self.assertEqual(out["message"]["body"], "Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 3.99 → 2.99 until 26 Oct 2026.")
         self.assertEqual({(w[0], w[2]["price_list"]) for w in self.tenant.writes},
                          {("create", MEMBER), ("create", STAFF), ("create", AUSTIN)})
         self.assertEqual(rings(self.tenant, MEMBER, "MILK-L1"), 2.61)
