@@ -33,7 +33,15 @@
     return false;
   }
 
+  /* a date as every reader reads it, 10 Dec 2026, never the database's 2026-12-10 (the supermarket walk) */
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function day(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+    return m ? (+m[3]) + " " + MONTHS[+m[2] - 1] + " " + m[1] : (iso || "");
+  }
+
   /* ── opening ── */
+  var asked = (function () { var q = /[?&]run=([^&#]+)/.exec(location.search || ""); return q ? decodeURIComponent(q[1]) : ""; })();
   function start() {
     var m = /(?:^#|&)ctx=([^&]+)/.exec(location.hash || "");
     if (m) {
@@ -53,9 +61,10 @@
     state.t = a.t; state.mode = a.mode; state.user = a.user; state.stores = a.stores || [];
     if (window.ivnKit) { ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); }
     text($("title"), a.mode === "certify" ? "Certify checklists" : "Checklists");
-    text($("sub"), a.user + " · " + a.today);
+    text($("sub"), day(a.today));
     unsentBar();
     if (a.open_run) return openRun(a.open_run);
+    if (asked) return openRun(asked);           /* *Answer this checklist* on the run's form (TSKDESKDOOR) */
     var kept = localStorage.getItem(KEY_STORE);
     if (kept && state.stores.indexOf(kept) >= 0) return openStore(kept);
     if (state.stores.length === 1) return openStore(state.stores[0]);   /* one store: nothing to pick */
@@ -86,7 +95,7 @@
         var b = make("button", "ivn-btn tsk-item"); b.type = "button";
         b.appendChild(make("span", "tsk-item-title", r.template));
         var due = (r.due || "").slice(11, 16);
-        var words = (r.run_date || "") + (due ? " · due " + due : "") + " · " + (r.status === "Certified" ? "certified" : "open") +
+        var words = day(r.run_date) + (due ? " · due " + due : "") + " · " + (r.status === "Certified" ? "certified" : "open") +
           " · " + (r.score || 0) + " %" + (r.findings ? " · " + r.findings + (r.findings === 1 ? " finding" : " findings") : "");
         b.appendChild(make("span", "tsk-item-sub", words));
         b.addEventListener("click", function () { openRun(r.name); });
@@ -109,7 +118,7 @@
   function drawRun(run) {
     state.run = run;
     show("pick", false); show("today", false); show("run", true); show("back", !!state.store || state.stores.length > 0);
-    text($("title"), run.template); text($("sub"), run.store + " · " + run.run_date);
+    text($("title"), run.template); text($("sub"), run.store + " · " + day(run.run_date));
     var answered = run.rows.filter(function (r) { return r.result; }).length;
     var words = answered + " of " + run.rows.length + " answered · score " + run.score + " %";
     if (run.findings) words += " · " + run.findings + (run.findings === 1 ? " finding" : " findings");
@@ -153,7 +162,7 @@
     cam.addEventListener("click", function () { takePhoto(run, r); });
     act.appendChild(cam);
     li.appendChild(act);
-    var by = r.answered_by ? " Answered by " + r.answered_by + "." : "";
+    var by = !r.answered_by ? "" : r.answered_by === state.user ? " Answered by you." : " Answered by " + r.answered_by + ".";
     var who = r.sent_to === state.user ? "you" : (r.sent_to || "its owner");
     if (r.result === "Finding") {
       li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + (r.finding || "") + " is with " + who + "." + by));
@@ -167,14 +176,14 @@
   }
 
   function send(run, r, value) {
-    keepUnsent(run.name, r.name, value);
+    keepUnsent(run.name, r.name, value, true);   /* kept first, in case the send never returns; shown only if it fails */
     return post("answer", { run: run.name, row: r.name, answer: value }).then(function (a) { answered(run, r, a); });
   }
 
   function answered(run, r, a) {
     if (a.state === "saved") { dropUnsent(run.name, r.name); note(""); drawRun(a.run); return; }
     if (a.state === "refused") { dropUnsent(run.name, r.name); note(a.why); if (a.run) drawRun(a.run); return; }
-    trouble(a); if (state.run) drawRun(state.run);
+    unsentBar(); trouble(a); if (state.run) drawRun(state.run);
   }
 
   /* ── photos: made at most 1,600 pixels wide, as a JPEG ── */
@@ -225,7 +234,7 @@
     Object.keys(all).forEach(function (k) { if (all[k].user === state.user) mine[k] = all[k]; });
     return mine;
   }
-  function keepUnsent(run, row, v) { var u = stored(); u[state.user + "|" + run + "|" + row] = { user: state.user, run: run, row: row, answer: v }; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); unsentBar(); }
+  function keepUnsent(run, row, v, quiet) { var u = stored(); u[state.user + "|" + run + "|" + row] = { user: state.user, run: run, row: row, answer: v }; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); if (!quiet) unsentBar(); }
   function dropUnsent(run, row) { var u = stored(); delete u[state.user + "|" + run + "|" + row]; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); unsentBar(); }
   function unsentValue(run, row) { var e = unsentAll()[state.user + "|" + run + "|" + row]; return e ? e.answer : null; }
   function isUnsent(run, row) { return unsentValue(run, row) != null; }

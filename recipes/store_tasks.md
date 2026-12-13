@@ -18,7 +18,8 @@ It adds no screen to iVendNext Handheld, which has no extension point.
 2. **Give *PP TSK Supervisor*** to the people who certify and the store managers who fix findings. Anyone who answers needs a Desk login and nothing more (*Checklists* is for every Desk user). A user with a till login only cannot open a Desk page.
 3. **On each store's warehouse**, set *Checklist findings go to*: the person who fixes that store's findings, usually its manager.
 4. **Write the templates** (below), tick *Opens every day*, and name the stores.
-5. **On each handheld**, open *Partner pages* (`/app/partner-page`), tap *Checklists*, and add it to the home screen.
+5. **On each handheld**, open *Partner pages* (`/app/partner-page`), tap *Checklists*, and add it to the home screen. In Desk, *Answer this checklist* on a run opens the page at that run.
+6. **Put *Checklist run* on the Retail workspace** (*Edit*, a link, *Save*): an app cannot add to the engine's own workspaces.
 
 ![Checklists in iVendNext Desk on a phone: the store opened by itself and today's checklist](../samples/s66_store_tasks/screenshots/01_checklists.png)
 

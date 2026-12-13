@@ -32,7 +32,8 @@ More: the [recipe](../../recipes/store_tasks.md).
 1. The role **PP TSK Supervisor** for the people who certify and the store managers who fix findings (the install makes it with no user). Anyone who answers needs a Desk login, and nothing more: every Desk user may open *Checklists* (narrow it on the page's subscription under *Who may open the Desk page*). The site sends a user with a till login only to the till from any Desk address, so they cannot open it.
 2. On each store's warehouse, **Checklist findings go to**: the store's manager. A question may name a different owner on the template (*Finding goes to*). With neither, the finding goes to whoever last saved the template (head office), and the page says who has it.
 3. The three example templates (*Pre-opening*, *Close-down*, *Promotion readiness*): change the questions to yours, tick **Opens every day**, set *Opens at* and *Due by* (the site's time zone, the same for every store), and list the stores (blank: every warehouse marked a retail store). To run a template that does not open every day, make a run in Desk: the checklist, the store, the day.
-4. On each handheld, open **Partner pages** (`/app/partner-page`) in the browser, tap **Checklists**, and add it to the home screen.
+4. On each handheld, open **Partner pages** (`/app/partner-page`) in the browser, tap **Checklists**, and add it to the home screen. In Desk, **Answer this checklist** on a run opens the page at that run.
+5. Put **Checklist run** on the Retail workspace (*Edit*, a link to *Checklist run*, *Save*), so a manager finds today's run without searching: an app cannot add to the engine's own workspaces.
 
 What the app's role may do, and no more:
 
@@ -77,6 +78,14 @@ The site opens the page with a context that it signs with the page's secret, and
 - Removing the app does not touch the to-dos it made: resolve or cancel the open findings and let a pass run first, or a to-do still open stays in its owner's list (the site then refuses to edit it, as its record type is gone).
 
 ## Versions
+
+### 0.1.3
+
+From the supermarket walk of 10 Dec (a store manager on her phone):
+- **Answer this checklist** on a run's form opens the Checklists page at that run. The run's form has no questions to answer in Desk, and the page was reachable only by a typed address. The button has a service of its own (`door`): it reads nothing and answers with the page's address, which the site frames with the user's context. A one-retailer server sets `IVN_DOOR_SECRET`.
+- The run list shows each run's checklist and store (*Pre-opening · Thika Road Hypermarket*), a phone's only column: it showed the run's number. The pass titles a new run, and every run of today made in Desk.
+- *1 answer is not sent yet* shows only once a send has failed: it flashed on every save and cleared itself.
+- An answer you gave reads *Answered by you*, and the page's dates read *10 Dec 2026* (they read the login and *2026-12-10*).
 
 ### 0.1.2
 

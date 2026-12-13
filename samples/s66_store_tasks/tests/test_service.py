@@ -33,7 +33,7 @@ class Clock:
 
 def service(shop, clock):
     conf = {"IVN_SHOP_URL": f"https://{fs.SITE}", "IVN_SHOP_KEY": "k:s", "IVN_RUN_SECRET": fs.RUN_SECRET,
-            "IVN_CERTIFY_SECRET": fs.CERTIFY_SECRET}
+            "IVN_CERTIFY_SECRET": fs.CERTIFY_SECRET, "IVN_DOOR_SECRET": "door-secret"}
     return app.Service(conf, tenant=shop, now=clock, clock=clock)
 
 
@@ -287,6 +287,41 @@ class PassTest(Base):
                          ("Resolved", "Closed from its to-do."))
         self.assertEqual(self.shop.db["PP TSK Finding"][f2]["status"], "Open")
         self.assertEqual(self.svc.pass_all()[fs.SITE]["resolved"], 0)
+
+
+class DoorTest(Base):
+    """*Answer this checklist* on a run's form (TSKDESKDOOR, the supermarket walk of 10 Dec): the run had nothing to answer
+    in Desk, and the Checklists page was reachable only by a typed address."""
+
+    def press(self, name="TSK-R-00009", secret="door-secret", doctype="PP TSK Run", stamp=None):
+        import base64 as b64
+        import hashlib
+        import hmac
+        stamp = stamp or str(int(self.clock()))
+        body = json.dumps({"point": "desk_action/1", "context": {"v": 1, "user": fs.STAFF, "records": [
+            {"doctype": doctype, "name": name, "fields": {"name": name}}]}}).encode()
+        sig = b64.b64encode(hmac.new(secret.encode(), f"{stamp}.".encode() + body, hashlib.sha256).digest()).decode()
+        h = {"X-iVendNext-Timestamp": stamp, "X-iVendNext-Signature": sig, "Host": "store-tasks.example"}
+        code, raw, _ = self.svc.handle("POST", "/tsk/door", h, body)
+        return code, json.loads(raw)
+
+    def test_the_button_opens_the_checklists_page_at_the_run(self):
+        self.assertEqual(self.press("TSK-R-00009"),
+                         (200, {"open_page": {"url": "https://store-tasks.example/tsk/run/?run=TSK-R-00009"}}))
+
+    def test_a_wrong_or_old_signature_and_another_record_are_refused(self):
+        self.assertEqual(self.press(secret="run-secret")[0], 401)
+        self.assertEqual(self.press(stamp=str(int(self.clock()) - 3600))[0], 401)
+        self.assertEqual(self.press(doctype="PP TSK Finding")[0], 400)
+
+    def test_a_run_made_by_the_pass_or_in_desk_is_titled_by_its_checklist_and_store(self):
+        self.svc.pass_all()
+        (run,) = self.shop.db["PP TSK Run"].values()
+        self.assertEqual(run["title"], f"Pre-opening · {fs.STORE}")
+        self.shop.insert("PP TSK Run", {"template": "Pre-opening", "store": fs.STORE2, "run_date": "2026-12-10"})
+        self.svc.pass_all()
+        self.assertEqual(sorted(r.get("title") for r in self.shop.db["PP TSK Run"].values()),
+                         [f"Pre-opening · {fs.STORE}", f"Pre-opening · {fs.STORE2}"])
 
 
 class RoutesTest(Base):

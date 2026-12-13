@@ -70,6 +70,8 @@ import testcall  # noqa: E402
 import tsk  # noqa: E402
 
 PAGES = {"/tsk/run": "run", "/tsk/certify": "certify"}     # the manifest's extension_subscriptions[].key, by route
+DOOR = "/tsk/door"                   # *Answer this checklist* on a run (desk_action/1, key ``door``): opens Checklists at it
+DOOR_SKEW_S = 300                    # a press stamped further than this from our clock is refused
 STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"),
           "page.css": ("page.css", "text/css; charset=utf-8"),
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"),     # the kit's own files, copied beside the page
@@ -307,7 +309,8 @@ class Service:
         else:
             one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_RUN_SECRET", "IVN_CERTIFY_SECRET"])
             self.site = _host(one["IVN_SHOP_URL"])
-            self.secrets = {"run": one["IVN_RUN_SECRET"], "certify": one["IVN_CERTIFY_SECRET"]}
+            self.secrets = {"run": one["IVN_RUN_SECRET"], "certify": one["IVN_CERTIFY_SECRET"],
+                            "door": oneshop.value(conf, "IVN_DOOR_SECRET") or ""}   # 0.1.3: unset, the button answers 401
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
         self._owners: dict = {}
         self._keepers: dict = {}
@@ -659,7 +662,22 @@ class Service:
                     if e.kind not in TWICE:
                         raise
                 have.add(run["run_key"])
+        self.name_runs(door, today)
         return made
+
+    def name_runs(self, door, today) -> int:
+        """Today's runs made in Desk, or before 0.1.3, get their title (*Pre-opening · Thika Road*), which a phone's run list
+        shows instead of the run's number. A site still on an earlier package has no title field: left as it is."""
+        try:
+            blank = door.rows(tsk.RUN, ["name", "template", "store"], [["run_date", "=", today.isoformat()],
+                                                                       ["title", "is", "not set"]], limit=500)
+        except TenantError as e:
+            if e.code == 417:
+                return 0
+            raise
+        for r in blank:
+            door.update(tsk.RUN, r["name"], {"title": tsk.title_of(r.get("template") or "", r.get("store") or "")})
+        return len(blank)
 
     def close_todos(self, door) -> int:
         """The app's open to-dos whose finding is no longer open (resolved or cancelled) are closed."""
@@ -735,12 +753,39 @@ class Service:
             return _json(404, {"error": "not found"})
         if self.app and path in (shops.CONNECT, shops.DISCONNECT):
             return _json(*shops.handle(self.store, self.app, path, headers, raw))
+        if path == DOOR:
+            return _json(*self.door(headers, raw))
         page = PAGES.get(path.rstrip("/"))
         if page and testcall.is_test(headers):
             return _json(*self.page_test(page, headers, raw))
         if path.startswith("/tsk/api/") and path[len("/tsk/api/"):] in API:
             return _json(*self.api(path[len("/tsk/api/"):], raw))
         return _json(404, {"error": "not found"})
+
+    def door(self, headers, raw: bytes) -> tuple[int, dict]:
+        """*Answer this checklist* (TSKDESKDOOR): the run's form opens the Checklists page at that run. Nothing is read: the
+        answer is the page's own address with the run in its query, which the site frames with the user's context."""
+        site = shops.site_of(headers.get(shops.SITE_HEADER)) if self.app else self.site
+        secrets, _ = self.retailer(site or "", "door")
+        stamp, sig = headers.get("X-iVendNext-Timestamp") or "", headers.get("X-iVendNext-Signature") or ""
+        signed = stamp.isdigit() and abs(self.now() - int(stamp)) <= DOOR_SKEW_S and any(
+            s and hmac.compare_digest(base64.b64encode(hmac.new(s, f"{stamp}.".encode() + (raw or b""),
+                                                                hashlib.sha256).digest()).decode(), sig) for s in secrets)
+        if not signed:
+            return 401, {"error": "the signature does not match"}
+        if testcall.is_test(headers):
+            return testcall.answer("door")
+        try:
+            ctx = json.loads(raw)["context"]
+            (rec,) = ctx["records"]
+            if rec.get("doctype") != tsk.RUN or not isinstance(rec.get("name"), str) or not rec["name"]:
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            return 400, {"error": "not a press on a run"}
+        host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").split(",")[0].strip()
+        if not host:
+            return 400, {"error": "no host"}
+        return 200, {"open_page": {"url": f"https://{host}/tsk/run/?run={urllib.parse.quote(rec['name'], safe='')}"}}
 
     def page_test(self, page: str, headers, raw: bytes) -> tuple[int, dict]:
         """The site's test call to a page: checked with that page's secret, answered without reading anything."""
