@@ -120,7 +120,8 @@ check("a line of nonsense finds no need", finder.fits(search, ms, "zzqxv wqkjh",
 
 // a line the catalogue does not hold: no verdict, the nearest offered, nothing in the plan until the reader picks one
 const OFF = ["Staff rota and shift scheduling", "Mortgage advice for store staff", "Biometric login for cashiers", "Football pitch bookings",
-             "Monthly report of sales by cashier", "Accounting general ledger", "Multi-currency support"];
+             "Fleet maintenance for delivery vans", "Fuel cards for the delivery drivers", "Multi-currency support"];
+check('"Accounting general ledger" finds the card that says finance stays in the ERP', shownFor("Accounting general ledger")?.id === "finance-stays-in-your-erp", shownFor("Accounting general ledger")?.id);
 for (const line of OFF) check(`"${line}" gets no verdict`, shownFor(line) === null, shownFor(line)?.id);
 const off = finder.fits(search, ms, OFF[1], cards);
 check("the nearest needs are still offered, and one the reader picks is shown", off.length > 0 && shownFor(OFF[1], 0)?.id === cards[off[0].id].id);
