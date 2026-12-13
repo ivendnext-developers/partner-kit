@@ -95,6 +95,27 @@ def payout_of(body: dict) -> tuple[str, str]:
     return rec["name"], user if isinstance(user, str) else ""
 
 
+def consignor_of(body: dict) -> tuple[str, str]:
+    """(the consignor's name, the pressing user) from a press of *Work out a payout* on a consignor, or ``ValueError``."""
+    if not isinstance(body, dict) or body.get("point") != "desk_action/1":
+        raise ValueError("not a desk_action/1 call")
+    ctx = body.get("context")
+    if not isinstance(ctx, dict) or ctx.get("v") != 1 or not isinstance(ctx.get("records"), list):
+        raise ValueError("no records")
+    if len(ctx["records"]) != 1:
+        raise ValueError("one consignor a press")
+    rec = ctx["records"][0]
+    if not isinstance(rec, dict) or rec.get("doctype") != CONSIGNOR or not isinstance(rec.get("name"), str) or not rec["name"]:
+        raise ValueError("not a consignor")
+    user = ctx.get("user")
+    return rec["name"], user if isinstance(user, str) else ""
+
+
+def owed_words(v, currency: str = "") -> str:
+    """An amount as the payout's summary says it: *6,400.00 KES*."""
+    return f"{float(v or 0):,.2f} {currency}".strip()
+
+
 def date_of(v) -> datetime.date | None:
     try:
         return datetime.date.fromisoformat(str(v)[:10]) if v else None

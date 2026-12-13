@@ -21,7 +21,7 @@ import app  # noqa: E402
 import consign  # noqa: E402
 from fakeshop import FakeShop  # noqa: E402
 
-CONF = {"PP_WORK_SECRET": "w-secret", "PP_PAY_SECRET": "p-secret"}
+CONF = {"PP_WORK_SECRET": "w-secret", "PP_PAY_SECRET": "p-secret", "PP_OWE_SECRET": "o-secret"}
 ITEM = "pp_csg_"
 
 
@@ -55,6 +55,68 @@ def shop():
     s.sale("POS Invoice", "PSI-EARLY", [("pl8", "A", 70.0)], day="2026-09-20")                # before Consigned since
     s.payout("CSG-P-00001")
     return s
+
+
+class OweTest(unittest.TestCase):
+    """*Work out a payout* on a consignor (CSGOWEDDOOR, the supermarket walk of 10 Dec): what Kiambu Hills Honey is owed."""
+
+    def setUp(self):
+        self.s = shop()
+        del self.s.payouts["CSG-P-00001"]
+        self.svc = app.Service(CONF, self.s)
+
+    def tearDown(self):
+        consign.use_prefix("PP CSG")
+
+    def owe(self, name="C1", secret="o-secret"):
+        raw = body(name, doctype=consign.CONSIGNOR)
+        return self.svc.handle("POST", "/csg/owe", signed(raw, secret), raw)
+
+    def test_o1_a_consignor_with_no_draft_gets_one_worked_out_and_opened(self):
+        code, out = self.owe()
+        self.assertEqual(code, 200, out)
+        (name,) = self.s.payouts
+        p = self.s.payouts[name]
+        self.assertEqual((p["consignor"], p["company"], p["sales_total"], p["payout_total"]), ("C1", "Shop Co", 205.0, 92.0))   # up to today: 5 Nov too
+        self.assertEqual(out["open_record"], {"doctype": consign.PAYOUT, "name": name})
+        self.assertNotIn("refresh", out)                   # the answer opens the payout: never both
+        c = self.s.consignors["C1"]
+        self.assertEqual((c["owed_sales"], c["owed"], c["owed_payout"]), (205.0, 92.0, name))
+        self.assertEqual(out["message"]["body"], f"Owed 92.00 USD on 205.00 USD sold since the last payout. Payout {name} "
+                                                 "is a draft: check its lines, then pay it.")
+        self.assertLessEqual(len(out["message"]["body"]), 280)
+        self.assertNotIn("workflow_state", [k for _, _, b in self.s.writes for k in b])   # nothing paid or booked
+
+    def test_o2_a_consignors_draft_is_worked_out_again_never_a_second(self):
+        self.s.payout("CSG-P-00007", up_to="2026-10-31")
+        code, out = self.owe()
+        self.assertEqual((list(self.s.payouts), out["open_record"]["name"]), (["CSG-P-00007"], "CSG-P-00007"))
+        self.assertFalse([w for w in self.s.writes if w[0] == "insert"])
+
+    def test_o3_a_new_payout_takes_the_company_of_the_consignors_last_payout(self):
+        self.s.payout("CSG-P-00005", company="Other Co", state=consign.PAID, creation="2026-10-01 09:00:00")
+        self.owe()
+        (ins,) = [w for w in self.s.writes if w[0] == "insert"]
+        self.assertEqual(ins[2]["company"], "Other Co")
+
+    def test_o4_no_default_company_says_where_to_make_it(self):
+        self.s.default_company = ""
+        code, out = self.owe()
+        self.assertEqual((code, out["message"]["body"]), (200, app.NO_COMPANY))
+        self.assertEqual(self.s.payouts, {})
+
+    def test_o5_an_unknown_consignor_and_a_wrong_signature(self):
+        self.assertEqual(self.owe("NOPE")[1]["message"]["body"], app.GONE_CONSIGNOR)
+        self.assertEqual(self.owe(secret="w-secret")[0], 401)
+        raw = body("CSG-P-1")                               # a payout sent to the consignor's button
+        self.assertEqual(self.svc.handle("POST", "/csg/owe", signed(raw, "o-secret"), raw)[0], 400)
+
+    def test_o6_a_work_out_that_cannot_run_writes_nothing_on_the_consignor(self):
+        self.s.payout("CSG-P-00007")
+        self.s.payout("CSG-P-00008")                       # two drafts: the work-out refuses, as on the payout
+        code, out = self.owe()
+        self.assertEqual(out["message"]["level"], "warning")
+        self.assertNotIn("owed", self.s.consignors["C1"])
 
 
 class ServiceTest(unittest.TestCase):

@@ -33,7 +33,7 @@ More: the [recipe](../../recipes/consignment_payouts.md).
 
 - each consignor's share and *Consigned since*: set it to the day after the last sale already paid to them, because no sale before it is ever theirs;
 - the consignor named on each item;
-- the roles: Accounts Users work payouts out and record how each was paid; Accounts Managers press *Pay this payout* and cancel a paid one.
+- the roles: Accounts Users work payouts out and record how each was paid; Accounts Managers press *Pay this payout* and cancel a paid one. Whoever answers a consignor (a Sales User or an Item Manager too) presses *Work out a payout* on the consignor to read what they are owed, and may read payouts.
 
 Write on Item and on the consignor decides what a payout pays, so give it only to people you trust with prices.
 
@@ -47,10 +47,16 @@ ivn try
 ## Try it at the till
 
 - Sell an item that names a consignor.
-- In Desk, make a payout for that consignor and press Work out the payout, then Pay this payout.
+- In Desk, open that consignor and press *Work out a payout*: it opens their draft payout, worked out. Press Pay this payout on it.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.1
+
+- **What a consignor is owed, on the consignor.** *Work out a payout* on the consignor's form fills the consignor's draft payout, or makes one (for the company of its last payout, else the site's default company), works it out exactly as *Work out the payout* does, and opens it. The consignor then shows **Sold since the last payout**, **Owed** and the draft payout, with the day they were worked out. Nothing is paid: the payout stays a draft for whoever pays it. The button has a service of its own (`owe`), so updating keeps the other two buttons switched on; the update asks consent for the new one. The app's role may now make a payout and write the consignor's owed figures; Sales Users and Item Managers may read payouts. A one-retailer server sets `PP_OWE_SECRET`.
+- The consignor list shows the share as a number (**Share (%)**), not a bar: a rule copies it on each save, and *Work out a payout* saves it, so a consignor saved before 1.2.1 shows it once either happens.
+- From the supermarket walk of 10 Dec: asked what a consignor is owed, a stock officer found only the share, the start date and a phone number.
 
 ### 1.2.0
 

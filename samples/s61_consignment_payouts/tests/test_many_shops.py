@@ -202,7 +202,7 @@ class Prefix(unittest.TestCase):
         self.assertEqual({s["state"] for s in manifest["workflows"][0]["states"]},
                          {consign.DRAFT, consign.PAID, consign.CANCELLED})
         self.assertEqual(manifest["save_rules"][0]["rule_name"], consign.LOCK_RULE)
-        self.assertEqual({a["record_type"] for a in manifest["desk_actions"]}, {consign.PAYOUT})
+        self.assertEqual({a["record_type"] for a in manifest["desk_actions"]}, {consign.PAYOUT, consign.CONSIGNOR})
 
 
 class AsAFunction(unittest.TestCase):

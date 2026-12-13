@@ -48,6 +48,7 @@ class FakeShop:
         self.writes: list[tuple[str, str, dict]] = []
         self.reads: list[tuple] = []
         self.refuse = None            # (status, kind) to raise on every call, as the site refusing the app's user
+        self.default_company = "Shop Co"   # the site's default company, which a new payout takes when it names none
         self._t = 0
 
     # the records a test makes
@@ -129,8 +130,24 @@ class FakeShop:
             return [{k: v for k, v in r.items() if not isinstance(v, list)} for r in copy.deepcopy(out)]
         return [{k: r.get(k) for k in fields} for r in copy.deepcopy(out)]
 
+    def insert(self, doctype, body):
+        """A new payout, as the site makes one: named by its series, the default company when it names none."""
+        self._tick()
+        assert doctype == consign.PAYOUT, doctype
+        company = body.get("company") or self.default_company
+        if not company:
+            from app import TenantError
+            raise TenantError("mandatory", 417, "MandatoryError")
+        name = f"CSG-P-{len(self.payouts) + 100:05d}"
+        self.writes.append(("insert", name, copy.deepcopy(body)))
+        return copy.deepcopy(self.payout(name, consignor=body["consignor"], company=company, up_to=body["up_to"]))
+
     def update(self, doctype, name, body):
         self._tick()
+        if doctype == consign.CONSIGNOR:
+            self.writes.append((doctype, name, copy.deepcopy(body)))
+            self.consignors[name].update(body)
+            return dict(self.consignors[name], name=name)
         p = self.payouts[name]
         if "modified" in body and body["modified"] != p["modified"]:   # the site checks only a sent one
             from app import TenantError

@@ -3,6 +3,7 @@ library only).
 
     POST /csg/work     the retailer's signed press of *Work out the payout* (``desk_action/1``)  →  200 {"message": …, "refresh": true}
     POST /csg/pay      the retailer's signed press of *Pay this payout*                          →  200 {"message": …, "refresh": true}
+    POST /csg/owe      the retailer's signed press of *Work out a payout*, on a consignor          →  200 {"message": …, "open_record": …}
     GET  /health       200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -60,7 +61,7 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-ROUTES = {"/csg/work": "work", "/csg/pay": "pay"}   # the manifest's extension_subscriptions[].key for each
+ROUTES = {"/csg/work": "work", "/csg/pay": "pay", "/csg/owe": "owe"}   # the manifest's extension_subscriptions[].key
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
 RIGHTS_KINDS = ("PermissionError", "WorkflowPermissionError")   # a 417 that is a rights problem;
                                      # any other 417 (a value the site refused) takes the site's own did-not-answer words
@@ -92,6 +93,9 @@ NOT_DRAFT = "Only a draft payout can be worked out. This one is already paid or 
 NO_CONSIGNOR = "Choose the consignor and the company first, then save the payout."
 CHANGED_SINCE_PAID = ("Paid payout {} no longer has the lines it was paid with. Nothing is worked out or paid until it is "
                       "put back as it was paid (its history shows the change).")
+GONE_CONSIGNOR = "This consignor was not found. Open it again from the list."
+NO_COMPANY = ("Your site has no default company, so the payout cannot be made here. Add a payout under Payouts below and "
+              "choose its company.")
 OTHER_DRAFT = ("Payout {} for this consignor is still a draft. Pay it, work it out again, or drop it (Actions, Drop) "
                "first: a consignor has one draft payout at a time.")
 
@@ -166,6 +170,9 @@ class Tenant:
     def update(self, doctype: str, name: str, body: dict) -> dict:
         return self._data("PUT", f"{doctype}/{name}", body)
 
+    def insert(self, doctype: str, body: dict) -> dict:
+        return self._data("POST", doctype, body)
+
 
 def tenant_of(url: str, key: str) -> Tenant:
     """A retailer's door from the key the retailer's site handed over ("<api key>:<api secret>")."""
@@ -189,7 +196,8 @@ class Service:
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
             one = oneshop.settings(conf, ["PP_WORK_SECRET", "PP_PAY_SECRET"])
-            self.secrets = {"work": one["PP_WORK_SECRET"], "pay": one["PP_PAY_SECRET"]}
+            self.secrets = {"work": one["PP_WORK_SECRET"], "pay": one["PP_PAY_SECRET"],
+                            "owe": oneshop.value(conf, "PP_OWE_SECRET") or ""}   # 1.2.1: unset, the button answers 401
             self.tenant = tenant
         self._lock = threading.Lock()    # one retailer: one press at a time
 
@@ -405,6 +413,51 @@ class Service:
                                                 if complete else None})
         return consign.paid_answer(p.get("payout_total") or 0, p.get("currency") or "")
 
+    def owe(self, door, consignor: str, user: str) -> dict:
+        """*Work out a payout* on a consignor (CSGOWEDDOOR): the consignor's draft payout (a new one when it has none, for
+        the company of its last payout, else the site's default company), worked out exactly as *Work out the payout*
+        does, then *Sold since the last payout*, *Owed* and the payout written on the consignor, and the payout opened.
+        Nothing is paid or booked: the payout stays a draft for whoever pays it."""
+        t0 = self.clock()
+        if not door.rows(consign.CONSIGNOR, ["name"], [["name", "=", consignor]], timeout=self.left(t0)):
+            return _warning(GONE_CONSIGNOR)
+        mine = door.rows(consign.PAYOUT, ["name", "workflow_state", "company", "creation"],
+                         [["consignor", "=", consignor]], timeout=self.left(t0))
+        drafts = sorted(r["name"] for r in mine if (r.get("workflow_state") or consign.DRAFT) == consign.DRAFT)
+        if drafts:
+            name = drafts[0]
+        else:
+            body = {"consignor": consignor, "up_to": datetime.date.today().isoformat()}
+            last = max((r for r in mine if r.get("company")), key=lambda r: str(r.get("creation") or ""), default=None)
+            if last:
+                body["company"] = last["company"]
+            self.left(t0)
+            try:
+                name = door.insert(consign.PAYOUT, body)["name"]
+            except TenantError as e:
+                if e.code == 417 and e.kind == "MandatoryError":
+                    return _warning(NO_COMPANY)
+                raise
+        p = door.doc(consign.PAYOUT, name, timeout=self.left(t0))
+        if not p.get("company"):
+            return _warning(NO_COMPANY)
+        try:
+            said = self.work(door, p, user, t0)
+        except TenantError as e:
+            if e.kind == STALE:
+                return _warning(CHANGED)
+            raise
+        if said["message"]["level"] == "warning":
+            return said
+        p = door.doc(consign.PAYOUT, name, timeout=self.left(t0))
+        cur = p.get("currency") or ""
+        door.update(consign.CONSIGNOR, consignor, {"owed_sales": p.get("sales_total") or 0, "owed": p.get("payout_total") or 0,
+                                                  "owed_on": datetime.date.today().isoformat(), "owed_payout": name})
+        words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on {consign.owed_words(p.get('sales_total'), cur)} sold "
+                 f"since the last payout. Payout {name} is a draft: check its lines, then pay it.")
+        return {"message": {"title": "Consignment payouts", "body": consign._fit(words), "level": "success"},
+                "open_record": {"doctype": consign.PAYOUT, "name": name}}
+
     def run(self, door, sub: str, name: str, user: str) -> dict:
         t0 = self.clock()
         try:
@@ -436,16 +489,17 @@ class Service:
             return testcall.answer(sub)
         try:
             body = json.loads(raw)
-            name, user = consign.payout_of(body)
+            name, user = (consign.consignor_of if sub == "owe" else consign.payout_of)(body)
         except ValueError as e:         # json's own errors are ValueErrors too
             return 400, {"error": str(e)}
         if door is None:
             return 200, _warning(NOT_SET_UP)
         try:
+            go = (lambda: self.owe(door, name, user)) if sub == "owe" else (lambda: self.run(door, sub, name, user))
             if not self.app:
                 with self._lock:        # one retailer: one press at a time
-                    return 200, self.run(door, sub, name, user)
-            return 200, self.run(door, sub, name, user)
+                    return 200, go()
+            return 200, go()
         except TenantError as e:
             if e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS):   # the site refused the app's user
                 return 200, _warning(REFUSED + (CONNECT_AGAIN if self.app and e.code == 401 else ""))
