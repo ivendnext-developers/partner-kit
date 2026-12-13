@@ -376,9 +376,9 @@ def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, w
 
 
 def worklist_words(near: int, window: int, where: str, gaps: int) -> str:
-    """*1 lot expires within 90 days in Front. 0 medicine lots have no expiry date.*"""
+    """*1 lot expires within 90 days in Front. 0 lots have no expiry date.*"""
     return (f"{near} lot{' expires' if near == 1 else 's expire'} within {window} days{where}. "
-            f"{gaps} medicine lot{' has' if gaps == 1 else 's have'} no expiry date.")
+            f"{gaps} lot{' has' if gaps == 1 else 's have'} no expiry date.")
 
 
 def lots_on(line: dict, bundle_lots: dict) -> dict:

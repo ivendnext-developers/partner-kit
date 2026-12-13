@@ -664,9 +664,9 @@ class Worklist(unittest.TestCase):
         self.assertEqual((row["item_name"], row["expiry_date"]), ("Paracetamol 500 mg tablets", day(30)))
         tram = next(r for r in self.doc()["near"] if r["batch"] == "TRAM-X")
         self.assertEqual(tram["item_name"], "TRAM")                  # a lot with no name read shows its item code
-        self.assertEqual(out["message"]["body"], "2 lots expire within 40 days. 1 medicine lot has no expiry date.")
+        self.assertEqual(out, {"refresh": True})        # the rows are the answer: no box over them (W254g, APPDESKWORDS)
         self.assertEqual(recall.worklist_words(1, 90, " in Front", 0),
-                         "1 lot expires within 90 days in Front. 0 medicine lots have no expiry date.")
+                         "1 lot expires within 90 days in Front. 0 lots have no expiry date.")
 
     def test_w2_a_narrower_window_and_one_store(self):
         self.press(window=10)

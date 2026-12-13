@@ -66,7 +66,7 @@ class ManifestTest(unittest.TestCase):
     def test_an_approved_flash_is_locked_whole(self):
         (rule,) = self.m["save_rules"]
         self.assertEqual((rule["kind"], rule["states"], rule["mode"]), ("locked_in_state", [fls.APPROVED], "refuse"))
-        figures = {k for k, x in self.report.items() if x["fieldtype"] not in ("Section Break", "Column Break")} - {"reopened"}
+        figures = {k for k, x in self.report.items() if x["fieldtype"] not in ("Section Break", "Column Break")} - {"reopened", "mailed_to"}   # mailed_to: fixed words, not a figure
         self.assertEqual(set(rule["locked_fields"]), figures)
 
     def test_the_approved_flash_is_mailed_with_its_print_to_the_reader_role(self):

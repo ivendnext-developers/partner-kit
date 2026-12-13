@@ -61,6 +61,10 @@ ivn try
 
 ## Versions
 
+### 1.3.2
+
+- The expiry worklist: *Refresh* fills the list and says nothing more, so no box covers the rows (the rows are the answer). The table's words say to choose the store and save first (*Refresh* appears on a saved worklist), and to open a lot by pressing its row, then the arrow beside its *Lot* (the row's own pencil edits the row). *Lots with no expiry date* (it read *Medicine lots…*) shows only when it has rows, so a supermarket with none never meets it. Manifest 0.4.2; the service changed. From the supermarket walk of 10 Dec.
+
 ### 1.3.1
 
 - The workflow opens already laid out in the Workflow Builder. The manifest carries the workflow's picture (`workflow_data`) and the box for each state and step (`workflow_builder_id`). Nothing else changed. Manifest 0.4.1.
