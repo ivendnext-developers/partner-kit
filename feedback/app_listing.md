@@ -1,4 +1,4 @@
-# App listing request — ask us to list your app in the App library, for every retailer
+# App listing request: ask us to list your app in the App library, for every retailer
 
 **You can list it yourself.** Run `ivn publish --public`, or choose **Publish** then **To everyone** on [My apps](https://developer.ivendnext.com/apps). Either way lists your app from any computer. Your first listing waits for one approval from us, and nothing else ([Publish your app](../site/pages/publish.md)). Use this form only if that does not work for you.
 

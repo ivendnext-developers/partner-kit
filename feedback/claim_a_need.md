@@ -1,4 +1,4 @@
-# Claim a need — tell us you will build something on our *next* list, so we hold back from it
+# Claim a need: tell us you will build something on our *next* list, so we hold back from it
 
 **For:** an iVendNext Partner who will build, and sell, something our roadmap lists as *next* ([What iVendNext builds](../site/pages/roadmap.md)). These forms are for members ([who can file](README.md)). You do not need your company's first word (the prefix that the App library gives your company once) to file this form. **Reference:** the roadmap's *Claim a need* section, and *Build your business on iVendNext's apps* ([`../site/pages/business.md`](../site/pages/business.md)).
 
