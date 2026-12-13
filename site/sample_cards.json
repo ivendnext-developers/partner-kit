@@ -305,5 +305,11 @@
    "app": "ivendnext_spf",
    "title": "Supplier-funded promotions"
   }
+ ],
+ "s71_till_monitor": [
+  {
+   "app": "ivendnext_tem",
+   "title": "Till estate monitor"
+  }
  ]
 }
