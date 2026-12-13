@@ -10,10 +10,10 @@ blocked-by: -
 recipe: recipes/point_handler.md
 sample: samples/s1_warranty
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-13 · the App library's Warranty terms and Repairs by serial number cards; not run on a site
 ---
 ## What you build
-A till key calls your service with the sale's lines; your service answers with the warranty, as a message the cashier reads.
+Our Warranty terms app, from the App library (free), keeps each item's warranty term; it does not show them at the till by itself. Showing them is a till key: the key calls your service with the sale's lines, and your service answers with the warranty, as a message the cashier reads (the sample). A serial's *Warranty until* date is kept by our Repairs by serial number app.
 
 ## Limits
 - Till keys answer online only: the key is dimmed on an offline till.
@@ -21,4 +21,4 @@ A till key calls your service with the sale's lines; your service answers with t
 - The key's request carries no money and no serial numbers: read them from the booked sale, after it is booked.
 
 ## Tell the customer
-The cashier presses a key to see the warranty for the items in the sale, while the till is online.
+Each item's warranty is kept in iVendNext, and a key a partner builds shows it to the cashier for the items in the sale, while the till is online.

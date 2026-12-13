@@ -69,7 +69,7 @@ member, membership, tier, vip
 coupon, promo code, discount code, voucher code
 quantity, qty, number of units
 company, legal entity, subsidiary
-currency, multi-currency, fx, exchange rate
+currency, multi-currency, fx, exchange rate, foreign currency, foreign cash
 offline, no internet, network down, connection lost
 event, events feed, event feed, webhook
 phone, telephone, mobile number, cell
@@ -90,3 +90,13 @@ mobile plan, phone plan, tariff plan, airtime plan, sim plan
 api, api call, api method, web service, rest api
 screen, user interface, ui, front end, frontend
 record type, doctype, data model, entity
+self-checkout, self checkout, self-scan, scan and go, unattended checkout, sco lane
+bundle, gift kit, gift set, combo, hamper
+variant, style, size run, matrix item, size grid
+unit of measure, uom, pack size, by the case, carton
+commission, sales associate, advisor, sales person, salesperson
+special order, customer order, deposit order, order for collection
+write-off, write off, shrinkage, damaged stock, wastage, stock loss
+open check, bar tab, table service, floor plan
+tax exempt, exemption, resale certificate, tax-free customer
+final sale, non-returnable, no returns

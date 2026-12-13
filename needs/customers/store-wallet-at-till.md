@@ -1,24 +1,27 @@
 ---
 id: store-wallet-at-till
-title: A store wallet or a loyalty points balance spent at the till
+title: Store credit or a wallet balance spent at the till
 area: customers
 topic: loyalty-and-wallets
-asks: Customers spend their cash back, store credit or loyalty points balance at the till
+asks: Customers spend a store credit or a balance our service keeps at the till
 status: ready-with-limits
 door: wallet
 blocked-by: -
 recipe: recipes/wallet.md
 sample: samples/s22_customer_loyalty
 request: -
-verified: carried 2026-10-16 · not re-run
+app: none
+verified: read 2026-12-13 · the till's and the engine's code in the December release (the wallet payment method and store credit); not run on a site
 popular: yes
 ---
 ## What you build
-Your service keeps the balance; the till asks it what this sale may use, takes it as a payment method, and gives it back to the same wallet on a return.
+Your service keeps the balance; the till asks it what this sale may use, takes it as a payment method, and gives it back to the same wallet on a return. Store credit itself needs no partner: it is the till's own tender (a gift-card item with *Use as Store Credit*), made by a refund or an exchange and spent at any store.
 
 ## Limits
-- Online only: the wallet is never offered on an offline till.
+- Online only: neither a wallet nor store credit is offered on an offline till.
+- The wallet payment method needs our payments app at 2.1.0.50 or later on the site (not run).
 - When your service is down, the till says it did not answer and the cashier takes another payment.
+- Cash back earned by our Customer-owned loyalty app is not spent at the till yet.
 
 ## Tell the customer
-Customers pay with their balance at the till while it is online; a return gives the money back to the same wallet.
+Customers pay with store credit, or with a balance your service keeps, at the till while it is online; a return gives the money back to the same place.

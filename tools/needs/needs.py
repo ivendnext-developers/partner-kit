@@ -55,7 +55,8 @@ TOPICS = {
     "integrations": {"erp": "ERP", "online-shops-and-orders": "Online shops and order systems",
                      "payments-and-fiscal": "Payments and fiscal", "events": "Events from the shop",
                      "outside-systems": "Outside systems at the till"},
-    "setup": {"companies-and-servers": "Companies, countries and servers", "roles-and-data-rules": "Roles, lists and data rules"},
+    "setup": {"companies-and-servers": "Companies, countries and servers", "roles-and-data-rules": "Roles, lists and data rules",
+              "items-and-units": "Items, sets and units", "tax": "Tax"},
 }
 # Where a card's answer comes from, in the words consultants use on an RFP, with its response code: S standard (works as shipped),
 # C configuration, X customisation, T third party, F on the roadmap with no date, N not available. Derived from the card by
