@@ -375,6 +375,8 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
     markdowns removed, and each marked-down lot's own price now (as many as fit; ``shown`` holds ``(lot, item name,
     rate, valid_upto, unit)``). ``refresh`` reloads the list or the lot."""
     parts = [w.format(_n(outcomes[k], one, many)) for k, w, one, many in WORDS if outcomes.get(k)]
+    if outcomes.get("marked"):      # one price wherever the lot is stocked; the lot's own Stock Levels name the stores
+        parts.append("Its Stock Levels show every store that has it.")           # (KITAPPSOWED3, the walk of 14 Dec: "at every store", but which?)
     if done < total:
         parts.insert(0, f"Did {done} of {total} lots. Press Mark down again for the rest.")
     if swept:

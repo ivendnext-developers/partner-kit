@@ -309,6 +309,7 @@ class Service:
         else:
             one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_RUN_SECRET", "IVN_CERTIFY_SECRET"])
             self.site = _host(one["IVN_SHOP_URL"])
+            self.shop_url = one["IVN_SHOP_URL"].rstrip("/")
             self.secrets = {"run": one["IVN_RUN_SECRET"], "certify": one["IVN_CERTIFY_SECRET"],
                             "door": oneshop.value(conf, "IVN_DOOR_SECRET") or ""}   # 0.1.3: unset, the button answers 401
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
@@ -326,6 +327,13 @@ class Service:
         record = self.store.get(site) if shops.site_of(site) else None
         key = user_key(record)
         return shops.secrets_for(record, f"{self.app}:sub:{sub}"), (self.tenants(record["url"], key) if key else None)
+
+    def desk_of(self, site: str) -> str:
+        """The shop's own address, for the page's links into Desk (a finding, the person's to-dos): the configured
+        address for one shop, else the site's host (plain http only for a shop on this machine)."""
+        if not self.app:
+            return self.shop_url
+        return ("http://" if shops.is_local(site) else "https://") + site
 
     def sites(self) -> list[str]:
         return self.store.sites() if self.app else [self.site]
@@ -378,7 +386,8 @@ class Service:
         today = self.site_now(door, site).date()
         out = {"state": "open", "t": make_session(secret, site, user, mode, now), "user": user, "mode": mode,
                "lang": payload.get("lang") or "en", "theme": payload.get("theme"), "today": today.isoformat(),
-               "stores": self.stores(door, today)}
+               "stores": self.stores(door, today), "desk": self.desk_of(site),
+               "finding_route": "/app/" + tsk.FINDING_DT.lower().replace(" ", "-") + "/"}
         if payload.get("doctype") == tsk.RUN and isinstance(payload.get("name"), str):
             out["open_run"] = payload["name"]       # opened from a run in Desk: the page opens that run
         return out

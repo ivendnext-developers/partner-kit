@@ -64,6 +64,9 @@ class OpeningTest(Base):
         self.assertEqual((a["state"], a["user"], a["mode"], a["today"]), ("open", fs.STAFF, "run", "2026-12-10"))
         self.assertEqual(a["stores"], [fs.STORE])
         self.assertTrue(a["t"])
+        # the page's links into Desk (KITAPPSOWED3): the shop's address and the finding's route
+        self.assertTrue(a["desk"].startswith("http") and "/" not in a["desk"].split("://", 1)[1])
+        self.assertEqual(a["finding_route"], "/app/pp-tsk-finding/")
 
     def test_the_certify_pages_context_opens_in_certify_mode(self):
         self.assertEqual(self.open(fs.SUPER, fs.CERTIFY_SECRET)["mode"], "certify")
@@ -329,8 +332,9 @@ class RoutesTest(Base):
         """The cold re-walk of 14 Dec (KITAPPSOWED-LEFT): a done line, a finding's next step, and Take photo's words."""
         code, body, _ = self.svc.handle("GET", "/tsk/run/page.js", {}, b"")
         js = body if isinstance(body, str) else body.decode() if isinstance(body, (bytes, bytearray)) else json.dumps(body)
-        for words in ("The checklist is done.", "starred left", "is on your to-do list: fix it, then set the finding to Resolved.",
-                      "is still open: set it to Resolved once it is fixed.", "Take a photo, or pick one from your files."):
+        for words in ("The checklist is done.", "starred left", "your To Do list (search To Do in iVendNext)", "window.top === window", ": fix it, then set the finding to Resolved.",
+                      "is still open: set it to Resolved once it is fixed.", "Take a photo, or pick one from your files.",
+                      "/app/todo?allocated_to=", 'a.target = "_top"', "if (run.store) state.store = run.store;"):
             self.assertIn(words, js)
         self.assertNotIn('" is with "', js)        # the old words, which named no next step
 

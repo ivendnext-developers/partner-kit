@@ -79,6 +79,10 @@ The site opens the page with a context that it signs with the page's secret, and
 
 ## Versions
 
+### 0.1.6
+
+- From the cold walk of 14 Dec (`KITAPPSOWED3`), page and the open answer: a finding names where to follow it (*your To Do list*, a link on a handheld's own browser tab; inside Desk's frame the page may not open the window, so the words name the place); *Answered by* sits on its own line; *Back* from a run its door opened lands on that run's store list, with the page's own heading and banner. The manifest is unchanged.
+
 ### 0.1.5
 
 - From the cold re-walks of 14 Dec, page only: the run's line says *The checklist is done* once every starred item is answered (else how many starred are left); a finding says whose to-do list it is on and what happens next, never *is with you*; *Take photo* says to take a photo or pick one from the files, since a browser says nothing when no camera opens; a checklist with no starred items reads done once every item is answered. The manifest's services are unchanged.

@@ -12,6 +12,25 @@
   function text(el, words) { el.textContent = words == null ? "" : String(words); return el; }
   function make(tag, cls, words) { var el = document.createElement(tag); if (cls) el.className = cls; if (words != null) text(el, words); el.dir = "auto"; return el; }
   function show(id, on) { $(id).hidden = !on; }
+  /* a line of words and links: a string is text, an element is placed as it is */
+  function line(cls, parts) {
+    var p = make("p", cls);
+    parts.forEach(function (x) { if (x) p.appendChild(typeof x === "string" ? document.createTextNode(x) : x); });
+    return p;
+  }
+  /* a link into the retailer's Desk, only where the page is its own tab (a handheld's browser): inside Desk's frame the
+     page may not open the top window (partner_page.md), so the words name the place instead (KITAPPSOWED3) */
+  var ownTab = (function () { try { return window.top === window; } catch (e) { return false; } })();
+  function deskLink(words, path) {
+    if (!state.desk || !ownTab) return words;
+    var a = make("a", "tsk-link", words); a.href = state.desk + path; a.target = "_top"; a.rel = "noopener";
+    return a;
+  }
+  function findingLink(name) { return name ? deskLink(name, state.findingRoute + encodeURIComponent(name)) : ""; }
+  function todoLink() {
+    return ownTab && state.desk ? deskLink("your To Do list", "/app/todo?allocated_to=" + encodeURIComponent(state.user || "") +
+      "&status=Open") : "your To Do list (search To Do in iVendNext)";
+  }
   function note(words) {
     text($("note"), words || ""); show("note", !!words);
     if (words) $("note").scrollIntoView({ block: "nearest" });   /* a refusal after a tap at the bottom of a long list */
@@ -59,6 +78,7 @@
     if (trouble(a)) return;
     sessionStorage.setItem(KEY_T, JSON.stringify(a));
     state.t = a.t; state.mode = a.mode; state.user = a.user; state.stores = a.stores || [];
+    state.desk = a.desk || ""; state.findingRoute = a.finding_route || ""; state.today = a.today;
     if (window.ivnKit) { ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); }
     text($("title"), a.mode === "certify" ? "Certify checklists" : "Checklists");
     text($("sub"), day(a.today));
@@ -85,6 +105,8 @@
 
   function openStore(store) {
     state.store = store; note("");
+    /* the heading a run put up goes back to the page's own (KITAPPSOWED3: Back kept the run's heading and banner) */
+    text($("title"), state.mode === "certify" ? "Certify checklists" : "Checklists"); text($("sub"), day(state.today));
     show("pick", false); show("run", false); show("back", false);
     text($("store-name"), store);
     post("runs", { store: store }).then(function (a) {
@@ -117,6 +139,7 @@
 
   function drawRun(run) {
     state.run = run;
+    if (run.store) state.store = run.store;      /* opened by its door: Back lands on this run's store (KITAPPSOWED3) */
     show("pick", false); show("today", false); show("run", true); show("back", !!state.store || state.stores.length > 0);
     text($("title"), run.template); text($("sub"), run.store + " · " + day(run.run_date));
     var answered = run.rows.filter(function (r) { return r.result; }).length;
@@ -172,16 +195,18 @@
     li.appendChild(act);
     var by = !r.answered_by ? "" : r.answered_by === state.user ? " Answered by you." : " Answered by " + r.answered_by + ".";
     var who = r.sent_to === state.user ? "you" : (r.sent_to || "its owner");
-    /* what happens next, as the owner's to-do says it (tsk.py): never "is with you" with no next step */
-    var next = r.sent_to === state.user ? " is on your to-do list: fix it, then set the finding to Resolved." :
-      " is on the to-do list of " + who + ", who fixes it.";
+    var mine = r.sent_to === state.user;
     if (r.result === "Finding") {
-      li.appendChild(make("p", "tsk-q-res tsk-q-found", "Not in order. Finding " + (r.finding || "") + next + by));
+      /* what happens next, as the owner's to-do says it (tsk.py), the finding and the to-dos one tap away (KITAPPSOWED3) */
+      li.appendChild(line("tsk-q-res tsk-q-found", ["Not in order. Finding ", findingLink(r.finding),
+        mine ? " is on " : " is on the to-do list of " + who + ", who fixes it.",
+        mine ? todoLink() : "", mine ? ": fix it, then set the finding to Resolved." : ""]));
+      if (by) li.appendChild(make("p", "tsk-q-by", by.trim()));
     } else if (r.result) {
       li.appendChild(make("p", "tsk-q-res", "In order." + by));
       /* a finding stays with its owner, even when the item is answered again in order */
-      if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", "Finding " + r.finding + (r.sent_to === state.user ?
-        " is still open: set it to Resolved once it is fixed." : " is still open with " + who + ".")));
+      if (r.finding) li.appendChild(line("tsk-q-res tsk-q-found", ["Finding ", findingLink(r.finding),
+        mine ? " is still open: set it to Resolved once it is fixed." : " is still open with " + who + "."]));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));
     return li;
