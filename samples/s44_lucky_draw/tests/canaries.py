@@ -114,12 +114,19 @@ CANARIES = [
     # the test call (X-iVendNext-Test: 1, tools/app_template/service/testcall.py): checked as a real call, never the handler
     ("a test call never reaches the handler", "service/app.py", "if testcall.is_test(headers):", "if False:",
      "test_service.TestCall.test_a_signed_test_call_is_answered_ok_without_the_handler"),
+    ("an earn test call never reaches the handler", "service/app.py", "if testcall.is_test(headers=headers):", "if False:",
+     "test_earn.TheDoor.test_a_test_call_reads_nothing_and_not_connected_prints_nothing"),
     ("a test call is answered only where its route matches", "service/app.py",
      '        if path in ROUTES:\n            return self.press(ROUTES[path], headers, raw)\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path in ROUTES:\n            return self.press(ROUTES[path], headers, raw)\n',
      "test_service.TestCall.test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404"),
     ("a count before the end names the draw day", S, "answer = draw.count_answer(entries, rules.end if running else None)",
      "answer = draw.count_answer(entries)", T + "test_s7b_the_refusal_and_a_count_before_the_end_name_the_draw_day_as_people_read_it"),
+    # the till's line (earn/1): the press's own count, and only the shop's signed call
+    ("the till's line counts as the press counts", "draw.py", "        got = entries_of([sale], [], set(), rules, groups)",
+     "        got = [(sale.get(\"name\"), sale.get(\"customer\"), 1)]", "test_earn.Answers.test_a_named_customer_earns_what_the_press_will_count"),
+    ("an earn call is signed", S, "        if not secrets or all(draw.verify(stamp, signature, raw, s) for s in secrets):",
+     "        if not secrets:", "test_earn.TheDoor.test_a_bad_signature_or_no_earn_secret_is_refused"),
 ]
 
 def run(name, path, anchor, mutant, test) -> tuple[str, str]:

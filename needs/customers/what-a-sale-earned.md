@@ -8,9 +8,9 @@ status: ready-with-limits
 door: earn
 blocked-by: -
 recipe: none
-sample: none
+sample: samples/s25_gift_on_spend, samples/s44_lucky_draw
 request: -
-verified: run on a v16 test site 2026-12-07 at POS build 2.1.0.782 (a gift card line about 3 seconds after Pay, a why-not line, an app 8 seconds late read as no answer); no kit sample yet
+verified: run at POS build 2.1.0.782 on v16 2026-12-07 (a gift card line about 3 seconds after Pay, a why-not line, an app 8 seconds late read as no answer); the kit's S25 1.2.6 and S44 1.1.5 answer it
 related: gift-card-on-spend, lucky-draw
 ---
 ## What you build
@@ -18,7 +18,7 @@ A service on extension point `earn`: after a sale is booked, at any door (the ti
 
 ## Limits
 - It only says it: it adds no line, discount or payment and writes no balance, so your app makes the card or the entries itself (from the event feed). A return, an order, a layaway plan and a quote are not asked.
-- No kit sample answers it yet: the gift card on spend and lucky draw samples still make their card or count their entries after the sale, from the event feed.
+- The gift card on spend (S25) and lucky draw (S44) samples answer it from their services. Their manifests do not ask for it yet: on a site at POS build 2.1.0.782 or later, add the row their READMEs give. An older site refuses an install that names `earn`.
 - A receipt printed before your answer lands (a register that prints at once, or a sale taken offline) lacks the line; a reprint carries it.
 - No retry: if you also register on the event feed, a sale you did not answer still reaches you (`sale.booked`), and the till tells the cashier to have the customer keep the receipt.
 - Needs POS build 2.1.0.782 or later.
