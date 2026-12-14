@@ -25,9 +25,9 @@ issue_forms = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(issue_forms)
 PARTNER_FORM = "https://www.ivendnext.com/partners/apply/"
 SANDBOX_FORM = "https://www.ivendnext.com/developers/sandbox/"
-# Calls with no iVendNext name yet: the sign-in addresses (the standard discovery document lists them anyway) and
-# server-side code that runs inside the shop. Every other call has one in ivendnext_mpos.api.v1.
-UPSTREAM_KEPT = ("frappe.integrations.oauth2.", "frappe.get_doc(")
+# Calls with no iVendNext name yet: server-side code that runs inside the shop. Every other call has one in
+# ivendnext_mpos.api.v1; the sign-in addresses come from the shop's discovery document, never typed.
+UPSTREAM_KEPT = ("frappe.get_doc(",)
 
 
 def upstream_calls(text: str) -> list[str]:
