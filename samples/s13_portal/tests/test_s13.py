@@ -34,6 +34,9 @@ class FakeShop:
 
     def __call__(self, method, path, token=None, form=None):
         self.calls.append((method, path, token, dict(form or {})))
+        if path == "/.well-known/oauth-authorization-server":
+            return 200, {k: f"https://shop.example/api/method/x.oauth2.{v}" for k, v in (("authorization_endpoint", "authorize"), ("token_endpoint", "get_token"),
+                                                                                  ("revocation_endpoint", "revoke_token"), ("userinfo_endpoint", "openid_profile"))}
         if path.endswith("oauth2.get_token"):
             return (self.exchange_status, {"access_token": TOKEN, "token_type": "Bearer"} if self.exchange_status == 200 else {"error": "invalid_grant"})
         if path.endswith("oauth2.openid_profile"):

@@ -327,7 +327,7 @@ class ShopApi(unittest.TestCase):
         self.assertEqual(FakeShop.seen[0][:3], ("GET", self.K, "token k:s"))
 
     def test_a_404_naming_the_record_is_no_kiosk(self):
-        FakeShop.script = {self.K: (404, {"exception": f"frappe.exceptions.DoesNotExistError: PP PRC Kiosk {CODE} not found"})}
+        FakeShop.script = {self.K: (404, {"exception": f"exceptions.DoesNotExistError: PP PRC Kiosk {CODE} not found"})}
         self.assertIsNone(self.api.kiosk(self.url, "k:s", "PP PRC", CODE))
 
     def test_a_404_that_does_not_name_the_record_is_unreadable_never_no_kiosk(self):

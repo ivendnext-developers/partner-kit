@@ -657,7 +657,7 @@ class OwnServerTestCall(unittest.TestCase):
             except urllib.error.HTTPError as e:
                 return e.code, json.loads(e.read() or b"{}")
         self.assertEqual(post("w1"), (200, {"test": "ok", "point": "webhook"}))
-        self.assertEqual(post("w1", receiver.OLDER_HEADER), (200, {"test": "ok", "point": "webhook"}))   # a shop before v16
+        self.assertEqual(post("w1", "X-Older-Webhook-Signature"), (200, {"test": "ok", "point": "webhook"}))   # a shop before v16
         self.assertEqual(post("not-w1")[0], 401)
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}/status", headers={"X-PP-Admin": "t0ken"})
         with urllib.request.urlopen(req, timeout=10) as r:

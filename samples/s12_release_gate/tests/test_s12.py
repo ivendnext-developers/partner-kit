@@ -148,7 +148,7 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         log = (self.tmp / "log.txt").read_text()
         self.assertIn("baskets.json", log)
-        self.assertIn("rm /home/frappe/pp_gate_", log)
+        self.assertIn("rm /tmp/pp_gate_", log)
 
     def test_the_kit_settings_reach_the_console_before_the_gate_steps(self):
         log = self.tmp / "args.txt"
@@ -158,7 +158,7 @@ class T(unittest.TestCase):
         args = log.read_text().splitlines()
         self.assertEqual(args[0], "tools/moneykit/kit.py", "the kit's own layout is the default script")
         self.assertEqual(args[2:5], ["kit_dir:/k", "shop:/k/My Shop.json", "record:/r/out.json"], "one step each, spaces kept")
-        self.assertTrue(args[5].startswith("gate_stock:/home/frappe/pp_gate_") and args[6].startswith("gate:"), args)
+        self.assertTrue(args[5].startswith("gate_stock:/tmp/pp_gate_") and args[6].startswith("gate:"), args)
         self.assertEqual(args[7:], ["pos_day_check"])
         rc, out = self.run_gate(rec([row(1, "one")]), env={"ARGS_LOG": str(log), "GATE_BENCH_TMP": "/srv/tmp"})
         self.assertTrue(log.read_text().splitlines()[2].startswith("gate_stock:/srv/tmp/pp_gate_"), "no setting: the gate steps come first")

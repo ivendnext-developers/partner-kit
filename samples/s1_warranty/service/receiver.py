@@ -20,12 +20,12 @@ import hmac
 import json
 
 HEADER = "X-iVendNext-Webhook-Signature"
-OLDER_HEADER = "X-Frappe-Webhook-Signature"   # an earlier release sends only this one; retired on a date we announce
+SUFFIX = "-webhook-signature"   # an earlier release sends the same signature under an older header ending the same way; retired on a date we announce
 
 
 def signature(headers) -> str | None:
-    """The signature to check: our header's, else the older header's, else None (refused with 401)."""
-    return headers.get(HEADER) or headers.get(OLDER_HEADER)
+    """The signature to check: our header's, else the older header's (any header ending in -Webhook-Signature), else None (refused with 401)."""
+    return headers.get(HEADER) or next((v for k, v in headers.items() if k.lower().endswith(SUFFIX)), None)
 
 
 def _sign(secret: str, payload: bytes) -> bytes:
