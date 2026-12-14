@@ -15,13 +15,13 @@ They give you its **client id** and its **client secret**. Optionally, *Allowed 
 
 ## 2. The flow
 1. Your app makes a random **verifier** (43–128 characters) and its **challenge** = base64url(SHA-256(verifier)), and a random **state**. Keep both on your side for this sign-in.
-2. Send the person's browser to `https://<shop>/api/method/frappe.integrations.oauth2.authorize` with `client_id`, `response_type=code`, `redirect_uri`, `scope=openid all`, `state`, `code_challenge`, `code_challenge_method=S256`.
+2. Read the shop's sign-in addresses once from its standard discovery document, `https://<shop>/.well-known/oauth-authorization-server` (`authorization_endpoint`, `token_endpoint`, `revocation_endpoint`, `userinfo_endpoint`), and never type them in. Send the person's browser to the `authorization_endpoint` with `client_id`, `response_type=code`, `redirect_uri`, `scope=openid all`, `state`, `code_challenge`, `code_challenge_method=S256`.
 3. The person signs in to iVendNext **with their account**. iVendNext sends a person who is not yet signed in to the retailer's sign-in page first. iVendNext then shows an **Allow / Deny** page that names your app, with two exceptions:
    - a client set to skip the page asks nobody;
    - where the retailer's *OAuth Provider Settings* say *Auto* (on a newer release, also where *OAuth Settings* has *Skip Authorization* ticked), iVendNext skips the page while a token is active. On one release, that happens once any token is active anywhere in the retailer's iVendNext. On a newer release, it happens only for a person who already has an active token for your app.
 4. On Allow, iVendNext redirects to your redirect address with `code` and the **same** `state`. If `state` is not the one you sent, **refuse the callback**.
-5. Your server exchanges the code at `…/frappe.integrations.oauth2.get_token` (form fields: `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`, **`code_verifier`**, and, from a server, `client_secret`). You get an `access_token` (and a `refresh_token`).
-6. Every call then carries `Authorization: Bearer <access_token>` and runs **as that person**. `…/frappe.integrations.oauth2.openid_profile` names them and their roles.
+5. Your server exchanges the code at the `token_endpoint` (form fields: `grant_type=authorization_code`, `code`, `redirect_uri`, `client_id`, **`code_verifier`**, and, from a server, `client_secret`). You get an `access_token` (and a `refresh_token`).
+6. Every call then carries `Authorization: Bearer <access_token>` and runs **as that person**. The `userinfo_endpoint` names them and their roles.
 
 ## 3. What is refused, and why
 iVendNext refuses each of these, so a replayed code or a revoked token gets nothing (section 4: always use PKCE):
@@ -37,7 +37,7 @@ On this build, the token endpoint **does not check the client secret**. So for a
 ## 5. Your duties
 - Keep tokens on your **server**, never in a page's storage; refresh them there.
 - Ask for the person's consent on **your** side for anything you store about them.
-- Revoke the token when the person signs out of your app (`…/frappe.integrations.oauth2.revoke_token`, form fields `token`, and from a server `client_id` and `client_secret`).
+- Revoke the token when the person signs out of your app (the `revocation_endpoint`, form fields `token`, and from a server `client_id` and `client_secret`).
 - The token is the person's **whole account**, writes included, whatever your app reads; it lasts an hour on this build. On one release, disabling a person does not end a token already issued; on a newer one it does.
 - Use the retailer's address over HTTPS only, and follow no redirect with a token.
 
