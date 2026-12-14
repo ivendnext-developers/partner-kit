@@ -18,7 +18,7 @@ Your service calls `/api/method/ivendnext_mpos.api.v1.run_report` with the repor
 
 ## Limits
 - A prepared report is never started by `run_report`: it answers the last finished run for those filters, or nothing. Queue a run once, then poll it.
-- `run_report` reads **as the user the call names** (`user`), not only as your service's user, and a named run is read whole by its record name. Never pass a user or a run name iVendNext did not choose.
+- On the v15 release customers run, `run_report` reads **as the user the call names** (`user`), not only as your service's user (a v16 site ignores `user`), and a named run is read whole by its record name. Never pass a user or a run name iVendNext did not choose.
 - `prepare_report` checks no right: any signed-in user may queue any report, and reads its output filtered only by their own User Permissions.
 - An airport concession report (what the retailer owes the airport, in the airport's own form) is your service reading the stores' sales this way and laying them out as that airport asks. The form and the percentage are the airport's, not iVendNext's. Not run.
 - What a report shows depends on the key's user: a branch user's stock reports are fenced by some reports, not all (the card *branch-sees-own-stock*).

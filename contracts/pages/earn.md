@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/earn.md @ 89ac3c693ca0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/earn.md @ f2892014a744, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Earn — what a sale earned with your app, after Pay and on the receipt
 
 **Contract:** [`earn.v1.schema.json`](../extension_contracts/earn.v1.schema.json)
@@ -63,8 +63,10 @@ customer that a walk-in sale carries) and `paid_by`:
  "paid_by": ["Credit Card"], "…": "…"}
 ```
 
-Money is in minor units with the currency's digits; quantity in thousandths. The whole shape is the schema's
-`sale_context`.
+Money is in minor units with the currency's digits; quantity in thousandths. `totals.grand_minor` is the
+sale's total before any rounding to the store's coin, so a basket earns the same paid in cash or by card; the
+cash taken can differ from it by up to half a coin.
+The whole shape is the schema's `sale_context`.
 
 ## 4. Your answer
 

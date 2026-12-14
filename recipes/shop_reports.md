@@ -6,7 +6,7 @@
 - Run a report with `run_report`: the report's name and its filters. You get its columns and rows, as Desk shows them.
 - Some reports iVendNext runs in the background (a *prepared* report, such as *Stock Balance*). For those, `run_report` never starts a run: it answers the last finished run for those filters, or nothing. Queue a run with `prepare_report`, wait for it, then read it.
 - **Before the retailer gives you a key**, they must know these facts:
-  - `run_report` reads **as the user the call names**. A call that passes `user` reads that user's view of the report: their report rights, their filters and their User Permissions, not your service's.
+  - On the v15 release customers run, `run_report` reads **as the user the call names** (a v16 site ignores `user` and reads as the caller). A call that passes `user` there reads that user's view of the report: their report rights, their filters and their User Permissions, not your service's.
   - A run named by its record name (`prepared_report_name`) is read whole, whoever made it.
   - `prepare_report` checks no right. Any signed-in user may queue any report, and the run reads with that user's User Permissions only.
   - So: never pass a `user` or a run name iVendNext did not choose, and give your service's user only the reports and stores it needs.
@@ -62,7 +62,7 @@ POST /api/method/ivendnext_mpos.api.v1.run_report  { …the same as the first ca
 
 | Call | What it checks | What it does not |
 |---|---|---|
-| `run_report` | the caller's right to the report's record type; the filters the user may use | ⚠ a `user` named in the call: the report is read **as that user** (their filters and their User Permissions) |
+| `run_report` | the caller's right to the report's record type; the filters the user may use | ⚠ on the v15 release customers run, a `user` named in the call: the report is read **as that user** (their filters and their User Permissions); a v16 site ignores it |
 | `run_report` with `prepared_report_name` | the right to run the report named in the call | ⚠ that the run belongs to that report or to the caller: a named run is read whole |
 | `prepare_report` | nothing | ⚠ any signed-in user may queue any report and read its output, filtered by their User Permissions |
 

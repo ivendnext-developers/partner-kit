@@ -4,6 +4,17 @@ This page has one entry for each iVendNext POS release train, newest first. Each
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
+## Build 2.1.0.801 · 14 December
+
+- A partner check at a store whose cash rounds to a coin holds for the sale it saw. A cash sale with a check in scope now books at the coin on the first press; a basket changed after the check is still refused. The refusal the build 2.1.0.796 entry describes is gone.
+- `totals.grand_minor` in a check's call and in an `earn` call is the sale's total before rounding, at any store whose sales are rounded (it was the rounded total), so the same basket paid by card or in cash is one sale. The amount paid or refunded can differ from it by up to half a coin, on a return too, so a service that matched `grand_minor` to the amount paid should allow that half coin ([the partner check page](../../contracts/pages/partner_check.md), [the earn page](../../contracts/pages/earn.md)).
+- `run_report`'s `user` argument reads as that user on the v15 release customers run; a v16 site ignores it (the API page and the shop reports recipe now say so).
+- Nothing else new for developers: the rest of this build changes only the till (each card part's figure from the server, the receipt's payment-discount lines, End of day, a basket set aside offline).
+
+## Build 2.1.0.800 · 14 December
+
+- Eighteen new calls under `/api/method/ivendnext_mpos.api.v1.<name>`, seventeen reads and one that writes, for the role briefs (store manager, buyer, owner, finance, admin): the day's sales and cash, returns, expenses and open checks; stock running out, missing prices and how promotions did; stores compared; gift card, loyalty and layaway balances; connector health and waiting tax receipts. Each runs as the person who calls it, with the caller's rights on what it reads; the fifteen sections answer `section`, `title`, `applies` and, where it applies, `rows`, with `totals`, `link` and `note` where they have them. `brief_sections` lists a brief's sections, `promotion_conflicts` reads a promotion's overlaps and the lines it would sell below cost, and `replenishment_draft` writes draft purchase requests from reorder levels, never submitted ([the API page](../../api/README.md)). On v16 the assistant connection's read-only mode also runs the seventeen reads, never the draft.
+
 ## Build 2.1.0.798 · 12 December
 
 - The partner checks at an address are asked at the same time. Every check at an address in scope at a POS Profile is asked at once, so Pay waits for the slowest check, not the sum. The answers are still read in `sequence`, and the first refusal in `sequence` is the one the cashier reads. Your service may now be asked about a sale another check refuses, so do not count an ask as a sale. Each check at an address gets up to ten seconds to answer ([the partner check page](../../contracts/pages/partner_check.md)).
@@ -195,7 +206,7 @@ Nothing new for developers: no extension page, contract, check or `v1` read chan
 
 Nothing new for developers: no extension page, contract, check or `v1` read changed.
 
-No developer changelog was written for these two releases. The kit's copies of the product's files at build 2.1.0.798 are the reference.
+No developer changelog was written for these two releases. The kit's copies of the product's files at build 2.1.0.801 are the reference.
 
 ## Build 2.1.0.717 · 17 November
 
