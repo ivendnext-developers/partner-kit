@@ -44,6 +44,10 @@ ivn try
 
 ## Versions
 
+### 1.1.12
+
+- From the cold walk of 14 Dec (`KITAPPSOWED3`): a press that marked a lot down ends with *A lot's Stock Levels, on its form, show every store that has it.* when it fits after the prices; the question says *wherever it is in stock* for *at every store*. Naming the stores in the answer would need a new right for the app's role, which would ask every updating site's consent again.
+
 ### 1.1.11
 
 - From the cold re-walks of 14 Dec, service only: a lot found already marked down says so as *already marked down before this press*, with the day its price began (*since 13 Dec 2026, until 14 Dec 2026*), so whoever pressed knows the press did not do it. The manifest is unchanged.

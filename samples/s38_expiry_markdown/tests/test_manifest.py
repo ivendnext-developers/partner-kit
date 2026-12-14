@@ -43,7 +43,7 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(len(q), 140)
         self.assertIn("each lot you chose", q)
         self.assertIn("item group's first markdown", q)
-        self.assertIn("last one nearer expiry", q)
+        self.assertIn("its last nearer expiry", q)
         self.assertNotIn("these lots", q)
         self.assertNotIn("steps", q)
         labels = {c["label"].split(":")[0].split(" (")[0].lower() for c in self.m["custom_fields"]}

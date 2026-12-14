@@ -344,10 +344,10 @@ class Service:
         door.update(cof.SAFE, d["name"], body, timeout=self.left(t0))
         if refused:
             return _warning(refused, refresh=True)
-        if close:
-            return {"refresh": True}       # the form is the answer: closed, its figures and summary (COFDESKWALK 3)
-        if out["counted_in"]:              # counted: the form is the answer, never a box over its old figures (COFDESKWALK 3)
-            return {"refresh": True}
+        if close:                          # closed: what came out and the next step, the form refreshed (KITAPPSOWED3)
+            return cof.message(cof.worked_words(out, cof.money(d.get("counted")), close=True), "success", refresh=True)
+        if out["counted_in"]:              # counted: the figures in one line, the form refreshed (KITAPPSOWED3)
+            return cof.message(cof.worked_words(out, cof.money(d.get("counted"))), "success", refresh=True)
         return cof.message(words, "info", refresh=True)     # nothing counted yet: the box says what to do next
 
     # ── the banking ──

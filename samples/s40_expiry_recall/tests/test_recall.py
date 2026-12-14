@@ -664,7 +664,15 @@ class Worklist(unittest.TestCase):
         self.assertEqual((row["item_name"], row["expiry_date"]), ("Paracetamol 500 mg tablets", day(30)))
         tram = next(r for r in self.doc()["near"] if r["batch"] == "TRAM-X")
         self.assertEqual(tram["item_name"], "TRAM")                  # a lot with no name read shows its item code
-        self.assertEqual(out, {"refresh": True})        # the rows are the answer: no box over them (W254g, APPDESKWORDS)
+        # one line over the rows (KITAPPSOWED3): the count, the past and today's; each row says When
+        self.assertEqual((out.get("refresh"), out["message"]["body"]), (True, "Refreshed: 2 lots near expiry, 1 past its date."))
+        t_exp, p_exp = recall.date_of(day(-3)), recall.date_of(day(30))
+        mon = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        self.assertEqual((tram["when"], row["when"]), (f"Past its date ({t_exp.day} {mon[t_exp.month - 1]})",
+                                                      f"In 30 days, {p_exp.day} {mon[p_exp.month - 1]}"))
+        self.assertEqual([recall.when_words(n) for n in (0, 1, 5)], ["Today", "Tomorrow", "In 5 days"])
+        d = recall.date_of("2026-12-14")
+        self.assertEqual([recall.when_words(0, d), recall.when_words(1, d)], ["Today, 14 Dec", "Tomorrow, 14 Dec"])
         self.assertEqual(recall.worklist_words(1, 90, " in Front", 0),
                          "1 lot expires within 90 days in Front. 0 lots have no expiry date.")
 
@@ -699,7 +707,7 @@ class Worklist(unittest.TestCase):
         mon = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
         end = recall.date_of(day(30))
         self.assertEqual((rows["PARA-A"]["price"], rows["PARA-A"]["action"]),
-                         (f"KES 680.00 until {end.day} {mon[end.month - 1]} {end.year}", "Marked down"))
+                         (f"KES 680.00 until {end.day} {mon[end.month - 1]}", "Marked down"))
         self.assertEqual((rows["TRAM-X"]["price"], rows["TRAM-X"]["action"]), ("", "To check"))
         self.assertIn(("rows", "Item Price", '[["batch_no", "in", ["PARA-A", "TRAM-X"]], ["selling", "=", 1]]'),
                       self.shop.reads)

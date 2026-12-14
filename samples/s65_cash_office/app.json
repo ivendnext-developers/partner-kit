@@ -1,6 +1,6 @@
 {
  "app": "cash-office",
- "version": "1.0.3",
+ "version": "1.0.4",
  "port": 8080,
  "health": "/health",
  "size": "small",

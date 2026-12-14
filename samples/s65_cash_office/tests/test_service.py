@@ -150,10 +150,24 @@ class SafeTest(Base):
         self.assertEqual(self.safe()["workflow_state"], cof.S_OPEN)
         self.safe().update(difference_reason="a 50 note in the wrong bag")
         code, out = self.press("close")
-        self.assertEqual((out, self.safe()["workflow_state"]), ({"refresh": True}, cof.S_CLOSED))
+        self.assertEqual((out.get("refresh"), self.safe()["workflow_state"]), (True, cof.S_CLOSED))
+        self.assertEqual(out["message"]["body"], "Closed: counted 54,300.00, short by 50.00. To bank 54,300.00: press + "
+                                                 "beside Banking at the top of this form.")   # KITAPPSOWED3
         self.assertEqual((self.safe()["difference"], self.safe()["to_bank"]), (-50.0, 54300.0))
         code, out = self.press("safe")
         self.assertEqual(out["message"]["body"], app.NOT_OPEN)
+
+    def test_s4b_work_out_with_a_count_answers_in_one_line(self):
+        """KITAPPSOWED3 (the walk of 14 Dec): Work out changed the figures with no word."""
+        self.safe().update(counted=54350.0, float_kept=10000.0)
+        code, out = self.press("safe")
+        self.assertEqual((out.get("refresh"), out["message"]["body"]), (True, "Worked out: expected 54,350.00, counted "
+                         "54,350.00, it adds up. To bank 44,350.00 once you close the day."))
+
+    def test_s5b_a_close_with_nothing_to_bank_says_so(self):
+        self.safe().update(counted=54350.0, float_kept=54350.0)
+        code, out = self.press("close")
+        self.assertEqual(out["message"]["body"], "Closed: counted 54,350.00, it adds up. Nothing to bank.")
 
     def test_s5_a_count_that_adds_up_closes_without_a_reason_and_keeps_the_float(self):
         self.safe().update(counted=54350.0, float_kept=10000.0)
@@ -161,7 +175,8 @@ class SafeTest(Base):
         self.assertEqual(self.safe()["workflow_state"], cof.S_CLOSED, out)
         self.assertEqual((self.safe()["difference"], self.safe()["to_bank"]), (0.0, 44350.0))
         self.assertIn("The count adds up", self.safe()["summary"])
-        self.assertEqual(out, {"refresh": True})
+        self.assertEqual((out.get("refresh"), out["message"]["body"]), (True, "Closed: counted 54,350.00, it adds up. To "
+                         "bank 44,350.00: press + beside Banking at the top of this form."))
 
     def test_s6_the_first_safe_day_keeps_its_typed_opening(self):
         for n in ("SAFE-0", "SAFE-00"):

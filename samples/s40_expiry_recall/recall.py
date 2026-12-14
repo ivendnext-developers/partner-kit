@@ -325,7 +325,7 @@ def price_words(row: dict | None) -> str:
     rate = row["price_list_rate"]
     money = f"{row.get('currency') or ''} {rate:,.{2 if round(rate, 2) == rate else 3}f}".strip()
     upto = date_of(row.get("valid_upto"))
-    return fit(money + (f" until {upto.day} {MONTHS[upto.month - 1]} {upto.year}" if upto else ""), 140)
+    return fit(money + (f" until {upto.day} {MONTHS[upto.month - 1]}" if upto else ""), 140)   # no year: fits the grid
 
 
 def action_for(kept, priced: bool) -> str:
@@ -336,6 +336,26 @@ def action_for(kept, priced: bool) -> str:
     if not priced and kept == "Marked down":
         return "To check"
     return kept or "To check"
+
+
+def when_words(left: int, exp: datetime.date | None = None) -> str:
+    """The worklist's *When*, with the day it expires (KITAPPSOWED3, the walk of 14 Dec: today's and past lots looked like
+    any other row; the pharmacy walk PH-AF2B asked for the date on the row)."""
+    on = f"{exp.day} {MONTHS[exp.month - 1]}" if exp else ""
+    if left < 0:
+        return f"Past its date ({on})" if on else "Past its date"
+    words = {0: "Today", 1: "Tomorrow"}.get(left, f"In {left} days")
+    return f"{words}, {on}" if on else words      # always the day: a worklist read yesterday still reads true
+
+
+def refreshed_words(rows: list[dict], where: str) -> str:
+    """What *Refresh* answers (KITAPPSOWED3: it said nothing): the count, and how many are past or due today."""
+    past = sum(1 for x in rows if x.get("days_left", 0) < 0)
+    due = sum(1 for x in rows if x.get("days_left") == 0)
+    n = len(rows)
+    words = f"Refreshed: {n} {'lot' if n == 1 else 'lots'} near expiry{where}"
+    extra = ([f"{past} past {'its' if past == 1 else 'their'} date"] if past else []) + ([f"{due} due today"] if due else [])
+    return fit(words + (", " + ", ".join(extra) if extra else "") + ".", 280)
 
 
 def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, window: int, today: datetime.date,
@@ -361,7 +381,7 @@ def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, w
             continue
         near.append({"batch": r["batch_no"], "item": b.get("item") or "", "item_name": fit(str(b.get("item_name") or b.get("item") or ""), 140),
                      "store": r.get("warehouse") or "",
-                     "qty": q, "expiry_date": exp.isoformat(), "days_left": left,
+                     "qty": q, "expiry_date": exp.isoformat(), "days_left": left, "when": when_words(left, exp),
                      "price": price_words((prices or {}).get(r["batch_no"])),
                      "action": action_for(kept.get((r["batch_no"], r.get("warehouse") or "")),
                                           r["batch_no"] in (prices or {}))})

@@ -372,6 +372,20 @@ def safe_summary(out: dict, reviews: int, treasury: int, currency: str = "") -> 
     return _fit(text)
 
 
+def worked_words(out: dict, counted, close: bool = False) -> str:
+    """The answer to *Work out the safe* once a count is in, and to *Close the safe day* (KITAPPSOWED3, the walk of 14 Dec:
+    the form changed with no word): what came out, then the next step."""
+    d = out["difference"]
+    state = "it adds up" if not d else f"{'over' if d > 0 else 'short'} by {_amt(abs(d))}"
+    if close:
+        if not out["to_bank"]:          # the float keeps it all: no banking to make (KITAPPSOWED3 review)
+            return _fit(f"Closed: counted {_amt(counted)}, {state}. Nothing to bank.")
+        return _fit(f"Closed: counted {_amt(counted)}, {state}. To bank {_amt(out['to_bank'])}: press + beside Banking at "
+                    "the top of this form.")
+    return _fit(f"Worked out: expected {_amt(out['expected'])}, counted {_amt(counted)}, {state}. To bank "
+                f"{_amt(out['to_bank'])} once you close the day.")
+
+
 def message(body: str, level: str = "success", refresh: bool = False, title: str = "Cash office") -> dict:
     out = {"message": {"title": title, "body": _fit(body), "level": level}}
     if refresh:

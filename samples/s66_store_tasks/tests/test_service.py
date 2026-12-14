@@ -329,8 +329,9 @@ class RoutesTest(Base):
         """The cold re-walk of 14 Dec (KITAPPSOWED-LEFT): a done line, a finding's next step, and Take photo's words."""
         code, body, _ = self.svc.handle("GET", "/tsk/run/page.js", {}, b"")
         js = body if isinstance(body, str) else body.decode() if isinstance(body, (bytes, bytearray)) else json.dumps(body)
-        for words in ("The checklist is done.", "starred left", "is on your to-do list: fix it, then set the finding to Resolved.",
-                      "is still open: set it to Resolved once it is fixed.", "Take a photo, or pick one from your files."):
+        for words in ("The checklist is done.", "starred left", "your To Do list (search To Do in iVendNext)", ": fix it, then set the finding to Resolved.",
+                      "is still open: set it to Resolved once it is fixed.", "Take a photo, or pick one from your files.",
+                      "if (run.store) state.store = run.store;"):
             self.assertIn(words, js)
         self.assertNotIn('" is with "', js)        # the old words, which named no next step
 
