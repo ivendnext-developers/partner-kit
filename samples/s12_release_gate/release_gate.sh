@@ -38,7 +38,7 @@ GATE_KIT_SETTINGS="${GATE_KIT_SETTINGS:-}"                       # the kit's set
 GATE_PY="${GATE_PY:-python3}"
 GATE_PUT="${GATE_PUT:-docker cp}"                                # <local file> <container>:<path in the bench> — puts your baskets file into the staging bench
 GATE_RM="${GATE_RM:-docker exec $GATE_CONTAINER rm -f}"          # <path in the bench> — removes it again
-GATE_BENCH_TMP="${GATE_BENCH_TMP:-/home/frappe}"                 # a folder in the bench the console can read (the bench user's home)
+GATE_BENCH_TMP="${GATE_BENCH_TMP:-/tmp}"                          # a folder in the bench the console can read
 # ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 BASKETS=""; APP=""; MANIFEST=""; RECORD=0

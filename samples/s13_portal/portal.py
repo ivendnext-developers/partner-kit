@@ -48,7 +48,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-O = "/api/method/frappe.integrations.oauth2"
+DISCOVERY = "/.well-known/oauth-authorization-server"   # the shop lists its own sign-in addresses here
 COOKIE = "pp_sid"
 MAX_SESSIONS = 1000          # pending and signed-in sessions together; at the cap the expired go first, then the oldest PENDING one (a flood of /login cannot sign real users out)
 PENDING_SECONDS = 600        # a sign-in must come back within ten minutes
@@ -235,16 +235,28 @@ class Portal:
             return Response(404, "not found", ctype="text/plain")
         return Response(200, open(f, "rb").read(), ctype="text/css" if name.endswith(".css") else "text/javascript")
 
+    def _endpoint(self, name):
+        """One sign-in address (authorization_endpoint, token_endpoint, ...), read from the shop's discovery document, or None."""
+        status, doc = self.http("GET", DISCOVERY)
+        return doc.get(name) if status == 200 else None
+
+    def _path(self, name):
+        url = self._endpoint(name)
+        return urllib.parse.urlparse(url).path if url else None
+
     def _login(self, cookie=None):
         _, s = self._session(cookie)
         if s and s.get("token"):                                   # already signed in: a link to /login (forged or not) signs nobody out
             return Response(302, "", [("Location", "/")])
+        authorize = self._endpoint("authorization_endpoint")
+        if not authorize:
+            return Response(502, error_page("The shop did not answer", "The shop could not be reached just now. Please try again in a moment."))
         verifier, challenge = pkce()
         state = secrets.token_urlsafe(24)
         sid = self._new_session(state=state, verifier=verifier)
         q = urllib.parse.urlencode({"client_id": self.client_id, "response_type": "code", "redirect_uri": self.redirect, "scope": "openid all",
                                     "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})
-        return Response(302, "", [("Location", f"{self.shop}{O}.authorize?{q}"), self._cookie(sid)])
+        return Response(302, "", [("Location", f"{authorize}?{q}"), self._cookie(sid)])
 
     def _callback(self, query, cookie):
         sid, s = self._session(cookie)
@@ -257,7 +269,7 @@ class Portal:
         if query.get("error") or not query.get("code"):
             self._drop(sid)
             return Response(403, error_page("The shop did not allow the sign-in", "Your account may not use this portal. Ask the shop's administrator."), [self._cookie(sid, gone=True)])
-        code, tok = self.http("POST", f"{O}.get_token", form={"grant_type": "authorization_code", "code": query["code"], "redirect_uri": self.redirect,
+        code, tok = self.http("POST", self._path("token_endpoint") or "/", form={"grant_type": "authorization_code", "code": query["code"], "redirect_uri": self.redirect,
                                                               "client_id": self.client_id, "client_secret": self.client_secret, "code_verifier": verifier})
         if code != 200 or not tok.get("access_token"):
             self._drop(sid)
@@ -270,7 +282,7 @@ class Portal:
         return Response(302, "", [("Location", "/"), self._cookie(new)])
 
     def _revoke(self, token):
-        self.http("POST", f"{O}.revoke_token", form={"token": token, "client_id": self.client_id, "client_secret": self.client_secret})
+        self.http("POST", self._path("revocation_endpoint") or "/", form={"token": token, "client_id": self.client_id, "client_secret": self.client_secret})
 
     def _logout(self, cookie):
         sid, s = self._session(cookie)
@@ -293,7 +305,7 @@ class Portal:
             return Response(200, error_page("You are not allowed to see sales", "Your account is not allowed to see sales in this shop. If you need to, ask the shop's administrator.", back=False, signed_in=True))
         if code != 200:
             return Response(502, error_page("The shop did not answer", "The shop could not be reached just now. Please try again in a moment.", signed_in=True))
-        _, profile = self.http("GET", f"{O}.openid_profile", token=token)
+        _, profile = self.http("GET", self._path("userinfo_endpoint") or "/", token=token)
         return Response(200, records_page(profile, body.get("data") or [], self.shop))
 
 

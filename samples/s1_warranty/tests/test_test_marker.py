@@ -79,13 +79,13 @@ class WhichHeader(Server):
         self.assertEqual(self.post(self.good(), receiver.HEADER), (200, {"test": "ok", "point": "webhook"}))
 
     def test_only_the_older_header_is_verified_too(self):
-        self.assertEqual(self.post(self.good(), receiver.OLDER_HEADER), (200, {"test": "ok", "point": "webhook"}))
+        self.assertEqual(self.post(self.good(), "X-Older-Webhook-Signature"), (200, {"test": "ok", "point": "webhook"}))
 
     def test_neither_header_is_refused_with_401(self):
         self.assertEqual(self.post(None, None), (401, {"error": "no signature header"}))
 
     def test_ours_is_read_first_when_both_are_sent(self):
-        self.assertEqual(receiver.signature({receiver.HEADER: "ours", receiver.OLDER_HEADER: "older"}), "ours")
+        self.assertEqual(receiver.signature({receiver.HEADER: "ours", "X-Older-Webhook-Signature": "older"}), "ours")
 
 
 class Layout(unittest.TestCase):
