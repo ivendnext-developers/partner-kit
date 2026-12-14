@@ -19,8 +19,7 @@
     return p;
   }
   /* the page sits in Desk's frame and may not open the window (partner_page.md): the words name the place (KITAPPSOWED3) */
-  function findingLink(name) { return name || ""; }
-  function todoLink() { return "your To Do list (search To Do in iVendNext)"; }
+  var TODO_PLACE = "your To Do list (search To Do in iVendNext)";
   function note(words) {
     text($("note"), words || ""); show("note", !!words);
     if (words) $("note").scrollIntoView({ block: "nearest" });   /* a refusal after a tap at the bottom of a long list */
@@ -188,14 +187,14 @@
     var mine = r.sent_to === state.user;
     if (r.result === "Finding") {
       /* what happens next, as the owner's to-do says it (tsk.py), the finding and the to-dos one tap away (KITAPPSOWED3) */
-      li.appendChild(line("tsk-q-res tsk-q-found", ["Not in order. Finding ", findingLink(r.finding),
+      li.appendChild(line("tsk-q-res tsk-q-found", ["Not in order. Finding ", r.finding || "",
         mine ? " is on " : " is on the to-do list of " + who + ", who fixes it.",
-        mine ? todoLink() : "", mine ? ": fix it, then set the finding to Resolved." : ""]));
+        mine ? TODO_PLACE : "", mine ? ": fix it, then set the finding to Resolved." : ""]));
       if (by) li.appendChild(make("p", "tsk-q-by", by.trim()));
     } else if (r.result) {
       li.appendChild(make("p", "tsk-q-res", "In order." + by));
       /* a finding stays with its owner, even when the item is answered again in order */
-      if (r.finding) li.appendChild(line("tsk-q-res tsk-q-found", ["Finding ", findingLink(r.finding),
+      if (r.finding) li.appendChild(line("tsk-q-res tsk-q-found", ["Finding ", r.finding || "",
         mine ? " is still open: set it to Resolved once it is fixed." : " is still open with " + who + "."]));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));
