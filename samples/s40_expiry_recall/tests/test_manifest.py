@@ -133,7 +133,9 @@ class ManifestTest(unittest.TestCase):
         lot = next(d for d in self.m["doctypes"] if d["name"] == "PP RCL Worklist Lot")
         f = {x["fieldname"]: x for x in lot["fields"]}
         # the expiry day rides When in the grid (KITAPPSOWED3: the grid was cut at 1440 px); Expires stays on the line
-        self.assertTrue(f["item_name"].get("in_list_view") and f["when"].get("in_list_view") and not f["store"].get("in_list_view"))
+        # a worklist for every store lists a lot once a store, so Store stays; Qty rides the open line (KITAPPSOWED3 review)
+        self.assertTrue(f["item_name"].get("in_list_view") and f["when"].get("in_list_view") and f["store"].get("in_list_view")
+                        and not f["qty"].get("in_list_view"))
         self.assertEqual(sorted(k for k, x in f.items() if not x.get("read_only")), ["action"])
         self.assertEqual(sum(x.get("columns", 0) for x in f.values() if x.get("in_list_view")), 10)
 

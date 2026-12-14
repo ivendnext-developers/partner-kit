@@ -164,6 +164,11 @@ class SafeTest(Base):
         self.assertEqual((out.get("refresh"), out["message"]["body"]), (True, "Worked out: expected 54,350.00, counted "
                          "54,350.00, it adds up. To bank 44,350.00 once you close the day."))
 
+    def test_s5b_a_close_with_nothing_to_bank_says_so(self):
+        self.safe().update(counted=54350.0, float_kept=54350.0)
+        code, out = self.press("close")
+        self.assertEqual(out["message"]["body"], "Closed: counted 54,350.00, it adds up. Nothing to bank.")
+
     def test_s5_a_count_that_adds_up_closes_without_a_reason_and_keeps_the_float(self):
         self.safe().update(counted=54350.0, float_kept=10000.0)
         code, out = self.press("close")

@@ -81,7 +81,7 @@ The site opens the page with a context that it signs with the page's secret, and
 
 ### 0.1.6
 
-- From the cold walk of 14 Dec (`KITAPPSOWED3`), page and the open answer: a finding names where to follow it (*your To Do list*, a link on a handheld's own browser tab; inside Desk's frame the page may not open the window, so the words name the place); *Answered by* sits on its own line; *Back* from a run its door opened lands on that run's store list, with the page's own heading and banner. The manifest is unchanged.
+- From the cold walk of 14 Dec (`KITAPPSOWED3`), page only: a finding names where to follow it (*your To Do list (search To Do in iVendNext)*: the page sits in Desk's frame, which may not open the window, so the words name the place); *Answered by* sits on its own line; *Back* from a run its door opened lands on that run's store list, with the page's own heading and banner. The manifest is unchanged.
 
 ### 0.1.5
 

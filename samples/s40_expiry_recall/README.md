@@ -63,7 +63,7 @@ ivn try
 
 ### 1.3.5
 
-- From the cold walk of 14 Dec (`KITAPPSOWED3`): *Refresh* answers in one line (*Refreshed: 6 lots near expiry in Thika Road, 1 past its date, 1 due today.*); each line's new **When** (*Past its date (11 Dec)*, *Today*, *Tomorrow*, *In 3 days, 17 Dec*) is in the grid in place of Store and Expires, which stay on the line, so nothing is cut at 1440 px; the lot's price drops the year. A field added to the app's own line: the services stay switched on.
+- From the cold walk of 14 Dec (`KITAPPSOWED3`): *Refresh* answers in one line (*Refreshed: 6 lots near expiry in Thika Road, 1 past its date, 1 due today.*); each line's new **When** (*Past its date (11 Dec)*, *Today, 14 Dec*, *Tomorrow, 15 Dec*, *In 3 days, 17 Dec*) is in the grid in place of Qty and Expires, which stay on the line (Store stays: a worklist for every store lists a lot once a store), so nothing is cut at 1440 px; the lot's price drops the year. A field added to the app's own line: the services stay switched on.
 
 ### 1.3.4
 

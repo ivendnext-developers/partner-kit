@@ -345,7 +345,7 @@ def when_words(left: int, exp: datetime.date | None = None) -> str:
     if left < 0:
         return f"Past its date ({on})" if on else "Past its date"
     words = {0: "Today", 1: "Tomorrow"}.get(left, f"In {left} days")
-    return f"{words}, {on}" if on and left > 1 else words
+    return f"{words}, {on}" if on else words      # always the day: a worklist read yesterday still reads true
 
 
 def refreshed_words(rows: list[dict], where: str) -> str:

@@ -52,7 +52,7 @@ ivn try
 
 ### 1.0.4
 
-- From the cold walk of 14 Dec (`KITAPPSOWED3`): *Work out the safe* answers in one line (*Worked out: expected …, counted …, it adds up. To bank … once you close the day.*), and *Close the safe day* with the next step (*Closed: … To bank …: press + beside Banking at the top of this form.*); *Opening* shows once the day is worked out (it read 0.00 until then; on the store's first day, work it out, then type it). The *Date* still opens on today: a normal day makes today's. Help words and answers: the services stay switched on.
+- From the cold walk of 14 Dec (`KITAPPSOWED3`): *Work out the safe* answers in one line (*Worked out: expected …, counted …, it adds up. To bank … once you close the day.*), and *Close the safe day* with the next step (*Closed: … To bank …: press + beside Banking at the top of this form.*, or *Nothing to bank.*); *Opening* shows once the day is worked out (it read 0.00 until then; on the store's first day, work it out, then type it). The *Date* still opens on today: a normal day makes today's. Help words and answers: the services stay switched on.
 
 ### 1.0.3
 

@@ -46,7 +46,7 @@ ivn try
 
 ### 1.1.12
 
-- From the cold walk of 14 Dec (`KITAPPSOWED3`): a press that marked a lot down adds *Its Stock Levels show every store that has it.* (the lot's own form lists them); the question says *wherever it is in stock* for *at every store*. Naming the stores in the answer would need a new right for the app's role, which would ask every updating site's consent again.
+- From the cold walk of 14 Dec (`KITAPPSOWED3`): a press that marked a lot down ends with *A lot's Stock Levels, on its form, show every store that has it.* when it fits after the prices; the question says *wherever it is in stock* for *at every store*. Naming the stores in the answer would need a new right for the app's role, which would ask every updating site's consent again.
 
 ### 1.1.11
 

@@ -18,19 +18,9 @@
     parts.forEach(function (x) { if (x) p.appendChild(typeof x === "string" ? document.createTextNode(x) : x); });
     return p;
   }
-  /* a link into the retailer's Desk, only where the page is its own tab (a handheld's browser): inside Desk's frame the
-     page may not open the top window (partner_page.md), so the words name the place instead (KITAPPSOWED3) */
-  var ownTab = (function () { try { return window.top === window; } catch (e) { return false; } })();
-  function deskLink(words, path) {
-    if (!state.desk || !ownTab) return words;
-    var a = make("a", "tsk-link", words); a.href = state.desk + path; a.target = "_top"; a.rel = "noopener";
-    return a;
-  }
-  function findingLink(name) { return name ? deskLink(name, state.findingRoute + encodeURIComponent(name)) : ""; }
-  function todoLink() {
-    return ownTab && state.desk ? deskLink("your To Do list", "/app/todo?allocated_to=" + encodeURIComponent(state.user || "") +
-      "&status=Open") : "your To Do list (search To Do in iVendNext)";
-  }
+  /* the page sits in Desk's frame and may not open the window (partner_page.md): the words name the place (KITAPPSOWED3) */
+  function findingLink(name) { return name || ""; }
+  function todoLink() { return "your To Do list (search To Do in iVendNext)"; }
   function note(words) {
     text($("note"), words || ""); show("note", !!words);
     if (words) $("note").scrollIntoView({ block: "nearest" });   /* a refusal after a tap at the bottom of a long list */
@@ -78,7 +68,7 @@
     if (trouble(a)) return;
     sessionStorage.setItem(KEY_T, JSON.stringify(a));
     state.t = a.t; state.mode = a.mode; state.user = a.user; state.stores = a.stores || [];
-    state.desk = a.desk || ""; state.findingRoute = a.finding_route || ""; state.today = a.today;
+    state.today = a.today;
     if (window.ivnKit) { ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); }
     text($("title"), a.mode === "certify" ? "Certify checklists" : "Checklists");
     text($("sub"), day(a.today));

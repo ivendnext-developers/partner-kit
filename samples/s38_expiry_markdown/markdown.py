@@ -375,8 +375,6 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
     markdowns removed, and each marked-down lot's own price now (as many as fit; ``shown`` holds ``(lot, item name,
     rate, valid_upto, unit)``). ``refresh`` reloads the list or the lot."""
     parts = [w.format(_n(outcomes[k], one, many)) for k, w, one, many in WORDS if outcomes.get(k)]
-    if outcomes.get("marked"):      # one price wherever the lot is stocked; the lot's own Stock Levels name the stores
-        parts.append("Its Stock Levels show every store that has it.")           # (KITAPPSOWED3, the walk of 14 Dec: "at every store", but which?)
     if done < total:
         parts.insert(0, f"Did {done} of {total} lots. Press Mark down again for the rest.")
     if swept:
@@ -389,6 +387,11 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
             parts.append(_more(len(lines) - i))
             break
         parts.append(line)
+    # one price wherever the lot is stocked; the lot's own form names the stores, said last so the prices fit first
+    # (KITAPPSOWED3, the walk of 14 Dec: "at every store", but which?)
+    where = "A lot's Stock Levels, on its form, show every store that has it."
+    if outcomes.get("marked") and len(" ".join(parts + [where])) <= 280:
+        parts.append(where)
     warn = done < total or outcomes.get("changed") or outcomes.get("refused") or outcomes.get("no_price") or outcomes.get("no_steps")
     return {"refresh": True, "message": {"title": "Mark down", "body": _fit(" ".join(parts) or "Nothing to do."),
                                          "level": "warning" if warn else "success"}}

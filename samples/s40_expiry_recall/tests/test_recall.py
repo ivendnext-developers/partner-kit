@@ -671,6 +671,8 @@ class Worklist(unittest.TestCase):
         self.assertEqual((tram["when"], row["when"]), (f"Past its date ({t_exp.day} {mon[t_exp.month - 1]})",
                                                       f"In 30 days, {p_exp.day} {mon[p_exp.month - 1]}"))
         self.assertEqual([recall.when_words(n) for n in (0, 1, 5)], ["Today", "Tomorrow", "In 5 days"])
+        d = recall.date_of("2026-12-14")
+        self.assertEqual([recall.when_words(0, d), recall.when_words(1, d)], ["Today, 14 Dec", "Tomorrow, 14 Dec"])
         self.assertEqual(recall.worklist_words(1, 90, " in Front", 0),
                          "1 lot expires within 90 days in Front. 0 lots have no expiry date.")
 

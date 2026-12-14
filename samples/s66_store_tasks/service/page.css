@@ -36,4 +36,3 @@ body.tsk { margin: 0; background: var(--ivn-bg); color: var(--ivn-text); font-fa
 .tsk-unsent p { margin: 0; color: var(--ivn-danger-text); font-weight: 600; }
 [hidden] { display: none !important; }
 .tsk-q-by { margin: var(--ivn-s1, 4px) 0 0; font-size: .8rem; color: var(--ivn-text-muted); }
-.tsk-link { color: inherit; text-decoration: underline; }

@@ -378,6 +378,8 @@ def worked_words(out: dict, counted, close: bool = False) -> str:
     d = out["difference"]
     state = "it adds up" if not d else f"{'over' if d > 0 else 'short'} by {_amt(abs(d))}"
     if close:
+        if not out["to_bank"]:          # the float keeps it all: no banking to make (KITAPPSOWED3 review)
+            return _fit(f"Closed: counted {_amt(counted)}, {state}. Nothing to bank.")
         return _fit(f"Closed: counted {_amt(counted)}, {state}. To bank {_amt(out['to_bank'])}: press + beside Banking at "
                     "the top of this form.")
     return _fit(f"Worked out: expected {_amt(out['expected'])}, counted {_amt(counted)}, {state}. To bank "

@@ -262,7 +262,7 @@
      "label": "Opening",
      "options": "currency",
      "depends_on": "worked_out_by",
-     "description": "The last closed safe day's count, shown once you press Work out the safe. On the store's first safe day, press Work out the safe, then type it here."
+     "description": "The last closed safe day's count, shown once you press Work out the safe. On the store's first safe day, press Work out the safe, type it here, then press Work out the safe again."
     },
     {
      "fieldname": "counted",
