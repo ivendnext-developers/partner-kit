@@ -11,10 +11,10 @@ recipe: none
 sample: none
 request: -
 related: required-sale-details-for-some-customers
-verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
+verified: read 2026-12-14 · the till's and the engine's code in the December release (the limit read from customer, group, then company; a customer past it refused even for cash); not run on a site
 ---
 ## What you build
-Credit limits set in iVendNext Desk on the customer, or on its customer group, and payment on account at the till: the limit is checked before an on-account sale is paid.
+Credit limits set in iVendNext Desk on the customer, its customer group or the company (the first one set is used), and payment on account at the till: the limit is checked before an on-account sale is paid.
 
 ## Limits
 - A customer past the limit is refused every sale, cash included, until a payment on the account; sell as a walk-in meanwhile.
@@ -23,4 +23,4 @@ Credit limits set in iVendNext Desk on the customer, or on its customer group, a
 - Reviewing and changing limits stays in iVendNext Desk, or in the customer's ERP.
 
 ## Tell the customer
-Account customers buy on account up to their limit at any online till, each branch with its own limit.
+Account customers buy on account up to their limit at any online till, each branch with its own limit; a customer already past the limit is refused every sale until they pay on the account.

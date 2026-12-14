@@ -10,7 +10,7 @@ blocked-by: -
 recipe: tools/wasm_kit/README.md
 sample: tools/wasm_kit/template
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-14 · the price extension point page at POS build 2.1.0.801, the Wasm kit's README and *A member rate after the promotions*; not run on a site
 ---
 ## What you build
 Your sandboxed module takes money off a line after every promotion, on the server and on the till offline.

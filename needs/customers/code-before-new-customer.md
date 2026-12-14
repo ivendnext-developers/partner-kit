@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/capture.md
 sample: samples/s20_capture
 request: -
-verified: carried 2026-10-16 · not re-run
+verified: read 2026-12-14 · the capture page at POS build 2.1.0.801 (three wrong codes, ten minutes); not run on a site
 ---
 ## What you build
 Your service is asked when a new customer is added; it sends a one-time code, and the server checks the code before the customer is made.

@@ -2,7 +2,6 @@
 # needs.py check fails a recipe or sample that no card cites and that is not listed here.
 recipes/ai_manager.md — an AI assistant for a manager on the user's own key
 recipes/ai_till_key.md — an AI answer behind a till key; the till key needs are carded
-recipes/automation_flows.md — a manifest kind (v16) a partner's app uses for many needs; the needs it answers are carded by the needs lane
 recipes/bulk_reads.md — a technique every outside app uses
 recipes/deliver_as_an_app.md — how every customisation reaches a customer's test site and production as an installable app
 recipes/estate_rollout.md — rolling a set-up out to many stores

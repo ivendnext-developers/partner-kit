@@ -12,14 +12,14 @@ sample: none
 request: -
 app: ivendnext_handheld = iVendNext Handheld
 related: pick-task-from-a-sales-order
-verified: read 2026-12-13 · Handheld's code in the December release; not run on a site
+verified: read 2026-12-14 · Handheld's code in the December release (packing stages cartons and weights; delivery writes them); not run on a site
 ---
 ## What you build
 iVendNext Handheld, our app: the picker opens a pick made in iVendNext Desk, scans each item (and each unit's serial where it has one), packs and delivers it.
 
 ## Limits
 - Picks are made in iVendNext Desk (the card *pick-task-from-a-sales-order*); Handheld works through them.
-- Packing records nothing on its own; delivering posts one delivery per customer.
+- Packing keeps the cartons and each line's weight on the device and posts nothing; delivering posts one delivery per customer with those weights. No packing slip record is made: print the delivery.
 - Each user needs *May Post Stock Documents* (off by default).
 - Posting needs a connection. Lines scanned without one stay on the device, and the user reviews and posts them from *Held work* when it is back; nothing posts on its own.
 

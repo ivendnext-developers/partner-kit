@@ -46,7 +46,7 @@ This list shows the catalog's cards with the verdict *Not yet* (the need takes a
 | Permissions hide an action, never a field | hide some fields on the till's screens with field rules, as far as the library's list goes (chapter 9) |
 | Member pricing goes through promotions, not pricing rules, and a promotion can only exclude customer groups | one promotion per tier that excludes every other group, non-members included (chapter 4) |
 | Offline, the till does not apply pricing rules, and loyalty, gift cards and store credit wait for a connection | plan the offline behavior for each need |
-| One company is one country and one currency | several countries, several sites |
+| A company keeps its books in one currency, and one site holds one company today | invoices in other currencies within a company (the card multi-currency); several countries, several sites |
 | Our WooCommerce connector does not reserve stock, and takes percentage vouchers only | state it to the customer |
 | Labels from the back office and from Handheld print through a desktop utility | use the desktop utility; labels printed from the till use a label layout (*Possible today*) |
 | A warehouse permission does not limit every stock report. On a sandbox, *Item Balance (Simple)*, *Warehouse wise Item Balance Age and Value* and *Stock Ageing* in its default layout showed every store to a user with one store. The other reports and layouts we ran showed only that store | test each stock report a branch may open before you promise it, and remove access to the ones that show other stores (the card branch-sees-own-stock) |

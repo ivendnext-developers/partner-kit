@@ -10,7 +10,7 @@ blocked-by: -
 recipe: contracts/pages/save_rules.md
 sample: none
 request: -
-verified: carried 2026-10-16 · not re-run
+verified: read 2026-12-14 · the save rules page at POS build 2.1.0.801 (a rule on a till sale or close may only flag); not run on a site
 ---
 ## What you build
 A save rule of kind *pattern*, held on every save.

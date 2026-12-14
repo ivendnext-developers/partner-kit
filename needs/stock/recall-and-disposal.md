@@ -10,14 +10,14 @@ blocked-by: -
 recipe: recipes/expiry_recall.md
 sample: samples/s40_expiry_recall
 request: -
-verified: 2026-10-22 · bench
+verified: 2026-10-22 · bench; the blocked-lot limit re-read 2026-12-14 in the engine's stock check in the December release, not run
 related: minimum-shelf-life-at-receipt, expiry-alert-before-date, expiry-markdown
 ---
 ## What you build
 A recall notice with a **Block these batches** button: your service switches the lots off (the till's automatic lot read drops them at once), reads the stock ledger for each store's stock and the sales that reached customers, and writes both onto the notice with a progress record per store. A **Disposal Record**, prepared from the notice with each lot and its count, carries the regulator's visit and locks once it is recorded, and its **Make stock entry** takes the destroyed packs off the stock; where you choose a witness rule, a document check on Stock Entry refuses a controlled disposal without it. Once your settings set a minimum, a document check on Purchase Receipt refuses short-dated lots unless the line carries a Letter of Undertaking with its days, and flags the ERP's own receipts instead. An **Expiry Worklist** with a **Refresh** button lists the lots near expiry per store, with each lot's own price where it is marked down.
 
 ## Limits
-- A Desk delivery or invoice naming a blocked lot by hand still submits until the POS app refuses disabled lots on every stock document.
+- A blocked lot is refused on every stock document that moves it with a quantity, from Desk, an import or the API, and an expired lot on every one but an issue or a transfer (the December release's stock check); a sale sent through the API is refused too from POS build 2.1.0.786, in the release after 26.12.0.
 - An offline till keeps a blocked lot until it syncs; press again after the sync to trace its sales.
 - A lot with no expiry date is never blocked by the app (saving it would write a guessed date): enter the pack's date first.
 - Until a settings record exists, every check allows, and no disposal needs a visit until a witness rule is chosen.
