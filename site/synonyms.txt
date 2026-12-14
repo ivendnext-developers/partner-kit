@@ -13,7 +13,7 @@ stock, inventory, stock level, on hand
 item, product, article, sku, goods
 price list, price book, pricelist, tariff, rate card
 promotion, promo, offer, deal, campaign, special offer
-discount, markdown, reduction, rebate, price cut
+discount, markdown, reduction, rebate, price cut, price match, price beat
 approval, approve, authorisation, authorization, authorise, authorize, override, sign-off
 manager, supervisor, team leader, store manager
 customer, client, shopper, buyer, consumer, patron

@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: none
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-14 · guide chapter 12 (Handheld has no extension point); not run on a site
 ---
 ## What you build
 Nothing inside Handheld: it has no extension point today.

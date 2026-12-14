@@ -10,15 +10,15 @@ blocked-by: -
 recipe: guide/10_integrations.md
 sample: none
 request: -
-app: ivendnext_sap_b1 = SAP Business One; ivendnext_sap_s4hana = SAP S/4HANA; ivendnext_acumatica = Acumatica
+app: ivendnext_sap_b1 = SAP Business One; ivendnext_sap_s4hana = SAP S/4HANA; ivendnext_acumatica = Acumatica; ivendnext_sage_300 = Sage 300
 related: erp-sap-business-one, erp-sap-s4hana, erp-acumatica, erp-in-step-both-ways
-verified: read 2026-12-13 · the help site's *Which systems connect today*; not run on a site
+verified: read 2026-12-14 · the help site's *Which systems connect today* (Sage 300 *Available*); not run on a site
 ---
 ## What you build
 Nothing in iVendNext: the company's finance stays in its own ERP, and iVendNext runs the stores. Our connector for the customer's ERP takes items, prices and customers from it and sends the stores' sales and returns into it, with the payments and stock moves each connector's own card lists, so the ledger, payables, fixed assets, budgets and treasury are kept where they are kept today.
 
 ## Limits
-- Connectors available today: SAP Business One, SAP S/4HANA and Acumatica (their own cards list what each sends). NetSuite, Sage X3, Sage 300 and Business Central are coming, with no date; any other ERP is connected by a partner's outside app (the card *erp-in-step-both-ways*).
+- Connectors available today: SAP Business One, SAP S/4HANA, Acumatica and Sage 300 (their own cards list what each sends). NetSuite, Sage X3 and Business Central are coming, with no date; any other ERP is connected by a partner's outside app (the card *erp-in-step-both-ways*).
 - iVendNext keeps what a store needs: each till's takings, cash, stock and the store's own purchase receipts. The company's accounts are closed in the ERP.
 - Supplier rebates, supplier portals and payment runs are the ERP's.
 

@@ -11,7 +11,7 @@ recipe: recipes/third_party_payer.md
 sample: samples/s43_third_party_payer
 request: -
 app: none
-verified: read 2026-12-13 · the help site's *What iVendNext offers an optical chain*, the App library's Third-party payer card and kit sample S43; not run on a site
+verified: read 2026-12-13 · the help site's *What iVendNext offers an optical chain*, the App library's Third-party payer card and kit sample S43; not run on a site; *Tell the customer* re-read 2026-12-14 (one claims file per payer)
 related: insurance-co-payment
 ---
 ## What you build
@@ -26,4 +26,4 @@ The App library's Third-party payer on the till's *payer* extension point (`paye
 - The plan's share is booked as owed by the plan's own customer record, never as money taken; a return gives it back.
 
 ## Tell the customer
-The cashier presses Payer, the plan's share is billed to the plan, and the customer pays the rest; your claims clerk sends one claims file per plan and matches what the plan paid. Each plan's own rules, a live eligibility check and an electronic claims link are added by your partner.
+The cashier presses Payer, the plan's share is billed to the plan, and the customer pays the rest; your claims clerk sends one claims file per payer and matches what each paid. Each plan's own rules, a live eligibility check and an electronic claims link are added by your partner.

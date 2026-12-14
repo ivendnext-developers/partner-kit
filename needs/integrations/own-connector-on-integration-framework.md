@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: none
 sample: none
 request: -
-verified: carried 2026-10-15 · not re-run
+verified: read 2026-12-14 · guide chapter 10 and the extension-point library at the kit's main (no extension point places a partner's connector); not run on a site
 ---
 ## What you build
 Nothing inside the retailer's iVendNext: the connectors on our framework are ours.

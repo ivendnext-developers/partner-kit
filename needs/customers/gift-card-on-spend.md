@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/gift_card_on_spend.md
 sample: samples/s25_gift_on_spend
 request: -
-verified: carried 2026-10-16 · not re-run; message limit added 2026-11-22, not run
+verified: read 2026-12-14 · the gift card on spend recipe and S25 1.2.6's README; the message limit added 2026-11-22, not run
 ---
 ## What you build
 An outside app reads booked sales from the feed and issues the retailer's own gift card, released after the hold.
