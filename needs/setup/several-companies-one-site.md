@@ -19,7 +19,6 @@ Nothing a builder can do yet. The back office keeps several companies apart on o
 ## Limits
 - Today: one site per company, so several countries usually mean several sites. Invoices in other currencies within one company are the card *multi-currency*.
 - The retail settings (layaway terms and the till's other site-wide settings) are one record for the whole site, shared by every company on it.
-- Before a second company goes live on a site, each connector team must confirm its connector keeps to its own company.
 - **Ask us:** several companies, with their stores and tills, on one site.
 
 ## Tell the customer
