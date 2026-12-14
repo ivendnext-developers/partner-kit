@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 89ac3c693ca0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ f2892014a744, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -71,6 +71,9 @@ tick the consent (section 5).
 
 - The numbers are the **server's**, never the till's echo. Money is a whole number of minor units with the
   currency's own digits (`currency_exponent`: 2 for AED, 3 for KWD, 0 for JPY); quantity is in thousandths.
+- `totals.grand_minor` is the total before any rounding to the store's coin: a store that rounds cash still
+  asks you about the sale itself, and the same basket paid by card or in cash is one sale. The amount paid or
+  refunded can differ from it by up to half a coin, on a return too.
 - A line carries its row number (`line_no`), not the till's line id: one till line can become several priced
   rows. At most 500 lines are sent; past that, only the first 500, while `totals` are the whole sale's.
   A store that sets *Most Lines on One Sale* (Retail Setting) has the till refuse the line over it when the
