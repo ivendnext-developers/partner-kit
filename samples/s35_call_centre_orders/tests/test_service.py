@@ -55,14 +55,17 @@ class FakeTenant:
     """The shop's record API: orders, territories, and the shop's refusal of a write whose ``modified`` is stale."""
 
     def __init__(self, orders=None, tree=None, refuse=None, refuse_write=None, edit_before_write=0, warehouses=None,
-                 reprice=None, routed_before_write=None, reads=None, addressed=()):
+                 reprice=None, routed_before_write=None, reads=None, addressed=(), bins=None, nonstock=()):
         self.reads_given = reads    # the record types the app's role may read; None: not modelled
+        self.bins = bins or {}      # {(item, warehouse): (in stock, reserved for submitted orders)}: the shop's Bin
+        self.lists = []             # the list reads made (1.2.0's stock path), by record type
+        self.nonstock = set(nonstock)  # items that are not stock items (a service in a bundle)
         self.addressed = set(addressed)     # customers with a default address, which the order's save fills in
         self.orders = {o["name"]: o for o in (orders or [order()])}
         self.warehouses = warehouses if warehouses is not None else WAREHOUSES
         self.reprice = reprice      # {store: new grand total}: the store's own item tax re-rates the order on save
         self.routed_before_write = routed_before_write  # a store: another press routes the order between read and write
-        self.tree, self.refuse, self.refuse_write = tree or territories(), refuse, refuse_write
+        self.terr, self.refuse, self.refuse_write = tree or territories(), refuse, refuse_write
         self.edit_before_write, self.writes, self.reads = edit_before_write, [], []
         self.clock = 0
 
@@ -75,14 +78,35 @@ class FakeTenant:
         return copy.deepcopy(self.orders[name])
 
     def territory(self, name):
-        if name not in self.tree:
+        if name not in self.terr:
             raise app.TenantError("GET -> HTTP 404", 404)
-        return dict(self.tree[name], name=name)
+        return dict(self.terr[name], name=name)
 
     def warehouse(self, name):
         if name not in self.warehouses:
             raise app.TenantError("GET -> HTTP 404", 404)
         return dict(self.warehouses[name], name=name)
+
+    def _list(self, doctype):
+        if self.reads_given is not None and doctype not in self.reads_given:
+            raise app.TenantError(f"GET {doctype} -> HTTP 403", 403)
+        self.lists.append(doctype)
+
+    def tree(self):
+        self._list("Territory")
+        return {k: dict(v, name=k) for k, v in self.terr.items()}
+
+    def stores(self, names):
+        self._list("Warehouse")
+        return {n: dict(self.warehouses[n], name=n) for n in names if n in self.warehouses}
+
+    def non_stock(self, items):
+        self._list("Item")
+        return {i for i in items if i in self.nonstock}
+
+    def stock(self, items, stores):
+        self._list("Bin")
+        return {(i, w): a - r for (i, w), (a, r) in self.bins.items() if i in items and w in stores}
 
     def write(self, name, body):
         if self.routed_before_write:            # a double click: the other press's write lands first
@@ -334,7 +358,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_a_looping_tree_ends(self):
         tree = {"A": {"parent_territory": "B"}, "B": {"parent_territory": "A"}}
-        self.assertEqual(route.store_for("A", lambda n: tree.get(n)), (None, None))
+        self.assertEqual(route.walk("A", lambda n: tree.get(n)), (None, None, route.OWN))
 
 
 class TestCall(unittest.TestCase):

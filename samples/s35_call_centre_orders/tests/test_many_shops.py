@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -136,6 +137,17 @@ class ShopApi(unittest.TestCase):
 
             def do_GET(self):
                 seen.append((self.command, self.path, self.headers.get("Authorization")))
+                if self.path.startswith("/api/resource/POS%20Invoice?"):   # the tills' sales not yet booked
+                    q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    lines = "POS Invoice Item" in q["fields"][0]
+                    return self._answer(200, json.dumps({"data": [
+                        {"item_code": "A", "warehouse": "W2", "stock_qty": 2} if lines else
+                        {"item_code": "A", "warehouse": "W1", "qty": 0.5}]}).encode())
+                if self.path.startswith("/api/resource/Bin?"):     # the stock read (1.2.0): two stores' rows
+                    return self._answer(200, json.dumps({"data": [
+                        {"item_code": "A", "warehouse": "W1", "actual_qty": 5, "reserved_qty": 4},
+                        {"item_code": "A", "warehouse": "W2", "actual_qty": 3, "reserved_qty": None},
+                        {"item_code": "A", "warehouse": "W3", "actual_qty": 9, "reserved_qty": 0}]}).encode())   # not asked for
                 if "Territory" in self.path:
                     return self._answer(302, headers=(("Location", "http://127.0.0.1:9/elsewhere"),))
                 self._answer(200, json.dumps({"data": {"name": "SO-1"}}).encode())
@@ -195,6 +207,39 @@ class ShopApi(unittest.TestCase):
         self.assertIsNone(e.exception.code)
 
 
+    def test_stock_is_in_stock_less_reserved_read_in_one_list(self):
+        got = self.t.stock(["A"], ["W1", "W2"])
+        self.assertEqual(got, {("A", "W1"): 0.5, ("A", "W2"): 1.0})    # less the tills' sales the day's close has not booked
+        method, path, auth = next(x for x in self.seen if x[1].startswith("/api/resource/Bin?"))
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+        self.assertEqual(json.loads(q["filters"][0]), [["item_code", "in", ["A"]], ["warehouse", "in", ["W1", "W2"]]])
+        self.assertEqual(q["limit_page_length"], ["0"])         # every row, not the first page
+        self.assertEqual(auth, "token k:s")
+
+    def test_the_tills_unbooked_sales_are_read_as_the_engine_reads_them(self):
+        self.t.stock(["A"], ["W1"])
+        reads = [urllib.parse.parse_qs(urllib.parse.urlsplit(p).query) for m, p, a in self.seen if "POS%20Invoice" in p]
+        self.assertEqual(len(reads), 2)                          # the lines, and the bundles' parts
+        for q in reads:
+            f = json.loads(q["filters"][0])
+            self.assertIn(["POS Invoice", "docstatus", "=", 1], f)
+            self.assertIn(["POS Invoice", "consolidated_invoice", "is", "not set"], f)
+
+    def test_a_chains_long_list_of_stores_keeps_every_address_short_and_three_reads(self):
+        names = [f"متجر رقم {i} - فرع القاهرة الجديدة" for i in range(150)]
+        self.t.stock(["A"], names)
+        self.assertEqual(len(self.seen), 3)                      # one Bin and two till reads: the count never grows with the stores
+        self.assertTrue(all(len(p) < 3500 for m, p, a in self.seen), max(len(p) for m, p, a in self.seen))
+        for m, p, a in self.seen:                                # a chain's long list of stores is applied here, not in the address
+            self.assertNotIn("warehouse%22%2C+%22in", p)
+
+    def test_a_question_mark_in_a_name_stays_in_the_name(self):
+        try:
+            self.t.order("SO? 1")
+        except app.TenantError:
+            pass
+        self.assertEqual(self.seen[-1][1], "/api/resource/Sales%20Order/SO%3F%201")
+
 class Prefix(unittest.TestCase):
     def tearDown(self):
         route.use_prefix("PP CCO")
@@ -207,7 +252,7 @@ class Prefix(unittest.TestCase):
         self.assertEqual(left, [])
         manifest = json.load(open(os.path.join(os.path.dirname(HERE), "manifest.json")))
         route.use_prefix(manifest["prefix"])
-        self.assertEqual([f["fieldname"] for f in manifest["custom_fields"] if f["dt"] == "Territory"], [route.FIELD])
+        self.assertEqual([f["fieldname"] for f in manifest["custom_fields"] if f["dt"] == "Territory"], [route.FIELD, route.FROM])
 
 
 class AsAFunction(unittest.TestCase):
