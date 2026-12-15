@@ -324,10 +324,10 @@
    "title": "Customer orders waiting for stock"
   }
  ],
- "s74_lost_sales": [
+ "s75_aged_stock": [
   {
-   "app": "ivendnext_lsr",
-   "title": "Lost sales report"
+   "app": "ivendnext_ags",
+   "title": "Aged stock decisions by store"
   }
  ]
 }
