@@ -47,11 +47,11 @@ class ManifestTest(unittest.TestCase):
         to_paid = [t for t in wf["transitions"] if t["next_state"] == f"{P} Paid"]
         self.assertEqual([(t["state"], t["allowed"]) for t in to_paid], [(f"{P} Draft", INT), (f"{P} Paying", INT)])
         self.assertEqual(sorted((t["state"], t["next_state"], t["allowed"]) for t in wf["transitions"]),
-                         [(f"{P} Draft", f"{P} Cancelled", "Accounts User"), (f"{P} Draft", f"{P} Paid", INT),
+                         sorted([(f"{P} Draft", f"{P} Cancelled", "Accounts User"), (f"{P} Draft", f"{P} Paid", INT),
                           (f"{P} Draft", f"{P} Paying", "Accounts Manager"),
                           (f"{P} Paid", f"{P} Cancelled", "Accounts Manager"),
                           (f"{P} Paying", f"{P} Draft", "Accounts Manager"), (f"{P} Paying", f"{P} Draft", INT),
-                          (f"{P} Paying", f"{P} Paid", INT)])
+                          (f"{P} Paying", f"{P} Paid", INT)]))     # sorted: another prefix sorts its role elsewhere
 
     def test_no_two_steps_leave_one_state_by_one_action(self):
         """A user holding both roles would land on the last one (the step's own lookup): never the app's own Pay."""
