@@ -53,7 +53,8 @@ class Api:
 
     def __init__(self):
         self.settings_by, self.groups_by, self.items_by = {URL: SETTINGS}, {URL: GROUPS}, {URL: ITEMS}
-        self.calls, self.down = [], False
+        self.zones_by = {(URL, "Stores - DXB"): ""}      # a store with no time zone of its own
+        self.calls, self.zone_calls, self.down, self.zone_down = [], [], False, False
 
     def _gate(self):
         if self.down:
@@ -73,6 +74,12 @@ class Api:
         self.calls.append(("items", url, key, tuple(codes)))
         self._gate()
         return [i for i in self.items_by.get(url, []) if i["name"] in codes]
+
+    def store_zone(self, url, key, store):
+        self.zone_calls.append((url, key, store))
+        if self.zone_down:
+            raise app.ShopUnreadable("slow")
+        return self.zones_by.get((url, store), "")
 
 
 class Clock:
@@ -177,8 +184,8 @@ class OneShop(unittest.TestCase):
         self.check(context())
         self.clock.t += 59
         self.check(context())
-        self.assertEqual(self.api.calls, [("settings", URL, "k:s", "PP AGE"), ("groups", URL, "k:s", "PP AGE"),
-                                          ("items", URL, "k:s", ("WHISKY",))])
+        self.assertEqual(sorted(self.api.calls[:2]), [("groups", URL, "k:s", "PP AGE"), ("settings", URL, "k:s", "PP AGE")])
+        self.assertEqual(self.api.calls[2:], [("items", URL, "k:s", ("WHISKY",))])     # the two above are read side by side
         self.check(context([line("WHISKY", "Spirits"), line("KNIFE", "Food")]))
         self.assertEqual(self.api.calls[-1], ("items", URL, "k:s", ("KNIFE",)))           # only the item not kept
         self.clock.t += 2
@@ -218,6 +225,78 @@ class OneShop(unittest.TestCase):
         self.assertEqual(svc.answer("/age/check", signed(raw, CHECK), raw)[1]["verdict"], "refuse")
         raw = raw_of(context(checked="18", prefix="IVENDNEXT AGE"))
         self.assertEqual(svc.answer("/age/check", signed(raw, CHECK), raw)[1], {"verdict": "allow"})
+
+
+class SellingHours(unittest.TestCase):
+    """Since 0.3: the settings' *Selling hours* table, at the scan and at Pay, on the store's own clock."""
+
+    def setUp(self):
+        self.api, self.clock = Api(), Clock()
+        rows = [{"item_group": "Alcohol", "store": "", "day": "", "sell_from": "10:00:00", "sell_until": "22:00:00"}]
+        self.api.settings_by[URL] = dict(SETTINGS, selling_hours=rows)    # Dubai, UTC+4
+
+    def svc(self, hour_utc):
+        return app.Service(ONE, api=self.api, clock=self.clock, now=lambda: NOW + (hour_utc - 12) * 3600)
+
+    def call(self, svc, route, ctx):
+        raw = raw_of(ctx, "capture/1" if route == "scan" else "check/1")
+        return svc.answer(f"/age/{route}", signed(raw, SCAN if route == "scan" else CHECK), raw)[1]
+
+    def test_inside_the_hours_the_scan_shows_the_age_sheet_as_before(self):
+        self.assertEqual(self.call(self.svc(12), "scan", scan())["verdict"], "notice")     # 16:00 in Dubai
+
+    def test_outside_the_hours_the_scan_refuses_and_says_when(self):
+        out = self.call(self.svc(19), "scan", scan())                                      # 23:00 in Dubai
+        self.assertEqual(out["verdict"], "refuse")
+        self.assertIn("10:00 to 22:00", out["reason"])
+
+    def test_outside_the_hours_pay_refuses_the_line_even_with_the_id_checked(self):
+        out = self.call(self.svc(19), "check", context([line("WHISKY", "Spirits", n=2, name="Glen Moray")], checked="18"))
+        self.assertEqual(out["verdict"], "refuse")
+        self.assertEqual(lacks(out["reason"], 2, "Glen Moray", "Alcohol", "10:00 to 22:00"), [])
+        self.assertEqual(self.call(self.svc(19), "check", context([line("BREAD", "Food")])), {"verdict": "allow"})
+
+    def test_the_stores_own_time_zone_counts(self):
+        self.api.zones_by[(URL, "Stores - DXB")] = "Europe/London"                         # 12:00 UTC is 13:00 BST
+        self.assertEqual(self.call(self.svc(8), "scan", scan())["verdict"], "refuse")      # 09:00 in London
+        self.assertEqual(self.api.zone_calls, [(URL, "k:s", "Stores - DXB")])
+
+    def test_a_store_that_cannot_be_read_counts_on_the_hours_from_utc(self):
+        self.api.zone_down = True
+        self.assertEqual(self.call(self.svc(19), "scan", scan())["verdict"], "refuse")     # 23:00 in Dubai
+        self.assertEqual(self.call(self.svc(12), "scan", scan())["verdict"], "notice")
+
+    def test_a_failed_store_read_is_not_kept(self):
+        svc = self.svc(8)                                                                  # 12:00 in Dubai, 09:00 in London
+        self.api.zone_down = True
+        self.assertEqual(self.call(svc, "scan", scan())["verdict"], "notice")             # the hours from UTC: open
+        self.api.zone_down, self.api.zones_by[(URL, "Stores - DXB")] = False, "Europe/London"
+        self.assertEqual(self.call(svc, "scan", scan(sale_ref="sale-2"))["verdict"], "refuse")   # read again: London
+        self.assertEqual(len(self.api.zone_calls), 2)
+
+    def test_a_stores_own_row_with_no_times_refuses_there_only(self):
+        rows = self.api.settings_by[URL]["selling_hours"] + [
+            {"item_group": "Alcohol", "store": "Stores - AIR", "day": "", "sell_from": None, "sell_until": None}]
+        self.api.settings_by[URL] = dict(SETTINGS, selling_hours=rows)
+        svc = self.svc(12)                                                                 # 16:00 in Dubai: open
+        self.assertEqual(self.call(svc, "scan", dict(scan(), store="Stores - AIR"))["verdict"], "refuse")
+        out = self.call(svc, "check", dict(context(checked="18"), store="Stores - AIR"))
+        self.assertEqual(out["verdict"], "refuse")
+        self.assertEqual(self.call(svc, "scan", scan(sale_ref="sale-3"))["verdict"], "notice")
+        self.assertEqual(self.call(svc, "check", context(checked="18")), {"verdict": "allow"})
+
+    def test_the_zone_is_kept_a_minute_per_store(self):
+        svc = self.svc(12)
+        self.call(svc, "scan", scan()); self.call(svc, "check", context(checked="18"))
+        self.assertEqual(len(self.api.zone_calls), 1)
+        self.clock.t += 61
+        self.call(svc, "check", context(checked="18"))
+        self.assertEqual(len(self.api.zone_calls), 2)
+
+    def test_a_retailer_still_on_0_2_is_answered_as_before(self):
+        self.api.settings_by[URL] = SETTINGS                                                # no table
+        self.assertEqual(self.call(self.svc(19), "scan", scan())["verdict"], "notice")
+        self.assertEqual(self.call(self.svc(19), "check", context(checked="18")), {"verdict": "allow"})
 
 
 class ManyShops(unittest.TestCase):
@@ -307,6 +386,9 @@ class ShopApi(unittest.TestCase):
                     "/api/resource/LIST%20Settings/Default": (200, {"data": []}),
                     "/api/resource/Item%20Group": (200, {"data": GROUPS}),
                     "/api/resource/Item": (200, {"data": ITEMS[:1]}),
+                    "/api/resource/Warehouse/Stores%20-%20DXB": (200, {"data": {"name": "Stores - DXB", "custom_mpos_time_zone": "Asia/Dubai"}}),
+                    "/api/resource/Warehouse/Stores%20-%20OLD": (403, {"exc_type": "PermissionError"}),
+                    "/api/resource/Warehouse/Stores%20-%20CUT": (500, {"exc_type": "Timeout"}),
                 }[path]
                 if body is None:                 # an answer cut short: more promised than sent
                     h.send_response(code)
@@ -358,6 +440,12 @@ class ShopApi(unittest.TestCase):
         for prefix in ("LOCKED", "LIST"):
             with self.assertRaises(app.ShopUnreadable):
                 self.api.settings(self.url, "k:s", prefix)
+
+    def test_reads_the_stores_time_zone_and_none_where_the_role_may_not(self):
+        self.assertEqual(self.api.store_zone(self.url, "k:s", "Stores - DXB"), "Asia/Dubai")
+        self.assertEqual(self.api.store_zone(self.url, "k:s", "Stores - OLD"), "")      # a role from before 0.3
+        with self.assertRaises(app.ShopUnreadable):
+            self.api.store_zone(self.url, "k:s", "Stores - CUT")
 
     def test_a_cut_answer_is_unreadable(self):
         with self.assertRaises(app.ShopUnreadable):

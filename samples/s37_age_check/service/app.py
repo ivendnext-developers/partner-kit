@@ -16,7 +16,10 @@ Each route is checked with ITS OWN secret, the one the install made for that ser
 Otherwise the shop's settings (``<prefix> Settings``, the record ``Default``) and its item groups (with their
 ``<prefix>_min_age``) are read with the app's integration key and kept one minute (``KEPT_TTL``), and the items' own ages
 are read for the codes not already kept (one call, kept one minute), then the templates of variants with no age of their
-own (a variant does not inherit a field its template gained later). The service writes nothing to the shop.
+own (a variant does not inherit a field its template gained later). Since 0.3 the settings carry the *Selling hours*
+table, and the store's time zone (Warehouse ``custom_mpos_time_zone``) is read beside them and kept one minute: a store
+the app's role may not read (a site still on 0.2, before the role's Read on Warehouse) or that has no zone counts on the
+settings' hours from UTC. The service writes nothing to the shop.
 
 When the shop cannot be read, refuses the key, or has not handed over its integration user's key yet, the service
 answers 503 and the till applies each subscription's down answer (``allow_and_flag`` in this manifest: the item goes on,
@@ -109,6 +112,18 @@ class ShopApi:
         out = self._get(url, key, "/api/resource/" + urllib.parse.quote(f"{prefix} Settings") + "/Default", missing=True)
         return None if out is None else self._data(out, dict)
 
+    def store_zone(self, url: str, key: str, store: str) -> str:
+        """The store's time zone (the till's, on the Warehouse), or ``""``: none set, a store the app's role may not read
+        (403: a site still on 0.2) or cannot find (404)."""
+        try:
+            out = self._get(url, key, "/api/resource/Warehouse/" + urllib.parse.quote(store, safe=""))
+        except ShopUnreadable as e:
+            if str(e) in ("the shop answered 403", "the shop answered 404"):
+                return ""
+            raise
+        zone = (out.get("data") or {}).get("custom_mpos_time_zone") if isinstance(out, dict) else None
+        return zone.strip() if isinstance(zone, str) else ""
+
     def groups(self, url: str, key: str, prefix: str) -> list:
         """Every item group, with its place in the tree and the app's age."""
         p = prefix.lower().replace(" ", "_")
@@ -128,7 +143,7 @@ class Service:
         self.prefix = (conf.get("AGE_PREFIX") or "PP AGE").strip()
         self.app = oneshop.value(conf, oneshop.MANY)
         self.api, self.clock, self.now, self.lock = api or ShopApi(), clock, now, threading.Lock()
-        self.kept, self.item_ages, self.asked = {}, {}, agecheck.Asked(clock)
+        self.kept, self.item_ages, self.zones, self.asked = {}, {}, {}, agecheck.Asked(clock)
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one shop, from the settings
@@ -147,10 +162,28 @@ class Service:
         shop = {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
         return site or "", secrets, shop
 
-    def ages(self, name: str, shop: dict | None, codes: list) -> tuple[dict, dict, dict]:
-        """(the shop's settings, its item groups, the named items' own ages and templates), each kept KEPT_TTL seconds for
-        that shop and that key: one step for the settings and the groups, one for the items not already kept, and one for
-        the templates of variants with no age of their own."""
+    def zone(self, name: str, shop: dict, store: str) -> str:
+        """The store's time zone, kept KEPT_TTL seconds for that shop and store; ``""`` when it has none or the role may
+        not read it (the settings' hours from UTC then count). A read that fails is not kept: the last zone read stands."""
+        now, mine = self.clock(), (name, shop["key"], store)
+        with self.lock:
+            hit = self.zones.get(mine)
+        if hit and now - hit[0] < KEPT_TTL:
+            return hit[1]
+        try:
+            zone = self.api.store_zone(shop["url"], shop["key"], store) if store else ""
+        except ShopUnreadable:                          # a slow store read never fails the call, and is never kept:
+            return hit[1] if hit else ""                # the last zone read, else the hours from UTC; read again next call
+        with self.lock:
+            if len(self.zones) >= ITEMS_MAX:
+                self.zones.clear()
+            self.zones[mine] = (now, zone)
+        return zone
+
+    def ages(self, name: str, shop: dict | None, codes: list, store: str = "") -> tuple[dict, dict, dict, str]:
+        """(the shop's settings, its item groups, the named items' own ages and templates, the store's time zone), each
+        kept KEPT_TTL seconds for that shop and that key: one step for the settings, the groups and the store's zone, one
+        for the items not already kept, and one for the templates of variants with no age of their own."""
         if not shop:
             raise ShopUnreadable("the shop has not handed over its integration user's key")
         url, key, now = shop["url"], shop["key"], self.clock()
@@ -158,13 +191,15 @@ class Service:
         items = {}
         with self.lock:
             hit = self.kept.get(name)
-        if not (hit and hit[1] == key and now - hit[0] < KEPT_TTL):
-            with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            z = pool.submit(self.zone, name, shop, store)
+            if not (hit and hit[1] == key and now - hit[0] < KEPT_TTL):
                 s = pool.submit(self.api.settings, url, key, self.prefix)
                 g = pool.submit(self.api.groups, url, key, self.prefix)
                 hit = (now, key, (agecheck.settings_of(s.result()), agecheck.groups_of(g.result(), self.prefix)))
-            with self.lock:
-                self.kept[name] = hit
+                with self.lock:
+                    self.kept[name] = hit
+            zone = z.result()
         for _step in range(2):                          # the items, then the templates of those with no age of their own
             with self.lock:
                 items.update({c: v[1] for c in codes if (v := self.item_ages.get((*mine, c))) and now - v[0] < KEPT_TTL})
@@ -179,21 +214,32 @@ class Service:
                     self.item_ages.update({(*mine, c): (now, read[c]) for c in missing})
                 items.update(read)
             codes = sorted({t for age, t in items.values() if t and not age})
-        return hit[2][0], hit[2][1], items
+        return hit[2][0], hit[2][1], items, zone
 
     def scan(self, name: str, shop: dict | None, ctx: dict) -> dict:
-        line, ref = ctx["line"], ctx.get("sale_ref") or ""
-        settings, groups, items = self.ages(name, shop, [line["item_code"]])
+        line, ref, store = ctx["line"], ctx.get("sale_ref") or "", ctx.get("store") or ""
+        settings, groups, items, zone = self.ages(name, shop, [line["item_code"]], store)
+        local = agecheck.local_now(settings, zone, self.now())
+        shut = agecheck.closed(line.get("item_group") or "", groups, settings, store, local)
+        if shut:
+            return agecheck.on_scan_closed(*shut)       # outside its selling hours: no ID makes it sellable now
         age = agecheck.age_of(line["item_code"], line.get("item_group") or "", items, groups)
         if not age or self.asked.covered(name, ref, age):
             return {"verdict": "allow"}
         self.asked.remember(name, ref, age)
-        return agecheck.on_scan(ctx, age, settings, agecheck.today_at(settings["hours"], self.now()), self.prefix)
+        return agecheck.on_scan(ctx, age, settings, local.date(), self.prefix)
 
     def check(self, name: str, shop: dict | None, ctx: dict) -> dict:
         if not agecheck.sells(ctx):
             return {"verdict": "allow"}                 # a refund: nothing leaves the shop, nothing to read
-        _settings, groups, items = self.ages(name, shop, sorted({x["item_code"] for x in ctx["lines"]}))
+        store = ctx.get("store") or ""
+        settings, groups, items, zone = self.ages(name, shop, sorted({x["item_code"] for x in ctx["lines"]}), store)
+        if settings["selling"]:
+            local = agecheck.local_now(settings, zone, self.now())
+            shut = agecheck.on_check_closed(ctx, [agecheck.closed(x["item_group"], groups, settings, store, local)
+                                                  for x in ctx["lines"]])
+            if shut:
+                return shut                             # the hours first: no ID makes the line sellable now
         ages = [agecheck.age_of(x["item_code"], x["item_group"], items, groups) for x in ctx["lines"]]
         return agecheck.on_check(ctx, ages, agecheck.checked_age(ctx, self.prefix), agecheck.checked_as_read(ctx, self.prefix))
 

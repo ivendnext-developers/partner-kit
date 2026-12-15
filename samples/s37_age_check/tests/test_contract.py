@@ -37,6 +37,13 @@ class ContractTest(unittest.TestCase):
                 out = agecheck.on_check(context([line(code, "Vapes", n=999)]), [21], checked)
                 self.assertEqual(check.errors("partner_check", "answer", out), [], (checked, code))
         self.assertEqual(check.errors("partner_check", "answer", {"verdict": "allow"}), [])
+        group, hours = "G" * 200, ", ".join(["10:00 to 11:00"] * 6)                  # the selling hours' refusals
+        for today in (hours, ""):
+            self.assertEqual(check.errors("partner_capture", "scan_answer", agecheck.on_scan_closed(group, today)), [])
+            for shut in ([(group, today)], [(group, today), (group, today)]):
+                ctx = context([line(long, "Spirits", n=999)] * len(shut))
+                out = agecheck.on_check_closed(ctx, shut)
+                self.assertEqual(check.errors("partner_check", "answer", out), [], (today, len(shut)))
 
     def test_a_bad_answer_is_caught_by_the_contract(self):        # the checker is live
         self.assertTrue(check.errors("partner_check", "answer", {"verdict": "refuse"}))

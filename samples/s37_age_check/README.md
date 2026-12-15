@@ -1,6 +1,6 @@
 # S37: Age-restricted sale check
 
-This sample is a capture on scan and a check before payment. A retailer who sells alcohol, tobacco, vapes, knives or some medicines must see the customer's ID before they sell them. Each restricted item group (or item) gets a minimum age. When the cashier scans a restricted item, the till shows the latest date of birth that is allowed, and one tap records the check on the sale. At **Pay**, the till refuses a restricted line that the sale's check does not cover, with words that say what to do. The app does not ask for or keep a date of birth or an ID number: the sale records the age band that the cashier confirmed. The app never judges a refund.
+This sample is a capture on scan and a check before payment. A retailer who sells alcohol, tobacco, vapes, knives or some medicines must see the customer's ID before they sell them. Each restricted item group (or item) gets a minimum age. When the cashier scans a restricted item, the till shows the latest date of birth that is allowed, and one tap records the check on the sale. At **Pay**, the till refuses a restricted line that the sale's check does not cover, with words that say what to do. The app does not ask for or keep a date of birth or an ID number: the sale records the age band that the cashier confirmed. Since 1.2 it also keeps **selling hours**: a restricted group may be sold only at the hours the retailer sets, by store and by day (a store without the licence: no hours), counted on the store's own clock; outside them the scan refuses the item and Pay refuses the line. The app never judges a refund.
 
 ![What the install will change, read before consent](screenshots/01_install.png)
 
@@ -18,14 +18,15 @@ What a partner usually changes:
 
 - **The words the cashier reads:** `on_scan` and `on_check` in `agecheck.py`.
 - **The length of a message:** the till takes at most 140 characters, so keep each sentence within it (`TEXT_MAX`; `plain` cuts a longer one, and `on_check` shortens the item's name first).
-- **The settings record:** `hours_from_utc` and `look_under` on `PP AGE Settings` in `manifest.json` (the retailer's hours from UTC; ask for ID from anyone who looks under that age).
+- **The settings record:** `hours_from_utc` and `look_under` on `PP AGE Settings` in `manifest.json` (the retailer's hours from UTC; ask for ID from anyone who looks under that age), and its table `PP AGE Selling Hours`.
+- **How the hours are judged:** `hours_of`, `open_now` and `closed` in `agecheck.py` (for each day the most specific rows win: the store's for that day, the store's every day, every store's for that day, every store's every day; past midnight counts on the next day); the words in `on_scan_closed` and `on_check_closed`.
 - **The age:** the field *Customers must be at least this old* on Item Group and on Item, in `custom_fields`.
 - **The sale detail:** `PP AGE ID Checked` in `sale_attributes`.
 - **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there.
 
 More: the [recipe](../../recipes/age_check.md).
 
-**The customer sets:** the age on each restricted item group (or item), their hours from UTC in the settings record, and the restricted groups on the scan service's settings (`"item_groups": ["Alcohol", "Tobacco"]`).
+**The customer sets:** the age on each restricted item group (or item), their hours from UTC and the selling hours in the settings record, and the restricted groups on the scan service's settings (`"item_groups": ["Alcohol", "Tobacco"]`).
 
 ## Run it
 
@@ -40,9 +41,16 @@ ivn try
 - Then set *Customers must be at least this old* on the wine's item group (21, say), and name that group for the scan: in Desk, *Retail Extension Subscription*, the *Age check* row whose *Partner* is your app, box *Settings for this extension point*. Make it read `{"event": "scan", "item_field": "<prefix>_age_min_age", "item_groups": ["<your group>"]}`, keep the `item_field` that it already has, and save.
 - Scan a bottle of wine; the till shows the date of birth to check. Press Add with these details.
 - To see the check at *Checkout*, type 19 in *ID checked* under *Sale details* and press *Checkout*: the till refuses the sale and names the wine.
+- To see the selling hours, add a row to *Selling hours* on the settings record: the wine's group, no store, no day, *Sell until* an hour before now. Scan the wine: the till refuses it and says when it is sold. Delete the row after.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.0
+
+- **Selling hours.** The settings record gains a table, *Selling hours*: an item group (it covers the groups below it), a store (blank: every store), a day (blank: every day), *Sell from* and *Sell until*. Outside them the scan refuses the item and Pay refuses every line out of hours at once, before any age. For each day the most specific rows win, the nearest group first (a store's or a group's own Sunday row leaves the chain's hours on the other days). A row with no times is not sold that day (a store without the licence); a window past midnight counts on the next day. The scan asks about an item with an age or in a group named on the scan service: give a group with hours and no age a place in `item_groups` too. Manifest 0.3.0.
+- **The store's own clock.** The hours and the date of birth count on the store's time zone (the till's, on the Warehouse), else the settings' hours from UTC as before. The role gains read on Warehouse (`role_rights`); a retailer still on 0.2 is answered on the hours from UTC.
+- The two services and the feed registration are unchanged, so an update keeps both services on and consented (a test freezes them).
 
 ### 1.1.9
 

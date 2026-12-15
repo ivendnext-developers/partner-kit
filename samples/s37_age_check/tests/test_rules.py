@@ -275,11 +275,123 @@ class Asked(unittest.TestCase):
 
 class Settings(unittest.TestCase):
     def test_no_record_is_utc_and_see_their_id(self):
-        self.assertEqual(agecheck.settings_of(None), {"hours": 0.0, "look_under": 0})
+        self.assertEqual(agecheck.settings_of(None), {"hours": 0.0, "look_under": 0, "selling": {}})
 
     def test_hours_past_14_read_0(self):
         self.assertEqual(agecheck.settings_of({"hours_from_utc": 15})["hours"], 0.0)
         self.assertEqual(agecheck.settings_of({"hours_from_utc": -5.5})["hours"], -5.5)
+
+
+def hrow(group, frm, until, store="", day=""):
+    return {"item_group": group, "store": store, "day": day, "sell_from": frm, "sell_until": until}
+
+
+def at(day, hh, mm=0):
+    """A store's clock on a day of the week of 19 to 25 Oct 2026 (Monday the 19th)."""
+    return datetime.datetime(2026, 10, 19 + agecheck.DAYS.index(day), hh, mm)
+
+
+HOURS = agecheck.settings_of({"selling_hours": [
+    hrow("Alcohol", "10:00:00", "22:00:00"),                                 # every store, every day
+    hrow("Alcohol", "12:00:00", "22:00:00", day="Sunday"),                   # but Sunday from noon
+    hrow("Alcohol", None, None, store="Stores - AIR"),                       # a store without the licence
+    hrow("Alcohol", "08:00:00", "02:00:00", store="Stores - BAR"),           # a bar: past midnight
+    hrow("Alcohol", "14:00:00", "20:00:00", store="Stores - SUN", day="Sunday"),   # one store's own Sunday only
+    hrow("Beer", "09:00:00", "23:00:00"),                                    # a group below with its own hours
+    hrow("", "09:00:00", "10:00:00"), hrow("Vapes", "09:00", "10:00", day="Someday")]})   # no group, no such day: skipped
+
+
+class Hours(unittest.TestCase):
+    def shut(self, group, store, local):
+        return agecheck.closed(group, G, HOURS, store, local)
+
+    def test_the_table_is_read_row_by_row_and_bad_rows_are_skipped(self):
+        self.assertEqual(sorted(HOURS["selling"]), ["Alcohol", "Beer"])
+        self.assertEqual(HOURS["selling"]["Alcohol"][1], {"store": "", "day": 6, "from": 720, "until": 1320})
+        self.assertEqual(agecheck.settings_of({"hours_from_utc": 4})["selling"], {})       # a record from before 0.3
+
+    def test_a_groups_hours_cover_the_groups_below_it_and_the_nearest_wins(self):
+        self.assertEqual(agecheck.hours_groups("Spirits", G, HOURS["selling"]), ["Alcohol"])
+        self.assertEqual(agecheck.hours_groups("Beer", G, HOURS["selling"]), ["Beer", "Alcohol"])
+        self.assertEqual(agecheck.hours_groups("Food", G, HOURS["selling"]), [])
+
+    def test_a_group_below_with_a_day_row_keeps_its_parents_hours_and_licence_otherwise(self):
+        s = agecheck.settings_of({"selling_hours": [
+            hrow("Alcohol", "10:00:00", "22:00:00"), hrow("Alcohol", None, None, store="Stores - AIR"),
+            hrow("Spirits", "12:00:00", "22:00:00", day="Sunday")]})
+        self.assertEqual(agecheck.closed("Spirits", G, s, "Stores - DXB", at("Monday", 23, 30)), ("Alcohol", "10:00 to 22:00"))
+        self.assertEqual(agecheck.closed("Spirits", G, s, "Stores - AIR", at("Monday", 12)), ("Alcohol", ""))
+        self.assertEqual(agecheck.closed("Spirits", G, s, "Stores - DXB", at("Sunday", 11)), ("Spirits", "12:00 to 22:00"))
+        self.assertIsNone(agecheck.closed("Spirits", G, s, "Stores - DXB", at("Sunday", 13)))
+
+    def test_inside_the_hours_is_open_and_outside_is_shut_with_todays_hours(self):
+        self.assertIsNone(self.shut("Spirits", "Stores - DXB", at("Monday", 10)))
+        self.assertIsNone(self.shut("Spirits", "Stores - DXB", at("Monday", 21, 59)))
+        self.assertEqual(self.shut("Spirits", "Stores - DXB", at("Monday", 22)), ("Alcohol", "10:00 to 22:00"))
+        self.assertEqual(self.shut("Spirits", "Stores - DXB", at("Monday", 9, 59)), ("Alcohol", "10:00 to 22:00"))
+
+    def test_a_days_own_rows_replace_the_every_day_rows(self):
+        self.assertEqual(self.shut("Spirits", "Stores - DXB", at("Sunday", 11)), ("Alcohol", "12:00 to 22:00"))
+        self.assertIsNone(self.shut("Spirits", "Stores - DXB", at("Sunday", 12)))
+
+    def test_a_stores_own_rows_replace_the_every_store_rows_and_no_times_is_not_sold(self):
+        self.assertEqual(self.shut("Spirits", "Stores - AIR", at("Monday", 12)), ("Alcohol", ""))
+        self.assertIsNone(self.shut("Food", "Stores - AIR", at("Monday", 12)))
+
+    def test_a_stores_row_for_one_day_keeps_the_chains_hours_on_the_other_days(self):
+        self.assertEqual(self.shut("Spirits", "Stores - SUN", at("Monday", 3)), ("Alcohol", "10:00 to 22:00"))
+        self.assertIsNone(self.shut("Spirits", "Stores - SUN", at("Monday", 12)))
+        self.assertEqual(self.shut("Spirits", "Stores - SUN", at("Sunday", 13)), ("Alcohol", "14:00 to 20:00"))
+        self.assertIsNone(self.shut("Spirits", "Stores - SUN", at("Sunday", 15)))
+
+    def test_past_midnight_counts_on_the_next_day(self):
+        self.assertIsNone(self.shut("Spirits", "Stores - BAR", at("Monday", 23)))
+        self.assertIsNone(self.shut("Spirits", "Stores - BAR", at("Tuesday", 1, 59)))
+        self.assertEqual(self.shut("Spirits", "Stores - BAR", at("Tuesday", 2)), ("Alcohol", "08:00 to 02:00"))
+        self.assertIsNone(self.shut("Spirits", "Stores - BAR", at("Tuesday", 8)))
+
+    def test_a_group_below_with_its_own_hours_is_judged_by_them_and_a_stores_licence_row_still_holds(self):
+        self.assertIsNone(self.shut("Beer", "Stores - DXB", at("Monday", 22, 30)))
+        self.assertEqual(self.shut("Beer", "Stores - DXB", at("Monday", 23)), ("Beer", "09:00 to 23:00"))
+        self.assertEqual(self.shut("Beer", "Stores - AIR", at("Monday", 12)), ("Alcohol", ""))      # no licence there
+
+    def test_a_blank_time_is_midnight_and_no_rule_today_is_open(self):
+        s = agecheck.settings_of({"selling_hours": [hrow("Alcohol", None, "20:00:00", day="Friday"),
+                                                    hrow("Alcohol", "06:00:00", None, day="Saturday")]})
+        self.assertIsNone(agecheck.closed("Spirits", G, s, "X", at("Friday", 0, 5)))
+        self.assertEqual(agecheck.closed("Spirits", G, s, "X", at("Friday", 20)), ("Alcohol", "00:00 to 20:00"))
+        self.assertEqual(agecheck.closed("Spirits", G, s, "X", at("Saturday", 5)), ("Alcohol", "06:00 to 00:00"))
+        self.assertIsNone(agecheck.closed("Spirits", G, s, "X", at("Saturday", 23, 59)))
+        self.assertIsNone(agecheck.closed("Spirits", G, s, "X", at("Monday", 3)))
+
+    def test_the_stores_own_time_zone_wins_over_the_hours_from_utc(self):
+        s = agecheck.settings_of({"hours_from_utc": 4})
+        self.assertEqual(agecheck.local_now(s, "", NOW).hour, 16)
+        self.assertEqual(agecheck.local_now(s, "America/New_York", NOW).hour, 8)          # EDT on 22 Oct
+        self.assertEqual(agecheck.local_now(s, "Mars/Olympus", NOW).hour, 16)             # not a zone: the hours from UTC
+
+    def test_the_scan_refuses_outside_the_hours_and_says_when(self):
+        out = agecheck.on_scan_closed("Alcohol", "10:00 to 22:00")
+        self.assertEqual(out["verdict"], "refuse")
+        self.assertIn("Alcohol", out["reason"]); self.assertIn("10:00 to 22:00", out["reason"])
+        self.assertEqual(agecheck.on_scan_closed("Alcohol", "")["verdict"], "refuse")
+
+    def test_pay_refuses_the_first_sold_line_outside_its_hours_and_never_a_return_line(self):
+        ctx = context([line("BREAD", "Food", n=1), line("WHISKY", "Spirits", qty=-1, n=2),
+                       line("WHISKY", "Spirits", n=3, name="Glen Moray 12 Year")])
+        shut = [None, ("Alcohol", "10:00 to 22:00"), ("Alcohol", "10:00 to 22:00")]
+        out = agecheck.on_check_closed(ctx, shut)
+        self.assertEqual(out["verdict"], "refuse")
+        self.assertEqual(lacks(out["reason"], 3, "Glen Moray 12 Year", "Alcohol", "10:00 to 22:00"), [])
+        self.assertIsNone(agecheck.on_check_closed(ctx, [None, ("Alcohol", ""), None]))
+        two = agecheck.on_check_closed(context([line("WINE", "Spirits", n=1), line("BEER", "Beer", n=2)]),
+                                       [("Alcohol", "10:00 to 22:00"), ("Beer", "09:00 to 23:00")])
+        self.assertEqual(lacks(two["reason"], 1, "WINE", "1 more"), [])               # every line off in one go
+        self.assertIn("them", two["reason"])
+        long = context([line("X", "Spirits", n=1, name="A" * 300)])
+        cut = agecheck.on_check_closed(long, [("B" * 200, "")])["reason"]
+        self.assertLessEqual(len(cut), 140)
+        self.assertTrue(cut.endswith("Take it off."), cut)                     # the name is cut, never what to do
 
 
 class Context(unittest.TestCase):
