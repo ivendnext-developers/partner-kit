@@ -19,6 +19,8 @@ This recipe sends each phone order to the store that serves the customer's distr
 
 Pressed again, the button says *Already with its store* and changes nothing.
 
+**With *Ship from: The nearest store with the stock*** (sample version 1.2.0), the press keeps the district's store when it holds every line. Otherwise the answer reads *"This order and its 2 lines now ship from Zamalek Store, the nearest store with every line in stock (the store for Maadi has not)."* When no store holds every line, the order goes to its own store with *"No store has every line in stock."* first, as a warning, and a press after it says so again. When the district's store cannot ship (a group, disabled or another company's), the answer says *"(the store for Maadi cannot ship it)"*.
+
 ## Steps
 
 1. **Add the Serving store to Territory** (a link to Warehouse, shown in the Territory list and as a filter):
@@ -72,6 +74,9 @@ Pressed again, the button says *Already with its store* and changes nothing.
    | Customer | Read | the order's save reads its customer with a rights check |
    | Address | Read | the order's save reads its customer's billing and shipping addresses (the order's, or the customer's default ones) with a rights check |
    | Warehouse | Read | the service checks the store before the write |
+   | Bin | Read | each store's stock, read only when **Ship from** asks for it (1.2.0) |
+   | POS Invoice | Read | what each store's tills sold that the day's close has not yet booked, for the same reason |
+   | Item | Read | whether a bundle's part is a stock item; and on a version 16 site the order's save reads its items with a rights check |
 
    The role reaches every sales order (read and write) and every customer, address, territory and warehouse (read; suppliers' and the company's addresses too, as a Sales User reads them): it belongs to the app's user alone.
 3. **The feed** *PP CCO Routing feed* is on from the install. The site itself connects a hosted service after the install or an update, and hands it the user's key (**Connect again** on the app only if the site could not reach the app, or a key was lost or changed).
@@ -79,7 +84,8 @@ Pressed again, the button says *Already with its store* and changes nothing.
 5. **Set a Serving store on the districts** (a Sales Master Manager): a store warehouse of the same company, never a group. A governorate's store serves its districts that have none.
 
    ![The district Sandton on a demo site, with Store 2 as its Serving store](../samples/s35_call_centre_orders/screenshots/04_serving_store.png)
-6. **Each store saves its list once**: the Sales Order list filtered on its *Set Source Warehouse*.
+6. **To ship from the store with the stock** (1.2.0), set **Ship from** to *The nearest store with the stock* on the top of the Territory tree. A territory left empty takes the one above; a district that must keep its own orders says *Its own store*.
+7. **Each store saves its list once**: the Sales Order list filtered on its *Set Source Warehouse*.
 
    ![The Sales Order list filtered on Store 2's Set Source Warehouse, on a demo site](../samples/s35_call_centre_orders/screenshots/08_store_list.png)
 
@@ -88,6 +94,8 @@ Pressed again, the button says *Already with its store* and changes nothing.
 ## Limits
 
 - **The territory is the customer's.** For an order to another district, change its territory before the press.
+- **The stock is read at the press** (1.2.0): what is on the store's shelf less what submitted orders reserve and what its tills sold that the day's close has not yet booked. The draft holds nothing until it is submitted, and an order is never split between stores. *Near* is the district tree, not the road distance: at each step out, a region's own store comes before a neighbouring district's, then by the territory's name.
+- **A web or marketplace order** that a connector brings in is submitted with the warehouse the connector's settings name, so this button never sees it.
 - **The order must be saved first:** iVendNext reads the saved order, never the form's copy.
 - **Only drafts.** To send a submitted order elsewhere, cancel and amend it.
 - **No notice to the store.** The store's filtered list is its inbox.
@@ -99,8 +107,8 @@ Pressed again, the button says *Already with its store* and changes nothing.
 ### What the service sends and writes
 
 - **Each press sends** the order's name and territory, the pressing user (an e-mail address) and the language. The consent the System Manager reads lists exactly these.
-- **The service reads** the whole order (customer, addresses, lines, quantities and prices), the territories up the tree and the store's warehouse, **and writes the order back**. A table is replaced whole on a write, so every line goes back as read with only its warehouse changed. iVendNext never copies the header's warehouse down to the lines (it only clears the header when the lines differ), so the service writes both.
-- **What moves besides the warehouses:** each line's stock figures, and its cost at the new warehouse (`valuation_rate`) and the profit worked out from it (`gross_profit`), as when someone changes the warehouse in Desk. On our bench's untaxed order the price, the amounts and every total stayed as they were. The service sets no price, but iVendNext's save works the order out again at the new warehouse: a store's item tax, or a price limited to a warehouse, can change the total, and the answer then says so (*Its total is now … (was …)*).
+- **The service reads** the whole order (customer, addresses, lines, quantities and prices), the territories up the tree and the store's warehouse, **and writes the order back**. With *Ship from: The nearest store with the stock* it also reads, in three list calls, the whole district tree, the Serving stores' warehouses and their stock of the order's items (`/api/resource/Bin`, `actual_qty` less `reserved_qty`, less the stores' submitted POS Invoices not yet consolidated: their lines' `stock_qty` and their bundles' parts, as the till's own availability counts them), in parts so no address is too long; and, for a bundle, which parts are stock items (`Item`). A table is replaced whole on a write, so every line goes back as read with only its warehouse changed. iVendNext never copies the header's warehouse down to the lines (it only clears the header when the lines differ), so the service writes both.
+- **What moves besides the warehouses:** each line's stock figures, and its cost at the new warehouse (`valuation_rate`) and the profit worked out from it (`gross_profit`), as when someone changes the warehouse in Desk. On our bench's untaxed order the price, the amounts and every total stayed as they were; on a taxed order moved to a store with its own item tax and a price for that warehouse, the moved order matched, to the cent, an order made at that store (1.2.0). The service sets no price, but iVendNext's save works the order out again at the new warehouse: a store's item tax, or a price limited to a warehouse, can change the total, and the answer then says so (*Its total is now … (was …)*).
 - **The service never overwrites** an edit saved meanwhile. The write carries the order's `modified` as read, and iVendNext refuses a stale one (`TimestampMismatchError`, HTTP 417). The service reads the order once more without writing: *Already with its store* if a second press routed it meanwhile, otherwise it asks the agent to reload. It never retries the write, so a warehouse a person chose meanwhile stands.
 - **The agent never sees** iVendNext's error text. The service branches on the error's type (`exc_type`), never shows its message, and answers in its sentences.
 - **A repeated press is harmless.** The routing is the same every time, so a second press, a retry or two copies of a hosted function find the order routed and write nothing. When two writes race on one order, the retailer's `modified` check settles them.

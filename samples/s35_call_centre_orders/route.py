@@ -7,8 +7,10 @@ The shop's Desk button on a draft Sales Order sends one signed POST per press (t
                                            "records": [{"doctype": "Sales Order", "name", "fields": {"name", "territory"}}],
                                            "inputs": {}, "idempotency_key"}}
 
-``verify`` checks the signature the shop puts on every call; ``store_for`` walks the order's territory up the tree to
-the first territory with a Serving store; ``plan`` decides what changes on the order (the header's warehouse and every
+``verify`` checks the signature the shop puts on every call; ``walk`` walks the order's territory up the tree to the
+first territory with a Serving store, and on to the first that says *Ship from* (version 1.2.0);
+``need_of``, ``by_distance`` and ``choose`` pick the nearest store that holds every line, when *Ship from* asks for it;
+``plan`` decides what changes on the order (the header's warehouse and every
 line's, as Desk's own Set Source Warehouse does); ``sent`` and ``already`` build the reply in the extension point's closed vocabulary
 (a ``message``, and ``refresh`` once the order changed). ⛔ The answer never writes anything: the service writes the
 order itself, with its own API key and its own rights, BEFORE it answers.
@@ -22,14 +24,18 @@ import hmac
 import time
 
 FIELD = "pp_cco_store"   # the Serving store on Territory: the manifest's own field
+FROM = "pp_cco_from"     # Ship from on Territory (1.2.0): blank takes the territory above; none above is OWN
+OWN = "Its own store"                         # 1.0's routing: the territory's Serving store, stock or not
+NEAREST = "The nearest store with the stock"  # the territory's store if it holds every line, else the nearest that does
 SKEW_S = 300             # a request stamped further than this from our clock is refused (a replay window, not a clock)
 DEPTH = 12               # territories walked up at most: a tree deeper than this is not a district tree
 
 
 def use_prefix(prefix: str):
-    """The field under another prefix: ``ivendnext_cco_store`` for the App library's app."""
-    global FIELD
-    FIELD = prefix.lower().replace(" ", "_") + "_store"
+    """The fields under another prefix: ``ivendnext_cco_store`` and ``ivendnext_cco_from`` for the App library's app."""
+    global FIELD, FROM
+    base = prefix.lower().replace(" ", "_")
+    FIELD, FROM = base + "_store", base + "_from"
 
 
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
@@ -60,18 +66,88 @@ def order_of(body: dict) -> str:
     return rec["name"]
 
 
-def store_for(territory: str, read) -> tuple[str, str] | tuple[None, None]:
-    """(the store, the territory that names it) for ``territory``: its own Serving store, else the nearest one above
-    it. ``read(name)`` gives one territory as a dict (``parent_territory`` and the Serving store field). (None, None)
-    when no territory up the tree names one, or the tree loops or runs deeper than ``DEPTH``."""
-    seen, name = set(), territory
-    while name and name not in seen and len(seen) < DEPTH:
+def walk(territory: str, read) -> tuple:
+    """(the store, the territory that names it, Ship from) for ``territory``: its own Serving store, else the nearest one
+    above it; the walk goes on above the store until a territory says Ship from. (None, None, …) when no territory up the
+    tree names a store, or the tree loops or runs deeper than ``DEPTH``. ``read(name)`` gives one territory as a dict, or ``{}`` when it is gone (the
+    walk ends there). A retailer not yet updated has no Ship from: every territory reads blank and the answer is OWN."""
+    seen, name, store, named_by, how = set(), territory, None, None, ""
+    while name and name not in seen and len(seen) < DEPTH and not (store and how):
         seen.add(name)
         row = read(name) or {}
-        if row.get(FIELD):
-            return row[FIELD], name
+        if not store and row.get(FIELD):
+            store, named_by = row[FIELD], name
+        how = how or (row.get(FROM) if row.get(FROM) in (OWN, NEAREST) else "")
         name = row.get("parent_territory")
-    return None, None
+    return store, named_by, how or OWN
+
+
+def _n(v) -> float:
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def need_of(order: dict, non_stock=frozenset()) -> dict:
+    """{item: the stock it needs, in the item's stock unit} for the lines a store ships from its own stock: a stock item's
+    line (its ``stock_qty``) and a bundle's parts (``packed_items``, in the stock unit too). A supplier-delivered line or
+    part, a service, a part named in ``non_stock`` and a bundle's own line (not a stock item; its parts are counted) need
+    none. The same item on two lines is added up."""
+    need: dict = {}
+    for ln in order.get("items") or []:
+        if ln.get("delivered_by_supplier") or not ln.get("is_stock_item", 1) or not ln.get("item_code"):
+            continue
+        q = ln.get("stock_qty")
+        q = _n(q) if q is not None else _n(ln.get("qty")) * (_n(ln.get("conversion_factor")) or 1.0)
+        need[ln["item_code"]] = need.get(ln["item_code"], 0.0) + q
+    for p in order.get("packed_items") or []:
+        if p.get("item_code") and not p.get("delivered_by_supplier") and p["item_code"] not in non_stock:
+            need[p["item_code"]] = need.get(p["item_code"], 0.0) + _n(p.get("qty"))
+    return {k: v for k, v in need.items() if v > 0}
+
+
+def _up(name: str, tree: dict) -> list:
+    """``name`` and the territories above it, nearest first (a loop or a tree deeper than DEPTH ends the list)."""
+    out = []
+    while name and name not in out and len(out) < DEPTH:
+        out.append(name)
+        name = (tree.get(name) or {}).get("parent_territory")
+    return out
+
+
+def by_distance(territory: str, tree: dict) -> list:
+    """Every Serving store in the tree, nearest to ``territory`` first. ``tree`` is {name: {parent_territory, Serving
+    store}}. Near is the shop's own tree: the stores under the order's territory, then under its parent (a neighbouring
+    district), then under the territory above that, out to the whole tree; within one step the store named higher up comes
+    first, then by the territory's name. A store named on two territories counts once, at its nearest."""
+    mine = _up(territory, tree)
+    keyed = []
+    for name, row in tree.items():
+        if not (row or {}).get(FIELD):
+            continue
+        up = _up(name, tree)
+        step = next((i for i, t in enumerate(mine) if t in up), len(mine))   # how far up the order's tree they meet
+        below = up.index(mine[step]) if step < len(mine) else len(up)        # how far below the meeting point it is
+        keyed.append(((step, below, name), row[FIELD]))
+    out = []
+    for _, store in sorted(keyed):
+        if store not in out:
+            out.append(store)
+    return out
+
+
+def holds(store: str, need: dict, stock: dict) -> bool:
+    """``store`` holds every line: for each item, what is in the store less what submitted orders already reserve."""
+    return all(stock.get((item, store), 0.0) >= q - 1e-9 for item, q in need.items())
+
+
+def choose(home: str | None, near: list, need: dict, stock: dict) -> str | None:
+    """The store to ship from: the territory's own store when it holds every line, else the nearest that does; None when
+    no store holds every line (the caller keeps the territory's own store, as 1.1 did)."""
+    if home and holds(home, need, stock):
+        return home
+    return next((s for s in near if holds(s, need, stock)), None)
 
 
 def routed(order: dict, store: str) -> bool:
@@ -89,14 +165,22 @@ def can_ship(warehouse: dict, order: dict) -> bool:
             and warehouse.get("company") == order.get("company"))
 
 
+OLD_STORE = ("actual_qty", "projected_qty")   # the old store's stock figures on a line: left out, the save fills the new
+
+
+def _moved(row: dict, store: str) -> dict:
+    return {**{k: v for k, v in row.items() if k not in OLD_STORE}, "warehouse": store}
+
+
 def plan(order: dict, store: str) -> dict:
     """The write that sends ``order`` to ``store``: the header's warehouse, and every line as it was read with its
-    warehouse changed. A table is written whole (a row left out is deleted), so EVERY line goes back. ``modified`` as
-    read makes the shop refuse the write if the order changed since."""
-    lines = [dict(ln, warehouse=store) for ln in order.get("items") or []]
+    warehouse changed (and the old store's stock figures left out: the save fills them only when empty). A table is
+    written whole (a row left out is deleted), so EVERY line goes back. ``modified`` as read makes the shop refuse the
+    write if the order changed since."""
+    lines = [_moved(ln, store) for ln in order.get("items") or []]
     out = {"set_warehouse": store, "items": lines, "modified": order["modified"]}
     if order.get("packed_items"):   # a bundle's parts: the shop fills a packed row's warehouse only when it is empty,
-        out["packed_items"] = [dict(p, warehouse=store) for p in order["packed_items"]]   # so they would stay behind
+        out["packed_items"] = [_moved(p, store) for p in order["packed_items"]]   # so they would stay behind
     return out
 
 
@@ -121,22 +205,45 @@ def total_moved(before: dict, after: dict) -> tuple | None:
     return None
 
 
-def sent(order: dict, store: str, named_by: str, saved: dict | None = None) -> dict:
+def _for(order: dict, named_by: str) -> str:
+    return (f"the store for {named_by}" if named_by == order.get("territory")
+            else f"the store for {named_by}, which {order.get('territory')} is part of")
+
+
+STOCKED = "nearest"     # ``why`` for a store chosen because it holds the stock (its own store short of it)
+OWN_OUT = "own-out"     # ``why`` for a store chosen for its stock when its own store cannot ship (group, disabled, other company)
+SHORT = "short"         # ``why`` when no store holds every line and the territory's own store is kept
+
+
+def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "") -> dict:
     """The reply once the order was written: the form reloads and shows the store. If the save changed the total (the
-    store's own tax or prices), the agent is told before the customer hangs up."""
+    store's own tax or prices), the agent is told before the customer hangs up. ``why``: STOCKED when the store was chosen
+    for its stock (``named_by`` is then the territory whose store had not got it, or None), SHORT when no store holds
+    every line and the territory's own store took it."""
     n = len(order.get("items") or [])
-    why = (f"the store for {named_by}" if named_by == order.get("territory")
-           else f"the store for {named_by}, which {order.get('territory')} is part of")
-    body = f"This order and its {_lines(n)} now ship from {store}, {why}."
+    if why in (STOCKED, OWN_OUT):
+        body = f"This order and its {_lines(n)} now ship from {store}, the nearest store with every line in stock"
+        if named_by:
+            body += f" (the store for {named_by} {'has not' if why == STOCKED else 'cannot ship it'})."
+        else:
+            body += "."
+    elif why == SHORT:
+        body = f"No store has every line in stock. This order and its {_lines(n)} now ship from {store}, {_for(order, named_by)}."
+    else:
+        body = f"This order and its {_lines(n)} now ship from {store}, {_for(order, named_by)}."
     moved = total_moved(order, saved or {})
     if moved:
         body = f"Its total is now {moved[1]} (was {moved[0]}): the store's own tax or prices apply. " + body
     return {"refresh": True, "message": {"title": "Sent to store", "body": _fit(body),
-                                         "level": "warning" if moved else "success"}}
+                                         "level": "warning" if moved or why in (SHORT, OWN_OUT) else "success"}}
 
 
-def already(store: str, named_by: str) -> dict:
+def already(store: str, named_by: str | None, why: str = "") -> dict:
     """The reply when the order already ships from its store: nothing was written."""
-    return {"message": {"title": "Already with its store",
-                        "body": _fit(f"This order already ships from {store}, the store for {named_by}. Nothing changed."),
-                        "level": "info"}}
+    if why in (STOCKED, OWN_OUT):
+        body = f"This order already ships from {store}, the nearest store with every line in stock. Nothing changed."
+    else:
+        body = f"This order already ships from {store}, the store for {named_by}. Nothing changed."
+        if why == SHORT:            # a call-back to see whether the stock came in: it has not
+            body = "No store has every line in stock. " + body
+    return {"message": {"title": "Already with its store", "body": _fit(body), "level": "warning" if why == SHORT else "info"}}

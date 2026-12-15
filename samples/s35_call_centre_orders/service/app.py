@@ -9,7 +9,10 @@ answers presses.
 
 For the one draft Sales Order in the press it reads the order with the app's own integration user's key (that user's
 rights, never the pressing user's), walks the order's territory up the tree to the first Serving store, and writes that
-warehouse on the order and on every line, then answers. The write carries the order's ``modified`` as read, so the
+warehouse on the order and on every line, then answers. Where the territory (or one above it) says *Ship from: The nearest
+store with the stock* (1.2.0), it reads the shop's district tree, its Serving stores and their stock (Bin: in stock less
+reserved for submitted orders) and writes the territory's own store if it holds every line, else the nearest store that
+does; if none does, the territory's own store, and the answer says so. The write carries the order's ``modified`` as read, so the
 shop refuses it if the order changed meanwhile; the service reads it once more without writing, answers Already if a
 second press routed it meanwhile, and otherwise asks the agent to reload: it never writes over someone's edit. A press repeated (a retry, a second click, two copies of the function) finds the order already routed
 and writes nothing: the routing is the same every time, so no press needs remembering. The shop's save may change the
@@ -73,6 +76,11 @@ def no_store(territory: str) -> str:
                       "on the territory, then press Send to store again.")
 
 
+def no_stock_no_store(territory: str) -> str:
+    return route._fit(f"No store has every line of this order in stock, and no store serves {territory} or the territories "
+                      "above it. Ask your manager to set Serving store on the territory, or press again when the stock is in.")
+
+
 def not_taken(store: str) -> str:
     return route._fit(f"{store} cannot ship this order. Ask your manager to check that it is a store of this order's "
                       "company, not a group and not disabled, then press Send to store again.")
@@ -105,8 +113,9 @@ class Tenant:
     def __init__(self, base: str, key: str, secret: str, timeout: float = 3):
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
 
-    def _call(self, method: str, path: str, body: dict | None = None) -> dict:
+    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None) -> dict:
         url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
+        url += "?" + urllib.parse.urlencode(query) if query else ""     # a list read's; a record's name stays one segment
         req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
                                      headers={"Authorization": self._auth, "Accept": "application/json",
                                               "Content-Type": "application/json"})
@@ -138,8 +147,74 @@ class Tenant:
     def warehouse(self, name: str) -> dict:
         return self._doc("GET", "Warehouse", name)
 
+    def rows(self, doctype: str, fields: list, filters: list | None = None) -> list:
+        """Every record of ``doctype`` (the list read, all pages), the named fields only."""
+        q = {"fields": json.dumps(fields), "limit_page_length": "0"}
+        if filters:
+            q["filters"] = json.dumps(filters)
+        try:
+            data = self._call("GET", doctype, query=q)["data"]
+        except (KeyError, TypeError):
+            raise TenantError(f"GET {doctype} -> an answer with no rows") from None
+        if not isinstance(data, list):
+            raise TenantError(f"GET {doctype} -> an answer with no rows")
+        return [r for r in data if isinstance(r, dict)]
+
+    def tree(self) -> dict:
+        """The shop's district tree: {territory: {parent_territory, Serving store}}."""
+        return {r["name"]: r for r in self.rows("Territory", ["name", "parent_territory", route.FIELD]) if r.get("name")}
+
+    def stores(self, names: list) -> dict:
+        """{warehouse: its company, group and disabled flags} for the named warehouses that exist."""
+        return {r["name"]: r for part in _chunks(names) for r in self.rows(
+            "Warehouse", ["name", "company", "is_group", "disabled"], [["name", "in", part]]) if r.get("name")}
+
+    def stock(self, items: list, stores: list) -> dict:
+        """{(item, warehouse): free stock}: the store's stock less what submitted orders reserve (Bin), less what its tills
+        sold today and the day's close has not yet booked (submitted till sales not yet consolidated, their lines and their
+        bundles' parts): the engine's own figure for a till's availability. No row is none."""
+        out: dict = {}
+        mine = set(stores)
+        few = len(_chunks(stores)) == 1     # a short list of stores is a filter; a chain's long one is applied here
+        for its in _chunks(items):          # 3 reads per part of the items, whatever the number of stores
+            for r in self.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty"],
+                               [["item_code", "in", its]] + ([["warehouse", "in", stores]] if few else [])):
+                k = (r.get("item_code"), r.get("warehouse"))
+                if k[1] in mine:
+                    out[k] = route._n(r.get("actual_qty")) - route._n(r.get("reserved_qty"))
+            for child, qty in (("POS Invoice Item", "stock_qty"), ("Packed Item", "qty")):
+                t = f"`tab{child}`"
+                for r in self.rows("POS Invoice", [f"{t}.item_code", f"{t}.warehouse", f"{t}.{qty}"],
+                                   [["POS Invoice", "docstatus", "=", 1],
+                                    ["POS Invoice", "consolidated_invoice", "is", "not set"],
+                                    [child, "item_code", "in", its]] + ([[child, "warehouse", "in", stores]] if few else [])):
+                    k = (r.get("item_code"), r.get("warehouse"))
+                    if k[1] in mine:
+                        out[k] = out.get(k, 0.0) - route._n(r.get(qty))
+        return out
+
+    def non_stock(self, items: list) -> set:
+        """The named items that are not stock items (a service in a bundle): they need no stock anywhere."""
+        return {r["name"] for part in _chunks(items) for r in self.rows("Item", ["name", "is_stock_item"], [["name", "in", part]])
+                if r.get("name") and not r.get("is_stock_item")}
+
     def write(self, name: str, body: dict) -> dict:
         return self._doc("PUT", "Sales Order", name, body)
+
+
+URL_PART = 1200     # bytes of one encoded name list in a list read's address: two lists and the fields stay well under
+                    # the 4 KB request line a site's web server takes (a chain's 150 stores, Arabic names included)
+
+
+def _chunks(names: list) -> list:
+    """``names`` in groups whose encoded list fits URL_PART, so no read's address is too long for the site."""
+    out, part = [], []
+    for n in names:
+        if part and len(urllib.parse.quote(json.dumps(part + [n]))) > URL_PART:
+            out.append(part)
+            part = []
+        part.append(n)
+    return out + [part] if part else out
 
 
 def tenant_of(url: str, key: str) -> Tenant:
@@ -185,12 +260,22 @@ class Service:
         territory = order.get("territory")
         if not territory:
             return _warning(NO_TERRITORY)
-        try:
-            store, named_by = route.store_for(territory, door.territory)
-        except TenantError as e:
-            if e.code == 404:                   # a territory up the tree is gone: no store can be named
-                return _warning(no_store(territory))
-            raise
+
+        def read(t):            # a territory up the tree that is gone ends the walk: nothing above it is named
+            try:
+                return door.territory(t)
+            except TenantError as e:
+                if e.code == 404:
+                    return {}
+                raise
+
+        store, named_by, how = route.walk(territory, read)
+        need = {}
+        if how == route.NEAREST:
+            parts = sorted({p.get("item_code") for p in order.get("packed_items") or [] if p.get("item_code")})
+            need = route.need_of(order, door.non_stock(parts) if parts else set())
+        if need:                # Ship from: the nearest store with the stock (an order with no stock line routes as 1.1)
+            return self.route_by_stock(door, name, order, store, named_by, need)
         if not store:
             return _warning(no_store(territory))
         if route.routed(order, store):
@@ -203,17 +288,43 @@ class Service:
             raise
         if not route.can_ship(wh, order):
             return _warning(not_taken(store))
+        return self.write(door, name, order, store, named_by)
+
+    def route_by_stock(self, door, name: str, order: dict, home, named_by, need: dict) -> dict:
+        """The territory's own store if it holds every line, else the nearest Serving store that does (the shop's own tree
+        is the map); a store that cannot ship (a group, disabled, another company's, gone) is never chosen. If none holds
+        every line the territory's own store takes the order, as 1.1 did, and the answer says so."""
+        tree = door.tree()
+        near = route.by_distance(order["territory"], tree)      # the territory's own store is one of them
+        whs = door.stores(near) if near else {}
+        ok = [s for s in near if s in whs and route.can_ship(whs[s], order)]
+        stock = door.stock(sorted(need), ok) if ok else {}
+        pick = route.choose(home if home in ok else None, ok, need, stock)
+        if pick is None:
+            if not home:
+                return _warning(no_stock_no_store(order["territory"]))
+            if home not in ok:
+                return _warning(not_taken(home))
+            pick, why = home, route.SHORT
+        else:
+            why = "" if pick == home else route.STOCKED if home in ok or not home else route.OWN_OUT
+        if route.routed(order, pick):
+            return route.already(pick, named_by, why)
+        return self.write(door, name, order, pick, named_by, why)
+
+    def write(self, door, name: str, order: dict, store: str, named_by, why: str = "") -> dict:
+        """Write the order to ``store`` once, carrying ``modified`` as read; a stale write is answered, never retried."""
         try:
             saved = door.write(name, route.plan(order, store))
         except TenantError as e:
             if e.kind == STALE:                 # someone saved it meanwhile: never write over their edit, nor retry;
                 if route.routed(door.order(name), store):   # a second press (a double click, another copy) just routed it
-                    return route.already(store, named_by)
+                    return route.already(store, named_by, why)
                 return _warning(CHANGED)
             if e.code == 417:                   # the order's own fault (a field the shop now requires): never its text
                 return _warning(NOT_SAVED)
             raise
-        return route.sent(order, store, named_by, saved)
+        return route.sent(order, store, named_by, saved, why)
 
     def press(self, headers, raw: bytes) -> tuple[int, dict]:
         try:
