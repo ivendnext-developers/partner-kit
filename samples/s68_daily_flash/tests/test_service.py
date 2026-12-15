@@ -48,6 +48,7 @@ class FakeTenant:
         self.reports = {"FLS-1": {"name": "FLS-1", "flash_date": DAY, "company": CO, "workflow_state": fls.DRAFT,
                                   "flash_version": 1, "reopened": 0}}
         self.calls, self.writes, self.inserts, self.refuse, self.refuse_report, self.slow = [], [], [], None, None, {}
+        self.terminals = {}           # a till day's terminal fields, by its name; a read returns only the fields it names
         self.zone = "Africa/Nairobi"
         self.till = {DAY: TILL_ROWS[:4], "2025-12-10": LY_TILL}
         self.invoices = {DAY: [{"store": A, "net": 400.0, "count": 1}]}
@@ -97,9 +98,12 @@ class FakeTenant:
         if doctype == fls.TARGET:
             return TARGETS if f.get("target_date") == DAY else []
         if doctype == "POS Opening Entry":
+            days = [dict(o, **self.terminals.get(o["name"], {})) for o in OPENINGS]
             if f.get("status") == "Open":
-                return [o for o in OPENINGS if o["status"] == "Open" and o["period_start_date"][:10] < DAY]
-            return [o for o in OPENINGS if o["period_start_date"][:10] == DAY]
+                days = [o for o in days if o["status"] == "Open" and o["period_start_date"][:10] < DAY]
+            else:
+                days = [o for o in days if o["period_start_date"][:10] == DAY]
+            return [{k: o.get(k) for k in fields} for o in days]
         if doctype == "POS Closing Entry":
             return [{"name": "POS-CLO-3", "status": "Queued", "pos_opening_entry": "POS-OPE-3"}]
         if doctype == fls.REPORT:
@@ -198,6 +202,17 @@ class ServiceTest(unittest.TestCase):
         _, body = self.shop.writes[-1]
         self.assertEqual([(r["store"], r["hour"]) for r in body["hour_lines"]][:2], [(A, "07:00"), (A, "08:00")])
 
+    def test_s16_the_reads_name_each_tills_terminal(self):
+        self.assertIn("custom_pos_terminal as terminal", app.TILL_FIELDS)          # By till
+
+    def test_s17_tills_not_closed_are_named_by_the_terminal_the_till_day_read_names(self):
+        self.shop.terminals = {"POS-OPE-2": {"custom_active_pos_terminal": "Till C", "custom_shift_start_on_terminal": "Till C"},
+                               # closed at the till, its closing Queued: the closing cleared the active terminal, not this
+                               "POS-OPE-3": {"custom_active_pos_terminal": None, "custom_shift_start_on_terminal": "Till B"}}
+        self.press()
+        _, body = self.shop.writes[-1]
+        self.assertEqual([r["till"] for r in body["open_tills"]], ["A-2", "Till B", "Till C"])
+
     def test_s2_the_reads_name_the_day_the_company_last_year_and_the_report(self):
         self.press()
         calls = [c for c in self.shop.calls if c[0] in ("rows", "report")]
@@ -205,7 +220,7 @@ class ServiceTest(unittest.TestCase):
         nothing_sold = ["base_net_total", "!=", 0]          # a payment on account at the till sold nothing
         self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY], nothing_sold], till)
         self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", "2025-12-10"], nothing_sold], till)
-        self.assertEqual(sorted(c[3] for c in calls if c[1] == "POS Invoice"), ["", "pos_profile", "pos_profile"])
+        self.assertEqual(sorted(c[3] for c in calls if c[1] == "POS Invoice"), ["", "pos_profile, custom_pos_terminal", "pos_profile, custom_pos_terminal"])
         (one,) = [c for c in calls if c[1] == "POS Invoice" and not c[3]]      # the day's sales one by one: the day's
         self.assertEqual(json.loads(one[2]), [["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY],
                                               nothing_sold])

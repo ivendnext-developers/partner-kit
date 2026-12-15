@@ -204,6 +204,33 @@ class NotClosed(unittest.TestCase):
         self.assertEqual(f["tills_not_closed"], 3)
 
 
+class ByTerminal(unittest.TestCase):
+    """A till on the flash is the POS Terminal: a store with four terminals on one POS Profile shows four tills."""
+    ROWS = [{"till": "A-1", "terminal": "Till 1", "net": 600.0, "tax": 96.0, "gross": 696.0, "count": 6, "change_given": 10.0},
+            {"till": "A-1", "terminal": "Till 2", "net": 400.0, "tax": 64.0, "gross": 464.0, "count": 4, "change_given": 20.0},
+            {"till": "A-2", "terminal": None, "net": 500.0, "tax": 80.0, "gross": 580.0, "count": 4},     # no terminal on it
+            {"till": "A-2", "terminal": "Till 2", "net": 50.0, "tax": 8.0, "gross": 58.0, "count": 1},   # one terminal, two profiles
+            {"till": "X-9", "terminal": "Till 9", "net": 9999.0, "tax": 0, "gross": 9999.0, "count": 1}]
+
+    def test_by_till_is_by_terminal_else_profile_and_the_sums_hold(self):
+        f = flash(till_rows=self.ROWS)
+        self.assertEqual([(r["store"], r["till"], r["sales"], r["transactions"]) for r in f["till_lines"]],
+                         [(A, "A-2", 500.0, 4), (A, "Till 1", 600.0, 6), (A, "Till 2", 450.0, 5)])
+        self.assertEqual(f["till_sales"], 1550.0)       # the store's sums do not move
+        self.assertEqual(sum(r["sales"] for r in f["till_lines"]), f["till_sales"])
+        self.assertEqual([s["transactions"] for s in f["store_lines"] if s["store"] == A], [15 + 1])   # its tills' 15, its invoice
+        self.assertEqual(flash(till_rows=self.ROWS)["tender_lines"], flash(till_rows=[dict(r, terminal=None) for r in self.ROWS])["tender_lines"])
+
+    def test_a_till_day_not_closed_is_named_by_its_terminal(self):
+        opens = [dict(OPENINGS[1], custom_shift_start_on_terminal="Till C"),
+                 dict(OPENINGS[2], custom_shift_start_on_terminal="Till B"),     # its closing Queued
+                 OPENINGS[3]]                                     # no terminal on it: its profile
+        f = flash(open_tills=fls.not_closed(opens, CLOSINGS, DAY))
+        self.assertEqual([(r["store"], r["till"]) for r in f["open_tills"]], [(A, "A-2"), (B, "Till B"), (C, "Till C")])
+        self.assertTrue(all("terminal" not in r for r in f["open_tills"]))     # only the table's own columns are written
+        self.assertIn("Till B (", f["summary"])
+
+
 class Summary(unittest.TestCase):
     def test_the_summary_says_the_day(self):
         s = flash()["summary"]

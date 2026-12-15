@@ -24,6 +24,16 @@ C = "test_core."
 MF = "test_manifest.ManifestTest."
 
 CANARIES = [
+    ("the till days are read with their terminal", S, '"pos_closing_entry",\n                  "custom_shift_start_on_terminal"]', '"pos_closing_entry"]',
+     T + "test_s17_tills_not_closed_are_named_by_the_terminal_the_till_day_read_names"),
+    ("by till is by terminal", D, '(tills[till], _text(r.get("terminal")) or till)', "(tills[till], till)",
+     C + "ByTerminal.test_by_till_is_by_terminal_else_profile_and_the_sums_hold"),
+    ("the sums are read by terminal", S, 'group_by="pos_profile, custom_pos_terminal")', 'group_by="pos_profile")',
+     T + "test_s2_the_reads_name_the_day_the_company_last_year_and_the_report"),
+    ("a till day not closed is named by its terminal", D, '"till": _text(t.get("terminal")) or t["till"]})', '"till": t["till"]})',
+     C + "ByTerminal.test_a_till_day_not_closed_is_named_by_its_terminal"),
+    ("only the open-till table's columns are written", D, '{k: v for k, v in t.items() if k != "terminal"}', "t",
+     C + "ByTerminal.test_a_till_day_not_closed_is_named_by_its_terminal"),
     ("the press's signature is checked", S, "        if not secrets or all(fls.verify(ts, sig, raw, s.decode()) for s in secrets):",
      "        if not secrets:", T + "test_s6_a_press_signed_with_another_secret_or_too_old_is_refused_before_any_read"),
     ("a stale press is refused", D, " or abs((now or time.time()) - int(ts)) > SKEW_S:", ":",

@@ -8,7 +8,7 @@ not closed, named. The service works it out on a schedule and on the Desk button
   made by a till's close by store (the invoices channel), the day and the same weekday last year;
 - the engine's **Tender Collection Report** (*Report By* POS), through ``run_report``: each till's takings by tender;
 - **POS Opening Entry** and **POS Closing Entry**: a till day still open, or its closing still Queued or Failed;
-- the tills (**POS Profile**: store, company), the company's stores (**Warehouse**) and the day targets (*PP FLS Target*).
+- the tills (**POS Profile**: store, company; a till on the flash is the **POS Terminal** a sale or till day names, else its profile), the company's stores (**Warehouse**) and the day targets (*PP FLS Target*).
 
 ``figures`` turns those answers into the report's fields and rows; ``summary_of`` says it in one paragraph (the e-mail's
 words); ``verify``, ``report_of_press`` and ``message`` are the Desk button's, as S54's (``samples/s54_sell_through/
@@ -242,7 +242,8 @@ def not_closed(openings: list, closings: list, day: datetime.date) -> list[dict]
     """The till days of ``day`` not closed, and every earlier till day still not closed: a till day whose closing is
     still Queued or Failed, or a till day still Open with no closing. A closing's merge leaves its till day Open until it
     succeeds (the merge marks it Queued, and only a merge that worked closes the till day), so the closing decides first.
-    ``openings`` are POS Opening Entry rows (``name``, ``pos_profile``, ``user``, ``status``, ``period_start_date``);
+    ``openings`` are POS Opening Entry rows (``name``, ``pos_profile``, ``user``, ``status``, ``period_start_date``, and
+    ``custom_shift_start_on_terminal``: the till day's POS Terminal, which a suspend or a closing leaves in place);
     ``closings`` POS Closing Entry rows still Queued or Failed (``name``, ``status``, ``pos_opening_entry``)."""
     closing = {}
     for c in closings:
@@ -262,7 +263,9 @@ def not_closed(openings: list, closings: list, day: datetime.date) -> list[dict]
             continue
         if started > day.isoformat():         # opened after the day: not the day's
             continue
-        out.append({"till": _text(o.get("pos_profile")), "cashier": _text(o.get("user")),
+        out.append({"till": _text(o.get("pos_profile")),
+                    "terminal": _text(o.get("custom_shift_start_on_terminal")),
+                    "cashier": _text(o.get("user")),
                     "opened": _text(o.get("period_start_date"))[:19], "why": why, "opening_entry": o["name"]})
     return sorted(out, key=lambda r: (r["till"], r["opened"], r["opening_entry"]))
 
@@ -285,7 +288,7 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
             offsets: dict | None = None) -> dict:
     """The report's fields and rows.
 
-    ``till_rows``: POS Invoice sums by till (``till``, ``net``, ``tax``, ``gross``, ``count``, ``change_given``: the change
+    ``till_rows``: POS Invoice sums by till and terminal (``till``: the POS Profile, ``terminal``, ``net``, ``tax``, ``gross``, ``count``, ``change_given``: the change
     given in cash, which the till's close takes off the cash it counts); ``invoice_rows``: Sales
     Invoice sums by store (``store``, ``net``, ``count``); the same two for last year; ``tender_rows``: the Tender
     Collection Report's rows (``store``, ``pos``, ``tender``, ``sales``, ``refund``, ``net``); ``targets``: PP FLS Target
@@ -299,7 +302,7 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
         return by_store.setdefault(s, {"store": s, "till_sales": 0.0, "invoice_sales": 0.0, "transactions": 0,
                                        "target": None, "last_year": 0.0, "ly_sold": False})
 
-    till_lines = []
+    by_till: dict = {}                 # (store, till): a till is the POS Terminal its sales name, else their POS Profile
     for r in till_rows:
         till = _text(r.get("till"))
         if till not in tills:              # another company's till
@@ -307,9 +310,11 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
         s = store_row(tills[till])
         s["till_sales"] += _num(r.get("net"))
         s["transactions"] += int(_num(r.get("count")))
-        till_lines.append({"store": tills[till], "till": till, "sales": _r(_num(r.get("net"))),
-                           "tax": _r(_num(r.get("tax"))), "gross": _r(_num(r.get("gross"))),
-                           "transactions": int(_num(r.get("count")))})
+        line = by_till.setdefault((tills[till], _text(r.get("terminal")) or till), [0.0, 0.0, 0.0, 0])
+        line[0] += _num(r.get("net"))
+        line[1] += _num(r.get("tax"))
+        line[2] += _num(r.get("gross"))
+        line[3] += int(_num(r.get("count")))
     for r in invoice_rows:
         s = store_row(_text(r.get("store")) or NO_STORE)
         s["invoice_sales"] += _num(r.get("net"))
@@ -375,10 +380,14 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
     tender_lines = [{"store": st, "tender": tn, "takings": _r(v[0]), "refunds": _r(v[1])}
                     for (st, tn), v in sorted(by_tender.items())]
     takings = sum(v[0] for v in by_tender.values())
-    till_lines.sort(key=lambda r: (r["store"], r["till"]))
-    mine = [t for t in open_tills if t["till"] in tills]
-    for t in mine:
-        t["store"] = tills[t["till"]]
+    till_lines = [{"store": st, "till": tl, "sales": _r(v[0]), "tax": _r(v[1]), "gross": _r(v[2]), "transactions": v[3]}
+                  for (st, tl), v in sorted(by_till.items())]
+    mine = []                          # each till day of the company's tills, named by its terminal, else its profile
+    for t in open_tills:
+        if t["till"] in tills:
+            mine.append({**{k: v for k, v in t.items() if k != "terminal"}, "store": tills[t["till"]],
+                         "till": _text(t.get("terminal")) or t["till"]})
+    mine.sort(key=lambda r: (r["store"], r["till"], r["opened"], r["opening_entry"]))
 
     out = {"flash_date": day.isoformat(), "company": company, "currency": currency,
            "sales": _r(total["sales"]), "till_sales": _r(total["till_sales"]),

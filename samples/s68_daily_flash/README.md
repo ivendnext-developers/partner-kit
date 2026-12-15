@@ -72,10 +72,10 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 ## How the figures are made
 
-- **Sales before tax** are the till's totals (`base_net_total` of the day's submitted POS Invoices, returns taken off) and the invoices' (`base_net_total` of the day's submitted Sales Invoices that a till's day close did not make: those are the till's sales again). The record API adds them up by till and by store (`sum(...)` with `group_by`), so a chain of 750 tills is one read.
-- **Takings** come from the retailer's Tender Collection Report, *Report By* POS, through `run_report`: each till's takings by tender, with refunds taken off and loyalty points redeemed shown as a separate tender, added up by store. The report counts cash as it was handed over, so the app shows the change given (the POS Invoices' `base_change_amount`) as a separate line and takes it off, as the till's close does.
+- **Sales before tax** are the till's totals (`base_net_total` of the day's submitted POS Invoices, returns taken off) and the invoices' (`base_net_total` of the day's submitted Sales Invoices that a till's day close did not make: those are the till's sales again). The record API adds them up by till and by store (`sum(...)` with `group_by`), so a chain of 750 tills is one read. A till is the **POS Terminal** its sales name, else their POS Profile (a sale with no terminal on it, such as one entered straight as a POS Invoice, shows under its profile): a store with four terminals on one profile shows four tills in *By till*.
+- **Takings** come from the retailer's Tender Collection Report, *Report By* POS, through `run_report`: each POS Profile's takings by tender, with refunds taken off and loyalty points redeemed shown as a separate tender, added up by store. The report counts cash as it was handed over, so the app shows the change given (the POS Invoices' `base_change_amount`) as a separate line and takes it off, as the till's close does.
 - The app does not count **a sale that sold nothing** (a payment on account or a layaway instalment taken at the till).
-- **A till not closed** is a till day (POS Opening Entry) whose closing (POS Closing Entry) is still *Queued* or *Failed*, or a till day still *Open* with no closing, of the day or earlier. A closing's merge leaves its till day *Open* until it works, so the app reads the closing first.
+- **A till not closed** is a till day (POS Opening Entry) whose closing (POS Closing Entry) is still *Queued* or *Failed*, or a till day still *Open* with no closing, of the day or earlier. A closing's merge leaves its till day *Open* until it works, so the app reads the closing first. Each is named by its till day's POS Terminal, else its POS Profile.
 - **Customers named:** the app reads the day's till sales one by one (the till, who rang it, its customer and its time; the same sales the sums count) and counts a sale as named when its customer is neither its store's cash customer nor the default customer (POS Profile *Customer*) of any of that store's tills. A refund is not counted. Only the counts reach the flash, never a customer's name. The stores are read with every field, so a site whose stores have no cash customer field still works the flash out.
 - **Till use** counts the same sales, refunds included, by store, hour and quarter of the hour, from each sale's time on the store's own clock (its time zone, when the store has one, else the site's), and the tills that rang in each hour (each POS Terminal a sale names, else its POS Profile). Hours with no sale are left out.
 - **The day** is the site's day, in its time zone from System Settings.
@@ -94,6 +94,10 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - The branch's end-of-day mail is iVendNext's **Auto Email Report** of any report, set up in Desk: no app is needed for it.
 
 ## Versions
+
+### 0.2.1
+
+- **By till** and **Tills not closed** name each till by its **POS Terminal**, else its POS Profile: a store with four terminals on one profile reads four tills. Only the service changes, so every installed flash shows it from its next working out, with no update.
 
 ### 0.2.0
 
