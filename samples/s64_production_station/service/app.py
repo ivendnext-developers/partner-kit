@@ -10,7 +10,8 @@ buttons (standard library only).
     GET  /page.js · /code128.js · /page.css · /ivn-kit.css · /ivn-kit.js   (the kit's own two files, pinned beside the page)
     POST /pst/board     {"s", "t"}                                 →  200 {"state": "open", "colour", "workers", …}
     POST /pst/tag       {"s", "t", "worker", "category", "price"}  →  200 {"state": "tagged", "tag": {…}} | refused
-    POST /pst/undo      {"s", "t"}                                 →  200 {"state": "undone", "tag": {…}} | refused
+    POST /pst/undo      {"s", "t", "tag"}                          →  200 {"state": "undone", "tag": {…}} | refused
+    POST /pst/tags      {"s", "t"}                                 →  200 {"state": "open", "tags": […], "more": n} (0.3.0)
     POST /pst/cart      {"s", "t", "warehouse"}                    →  200 {"state": "sent", "cart", "pieces", …} | refused
     A FRESH COUNTER's station (0.2.0: its *Fresh counter* names a counter of its settings) reads its own board, and:
     POST /pst/make      {"s", "t", "worker", "item", "qty", "req"}           →  200 {"state": "posted", "entry", …} | refused
@@ -105,6 +106,7 @@ SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when i
 LEASE_S = 60                         # a cart written this recently is being posted by another call
 CACHE_MAX = 2000
 TAGS_MAX = 5000                      # tags one cart, or one read of a report, takes
+TAGS_SHOWN = 100                     # 0.3.0: this cart's tags listed on the station, newest first
 GROUP_PAGE, RAW_PAGE, RAW_PAGES = 5000, 1000, 20   # a grouped read; else rows read a page at a time
 STATIC = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js", "text/javascript; charset=utf-8"),
           "/code128.js": ("code128.js", "text/javascript; charset=utf-8"),
@@ -460,21 +462,37 @@ class Service:
     def unsent(self, station: str) -> list:
         return [["station", "=", station], ["cart", "is", "not set"], ["void", "=", 0]]
 
-    def board(self, door, site: str, s: dict, settings: dict) -> dict:
+    def board(self, door, site: str, s: dict, settings: dict, body: dict | None = None) -> dict:
         counter = pst.counter_of(settings, s)
         if counter is not None or pst.text(s.get("counter"), 80):
             return self.fresh_board(door, site, s, settings, counter)
         today = self.site_now(door, site).date()
+        worker = pst.text((body or {}).get("worker"), 80)
+        mine = None                     # 0.3.0: the worker's own tags today, at every station, beside her name
+        if worker and worker in pst.workers(settings):
+            mine = pst.num(door.call("get_count", query={"doctype": pst.dt("Tag"), "filters": json.dumps(
+                [["worker", "=", worker], ["tagged_on", "=", today.isoformat()], ["void", "=", 0]])}))
         colour = pst.colour_of(settings, today)
         points = pst.price_points(settings)
         count = door.call("get_count", query={"doctype": pst.dt("Tag"), "filters": json.dumps(self.unsent(s["name"]))})
+        # 0.3.0: a cart whose tags are stamped but which is not sent (a place refused, an answer lost): Send cart continues it
+        open_cart = bool(door.rows(pst.dt("Cart"), ["name"], [["open_for", "=", s["name"]]], limit=1))
         one_day = bool(colour) and colour[1] == today and pst.day_of(settings.get("day_colour_on")) == today \
             and pst.text(settings.get("day_colour"), 40) == colour[0]       # the lead's colour for today alone
         return {"state": "open", "title": (s.get("title") or s["name"])[:80], "colour": colour[0] if colour else "",
                 "one_day": one_day,
                 "workers": pst.workers(settings), "categories": [{"name": c, "prices": p} for c, p in points.items()],
                 "places": pst.places(settings), "cart": pst.num(count), "tag": pst.tag_size(settings),
-                "currency": pst.text(settings.get("currency"), 3)}
+                "currency": pst.text(settings.get("currency"), 3), "today": mine, "open_cart": open_cart}
+
+    def tags(self, door, s: dict) -> dict:
+        """0.3.0: this cart's tags, newest first (the last ``TAGS_SHOWN``), so a worker takes back the wrong one, not only
+        the last. Taking one back is ``undo`` with its name: refused once the cart has it."""
+        rows = door.rows(pst.dt("Tag"), ["name", "price", "category", "worker"], self.unsent(s["name"]),
+                         limit=TAGS_SHOWN + 1, order_by="creation desc")
+        return {"state": "open", "tags": [{"name": r["name"], "price": r.get("price"), "category": r.get("category"),
+                                           "worker": r.get("worker")} for r in rows[:TAGS_SHOWN]],
+                "more": len(rows) > TAGS_SHOWN}
 
     def item(self, door, site: str, category: str, colour: str) -> dict | None:
         key = (site, category, colour.lower())
@@ -546,7 +564,7 @@ class Service:
     def undo(self, door, s: dict, body: dict) -> dict:
         """The tag the page names (its last tag), else the station's last unsent one, taken back. A tag already taken
         back answers as taken back (an earlier answer was lost); a tag written since it was read is not taken back."""
-        fields = ["name", "price", "category", "colour", "void", "cart", "station", "modified"]
+        fields = ["name", "price", "category", "colour", "void", "cart", "station", "modified", "worker"]
         named = pst.text(body.get("tag"))
         if named:
             rows = door.rows(pst.dt("Tag"), fields, [["name", "=", named], ["station", "=", s["name"]]], limit=1)
@@ -563,7 +581,7 @@ class Service:
                     return _refused("no_undo")
                 raise
         return {"state": "undone", "tag": {"name": r["name"], "price": r.get("price"), "category": r.get("category"),
-                                           "colour": r.get("colour")}}
+                                           "colour": r.get("colour"), "worker": r.get("worker")}}
 
     # ── Cart full: the stock (Tier S) ──
     def _posted(self, door, cart: str, purpose: str) -> str | None:
@@ -1243,7 +1261,9 @@ class Service:
         try:
             site, door, s, settings = self.opened(body)
             if path == "/pst/board":
-                return 200, self.board(door, site, s, settings)
+                return 200, self.board(door, site, s, settings, body)
+            if path == "/pst/tags":
+                return 200, self.tags(door, s)
             if path == "/pst/tag":
                 return 200, self.tag(door, site, s, settings, body)
             if path == "/pst/undo":
@@ -1296,7 +1316,7 @@ class Service:
             return _json(*shops.handle(self.store, self.app, path, headers, raw))
         if path in SUBS:
             return _json(*self.press(SUBS[path], headers, raw))
-        if path in ("/pst/board", "/pst/tag", "/pst/undo", "/pst/cart") or path in FRESH:
+        if path in ("/pst/board", "/pst/tag", "/pst/undo", "/pst/tags", "/pst/cart") or path in FRESH:
             return _json(*self.station_call(path, raw))
         return _json(404, {"error": "not found"})
 

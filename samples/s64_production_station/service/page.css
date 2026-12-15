@@ -9,8 +9,13 @@
 .pst-colour { margin: 0; padding: var(--ivn-s2) var(--ivn-s4); border-radius: var(--ivn-radius-pill); font-size: 1.35rem;
   font-weight: 800; background: var(--ivn-primary-tint); color: var(--ivn-text); }
 .pst-who { margin: 0; margin-inline-start: auto; font-size: 1.2rem; font-weight: 600; }
+.pst-today { margin: 0; padding: var(--ivn-s1) var(--ivn-s3); border-radius: var(--ivn-radius-pill); font-size: 1.2rem;
+  font-weight: 700; background: var(--ivn-surface-2); }
 .pst-change { min-block-size: 3rem; font-size: 1.05rem; }
-.pst-note { margin: var(--ivn-s3) var(--ivn-s4) 0; font-size: 1.15rem; font-weight: 600; }
+/* 0.3.0: the note is a strip that always keeps its room, so a Printed line never pushes the tiles under the next tap */
+.pst-note { margin: var(--ivn-s3) var(--ivn-s4) 0; font-size: 1.15rem; font-weight: 600; line-height: 1.45;
+  min-block-size: calc(2 * 1.45 * 1.15rem + 2 * var(--ivn-s3)); }   /* two lines and the banner's padding (border-box) */
+.pst-note.is-empty { visibility: hidden; }
 .pst-note.is-good { background: var(--ivn-pill-green-bg); color: var(--ivn-pill-green-ink); }
 .pst-main { flex: 1 1 auto; padding: var(--ivn-s4); overflow-wrap: anywhere; }
 .pst-ask { margin: 0 0 var(--ivn-s4); font-size: 1.4rem; }
@@ -27,7 +32,11 @@
 .pst-tile:disabled, .pst-act:disabled { opacity: .55; cursor: wait; }
 .pst-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ivn-s3); padding: var(--ivn-s3) var(--ivn-s4);
   background: var(--ivn-surface); border-block-start: 1px solid var(--ivn-border); }
-.pst-count { margin: 0; margin-inline-end: auto; font-size: 1.3rem; font-weight: 700; }
+.pst-count.ivn-btn { margin-inline-end: auto; min-block-size: 3.6rem; font-size: 1.3rem; font-weight: 700; }
+.pst-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ivn-s2); }
+.pst-list li { display: flex; align-items: center; gap: var(--ivn-s3); font-size: 1.2rem; }
+.pst-list li span { margin-inline-end: auto; }
+.pst-more { margin: var(--ivn-s3) 0 0; }
 .pst-act.ivn-btn { min-block-size: 3.6rem; padding: 0 var(--ivn-s5); font-size: 1.2rem; font-weight: 700; }
 .pst-dialog .pst-tiles { padding: var(--ivn-s4); }
 
@@ -45,6 +54,9 @@
   .pst-tag-bars { inline-size: 100%; display: flex; justify-content: center; }
   .pst-tag-bars svg { inline-size: 100%; display: block; }
   .pst-tag-digits { font-size: 2.4mm; letter-spacing: .3mm; }
+  /* 0.3.0: a sent cart's slip on the same label: where it goes (two lines at most), then the cart and its pieces */
+  .pst-tag.is-slip .pst-tag-price { font-size: 5mm; white-space: normal; overflow-wrap: anywhere; }
+  .pst-tag.is-slip .pst-tag-digits { font-size: 3.4mm; font-weight: 700; }
 }
 
 /* a fresh counter (0.2.0): the quantity boxes */

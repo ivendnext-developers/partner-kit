@@ -14,9 +14,10 @@
   <h1 id="title" class="pst-title" dir="auto"></h1>
   <p id="colour" class="pst-colour" dir="auto"></p>
   <p id="who" class="pst-who" dir="auto" hidden></p>
+  <p id="today" class="pst-today" hidden></p>
   <button id="change" type="button" class="ivn-btn pst-change" hidden></button>
 </header>
-<p id="note" class="ivn-banner pst-note" role="status" dir="auto" hidden></p>
+<p id="note" class="ivn-banner pst-note is-empty" role="status" dir="auto"></p>
 <main class="pst-main">
   <h2 id="workers-title" class="pst-ask" hidden></h2>
   <div id="workers" class="pst-tiles" hidden></div>
@@ -35,7 +36,7 @@
   </div>
 </main>
 <footer id="foot" class="pst-foot" hidden>
-  <p id="count" class="pst-count"></p>
+  <button id="count" type="button" class="ivn-btn pst-count"></button>
   <button id="undo" type="button" class="ivn-btn pst-act"></button>
   <button id="full" type="button" class="ivn-btn ivn-btn-primary pst-act"></button>
 </footer>
@@ -43,6 +44,11 @@
   <div class="ivn-dialog-head"><h2 id="places-title" class="ivn-dialog-title"></h2></div>
   <div id="places" class="ivn-dialog-body pst-tiles"></div>
   <div class="ivn-dialog-foot"><button id="places-close" type="button" class="ivn-btn" data-ivn-close="close"></button></div>
+</dialog>
+<dialog id="tags-dialog" class="ivn-dialog pst-dialog">
+  <div class="ivn-dialog-head"><h2 id="tags-title" class="ivn-dialog-title"></h2></div>
+  <div class="ivn-dialog-body"><ul id="tags-list" class="pst-list"></ul><p id="tags-more" class="pst-more" hidden></p></div>
+  <div class="ivn-dialog-foot"><button id="tags-close" type="button" class="ivn-btn" data-ivn-close="close"></button></div>
 </dialog>
 <div id="tag" class="pst-tag" aria-hidden="true">
   <p id="tag-price" class="pst-tag-price"></p>

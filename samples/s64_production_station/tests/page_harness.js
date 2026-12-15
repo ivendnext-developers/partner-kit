@@ -4,7 +4,7 @@
 // filled at that moment. S59's harness shape (samples/s59_kitchen_screen/tests/page_harness.js), without the layout.
 //
 //   node page_harness.js '<json options>'   → prints one JSON answer
-//   options: {answers: {"/pst/board": [...], ...}, steps: ["tap:<tile words>", "click:<element id>", "hash:<new hash>",
+//   options: {answers: {"/pst/board": [...], ...}, steps: ["tap:<tile words>", "click:<element id>", "back:<tag name>", "hash:<new hash>",
 //             "type:<box id>=<value>", "submit:<form id>"],
 //             hash, languages, storage ({} or "throws")}
 "use strict";
@@ -83,7 +83,8 @@ async function run(opts) {
       const bars = byId["tag-bars"].children[0];
       prints.push({ title: doc.title, price: byId["tag-price"].textContent, what: byId["tag-what"].textContent,
                     digits: byId["tag-digits"].textContent, bars: bars ? bars.children.length : 0,
-                    viewBox: bars ? bars.getAttribute("viewBox") : "", width: byId.tag.style.width, height: byId.tag.style.height });
+                    viewBox: bars ? bars.getAttribute("viewBox") : "", width: byId.tag.style.width, height: byId.tag.style.height,
+                    slip: byId.tag.classList.contains("is-slip") });
     },
     ivnKit: { openDialog(el) { el.open = true; }, closeDialog(el) { el.open = false; } },
   };
@@ -113,6 +114,11 @@ async function run(opts) {
       const t = tiles().find((x) => x.textContent === what);
       t.click(); t.click();
     } else if (kind === "click") byId[what].click();
+    else if (kind === "back") {                     // a listed tag's own Take back
+      const b = body.all().find((e) => e.getAttribute && e.getAttribute("data-tag") === what);
+      if (!b) throw new Error("no listed tag " + what);
+      b.click();
+    }
     else if (kind === "advance") clock.t += Number(what);
     else if (kind === "type") { const [id, v] = what.split("="); doc.getElementById(id).value = v; }   // a box typed into
     else if (kind === "submit") (byId[what].listeners.submit || []).forEach((fn) => fn({ preventDefault() {} }));
@@ -129,6 +135,9 @@ async function run(opts) {
     fields: body.all().filter((e) => e.tagName === "INPUT" && !hiddenUp(e)).map((e) => ({ id: e.id, value: e.value || "" })),
     labels: body.all().filter((e) => e.tagName === "SPAN" && !hiddenUp(e)).map((e) => e.textContent),
     workersTitle: shown("workers-title"), dialogOpen: !!byId["places-dialog"].open, lang: html.getAttribute("lang"),
+    today: shown("today"), tagsOpen: !!byId["tags-dialog"].open, more: shown("tags-more"),
+    listed: byId["tags-list"].children.map((li) => li.children[0].textContent),
+    noteHidden: byId.note.hidden, noteEmpty: byId.note.classList.contains("is-empty"),
     printed: body.getAttribute("data-printed"), docTitle: doc.title,
     words: { undo: byId.undo.textContent, full: byId.full.textContent, change: byId.change.textContent },
   };

@@ -466,6 +466,64 @@ class Folds(Base):
         self.assertEqual((t["tagged_on"], t["hour"]), ("2026-11-09", 1))
 
 
+class Station030(Base):
+    """0.3.0, from the thrift walk: the worker's own count today, this cart's tags each taken back on its own, and a cart
+    that books exactly the tags left in it."""
+    def test_the_board_read_for_a_worker_counts_her_tags_today_at_every_station(self):
+        self.tag(); self.tag(6.99); self.tag(6.99, "Men's shirts", "Ben")
+        signed(self.svc, "/pst/link", "PP PST Station", ["PST-S-00002"], F.SECRET, self.clock())
+        mine, self.token = self.token, self.shop.db["PP PST Station"]["PST-S-00002"]["link"].split("&t=")[1]
+        self.tag(19.99)                                                        # Ana at the other station too
+        self.token = mine
+        self.call("/pst/undo")                                                 # Ben's shirt taken back: not counted
+        self.assertEqual(self.call("/pst/board", worker="Ana")[1]["today"], 3)
+        self.assertEqual(self.call("/pst/board", worker="Ben")[1]["today"], 0)
+        self.assertIsNone(self.call("/pst/board")[1]["today"])                 # no worker named: no count
+        self.assertIsNone(self.call("/pst/board", worker="Zed")[1]["today"])   # not one of the settings' workers
+        self.later(86400)                                                      # tomorrow: a new day
+        self.assertEqual(self.call("/pst/board", worker="Ana")[1]["today"], 0)
+
+    def test_the_carts_tags_are_listed_newest_first_and_any_one_is_taken_back(self):
+        a = self.tag(4.99)["tag"]["name"]; b = self.tag(6.99)["tag"]["name"]; c = self.tag(6.99, "Men's shirts", "Ben")["tag"]["name"]
+        got = self.call("/pst/tags")[1]
+        self.assertEqual(([t["name"] for t in got["tags"]], got["more"]), ([c, b, a], False))
+        self.assertEqual(got["tags"][0], {"name": c, "price": 6.99, "category": "Men's shirts", "worker": "Ben"})
+        u = self.call("/pst/undo", tag=b)[1]
+        self.assertEqual((u["state"], u["tag"]["name"], u["tag"]["worker"]), ("undone", b, "Ana"))
+        self.assertEqual([t["name"] for t in self.call("/pst/tags")[1]["tags"]], [c, a])
+
+    def test_a_cart_after_a_middle_tag_is_taken_back_books_exactly_the_tags_left(self):
+        self.tag(4.99); mid = self.tag(19.99)["tag"]["name"]; self.tag(6.99, "Men's shirts", "Ben")
+        self.call("/pst/undo", tag=mid)
+        a = self.call("/pst/cart", warehouse=F.STORE)[1]
+        self.assertEqual((a["state"], a["pieces"]), ("sent", 2))
+        (rc,), (tr,) = self.shop.entries("Material Receipt"), self.shop.entries("Material Transfer")
+        self.assertEqual(sorted((i["item_code"], i["qty"]) for i in rc["items"]), [("SHIRT-BLU", 1), ("TOPS-BLU", 1)])
+        self.assertEqual(sorted((i["item_code"], i["qty"]) for i in tr["items"]), [("SHIRT-BLU", 1), ("TOPS-BLU", 1)])
+        self.assertEqual(self.shop.db["PP PST Tag"][mid].get("cart"), None)
+        self.assertEqual(self.call("/pst/undo", tag=mid)[1]["state"], "undone")            # still taken back (an answer lost)
+        sent = [t["name"] for t in self.shop.tags() if t.get("cart") == a["cart"]][0]
+        self.assertEqual(self.call("/pst/undo", tag=sent)[1], {"state": "refused", "why": "no_undo"})   # in a sent cart
+        self.assertEqual(self.call("/pst/tags")[1]["tags"], [])
+
+    def test_a_cart_received_but_not_sent_shows_on_the_board_as_open(self):
+        self.tag()
+        self.assertFalse(self.call("/pst/board")[1]["open_cart"])
+        self.shop.fail["insert:Stock Entry"] = (1, "down")          # the receipt posts, the transfer gets no answer
+        self.assertEqual(self.call("/pst/cart", warehouse=F.STORE)[0], 503)
+        b = self.call("/pst/board")[1]
+        self.assertEqual((b["cart"], b["open_cart"]), (0, True))        # stamped, received, not sent: Send cart continues
+        self.later(app.LEASE_S + 1)
+        self.assertEqual(self.call("/pst/cart", warehouse=F.OUTLET)[1]["state"], "sent")
+        self.assertFalse(self.call("/pst/board")[1]["open_cart"])
+
+    def test_only_the_last_hundred_are_listed(self):
+        for _ in range(app.TAGS_SHOWN + 1):
+            self.tag()
+        got = self.call("/pst/tags")[1]
+        self.assertEqual((len(got["tags"]), got["more"]), (app.TAGS_SHOWN, True))
+
+
 class WorkOut(Base):
     def setUp(self):
         super().setUp()
