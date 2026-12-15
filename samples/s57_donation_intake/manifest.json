@@ -3,7 +3,7 @@
  "app": "pp_don",
  "prefix": "PP DON",
  "title": "Donation intake with a donor receipt",
- "version": "0.1.4",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
  "description": "A charity or thrift store's record of donated goods taken in, kept in Desk. Each PP DON Donation holds the donor (one of the retailer's customers, whose name and e-mail it shows, or a donor typed in, or no one named), the donor's address for the receipt, the store that took the goods in and the day, and the goods: each kind, what it is, how many (items, bags or boxes) and its condition. A workflow moves it Received, then Give receipt to Receipt given, or Cancel to Cancelled; once a donation is Receipt given or Cancelled, a save rule stops its donor, store, day and goods from changing. The receipt, the report and the retailer's own e-mail read the donation's step, which Duplicate never copies. It prints as the donor receipt under the retailer's own letter head, which states no value for the goods; Print opens it by default. The report Donations lists every donation not cancelled, newest first. A field on Stock Entry, Donation, names the donation whose goods a Material Receipt takes into stock (the Stock Entry list filters by it); a customer's donations show under the customer. The lock is on from the install. The app moves no money and changes no stock, and calls nothing outside: no service, no outside address.",
  "allowed_urls": [],
@@ -116,37 +116,12 @@
    ],
    "fields": [
     {
-     "fieldname": "customer",
-     "fieldtype": "Link",
-     "label": "Customer",
-     "options": "Customer",
-     "in_standard_filter": 1,
-     "description": "When the donor is one of your customers. Optional: a donor who is not one is typed below."
-    },
-    {
-     "fieldname": "customer_name",
-     "fieldtype": "Data",
-     "label": "Customer name",
-     "fetch_from": "customer.customer_name",
-     "read_only": 1,
-     "description": "The customer's name, as the receipt prints it when no donor is typed. Change it on the customer."
-    },
-    {
-     "fieldname": "customer_email",
-     "fieldtype": "Data",
-     "label": "Customer's e-mail",
-     "options": "Email",
-     "fetch_from": "customer.custom_email",
-     "read_only": 1,
-     "description": "The customer's Email, as the till keeps it. Your own Notification can send the receipt to it."
-    },
-    {
      "fieldname": "donor_name",
      "fieldtype": "Data",
      "label": "Donor",
      "bold": 1,
      "in_list_view": 1,
-     "description": "A donor who is not one of your customers, as the receipt names them. Leave the donor and the customer blank for a donor who gives no name: the receipt then says an anonymous donor."
+     "description": "A donor who is not one of your customers, as the receipt names them. Leave the donor and the customer blank for a donor who gives no name: the receipt says an anonymous donor."
     },
     {
      "fieldname": "donor_phone",
@@ -168,6 +143,32 @@
      "description": "Printed on the receipt, for a donor who wants it there."
     },
     {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "in_standard_filter": 1,
+     "description": "When the donor is one of your customers. Optional: a donor who is not one is typed below."
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "fetch_from": "customer.customer_name",
+     "read_only": 1,
+     "description": "The customer's name, as the receipt prints it when no donor is typed. Change it on the customer.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "customer_email",
+     "fieldtype": "Data",
+     "label": "Customer's e-mail",
+     "options": "Email",
+     "fetch_from": "customer.custom_email",
+     "read_only": 1,
+     "description": "The customer's Email, as the till keeps it. Your own Notification can send the receipt to it."
+    },
+    {
      "fieldname": "col1",
      "fieldtype": "Column Break",
      "label": ""
@@ -175,12 +176,12 @@
     {
      "fieldname": "store",
      "fieldtype": "Link",
-     "label": "Received at",
+     "label": "Door",
      "options": "Warehouse",
      "reqd": 1,
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "The store that took the goods in."
+     "description": "The store whose door took the goods in."
     },
     {
      "fieldname": "store_name",
@@ -192,11 +193,20 @@
     {
      "fieldname": "received_on",
      "fieldtype": "Date",
-     "label": "Received on",
+     "label": "Day",
      "default": "Today",
      "reqd": 1,
      "in_list_view": 1,
      "in_standard_filter": 1
+    },
+    {
+     "fieldname": "receipt",
+     "fieldtype": "Select",
+     "label": "Receipt",
+     "options": "Wanted\nNot wanted",
+     "default": "Wanted",
+     "in_standard_filter": 1,
+     "description": "Not wanted: the donor took no receipt, so the donation stays off No receipt yet."
     },
     {
      "fieldname": "goods_section",
@@ -206,8 +216,9 @@
     {
      "fieldname": "goods",
      "fieldtype": "Table",
-     "label": "Goods",
-     "options": "PP DON Goods"
+     "label": "What they dropped off",
+     "options": "PP DON Goods",
+     "description": "One row for each kind of goods. Give receipt shows once a row names its kind or what it is."
     },
     {
      "fieldname": "notes",
@@ -260,7 +271,9 @@
      "next_state": "PP DON Receipt given",
      "allowed": "Sales User",
      "allow_self_approval": 1,
-     "workflow_builder_id": "action-1"
+     "workflow_builder_id": "action-1",
+     "condition": "[g for g in doc.goods if g.category or g.description]",
+     "condition_words": "the donation lists what they dropped off"
     },
     {
      "state": "PP DON Received",
@@ -429,7 +442,7 @@
    "name": "PP DON Donor receipt",
    "doc_type": "PP DON Donation",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}{% if state.endswith(\" Cancelled\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this is not a receipt.\") }}</p>{% elif not state.endswith(\" Receipt given\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Not yet a receipt: press Give receipt first.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Donation receipt\") }} · {{ doc.name }}</h2>\n<p style=\"margin: 0 0 8px;\">{{ _(\"Received at\") }} {{ doc.store_name or doc.store or \"\" }} · {{ doc.get_formatted(\"received_on\") }}</p>\n<p style=\"margin: 0;\">{{ _(\"From\") }} {{ doc.donor_name or doc.customer_name or _(\"an anonymous donor\") }}</p>\n{% if doc.donor_address %}<p style=\"margin: 0; white-space: pre-line;\">{{ doc.donor_address }}</p>{% endif %}\n<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Goods\") }}</th><th style=\"text-align: start;\">{{ _(\"How many\") }}</th><th style=\"text-align: start;\">{{ _(\"Condition\") }}</th></tr>\n{% for g in doc.goods if g.category or g.description %}<tr><td>{{ g.category or \"\" }}{% if g.category and g.description %}: {% endif %}{{ g.description or \"\" }}</td><td>{{ g.quantity or 0 }} {{ _(g.unit) if g.unit else \"\" }}</td><td>{{ _(g.condition) if g.condition else \"\" }}</td></tr>\n{% endfor %}</table>\n<p style=\"margin: 12px 0 0;\">{{ _(\"Thank you for your donation of the goods listed above. This receipt describes the goods and states no value.\") }}</p>\n</div>"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}{% if state.endswith(\" Cancelled\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this is not a receipt.\") }}</p>{% elif not state.endswith(\" Receipt given\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Not yet a receipt: press Give receipt first.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Donation receipt\") }} · {{ doc.name }}</h2>\n<p style=\"margin: 0 0 8px;\">{{ _(\"Door\") }} {{ doc.store_name or doc.store or \"\" }} · {{ doc.get_formatted(\"received_on\") }}</p>\n<p style=\"margin: 0;\">{{ _(\"From\") }} {{ doc.donor_name or doc.customer_name or _(\"an anonymous donor\") }}</p>\n{% if doc.donor_address %}<p style=\"margin: 0; white-space: pre-line;\">{{ doc.donor_address }}</p>{% endif %}\n<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Goods\") }}</th><th style=\"text-align: start;\">{{ _(\"How many\") }}</th><th style=\"text-align: start;\">{{ _(\"Condition\") }}</th></tr>\n{% for g in doc.goods if g.category or g.description %}<tr><td>{{ g.category or \"\" }}{% if g.category and g.description %}: {% endif %}{{ g.description or \"\" }}</td><td>{{ g.quantity or 0 }} {% if g.unit %}{{ _({\"Items\": \"Item\", \"Bags\": \"Bag\", \"Boxes\": \"Box\"}.get(g.unit, g.unit) if (g.quantity or 0) == 1 else g.unit) }}{% endif %}</td><td>{{ _(g.condition) if g.condition else \"\" }}</td></tr>\n{% endfor %}</table>\n<p style=\"margin: 12px 0 0;\">{{ _(\"Thank you for your donation of the goods listed above. They are described here; no value is stated.\") }}</p>\n</div>"
   }
  ],
  "reports": [
@@ -442,7 +455,7 @@
     "received_on",
     "store",
     "donor_name",
-    "customer_name"
+    "receipt"
    ],
    "filters": [
     [
@@ -452,6 +465,30 @@
     ]
    ],
    "order_by": "received_on desc"
+  },
+  {
+   "name": "PP DON No receipt yet",
+   "ref_doctype": "PP DON Donation",
+   "report_type": "Report Builder",
+   "columns": [
+    "name",
+    "received_on",
+    "store",
+    "donor_name"
+   ],
+   "filters": [
+    [
+     "workflow_state",
+     "=",
+     "PP DON Received"
+    ],
+    [
+     "receipt",
+     "=",
+     "Wanted"
+    ]
+   ],
+   "order_by": "received_on asc"
   }
  ],
  "links": [
@@ -480,16 +517,109 @@
   {
    "language": "en",
    "words": {
-    "PP DON Donation": "Donation intake",
+    "PP DON Donation": "Donation",
     "PP DON Goods": "Donated goods",
     "PP DON Donor receipt": "Donor receipt",
-    "PP DON Donations": "Donation intakes",
+    "PP DON Donations": "Donations",
     "PP DON Received": "Received",
     "PP DON Receipt given": "Receipt given",
     "PP DON Cancelled": "Cancelled",
     "PP DON Give receipt": "Give receipt",
-    "PP DON Cancel": "Cancel"
+    "PP DON Cancel": "Cancel",
+    "PP DON No receipt yet": "No receipt yet",
+    "PP DON Donations today": "Donations today"
    }
+  }
+ ],
+ "workspaces": [
+  {
+   "name": "PP DON Donations",
+   "blocks": [
+    {
+     "type": "header",
+     "data": {
+      "text": "<span class=\"h4\">Donations</span>",
+      "col": 12
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "Log each donation at the door with Donations, then + Add. No receipt yet lists the donors still waiting for theirs.",
+      "col": 12
+     }
+    },
+    {
+     "type": "number_card",
+     "data": {
+      "number_card_name": "PP DON Donations today",
+      "col": 4
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Donations",
+      "col": 4
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "No receipt yet",
+      "col": 4
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Donations report",
+      "col": 4
+     }
+    }
+   ],
+   "shortcuts": [
+    {
+     "type": "DocType",
+     "link_to": "PP DON Donation",
+     "label": "Donations"
+    },
+    {
+     "type": "Report",
+     "link_to": "PP DON No receipt yet",
+     "label": "No receipt yet"
+    },
+    {
+     "type": "Report",
+     "link_to": "PP DON Donations",
+     "label": "Donations report"
+    }
+   ],
+   "number_cards": [
+    {
+     "number_card_name": "PP DON Donations today"
+    }
+   ]
+  }
+ ],
+ "number_cards": [
+  {
+   "name": "PP DON Donations today",
+   "document_type": "PP DON Donation",
+   "function": "Count",
+   "filters": [
+    [
+     "received_on",
+     "Timespan",
+     "today"
+    ],
+    [
+     "workflow_state",
+     "!=",
+     "PP DON Cancelled"
+    ]
+   ],
+   "color": "#2e7d32"
   }
  ]
 }

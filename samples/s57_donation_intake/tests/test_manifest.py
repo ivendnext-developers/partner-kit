@@ -60,6 +60,9 @@ class ManifestTest(unittest.TestCase):
         self.assertFalse([k for k in OUTSIDE if MANIFEST.get(k)])          # no service, feed, key or Desk action
         money = [(d, f["fieldname"]) for d in DT for f in DT[d]["fields"] if f["fieldtype"] in ("Currency", "Percent")]
         self.assertEqual(money, [])                                        # the receipt states no value
+        # one field on a retailer's record: an update adds custom fields AFTER it changes the app's own record type, so a
+        # donation field fetched from a field the same update adds to Company or Letter Head breaks the update (run
+        # pp-20261215T181856Z-94775): the organisation's letter head and its heading wait for proposed POS row H6
         (cf,) = MANIFEST["custom_fields"]
         self.assertEqual((cf["dt"], cf["fieldtype"], cf["options"]), ("Stock Entry", "Link", DONATION))
         self.assertTrue(cf["fieldname"].startswith(MANIFEST["app"] + "_"))    # the reserved field prefix
@@ -103,12 +106,16 @@ class ManifestTest(unittest.TestCase):
         f = fields(DONATION)
         for name, src in (("customer_name", "customer.customer_name"), ("customer_email", "customer.custom_email")):
             self.assertEqual((f[name]["fetch_from"], f[name].get("read_only")), (src, 1), name)   # fetched again at each save
+        # typed, never fetched: a fill from the customer would change a given 1.0 receipt's locked donor at its next save
+        # (the manager's Cancel refused) and keep a wrongly picked customer's name; the list shows the customer's name instead
         for name in ("donor_name", "donor_phone", "donor_email", "donor_address"):
             self.assertFalse(f[name].get("fetch_from") or f[name].get("read_only") or f[name].get("reqd"), name)
+        self.assertEqual(f["customer_name"].get("in_list_view"), 1)
+        self.assertEqual(DT[DONATION]["fields"][0]["fieldname"], "donor_name")   # the donor first on the form
         self.assertFalse(f["customer"].get("reqd"))
 
     def test_donations_lists_those_not_cancelled_newest_first(self):
-        (r,) = MANIFEST["reports"]
+        r = MANIFEST["reports"][0]
         self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]), (DONATION, [["workflow_state", "!=", f"{P} Cancelled"]], "received_on desc"))
         self.assertLessEqual(set(r["columns"]) - {"name"}, set(fields(DONATION)))
         # a Check the report filters on is never a standard filter: Desk turns the saved filter into the unticked box and
@@ -116,10 +123,20 @@ class ManifestTest(unittest.TestCase):
         f = fields(DONATION)
         self.assertFalse([x[0] for x in r["filters"] if x[0] in f and f[x[0]]["fieldtype"] == "Check" and f[x[0]].get("in_standard_filter")])
 
-    def test_the_goods_table_is_never_required(self):
+    def test_no_receipt_is_given_for_no_goods(self):
         tables = [f for f in DT[DONATION]["fields"] if f["fieldtype"] == "Table"]
-        self.assertEqual([f["options"] for f in tables], [GOODS])
-        self.assertFalse([f["fieldname"] for f in tables if f.get("reqd")])   # Desk drops an all-blank row: none is no rows
+        self.assertEqual([(f["options"], f["label"]) for f in tables], [(GOODS, "What they dropped off")])
+        # the walk's door attendant saved empty donations by mistake (W236f F-GW); a required table cannot ship in an
+        # update (the installer refuses a field that becomes mandatory: run pp-20261215T181236Z-85039), so the table stays
+        # optional, as in 1.0, and Give receipt is offered only once a row is listed: no receipt for nothing, and an old
+        # empty donation can still be cancelled
+        self.assertFalse([f["fieldname"] for f in tables if f.get("reqd")])
+        give = next(t for t in WF["transitions"] if t["action"] == f"{P} Give receipt")
+        # a row Desk keeps for its default count and unit is not goods: the receipt prints only a row with a kind or what it is
+        self.assertEqual((give["condition"], give["condition_words"]),
+                         ("[g for g in doc.goods if g.category or g.description]", "the donation lists what they dropped off"))
+        cancel = [t for t in WF["transitions"] if t["action"] == f"{P} Cancel"]
+        self.assertFalse([t for t in cancel if t.get("condition")])
         self.assertEqual(DT[GOODS].get("istable"), 1)
 
     def test_the_receipt_reads_only_fields_that_exist_and_states_no_value(self):
@@ -128,7 +145,7 @@ class ManifestTest(unittest.TestCase):
             used = set(re.findall(rf"\b{var}\.(\w+)", html)) - {"get_formatted"}
             self.assertLessEqual(used, set(fields(dt)) | {"name", "workflow_state"}, var)   # the workflow adds workflow_state
         self.assertIn("{% for g in doc.goods if g.category or g.description %}", html)   # a blank row is never printed
-        self.assertIn("This receipt describes the goods and states no value.", html)
+        self.assertIn("They are described here; no value is stated.", html)
         self.assertNotIn("No goods or services", html)    # whether a store gave something back is its own words to add
         self.assertIn('doc.donor_name or doc.customer_name or _("an anonymous donor")', html)
         self.assertLess(html.index("Cancelled: this is not a receipt."), html.index("Not yet a receipt"))   # a cancelled one says so first

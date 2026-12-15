@@ -43,6 +43,9 @@ ivn try
 
 ## Versions
 
+### 0.2.0
+What the donation door's walk asked for: the **Donations** page (the donations, *No receipt yet*, the report); the **Donor** first on a fresh install (an update keeps an installed form's order), the customer's name in the list; **Receipt** *Wanted* or *Not wanted*, so *No receipt yet* lists only the donors waiting (after an update every old *Received* donation counts as waiting); no receipt for a donation that lists no goods (*Give receipt* shows once a row is there) (*What they dropped off*); the words *Donation*, *Door*, *Day* and *1 Box*; a count of today's donations on the page. The listed records, lock and receipt keep their names, so an update keeps every donation.
+
 ### 0.1.4
 
 - The workflow opens laid out in the Workflow Builder: the manifest carries its picture (`workflow_data`) and each state's and step's box (`workflow_builder_id`). Nothing else changed.

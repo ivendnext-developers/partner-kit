@@ -10,13 +10,15 @@ A charity or thrift store takes donated goods in at its door, and the donor ofte
 
 ## What the store sees
 
-1. **At the donation door.** Store staff open **PP DON Donation** in Desk and press **+ Add**. When the donor is one of the retailer's customers, staff choose them as the **Customer**. Their **Customer name** and **Customer's e-mail** then show, read only. For any other donor, staff type the name as the **Donor**, with the phone and e-mail if the donor gives them. When a donor gives no name, staff leave it blank. Staff fill **Donor's address** if the donor wants it on the receipt, then **Received at** (the store) and **Received on** (today). Under **The goods**, staff add one row for each kind of goods, with these fields:
+1. **At the donation door.** Store staff open the **Donations** page in Desk (sample version 0.2.0: the donations, *No receipt yet* and the report), open **Donations** and press **+ Add**. The **Donor** comes first: staff type the name, with the phone and e-mail if the donor gives them, or leave it blank for a donor who gives no name. When the donor is one of the retailer's customers, staff choose them as the **Customer** (the list then shows the customer's name). Staff fill **Donor's address** if the donor wants it on the receipt, then the **Door** (the store) and the **Day** (today), and **Receipt** (*Wanted*, or *Not wanted* when the donor takes none). Under **The goods**, staff add one row for each kind of goods, with these fields:
 
 - **Kind of goods**
 - **What it is**
 - **How many**
 - **Of** (*Items*, *Bags*, *Boxes*)
 - **Condition**
+
+The table is **What they dropped off**: **Give receipt** shows only once a row names its kind or what it is, so no receipt is given for nothing.
 
 When staff save it, the donation gets the number `DON-00001` and the state **Received**.
 2. **The receipt.** Add the goods first, then press **Give receipt**: the donation moves to **Receipt given**. **Print** opens the donor receipt (the donation's default print format): the receipt under the Letter Head chosen in the print window. From now on the donor, the store, the day and the goods cannot change.
@@ -38,12 +40,14 @@ The record type `PP DON Donation`, numbered `format:DON-{#####}`, tracked (its h
 |---|---|
 | `customer` | the customer, when the donor is one; optional |
 | `customer_name`, `customer_email` | read only, `fetch_from` the customer's `customer_name` and `custom_email` (the field the till's new-customer sheet and customer edit write) |
-| `donor_name`, `donor_phone`, `donor_email` | typed, for a donor who is not a customer; none required |
+| `donor_name` | **Donor**, first on the form: typed, never fetched (a fill from the customer would change a given receipt's locked donor at its next save); never required |
+| `donor_phone`, `donor_email` | typed; none required |
 | `donor_address` | text, printed on the receipt |
-| `store` | **Received at**, a Warehouse; required |
+| `store` | **Door**, a Warehouse; required |
 | `store_name` | **Store name**, read only: the store's name, filled when the donation is saved; the receipt prints it |
-| `received_on` | **Received on**, today by default; required |
-| `goods` | child table `PP DON Goods`: `category`, `description`, `quantity` (a whole number, 1 by default), `unit` (Items, Bags, Boxes), `condition` (blank, Good, Fair, For recycling) |
+| `received_on` | **Day**, today by default; required |
+| `receipt` | **Receipt**: *Wanted* (the default) or *Not wanted*; a choice, never a tick box |
+| `goods` | **What they dropped off**, optional (**Give receipt** needs a row with a kind or what it is), child table `PP DON Goods`: `category`, `description`, `quantity` (a whole number, 1 by default), `unit` (Items, Bags, Boxes), `condition` (blank, Good, Fair, For recycling) |
 | `notes` | text, never printed |
 
 **Sales User** and **Sales Manager** read, write, create and print donations; only **System Manager** deletes one; **Stock User** reads them, so the Stock Entry's **Donation** field can find one. The donation shows under the Customer it names (manifest `links`).
@@ -62,11 +66,11 @@ A **save rule** of kind `locked_in_state` (`save_rules`) locks the donation once
 
 ## The receipt
 
-The print format *PP DON Donor receipt* (Jinja, the template language of iVendNext print formats) reads only the donation's fields and its rows. It prints under the **Letter Head** chosen in the print window. (Set as the site's default, a Letter Head would appear on every document.) So the charity's name, registration number and address are the retailer's. A Jinja print places the letter head itself, with `{% if letter_head and not no_letterhead %}<div class="letter-head">{{ letter_head }}</div>{% endif %}` at its top. Only Desk's standard layout adds it automatically (measured on the bench). The print reads the donation's step (`workflow_state`), never a tick box. The API can set a read-only box, and Desk's Duplicate copies one, but neither changes the step (the workflow's field is `no_copy`). It prints *Donation receipt · DON-00001*, **Received at** and the day, *From* the typed donor, else the customer's name, else *an anonymous donor*, the address, a row for each line of goods that has a kind or a description (a row with neither is skipped), its count and condition, and the sentence *"Thank you for your donation of the goods listed above. This receipt describes the goods and states no value."* It says nothing about what the store gave back. A store that gives a voucher for a donation says so in its words, on its letter head or in its copy of the print. A donation not yet in *Receipt given* prints *Not yet a receipt: press Give receipt first.* at the top. A canceled one prints *Cancelled: this is not a receipt.* (the print tests the step's end, `state.endswith(" Receipt given")`, so a renamed prefix still matches). A property setter makes it the donation's default print format (`default_print_format`), so *Print* opens it without each door attendant choosing it.
+The print format *PP DON Donor receipt* (Jinja, the template language of iVendNext print formats) reads only the donation's fields and its rows. It prints under the **Letter Head** chosen in the print window. (Set as the site's default, a Letter Head would appear on every document.) So the charity's name, registration number and address are the retailer's. A Jinja print places the letter head itself, with `{% if letter_head and not no_letterhead %}<div class="letter-head">{{ letter_head }}</div>{% endif %}` at its top. Only Desk's standard layout adds it automatically (measured on the bench). The print reads the donation's step (`workflow_state`), never a tick box. The API can set a read-only box, and Desk's Duplicate copies one, but neither changes the step (the workflow's field is `no_copy`). It prints *Donation receipt · DON-00001*, **Door** and the day, *From* the typed donor, else the customer's name, else *an anonymous donor*, the address, a row for each line of goods that has a kind or a description (a row with neither is skipped), its count and condition, and the sentence *"Thank you for your donation of the goods listed above. They are described here; no value is stated."* It says nothing about what the store gave back. A store that gives a voucher for a donation says so in its words, on its letter head or in its copy of the print. A donation not yet in *Receipt given* prints *Not yet a receipt: press Give receipt first.* at the top. A canceled one prints *Cancelled: this is not a receipt.* (the print tests the step's end, `state.endswith(" Receipt given")`, so a renamed prefix still matches). A property setter makes it the donation's default print format (`default_print_format`), so *Print* opens it without each door attendant choosing it.
 
 ## Steps
 
-1. **Add the record types above** to your manifest (`doctypes`, the goods table with `"istable": 1`), with no money field: the receipt states no value. Never make the goods table `reqd`: Desk drops a row whose list fields are all blank, so *none* is a donation with no rows. A row whose count and unit have defaults is kept even when the rest is blank, so the print skips a row with no kind and no description.
+1. **Add the record types above** to your manifest (`doctypes`, the goods table with `"istable": 1`), with no money field: the receipt states no value. Never make the goods table `reqd`: an update cannot make an existing field required (the installer refuses it), and Desk drops a row whose list fields are all blank, so *none* is a donation with no rows. Sample version 0.2.0 puts a `condition` on the **Give receipt** step instead (`[g for g in doc.goods if g.category or g.description]`: a row Desk keeps for its default count and unit is not goods): no receipt for no goods. A row whose count and unit have defaults is kept even when the rest is blank, so the print skips a row with no kind and no description.
 2. **Add the workflow** (`workflows`), its states and actions under your prefix, with no `update_field`: what reads the receipt reads the step.
 3. **Add the lock** (`save_rules`, kind `locked_in_state`, mode `refuse`), naming the states and every field the receipt prints. A lock needs an active workflow on its record type, and is on from the install. It judges the state the record was saved in, so never lock a field the move out of a locked state writes (a *Cancelled* tick would refuse the manager's Cancel): read the step instead.
 4. **E-mail the receipt** with the retailer's Notification. In Desk, open **Notification** and press **+ Add**, then set:
@@ -84,11 +88,16 @@ The print format *PP DON Donor receipt* (Jinja, the template language of iVendNe
 2. **The lock is on from the install** (Desk › *Retail Save Rule* › *PP DON donation locked once its receipt is given*): a given receipt cannot be changed.
 3. **Give Sales User** to the people at the donation door. A Sales Manager cancels a given receipt. Whoever makes the Material Receipt needs Stock User; add the Stock Entry Type *Material Receipt* if the site has none.
 4. Put the charity's details on a **Letter Head** that the door attendant chooses in the print window.
-5. **Add a Notification** if it e-mails receipts (step 4).
+5. **Find the Donations page** in Desk's search (the page is not added to the menu by itself).
+6. **Add a Notification** if it e-mails receipts (step 4).
 
 ## Limits
 
 - **The receipt states no value.** A valuation for a tax claim, or a scheme such as the UK's Gift Aid, is your version to build (and regulated).
+- **Give receipt does not open the print by itself:** press **Print** after it (the donor receipt is the default).
+- **The customer search is not narrowed to one company:** customers are shared across a site's companies.
+- **The letter head is chosen in the print window**, as before: a donation does not yet carry its own company's letter head, nor a heading that follows it (an update cannot yet add a field that reads a field the same update adds to Company or Letter Head; proposed to the product).
+- **An update keeps the form's old order:** the installer leaves an installed form's fields where they are and adds new ones at the end, so on an updated site the donor is not first (a fresh install has it first).
 - **The donation is written in Desk**, at the donation door; a till key that takes it at the till is your version to build.
 - **Some fields stay editable** after the receipt: the donor's phone, the e-mails and the notes. The receipt prints none of them. **A customer's name follows the customer:** a receipt reprinted after the customer is renamed prints the new name; the customer itself cannot change.
 - **A duplicate copies the donation.** When you duplicate a Material Receipt, clear its Donation on the copy (a manifest's field cannot carry `no_copy`).
