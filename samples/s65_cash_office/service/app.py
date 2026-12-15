@@ -1,9 +1,10 @@
-"""S65 — *Cash office*: the partner's service behind the retailer's five Desk buttons (standard library only).
+"""S65 — *Cash office*: the partner's service behind the retailer's three Desk buttons (since 1.1; five on a retailer still
+on 1.0, whose two extra routes it keeps serving) (standard library only).
 
     POST /cof/safe       *Work out the safe* on an open safe day           →  200 {"message": …, "refresh": true}
-    POST /cof/close      *Close the safe day*: worked out again, checked, closed
+    POST /cof/close      *Close the safe day* (1.0 only): worked out again, checked, closed
     POST /cof/banking    *Work out the banking* on a prepared banking
-    POST /cof/handover   *Hand over*: worked out again, checked, handed over
+    POST /cof/handover   *Hand over* (1.0 only): worked out again, checked, handed over
     POST /cof/audit      *Work out the audit* on a cash audit
     GET  /health         200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
@@ -16,14 +17,16 @@ record; the store's POS Profiles; its submitted till days (POS Opening Entry) wi
 movements, and closes (POS Closing Entry) with their counted methods, dated since the last closed safe day; the reasons
 ticked *Cash to or from the safe*; the Mode of Payment types and the cash method's notes and coins; the store's bankings, safe days and *Treasury
 above*; the till's spot counts. It writes only the pressed record and, from *Work out the safe*, a variance review
-for each close with a difference that has none. *Close the safe day* and *Hand over* work the record out again and move
-it on only when it adds up and is complete: the workflow lets only the app's own role take those steps. Every write
+for each close with a difference that has none, and (1.1) the till's store expenses of the closes it counts for the first
+time. Since 1.1, *Close the day* and *Hand over* are the workflow's steps for the people's roles, each with a condition;
+on a retailer still on 1.0 the service keeps answering its *Close the safe day* and *Hand over* buttons, which work the
+record out again and move it on only when it adds up and is complete. Every write
 of the pressed record carries its ``modified`` as read, so a press never writes over someone's edit. A press reads for
 at most ``BUDGET_S`` seconds; past it, it writes nothing and the site says the press did not answer in time.
 
 ONE RETAILER (an env file):
-    PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_SAFE_SECRET, PP_CLOSE_SECRET, PP_BANKING_SECRET,
-    PP_HANDOVER_SECRET and PP_AUDIT_SECRET (handed back at install as pp_cof:sub:<key>), PP_PORT (8165)
+    PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_SAFE_SECRET, PP_BANKING_SECRET and PP_AUDIT_SECRET
+    (handed back at install as pp_cof:sub:<key>; on 1.0 also PP_CLOSE_SECRET and PP_HANDOVER_SECRET), PP_PORT (8165)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_cof), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 COF_PREFIX (default PP COF; IVENDNEXT COF for the library's app) · PORT (default 8080)
@@ -57,7 +60,9 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-KEYS = ("safe", "close", "banking", "handover", "audit")       # the manifest's extension_subscriptions[].key
+KEYS = ("safe", "close", "banking", "handover", "audit")       # the manifest's extension_subscriptions[].key; close and
+# handover are 1.0's buttons alone (0.2 has the workflow's steps): kept for a retailer not yet updated
+ONLY_1_0 = ("close", "handover")
 ROUTES = {f"/cof/{k}": k for k in KEYS}
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
 RIGHTS_KINDS = ("PermissionError", "WorkflowPermissionError")   # a 417 that is a rights problem
@@ -66,6 +71,10 @@ READ_S = 6                           # one read may take this long, within BUDGE
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
 SIDE = 8                             # reads (and the reviews' writes) made side by side
 CHUNK = 100                          # names a read: the address stays short
+# 0.2: the till's store expenses of the safe day's till days, one row a line (the till writes one line an expense)
+EXPENSE_FIELDS = ["name", "posting_date", "owner", "pos_opening_entry", "`tabStore Expense Detail`.expense_type as expense_type",
+                  "`tabStore Expense Detail`.base_amount as amount"]
+EXPENSE_OUT = ("expense_lines", "till_expenses", "expenses_limit", "expenses_over")
 NOT_SET_UP = ("Cash office is not set up yet: no key from this site has reached it. Ask your manager to check that "
               "the app's user has its key and, if the site could not reach the app, or a key was lost or changed, to "
               "press Connect again on the app.")
@@ -77,10 +86,10 @@ GONE = "This record was not found. Open it again from the list."
 NOT_OPEN = "This safe day is closed. Treasury (Accounts Manager) can reopen it."
 NOT_PREPARED = "This banking was handed over or cancelled. Make a new banking instead."
 NO_STORE = "Choose the store and the date first, then save."
-EARLIER_OPEN = ("Safe day {} of {} is still open. Close it first (Close the safe day on it): its count is this day's "
+EARLIER_OPEN = ("Safe day {} of {} is still open. Close it first: its count is this day's "
                 "opening.")
 NO_SAFE_DAY = "Choose the safe day this banking is from, then save."
-SAFE_OPEN = "Close safe day {} first (Close the safe day on it): the banking is worked out from its count."
+SAFE_OPEN = "Close safe day {} first: the banking is worked out from its count."
 NO_NOTES = ("The cash method has no notes and coins set up. Ask your manager to add them on its Mode of Payment "
             "(Currency Denomination), then press again.")
 
@@ -182,17 +191,17 @@ class Service:
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            names = [f"PP_{k.upper()}_SECRET" for k in KEYS]
-            one = oneshop.settings(conf, names)
-            self.secrets = {k: one[f"PP_{k.upper()}_SECRET"] for k in KEYS}
+            names = [f"PP_{k.upper()}_SECRET" for k in KEYS if k not in ONLY_1_0]     # 1.1 hands back three
+            one = oneshop.settings(conf, names, optional=[f"PP_{k.upper()}_SECRET" for k in ONLY_1_0])
+            self.secrets = {k: one.get(f"PP_{k.upper()}_SECRET") or "" for k in KEYS}
             self.tenant = tenant
         self._lock = threading.Lock()    # one retailer: one press at a time
         self._pool = concurrent.futures.ThreadPoolExecutor(SIDE)
 
     def caller(self, headers, sub: str) -> tuple[str, list[str], object | None]:
         """(the site's name, the secrets its press may be signed with, its door: None until it handed over a user's key)."""
-        if not self.app:
-            return "-", [self.secrets[sub]], self.tenant
+        if not self.app:                 # a route with no secret set (1.0's on a 1.1 install) has nothing to check against
+            return "-", [self.secrets[sub]] if self.secrets[sub] else [], self.tenant
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{sub}")]
@@ -247,6 +256,8 @@ class Service:
     def work_safe(self, door, d: dict, t0: float) -> tuple[dict, list[dict], str, dict]:
         """(what to write on the safe day, the reviews to make, the words when nothing can be worked out, the day)."""
         store, date = d.get("store"), str(d.get("date") or "")[:10]
+        new = cof.SINCE_0_2 in d        # 0.2's safe day: its store's limit and its till expenses are read too
+        wh_fields = ["name", "company", cof.FIELD + "treasury_above"] + ([cof.FIELD + "expenses_above"] if new else [])
         first = self.side(
             t0,
             prev=lambda t: door.rows(cof.SAFE, ["name", "date", "counted"],
@@ -257,8 +268,7 @@ class Service:
                                          order_by="date asc", limit=1, timeout=t),
             pickups=lambda t: door.rows("Reason Code Master", ["name"], [[cof.FIELD + "pickup", "=", 1]], timeout=t),
             modes=lambda t: door.rows("Mode of Payment", ["name", "type"], [], timeout=t),
-            wh=lambda t: door.rows("Warehouse", ["name", "company", cof.FIELD + "treasury_above"],
-                                   [["name", "=", store]], timeout=t),
+            wh=lambda t: door.rows("Warehouse", wh_fields, [["name", "=", store]], timeout=t),
         )
         if first["unclosed"]:           # its count is this day's opening: the chain is never skipped
             u = first["unclosed"][0]
@@ -295,7 +305,19 @@ class Service:
         wh = first["wh"][0] if first["wh"] else {}
         reviews = cof.reviews_of(day["closes"], rows["counted"], {r.get("close") for r in rows["reviewed"]},
                                  wh.get(cof.FIELD + "treasury_above"), store, cur)
-        stuck = [r for r in rows["reviewed"] if r.get("route") == "Treasury" and r.get("workflow_state") == cof.R_OPEN]
+        # 1.0: the service moves a review for treasury itself; 0.2: the store manager sends it (the workflow's step)
+        stuck = [] if new else [r for r in rows["reviewed"]
+                                if r.get("route") == "Treasury" and r.get("workflow_state") == cof.R_OPEN]
+        if new:
+            # an expense follows its till's close: it is this day's when this day counts that close for the first time
+            # (never lost, never twice; a till still trading brings its expenses with its close)
+            counted = {r.get("source") for r in rows["before"] if r.get("kind") == cof.CLOSE}
+            days = [c.get("pos_opening_entry") for c in day["closes"] if c.get("name") not in counted]
+            spent = self._in(door, "Store Expense", EXPENSE_FIELDS, "pos_opening_entry", days, t0,
+                             filters=[["docstatus", "=", 1]]) if days else []
+            out.update(cof.expenses_of(spent, wh.get(cof.FIELD + "expenses_above"), cur))
+            for r in reviews:
+                r["move"] = False
         out.update(company=wh.get("company") or d.get("company") or "", currency=cur or d.get("currency") or "")
         return out, reviews, "", {"prev": prev, "stuck": stuck}
 
@@ -304,11 +326,12 @@ class Service:
         treasury* by the app's own step (the framework refuses a record made straight into a later state). A review
         for treasury still in *To review* (its move did not land before) is moved now."""
         self.left(t0)
-        futs = [(r, self._pool.submit(door.insert, cof.REV, cof.as_written(r), timeout=self.left(t0))) for r in reviews]
+        futs = [(r, self._pool.submit(door.insert, cof.REV, cof.as_written({k: v for k, v in r.items() if k != "move"}),
+                                      timeout=self.left(t0))) for r in reviews]
         made = [(r, f.result()) for r, f in futs]
         moves = [self._pool.submit(door.update, cof.REV, d["name"], {"workflow_state": cof.R_TREAS,
                                                                      "modified": d.get("modified")}, timeout=self.left(t0))
-                 for r, d in made if r["route"] == "Treasury"]
+                 for r, d in made if r["route"] == "Treasury" and r.get("move", True)]
         moves += [self._pool.submit(door.update, cof.REV, d["name"], {"workflow_state": cof.R_TREAS,
                                                                       "modified": d.get("modified")}, timeout=self.left(t0))
                   for d in stuck]
@@ -323,7 +346,8 @@ class Service:
                                "expected": out["expected"], "difference": out["difference"],
                                "to_bank": out["to_bank"], "company": out["company"], "currency": out["currency"],
                                "worked_out_by": user,   # worked_out_at: hidden from 1.0.1, the service cannot know the site's zone
-                               "modified": d.get("modified")})
+                               "modified": d.get("modified"),
+                               **({k: out[k] for k in EXPENSE_OUT} if cof.SINCE_0_2 in d else {})})
 
     def safe(self, door, d: dict, user: str, t0: float, close: bool = False) -> dict:
         if (d.get("workflow_state") or cof.S_OPEN) != cof.S_OPEN:
@@ -347,7 +371,7 @@ class Service:
         if close:                          # closed: what came out and the next step, the form refreshed (KITAPPSOWED3)
             return cof.message(cof.worked_words(out, cof.money(d.get("counted")), close=True), "success", refresh=True)
         if out["counted_in"]:              # counted: the figures in one line, the form refreshed (KITAPPSOWED3)
-            return cof.message(cof.worked_words(out, cof.money(d.get("counted"))), "success", refresh=True)
+            return cof.message(cof.worked_words(out, cof.money(d.get("counted")), doc=d), "success", refresh=True)
         return cof.message(words, "info", refresh=True)     # nothing counted yet: the box says what to do next
 
     # ── the banking ──
@@ -373,7 +397,8 @@ class Service:
         if not notes:
             return {}, NO_NOTES
         out = cof.work_banking(day.get("to_bank"), got["others"], notes)
-        out.update(store=day.get("store"), company=day.get("company"), currency=day.get("currency") or "")
+        out.update(store=day.get("store"), company=day.get("company"), currency=day.get("currency") or "",
+                   new=cof.SINCE_0_2 in day)
         return out, ""
 
     def banking(self, door, b: dict, user: str, t0: float, hand_over: bool = False) -> dict:
@@ -405,6 +430,9 @@ class Service:
             return _warning(refused, refresh=True)
         if hand_over:
             return cof.message(f"Handed over: {cof._amt(out['prepared'], cur)}. The banking is locked.", refresh=True)
+        if counted and out["new"]:         # 0.2: Hand over is the workflow's step, so say the next step
+            return cof.message(words + " Fill in the crew's name, ID, date, time and the signed receipt, save, then "
+                               "choose Hand over from Actions.", "success", refresh=True)
         if counted:                        # the banking's figures and summary are on its form
             return {"refresh": True}
         return cof.message(words, "info", refresh=True)

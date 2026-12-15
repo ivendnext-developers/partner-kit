@@ -1,6 +1,6 @@
 """S65 — *Cash office*: the pure core (no framework, no network), shared by the service and its tests.
 
-The retailer's five Desk buttons each send one signed POST per press (the Desk action extension point,
+The retailer's Desk buttons (three since 1.1, five on 1.0) each send one signed POST per press (the Desk action extension point,
 ``desk_action/1``):
 
     {"point": "desk_action/1", "context": {"v": 1, "action", "label", "user", "lang",
@@ -43,6 +43,8 @@ OWN = ("Petty cash", "Other in", "Other out")          # the clerk's own lines: 
 OWN_IN = ("Other in",)
 WORKED = (FLOAT, PICKUP, CLOSE, BANKING)
 ORDER = {k: i for i, k in enumerate(WORKED + OWN)}
+SINCE_0_2 = "expenses_over"                # a safe day carrying this field is 0.2's: Close and Hand over are the
+#                                        workflow's steps, the till's expenses are read, and the service moves no review
 SKEW_S = 300                             # a request stamped further than this from our clock is refused (a replay window)
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -229,6 +231,24 @@ def close_refusal(doc: dict, out: dict) -> str:
     return ""
 
 
+def expenses_of(rows: list[dict], limit, currency: str = "") -> dict:
+    """The till's store expenses of the till days whose closes the safe day counts for the first time (0.2): one line each (``name``, ``posting_date``,
+    ``expense_type``, ``amount`` in the company's currency, ``owner`` who paid it out), their total, the store's limit
+    (its *Till expenses above*; 0: none) and how far the total is over it."""
+    lines, total = [], ZERO
+    for r in sorted(rows, key=lambda x: (str(x.get("posting_date") or ""), x.get("name") or "")):
+        amount = money(r.get("amount"))
+        if not amount:
+            continue
+        lines.append({"expense": r.get("name") or "", "posting_date": str(r.get("posting_date") or "")[:10],
+                      "expense_type": r.get("expense_type") or "", "cashier": r.get("owner") or "", "amount": amount,
+                      "currency": currency})
+        total += amount
+    cap = money(limit)
+    return {"expense_lines": lines, "till_expenses": total, "expenses_limit": cap,
+            "expenses_over": total - cap if cap > 0 and total > cap else ZERO}
+
+
 def reviews_of(closes: list[dict], close_rows: list[dict], existing: set[str], threshold, store: str,
                currency: str = "") -> list[dict]:
     """A variance review for each close with a difference on any method that has none yet (``existing``: the closes
@@ -366,13 +386,16 @@ def safe_summary(out: dict, reviews: int, treasury: int, currency: str = "") -> 
         d = out["difference"]
         text += f" The count is {'over' if d > 0 else 'short'} by {_amt(abs(d), currency)}."
     text += " " + (", ".join(kinds) + "." if kinds else "No till day or banking in this store on this date.")
+    if out.get("expenses_over"):
+        text += (f" Till expenses {_amt(out['till_expenses'])}, over the store limit by {_amt(out['expenses_over'])}:"
+                 " say why in Reason for the expenses.")
     if reviews:
         text += " " + _n(reviews, "new variance review", "new variance reviews")
         text += f", {treasury} for treasury." if treasury else "."
     return _fit(text)
 
 
-def worked_words(out: dict, counted, close: bool = False) -> str:
+def worked_words(out: dict, counted, close: bool = False, doc: dict | None = None) -> str:
     """The answer to *Work out the safe* once a count is in, and to *Close the safe day* (KITAPPSOWED3, the walk of 14 Dec:
     the form changed with no word): what came out, then the next step."""
     d = out["difference"]
@@ -382,6 +405,16 @@ def worked_words(out: dict, counted, close: bool = False) -> str:
             return _fit(f"Closed: counted {_amt(counted)}, {state}. Nothing to bank.")
         return _fit(f"Closed: counted {_amt(counted)}, {state}. To bank {_amt(out['to_bank'])}: press + beside Banking at "
                     "the top of this form.")
+    if doc is not None and SINCE_0_2 in doc:     # 0.2: Close is the workflow's step; say what it still needs
+        need = []
+        if d and not str(doc.get("difference_reason") or "").strip():
+            need.append("Reason for the difference")
+        if out.get("expenses_over") and not str(doc.get("expense_reason") or "").strip():
+            need.append(f"Reason for the expenses (over the limit by {_amt(out['expenses_over'])})")
+        then = ("Fill in " + " and ".join(need) + ", save, then choose Close the day from Actions." if need else
+                "Choose Close the day from Actions.")
+        return _fit(f"Worked out: expected {_amt(out['expected'])}, counted {_amt(counted)}, {state}. To bank "
+                    f"{_amt(out['to_bank'])}. {then}")
     return _fit(f"Worked out: expected {_amt(out['expected'])}, counted {_amt(counted)}, {state}. To bank "
                 f"{_amt(out['to_bank'])} once you close the day.")
 

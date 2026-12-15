@@ -10,10 +10,10 @@ blocked-by: -
 recipe: recipes/cash_office.md
 sample: samples/s65_cash_office
 request: -
-verified: 2026-12-10 · bench (two till days, the safe worked out and closed, two reviews, a banking handed over, an audit and its schedule)
+verified: 2026-12-10 · bench (two till days, the safe worked out and closed, two reviews, a banking handed over, an audit and its schedule); 2026-12-15 · our test bench (Close the day and Hand over as the clerk's own steps with their conditions, treasury's review sent and accepted, the update keeping three services on)
 ---
 ## What you build
-A safe day per store and date, a banking with its notes and coins, a cash audit and a variance review, as your manifest's own record types. Five Desk buttons call your service, which reads the retailer's own till days and closes (the floats, the cash movements with a reason the retailer ticked, the cash each cashier counted) and writes the safe's lines and totals, one review per close with a difference, and the banking's notes; closing a day and handing a banking over are steps your workflow lets only your app's own role take, after the service checked them.
+A safe day per store and date, a banking with its notes and coins, a cash audit and a variance review, as your manifest's own record types. Three Desk buttons call your service, which reads the retailer's own till days and closes (the floats, the cash movements with a reason the retailer ticked, the cash each cashier counted) and writes the safe's lines and totals, one review per close with a difference, and the banking's notes; closing a day and handing a banking over are your workflow's steps for the people's roles, each with a condition that holds the checks, so the retailer's administrator can change who takes them.
 
 ## Limits
 - The counts are typed as totals (the safe) and by notes and coins (the banking); a second count by another person is a version of your own.

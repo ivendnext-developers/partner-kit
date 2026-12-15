@@ -6,7 +6,7 @@ A store's cash office keeps the safe, receives the tills' pick-ups, issues their
 
 **When to use it.** The retailer takes cash at many tills and keeps a safe in each store. The tills do their part as they do today: a float at the day's opening, a *Cash out* with a reason for each pick-up, the count at the close, a manager's spot count during the day. The app reads all of that.
 
-**The four rules, here.** No code runs inside the retailer's iVendNext. One service, a function paid per call, answers five Desk buttons. It reads and writes through the record API as the app's user. It reads the tills' days and closes and never changes them. It books nothing: the banking reaches the ledger from the bank statement, as it does today.
+**The four rules, here.** No code runs inside the retailer's iVendNext. One service, a function paid per call, answers three Desk buttons. It reads and writes through the record API as the app's user. It reads the tills' days and closes and never changes them. It books nothing: the banking reaches the ledger from the bank statement, as it does today.
 
 ## What the store sees
 
@@ -15,15 +15,15 @@ A store's cash office keeps the safe, receives the tills' pick-ups, issues their
 
    ![A safe day worked out on a demo site](../samples/s65_cash_office/screenshots/01_safe_day.png)
 
-3. **Closing it.** **Close the safe day** works it out again with the count as it is now, and closes it only if the safe is counted and any difference has a reason. A closed day is locked; an Accounts Manager can reopen it.
-4. **The reviews.** The same press made a **PP COF Variance Review** for each till close that was over or short (open **PP COF Variance Review**: the store manager's wait in *To review*, treasury's in *With treasury*): the store manager explains it and accepts it, or sends it to treasury. One above the store's **Treasury above** goes straight to treasury, where an Accounts Manager accepts it. Each review is listed under its till close (*Cash office*).
+3. **Closing it.** Once the day is worked out after its count, **Close the day** is in **Actions** (the workflow's own step, for Accounts User, Retail Manager and Accounts Manager). It is offered only when the safe is counted, the day was worked out with that count, and a difference, or till expenses over the store limit, has its reason; *Work out the safe* says what is still missing. A closed day is locked; an Accounts Manager can reopen it.
+4. **The reviews.** The same press made a **PP COF Variance Review** for each till close that was over or short (open **PP COF Variance Review**: every review starts in *To review*; treasury's wait in *With treasury* once sent): the store manager explains it and accepts it, or sends it to treasury. One above the store's **Treasury above** is treasury's: the store manager's *Accept* is not offered on it, so they explain it and choose **Send to treasury**, where an Accounts Manager accepts it (their list **Reviews for treasury**). Each review is listed under its till close (*Cash office*).
 5. **The banking.** From the closed safe day, **+ Add** a **PP COF Banking**, press **Work out the banking**: a row for each note and coin of the cash method and the **Expected** (the day's *To bank*). Type each count and press it again: the **Prepared** total and the **Difference**. Print the **Cash collection receipt**; the crew signs it.
 
    ![A banking on a demo site: its notes and coins counted, prepared against what the safe day says to bank](../samples/s65_cash_office/screenshots/02_banking.png)
 
    ![The cash collection receipt the crew signs](../samples/s65_cash_office/screenshots/03_receipt.png)
 
-   Fill in the crew member's name and ID, the date and time, attach the signed receipt, and press **Hand over**. A handed-over banking is locked and goes out on the safe day of the date it was handed over.
+   Fill in the crew member's name and ID, the date and time, attach the signed receipt, save, and choose **Hand over** from **Actions** (the workflow's step: it is offered once the banking is worked out and counted, the crew's details and the receipt are in, and a difference has a reason). If you change a count, press **Work out the banking** again before you hand it over. A handed-over banking is locked and goes out on the safe day of the date it was handed over.
 6. **A cash audit.** A manager opens **PP COF Cash Audit**, the store and the date, counts the safe into **Safe counted** and presses **Work out the audit**: the managers' spot counts of the tills that day, and the safe against its day. Findings go to people with **Assign to**. A schedule is iVendFramework's **Auto Repeat** on an audit (weekly, monthly).
 
 ## The safe day
@@ -38,13 +38,17 @@ A store's cash office keeps the safe, receives the tills' pick-ups, issues their
 
 The app reads each line from the store's records dated from the last closed safe day's date to this safe day's date, less what that closed day already counted. A till closed, or a banking handed over, after the clerk closed a day counts on the next day: never lost and never counted twice. The cash method is the Mode of Payment of type *Cash*. A till day belongs to the store of its POS Profile. The app works out a safe day only once the store's earlier safe days are closed, because each day's count is the next day's opening.
 
+## Till expenses
+
+*Work out the safe* also adds up the store expenses the tills paid out in the day's till days (the till's **Expense**, iVendNext's Store Expense), one line each with its type and who paid it out, against the store's **Till expenses above** (Warehouse; 0: no limit). Over the limit, the day says by how much, and *Close the day* waits for a **Reason for the expenses**. Finance opens **Safe days over the expense limit** each week: every safe day whose till expenses went over, with its reason. An expense goes with its till's close: it is on the safe day that counts that close, so a till still trading when the safe is worked out brings its expenses on the next day. The app books nothing: the till's expense already posted.
+
 ## Variance reviews
 
-Each till close of the date with a difference on any method gets one review, made by *Work out the safe* (once per close, however often it is pressed): the till, the cashier, each method's difference and their size without sign. The store manager explains and accepts it, or sends it to treasury; above the store's *Treasury above* the app sends it there itself, by the workflow's step that only its role takes.
+Each till close of the date with a difference on any method gets one review, made by *Work out the safe* (once per close, however often it is pressed): the till, the cashier, each method's difference and their size without sign. The store manager explains and accepts it, or sends it to treasury; above the store's *Treasury above* the store manager's *Accept* is not offered (a condition on that step): they explain it and send it to treasury, in **Reviews for treasury**.
 
 ## The banking
 
-The *Expected* comes from a closed safe day: its *To bank*, less the store's other bankings of that day that are not canceled. The notes and coins are those of the cash method (*Currency Denomination* on its Mode of Payment), largest first, each keeping a count already typed. A Banking is made once its safe day is closed: a rule refuses one on an open safe day at its first save, in words. The receipt is the Banking's default print. *Hand over* appears once the crew member's ID and the signed receipt are in (the date is today's unless changed); it works the banking out again and refuses, in words, until the crew member's name and the time are in too, and a difference has a reason.
+The *Expected* comes from a closed safe day: its *To bank*, less the store's other bankings of that day that are not canceled. The notes and coins are those of the cash method (*Currency Denomination* on its Mode of Payment), largest first, each keeping a count already typed. A Banking is made once its safe day is closed: a rule refuses one on an open safe day at its first save, in words. The receipt is the Banking's default print. *Hand over* (in **Actions**) is offered once the banking is worked out and counted, the crew member's name, ID, the date and time and the signed receipt are in (the date is today's unless changed), and a difference has a reason.
 
 ## Cash audits
 
@@ -53,16 +57,16 @@ An audit has a store and a date, and is a spot audit or a scheduled one. A sched
 ## Steps
 
 1. **Add the record types** to your manifest (`doctypes`, their tables with `"istable": 1`, every worked-out field `read_only`), the two fields on Reason Code Master and Warehouse (`custom_fields`), and `allow_auto_repeat` on the audit.
-2. **Add the workflows** (`workflows`): closing a safe day and handing a banking over `allowed` your integration role only, so only your service, after checking, takes those steps. Your service makes a review in its first state, then moves it to treasury by a step that your role may take. iVendFramework refuses a record made straight into a later state.
+2. **Add the workflows** (`workflows`): closing a safe day and handing a banking over are steps the people's roles take, each with a `condition` on the record's own fields that holds what your service would have checked (counted, worked out with that count, a reason for a difference), and `condition_words` the administrator reads. Treasury's reviews are a `condition` on the store manager's *Accept*. Your service only works figures out and makes a review in its first state; it takes no step. The retailer's administrator can then change who closes and who accepts in the Workflow Builder ([approvals](approvals.md#when-the-customers-administrator-changes-it)).
 3. **Add the locks and the review's rule** (`save_rules`, `locked_in_state` and `required_when`).
-4. **Add the five buttons** (`desk_actions`, `send_fields` `name`, `conditions` on the state, and on *Hand over* the crew's ID and receipt) and their services (`extension_subscriptions`, point `desk_action`). Read the store's POS Profiles, then that date's till days and closes, then their rows through each record's table (`parent`), side by side so a store far from your service pays three waits, not fifteen. Each write of the pressed record carries its `modified` as read.
+4. **Add the three buttons** (`desk_actions`, `send_fields` `name`, `conditions` on the state) and their services (`extension_subscriptions`, point `desk_action`). Read the store's POS Profiles, then that date's till days and closes, then their rows through each record's table (`parent`), side by side so a store far from your service pays three waits, not fifteen. Each write of the pressed record carries its `modified` as read.
 5. **Add the receipt** (`print_formats`, Jinja, placing the letter head itself), the Connections (`links`), and a `documentation` property setter per record type.
 6. **Check it before it reaches a retailer:** `python3 tools/check/check.py samples/s65_cash_office`.
 
 ## What the retailer does
 
-1. **Install the app.** It adds the four records, the two fields, the workflows, the rules, the receipt and the buttons, and makes the role `PP COF Integration` and a separate user for the app, with that role alone. The role's reads are in the manifest (`role_rights`): POS Opening Entry, POS Closing Entry, POS Profile, Reason Code Master, Mode of Payment, Retail Drawer Spot Count and Warehouse. The rules, the services and the buttons are on from the install.
-2. Tick the reasons that move cash to or from the safe (Reason Code Master, *Cash to or from the safe*), and set each store's **Treasury above** (Warehouse).
+1. **Install the app.** It adds the four records, the two fields, the workflows, the rules, the receipt and the buttons, and makes the role `PP COF Integration` and a separate user for the app, with that role alone. The role's reads are in the manifest (`role_rights`): POS Opening Entry, POS Closing Entry, POS Profile, Reason Code Master, Mode of Payment, Retail Drawer Spot Count, Warehouse and Store Expense. The rules, the services and the buttons are on from the install.
+2. Tick the reasons that move cash to or from the safe (Reason Code Master, *Cash to or from the safe*), and set each store's **Treasury above** and **Till expenses above** (Warehouse).
 3. **Give the cash method its notes and coins** (Mode of Payment, *Currency Denomination*), if it has none.
 4. **Give Select on Warehouse** to Retail Manager and Accounts Manager (Role Permissions Manager) where your site has not: whoever chooses a store on a safe day or an audit needs it.
 5. **Decide who does what:** the safe and the banking (Accounts User), the reviews and the audits (Retail Manager), treasury's reviews and reopening a closed day (Accounts Manager).
@@ -70,6 +74,7 @@ An audit has a store and a date, and is a spot audit or a scheduled one. A sched
 
 ## Limits
 
+- **Close and Hand over check the figures as last worked out:** a step's condition reads the record's fields and cannot add up its lines. A count or a float changed after the work-out holds Close back until it is worked out again; a petty cash line, or a banking's note count, changed afterwards does not, so their help says to press the work-out again.
 - **Reopening a closed day** (treasury) and working it out again does not carry a new count into later days already closed: reopen and work those out again too, in order.
 - **A banking needs a closed safe day.** The app does not work out a banking without one: close the day first.
 - **The counts are typed as totals** (the safe) and by notes and coins (the banking). A second count by another person is a version that you build.

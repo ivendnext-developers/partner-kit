@@ -47,6 +47,7 @@ class FakeShop:
                                     ("K50", 50.0), ("K20", 20.0), ("K10", 10.0), ("K5", 5.0), ("K1", 1.0))]
         self.openings, self.opening_rows, self.moves = [], [], []
         self.closes, self.close_rows, self.spot = [], [], []
+        self.expenses: list[dict] = []          # 0.2: the till's store expenses, one row a line
         self.own: dict[str, dict[str, dict]] = {}       # the cash office's records: {doctype: {name: record}}
         self.writes: list[tuple[str, str, dict]] = []
         self.inserts: list[tuple[str, dict]] = []
@@ -125,6 +126,8 @@ class FakeShop:
             return self.denoms
         if doctype == "Retail Drawer Spot Count":
             return self.spot
+        if doctype == "Store Expense":
+            return self.expenses
         if doctype == cof.SLINE:
             assert parent == cof.SAFE, parent
             return [dict(r, parent=n) for n, d in self.own.get(cof.SAFE, {}).items() for r in d.get("lines") or []]
@@ -141,7 +144,8 @@ class FakeShop:
             out.sort(key=lambda r: str(r.get(field) or ""), reverse=way.strip() == "desc")
         if limit:
             out = out[:limit]
-        return [{k: r.get(k) for k in fields} for r in copy.deepcopy(out)]
+        keys = [f.split(" as ")[-1] for f in fields]          # a table's field read through its parent, by its alias
+        return [{k: r.get(k) for k in keys} for r in copy.deepcopy(out)]
 
     def insert(self, doctype, body, timeout=None):
         self._tick()

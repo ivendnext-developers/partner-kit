@@ -1,6 +1,6 @@
 """S65's manifest: the four records and their tables; the two fields on the retailer's records (a reason's pick-up tick,
-a store's treasury limit); the steps only the app's own role takes (closing a safe day, handing a banking over, a
-review straight to treasury); the locks; five buttons each sending only the record's name; the reads the app's role is
+a store's treasury limit); since 0.2 the people's own steps (closing a safe day, handing a banking over) with their
+checks as the steps' conditions, and treasury's reviews a condition on the store manager's Accept; the locks; five buttons each sending only the record's name; the reads the app's role is
 given; nobody but a System Manager deletes; the addresses the service's.
 
     python3 -m unittest discover -s samples/s65_cash_office/tests -p 'test_*.py'
@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIT = os.path.dirname(os.path.dirname(ROOT))
 MANIFEST = os.path.join(ROOT, "manifest.json")
 P, INT = "PP COF", "PP COF Integration"
+LISTED_LABELS = (("safe", "Cash office safe"), ("banking", "Cash office banking"), ("audit", "Cash office audit"))
 
 
 class ManifestTest(unittest.TestCase):
@@ -36,7 +37,8 @@ class ManifestTest(unittest.TestCase):
     def test_four_records_and_their_tables(self):
         self.assertEqual(sorted(self.types), sorted(f"{P} {n}" for n in (
             "Safe Day", "Safe Line", "Method Total", "Banking", "Banking Note", "Cash Audit", "Audit Line",
-            "Variance Review")))
+            "Variance Review", "Expense Line")))
+        self.assertEqual(self.fields("Safe Day")["expense_lines"]["options"], f"{P} Expense Line")   # 0.2
         self.assertEqual(self.fields("Safe Day")["lines"]["options"], f"{P} Safe Line")
         self.assertEqual(self.fields("Banking")["safe_day"]["options"], f"{P} Safe Day")
         self.assertEqual(self.fields("Variance Review")["close"]["options"], "POS Closing Entry")
@@ -48,12 +50,14 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_two_settings_live_on_the_retailers_own_records(self):
         cf = {(c["dt"], c["fieldname"]): c for c in self.m["custom_fields"]}
-        self.assertEqual(sorted(cf), [("Reason Code Master", "pp_cof_pickup"), ("Warehouse", "pp_cof_treasury_above")])
+        self.assertEqual(sorted(cf), [("Reason Code Master", "pp_cof_pickup"), ("Warehouse", "pp_cof_expenses_above"),
+                                      ("Warehouse", "pp_cof_treasury_above")])
         self.assertFalse(any(d.get("issingle") for d in self.m["doctypes"]))   # no settings record of its own
 
     def test_what_the_service_works_out_is_read_only(self):
         for name, fields in (("Safe Day", ("total_in", "total_out", "expected", "difference", "to_bank", "summary",
-                                           "worked_out_by", "worked_out_at")),
+                                           "worked_out_by", "worked_out_at", "till_expenses", "expenses_limit",
+                                           "expenses_over", "expense_lines")),
                              ("Banking", ("expected", "prepared", "difference", "summary", "worked_out_by")),
                              ("Variance Review", ("close", "store", "cashier", "difference", "size", "route")),
                              ("Cash Audit", ("safe_expected", "safe_difference", "tills_difference"))):
@@ -61,18 +65,71 @@ class ManifestTest(unittest.TestCase):
                 self.assertEqual(self.fields(name)[f].get("read_only"), 1, (name, f))
         self.assertEqual(self.fields("Variance Review")["explanation"].get("read_only"), None)
 
-    def test_closing_handing_over_and_treasury_routing_are_the_apps_own_steps(self):
-        steps = {(w["document_type"], t["state"], t["next_state"]): set() for w in self.m["workflows"]
-                 for t in w["transitions"]}
+    def test_0_2_closing_and_handing_over_are_the_peoples_steps_and_treasury_a_condition(self):
+        """1.1.0: a person's step is the workflow's, never the service's."""
+        steps = {}
         for w in self.m["workflows"]:
             for t in w["transitions"]:
-                steps[(w["document_type"], t["state"], t["next_state"])].add(t["allowed"])
-        self.assertEqual(steps[(f"{P} Safe Day", f"{P} Open", f"{P} Closed")], {INT})
-        self.assertEqual(steps[(f"{P} Banking", f"{P} Prepared", f"{P} Handed over")], {INT})
-        self.assertEqual(steps[(f"{P} Variance Review", f"{P} To review", f"{P} With treasury")],
-                         {INT, "Retail Manager"})
-        self.assertEqual(steps[(f"{P} Variance Review", f"{P} With treasury", f"{P} Accepted")], {"Accounts Manager"})
+                steps.setdefault((w["document_type"], t["state"], t["next_state"]), []).append(t)
+        roles = lambda k: {t["allowed"] for t in steps[k]}
+        store = {"Accounts User", "Retail Manager", "Accounts Manager"}
+        close, hand = (f"{P} Safe Day", f"{P} Open", f"{P} Closed"), (f"{P} Banking", f"{P} Prepared", f"{P} Handed over")
+        self.assertEqual(roles(close), store)
+        self.assertEqual(roles(hand), store)
+        self.assertNotIn(INT, {t["allowed"] for ts in steps.values() for t in ts})      # the app's role holds no step
+        for k, needs in ((close, ("doc.worked_out_by", "doc.difference_reason", "doc.expense_reason",
+                                  "(doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0)")),
+                         (hand, ("doc.worked_out_by", "doc.prepared", "doc.crew_name", "doc.crew_id", "doc.handed_over_on",
+                                 "doc.handed_over_at", "doc.receipt", "doc.difference_reason"))):
+            for t in steps[k]:
+                for n in needs:
+                    self.assertIn(n, t["condition"], (k, n))
+                self.assertTrue(0 < len(t["condition_words"]) <= 140)
+        review = (f"{P} Variance Review", f"{P} To review", f"{P} Accepted")
+        conds = {t["allowed"]: t.get("condition") for t in steps[review]}
+        self.assertEqual(conds, {"Retail Manager": 'doc.route != "Treasury"', "Accounts Manager": None})
+        self.assertEqual(roles((f"{P} Variance Review", f"{P} To review", f"{P} With treasury")), {"Retail Manager"})
+        self.assertEqual(roles((f"{P} Variance Review", f"{P} With treasury", f"{P} Accepted")), {"Accounts Manager"})
         self.assertEqual(self.flows[f"{P} Variance Review"]["states"][0]["state"], f"{P} To review")
+        for w in self.m["workflows"]:            # every step drawn: the Builder opens it laid out
+            boxes = {d["id"] for d in w["workflow_data"]}
+            self.assertTrue({t["workflow_builder_id"] for t in w["transitions"]} <= boxes, w["name"])
+            for d in w["workflow_data"]:
+                if d.get("type") == "transition":
+                    self.assertTrue({d["source"], d["target"]} <= boxes, d["id"])
+
+    def test_0_2_the_steps_conditions_on_a_normal_day(self):
+        """Each Close and Hand over condition evaluated as the site does (on the record's own fields), and the three
+        roles' copies alike."""
+        class Doc(dict):
+            __getattr__ = lambda self, k: self.get(k)
+
+        def offered(dt, action, **doc):
+            (cond,) = {t["condition"] for w in self.m["workflows"] if w["document_type"] == f"{P} {dt}"
+                       for t in w["transitions"] if t["action"] == f"{P} {action}"}     # the three roles' alike
+            return bool(eval(cond, {"__builtins__": {}}, {"doc": Doc(doc)}))
+        day = dict(worked_out_by="clerk", expected=1000.0, counted=1000.0, difference=0.0, float_kept=200.0,
+                   to_bank=800.0, expenses_over=0.0)
+        self.assertTrue(offered("Safe Day", "Close", **day))
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, worked_out_by=None)))           # never worked out
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, counted=0.0, to_bank=0.0)))     # not counted yet
+        self.assertTrue(offered("Safe Day", "Close", **dict(day, expected=0.0, counted=0.0, to_bank=0.0, float_kept=0.0)))
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, counted=980.0)))                 # count changed since
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, float_kept=300.0)))              # float changed since
+        self.assertTrue(offered("Safe Day", "Close", **dict(day, float_kept=1200.0, to_bank=0.0)))  # the float keeps it all
+        short = dict(day, counted=980.0, difference=-20.0, to_bank=780.0)
+        self.assertFalse(offered("Safe Day", "Close", **short))                                   # no reason
+        self.assertTrue(offered("Safe Day", "Close", **dict(short, difference_reason="a note in the bag")))
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, expenses_over=50.0)))           # over, no reason
+        self.assertTrue(offered("Safe Day", "Close", **dict(day, expenses_over=50.0, expense_reason="a spill")))
+        bank = dict(worked_out_by="clerk", prepared=800.0, expected=800.0, difference=0.0, crew_name="J", crew_id="1",
+                    handed_over_on="2026-12-15", handed_over_at="17:30:00", receipt="/private/files/r.pdf")
+        self.assertTrue(offered("Banking", "Hand over", **bank))
+        for missing in ("worked_out_by", "prepared", "crew_name", "crew_id", "handed_over_on", "handed_over_at", "receipt"):
+            self.assertFalse(offered("Banking", "Hand over", **dict(bank, **{missing: None})), missing)
+        self.assertFalse(offered("Banking", "Hand over", **dict(bank, prepared=750.0, difference=-50.0)))
+        self.assertTrue(offered("Banking", "Hand over", **dict(bank, prepared=750.0, difference=-50.0,
+                                                            difference_reason="coins kept")))
 
     def test_1_0_1_banking_after_the_day_closes_hand_over_when_ready_and_the_receipt_by_default(self):
         """The supermarket walk of 10 Dec (COFDESKWALK 5, 6, 7)."""
@@ -81,9 +138,7 @@ class ManifestTest(unittest.TestCase):
         (rule,) = [r for r in self.m["save_rules"] if r["record_type"] == f"{P} Banking" and r["kind"] == "required_when"]
         self.assertEqual((rule["field"], rule["conditions"]), ("close_first", [{"field": "safe_day_state", "operator": "=",
                                                                                   "value": f"{P} Open"}]))   # cof.S_OPEN
-        (h,) = [a for a in self.m["desk_actions"] if a["service"] == "handover"]
-        self.assertIn({"field": "crew_id", "operator": "is set"}, h["conditions"])
-        self.assertIn({"field": "receipt", "operator": "is set"}, h["conditions"])
+        self.assertFalse([a for a in self.m["desk_actions"] if a["service"] == "handover"])   # 0.2: the workflow's step
         self.assertIn({"doc_type": f"{P} Banking", "property": "default_print_format", "property_type": "Data",
                        "value": f"{P} Cash collection receipt"}, self.m["property_setters"])
 
@@ -104,10 +159,9 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(set(locks[f"{P} Banking"]["locked_fields"]), bank - {"store", "company", "currency", "safe_day_state", "close_first"})   # 1.0.1: the save rule's helpers, never typed
         self.assertEqual(locks[f"{P} Variance Review"]["states"], [f"{P} Accepted"])
 
-    def test_five_buttons_each_sending_only_the_name_to_its_own_address(self):
+    def test_three_buttons_each_sending_only_the_name_to_its_own_address(self):
         acts = {a["label"]: a for a in self.m["desk_actions"]}
-        self.assertEqual(sorted(acts), ["Close the safe day", "Hand over", "Work out the audit", "Work out the banking",
-                                        "Work out the safe"])
+        self.assertEqual(sorted(acts), ["Work out the audit", "Work out the banking", "Work out the safe"])
         self.assertEqual({a["send_fields"] for a in acts.values()}, {"name"})
         subs = {s["key"]: s["endpoint_url"] for s in self.m["extension_subscriptions"]}
         self.assertEqual({a["service"] for a in acts.values()}, set(subs))
@@ -118,8 +172,19 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sorted((r["doctype"], tuple(r["rights"])) for r in self.m["role_rights"]),
                          sorted((d, ("read",)) for d in ("POS Opening Entry", "POS Closing Entry", "POS Profile",
                                                          "Reason Code Master", "Mode of Payment",
-                                                         "Retail Drawer Spot Count", "Warehouse")))
+                                                         "Retail Drawer Spot Count", "Warehouse", "Store Expense")))
         self.assertEqual({r["role"] for r in self.m["role_rights"]}, {INT})
+
+    def test_the_three_services_kept_are_the_listed_ones(self):
+        # an update compares each entry whole: a changed one is switched off and its consent cleared on every site
+        want = [{"key": k, "point": "desk_action", "label": l, "endpoint_url": f"https://host.docker.internal:8125/cof/{k}",
+                 "timeout_seconds": 10} for k, l in LISTED_LABELS]
+        self.assertEqual(self.m["extension_subscriptions"], want)
+
+    def test_the_expenses_over_the_limit_report(self):
+        (r,) = [r for r in self.m.get("reports") or [] if r["ref_doctype"] == f"{P} Safe Day"]
+        self.assertEqual(r["filters"], [["expenses_over", ">", 0]])
+        self.assertEqual(self.fields("Safe Day")["expenses_over"]["fieldtype"], "Currency")   # never a tick a report filters on
 
     def test_only_a_system_manager_deletes(self):
         for d in self.m["doctypes"]:
