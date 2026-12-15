@@ -17,7 +17,8 @@
       "s30_units_as_serials",
       "s32_coupon_rules",
       "s52_phone_plans",
-      "s58_repairs_by_serial"
+      "s58_repairs_by_serial",
+      "s72_shelf_labels"
     ],
     "Fashion and footwear": [
       "s2_bins",
@@ -37,7 +38,8 @@
       "s40_expiry_recall",
       "s61_consignment_payouts",
       "s64_production_station",
-      "s70_supplier_funding"
+      "s70_supplier_funding",
+      "s72_shelf_labels"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -76,7 +78,8 @@
       "s39_pharmacy_counter",
       "s40_expiry_recall",
       "s41_regulated_register",
-      "s43_third_party_payer"
+      "s43_third_party_payer",
+      "s72_shelf_labels"
     ],
     "Thrift and resale": [
       "s3_price_audit",
