@@ -47,6 +47,12 @@ class Terms(unittest.TestCase):
         self.assertIn("the amount a unit", terms(per_unit=0))
         self.assertIn("the share of the discount", terms(basis=spf.SHARE, share=None))
 
+    def test_our_own_promotion_needs_no_supplier_rate_or_cap(self):
+        t = terms(basis=spf.OWN, supplier="", per_unit=None, cap=500)
+        self.assertEqual((t["basis"], t["supplier"], t["rate"], t["cap"], t["items"]), (spf.OWN, "", 0.0, 0.0, [MILK]))
+        self.assertEqual(terms(basis=spf.OWN, supplier="Dairy Co")["supplier"], "")      # a supplier left over is not kept
+        self.assertIn("choose the promotion", terms(basis=spf.OWN, promotion=""))
+
     def test_the_funded_items_are_read_from_the_table(self):
         self.assertEqual(terms(items=[{"item": BREAD}, {"item": MILK}, {"item": ""}])["items"], [BREAD, MILK])
         self.assertEqual(terms(items=[])["items"], [])
@@ -137,6 +143,16 @@ class Results(unittest.TestCase):
         self.assertEqual((r["cost"], r["margin"], r["transactions"]), (850.0, 372.5, 12))       # A at 60, B at the item's 50
         self.assertEqual((r["lift"], r["forecast_units"], r["forecast_funding"]), (50.0, 12.0, 18.0))
 
+    def test_our_own_promotion_costs_its_discount_and_claims_nothing(self):
+        c = spf.claim_of(terms(basis=spf.OWN), SUMS, {(A, MILK): [1.0, 4.0]}, [MILK])
+        self.assertEqual((c["units"], c["discount"], c["returned_units"], c["claim_amount"], c["capped"]),
+                         (14.0, 56.0, 1.0, 0.0, 0))
+        self.assertEqual({x["amount"] for x in c["lines"]}, {0.0})
+        r = spf.results_of(self.DURING, [{"units": 10}], 12, {(MILK, ""): 50}, c, None)
+        self.assertEqual((r["funding"], r["net_cost"], r["cost"], r["margin"], r["lift"]), (0.0, 56.0, 750.0, 450.0, 50.0))
+        r = spf.results_of(self.DURING, [], 12, {}, c, {"units": 12, "funding": 18})     # a funded like promotion
+        self.assertEqual((r["forecast_units"], r["forecast_funding"]), (12.0, None))       # no funding forecast on our own
+
     def test_a_unit_with_no_cost_leaves_the_margin_blank_and_no_units_before_no_lift(self):
         c = spf.claim_of(terms(), SUMS, {}, [MILK])
         r = spf.results_of(self.DURING, [], 12, {(MILK, A): 60}, c, None)
@@ -183,6 +199,17 @@ class Words(unittest.TestCase):
         self.assertEqual(spf.claim_summary(p, terms(cap=20), c, "KES"),
                          "Dairy Co pays 1.50 KES a unit on 14.00 units for Milk 20% off, 2026-12-01 to 2026-12-07 (1.00 "
                          "units returned taken off): 20.00 KES, capped at 20.00 KES.")
+
+    def test_our_own_promotions_summary_names_no_funding(self):
+        p = spf.promotion_of(MASTER, TODAY)
+        c = spf.claim_of(terms(basis=spf.OWN), SUMS, {}, [MILK])
+        r = spf.results_of([{"item": MILK, "store": A, "units": 15, "sales": 1200}], [{"units": 10}], 9,
+                           {(MILK, ""): 50}, c, None)
+        self.assertEqual(spf.summary_of(p, r, c, [], "KES", 7),
+                         "15.00 units sold, 1,200.00 KES before tax, 60.00 KES discount given, +50% units on the 7 days "
+                         "before. No supplier funds it: net cost 60.00 KES, margin 450.00 KES.")
+        r = spf.results_of([{"item": MILK, "store": A, "units": 15, "sales": 1200}], [], 9, {}, c, None)
+        self.assertTrue(spf.summary_of(p, r, c, [], "KES", 7).endswith("No supplier funds it: net cost 60.00 KES."))
 
     def test_the_lift_names_the_days_it_was_measured_on(self):
         p = spf.promotion_of({**MASTER, "end_date": "2026-12-31"}, TODAY)

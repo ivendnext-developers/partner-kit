@@ -16,7 +16,7 @@ It adds nothing to the till.
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *PP SPF Promotions*, a separate user for the app, and the button, and gives the app's roles their reads and look-ups.
 2. **Give *PP SPF Promotions*** to the promotions team. Buyers keep *Purchase Manager*.
-3. **On each funded promotion,** make a *Promotion funding* (below), and set it *Agreed* once the supplier accepts the terms.
+3. **On each funded promotion,** make a *Promotion funding* (below), and set it *Agreed* once the supplier accepts the terms. On a promotion of your own that no supplier pays for, make one too, with *The supplier pays* set to *Nothing (our own promotion)* ([below](#your-own-promotions)).
 4. **After the promotion's last day,** press *Work out* again: the service makes the claim in *Draft*. The buyer opens it from the funding's *Connections* (or the *Supplier claims* list), sends it, and marks it *Agreed*.
 
 ## The funding
@@ -25,7 +25,7 @@ There is one *PP SPF Funding* for each promotion and supplier. It has:
 
 - the promotion (the engine's *Promotion Bonus Buys Master*, which must have its start and end dates);
 - the supplier who pays;
-- how they pay: *Per unit sold*, *Share of the discount* or *Fixed sum*, each with a separate field;
+- how they pay: *Per unit sold*, *Share of the discount* or *Fixed sum*, each with a separate field, or *Nothing (our own promotion)*;
 - the cap;
 - the items the supplier funds (empty: every item on the promotion);
 - the funding of the last similar promotion, for the forecast.
@@ -53,6 +53,12 @@ There is one *PP SPF Claim* for each funding. The press makes it in *Draft* once
 - then the claim, with the cap applied to the whole.
 
 **Send** and **Agree** (Purchase Manager) move it on. Once it is sent, a save rule locks its figures, and a press leaves it as sent. **Reopen** (Purchase Manager, while *Sent*) puts it back in *Draft*. When the accounts team books the credit note, they type its number on the claim. Its print, *PP SPF Supplier claim*, is the statement the buyer sends.
+
+## Your own promotions
+
+A promotion that no supplier pays for gets its results the same way. Make a *Promotion funding* on it with *The supplier pays* set to **Nothing (our own promotion)**: the form then asks for no supplier, status or cap. *Work out* writes the same results and clashes; the funding is 0, the net cost is the discount the promotion gave, and the margin is sales less cost. It never makes a claim, however often you press. Its supplier and status are not used: in the lists they show blank and *Proposed* (or what they were, on a funding switched to our own).
+
+The *Promotion results* list then shows the retailer's own promotions beside the funded ones, so the team compares them in one place. On a promotion suppliers fund in part, a funding of your own with no items gives the whole promotion's units, sales and lift; its net cost and margin leave out what the suppliers pay, so read them beside their fundings.
 
 ## The calendar
 

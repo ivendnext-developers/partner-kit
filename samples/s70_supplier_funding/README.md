@@ -1,6 +1,6 @@
 # S70: Supplier-funded promotions (`pp_spf`)
 
-This app works out supplier-funded promotions: who pays, the claim, and the results. In a grocery chain, suppliers pay for a large share of promotions. A supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion, the retailer claims that money from the supplier. With this app, the funding is a record, **Promotion funding**, beside the promotion the retailer already made in iVendNext Desk. One press works out the promotion's results. Once the promotion has ended, the press also works out the **Supplier claim** that the buyer sends: by store and item, from what each sale gave on the promotion, with units returned taken off and the cap applied.
+This app works out supplier-funded promotions: who pays, the claim, and the results. In a grocery chain, suppliers pay for a large share of promotions. A supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion, the retailer claims that money from the supplier. With this app, the funding is a record, **Promotion funding**, beside the promotion the retailer already made in iVendNext Desk. One press works out the promotion's results. Once the promotion has ended, the press also works out the **Supplier claim** that the buyer sends: by store and item, from what each sale gave on the promotion, with units returned taken off and the cap applied. A promotion of the retailer's own, which no supplier pays for, gets the same results with *The supplier pays* set to *Nothing (our own promotion)*, and never a claim.
 
 ![A promotion funding's results after Work out, on a demo site: units, sales, discount, funding, net cost, margin with funding and lift](screenshots/01_results.png)
 
@@ -18,7 +18,7 @@ ivn new acme_funding --from s70
 
 What a partner usually changes:
 
-- **How a supplier pays:** `spf.claim_of` (per unit sold, a share of the discount, or a fixed sum, with a cap on the whole claim). Tiered rates, a minimum before funding starts, or a claim per month of a long promotion are a partner's version.
+- **How a supplier pays:** `spf.claim_of` (per unit sold, a share of the discount, or a fixed sum, with a cap on the whole claim; or nothing, `spf.OWN`, for the retailer's own promotion). Tiered rates, a minimum before funding starts, or a claim per month of a long promotion are a partner's version.
 - **What counts as sold on the promotion:** the units and discount the till recorded on each sale for the promotion (the promotion's rows on the sale), with returns taken off by the part of the line returned (`spf.returned`).
 - **The results:** `spf.results_of` (units, sales before tax, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast).
 - **The clash list:** `spf.clashes_of` (another active promotion on a funded item, at a shared store, on a shared day).
@@ -31,7 +31,7 @@ More: the [recipe](../../recipes/supplier_funding.md).
 **The customer sets, in this order:**
 
 1. The role **PP SPF Promotions** for the promotions team (the install makes it with no user, and gives it the look-ups it needs: promotions, suppliers and items). Buyers keep the *Purchase Manager* role they have.
-2. On each promotion a supplier pays for, a **Promotion funding**: the promotion (with its start and end dates), the supplier, how the supplier pays and the rate, the cap if there is one, and the items the supplier funds (empty: every item on the promotion). Set **Status** to *Agreed* once the supplier has accepted the terms.
+2. On each promotion a supplier pays for, a **Promotion funding**: the promotion (with its start and end dates), the supplier, how the supplier pays and the rate, the cap if there is one, and the items the supplier funds (empty: every item on the promotion). Set **Status** to *Agreed* once the supplier has accepted the terms. On a promotion of your own that you want the results of, a Promotion funding with *The supplier pays* set to *Nothing (our own promotion)*: no supplier, status or cap.
 3. Press **Work out** whenever you want the results. After the promotion's last day, press it again: it makes the claim in *Draft*. The buyer opens it (under *Connections* on the funding, or the *Supplier claims* list), presses **Send**, and presses **Agree** once the supplier accepts it. When the accounts team books the supplier's credit note, the buyer types its number on the claim.
 
 What the app's role may do, and no more:
@@ -57,6 +57,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - Ring a few sales of those items at the till, and return one.
 - Press **Work out**: the units, sales, discount and funding so far, and any other promotion on those items.
 - Close the till day. The day after the promotion's last day, press again: the claim, by store and item, the returned unit taken off, the cap applied.
+- On a second promotion of your own, make a funding with *The supplier pays* set to *Nothing (our own promotion)* and press **Work out**: its results and clashes, the net cost equal to the discount given, and no claim, before or after its last day.
 
 ## How the figures are made
 
@@ -82,6 +83,10 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
 
 ## Versions
+
+### 0.2.0
+
+- **Results for every promotion:** *The supplier pays* has a fourth choice, *Nothing (our own promotion)*. The form then asks for no supplier, status or cap; *Work out* writes the promotion's results and clashes (funding 0, the net cost is the discount given) and never makes a claim. The Desk button's service and the feed registration are unchanged, so an update keeps the service on and consented. The supplier is no longer required by the record type itself: the form asks for it whenever a supplier pays, and a press on a funding with no supplier says to choose one.
 
 ### 0.1.1
 

@@ -59,9 +59,9 @@ CANARIES = [
      C + "Claim.test_a_share_of_the_discount"),
     ("a claim sent stays as sent", S, '            if have.get("workflow_state") not in (None, "", spf.DRAFT):',
      "            if False:", T + "test_s5_a_claim_sent_stays_as_sent"),
-    ("no claim before the promotion ends", S, "        if ended and agreed:", "        if agreed:",
+    ("no claim before the promotion ends", S, "        elif ended and agreed:", "        elif agreed:",
      T + "test_s7_a_running_promotion_has_its_results_and_no_claim_yet"),
-    ("no claim on proposed terms", S, "        if ended and agreed:", "        if ended:",
+    ("no claim on proposed terms", S, "        elif ended and agreed:", "        elif ended:",
      T + "test_s8_proposed_terms_make_no_claim_and_say_so"),
     ("returns are left out of the promotion's rows", S, '                                     [["docstatus", "=", 1], ["is_return", "=", 0],',
      '                                     [["docstatus", "=", 1],', T + "test_s10_the_promotions_rows_are_the_tills_in_its_dates_returns_left_out"),
@@ -101,6 +101,18 @@ CANARIES = [
      "            if False:               # the claim is saved;", T + "test_s15b_a_claim_made_with_no_time_left_for_the_funding_says_press_again"),
     ("the outcome is said first", S, '        return claim_word + "Worked out. " + new["summary"], "success"',
      '        return "Worked out. " + new["summary"] + claim_word, "success"', T + "test_s15c_the_outcome_survives_the_280_character_cut"),
+    # 0.2: our own promotion, no supplier
+    ("our own promotion never makes a claim", S, '        if terms["basis"] == spf.OWN:', "        if False:",
+     T + "test_s8b_our_own_promotion_has_its_results_and_never_a_claim"),
+    ("our own promotion needs no supplier", D, "    if basis == OWN:\n", "    if False:\n",
+     C + "Terms.test_our_own_promotion_needs_no_supplier_rate_or_cap"),
+    ("our own promotion's words name no funding", D, '    if claim["basis"] == OWN:', "    if False:",
+     C + "Words.test_our_own_promotions_summary_names_no_funding"),
+    ("the supplier is asked when a supplier pays", MJ,
+     '"mandatory_depends_on": "eval:doc.basis!=\'Nothing (our own promotion)\'"\n    },\n    {\n     "fieldname": "status"',
+     '"mandatory_depends_on": ""\n    },\n    {\n     "fieldname": "status"', MF + "test_our_own_promotion_needs_no_supplier"),
+    ("an update takes the supplier's requirement off", MJ, '"options": "Supplier",\n     "reqd": 0,\n', '"options": "Supplier",\n',
+     MF + "test_our_own_promotion_needs_no_supplier"),
 ]
 
 
