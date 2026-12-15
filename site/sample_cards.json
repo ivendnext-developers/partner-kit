@@ -311,5 +311,11 @@
    "app": "ivendnext_tem",
    "title": "Till estate monitor"
   }
+ ],
+ "s72_shelf_labels": [
+  {
+   "app": "ivendnext_slp",
+   "title": "Shelf labels for price changes"
+  }
  ]
 }
