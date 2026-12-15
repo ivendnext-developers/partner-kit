@@ -50,6 +50,10 @@ Your company's sandbox is free. For a customer's work, add your customer's test 
 
 A sandbox we give out goes back to us if nobody signs in to it for 60 days, and we reset it for the next company. **My sites** and `ivn sites` show the date under it: *Goes back to the pool on ⟨date⟩ unless someone signs in to it.* Anyone at work on the site, a cashier on the till or a manager in Desk, starts the 60 days again. When it goes back, it leaves your list, and so does any key you added for it.
 
+## Connectors on your sandbox
+
+A new sandbox has the iVendNext POS, Handheld, Loyalty and the payments core. Building for a customer on WooCommerce, Acumatica or Sage 300? Ask our partner management team to add that connector to your sandbox, with the payments Remote Connector if you need it. We add it and e-mail you the app's setup page. The other system's own account, a WooCommerce store, an Acumatica instance or a Sage 300 server, is yours to bring.
+
 ## Your sites and your customers' sites
 
 **My sites** lists every site your company tries on and publishes to, and adds any iVendNext site you administer: a customer's test site or their live site. Type its address and paste an API key that you make on that site, on your user. Your user needs the System Manager role. To make the key, open your *User* record, its *Settings* tab, *API Access*, *Generate Keys*. Never make the key on the Administrator user: making keys there replaces the Administrator's secret. Without a key, the site's administrator installs your app in **App library**, with the shelf key that Try shows.
