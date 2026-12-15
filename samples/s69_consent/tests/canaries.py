@@ -23,8 +23,27 @@ M = "manifest.json"
 A = "ask.py"
 T = "test_manifest.ManifestTest."
 K = "test_ask.AskTest."
+R = "test_data_requests.DataRequestTest."
 
 CANARIES = [
+    # 0.2.0: the data requests register
+    ("a request keeps the customer's ID alone (a copied name)", M, '"label": "Why it was refused"\n',
+     '"label": "Why it was refused",\n     "fetch_from": "customer.customer_name"\n', R + "test_the_request_keeps_the_customers_id_alone"),
+    ("a request's title is the ID, never the name", M, '"title_field": "customer",', '"title_field": "request",',
+     R + "test_the_request_keeps_the_customers_id_alone"),
+    ("the senders' reader never reads a request", M, '"label": "Why it was refused"\n    }\n   ],\n   "permissions": [\n',
+     '"label": "Why it was refused"\n    }\n   ],\n   "permissions": [\n    {"role": "PP CNS Reader", "read": 1},\n',
+     R + "test_the_senders_reader_never_reads_a_request"),
+    ("only a Sales Manager checks the identity", M, '"action": "PP CNS Check identity",\n     "next_state": "PP CNS Identity checked",\n     "allowed": "Sales Manager",',
+     '"action": "PP CNS Check identity",\n     "next_state": "PP CNS Identity checked",\n     "allowed": "Sales User",',
+     R + "test_the_workflow_moves_by_a_sales_manager_and_closes_at_the_end"),
+    ("no answer before the identity is checked", M, '"state": "PP CNS Identity checked",\n     "action": "PP CNS Answer",',
+     '"state": "PP CNS Received",\n     "action": "PP CNS Answer",', R + "test_the_workflow_moves_by_a_sales_manager_and_closes_at_the_end"),
+    ("an answered request is closed", M, '"update_value": "1",\n     "workflow_builder_id": "3"', '"update_value": "0",\n     "workflow_builder_id": "3"',
+     R + "test_the_workflow_moves_by_a_sales_manager_and_closes_at_the_end"),
+    ("an answer says what was done", M, '"field": "answer",', '"field": "identity_note",', R + "test_each_step_says_what_it_needs"),
+    ("open requests by the date to answer by", M, '"order_by": "due_on asc"', '"order_by": "received_on asc"',
+     R + "test_open_requests_by_the_date_to_answer_by_and_under_the_customer"),
     ("the kit's checker refuses nothing (a server script)", M,
      '"allowed_urls": [],', '"allowed_urls": [],\n "server_scripts": [{"name": "PP CNS x"}],',
      T + "test_the_manifest_passes_the_kits_checker_with_no_warning"),
@@ -58,10 +77,10 @@ CANARIES = [
      '"role": "PP CNS Reader",\n     "read": 1,\n     "write": 1,\n     "create": 0,\n     "delete": 0,\n     "report": 1,\n     "export": 1,',
      T + "test_the_reader_reads_and_never_writes"),
     ("store staff never delete a consent", M,
-     '"role": "Sales User",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,',
-     '"role": "Sales User",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,',
+     '"role": "Sales User",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,\n     "report": 1,\n     "export": 0,\n     "import": 0,\n     "share": 0,\n     "print": 1,',
+     '"role": "Sales User",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,\n     "report": 1,\n     "export": 0,\n     "import": 0,\n     "share": 0,\n     "print": 1,',
      T + "test_store_staff_record_and_never_delete_a_manager_erases_a_system_manager_imports"),
-    ("consents show under the customer", M, '"doctype": "Customer",\n   "link_doctype"', '"doctype": "Supplier",\n   "link_doctype"',
+    ("consents show under the customer", M, '"doctype": "Customer",\n   "link_doctype": "PP CNS Consent"', '"doctype": "Supplier",\n   "link_doctype": "PP CNS Consent"',
      T + "test_consents_under_the_customer_and_the_given_report"),
     ("the report lists the given ones only", M, '     "=",\n     "Given"\n', '     "!=",\n     "Given"\n',
      T + "test_consents_under_the_customer_and_the_given_report"),
@@ -103,8 +122,8 @@ CANARIES = [
      '"role": "PP CNS Reader",\n     "read": 1,\n     "write": 1,\n     "create": 0,\n     "delete": 0,\n     "report": 1,\n     "export": 0,',
      T + "test_the_reader_reads_and_never_writes"),
     ("only a System Manager holds import", M,
-     '"role": "Sales User",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,\n     "report": 1,\n     "export": 0,\n     "import": 0,',
-     '"role": "Sales User",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,\n     "report": 1,\n     "export": 0,\n     "import": 1,',
+     '"role": "Sales User",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,\n     "report": 1,\n     "export": 0,\n     "import": 0,\n     "share": 0,\n     "print": 1,',
+     '"role": "Sales User",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,\n     "report": 1,\n     "export": 0,\n     "import": 1,\n     "share": 0,\n     "print": 1,',
      T + "test_store_staff_record_and_never_delete_a_manager_erases_a_system_manager_imports"),
     ("a purpose's name never drifts from what senders ask by", M, ',\n     "set_only_once": 1', '',
      T + "test_the_starting_purposes_only_service_messages_needs_no_consent"),

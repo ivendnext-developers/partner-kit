@@ -21,6 +21,7 @@ ivn new acme_consent --from s69
 - **Three save rules**, on from the install: one consent per customer, purpose and channel (*Open it and change its status instead*); a given consent has its date; a withdrawn consent has its date.
 - **The report** *Consent given*, the customer's consents under the customer (*Consent*), and Data Import on consents.
 - **The role `PP CNS Reader`** (*Consent reader*): reads consents and purposes, never writes, for a system that sends on the retailer's behalf.
+- **`PP CNS Data Request`** (*Data request*, 0.2.0): a customer's request to see, correct or erase their data, or to stop all messages, with the date it arrived and the date to answer by. A Sales Manager moves it through the workflow *Received* → *Identity checked* → *Answered*, or *Refused*, and each step asks for what it needs: how the identity was checked, what was done, or why it was refused. The report *Open data requests* lists the open ones by the date to answer by, and the requests show under the customer. A request keeps the customer's ID only (as the kept sales do), never a copy of the name, and what was sent stays a private attachment. *Consent reader* never reads requests.
 - **Rights:** Sales User records and changes consents and never deletes; Sales Manager also deletes and exports; a System Manager runs the one-time Data Import.
 
 Withdrawn later, the consent's **Activity** keeps what it was:
@@ -72,6 +73,9 @@ python3 tests/canaries.py
 ```
 
 ## Versions
+
+### 0.2.0
+The data requests register: *Data request*, its workflow (*Received*, *Identity checked*, *Answered*, *Refused*), three save rules, the report *Open data requests* and the requests under the customer. An update keeps every consent, purpose and rule as it was. For an erasure, the recipe's steps end with the till's own *Erase personal data* on the customer (version 16 sites), which keeps the sales.
 
 ### 0.1.0
 First version: the consent and its purposes, three save rules, the report, the customer's consents, Data Import, the reader role, and `ask.py`.
