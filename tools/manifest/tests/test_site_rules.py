@@ -107,5 +107,16 @@ class NotificationCalls(unittest.TestCase):
         self.assertEqual(self.note(subject="{% if len(doc.items) %}x{% endif %}"), ["notifications[0].subject"])
 
 
+class TheSubjectLength(unittest.TestCase):
+    def test_a_notification_subject_over_140_characters_is_refused_and_at_140_passes(self):
+        m = copy.deepcopy(BASE)
+        m["notifications"] = [{"name": "PP CCB Note", "document_type": "Delivery Note", "event": "Save", "channel": "Email",
+                               "subject": "x" * 141, "message": "m"}]
+        (r,) = site(m)
+        self.assertEqual(r["where"], "notifications[0]")
+        m["notifications"][0]["subject"] = "x" * 140
+        self.assertEqual(site(m), [])
+
+
 if __name__ == "__main__":
     unittest.main()

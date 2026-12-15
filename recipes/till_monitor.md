@@ -32,6 +32,10 @@ Each *PP TEM Till status* row is one device the till enrolled (the till's own *R
 
 The list is sorted worst first, and a coloured mark labels each row that needs attention. A device revoked in the till's own device list loses its row on the next pass.
 
+## Handheld devices
+
+iVendNext Handheld keeps its own device record, *Handheld Device Trust*: the store it was last used at, when it last reached iVendNext, and the drafts and packs it last reported as not yet sent, with when. Once the retailer gives the app's role *Read* on it (Role Permissions Manager, no *If Owner*), each pass lists every enrolled Handheld as a row of *Kind* **Handheld**, named `HH-` and its device id. A Handheld reports when it starts and when it reconnects, not while it is used, so it is *No contact* only after Handheld's own 14 days. Its unsent work counts once it has reported a count: *Unsent sales* while in touch, *Unsent sales, no contact* past the 14 days, with the e-mail in its own words. It has no POS day and is never *Off*. Without the grant, or on a site without Handheld, the read is refused and the list shows tills only.
+
 ## The e-mail
 
 The notification *PP TEM Unsent sales* fires when a row's *Unsent sales at risk* tick turns on: one e-mail to everyone with *PP TEM IT* and to the row's *Alerts to*, with the till, the store, how many sales are unsent and whose, and since when no one has been signed in. None while it stays at risk, none when the sales are sent. The fix is at the store: the cashier who took the sales signs in on the device, with a connection, and presses **Send now**.
@@ -39,10 +43,10 @@ The notification *PP TEM Unsent sales* fires when a row's *Unsent sales at risk*
 ## Limits
 
 - It cannot tell a till that is down from one that is locked, signed out or without a connection: none checks in. A till with no connection reports the sales it takes only once it reconnects.
-- A device already at risk at install sends no e-mail; it is on the list.
+- A device already at risk when it first shows on the list (at install, or a Handheld when its read is first granted) sends no e-mail; it is on the list.
 - A shared device's unsent sales are the last reporter's.
 - A day opened late yesterday reads *Day not closed* from midnight (the calendar day, as the daily flash reads it).
-- Handheld devices, and the Desk's own POS screen, are not on the list.
+- The Desk's own POS screen is not on the list. A Handheld's unsent count is the one it last reported, at its start or reconnect.
 
 ## Make it your own
 

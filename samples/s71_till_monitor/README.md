@@ -15,6 +15,8 @@ The till already records, for each device it enrolled, when the device last reac
 
 A row clears itself on the next pass. There is nothing to press.
 
+**iVendNext Handheld's devices** are on the list too (since 0.2), as rows of *Kind* **Handheld**, once the retailer gives the app's role Read on Handheld's own device record. A Handheld reports when it starts and when it reconnects, not while it is used, so it is *No contact* only after Handheld's own 14 days with none. Its unsent drafts and packs count once it has reported a count: *Unsent sales* while in touch, *Unsent sales, no contact* (the e-mail goes) past the 14 days. A Handheld has no POS day and is never *Off*.
+
 **Industries:** every industry
 
 **When to use it:** a retailer with more than a few stores wants head office to see every till at once, and to follow up sales a till has not sent before they are lost.
@@ -29,7 +31,7 @@ ivn new acme_tills --from s71
 
 What a partner usually changes:
 
-- **The rules:** `tem.assess` (an hour for no contact, three days for off, the order of the six states).
+- **The rules:** `tem.assess` (an hour for no contact, three days for off, the order of the six states), and `tem.assess_handhelds` for Handheld's devices (its 14 days).
 - **Who gets the e-mail:** the notification in `manifest.json` (the role *PP TEM IT* and each store's *Till alerts go to*).
 - **A service desk:** a partner's connector follows *PP TEM Till status* on its own feed registration and opens a ticket when a row turns *Unsent sales, no contact*.
 - **The names:** the record type in `manifest.json`; `TEM_PREFIX` names it for the service.
@@ -41,12 +43,14 @@ More: the [recipe](../../recipes/till_monitor.md).
 1. The role **PP TEM IT** for the head-office people who watch the tills. Each receives every e-mail.
 2. On each store's warehouse, **Till alerts go to**: the store's manager. Blank: the store's e-mails go to IT only.
 3. The role **PP TEM Store** for store managers, with a user permission on their own store, so the list shows them only their store's tills.
-4. Open **PP TEM Till status** in Desk. The first pass runs within 15 minutes of install, then every 15 minutes.
+4. If you use iVendNext Handheld: in **Role Permissions Manager**, give **PP TEM Integration** *Read* on **Handheld Device Trust** (no *If Owner*). Without it the list shows tills only.
+5. Open **PP TEM Till status** in Desk. The first pass runs within 15 minutes of install, then every 15 minutes.
 
 What the app's role may do, and no more:
 
 - on the record type the app adds, read, write, create and delete the rows (`permissions` in `manifest.json`);
-- from `role_rights`, read the till's device records (Retail Device Trust), POS Terminal (its store and the device it names), POS Profile, Warehouse, POS Opening Entry, POS Closing Entry and System Settings (the site's time zone).
+- from `role_rights`, read the till's device records (Retail Device Trust), POS Terminal (its store and the device it names), POS Profile, Warehouse, POS Opening Entry, POS Closing Entry and System Settings (the site's time zone);
+- with the retailer's grant in step 4, read Handheld's device records (Handheld Device Trust).
 
 It cannot revoke, trust or enrol a device: it has read and nothing else on the till's records. *PP TEM IT* and *PP TEM Store* read the rows and may pick a store or a till in the list's filters (select on Warehouse and POS Terminal). The app reads no customer, no sale and no amount, and posts nothing.
 
@@ -73,7 +77,7 @@ The tests: `python3 -m unittest discover -s samples/s71_till_monitor/tests -p 't
 - A device shared by two cashiers reports the last reporter's unsent sales (the till's own field says so): the row names who reported them, and there may be more.
 - A day opened late yesterday, or a 24-hour store's overnight day, reads *Day not closed* from midnight until it closes: the calendar-day rule of the *Daily flash report*.
 - A device with unsent sales stays on the list until they are sent, or until it is revoked in the till's device list.
-- iVendNext Handheld keeps its own device record: its devices are not on the list.
+- A Handheld's count of unsent work is the one it last reported, when it started or reconnected: it is not live.
 - A till on the Desk's own POS screen records no contact: the *Daily flash report* names its day if it is left open.
 - It reports no till's app version: the till does not record one.
 - An e-mail goes to the retailer's own users only: a service desk's own address is added to the notification in Desk by the retailer.
@@ -83,6 +87,10 @@ The tests: `python3 -m unittest discover -s samples/s71_till_monitor/tests -p 't
 The app's prefix is a setting (`TEM_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The rows are worked out again on every pass, so a copy moves no records.
 
 ## Versions
+
+### 0.2.0
+
+- **Handheld devices on the list:** iVendNext Handheld's enrolled devices, from Handheld's own device record, as rows of *Kind* Handheld, on Handheld's own 14-day line, their unsent drafts and packs counted once reported, with their own e-mail words. The retailer gives the app's role Read on Handheld Device Trust; without it, or on a site without Handheld, the list shows tills only. The rows gain *Kind* (Till or Handheld). A retailer still on 0.1 meets the same answers: the pass lists Handhelds only on a site that has the new field.
 
 ### 0.1.0
 

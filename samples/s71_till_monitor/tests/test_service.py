@@ -23,7 +23,7 @@ import tem  # noqa: E402
 ZONE = "Africa/Nairobi"
 T0 = datetime.datetime(2026, 12, 14, 11, 0, 0, tzinfo=zoneinfo.ZoneInfo(ZONE)).timestamp()
 READS = {"Retail Device Trust", "POS Terminal", "POS Profile", "Warehouse", "POS Opening Entry", "POS Closing Entry",
-         "System Settings", "PP TEM Till status"}
+         "System Settings", "PP TEM Till status", "Handheld Device Trust"}
 
 
 class Shop:
@@ -85,7 +85,7 @@ class Shop:
                 got = r.get(f)
                 ok &= (got == v) if op == "=" else (got in v) if op == "in" else bool(got)
             if ok:
-                out.append({k: r.get(k) for k in fields})
+                out.append(dict(r) if fields == ["*"] else {k: r.get(k) for k in fields})   # "*": every field
         return out
 
     def insert(self, doctype, body):
@@ -227,6 +227,55 @@ class PassTest(unittest.TestCase):
         self.assertEqual((out["made"], out["failed"]), (1, 1))
         out = self.svc.pass_all()["chain.example.com"]          # the next pass makes the one that failed
         self.assertEqual((out["made"], out["failed"]), (1, 0))
+
+
+class HandheldPassTest(unittest.TestCase):
+    """0.2: the pass lists iVendNext Handheld's enrolled devices beside the tills; a refused read is no Handheld; a site
+    still on 0.1 (rows with no kind) is neither given Handheld rows nor written again for a kind."""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.shop = Shop(self.clock)
+        self.shop.device("phone-a", "S1-T1")
+        self.shop.put("Handheld Device Trust", "scan-1", device_label="Scanner 1", warehouse="Store 1", status="Enrolled",
+                      last_contact=self.shop.local(60 * 24 * 20), held_count=4, held_count_at=self.shop.local(60 * 24 * 20))
+        self.shop.put("Handheld Device Trust", "scan-2", device_label="Scanner 2", warehouse="Store 2", status="Enrolled",
+                      last_contact=self.shop.local(60 * 24 * 2), held_count=0, held_count_at=None)
+        self.shop.put("Handheld Device Trust", "scan-old", device_label="Old", warehouse="Store 2", status="Revoked",
+                      last_contact=self.shop.local(5), held_count=0, held_count_at=None)
+        self.svc = service(self.shop, self.clock)
+
+    def rows(self):
+        return self.shop.db.get("PP TEM Till status", {})
+
+    def test_handhelds_are_rows_of_their_own_kind_and_an_unsent_silent_one_alerts(self):
+        self.svc.pass_all()
+        r = self.rows()
+        self.assertEqual(set(r), {"phone-a", "HH-scan-1", "HH-scan-2"})
+        self.assertEqual((r["HH-scan-1"]["kind"], r["HH-scan-1"]["attention"], r["HH-scan-1"]["at_risk"],
+                          r["HH-scan-1"]["held_sales"], r["HH-scan-1"]["alerts_to"]),
+                         ("Handheld", "Unsent sales, no contact", 1, 4, "mgr1@chain.example.com"))
+        self.assertEqual((r["HH-scan-2"]["attention"], r["phone-a"]["kind"]), ("OK", "Till"))
+        self.shop.calls.clear()
+        out = self.svc.pass_all()["chain.example.com"]
+        self.assertEqual((out["made"], out["written"], out["deleted"]), (0, 0, 0))      # nothing moved: nothing written
+
+    def test_a_refused_handheld_read_is_no_handheld_and_the_tills_go_on(self):
+        for code in (403, 404, 417):                 # no grant; no Handheld on the site; a refused field
+            self.shop.db.pop("PP TEM Till status", None)
+            self.shop.fail[("rows", "Handheld Device Trust")] = code
+            out = self.svc.pass_all()["chain.example.com"]
+            self.assertNotIn("error", out, code)
+            self.assertEqual(set(self.rows()), {"phone-a"}, code)
+
+    def test_a_0_1_site_gets_no_handheld_and_no_kind(self):
+        self.shop.put("PP TEM Till status", "phone-a", device="phone-a", device_label="Phone-A", attention="OK",
+                      severity=6, at_risk=0)               # a 0.1 row: no kind field on the site
+        self.svc.pass_all()
+        self.svc.pass_all()
+        self.assertEqual(set(self.rows()), {"phone-a"})
+        writes = [c for c in self.shop.calls if c[0] == "update"]
+        self.assertFalse([c for c in writes if "kind" in c[3]])
 
 
 class RoutesTest(unittest.TestCase):

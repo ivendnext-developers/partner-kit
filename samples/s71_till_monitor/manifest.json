@@ -3,9 +3,9 @@
  "app": "pp_tem",
  "prefix": "PP TEM",
  "title": "Till estate monitor",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Every iVendNext POS till device in every store on one Desk list, worst first. The service's pass, every 15 minutes, reads each enrolled device's last contact and the sales it last reported as not yet sent (the till's own Retail Device Trust), the till it is using and its store, and the till's POS day, and writes one PP TEM Till status row per device: Unsent sales, no contact; Day not closed; Unsent sales; No contact (locked, signed out, switched off or with no connection, for over an hour); Off (over three days); OK. A field on Warehouse, Till alerts go to, names a store's person. A Notification e-mails PP TEM IT and that person once when a device with sales it has not sent has had no contact for an hour. The install makes the roles and the app's own user; role_rights give PP TEM Integration read on Retail Device Trust, POS Terminal, POS Profile, Warehouse, POS Opening Entry, POS Closing Entry and System Settings, and PP TEM IT and PP TEM Store select on Warehouse and POS Terminal. It reads no customer, no sale and no amount, and posts nothing. allowed_urls is empty here; a partner writes its own.",
+ "description": "Every iVendNext POS till device in every store on one Desk list, worst first. The service's pass, every 15 minutes, reads each enrolled device's last contact and the sales it last reported as not yet sent (the till's own Retail Device Trust), the till it is using and its store, and the till's POS day, and writes one PP TEM Till status row per device. Since 0.2 it also reads iVendNext Handheld's enrolled devices (Handheld Device Trust: last contact, the drafts and packs last reported, the store last used) where the retailer gives PP TEM Integration Read on it, each a row of Kind Handheld, quiet only after Handheld's own 14 days. The states: Unsent sales, no contact; Day not closed; Unsent sales; No contact (locked, signed out, switched off or with no connection, for over an hour); Off (over three days); OK. A field on Warehouse, Till alerts go to, names a store's person. A Notification e-mails PP TEM IT and that person once when a device with sales it has not sent has had no contact for an hour. The install makes the roles and the app's own user; role_rights give PP TEM Integration read on Retail Device Trust, POS Terminal, POS Profile, Warehouse, POS Opening Entry, POS Closing Entry and System Settings, and PP TEM IT and PP TEM Store select on Warehouse and POS Terminal. It reads no customer, no sale and no amount, and posts nothing. allowed_urls is empty here; a partner writes its own.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -19,12 +19,22 @@
     {
      "fieldname": "device_label",
      "fieldtype": "Data",
-     "label": "Till device",
+     "label": "Device",
      "read_only": 1,
      "in_list_view": 1,
      "columns": 2,
      "length": 140,
-     "description": "The device's name as the till enrolled it."
+     "description": "The device's name as it was enrolled."
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Kind",
+     "options": "Till\nHandheld",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "Till: an iVendNext POS till device. Handheld: an iVendNext Handheld device."
     },
     {
      "fieldname": "store",
@@ -35,7 +45,7 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "columns": 2,
-     "description": "The store of the till the device is using, else the store it was enrolled at."
+     "description": "The store of the till the device is using, else the store it was enrolled at; a Handheld's, the store it was last used at."
     },
     {
      "fieldname": "till",
@@ -66,16 +76,16 @@
      "read_only": 1,
      "in_list_view": 1,
      "columns": 2,
-     "description": "When the device last reached iVendNext, while it has had no contact for over an hour. A till checks in every minute while a cashier is signed in and it has a connection; locked (after 15 minutes with no touch), signed out, switched off or with no connection, it does not. Blank while it is in touch."
+     "description": "When the device last reached iVendNext, while it has had no contact for over an hour. A till checks in every minute while a cashier is signed in and it has a connection; locked (after 15 minutes with no touch), signed out, switched off or with no connection, it does not. Blank while it is in touch. A Handheld reports when it starts and when it reconnects, so it shows here only after 14 days with no contact (Handheld's own line)."
     },
     {
      "fieldname": "held_sales",
      "fieldtype": "Int",
-     "label": "Unsent sales",
+     "label": "Unsent",
      "read_only": 1,
      "in_list_view": 1,
      "columns": 1,
-     "description": "The sales the device last reported as not yet sent (at least this many on a device two cashiers share)."
+     "description": "On a till, the sales the device last reported as not yet sent (at least this many on a device two cashiers share); on a Handheld, the drafts and packs it last reported, once it has reported a count."
     },
     {
      "fieldname": "column_break_contact",
@@ -120,7 +130,7 @@
      "unique": 1,
      "set_only_once": 1,
      "length": 140,
-     "description": "The till's own record of this device (Retail Device Trust): one row a device."
+     "description": "The device's own record: the till's Retail Device Trust, or, with HH- before it, iVendNext Handheld's Handheld Device Trust. One row a device."
     },
     {
      "fieldname": "section_day",
@@ -307,8 +317,8 @@
    "value_changed": "at_risk",
    "channel": "Email",
    "condition": "doc.at_risk == 1",
-   "subject": "Unsent sales: {{ doc.device_label }} at {{ doc.store }}",
-   "message": "<p>{{ doc.device_label }}{% if doc.till %} (till {{ doc.till }}){% endif %}{% if doc.store %} at {{ doc.store }}{% endif %} has {{ doc.held_sales }} sale(s) it has not sent to iVendNext, taken by {{ doc.held_by }}, and no contact since {{ doc.quiet_since }}.</p><p>They reach iVendNext when {{ doc.held_by }} signs in on that till, with a connection, and presses Send now on the till's bar. Until then they are only on the device.</p>{% if doc.day %}<p>Its day {{ doc.day }} is not closed: {{ doc.why_not_closed }}.</p>{% endif %}",
+   "subject": "{% if doc.kind == \"Handheld\" %}Unsent work{% else %}Unsent sales{% endif %}: {{ doc.device_label }} at {{ doc.store }}",
+   "message": "{% if doc.kind == \"Handheld\" %}<p>{{ doc.device_label }} (iVendNext Handheld){% if doc.store %} at {{ doc.store }}{% endif %} last reported {{ doc.held_sales }} draft(s) or pack(s) not yet sent to iVendNext, at {{ doc.held_reported_at }}, and has had no contact since {{ doc.quiet_since }}.</p><p>They reach iVendNext only when the person who saved them signs in on that device, with a connection, and posts them. Until then they are only on the device.</p>{% else %}<p>{{ doc.device_label }}{% if doc.till %} (till {{ doc.till }}){% endif %}{% if doc.store %} at {{ doc.store }}{% endif %} has {{ doc.held_sales }} sale(s) it has not sent to iVendNext, taken by {{ doc.held_by }}, and no contact since {{ doc.quiet_since }}.</p><p>They reach iVendNext when {{ doc.held_by }} signs in on that till, with a connection, and presses Send now on the till's bar. Until then they are only on the device.</p>{% if doc.day %}<p>Its day {{ doc.day }} is not closed: {{ doc.why_not_closed }}.</p>{% endif %}{% endif %}",
    "recipients": [
     {
      "receiver_by_role": "PP TEM IT"

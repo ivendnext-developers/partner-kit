@@ -32,6 +32,13 @@ import datetime
 
 QUIET_S = 3600                     # no contact for longer than this: nobody signed in and active on the device
 STALE_S = 3 * 86400                # no contact for longer than the till's own stale line (device_trust STALE_AFTER_DAYS)
+# 0.2: iVendNext Handheld's own device record. A Handheld reports contact when it starts and when it reconnects, not while
+# it is used, so it is quiet only past Handheld's own line (its STALE_CONTACT_DAYS, 14), and never Off.
+HANDHELD, TILL = "Handheld", "Till"
+HH_DOCTYPE = "Handheld Device Trust"
+HH_FIELDS = ["name", "device_label", "warehouse", "last_contact", "held_count", "held_count_at"]
+HH_STALE_S = 14 * 86400
+HH_PREFIX = "HH-"                    # a Handheld's row: its device id may also be a till's on the same phone
 ATTENTION = ("Unsent sales, no contact", "Day not closed", "Unsent sales", "No contact", "Off", "OK")
 AT_RISK, DAY_OPEN, UNSENT, NO_CONTACT, OFF, OK = ATTENTION
 LABEL_MAX = 140
@@ -44,7 +51,8 @@ CLOSING_FIELDS = ["name", "status", "pos_opening_entry"]
 # stays as it is)
 ROW_FIELDS = ["device", "device_label", "till", "store", "attention", "severity", "at_risk", "quiet_since",
               "held_sales", "held_reported_at", "held_by", "day", "day_opened", "day_cashier", "why_not_closed",
-              "alerts_to"]
+              "alerts_to", "kind"]
+SINCE_0_2 = "kind"                  # a row carrying this field is 0.2's: the site lists Handheld devices too
 
 PREFIX = "PP TEM"
 STATUS = IT = STORE_ROLE = INTEGRATION = APP_ID = ""
@@ -177,6 +185,43 @@ def assess(devices: list, tills: dict, profiles: dict, days: dict, alerts_to: di
             "day_cashier": (day["cashier"] or None) if day else None,
             "why_not_closed": day["why"] if day else None,
             "alerts_to": alerts_to.get(store) or None,
+            "kind": TILL,
+        }
+    return out
+
+
+def assess_handhelds(devices: list, alerts_to: dict, now: datetime.datetime) -> dict:
+    """{row name: its row}, every enrolled Handheld (iVendNext Handheld's own device record) worked out at ``now``.
+    Its unsent work (drafts and packs) counts only once the device reported a count (``held_count_at``): an empty
+    report is never 0."""
+    out = {}
+    for d in devices:
+        name = d.get("name")
+        if not name:
+            continue
+        seen = when(d.get("last_contact"))
+        age = (now - seen).total_seconds() if seen else None
+        quiet = age is None or age > HH_STALE_S
+        reported = when(d.get("held_count_at"))
+        held = _int(d.get("held_count")) if reported else 0
+        if held and quiet:
+            attention = AT_RISK
+        elif held > 0:
+            attention = UNSENT
+        elif quiet:
+            attention = NO_CONTACT
+        else:
+            attention = OK
+        store = d.get("warehouse") or ""
+        out[HH_PREFIX + name] = {
+            "device": HH_PREFIX + name,
+            "device_label": (d.get("device_label") or name)[:LABEL_MAX],
+            "till": None, "store": store or None, "attention": attention,
+            "severity": ATTENTION.index(attention) + 1, "at_risk": 1 if attention == AT_RISK else 0,
+            "quiet_since": None if not quiet else stamp(seen),
+            "held_sales": held, "held_reported_at": stamp(reported) if held else None, "held_by": None,
+            "day": None, "day_opened": None, "day_cashier": None, "why_not_closed": None,
+            "alerts_to": alerts_to.get(store) or None, "kind": HANDHELD,
         }
     return out
 
@@ -198,8 +243,10 @@ def _same(a, b) -> bool:
 
 
 def changes(kept: dict, new: dict) -> dict:
-    """The fields of ``new`` that differ from the row as kept: empty when nothing changed, so nothing is written."""
-    return {k: new.get(k) for k in ROW_FIELDS if k != "device" and not _same(kept.get(k), new.get(k))}
+    """The fields of ``new`` that differ from the row as kept: empty when nothing changed, so nothing is written. A field
+    the kept row does not have (a site still on 0.1 has no ``kind``) is never a change."""
+    return {k: new.get(k) for k in ROW_FIELDS
+            if k != "device" and (k in kept or k != SINCE_0_2) and not _same(kept.get(k), new.get(k))}
 
 
 def plan(kept_rows: list, new_rows: dict) -> tuple[list, list, list]:
