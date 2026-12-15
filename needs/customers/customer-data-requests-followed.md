@@ -19,7 +19,7 @@ The App library's Consent answers it from version 1.1. Store staff record each r
 ## Limits
 - The app does not gather the customer's data for a request to see it: the manager collects it in Desk and attaches what was sent.
 - An erasure is the till's own *Erase personal data* on the customer (version 16 sites), after the customer's consents and any copy sent for an earlier request are removed; sales and loyalty points are kept, and so is the customer's ID (the name, where customers are named by it).
-- The date to answer by is typed on each request: the law you work under decides it. Nothing reminds anyone: open *Open data requests* each week.
+- The date to answer by is typed on each request: the law you work under decides it. A reminder before the date is a Desk Notification you add (the recipe's settings).
 - *Erase personal data* is pressed by someone who may delete a customer (a Sales Master Manager or a System Manager), and refuses while a sale, order or balance is open.
 
 ## Tell the customer

@@ -342,7 +342,7 @@
      "fieldname": "answer_file",
      "fieldtype": "Attach",
      "label": "What was sent",
-     "description": "The copy of the customer's data you sent them, for a request to see it. Kept private. Remove it when the customer later asks to be erased."
+     "description": "The copy of the customer's data you sent them, for a request to see it. Attach it as private (leave Private ticked). Remove it when the customer later asks to be erased."
     },
     {
      "fieldname": "refused_reason",
