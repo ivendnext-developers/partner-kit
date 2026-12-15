@@ -4,7 +4,7 @@ A **partner wallet** is a balance that you keep for the retailer's customers (ca
 
 **Reference implementation:** `samples/s22_customer_loyalty/` (*Member cash*): the cash back of a loyalty program that a customer keeps outside iVendNext, spent at the till ([its README](../samples/s22_customer_loyalty/README.md)).
 
-**When to use it.** Use it when the customer wants to pay for a sale with a balance that they already keep, or that you keep for them. If the retailer's loyalty or gift cards do the job, configure them instead (chapter 4). The *Wallet* tender needs iVendNext Payments Core 2.1.0 or later, and a live wallet connection in its Remote Connector. With no live connection, a balance request stops with *"This wallet isn't set up at this store. Choose another tender."* A suspended or abandoned connection answers that the tender is not able to take payments. On your sandbox, ask us to add Payments Core first ([the payment connector recipe](payment_connector.md)).
+**When to use it.** Use it when the customer wants to pay for a sale with a balance that they already keep, or that you keep for them. If the retailer's loyalty or gift cards do the job, configure them instead (chapter 4). The *Wallet* tender needs iVendNext Payments Core 2.1.0 or later, and a live wallet connection in its Remote Connector. With no live connection, a balance request stops with *"This wallet isn't set up at this store. Choose another tender."* A suspended or abandoned connection answers that the tender is not able to take payments. On your sandbox, ask partner management to add the Remote Connector ([the payment connector recipe](payment_connector.md)).
 
 ## The till's four questions
 
@@ -21,7 +21,7 @@ The till checks several things before it asks you: a customer on the sale, an am
 
 ## Steps
 
-Do all of this on your sandbox, on its screens, as the site's administrator. Ask CitiXsys to install iVendNext Payments Core (2.1.0 or later) and its Remote Connector on your sandbox site: a new sandbox site does not have them. Ask also to switch on its payments test mode. Without test mode, the sandbox refuses a sandbox certificate (step 3), and a *test* account cannot go live (step 7).
+Do all of this on your sandbox, on its screens, as the site's administrator. Ask partner management (partners@citixsys.com) to install the payments Remote Connector on your sandbox site: a new sandbox site carries iVendNext Payments Core but not the Remote Connector. Ask also to switch on its payments test mode. Without test mode, the sandbox refuses a sandbox certificate (step 3), and a *test* account cannot go live (step 7).
 
 1. **Write your service.** Copy S22's `service/wallet.py` and its signed route in `service/app.py`, and point them at your balance. Key every money write on the reference, so a repeated call is one charge. Keep one customer's balance to one till at a time. S22 uses a file lock for each member, which works only while one host answers. Two hosts behind a load balancer need a lock they share, such as your database's.
 2. **Sign your sandbox certificate** with [the sandbox certificate tool](../tools/sandbox_cert/README.md): your declaration (what your wallet does), your partner name and the connector's name, signed with the published sandbox key. The declaration's markets must include the two-letter country of each retailer company that will take it, or go-live refuses (the sandbox's site is a US company).

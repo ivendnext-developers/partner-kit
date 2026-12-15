@@ -1,6 +1,6 @@
 # Sandbox certificate
 
-`sign_sandbox_cert.py` signs your payment connector's **sandbox** certificate (a card, push or wallet connector's) with the published sandbox key, so a CitiXsys sandbox's Remote Connector record accepts your connector. The recipes that use it: [A partner wallet at the till](../../recipes/wallet.md) and [Your own card or mobile-money connector](../../recipes/payment_connector.md).
+`sign_sandbox_cert.py` signs your payment connector's **sandbox** certificate (a card, push or wallet connector's) with the published sandbox key, so the Remote Connector record on your sandbox accepts your connector (ask partner management to add the Remote Connector first: [the sandbox page](../../site/pages/sandbox.md)). The recipes that use it: [A partner wallet at the till](../../recipes/wallet.md) and [Your own card or mobile-money connector](../../recipes/payment_connector.md).
 
 ```bash
 python3 samples/s22_customer_loyalty/service/wallet.py --declaration > declaration.json
