@@ -89,6 +89,7 @@ class FakeTenant:
         self.runs = {"LSR-1": {"name": "LSR-1", "status": lsr.DRAFT, "stores": []}}
         self.lines, self.calls, self.writes, self.refuse, self.slow, self.n = {}, [], [], None, {}, 0
         self.first_day, self.day_table, self.refuse_on, self.sale_taps = "Sunday", True, {}, list(SALE_TAPS)
+        self.no_table = (500, "AttributeError")
         self.warehouses = [{"name": A, "is_group": 0, "disabled": 0}, {"name": B, "custom_is_retail_store": 1},
                            {"name": "Depot - CL"}, {"name": "Closed - CL", "disabled": 1, "custom_is_retail_store": 1}]
         self.profiles = [{"name": "A-1", "warehouse": A, "disabled": 0}, {"name": "A-2", "warehouse": A, "disabled": 1},
@@ -124,8 +125,8 @@ class FakeTenant:
                 raise app.TenantError("a field the stores lack", 417)
             return [dict(w) for w in self.warehouses if _keep(dict(w, is_group=w.get("is_group", 0)), filters)]
         if doctype in ("POS Invoice", "POS Opening Entry"):
-            if doctype == "POS Opening Entry" and not self.day_table:
-                raise app.TenantError("no such table", 417)
+            if doctype == "POS Opening Entry" and not self.day_table:   # as the v16 site answers (bench, 16 Dec)
+                raise app.TenantError("no such table", *self.no_table)
             if fields != app.TAP_FIELDS or group_by != app.TAP_GROUP:
                 raise AssertionError(f"an unexpected read of {doctype}: {fields} {group_by}")
             taps = self.sale_taps if doctype == "POS Invoice" else DAY_TAPS
@@ -360,6 +361,13 @@ class ServiceTest(Base):
         self.assertEqual(self.shop.by_line()[(A, W1, "TV")], (3, 0, 0.0, 1))
         self.assertNotIn((A, W2, "Kettle"), self.shop.by_line())
         self.assertTrue(self.run_()["what_happened"].endswith(app.NO_DAY_TAPS))
+
+    def test_s8b_the_same_on_a_site_that_answers_417_and_another_500_is_not_taken_for_it(self):
+        self.shop.day_table, self.shop.no_table = False, (417, "DataError")
+        self.assertTrue(self.press()[1]["message"]["body"].endswith(app.NO_DAY_TAPS))
+        self.setUp()
+        self.shop.day_table, self.shop.no_table = False, (500, "OperationalError")
+        self.assertNotIn(app.NO_DAY_TAPS, json.dumps(self.press()[1]))      # a real failure is never hidden
 
     def test_s9_the_apps_user_refused_or_a_run_not_found_is_said_in_words(self):
         self.shop.refuse = 403

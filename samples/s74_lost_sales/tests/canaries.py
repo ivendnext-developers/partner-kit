@@ -29,6 +29,8 @@ S1 = T + "test_s1_a_blank_run_works_out_every_store_over_the_last_four_whole_wee
 S2 = T + "test_s2_one_grouped_read_per_record_type_and_store_for_sales_in_sale_or_order_mode_not_returns"
 
 CANARIES = [
+    ("only a missing table is taken for one, never any refusal", S, '                if err.code != 417 and err.kind != "AttributeError":', "                if False:",
+     T + "test_s8b_the_same_on_a_site_that_answers_417_and_another_500_is_not_taken_for_it"),
     ("the run's totals are counted by a field the record API accepts", S, '"count(name) as line_count"', '"count(*) as line_count"',
      T + "test_s1_a_blank_run_works_out_every_store_over_the_last_four_whole_weeks"),
     ("the taps are counted by a field the record API accepts", S, '"count(`tabLost Sale`.name) as taps"', '"count(*) as taps"',
@@ -149,7 +151,7 @@ CANARIES = [
     ("a refused pass says the press's words", S, "                why = REFUSED + (CONNECT_AGAIN if self.app else \"\") if e.code in (401, 403) else PASS_FAILED.format(e)",
      "                why = PASS_FAILED.format(e)", T + "test_s12e_a_pass_refused_a_read_says_why_on_the_run"),
     # a site without the POS days' table, the stock, the reads
-    ("a site without the POS days' table counts the sales", S, "                if err.code != 417:", "                if True:",
+    ("a site without the POS days' table counts the sales", S, "                if err.code != 417 and err.kind != \"AttributeError\":", "                if err.code != 417:",
      T + "test_s8_a_site_whose_pos_days_have_no_lost_sales_table_counts_the_sales_and_says_so"),
     ("and says so", S, '        note = NO_DAY_TAPS if no_day else ""', '        note = ""',
      T + "test_s8_a_site_whose_pos_days_have_no_lost_sales_table_counts_the_sales_and_says_so"),

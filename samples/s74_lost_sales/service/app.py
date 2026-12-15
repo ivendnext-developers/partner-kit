@@ -301,7 +301,9 @@ class Service:
             try:
                 return self.taps(door, "POS Opening Entry", tills, s, e, t)
             except TenantError as err:
-                if err.code != 417:     # a site whose POS days have no lost sales table refuses the field with 417
+                # a site whose POS days have no lost sales table: the record API cannot follow the field (on v16 an
+                # AttributeError, HTTP 500, probed on the bench 16 Dec; a validation error, 417, elsewhere)
+                if err.code != 417 and err.kind != "AttributeError":
                     raise
                 no_day = True
                 return []
