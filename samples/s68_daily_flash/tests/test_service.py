@@ -27,7 +27,7 @@ sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "serv
 import app  # noqa: E402
 import fls  # noqa: E402
 import shops  # noqa: E402
-from test_core import A, B, C, CO, LY_TILL, OPENINGS, TARGETS, TENDERS, TILL_ROWS  # noqa: E402
+from test_core import A, B, C, CO, LY_TILL, OPENINGS, SALES, TARGETS, TENDERS, TILL_ROWS  # noqa: E402
 
 SECRET = "s68-work-secret"
 URL, SITE = "https://shop.example", "shop.example"
@@ -52,6 +52,8 @@ class FakeTenant:
         self.till = {DAY: TILL_ROWS[:4], "2025-12-10": LY_TILL}
         self.invoices = {DAY: [{"store": A, "net": 400.0, "count": 1}]}
         self.sold_by_company = {DAY: [{"company": CO, "count": 30}]}
+        self.cash_field = True      # the stores carry the engine's cash customer field
+        self.zones = {}             # a store's own time zone, where it has one
 
     def _check(self, kind, timeout=None):
         self.calls.append(kind)
@@ -74,13 +76,20 @@ class FakeTenant:
         self._check(("rows", doctype, json.dumps(filters), group_by), timeout)
         f = {x[0]: x[2] for x in filters if x[1] == "="}
         if doctype == "POS Profile":
-            return [{"name": t, "warehouse": s, "company": CO} for t, s in (("A-1", A), ("A-2", A), ("B-1", B), ("C-1", C))]
+            return [{"name": t, "warehouse": s, "company": CO, "customer": "B default" if t == "B-1" else None}
+                    for t, s in (("A-1", A), ("A-2", A), ("B-1", B), ("C-1", C))]
         if doctype == "Warehouse":
-            return [{"name": s} for s in (A, B, C)]
+            if fields != ["*"]:
+                raise app.TenantError("a field the stores lack", 417)
+            cash = {A: "Walk-in A", B: "Walk-in B"} if self.cash_field else {}
+            return [dict({"name": s, "is_group": 0, "custom_mpos_time_zone": self.zones.get(s)},
+                         **({"custom_cash_customer": cash.get(s)} if self.cash_field else {})) for s in (A, B, C)]
         if doctype == "POS Invoice" and group_by == "company":
             return self.sold_by_company.get(f.get("posting_date"), [])
         if doctype == "Sales Invoice" and group_by == "company":
             return []
+        if doctype == "POS Invoice" and not group_by:
+            return copy.deepcopy(SALES) if f.get("posting_date") == DAY else []
         if doctype == "POS Invoice":
             return copy.deepcopy(self.till.get(f.get("posting_date"), []))
         if doctype == "Sales Invoice":
@@ -165,6 +174,30 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(body["takings"], 3450.0)           # the change given (30) taken off the report's cash
         self.assertNotIn("flash_version", body)
 
+    def test_s13_customers_named_and_till_use_are_written_as_counts_only(self):
+        self.press()
+        name, body = self.shop.writes[-1]
+        self.assertEqual(body["capture"], 57.1)
+        self.assertEqual([(r["cashier"], r["named"]) for r in body["cashier_lines"]],
+                         [("al@x", 1), ("ann@x", 1), ("bo@x", 1), ("cy@x", 1)])
+        self.assertEqual([(r["store"], r["hour"], r["sales"]) for r in body["hour_lines"]],
+                         [(A, "09:00", 4), (A, "10:00", 1), (B, "12:00", 2)])
+        self.assertNotIn("Mary", json.dumps(body))           # no customer is written on the flash
+        self.assertIn("A customer was named on 57.1% of till sales.", body["summary"])
+
+    def test_s14_stores_without_a_cash_customer_field_still_work_out(self):
+        self.shop.cash_field = False         # every field is read, so a missing field is never named (no HTTP 417)
+        self.press()
+        _, body = self.shop.writes[-1]
+        self.assertEqual([(r["cashier"], r["named"]) for r in body["cashier_lines"]],
+                         [("al@x", 1), ("ann@x", 2), ("bo@x", 1), ("cy@x", 1)])   # only B-1's own default is a cash customer
+
+    def test_s15_a_stores_hours_follow_its_own_time_zone(self):
+        self.shop.zones = {A: "Africa/Lagos"}           # two hours behind the site's Nairobi
+        self.press()
+        _, body = self.shop.writes[-1]
+        self.assertEqual([(r["store"], r["hour"]) for r in body["hour_lines"]][:2], [(A, "07:00"), (A, "08:00")])
+
     def test_s2_the_reads_name_the_day_the_company_last_year_and_the_report(self):
         self.press()
         calls = [c for c in self.shop.calls if c[0] in ("rows", "report")]
@@ -172,7 +205,10 @@ class ServiceTest(unittest.TestCase):
         nothing_sold = ["base_net_total", "!=", 0]          # a payment on account at the till sold nothing
         self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY], nothing_sold], till)
         self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", "2025-12-10"], nothing_sold], till)
-        self.assertTrue(all(c[3] == "pos_profile" for c in calls if c[1] == "POS Invoice"))
+        self.assertEqual(sorted(c[3] for c in calls if c[1] == "POS Invoice"), ["", "pos_profile", "pos_profile"])
+        (one,) = [c for c in calls if c[1] == "POS Invoice" and not c[3]]      # the day's sales one by one: the day's
+        self.assertEqual(json.loads(one[2]), [["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY],
+                                              nothing_sold])
         inv = [json.loads(c[2]) for c in calls if c[1] == "Sales Invoice"]
         self.assertTrue(inv and all(["is_consolidated", "=", 0] in f for f in inv))
         self.assertIn(("rows", fls.TARGET, json.dumps([["target_date", "=", DAY]]), ""), self.shop.calls)

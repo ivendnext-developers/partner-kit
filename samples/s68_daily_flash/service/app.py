@@ -74,6 +74,9 @@ RUN_REPORT = "ivendnext_mpos.api.v1.run_report"
 TILL_FIELDS = ["pos_profile as till", "sum(base_net_total) as net", "sum(base_total_taxes_and_charges) as tax",
                "sum(base_grand_total) as gross", "count(name) as count", "sum(base_change_amount) as change_given"]   # never "change": the customers' release
 # passes an alias to the database unquoted, and CHANGE is one of its own words (HTTP 500 on demo-1, 10 Dec)
+SALE_FIELDS = ["pos_profile as till", "custom_pos_terminal as terminal", "owner as cashier", "customer", "posting_time",
+               "is_return"]   # one row a sale:
+# who rang it, when, and whether a customer was named (compared with the till's cash customer, then only counted)
 INVOICE_FIELDS = ["set_warehouse as store", "sum(base_net_total) as net", "count(name) as count"]
 OPENING_FIELDS = ["name", "pos_profile", "user", "status", "period_start_date", "pos_closing_entry"]
 REPORT_FIELDS = ["name", "flash_date", "company", "workflow_state"]
@@ -256,16 +259,19 @@ class Service:
         door = self.tenants(record["url"], record["secrets"][users[0]]) if record and users else None
         return site or "", secrets, door
 
-    def site_now(self, door, site: str, t: Clock) -> datetime.datetime:
-        """The site's own date and time, from its time zone (System Settings, which the app's role may read)."""
+    def zone(self, door, site: str, t: Clock):
+        """The site's time zone (System Settings, which the app's role may read), kept an hour."""
         kept = self._zones.get(site)
         if kept and self.clock() - kept[0] < ZONE_KEEP_S:
-            zone = kept[1]
-        else:
-            name = (door.doc("System Settings", "System Settings", timeout=t.left()) or {}).get("time_zone")
-            zone = zone_of(name or SITE_DEFAULT_ZONE)
-            self._zones[site] = (self.clock(), zone)
-        return datetime.datetime.fromtimestamp(self.now(), zone)
+            return kept[1]
+        name = (door.doc("System Settings", "System Settings", timeout=t.left()) or {}).get("time_zone")
+        zone = zone_of(name or SITE_DEFAULT_ZONE)
+        self._zones[site] = (self.clock(), zone)
+        return zone
+
+    def site_now(self, door, site: str, t: Clock) -> datetime.datetime:
+        """The site's own date and time."""
+        return datetime.datetime.fromtimestamp(self.now(), self.zone(door, site, t))
 
     @staticmethod
     def together(calls: list) -> list:
@@ -295,10 +301,12 @@ class Service:
                                      timeout=t.left(), group_by="set_warehouse")
 
         names = ["tills", "stores", "company", "till", "invoices", "ly_till", "ly_invoices", "tenders", "targets",
-                 "opened", "still_open", "closings"]
+                 "opened", "still_open", "closings", "sales"]
         got = self.together([
-            lambda: door.rows("POS Profile", ["name", "warehouse", "company"], [], timeout=t.left()),
-            lambda: door.rows("Warehouse", ["name"], [["company", "=", company], ["is_group", "=", 0]],
+            lambda: door.rows("POS Profile", ["name", "warehouse", "company", "customer"], [], timeout=t.left()),
+            # every field, so a site whose stores have no cash customer field still answers (naming a field a record
+            # type lacks is refused with HTTP 417)
+            lambda: door.rows("Warehouse", ["*"], [["company", "=", company], ["is_group", "=", 0]],
                               timeout=t.left()),
             lambda: door.doc("Company", company, timeout=t.left()),
             tills_sold(d), invoiced(d), tills_sold(ly), invoiced(ly),
@@ -315,6 +323,10 @@ class Service:
             # is merged, so the till days read above hold it
             lambda: door.rows("POS Closing Entry", ["name", "status", "pos_opening_entry"],
                               [["company", "=", company], ["status", "in", ["Queued", "Failed"]]], timeout=t.left()),
+            # the day's till sales one by one, as the sums above count them: who named a customer, and when each sale was
+            lambda: door.rows("POS Invoice", SALE_FIELDS, [["docstatus", "=", 1], ["company", "=", company],
+                                                           ["posting_date", "=", d], ["base_net_total", "!=", 0]],
+                              timeout=t.left()),
         ])
         return dict(zip(names, got))
 
@@ -333,7 +345,9 @@ class Service:
             new = fls.figures(day, company, (got["company"] or {}).get("default_currency") or "", tills,
                               {r["name"] for r in got["stores"] if r.get("name")}, got["till"], got["invoices"],
                               got["ly_till"], got["ly_invoices"], fls.table(got["tenders"], fls.TENDER_REPORT),
-                              got["targets"], fls.not_closed(got["opened"] + got["still_open"], got["closings"], day))
+                              got["targets"], fls.not_closed(got["opened"] + got["still_open"], got["closings"], day),
+                              got["sales"], fls.cash_of(got["tills"], got["stores"], company),
+                              fls.store_offsets(got["stores"], self.zone(door, site, t), day))
         except ValueError as e:
             return f"{name}: {e}. Nothing was written.", "warning"
         version = fls.next_version(doc)

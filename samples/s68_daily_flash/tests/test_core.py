@@ -42,12 +42,26 @@ OPENINGS = [
     {"name": "POS-OPE-0", "pos_profile": "A-2", "user": "al@x", "status": "Open", "period_start_date": "2026-12-08 09:00:00"},
 ]
 CLOSINGS = [{"name": "POS-CLO-3", "status": "Queued", "pos_opening_entry": "POS-OPE-3"}]
+# each till's cash customers: its own default and its store's (C-1's store names none)
+CASH = {"A-1": {"Walk-in A"}, "A-2": {"Walk-in A"}, "B-1": {"Walk-in B", "B default"}, "C-1": set()}
+SALES = [  # the day's till sales one by one (till, cashier, customer, posting_time, is_return)
+    {"till": "A-1", "cashier": "ann@x", "customer": "Mary", "posting_time": "9:05:01", "is_return": 0},
+    {"till": "A-1", "cashier": "ann@x", "customer": "Walk-in A", "posting_time": "09:20:00", "is_return": 0},
+    {"till": "A-1", "cashier": "ann@x", "customer": "", "posting_time": "09:29:59.120000", "is_return": 0},
+    # another store's cash customer is an ordinary customer here
+    {"till": "A-2", "cashier": "al@x", "customer": "Walk-in B", "posting_time": "09:50:00", "is_return": 0},
+    {"till": "A-2", "cashier": "al@x", "customer": "Mary", "posting_time": "10:01:00", "is_return": 1},  # a refund
+    {"till": "B-1", "cashier": "bo@x", "customer": "B default", "posting_time": "12:44:59", "is_return": 0},
+    {"till": "B-1", "cashier": "bo@x", "customer": "Joe", "posting_time": "12:45:00", "is_return": "0"},
+    {"till": "C-1", "cashier": "cy@x", "customer": "Kim", "posting_time": None, "is_return": 0},     # no time
+    {"till": "X-9", "cashier": "zed@x", "customer": "Mary", "posting_time": "09:00:00", "is_return": 0},  # another company
+]
 
 
 def flash(**over):
     args = dict(day=DAY, company=CO, currency="KES", tills=TILLS, stores=STORES, till_rows=TILL_ROWS,
                 invoice_rows=INVOICE_ROWS, ly_till_rows=LY_TILL, ly_invoice_rows=LY_INVOICE, tender_rows=TENDERS,
-                targets=TARGETS, open_tills=fls.not_closed(OPENINGS, CLOSINGS, DAY))
+                targets=TARGETS, open_tills=fls.not_closed(OPENINGS, CLOSINGS, DAY), sale_rows=SALES, cash=CASH)
     args.update(over)
     return fls.figures(**args)
 
@@ -113,6 +127,59 @@ class Figures(unittest.TestCase):
         self.assertEqual(f["takings"], 3550.0)          # what the tills kept: the change went back out
 
 
+class CustomersNamed(unittest.TestCase):
+    def test_by_store_and_cashier_refunds_and_cash_customers_not_named(self):
+        f = flash()
+        self.assertEqual([(r["store"], r["cashier"], r["sales"], r["named"], r["capture"]) for r in f["cashier_lines"]],
+                         [(A, "al@x", 1, 1, 100.0), (A, "ann@x", 3, 1, 33.3), (B, "bo@x", 2, 1, 50.0),
+                          (C, "cy@x", 1, 1, 100.0)])
+        by = {r["store"]: r for r in f["store_lines"]}
+        self.assertEqual([by[s]["capture"] for s in (A, B, C, fls.NO_STORE)], [50.0, 50.0, 100.0, None])
+        self.assertEqual(f["capture"], 57.1)                     # 4 of the 7 sales; the refund is not a sale
+
+    def test_no_till_sales_no_share(self):
+        f = flash(sale_rows=[])
+        self.assertIsNone(f["capture"])
+        self.assertEqual((f["cashier_lines"], f["hour_lines"]), ([], []))
+
+    def test_the_cash_customers_are_the_stores_and_every_default_of_its_tills(self):
+        profiles = [{"name": "A-1", "warehouse": A, "company": CO, "customer": "Till default"},
+                    {"name": "A-2", "warehouse": A, "company": CO, "customer": "Other till default"},
+                    {"name": "B-1", "warehouse": B, "company": CO, "customer": None},
+                    {"name": "X-9", "warehouse": "X", "company": "Other", "customer": "Theirs"}]
+        stores = [{"name": A, "custom_cash_customer": "Walk-in A"}, {"name": B}]   # a store with no cash customer field
+        both = {"Till default", "Other till default", "Walk-in A"}
+        self.assertEqual(fls.cash_of(profiles, stores, CO), {"A-1": both, "A-2": both, "B-1": set()})
+
+
+class TillUse(unittest.TestCase):
+    def test_sales_and_refunds_by_store_hour_and_quarter_with_the_tills_used(self):
+        rows = [(r["store"], r["hour"], r["q1"], r["q2"], r["q3"], r["q4"], r["sales"], r["tills"])
+                for r in flash()["hour_lines"]]
+        self.assertEqual(rows, [(A, "09:00", 1, 2, 0, 1, 4, 2), (A, "10:00", 1, 0, 0, 0, 1, 1),
+                                (B, "12:00", 0, 0, 1, 1, 2, 1)])     # C's sale has no time; X-9 is another company's
+
+    def test_a_till_is_the_terminal_a_sale_names_else_its_profile(self):
+        sales = [dict(SALES[0], terminal="T-1"), dict(SALES[1], terminal="T-2"), dict(SALES[2], terminal="")]
+        (a9,) = [r for r in flash(sale_rows=sales)["hour_lines"] if r["hour"] == "09:00"]
+        self.assertEqual((a9["sales"], a9["tills"]), (3, 3))     # two terminals on one profile, and the profile itself
+
+    def test_a_stores_hours_follow_its_own_time_zone(self):
+        stores = [{"name": A, "custom_mpos_time_zone": "Asia/Dubai"}, {"name": B, "custom_mpos_time_zone": "Asia/Kolkata"},
+                  {"name": C, "custom_mpos_time_zone": "Not/AZone"}]
+        offsets = fls.store_offsets(stores, fls.zoneinfo.ZoneInfo("Asia/Kolkata"), DAY)
+        self.assertEqual(offsets, {A: -90})                     # Dubai is 90 minutes behind the site; B is the site's
+        rows = [(r["store"], r["hour"], r["q1"], r["q2"], r["q3"], r["q4"]) for r in flash(offsets=offsets)["hour_lines"]]
+        # 09:05, 09:20 and 09:29 are 07:35, 07:50 and 07:59 in Dubai; 09:50 and the 10:01 refund 08:20 and 08:31
+        self.assertEqual(rows[:2], [(A, "07:00", 0, 0, 1, 2), (A, "08:00", 0, 1, 1, 0)])
+        self.assertEqual(fls._hour_and_quarter("00:10:00", -30), (23, 2))       # before midnight on the store's clock
+
+    def test_a_time_it_cannot_read_is_left_out(self):
+        for t in (None, "", "25:00:00", "9", "ab:cd"):
+            self.assertIsNone(fls._hour_and_quarter(t))
+        self.assertEqual(fls._hour_and_quarter("23:59:59"), (23, 3))
+
+
 class NotClosed(unittest.TestCase):
     def test_open_queued_failed_and_an_earlier_day_still_open(self):
         rows = fls.not_closed(OPENINGS, CLOSINGS + [{"name": "x", "status": "Submitted", "pos_opening_entry": "POS-OPE-1"}], DAY)
@@ -142,11 +209,15 @@ class Summary(unittest.TestCase):
         s = flash()["summary"]
         self.assertTrue(s.startswith("Sales 4,300.00 KES in 3 stores (till 3,800.00, invoices 500.00): 86.7% of target"), s)
         self.assertIn("+50.9% on last year", s)
-        self.assertTrue(s.endswith("3 tills were not closed: A-2 (still open), B-1 (closing queued), C-1 (still open)."), s)
+        self.assertTrue(s.endswith("A customer was named on 57.1% of till sales. 3 tills were not closed: A-2 (still open), "
+                                   "B-1 (closing queued), C-1 (still open)."), s)
 
     def test_every_till_closed(self):
-        s = flash(open_tills=[], invoice_rows=[], targets=[], ly_till_rows=[], ly_invoice_rows=[])["summary"]
+        s = flash(open_tills=[], invoice_rows=[], targets=[], ly_till_rows=[], ly_invoice_rows=[], sale_rows=[])["summary"]
         self.assertEqual(s, "Sales 3,800.00 KES in 3 stores. Every till was closed.")
+        s = flash(open_tills=[], invoice_rows=[], targets=[], ly_till_rows=[], ly_invoice_rows=[])["summary"]
+        self.assertEqual(s, "Sales 3,800.00 KES in 3 stores. A customer was named on 57.1% of till sales. "
+                            "Every till was closed.")
 
     def test_more_than_five_named_then_counted(self):
         many = [{"name": f"O{i}", "pos_profile": "A-1", "user": "u", "status": "Open",
@@ -166,6 +237,23 @@ class Changed(unittest.TestCase):
         self.assertTrue(fls.changed(doc, f))
         doc["till_lines"][0]["sales"] -= 1
         doc["open_tills"] = doc["open_tills"][1:]
+        self.assertTrue(fls.changed(doc, f))
+        doc["open_tills"] = f["open_tills"]
+        for k, col in (("hour_lines", "q1"), ("cashier_lines", "named")):     # a change only on a 0.2 table
+            doc[k][0][col] += 1
+            self.assertTrue(fls.changed(doc, f), k)
+            doc[k][0][col] -= 1
+        doc["capture"] += 1
+        self.assertTrue(fls.changed(doc, f))
+
+    def test_a_record_without_the_new_fields_is_no_change(self):
+        # a retailer still on 0.1: its flash has no place for customers named or the till use board
+        f = flash()
+        doc = {k: (0 if v is None else v) for k, v in f.items() if not isinstance(v, list) and k != "capture"}
+        doc.update({k: [{c: (0 if v is None else v) for c, v in r.items() if c != "capture"} for r in f[k]]
+                    for k in ("store_lines", "till_lines", "tender_lines", "open_tills")})
+        self.assertFalse(fls.changed(doc, f))
+        doc["sales"] += 1
         self.assertTrue(fls.changed(doc, f))
 
     def test_the_version_rises_once_after_a_reopen(self):

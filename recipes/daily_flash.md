@@ -8,7 +8,7 @@ A daily flash report shows yesterday's sales against the target and against last
 - a hosted service that runs on a schedule;
 - the sums that the record API works out;
 - a report run through `run_report`;
-- a manifest (a file of data, not code, that adds record types and settings to the retailer's iVendNext) with the app's two record types, four tables inside the flash, a workflow, a save rule, a print format, one notification and one report.
+- a manifest (a file of data, not code, that adds record types and settings to the retailer's iVendNext) with the app's two record types, six tables inside the flash, a workflow, a save rule, a print format, one notification and one report.
 
 It adds nothing to the till.
 
@@ -31,6 +31,8 @@ Each *PP FLS Report* covers one company and one day, and is named by them. Every
 - the day's **sales before tax**, the **till** against the **invoices**, the **takings** of every tender, and how many **stores** sold;
 - **by store:** sales, target and the share of it, last year and the change on it, *like-for-like* (sold on both days), the till and the invoices;
 - **tills not closed:** each till day still open, or closed with its closing queued or failed, with its store, cashier and when it opened;
+- **customers named:** how many of each cashier's till sales, and each store's, named a customer rather than the till's or the store's cash customer (refunds are not counted), and the share;
+- **till use by hour:** each store's sales and refunds in each quarter of each hour, with how many tills rang them, for planning the checkouts' staff;
 - **by till**, and **by store and tender** (with the change given shown as a separate tender, taken off);
 - a **summary** in one paragraph, which the mail carries.
 
@@ -59,5 +61,6 @@ A store with no target shows no share of a target in the mail and the print (its
 - **Sums, not lines:** the till's totals come from `GET /api/resource/POS Invoice` with `fields` `sum(base_net_total) as net`, `sum(base_total_taxes_and_charges) as tax`, `sum(base_grand_total) as gross`, `count(name) as count`, `sum(base_change_amount) as change_given` and `group_by` `pos_profile`, leaving out a sale with nothing sold (`base_net_total` 0); the invoices' from Sales Invoice with `is_consolidated` 0 and `group_by` `set_warehouse`. One read each, for the day and for last year.
 - **The engine's report:** `POST /api/method/ivendnext_mpos.api.v1.run_report` with `report_name` *Tender Collection Report* and `filters` `{"report_by": "POS", "from_date", "to_date", …}` (every filter sent, blank as `""`). The report refuses a user that lacks a look-up on a filter's record type (417), so the app's role has *Select* on Mode of Payment and User. See [reports](shop_reports.md).
 - **The closed-till check** reads POS Opening Entry and POS Closing Entry: a till that never closed has no closing, and a closing's merge leaves its till day *Open* until it works, so a closing still *Queued* or *Failed*, of any day, is read first.
+- **One sale a row, counted:** `GET /api/resource/POS Invoice` with `fields` `pos_profile as till`, `custom_pos_terminal as terminal`, `owner as cashier`, `customer`, `posting_time`, `is_return` and the sums' own filters, no `group_by`. The cash customers are a store's `custom_cash_customer` and the `customer` of each POS Profile of that store; a till is the sale's `custom_pos_terminal`, else its POS Profile; an hour is on the store's own clock (`custom_mpos_time_zone`, else the site's); read with `fields` `["*"]` on Warehouse: naming a field a site's record type lacks is refused with 417, the wildcard never is. The service writes only counts.
 - **The change given:** the report adds up cash as it was handed over; the POS Invoices' `sum(base_change_amount)` by till is taken off, as the till's close does.
-- **What it sends outside:** nothing to anyone else. The service reads the site as the app's user, and reads only totals. It writes only the app's flash. The mail goes from the retailer's site to the retailer's people.
+- **What it sends outside:** nothing to anyone else. The service reads the site as the app's user: totals, and each till sale's till, cashier, customer and time, which it only counts. It writes only the app's flash. The mail goes from the retailer's site to the retailer's people.

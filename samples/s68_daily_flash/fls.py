@@ -22,6 +22,7 @@ import datetime
 import hashlib
 import hmac
 import time
+import zoneinfo
 
 PREFIX = "PP FLS"
 REPORT, TARGET = "PP FLS Report", "PP FLS Target"
@@ -35,8 +36,10 @@ WHY_OPEN, WHY_WAITING, WHY_FAILED = "Still open", "Closing queued", "Closing fai
 NOT_CLOSED = {"Queued": WHY_WAITING, "Failed": WHY_FAILED}
 CHANGE = "Change given"         # a tender line of its own: the cash handed back, taken off the takings
 FIGURES = ("sales", "till_sales", "invoice_sales", "target", "vs_target", "last_year", "vs_last_year", "lfl_sales",
-           "lfl_last_year", "vs_lfl", "takings", "tills_not_closed", "stores", "summary", "currency")
-TABLES = ("store_lines", "till_lines", "tender_lines", "open_tills")
+           "lfl_last_year", "vs_lfl", "takings", "tills_not_closed", "stores", "summary", "currency", "capture")
+TABLES = ("store_lines", "till_lines", "tender_lines", "open_tills", "cashier_lines", "hour_lines")
+SINCE_0_2 = {"capture", "cashier_lines", "hour_lines"}   # the fields 0.2 added: a record still on 0.1 has none of them
+QUARTERS = ("q1", "q2", "q3", "q4")     # an hour's four quarters: :00 to :14, :15 to :29, :30 to :44, :45 to :59
 
 
 def use_prefix(prefix: str):
@@ -143,6 +146,98 @@ def tills_of(rows: list, company: str) -> dict:
             if isinstance(r, dict) and r.get("name") and _text(r.get("company")) == company}
 
 
+def cash_of(profiles: list, stores: list, company: str) -> dict:
+    """{till: the customers a sale there is left on when the cashier names nobody}: its store's cash customer
+    (Warehouse ``custom_cash_customer``) and the default customer of every POS Profile of that store, as the till itself
+    tells a walk-in (``is_store_walk_in``). Another store's cash customer is an ordinary customer here."""
+    mine = [r for r in profiles if isinstance(r, dict) and r.get("name") and _text(r.get("company")) == company]
+    by_store: dict = {}
+    for r in stores:
+        if isinstance(r, dict) and r.get("name") and _text(r.get("custom_cash_customer")):
+            by_store.setdefault(r["name"], set()).add(_text(r["custom_cash_customer"]))
+    for r in mine:
+        if _text(r.get("customer")):
+            by_store.setdefault(_text(r.get("warehouse")), set()).add(_text(r["customer"]))
+    return {r["name"]: by_store.get(_text(r.get("warehouse")), set()) for r in mine}
+
+
+def store_offsets(stores: list, site_zone, day: datetime.date) -> dict:
+    """{store: minutes to add to the site's clock} for a store whose own time zone (Warehouse ``custom_mpos_time_zone``,
+    the till's receipts' zone) differs from the site's, on ``day``."""
+    noon = datetime.datetime.combine(day, datetime.time(12))
+    site = noon.replace(tzinfo=site_zone).utcoffset()
+    out = {}
+    for r in stores:
+        name, zone = (r.get("name"), _text(r.get("custom_mpos_time_zone"))) if isinstance(r, dict) else (None, "")
+        if not (name and zone):
+            continue
+        try:
+            here = noon.replace(tzinfo=zoneinfo.ZoneInfo(zone)).utcoffset()
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            continue
+        if here != site:
+            out[name] = int((here - site).total_seconds() // 60)
+    return out
+
+
+def _hour_and_quarter(t, shift: int = 0) -> tuple[int, int] | None:
+    """(hour, quarter 0 to 3) of a sale's ``posting_time`` (``9:05:01``, ``09:05:01.123456``), moved by ``shift``
+    minutes to the store's own clock, or None."""
+    parts = str(t or "").split(":")
+    try:
+        h, m = int(parts[0]), int(parts[1])
+    except (ValueError, IndexError):
+        return None
+    if not (0 <= h < 24 and 0 <= m < 60):
+        return None
+    at = (h * 60 + m + shift) % 1440
+    return at // 60, at % 60 // 15
+
+
+def people_and_hours(sale_rows: list, tills: dict, cash: dict, offsets: dict | None = None) -> dict:
+    """Who named the customer, and how busy each store's tills were, from the day's till sales one by one
+    (``till``, ``terminal``, ``cashier``, ``customer``, ``posting_time``, ``is_return``).
+
+    *Customer named*: a sale (never a refund) whose customer is not its till's cash customer nor blank, as a share of
+    the sales, by store and cashier. *Till use*: the sales and refunds rung in each quarter of each hour of the store's
+    own clock (``offsets``), by store, and how many tills rang in that hour: a till is the POS Terminal the sale names,
+    else its POS Profile. Only counts are kept: no customer is written on the flash."""
+    people: dict = {}
+    hours: dict = {}
+    for r in sale_rows:
+        till = _text(r.get("till"))
+        if till not in tills:              # another company's sale
+            continue
+        store = tills[till]
+        if r.get("is_return") not in (1, "1", True):
+            p = people.setdefault((store, _text(r.get("cashier"))), [0, 0])
+            p[0] += 1
+            customer = _text(r.get("customer"))
+            if customer and customer not in cash.get(till, ()):
+                p[1] += 1
+        hq = _hour_and_quarter(r.get("posting_time"), (offsets or {}).get(store, 0))
+        if hq:
+            h = hours.setdefault((store, hq[0]), {"q": [0, 0, 0, 0], "tills": set()})
+            h["q"][hq[1]] += 1
+            h["tills"].add(_text(r.get("terminal")) or till)
+    cashier_lines = [{"store": st, "cashier": who, "sales": v[0], "named": v[1], "capture": _pct(v[1], v[0])}
+                     for (st, who), v in sorted(people.items())]
+    by_store: dict = {}
+    for (st, _), v in people.items():
+        t = by_store.setdefault(st, [0, 0])
+        t[0] += v[0]
+        t[1] += v[1]
+    hour_lines = []
+    for (st, h), v in sorted(hours.items()):
+        line = {"store": st, "hour": f"{h:02d}:00", "sales": sum(v["q"]), "tills": len(v["tills"])}
+        line.update(zip(QUARTERS, v["q"]))
+        hour_lines.append(line)
+    sold = sum(v[0] for v in by_store.values())
+    return {"cashier_lines": cashier_lines, "hour_lines": hour_lines,
+            "store_capture": {st: _pct(v[1], v[0]) for st, v in by_store.items()},
+            "capture": _pct(sum(v[1] for v in by_store.values()), sold)}
+
+
 def not_closed(openings: list, closings: list, day: datetime.date) -> list[dict]:
     """The till days of ``day`` not closed, and every earlier till day still not closed: a till day whose closing is
     still Queued or Failed, or a till day still Open with no closing. A closing's merge leaves its till day Open until it
@@ -186,7 +281,8 @@ def _r(x: float) -> float:
 
 def figures(day: datetime.date, company: str, currency: str, tills: dict, stores: set, till_rows: list,
             invoice_rows: list, ly_till_rows: list, ly_invoice_rows: list, tender_rows: list, targets: list,
-            open_tills: list) -> dict:
+            open_tills: list, sale_rows: list | None = None, cash: dict | None = None,
+            offsets: dict | None = None) -> dict:
     """The report's fields and rows.
 
     ``till_rows``: POS Invoice sums by till (``till``, ``net``, ``tax``, ``gross``, ``count``, ``change_given``: the change
@@ -194,7 +290,9 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
     Invoice sums by store (``store``, ``net``, ``count``); the same two for last year; ``tender_rows``: the Tender
     Collection Report's rows (``store``, ``pos``, ``tender``, ``sales``, ``refund``, ``net``); ``targets``: PP FLS Target
     rows (``store``, ``amount``, ``last_year``: the store's sales on last year's same weekday, imported for the days before
-    iVendNext held any) of the day; ``tills``: {till: store} of the company; ``stores``: the company's stores."""
+    iVendNext held any) of the day; ``tills``: {till: store} of the company; ``stores``: the company's stores;
+    ``sale_rows``, ``cash`` and ``offsets``: the day's till sales one by one, each till's cash customers and each store's
+    clock against the site's (``people_and_hours``)."""
     by_store: dict = {}
 
     def store_row(s):
@@ -237,6 +335,7 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
         if not s["ly_sold"] and s.get("ly_imported"):      # the target, count only where iVendNext holds none
             s["last_year"], s["ly_sold"] = s["ly_imported"], True
 
+    ph = people_and_hours(sale_rows or [], tills, cash or {}, offsets)
     store_lines = []
     total = {"sales": 0.0, "till_sales": 0.0, "invoice_sales": 0.0, "target": 0.0, "on_target": 0.0, "last_year": 0.0,
              "lfl_sales": 0.0, "lfl_last_year": 0.0}
@@ -248,7 +347,8 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
                             "sales": _r(sales), "target": _r(s["target"]) if s["target"] is not None else None,
                             "vs_target": _pct(sales, s["target"]) if s["target"] else None,
                             "last_year": _r(s["last_year"]), "vs_last_year": _growth(sales, s["last_year"]),
-                            "like_for_like": lfl, "transactions": s["transactions"]})
+                            "like_for_like": lfl, "transactions": s["transactions"],
+                            "capture": ph["store_capture"].get(name)})
         total["sales"] += sales
         total["till_sales"] += s["till_sales"]
         total["invoice_sales"] += s["invoice_sales"]
@@ -288,7 +388,9 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
            "lfl_last_year": _r(total["lfl_last_year"]), "vs_lfl": _growth(total["lfl_sales"], total["lfl_last_year"]),
            "takings": _r(takings), "tills_not_closed": len(mine),
            "stores": sum(1 for s in store_lines if s["sales"] and s["store"] != NO_STORE),
-           "store_lines": store_lines, "till_lines": till_lines, "tender_lines": tender_lines, "open_tills": mine}
+           "capture": ph["capture"], "store_lines": store_lines, "till_lines": till_lines,
+           "tender_lines": tender_lines, "open_tills": mine, "cashier_lines": ph["cashier_lines"],
+           "hour_lines": ph["hour_lines"]}
     out["summary"] = summary_of(out)
     return out
 
@@ -311,6 +413,8 @@ def summary_of(f: dict) -> str:
     if f["vs_lfl"] is not None:
         parts.append(f"{f['vs_lfl']:+g}% like-for-like")
     s += (": " + ", ".join(parts) if parts else "") + "."
+    if f.get("capture") is not None:
+        s += f" A customer was named on {f['capture']:g}% of till sales."
     n = f["tills_not_closed"]
     if n:
         names = ", ".join(f"{t['till']} ({t['why'].lower()})" for t in f["open_tills"][:5])
@@ -329,16 +433,19 @@ def _same(a, b) -> bool:
 
 def changed(doc: dict, new: dict) -> bool:
     """Whether the new figures differ from the record's (so an unchanged pass writes nothing, and the Version log keeps
-    only real changes)."""
+    only real changes). A field 0.2 added that the record does not have is left out: a retailer still on 0.1 has no place
+    for it, and its flash would otherwise be written again every hour."""
     for k in FIGURES:
-        if not _same(doc.get(k), new.get(k)):
+        if (k in doc or k not in SINCE_0_2) and not _same(doc.get(k), new.get(k)):
             return True
     for k in TABLES:
+        if k not in doc and k in SINCE_0_2:
+            continue
         old, now = doc.get(k) or [], new.get(k) or []
         if len(old) != len(now):
             return True
         for o, n in zip(old, now):
-            if any(not _same(o.get(c), v) for c, v in n.items()):
+            if any(not _same(o.get(c), v) for c, v in n.items() if c in o or c not in SINCE_0_2):
                 return True
     return False
 
