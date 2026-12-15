@@ -71,14 +71,16 @@ RECENT_DAYS = 4                      # the pass works out again the flashes stil
 ZONE_KEEP_S = 3600
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 RUN_REPORT = "ivendnext_mpos.api.v1.run_report"
-TILL_FIELDS = ["pos_profile as till", "sum(base_net_total) as net", "sum(base_total_taxes_and_charges) as tax",
+TILL_FIELDS = ["pos_profile as till", "custom_pos_terminal as terminal", "sum(base_net_total) as net", "sum(base_total_taxes_and_charges) as tax",
                "sum(base_grand_total) as gross", "count(name) as count", "sum(base_change_amount) as change_given"]   # never "change": the customers' release
 # passes an alias to the database unquoted, and CHANGE is one of its own words (HTTP 500 on demo-1, 10 Dec)
 SALE_FIELDS = ["pos_profile as till", "custom_pos_terminal as terminal", "owner as cashier", "customer", "posting_time",
                "is_return"]   # one row a sale:
 # who rang it, when, and whether a customer was named (compared with the till's cash customer, then only counted)
 INVOICE_FIELDS = ["set_warehouse as store", "sum(base_net_total) as net", "count(name) as count"]
-OPENING_FIELDS = ["name", "pos_profile", "user", "status", "period_start_date", "pos_closing_entry"]
+OPENING_FIELDS = ["name", "pos_profile", "user", "status", "period_start_date", "pos_closing_entry",
+                  "custom_shift_start_on_terminal"]   # the till day's terminal: the till sets it with the active one and
+# never clears it (a suspend or a closing clears only the active one)
 REPORT_FIELDS = ["name", "flash_date", "company", "workflow_state"]
 NOT_SET_UP = ("The daily flash is not set up yet: no key from this site has reached it. Ask whoever looks after "
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
@@ -292,7 +294,7 @@ class Service:
                                                                   # a payment on account or a layaway instalment at the
                                                                   # till is a sale with nothing sold: not counted
                                                                   ["base_net_total", "!=", 0]],
-                                     timeout=t.left(), group_by="pos_profile")
+                                     timeout=t.left(), group_by="pos_profile, custom_pos_terminal")
 
         def invoiced(on):     # an invoice a till's day close made is the till's sales again: left out
             return lambda: door.rows("Sales Invoice", INVOICE_FIELDS, [["docstatus", "=", 1], ["company", "=", company],
