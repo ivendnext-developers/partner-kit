@@ -4,6 +4,8 @@ library only).
     POST /csg/work     the retailer's signed press of *Work out the payout* (``desk_action/1``)  →  200 {"message": …, "refresh": true}
     POST /csg/pay      the retailer's signed press of *Pay this payout*                          →  200 {"message": …, "refresh": true}
     POST /csg/owe      the retailer's signed press of *Work out a payout*, on a consignor          →  200 {"message": …, "refresh": true}
+    POST /csg/paying   1.3.0: the site's signed webhook after an accounts role took the workflow's *Pay* step (v16): the
+                       payout is *Paying*; the same check as *Pay this payout* moves it to Paid, or back to Draft with why
     GET  /health       200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -19,8 +21,11 @@ Item Prices for those items. Every press reads each line's tax (v16: the invoice
 customers' release: each tax row's ``item_wise_tax_detail``), shown on the statement and never owed. The reads start at
 the window ``consign.window_from`` gives (the last paid payout that held every owed line), and a cancelled sale is taken
 back from the payouts paid in the last ``consign.SETTLE_DAYS`` days, so a busy supplier's press stays inside its time.
-*Work out the payout* writes the payout's lines, its totals and a summary. *Pay this payout* writes nothing but the
-payout's step: it reads the same again and the payout lock's state, checks the payout's lines are exactly what is owed now
+*Work out the payout* writes the payout's lines, its totals and a summary. Since 1.3.0 paying is the workflow's own *Pay*
+step, taken by an accounts role (Draft → Paying); the step's webhook, sent once the step is saved, has the service check
+the payout as *Pay this payout* does and move it to Paid, or back to Draft with *Why it was not paid* saying what to do.
+*Pay this payout* (on a draft, or on a payout left *Paying*: a v15 site, which installs the step without its webhook)
+writes nothing but the payout's step: it reads the same again and the payout lock's state, checks the payout's lines are exactly what is owed now
 and on no other payout (``consign.check_to_pay``), and only then moves the payout to Paid, which only the app's own role
 may do (the workflow's transition). Every write carries the payout's ``modified`` as read, so a press never writes over
 someone's edit. A press reads for at most ``BUDGET_S`` seconds; past it, it writes nothing and the site says the press
@@ -28,7 +33,7 @@ did not answer in time.
 
 ONE RETAILER (an env file):
     PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_WORK_SECRET, PP_PAY_SECRET and PP_OWE_SECRET (handed back at install as
-    pp_csg:sub:work and pp_csg:sub:pay), PP_PORT (8161)
+    pp_csg:sub:work and pp_csg:sub:pay), PP_PAYING_SECRET (1.3.0: the webhook PP CSG Pay check's secret), PP_PORT (8161)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_csg), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 CSG_PREFIX (default PP CSG; IVENDNEXT CSG for the library's app) · PORT (default 8080)
@@ -62,6 +67,8 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 
 ROUTES = {"/csg/work": "work", "/csg/pay": "pay", "/csg/owe": "owe"}   # the manifest's extension_subscriptions[].key
+HOOK_PATH = "/csg/paying"            # 1.3.0: the Pay step's webhook (manifest ``webhooks``, event workflow_transition)
+HOOK_HEADER, HOOK_SUFFIX = "X-iVendNext-Webhook-Signature", "-webhook-signature"
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
 RIGHTS_KINDS = ("PermissionError", "WorkflowPermissionError")   # a 417 that is a rights problem;
                                      # any other 417 (a value the site refused) takes the site's own did-not-answer words
@@ -97,8 +104,10 @@ CHANGED_SINCE_PAID = ("Paid payout {} no longer has the lines it was paid with. 
 GONE_CONSIGNOR = "This consignor was not found. Open it again from the list."
 NO_COMPANY = ("Your site has no default company, so the payout cannot be made here. Add a payout under Payouts below and "
               "choose its company.")
-OTHER_DRAFT = ("Payout {} for this consignor is still a draft. Pay it, work it out again, or drop it (Actions, Drop) "
-               "first: a consignor has one draft payout at a time.")
+OTHER_DRAFT = ("Payout {} for this consignor is not paid yet. Pay it, work it out again, or drop it (Actions, Drop) "
+               "first: a consignor has one open payout at a time.")
+PAYING_NOW = ("Payout {} for this consignor is being paid. Open it: once it reads Paid, press Work out a payout again. If it "
+              "stays Paying, an Accounts Manager presses Pay this payout on it.")
 
 
 class TenantError(Exception):
@@ -198,7 +207,8 @@ class Service:
         else:                                           # one retailer, from the settings
             one = oneshop.settings(conf, ["PP_WORK_SECRET", "PP_PAY_SECRET"])
             self.secrets = {"work": one["PP_WORK_SECRET"], "pay": one["PP_PAY_SECRET"],
-                            "owe": oneshop.value(conf, "PP_OWE_SECRET") or ""}   # 1.2.1: unset, the button answers 401
+                            "owe": oneshop.value(conf, "PP_OWE_SECRET") or "",   # 1.2.1: unset, the button answers 401
+                            "hook": oneshop.value(conf, "PP_PAYING_SECRET") or ""}   # 1.3.0: unset, the webhook 401s
             self.tenant = tenant
         self._lock = threading.Lock()    # one retailer: one press at a time
 
@@ -208,7 +218,8 @@ class Service:
             return "-", [self.secrets[sub]] if self.secrets[sub] else [], self.tenant
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
-        secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{sub}")]
+        name = consign.HOOK if sub == "hook" else f"{self.app}:sub:{sub}"    # a webhook's secret goes by its own name
+        secrets = [s.decode() for s in shops.secrets_for(record, name)]
         users = sorted(k for k in (record or {}).get("secrets") or {}
                        if k.startswith("user:"))
         door = self.tenants(record["url"], record["secrets"][users[0]]) if record and users else None
@@ -286,8 +297,9 @@ class Service:
         con = found[0]
         mine = door.rows(consign.PAYOUT, ["*"], [["consignor", "=", p["consignor"]]], timeout=self.left(t0))
         drafts = sorted(r["name"] for r in mine if r.get("name") != p.get("name")
-                        and (r.get("workflow_state") or consign.DRAFT) == consign.DRAFT)
-        if drafts:                      # one draft a consignor: a second would hide the first one's lines from it
+                        and (r.get("workflow_state") or consign.DRAFT) in (consign.DRAFT, consign.PAYING))
+        if drafts:                      # one open payout a consignor (a draft, or one Paying: 1.3.0): a second would hide the
+            # first one's lines from it, and paid first it would move the reads' window past them: they would never be owed
             return [], OTHER_DRAFT.format(drafts[0]), {}
         today = datetime.date.today()
         recent = today - datetime.timedelta(days=consign.SETTLE_DAYS)
@@ -391,24 +403,31 @@ class Service:
         door.update(consign.PAYOUT, p["name"], {"lines": consign.as_written(kept), "sales_total": float(sales),
                                                 "payout_total": float(part), "summary": words, "worked_out_by": user,
                                                 "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
-                                                "tax_total": float(tax), "modified": p.get("modified")})
+                                                "tax_total": float(tax), "modified": p.get("modified"),
+                                                **({"pay_refused": None} if "pay_refused" in p else {})})
         self.fill_shares(door, t0)
         return consign.message(words, "success" if kept else "info", refresh=True)
 
     def pay(self, door, p: dict, user: str, t0: float) -> dict:
         rows, why, holds = self.owed(door, p, t0)
+        if not why:
+            lock = door.rows("Retail Save Rule", ["name", "enabled", "mode"], [["rule_name", "=", consign.LOCK_RULE]],
+                             timeout=self.left(t0))
+            why = consign.check_to_pay(p, rows, holds, lock[0] if lock else None)
         if why:
+            if p.get("workflow_state") == consign.PAYING:   # the Pay step was taken: back to Draft, saying what to do
+                self.left(t0)
+                # only a 1.3 payout is ever Paying, so its Why it was not paid is there (a read leaves an empty field out)
+                door.update(consign.PAYOUT, p["name"], {"workflow_state": consign.DRAFT, "modified": p.get("modified"),
+                                                        "pay_refused": why})
+                return _warning(why, refresh=True)
             return _warning(why)
-        lock = door.rows("Retail Save Rule", ["name", "enabled", "mode"], [["rule_name", "=", consign.LOCK_RULE]],
-                         timeout=self.left(t0))
-        refused = consign.check_to_pay(p, rows, holds, lock[0] if lock else None)
-        if refused:
-            return _warning(refused)
         self.left(t0)
         held = {consign._key(r) for r in p.get("lines") or [] if isinstance(r, dict)}
         complete = all(r["sale_line"] in held for r in rows)     # nothing owed is left off: the next reads start later
         up_to = consign.date_of(p.get("up_to")) or datetime.date.today()
         door.update(consign.PAYOUT, p["name"], {"workflow_state": consign.PAID, "paid_by": user,
+                                                **({"pay_refused": None} if p.get("pay_refused") else {}),
                                                 "lines_paid": len(p.get("lines") or []), "modified": p.get("modified"),
                                                 "settled_to": min(up_to, datetime.date.today()
                                                                   - datetime.timedelta(days=1)).isoformat()
@@ -447,6 +466,9 @@ class Service:
         mine = door.rows(consign.PAYOUT, ["name", "workflow_state", "company", "creation"],
                          [["consignor", "=", consignor]], timeout=self.left(t0))
         drafts = sorted(r["name"] for r in mine if (r.get("workflow_state") or consign.DRAFT) == consign.DRAFT)
+        paying = sorted(r["name"] for r in mine if r.get("workflow_state") == consign.PAYING)
+        if paying:                      # 1.3.0: being paid now: no second payout, and nothing written on it
+            return _warning(PAYING_NOW.format(paying[0]))
         if drafts:
             name = drafts[0]
         else:
@@ -497,7 +519,8 @@ class Service:
             if e.code == 404:
                 return _warning(GONE)
             raise
-        if (p.get("workflow_state") or consign.DRAFT) != consign.DRAFT:
+        state = p.get("workflow_state") or consign.DRAFT
+        if state != consign.DRAFT and not (sub == "pay" and state == consign.PAYING):   # Pay this payout finishes a Paying
             return _warning(NOT_DRAFT, refresh=True)
         if not p.get("consignor") or not p.get("company"):
             return _warning(NO_CONSIGNOR)
@@ -546,7 +569,57 @@ class Service:
             return shops.handle(self.store, self.app, path, headers, raw)
         if path in ROUTES:
             return self.press(ROUTES[path], headers, raw)
+        if path == HOOK_PATH:
+            return self.hook(headers, raw)
         return 404, {"error": "not found"}
+
+    def hook(self, headers, raw: bytes) -> tuple[int, dict]:
+        """The Pay step's webhook: the payout named, if it is still *Paying*, checked and moved on as *Pay this payout*
+        would, paid by whoever took the step. Safe twice: a payout already moved (by this call's twin, or by Pay this
+        payout) is left as it is, and a move that loses to another write is refused by the payout's own ``modified``."""
+        try:
+            site, secrets, door = self.caller(headers, "hook")
+        except Exception:               # noqa: BLE001 — the retailers store did not answer: nothing was checked
+            return 503, {"error": "unavailable"}
+        # ours, else an older release's (the same value under a header ending -Webhook-Signature: S1's receiver)
+        sig = headers.get(HOOK_HEADER) or next((v for k, v in headers.items() if k.lower().endswith(HOOK_SUFFIX)), None)
+        if not secrets or all(consign.verify_hook(raw, sig, s) for s in secrets):   # over the raw body, before parsing
+            return 401, {"error": "the signature does not match"}
+        if testcall.is_test(headers):
+            return testcall.answer("hook")
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            return 400, {"error": "the body is not JSON"}
+        name = body.get("name") if isinstance(body, dict) else None
+        if not isinstance(name, str) or not name or body.get("doctype") != consign.PAYOUT:
+            return 400, {"error": "not a payout"}
+        if door is None:
+            return 503, {"error": "not set up"}
+
+        def go():
+            t0 = self.clock()
+            try:
+                p = door.doc(consign.PAYOUT, name, timeout=self.left(t0))
+            except TenantError as e:
+                if e.code == 404:
+                    return {"done": "gone"}
+                raise
+            if p.get("workflow_state") != consign.PAYING:
+                return {"done": "nothing to do"}          # already moved on: a second delivery, or Pay this payout
+            try:
+                return self.pay(door, p, p.get("modified_by") or "", t0)
+            except TenantError as e:
+                if e.kind == STALE:                       # another call moved it meanwhile: that one's move stands
+                    return {"done": "moved meanwhile"}
+                raise
+        try:
+            if not self.app:
+                with self._lock:
+                    return 200, go()
+            return 200, go()
+        except TenantError as e:
+            return 502, {"error": str(e)}
 
 
 def _log(log, rid: str, path: str, code: int, t0: float):
@@ -616,6 +689,10 @@ def main():
         raise SystemExit("set PP_BASE, PP_KEY, PP_SECRET, PP_WORK_SECRET and PP_PAY_SECRET (one retailer), or "
                          "IVN_LIBRARY_APP with a store (many retailers): the app does not start without a way to check a press")
     srv = ThreadingHTTPServer(("0.0.0.0", int(conf.get("PP_PORT") or conf.get("PORT") or 8161)), make_handler(svc))
+    if not svc.app and not svc.secrets.get("hook"):
+        print("PP_PAYING_SECRET is not set: every Pay step's webhook is refused and its payout stays Paying until Pay this "
+              "payout is pressed. Set it to the secret of the webhook PP CSG Pay check (shown once at the install or "
+              "update).", file=sys.stderr)
     print(f"s61 consignment payouts on :{srv.server_port} ({'many retailers, ' + svc.app if svc.app else 'one retailer'}, "
           f"prefix {consign.PREFIX})", flush=True)
     srv.serve_forever()

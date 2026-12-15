@@ -208,10 +208,16 @@ def make_part(sample: str, prefix: str, app: str, tagged: bool, samples_dir: pat
     if aj is not None:
         aj, _ = rename.rename_app_json(copy.deepcopy(aj), folder, None, sa)
     if (aj or {}).get("shops") and out.get("webhooks"):
-        # hosted for many retailers, the sample answers no webhook: a webhook carries no key and no site, so one service
-        # cannot check it per retailer (S2's hosted form is its till key alone, its README). Its webhooks stay out of the app.
-        hooks = {x.get("url") for x in out["webhooks"] if isinstance(x, dict)}
-        out.pop("webhooks")
+        # hosted for many retailers, the sample answers no feed webhook: one carries no key (S2's hosted form is its till key
+        # alone, its README), so its webhooks stay out of the app. A webhook a workflow step names as its task stays: the
+        # service answers it, checked with that retailer's secret by the webhook's name (S61's Pay step, 1.3.0)
+        stepped = {t.get("webhook") for w in out.get("workflows") or [] if isinstance(w, dict)
+                   for tr in w.get("transitions") or [] if isinstance(tr, dict)
+                   for t in tr.get("tasks") or [] if isinstance(t, dict) and t.get("webhook")}
+        hooks = {x.get("url") for x in out["webhooks"] if isinstance(x, dict) and x.get("name") not in stepped}
+        out["webhooks"] = [x for x in out["webhooks"] if isinstance(x, dict) and x.get("name") in stepped]
+        if not out["webhooks"]:
+            out.pop("webhooks")
         if isinstance(out.get("allowed_urls"), list):
             used = {x.get("endpoint_url") for k in KEYED for x in out.get(k) or [] if isinstance(x, dict)}
             out["allowed_urls"] = [u for u in out["allowed_urls"] if u not in hooks or u in used]

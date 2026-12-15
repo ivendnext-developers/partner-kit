@@ -33,7 +33,7 @@ More: the [recipe](../../recipes/consignment_payouts.md).
 
 - each consignor's share and *Consigned since*: set it to the day after the last sale already paid to them, because no sale before it is ever theirs;
 - the consignor named on each item;
-- the roles: Accounts Users work payouts out and record how each was paid; Accounts Managers press *Pay this payout* and cancel a paid one. Whoever answers a consignor (a Sales User or an Item Manager too) presses *Work out a payout* on the consignor to read what they are owed, and may read payouts.
+- the roles: Accounts Users work payouts out and record how each was paid; Accounts Managers take the workflow's **Pay** step and cancel a paid one (who pays is the workflow's: the administrator can change it in the Workflow Builder). Whoever answers a consignor (a Sales User or an Item Manager too) presses *Work out a payout* on the consignor to read what they are owed, and may read payouts.
 
 Write on Item and on the consignor decides what a payout pays, so give it only to people you trust with prices.
 
@@ -47,10 +47,18 @@ ivn try
 ## Try it at the till
 
 - Sell an item that names a consignor.
-- In Desk, open that consignor and press *Work out a payout*: it says what they are owed and fills their draft payout. Open the payout under *Payouts* and press Pay this payout on it.
+- In Desk, open that consignor and press *Work out a payout*: it says what they are owed and fills their draft payout. Open the payout under *Payouts*, fill *Paid with* and *Paid on*, and take **Pay** under *Actions*: the app checks it and marks it Paid (reload after a moment; if it still reads *Paying*, press *Pay this payout*).
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.0
+
+- **Paying is the workflow's own step**, so the retailer sees and can change who pays in the Workflow Builder (give *Pay this payout* the same roles, under Retail Desk Action, so the button follows the step). An Accounts Manager takes **Pay** under *Actions* once the payout is worked out and *Paid with* and *Paid on* are filled: the payout reads **Paying**. The step's webhook (v16) has the service check it exactly as *Pay this payout* did, against what is owed now, and move it to **Paid**, or back to **Draft** with *Why it was not paid* saying what to do (*Work the payout out again*). Nothing is paid twice: a second delivery, two at once, or a payout already moved changes nothing.
+- *Pay this payout* stays, on a draft or a payout left *Paying* (a v15 site installs the step without its webhook). A payout that still reads *Paying* after a reload a minute later: press *Pay this payout*, or take **Back to draft**.
+- A retailer whose administrator changed the 1.2 workflow keeps theirs: *Pay this payout* pays as before. To take the step, add it whole (the *Paying* state, the Pay step with its webhook task, and the moves out of *Paying*), or not at all.
+- One retailer: the service says at its start when `PP_PAYING_SECRET` is not set.
+- An update from 1.2 keeps the three services on and consented; the new webhook's secret reaches the hosted service at the connect. One retailer: set `PP_PAYING_SECRET`.
 
 ### 1.2.2
 

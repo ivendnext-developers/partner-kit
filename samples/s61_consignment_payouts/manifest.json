@@ -3,13 +3,14 @@
  "app": "pp_csg",
  "prefix": "PP CSG",
  "title": "Consignment payouts",
- "version": "0.3.2",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "A resale or consignment store's consignors and their share of each piece sold, worked out from the retailer's own sales and paid once. A consignor (PP CSG Consignor) holds a name, phone, e-mail, the share (a percent of what a piece sold for) and Consigned since (no earlier sale is theirs); two fields on Item name an item's consignor and, where it differs, the item's own share. A consignor may also be a Supplier on Cost per unit sold terms: each line is then the units sold (in the stock unit) at the supplier's buying Item Price valid on the sale's date. A return is paid back at the cost on its sale's date. Each line of a supplier's payout shows the sale's tax on it, never part of what is owed. A payout (PP CSG Payout) for one consignor and company, up to a date, has two Desk buttons while it is a draft: Work out the payout (Accounts User, Accounts Manager) has the service read the consignor's items, every submitted till sale (POS Invoice) and Desk invoice (Sales Invoice that is not the till day's combined invoice) of them in the company from Consigned since up to the date, and the lines other payouts hold, and write the lines no payout that is not Cancelled holds: each line's amount after discounts and before tax, a return's negative, the share and the consignor's part, at most 500 lines, oldest first; a consignor has one draft payout at a time. Pay this payout (Accounts Manager), once the back office has filled Paid with and Paid on, has the service read all of that again, check the lines are exactly what is owed now and on no other payout, and the lock below is switched on, and only then move the payout to Paid: the workflow lets only the app's own role, PP CSG Integration, take that step. A paid payout's Cancel (Accounts Manager) frees its lines for the next payout; a sale cancelled after it was paid is settled once by its balance on the next payout (Taken back, or a Correction when the payout that paid it was cancelled afterwards). A save rule keeps a paid or cancelled payout as it was. The Payout statement prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on POS Invoice, Sales Invoice, Item, Item Price and Retail Save Rule; the feed is on from the install. The consignor's phone and e-mail stay in the site: the service reads the payout, which carries the consignor's name, and only the consignor's share, date, terms and supplier. allowed_urls is the programme bench's address; a partner writes its own. On a consignor, Work out a payout (its own service, owe) fills the consignor's draft payout, or makes one for the company of its last payout or the site's default company, works it out as Work out the payout does, writes Sold since the last payout, Owed and the payout on the consignor, and answers with what they are owed; nothing is paid.",
+ "description": "A resale or consignment store's consignors and their share of each piece sold, worked out from the retailer's own sales and paid once. A consignor (PP CSG Consignor) holds a name, phone, e-mail, the share (a percent of what a piece sold for) and Consigned since (no earlier sale is theirs); two fields on Item name an item's consignor and, where it differs, the item's own share. A consignor may also be a Supplier on Cost per unit sold terms: each line is then the units sold (in the stock unit) at the supplier's buying Item Price valid on the sale's date. A return is paid back at the cost on its sale's date. Each line of a supplier's payout shows the sale's tax on it, never part of what is owed. A payout (PP CSG Payout) for one consignor and company, up to a date, has two Desk buttons while it is a draft (from 0.4.0 paying is also the workflow's own Pay step: an Accounts Manager takes Pay once Paid with and Paid on are filled, the payout reads Paying, and the step's webhook PP CSG Pay check has the service check it as Pay this payout does and move it to Paid, or back to Draft with Why it was not paid; if it stays Paying, reload it, then press Pay this payout or take Back to draft): Work out the payout (Accounts User, Accounts Manager) has the service read the consignor's items, every submitted till sale (POS Invoice) and Desk invoice (Sales Invoice that is not the till day's combined invoice) of them in the company from Consigned since up to the date, and the lines other payouts hold, and write the lines no payout that is not Cancelled holds: each line's amount after discounts and before tax, a return's negative, the share and the consignor's part, at most 500 lines, oldest first; a consignor has one open payout (a draft, or one being paid) at a time. Pay this payout (Accounts Manager), once the back office has filled Paid with and Paid on, has the service read all of that again, check the lines are exactly what is owed now and on no other payout, and the lock below is switched on, and only then move the payout to Paid: the workflow lets only the app's own role, PP CSG Integration, take that step. A paid payout's Cancel (Accounts Manager) frees its lines for the next payout; a sale cancelled after it was paid is settled once by its balance on the next payout (Taken back, or a Correction when the payout that paid it was cancelled afterwards). A save rule keeps a paid or cancelled payout as it was. The Payout statement prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on POS Invoice, Sales Invoice, Item, Item Price and Retail Save Rule; the feed is on from the install. The consignor's phone and e-mail stay in the site: the service reads the payout, which carries the consignor's name, and only the consignor's share, date, terms and supplier. allowed_urls is the programme bench's address; a partner writes its own. On a consignor, Work out a payout (its own service, owe) fills the consignor's draft payout, or makes one for the company of its last payout or the site's default company, works it out as Work out the payout does, writes Sold since the last payout, Owed and the payout on the consignor, and answers with what they are owed; nothing is paid.",
  "allowed_urls": [
   "https://host.docker.internal:8125/csg/work",
   "https://host.docker.internal:8125/csg/pay",
-  "https://host.docker.internal:8125/csg/owe"
+  "https://host.docker.internal:8125/csg/owe",
+  "https://host.docker.internal:8125/csg/paying"
  ],
  "doctypes": [
   {
@@ -490,6 +491,14 @@
      "read_only": 1
     },
     {
+     "fieldname": "pay_refused",
+     "fieldtype": "Small Text",
+     "label": "Why it was not paid",
+     "read_only": 1,
+     "depends_on": "eval:doc.pay_refused",
+     "description": "Set when Pay found the payout no longer matches what is owed. Do what it says, then take Pay again."
+    },
+    {
      "fieldname": "lines",
      "fieldtype": "Table",
      "label": "Lines",
@@ -592,6 +601,14 @@
    "description": "Leave at 0 for the consignor's own share."
   }
  ],
+ "webhooks": [
+  {
+   "name": "PP CSG Pay check",
+   "doctype": "PP CSG Payout",
+   "event": "workflow_transition",
+   "url": "https://host.docker.internal:8125/csg/paying"
+  }
+ ],
  "workflows": [
   {
    "name": "PP CSG Payout",
@@ -602,6 +619,12 @@
      "state": "PP CSG Draft",
      "allow_edit": "Accounts User",
      "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP CSG Paying",
+     "allow_edit": "PP CSG Integration",
+     "workflow_builder_id": "4",
+     "message": "Being checked against what is owed now: reload in a moment. Still Paying a minute later? Press Pay this payout, or take Back to draft."
     },
     {
      "state": "PP CSG Paid",
@@ -618,6 +641,21 @@
     {
      "state": "PP CSG Draft",
      "action": "PP CSG Pay",
+     "next_state": "PP CSG Paying",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "condition": "doc.worked_out_by and doc.paid_with and doc.paid_on",
+     "condition_words": "Pay is offered once the payout is worked out and Paid with and Paid on are filled",
+     "tasks": [
+      {
+       "webhook": "PP CSG Pay check"
+      }
+     ],
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP CSG Draft",
+     "action": "PP CSG Paid",
      "next_state": "PP CSG Paid",
      "allowed": "PP CSG Integration",
      "allow_self_approval": 1,
@@ -638,6 +676,30 @@
      "allowed": "Accounts Manager",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP CSG Paying",
+     "action": "PP CSG Paid",
+     "next_state": "PP CSG Paid",
+     "allowed": "PP CSG Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP CSG Paying",
+     "action": "PP CSG Not paid",
+     "next_state": "PP CSG Draft",
+     "allowed": "PP CSG Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6"
+    },
+    {
+     "state": "PP CSG Paying",
+     "action": "PP CSG Back to draft",
+     "next_state": "PP CSG Draft",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-7"
     }
    ],
    "workflow_data": [
@@ -758,6 +820,142 @@
      "target": "3",
      "sourceHandle": "bottom",
      "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 320
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 320
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-1-action-4",
+     "type": "transition",
+     "source": "1",
+     "target": "action-4",
+     "sourceHandle": "bottom",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-4",
+     "type": "transition",
+     "source": "action-4",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 880,
+      "y": 200
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-4-action-5",
+     "type": "transition",
+     "source": "4",
+     "target": "action-5",
+     "sourceHandle": "right",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-2",
+     "type": "transition",
+     "source": "action-5",
+     "target": "2",
+     "sourceHandle": "top",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 440
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-4-action-6",
+     "type": "transition",
+     "source": "4",
+     "target": "action-6",
+     "sourceHandle": "bottom",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-6-1",
+     "type": "transition",
+     "source": "action-6",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 160,
+      "y": 440
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-4-action-7",
+     "type": "transition",
+     "source": "4",
+     "target": "action-7",
+     "sourceHandle": "bottom",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-7-1",
+     "type": "transition",
+     "source": "action-7",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "bottom",
      "updatable": true,
      "animated": true
     }
@@ -901,8 +1099,13 @@
    "conditions": [
     {
      "field": "workflow_state",
-     "operator": "=",
-     "value": "PP CSG Draft"
+     "operator": "!=",
+     "value": "PP CSG Paid"
+    },
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP CSG Cancelled"
     }
    ],
    "confirm_text": "Record this payout as paid? Check its lines, Paid with and Paid on first: a paid payout cannot change."
@@ -975,7 +1178,10 @@
     "PP CSG Cancelled": "Cancelled",
     "PP CSG Pay": "Pay",
     "PP CSG Drop": "Drop",
-    "PP CSG Cancel": "Cancel"
+    "PP CSG Cancel": "Cancel",
+    "PP CSG Paying": "Paying",
+    "PP CSG Not paid": "Not paid",
+    "PP CSG Back to draft": "Back to draft"
    }
   }
  ]

@@ -21,7 +21,7 @@ import app  # noqa: E402
 import consign  # noqa: E402
 from fakeshop import FakeShop  # noqa: E402
 
-CONF = {"PP_WORK_SECRET": "w-secret", "PP_PAY_SECRET": "p-secret", "PP_OWE_SECRET": "o-secret"}
+CONF = {"PP_WORK_SECRET": "w-secret", "PP_PAY_SECRET": "p-secret", "PP_OWE_SECRET": "o-secret", "PP_PAYING_SECRET": "h-secret"}
 ITEM = "pp_csg_"
 
 
@@ -254,7 +254,7 @@ class ServiceTest(unittest.TestCase):
         self.s.payout("CSG-P-00001-copy", lines=self.s.payouts["CSG-P-00001"]["lines"], payout_total=64.0, sales_total=135.0,
                       paid_with="Cash", paid_on="2026-10-31")
         for name, other in (("CSG-P-00001", "CSG-P-00001-copy"), ("CSG-P-00001-copy", "CSG-P-00001")):
-            self.assertIn(f"Payout {other} for this consignor is still a draft", self.press("pay", name=name)[1]["message"]["body"])
+            self.assertIn(f"Payout {other} for this consignor is not paid yet", self.press("pay", name=name)[1]["message"]["body"])
         self.s.payouts["CSG-P-00001-copy"]["workflow_state"] = consign.CANCELLED      # Drop
         self.assertIn("Paid:", self.press("pay")[1]["message"]["body"])
 
@@ -281,7 +281,7 @@ class ServiceTest(unittest.TestCase):
         self.s.payouts["CSG-P-00002"].update(paid_with="Cash", paid_on="2026-10-31")
         self.assertIn("returns are more than the sales", self.press("pay", name="CSG-P-00002")[1]["message"]["body"])
         self.s.payout("CSG-P-00003")                                             # one draft a consignor
-        self.assertIn("Payout CSG-P-00002 for this consignor is still a draft", self.press(name="CSG-P-00003")[1]["message"]["body"])
+        self.assertIn("Payout CSG-P-00002 for this consignor is not paid yet", self.press(name="CSG-P-00003")[1]["message"]["body"])
         self.assertEqual(self.lines("CSG-P-00003"), {})
 
     def test_s21_a_take_back_paid_then_its_payout_cancelled_is_corrected_once(self):
@@ -458,6 +458,184 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.svc.handle("POST", "/csg/other", {}, b"{}")[0], 404)
 
 
+def hooked(raw, secret="h-secret", header="X-iVendNext-Webhook-Signature"):
+    return {header: base64.b64encode(hmac.new(secret.encode(), raw, hashlib.sha256).digest()).decode()}
+
+
+class PayStepTest(unittest.TestCase):
+    """1.3.0: an Accounts Manager takes the workflow's Pay step (Draft → Paying); the step's webhook has the
+    service check the payout exactly as Pay this payout does, then move it to Paid, or back to Draft saying why."""
+
+    def setUp(self):
+        self.s = shop()
+        self.svc = app.Service(CONF, self.s)
+        raw = body()
+        self.svc.handle("POST", "/csg/work", signed(raw, "w-secret"), raw)
+        p = self.s.payouts["CSG-P-00001"]
+        p.update(paid_with="Cash", paid_on="2026-10-31")       # a read leaves an empty field out: no pay_refused here
+        self.step()
+
+    def tearDown(self):
+        consign.use_prefix("PP CSG")
+
+    def step(self, name="CSG-P-00001", who="boss@shop.example"):
+        """The Pay step as the site saves it: the state, and who took it."""
+        p = self.s.payouts[name]
+        p.update(workflow_state=consign.PAYING, modified_by=who)
+        p["modified"] = p["modified"] + "-step"
+
+    def hook(self, name="CSG-P-00001", **kw):
+        raw = json.dumps({"doctype": consign.PAYOUT, "name": name, "event": "workflow_transition"}).encode()
+        return self.svc.handle("POST", "/csg/paying", hooked(raw, **kw), raw)
+
+    def test_h1_the_step_checked_pays_to_the_cent_as_the_person_who_took_it(self):
+        before = (self.s.payouts["CSG-P-00001"]["sales_total"], self.s.payouts["CSG-P-00001"]["payout_total"])
+        code, out = self.hook()
+        p = self.s.payouts["CSG-P-00001"]
+        self.assertEqual((code, p["workflow_state"], p["paid_by"], p["lines_paid"]), (200, consign.PAID, "boss@shop.example", 4))
+        self.assertEqual((p["sales_total"], p["payout_total"]), before)
+        self.assertEqual(before, (135.0, 64.0))                     # 40 + 30 - 10 + 4, to the cent
+        self.assertIn("Paid: 64.00 USD", out["message"]["body"])
+
+    def test_h2_a_second_delivery_and_a_later_press_pay_nothing_twice(self):
+        self.hook()
+        n = len(self.s.writes)
+        self.assertEqual(self.hook(), (200, {"done": "nothing to do"}))
+        raw = body()
+        code, out = self.svc.handle("POST", "/csg/pay", signed(raw, "p-secret"), raw)
+        self.assertIn("already paid or cancelled", out["message"]["body"])
+        self.assertEqual(self.s.writes[n:], [])                     # nothing written again
+        self.s.payout("CSG-P-00002")
+        raw = body("CSG-P-00002")
+        self.svc.handle("POST", "/csg/work", signed(raw, "w-secret"), raw)
+        self.assertEqual(self.s.payouts["CSG-P-00002"]["lines"], [])   # its lines are never owed again
+
+    def test_h3_two_deliveries_at_once_move_it_once(self):
+        real = self.s.update
+        twin = {}
+        other = app.Service(CONF, self.s)   # a second copy of the function (CitiXsys hosting runs several at once)
+
+        def first(doctype, name, body):     # the twin reads the same Paying payout and writes first
+            if doctype == consign.PAYOUT and body.get("workflow_state") == consign.PAID and not twin:
+                self.s.update = real
+                raw = json.dumps({"doctype": consign.PAYOUT, "name": name, "event": "workflow_transition"}).encode()
+                twin["out"] = other.handle("POST", "/csg/paying", hooked(raw), raw)
+            return real(doctype, name, body)
+        self.s.update = first
+        code, out = self.hook()
+        self.s.update = real
+        self.assertEqual(twin["out"][1]["message"]["body"].split(":")[0], "Paid")
+        self.assertEqual((code, out), (200, {"done": "moved meanwhile"}))
+        paid = [w for w in self.s.writes if w[2].get("workflow_state") == consign.PAID]
+        self.assertEqual(len(paid), 1)
+
+    def test_h4_a_sale_cancelled_after_the_work_out_sends_it_back_to_draft_saying_what_to_do(self):
+        next(h for h in self.s.heads["POS Invoice"] if h["name"] == "PSI-2")["docstatus"] = 2
+        code, out = self.hook()
+        p = self.s.payouts["CSG-P-00001"]
+        self.assertEqual((code, p["workflow_state"]), (200, consign.DRAFT))
+        self.assertEqual(p["pay_refused"], "A line is no longer owed (its sale or item changed, or it was cancelled). "
+                                           "Work the payout out again.")
+        self.assertNotIn("paid_by", p)
+        raw = body()
+        self.svc.handle("POST", "/csg/work", signed(raw, "w-secret"), raw)    # worked out again: the note cleared
+        p = self.s.payouts["CSG-P-00001"]
+        self.assertEqual((p["pay_refused"], sorted(r["sale_line"] for r in p["lines"]), p["payout_total"]),
+                         (None, ["pl1", "pl4", "sl1"], 34.0))                # 40 - 10 + 4: the cancelled bag is off
+        self.step()
+        self.hook()
+        self.assertEqual((self.s.payouts["CSG-P-00001"]["workflow_state"], self.s.payouts["CSG-P-00001"]["lines_paid"]),
+                         (consign.PAID, 3))
+
+    def test_h9_a_refusal_never_pulls_back_a_payout_another_call_paid_meanwhile(self):
+        next(h for h in self.s.heads["POS Invoice"] if h["name"] == "PSI-2")["docstatus"] = 2
+        real = self.s.update
+
+        def meanwhile(doctype, name, body):     # Pay this payout (read before the cancel) paid it a moment earlier
+            if doctype == consign.PAYOUT and body.get("workflow_state") == consign.DRAFT:
+                self.s.update = real
+                p = self.s.payouts[name]
+                p.update(workflow_state=consign.PAID, paid_by="boss@shop.example")
+                p["modified"] = p["modified"] + "-paid"
+            return real(doctype, name, body)
+        self.s.update = meanwhile
+        self.assertEqual(self.hook(), (200, {"done": "moved meanwhile"}))
+        self.s.update = real
+        self.assertEqual(self.s.payouts["CSG-P-00001"]["workflow_state"], consign.PAID)   # never pulled back to Draft
+
+    def test_h10_a_second_payout_while_one_is_paying_is_refused_and_no_sale_is_lost(self):
+        """reviewer-deep: B worked out and paid while A was Paying moved the window past A's sales, and A, worked out
+        again, came out empty. A Paying payout is the consignor's open payout: B is refused, and so is a second draft."""
+        self.s.payout("CSG-P-00002")
+        raw = body("CSG-P-00002")
+        out = self.svc.handle("POST", "/csg/work", signed(raw, "w-secret"), raw)[1]
+        self.assertIn("Payout CSG-P-00001 for this consignor is not paid yet", out["message"]["body"])
+        self.assertEqual(self.s.payouts["CSG-P-00002"]["lines"], [])
+        raw = json.dumps({"point": "desk_action/1", "context": {"v": 1, "action": "x", "label": "x", "user": "u", "lang": "en",
+                          "inputs": {}, "idempotency_key": "k", "records": [{"doctype": consign.CONSIGNOR, "name": "C1",
+                                                                             "fields": {"name": "C1"}}]}}).encode()
+        n = len(self.s.payouts)
+        out = self.svc.handle("POST", "/csg/owe", signed(raw, "o-secret"), raw)[1]
+        self.assertIn("Payout CSG-P-00001 for this consignor is being paid", out["message"]["body"])
+        self.assertEqual(len(self.s.payouts), n)                         # no second payout made
+        self.s.payouts["CSG-P-00002"]["workflow_state"] = consign.CANCELLED   # the empty B dropped, as its refusal says
+        self.hook()                                                      # A's check runs: its sales are all still owed
+        p = self.s.payouts["CSG-P-00001"]
+        self.assertEqual((p["workflow_state"], p["payout_total"], p["lines_paid"]), (consign.PAID, 64.0, 4))
+
+    def test_h11_work_out_the_payout_on_a_paying_payout_writes_nothing(self):
+        n = len(self.s.writes)
+        raw = body()
+        out = self.svc.handle("POST", "/csg/work", signed(raw, "w-secret"), raw)[1]
+        self.assertIn("Only a draft payout can be worked out", out["message"]["body"])
+        self.assertEqual(self.s.writes[n:], [])
+
+    def test_h5_a_line_edited_while_paying_or_the_lock_off_is_refused_too(self):
+        self.s.payouts["CSG-P-00001"]["payout_total"] = 99.0
+        self.hook()
+        p = self.s.payouts["CSG-P-00001"]
+        self.assertEqual((p["workflow_state"], p["pay_refused"]),
+                         (consign.DRAFT, "The payout's totals are not the sums of its lines. Work it out again."))
+        p["payout_total"] = 64.0
+        self.step()
+        self.s.rules = [{"name": "R1", "rule_name": consign.LOCK_RULE, "enabled": 0, "mode": "refuse"}]
+        self.hook()
+        self.assertEqual(self.s.payouts["CSG-P-00001"]["workflow_state"], consign.DRAFT)
+        self.assertIn(f"Switch on the rule {consign.LOCK_RULE}", self.s.payouts["CSG-P-00001"]["pay_refused"])
+
+    def test_h12_paid_clears_an_earlier_refusal(self):
+        self.s.payouts["CSG-P-00001"]["pay_refused"] = "Payout CSG-P-00009 for this consignor is not paid yet."
+        self.hook()
+        p = self.s.payouts["CSG-P-00001"]
+        self.assertEqual((p["workflow_state"], p["pay_refused"]), (consign.PAID, None))
+
+    def test_h13_the_signature_is_over_the_bytes_received_and_a_call_without_one_is_refused(self):
+        raw = json.dumps({"name": "CSG-P-00001", "event": "workflow_transition", "doctype": consign.PAYOUT},
+                         indent=4, sort_keys=True).encode()          # as a release that lays the JSON out its own way
+        self.assertEqual(self.svc.handle("POST", "/csg/paying", hooked(raw), raw)[0], 200)
+        self.assertEqual(self.s.payouts["CSG-P-00001"]["workflow_state"], consign.PAID)
+        self.assertEqual(self.svc.handle("POST", "/csg/paying", {}, raw)[0], 401)
+
+    def test_h6_pay_this_payout_finishes_a_payout_left_paying(self):
+        raw = body(user="boss@shop.example")                 # a v15 site: the step has no webhook there
+        code, out = self.svc.handle("POST", "/csg/pay", signed(raw, "p-secret"), raw)
+        self.assertEqual((code, self.s.payouts["CSG-P-00001"]["workflow_state"]), (200, consign.PAID))
+        self.assertEqual(self.hook(), (200, {"done": "nothing to do"}))     # its late webhook changes nothing
+
+    def test_h7_only_the_sites_signature_over_the_raw_body_is_taken(self):
+        self.assertEqual(self.hook(secret="wrong")[0], 401)
+        self.assertEqual(self.hook(header="X-Older-Webhook-Signature")[0], 200)   # an older release's header (S1's)
+        raw = json.dumps({"doctype": "Item", "name": "A"}).encode()
+        self.assertEqual(self.svc.handle("POST", "/csg/paying", hooked(raw), raw)[0], 400)
+        self.assertEqual(self.s.payouts["CSG-P-00001"]["workflow_state"], consign.PAID)
+
+    def test_h8_without_its_secret_the_webhook_is_refused(self):
+        svc = app.Service({k: v for k, v in CONF.items() if k != "PP_PAYING_SECRET"}, self.s)
+        raw = json.dumps({"doctype": consign.PAYOUT, "name": "CSG-P-00001"}).encode()
+        self.assertEqual(svc.handle("POST", "/csg/paying", hooked(raw), raw)[0], 401)
+        self.assertEqual(self.s.payouts["CSG-P-00001"]["workflow_state"], consign.PAYING)
+
+
 class TestCall(unittest.TestCase):
     """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py) at each signed point route: checked
     exactly as a real call to that route, then answered 200 {"test": "ok", "point": <key>} without the point's handler;
@@ -478,6 +656,12 @@ class TestCall(unittest.TestCase):
         if test:
             h["X-iVendNext-Test"] = "1"
         return self.svc.handle("POST", path, h, raw)
+
+    def test_the_pay_steps_webhook_answers_its_test_call(self):
+        raw = self.BAD
+        self.assertEqual(self.svc.handle("POST", app.HOOK_PATH, hooked(raw), raw)[0], 400)          # the handler ran
+        self.assertEqual(self.svc.handle("POST", app.HOOK_PATH, dict(hooked(raw), **{"X-iVendNext-Test": "1"}), raw),
+                         (200, {"test": "ok", "point": "hook"}))
 
     def test_a_signed_test_call_is_answered_ok_without_the_handler(self):
         for path, (key, secret) in self.routes.items():

@@ -44,6 +44,8 @@ PREFIX = "PP CSG"
 CONSIGNOR, PAYOUT, LINE = "PP CSG Consignor", "PP CSG Payout", "PP CSG Payout Line"
 FIELD = "pp_csg_"                       # the prefix of the two fields on Item: <FIELD>consignor, <FIELD>share
 DRAFT, PAID, CANCELLED = "PP CSG Draft", "PP CSG Paid", "PP CSG Cancelled"
+PAYING = "PP CSG Paying"             # 1.3.0: an accounts role's Pay step; the service's check then moves it on
+HOOK = "PP CSG Pay check"            # the step's webhook: its name is its secret's name at connect
 LOCK_RULE = "PP CSG payout locked once paid"
 SALE_TYPES = ("POS Invoice", "Sales Invoice")
 SALE, RETURN, TAKEN_BACK, CORRECTION = "Sale", "Return", "Taken back", "Correction"
@@ -59,11 +61,12 @@ COMPARED = ("sale_type", "sale", "sale_row", "kind", "item_code", "sale_amount",
 
 def use_prefix(prefix: str):
     """Every name under another prefix: *IVENDNEXT CSG Payout* and the field ``ivendnext_csg_consignor`` for the library's app."""
-    global PREFIX, CONSIGNOR, PAYOUT, LINE, FIELD, DRAFT, PAID, CANCELLED, LOCK_RULE
+    global PREFIX, CONSIGNOR, PAYOUT, LINE, FIELD, DRAFT, PAID, CANCELLED, PAYING, HOOK, LOCK_RULE
     PREFIX = prefix
     CONSIGNOR, PAYOUT, LINE = f"{prefix} Consignor", f"{prefix} Payout", f"{prefix} Payout Line"
     FIELD = prefix.lower().replace(" ", "_") + "_"
     DRAFT, PAID, CANCELLED = f"{prefix} Draft", f"{prefix} Paid", f"{prefix} Cancelled"
+    PAYING, HOOK = f"{prefix} Paying", f"{prefix} Pay check"
     LOCK_RULE = f"{prefix} payout locked once paid"
 
 
@@ -77,6 +80,15 @@ def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str
     if not hmac.compare_digest(want, sig.encode()):
         return "the signature does not match"
     return ""
+
+
+def verify_hook(raw: bytes, signature: str | None, secret: str) -> str:
+    """``""`` when a webhook's call is the retailer's site's: base64 HMAC-SHA256 of the raw body with the webhook's secret
+    (the kit's receiver, samples/s1_warranty/service/receiver.py: a defect there is a defect here)."""
+    if not signature:
+        return "no signature"
+    want = base64.b64encode(hmac.new(secret.encode(), raw, hashlib.sha256).digest())
+    return "" if hmac.compare_digest(want, signature.strip().encode()) else "the signature does not match"
 
 
 def payout_of(body: dict) -> tuple[str, str]:
@@ -357,7 +369,7 @@ def as_written(rows: list[dict]) -> list[dict]:
 def check_to_pay(payout: dict, owed: list[dict], holds: dict, lock: dict | None) -> str:
     """``""`` when the payout may be marked paid, else the words saying why not. ``owed`` is what a work-out gives now
     (every line, uncapped); ``holds`` the lines other payouts hold; ``lock`` the payout lock's row or None."""
-    if payout.get("workflow_state") not in (DRAFT, None, ""):
+    if payout.get("workflow_state") not in (DRAFT, PAYING, None, ""):
         return "Only a draft payout can be paid. This one is already paid or cancelled."
     rows = [r for r in payout.get("lines") or [] if isinstance(r, dict)]
     if not rows:
