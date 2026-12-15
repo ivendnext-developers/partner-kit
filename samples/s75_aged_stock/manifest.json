@@ -1,0 +1,774 @@
+{
+ "manifest_version": 2,
+ "app": "pp_ags",
+ "prefix": "PP AGS",
+ "title": "Aged stock decisions by store",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Each store decides what to do with its old stock, head office approves, and every step is followed until it is done. The service's daily review runs the site's Stock Ageing report for each store with a reviewer, once for each Aged after (days) set on the item groups, and lists in the store's PP AGS Review the items with stock older than their group's days: the store's stock, the quantity past the age and the oldest unit's age, oldest first, at most 200. The store manager picks a treatment per line (mark down, transfer, return to supplier, write off or keep) and takes Propose; head office takes Approve or Send back. Each approved line that needs doing becomes a PP AGS Action with an owner (the store's reviewer), an act-by date and a to-do; a transfer is drafted as a Stock Entry (Material Transfer) per destination store and a write-off as one Stock Entry (Material Issue), both left as drafts for a person to submit; submitting them moves the stock. An action is Done when its draft is submitted or its owner takes Done, and an open action the day after its act-by date e-mails its owner. Fields on Warehouse (Aged stock reviewed by) and Item Group (Aged after (days)). The service reads stores, item groups, items and the Stock Ageing report with the app's own user, and writes reviews, actions, to-dos and drafts; it submits nothing, reads no customer, and keeps none of the stock values the report's rows carry.",
+ "doctypes": [
+  {
+   "name": "PP AGS Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Item group",
+     "options": "Item Group",
+     "read_only": 1
+    },
+    {
+     "fieldname": "stock",
+     "fieldtype": "Float",
+     "label": "Stock here",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "aged_qty",
+     "fieldtype": "Float",
+     "label": "Older than the group's days",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "oldest_days",
+     "fieldtype": "Int",
+     "label": "Oldest unit (days)",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "treatment",
+     "fieldtype": "Select",
+     "label": "Treatment",
+     "options": "\nMark down\nTransfer\nReturn to supplier\nWrite off\nKeep",
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "Blank: not decided; the item comes back in the next review."
+    },
+    {
+     "fieldname": "qty",
+     "fieldtype": "Float",
+     "label": "Quantity",
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "to_store",
+     "fieldtype": "Link",
+     "label": "To store",
+     "options": "Warehouse",
+     "ignore_user_permissions": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "For a transfer: the store it goes to."
+    },
+    {
+     "fieldname": "act_by",
+     "fieldtype": "Date",
+     "label": "Act by",
+     "description": "When the step is due. For Keep: the item stays off the review until this date."
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Data",
+     "label": "Note"
+    }
+   ]
+  },
+  {
+   "name": "PP AGS Review",
+   "autoname": "AGS-.#####",
+   "title_field": "store",
+   "sort_field": "review_date",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP AGS Reviewer",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP AGS Approver",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP AGS Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "review_date",
+     "fieldtype": "Date",
+     "label": "Review date",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "actions_made",
+     "fieldtype": "Check",
+     "label": "Actions made",
+     "read_only": 1
+    },
+    {
+     "fieldname": "head_office_note",
+     "fieldtype": "Small Text",
+     "label": "Head office's note",
+     "description": "Why head office sent it back, or what to watch: the store reads it before proposing again."
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Aged items",
+     "options": "PP AGS Line"
+    }
+   ]
+  },
+  {
+   "name": "PP AGS Action",
+   "autoname": "AGS-A-.#####",
+   "title_field": "item_name",
+   "sort_field": "act_by",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP AGS Reviewer",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP AGS Approver",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP AGS Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "treatment",
+     "fieldtype": "Select",
+     "label": "Treatment",
+     "options": "Mark down\nTransfer\nReturn to supplier\nWrite off",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "qty",
+     "fieldtype": "Float",
+     "label": "Quantity",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "to_store",
+     "fieldtype": "Link",
+     "label": "To store",
+     "options": "Warehouse",
+     "ignore_user_permissions": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "action_owner",
+     "fieldtype": "Link",
+     "label": "Owner",
+     "options": "User",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "act_by",
+     "fieldtype": "Date",
+     "label": "Act by",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_draft",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "review",
+     "fieldtype": "Link",
+     "label": "Review",
+     "options": "PP AGS Review",
+     "read_only": 1
+    },
+    {
+     "fieldname": "line",
+     "fieldtype": "Data",
+     "label": "Review line",
+     "read_only": 1
+    },
+    {
+     "fieldname": "draft",
+     "fieldtype": "Link",
+     "label": "Draft",
+     "options": "Stock Entry",
+     "read_only": 1,
+     "description": "The stock transfer or write-off the app drafted: open it, check it and submit it."
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note",
+     "read_only": 1
+    },
+    {
+     "fieldname": "done_note",
+     "fieldtype": "Data",
+     "label": "How it was done",
+     "read_only": 1
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_ags_reviewer",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Aged stock reviewed by",
+   "insert_after": "company",
+   "description": "Who decides what this store does with its aged stock, and owns the steps (usually its manager). Blank: the store is not reviewed."
+  },
+  {
+   "dt": "Item Group",
+   "fieldname": "pp_ags_days",
+   "fieldtype": "Int",
+   "label": "Aged after (days)",
+   "insert_after": "parent_item_group",
+   "description": "Stock older than this is listed in the stores' aged stock reviews; a group below without its own figure takes this one. Blank: not reviewed."
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP AGS Review",
+   "document_type": "PP AGS Review",
+   "is_active": 1,
+   "send_email_alert": 1,
+   "states": [
+    {
+     "state": "PP AGS Draft",
+     "allow_edit": "PP AGS Reviewer",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP AGS Proposed",
+     "allow_edit": "PP AGS Approver",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP AGS Approved",
+     "allow_edit": "PP AGS Approver",
+     "workflow_builder_id": "3"
+    },
+    {
+     "state": "PP AGS Sent back",
+     "allow_edit": "PP AGS Reviewer",
+     "workflow_builder_id": "4"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP AGS Draft",
+     "action": "PP AGS Propose",
+     "next_state": "PP AGS Proposed",
+     "allowed": "PP AGS Reviewer",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1",
+     "condition": "not [l for l in doc.lines if l.treatment == 'Transfer' and not l.to_store]",
+     "condition_words": "Every transfer line names the store it goes to"
+    },
+    {
+     "state": "PP AGS Proposed",
+     "action": "PP AGS Approve",
+     "next_state": "PP AGS Approved",
+     "allowed": "PP AGS Approver",
+     "allow_self_approval": 0,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP AGS Proposed",
+     "action": "PP AGS Send back",
+     "next_state": "PP AGS Sent back",
+     "allowed": "PP AGS Approver",
+     "allow_self_approval": 0,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP AGS Sent back",
+     "action": "PP AGS Propose",
+     "next_state": "PP AGS Proposed",
+     "allowed": "PP AGS Reviewer",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4",
+     "condition": "not [l for l in doc.lines if l.treatment == 'Transfer' and not l.to_store]",
+     "condition_words": "Every transfer line names the store it goes to"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 400
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 80
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 240
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 300
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "2"
+     }
+    }
+   ]
+  },
+  {
+   "name": "PP AGS Action",
+   "document_type": "PP AGS Action",
+   "is_active": 1,
+   "send_email_alert": 1,
+   "states": [
+    {
+     "state": "PP AGS Open",
+     "allow_edit": "PP AGS Reviewer",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP AGS Done",
+     "allow_edit": "PP AGS Reviewer",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP AGS Cancelled",
+     "allow_edit": "PP AGS Approver",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP AGS Open",
+     "action": "PP AGS Done",
+     "next_state": "PP AGS Done",
+     "allowed": "PP AGS Reviewer",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP AGS Open",
+     "action": "PP AGS Done",
+     "next_state": "PP AGS Done",
+     "allowed": "PP AGS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP AGS Open",
+     "action": "PP AGS Cancel",
+     "next_state": "PP AGS Cancelled",
+     "allowed": "PP AGS Approver",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP AGS Open",
+     "action": "PP AGS Cancel",
+     "next_state": "PP AGS Cancelled",
+     "allowed": "PP AGS Reviewer",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 400
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 300
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    }
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP AGS Action overdue",
+   "document_type": "PP AGS Action",
+   "event": "Days After",
+   "date_changed": "act_by",
+   "days_in_advance": 1,
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP AGS Open\"",
+   "subject": "Overdue: {{ doc.treatment }} {{ doc.item_name or doc.item }} at {{ doc.store }}",
+   "message": "<p>The step agreed for aged stock at {{ doc.store }} was to be done by {{ doc.act_by }}: {{ doc.treatment }}, {{ doc.qty|int if doc.qty == doc.qty|int else doc.qty }} of {{ doc.item_name or doc.item }}{% if doc.to_store %} to {{ doc.to_store }}{% endif %}.</p><p>{% if doc.draft and doc.to_store %}A stock user who may see both stores opens the draft {{ doc.draft }}, checks it and submits it.{% elif doc.draft %}Open the draft {{ doc.draft }}, check it and submit it.{% else %}Do it the usual way, then open the action and take <b>Done</b>.{% endif %}</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "action_owner"
+    }
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP AGS Review",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/aged_stock.html#the-review"
+  },
+  {
+   "doc_type": "PP AGS Action",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/aged_stock.html#the-review"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP AGS Aged stock feed",
+   "description": "the aged stock service reads stores, item groups and the Stock Ageing report and writes reviews, actions and drafts",
+   "events": [
+    "PP AGS Review"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Warehouse",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read",
+    "report"
+   ]
+  },
+  {
+   "report": "Stock Ageing",
+   "role": "PP AGS Integration"
+  },
+  {
+   "doctype": "Stock Entry",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read",
+    "create",
+    "write"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP AGS Reviewer",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP AGS Approver",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP AGS Reviewer",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP AGS Approver",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP AGS Review": "Aged stock review",
+    "PP AGS Action": "Aged stock action",
+    "PP AGS Line": "Aged item",
+    "PP AGS Draft": "Draft",
+    "PP AGS Proposed": "Proposed",
+    "PP AGS Sent back": "Sent back",
+    "PP AGS Approved": "Approved",
+    "PP AGS Open": "Open",
+    "PP AGS Done": "Done",
+    "PP AGS Cancelled": "Cancelled",
+    "PP AGS Propose": "Propose",
+    "PP AGS Approve": "Approve",
+    "PP AGS Send back": "Send back",
+    "PP AGS Cancel": "Cancel",
+    "PP AGS Action overdue": "Aged stock step overdue"
+   }
+  }
+ ],
+ "allowed_urls": []
+}
