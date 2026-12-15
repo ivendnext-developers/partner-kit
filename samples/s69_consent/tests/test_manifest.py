@@ -106,15 +106,15 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([p["role"] for p in DT[CONSENT]["permissions"] if p.get("import")], ["System Manager"])
 
     def test_consents_under_the_customer_and_the_given_report(self):
-        (ln,) = MANIFEST["links"]
+        ln = MANIFEST["links"][0]
         self.assertEqual((ln["doctype"], ln["link_doctype"], ln["link_fieldname"]), ("Customer", CONSENT, "customer"))
-        (rep,) = MANIFEST["reports"]
+        rep = MANIFEST["reports"][0]
         self.assertEqual((rep["ref_doctype"], rep["filters"]), (CONSENT, [["status", "=", "Given"]]))
         self.assertTrue(set(rep["columns"]) <= set(fields(CONSENT)) | {"name"})
 
     def test_each_record_type_opens_its_help(self):
         docs = {ps["doc_type"]: ps["value"] for ps in MANIFEST["property_setters"] if ps["property"] == "documentation"}
-        self.assertEqual(sorted(docs), sorted([CONSENT, PURPOSE]))
+        self.assertEqual(sorted(docs), sorted([CONSENT, PURPOSE, f"{P} Data Request"]))
         self.assertTrue(all(v.startswith("https://developer.ivendnext.com/recipes/consent.html#") for v in docs.values()))
 
 

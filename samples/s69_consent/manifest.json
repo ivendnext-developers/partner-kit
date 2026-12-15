@@ -3,9 +3,9 @@
  "app": "pp_cns",
  "prefix": "PP CNS",
  "title": "Consent",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "A customer's consent to be contacted, by purpose and channel, kept in Desk with its source, its dates and its evidence. One PP CNS Consent for each customer, purpose and channel: Given or Withdrawn, with the date of each, where it came from (in store, the app, the website, a call, a paper form, an import) and what the customer saw and did, with an attachment kept private. Changing it keeps the earlier values in its history. PP CNS Purpose lists the purposes (four to start: Offers and news, Feedback requests, Sharing with partners, and Service messages, which needs no consent). A sender asks before it sends by reading these records: a customer with no record, or a Withdrawn one, may not be contacted; a purpose marked as needing no consent may always be. A customer's consents show under the customer, the report Consent given lists who may be contacted, and Data Import loads consents you hold today. Save rules keep one consent per customer, purpose and channel and ask for the date of each status. The role PP CNS Reader reads consents and purposes, for a system that sends on your behalf. The app calls nothing outside: no service, no outside address, and it adds no field to your records.",
+ "description": "A customer's consent to be contacted, by purpose and channel, kept in Desk with its source, its dates and its evidence. One PP CNS Consent for each customer, purpose and channel: Given or Withdrawn, with the date of each, where it came from (in store, the app, the website, a call, a paper form, an import) and what the customer saw and did, with an attachment kept private. Changing it keeps the earlier values in its history. PP CNS Purpose lists the purposes (four to start: Offers and news, Feedback requests, Sharing with partners, and Service messages, which needs no consent). A sender asks before it sends by reading these records: a customer with no record, or a Withdrawn one, may not be contacted; a purpose marked as needing no consent may always be. A customer's consents show under the customer, the report Consent given lists who may be contacted, and Data Import loads consents you hold today. Save rules keep one consent per customer, purpose and channel and ask for the date of each status. The role PP CNS Reader reads consents and purposes, for a system that sends on your behalf. The app calls nothing outside: no service, no outside address, and it adds no field to your records. Since 0.2.0, Data request: a customer's request to see, correct or erase their data, or to stop all messages, recorded by store staff (Sales User) with the date it arrived and the date to answer by, its identity checked and answered (or refused) by a Sales Manager through the workflow Received, Identity checked, Answered or Refused; the report Open data requests lists them by date. A request keeps only the customer's ID (on a site that names customers by their name, that is the name); what was sent is a private attachment; Consent reader never reads requests. An erasure is the guide's steps: the consents deleted, any copy sent for an earlier request removed, then Erase personal data on the customer, which keeps the sales.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -257,6 +257,140 @@
      "description": "For example: ticked Offers by SMS on the loyalty sign-up form, version 3; or asked by phone to stop, call reference 4471."
     }
    ]
+  },
+  {
+   "name": "PP CNS Data Request",
+   "autoname": "CNS-R-.#######",
+   "title_field": "customer",
+   "search_fields": "customer,request",
+   "sort_field": "due_on",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "description": "A customer's request to see, correct or erase their data, or to stop all messages, followed from its arrival to its answer.",
+   "fields": [
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "options": "Customer",
+     "label": "Customer",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "The customer who asked. Only the customer's ID is kept here, as their kept sales keep it; where customers are named by their name, that ID is the name."
+    },
+    {
+     "fieldname": "request",
+     "fieldtype": "Select",
+     "label": "Request",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "See my data\nCorrect my data\nErase my data\nStop all messages"
+    },
+    {
+     "fieldname": "received_by",
+     "fieldtype": "Select",
+     "label": "How it arrived",
+     "options": "In store\nBy phone\nBy e-mail\nIn writing\nOnline",
+     "default": "In store"
+    },
+    {
+     "fieldname": "col_dates",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "received_on",
+     "fieldtype": "Date",
+     "label": "Received on",
+     "reqd": 1,
+     "default": "Today",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "due_on",
+     "fieldtype": "Date",
+     "label": "Answer by",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "The date the law you work under gives you to answer, counted from Received on: ask your data-protection lead for the number of days."
+    },
+    {
+     "fieldname": "closed",
+     "fieldtype": "Check",
+     "label": "Closed",
+     "read_only": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "sec_answer",
+     "fieldtype": "Section Break",
+     "label": "Identity and answer"
+    },
+    {
+     "fieldname": "identity_note",
+     "fieldtype": "Small Text",
+     "label": "How the identity was checked",
+     "description": "How it was checked, for example in store with an ID card, or a code sent to the phone on the customer's record. Never the document's number."
+    },
+    {
+     "fieldname": "answer",
+     "fieldtype": "Small Text",
+     "label": "What was done",
+     "description": "For an erasure: the consents deleted and Erase personal data pressed on the customer, with the date. Write no personal data here."
+    },
+    {
+     "fieldname": "answer_file",
+     "fieldtype": "Attach",
+     "label": "What was sent",
+     "description": "The copy of the customer's data you sent them, for a request to see it. Attach it as private (leave Private ticked). Remove it when the customer later asks to be erased."
+    },
+    {
+     "fieldname": "refused_reason",
+     "fieldtype": "Small Text",
+     "label": "Why it was refused"
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "import": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Sales Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "import": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Sales User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "import": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
   }
  ],
  "records": [
@@ -337,6 +471,48 @@
      "value": "Withdrawn"
     }
    ]
+  },
+  {
+   "rule_name": "PP CNS a checked request says how",
+   "record_type": "PP CNS Data Request",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "identity_note",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP CNS Identity checked"
+    }
+   ]
+  },
+  {
+   "rule_name": "PP CNS an answered request says what was done",
+   "record_type": "PP CNS Data Request",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "answer",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP CNS Answered"
+    }
+   ]
+  },
+  {
+   "rule_name": "PP CNS a refused request says why",
+   "record_type": "PP CNS Data Request",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "refused_reason",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP CNS Refused"
+    }
+   ]
   }
  ],
  "reports": [
@@ -360,12 +536,38 @@
     ]
    ],
    "order_by": "customer asc"
+  },
+  {
+   "name": "PP CNS Open data requests",
+   "ref_doctype": "PP CNS Data Request",
+   "report_type": "Report Builder",
+   "columns": [
+    "customer",
+    "request",
+    "received_on",
+    "due_on",
+    "workflow_state"
+   ],
+   "filters": [
+    [
+     "closed",
+     "=",
+     0
+    ]
+   ],
+   "order_by": "due_on asc"
   }
  ],
  "links": [
   {
    "doctype": "Customer",
    "link_doctype": "PP CNS Consent",
+   "link_fieldname": "customer",
+   "group": "Consent"
+  },
+  {
+   "doctype": "Customer",
+   "link_doctype": "PP CNS Data Request",
    "link_fieldname": "customer",
    "group": "Consent"
   }
@@ -382,6 +584,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/consent.html#purposes"
+  },
+  {
+   "doc_type": "PP CNS Data Request",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/consent.html#data-requests"
   }
  ],
  "translations": [
@@ -391,8 +599,291 @@
     "PP CNS Consent": "Consent",
     "PP CNS Purpose": "Consent purpose",
     "PP CNS Consent given": "Consent given",
-    "PP CNS Reader": "Consent reader"
+    "PP CNS Reader": "Consent reader",
+    "PP CNS Data Request": "Data request",
+    "PP CNS Open data requests": "Open data requests",
+    "PP CNS Received": "Received",
+    "PP CNS Identity checked": "Identity checked",
+    "PP CNS Answered": "Answered",
+    "PP CNS Refused": "Refused",
+    "PP CNS Check identity": "Check identity",
+    "PP CNS Answer": "Answer",
+    "PP CNS Refuse": "Refuse",
+    "PP CNS Reopen": "Reopen"
    }
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP CNS Data Request",
+   "document_type": "PP CNS Data Request",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP CNS Received",
+     "allow_edit": "Sales User",
+     "update_field": "closed",
+     "update_value": "0",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP CNS Identity checked",
+     "allow_edit": "Sales Manager",
+     "update_field": "closed",
+     "update_value": "0",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP CNS Answered",
+     "allow_edit": "Sales Manager",
+     "update_field": "closed",
+     "update_value": "1",
+     "workflow_builder_id": "3"
+    },
+    {
+     "state": "PP CNS Refused",
+     "allow_edit": "Sales Manager",
+     "update_field": "closed",
+     "update_value": "1",
+     "workflow_builder_id": "4"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP CNS Received",
+     "action": "PP CNS Check identity",
+     "next_state": "PP CNS Identity checked",
+     "allowed": "Sales Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP CNS Identity checked",
+     "action": "PP CNS Answer",
+     "next_state": "PP CNS Answered",
+     "allowed": "Sales Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP CNS Received",
+     "action": "PP CNS Refuse",
+     "next_state": "PP CNS Refused",
+     "allowed": "Sales Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP CNS Identity checked",
+     "action": "PP CNS Refuse",
+     "next_state": "PP CNS Refused",
+     "allowed": "Sales Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP CNS Refused",
+     "action": "PP CNS Reopen",
+     "next_state": "PP CNS Received",
+     "allowed": "Sales Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 560
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 80
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-2",
+     "type": "transition",
+     "source": "2",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 320
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-4",
+     "type": "transition",
+     "source": "action-3",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 320
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-2-action-4",
+     "type": "transition",
+     "source": "2",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-4",
+     "type": "transition",
+     "source": "action-4",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 560
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-4-action-5",
+     "type": "transition",
+     "source": "4",
+     "target": "action-5",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-1",
+     "type": "transition",
+     "source": "action-5",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    }
+   ]
   }
  ]
 }
