@@ -20,6 +20,7 @@
       "s58_repairs_by_serial",
       "s72_shelf_labels",
       "s73_orders_waiting",
+      "s74_lost_sales",
       "s75_aged_stock"
     ],
     "Fashion and footwear": [
@@ -31,6 +32,7 @@
       "s53_alteration_tickets",
       "s54_sell_through",
       "s73_orders_waiting",
+      "s74_lost_sales",
       "s75_aged_stock"
     ],
     "Grocery": [

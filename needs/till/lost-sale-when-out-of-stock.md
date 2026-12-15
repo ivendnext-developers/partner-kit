@@ -10,7 +10,7 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-related: sell-from-another-stores-stock
+related: sell-from-another-stores-stock, lost-sales-by-store-and-week
 verified: read 2026-12-13 · the till's code in the December release; not run on a site
 ---
 ## What you build
@@ -18,7 +18,7 @@ The till's out-of-stock sheet, where the store does not sell below zero: other s
 
 ## Limits
 - *Not today* records the item only, with no quantity or reason, on the sale, or on the day when no sale is open.
-- No report of lost sales ships: an outside app or a report of your own reads them (the card *run-a-shop-report*).
+- The till does not add the lost sales up: the card *lost-sales-by-store-and-week* does, by store and week beside the stock.
 - Other stores' stock follows the card *sell-from-another-stores-stock*.
 
 ## Tell the customer
