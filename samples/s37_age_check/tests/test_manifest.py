@@ -13,6 +13,18 @@ import validate  # noqa: E402
 
 MANIFEST = json.loads((HERE.parent / "manifest.json").read_text())
 SUBS = {s["key"]: s for s in MANIFEST["extension_subscriptions"]}
+SETTINGS_DT = next(d for d in MANIFEST["doctypes"] if d["name"].endswith(" Settings"))
+HOURS_DT = next(d for d in MANIFEST["doctypes"] if d.get("istable"))
+# What every retailer on 0.2 has installed. An update compares each service's whole entry and the feed registration:
+# a changed service is switched off and its consent cleared on every updating site, and a changed registration refuses
+# the update. Both stay as they are (the factory's *A version run*, step 4).
+LISTED_SUBS = [
+    {"key": "scan", "point": "capture", "label": "Age check", "endpoint_url": "https://host.docker.internal:8125/age/scan",
+     "timeout_seconds": 3, "down_answer": "allow_and_flag", "settings": {"event": "scan", "item_field": "pp_age_min_age"}},
+    {"key": "check", "point": "check", "label": "Age check at Pay", "endpoint_url": "https://host.docker.internal:8125/age/check",
+     "timeout_seconds": 4, "down_answer": "allow_and_flag"}]
+LISTED_FEED = [{"name": "PP AGE Check", "description": "the age check service reads the store's settings, item groups and items",
+                "events": ["PP AGE Settings"], "reads_events": False}]
 
 
 class ManifestTest(unittest.TestCase):
@@ -50,12 +62,31 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(got, {("Item Group", f"{p}_min_age", "Int"), ("Item", f"{p}_min_age", "Int")})
 
     def test_the_settings_record_holds_what_the_service_reads(self):
-        (dt,) = MANIFEST["doctypes"]
+        dt = SETTINGS_DT
         self.assertEqual((dt["name"], dt["autoname"]), (MANIFEST["prefix"] + " Settings", "field:title"))
-        self.assertEqual({f["fieldname"] for f in dt["fields"]}, {"title", "hours_from_utc", "look_under"})
+        self.assertEqual({f["fieldname"] for f in dt["fields"]}, {"title", "hours_from_utc", "look_under", "selling_hours"})
+        table = next(f for f in dt["fields"] if f["fieldname"] == "selling_hours")
+        self.assertEqual((table["fieldtype"], table["options"]), ("Table", HOURS_DT["name"]))
+
+    def test_the_selling_hours_rows_hold_what_the_service_reads(self):
+        import agecheck
+        f = {x["fieldname"]: x for x in HOURS_DT["fields"]}
+        self.assertEqual(sorted(f), ["day", "item_group", "sell_from", "sell_until", "store"])
+        self.assertEqual((f["item_group"]["options"], f["store"]["options"]), ("Item Group", "Warehouse"))
+        self.assertEqual(f["day"]["options"].split("\n"), [""] + list(agecheck.DAYS))   # the names hours_of reads
+        self.assertEqual({f["sell_from"]["fieldtype"], f["sell_until"]["fieldtype"]}, {"Time"})
+        self.assertFalse(any(x.get("reqd") for k, x in f.items() if k != "item_group"))   # blank times: not sold
+
+    def test_the_services_and_the_feed_registration_are_as_listed(self):
+        self.assertEqual(MANIFEST["extension_subscriptions"], LISTED_SUBS)
+        self.assertEqual(MANIFEST["registered_applications"], LISTED_FEED)
+
+    def test_the_role_reads_what_the_service_reads(self):
+        self.assertEqual({(r["doctype"], r["role"], tuple(r["rights"])) for r in MANIFEST["role_rights"]},
+                         {(dt, MANIFEST["prefix"] + " Integration", ("read",)) for dt in ("Item Group", "Item", "Warehouse")})
 
     def test_the_integration_role_only_reads_the_settings(self):
-        (dt,) = MANIFEST["doctypes"]
+        dt = SETTINGS_DT
         row = next(p for p in dt["permissions"] if p["role"] != "System Manager")
         self.assertEqual({k for k, v in row.items() if k != "role" and v}, {"read"})
         self.assertEqual(row["role"], MANIFEST["prefix"] + " Integration")   # so the install makes it (the product's install rule)

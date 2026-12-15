@@ -3,11 +3,27 @@
  "app": "pp_age",
  "prefix": "PP AGE",
  "title": "Age-restricted sale check",
- "version": "0.2.5",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "An age check for alcohol, tobacco, vapes and other restricted items. A capture on scan: when the cashier scans an item whose 'Customers must be at least this old' is set (its own, or a group named on the scan service), the till shows the date of birth the customer must be born on or before and the sale detail PP AGE ID Checked holding '18 or over'; 'Add with these details' puts the item on the sale and records the check, 'Don't add it' leaves both off. A check before payment: when the cashier presses Checkout, the service refuses a line that needs an age the sale's recorded check does not cover (a check refused earlier, or a lower age; an item picked from a list is asked the age too, from POS build 2.1.0.714); the cashier can type the age in Sale details. An item's age is its own, else the nearest item group above it that has one. A refund is never judged. No date of birth or ID number is asked or kept. The settings are the store's own, in the record Default of PP AGE Settings, and the ages are on its Item Groups and Items; the service reads them with the app's integration user and writes nothing. The install makes the role PP AGE Integration; the install gives it to the app's own user and, from role_rights, a plain read on Item Group and Item. Both services are on from the install. When the service is down the item goes on, or the sale is paid, and it is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "An age check for alcohol, tobacco, vapes and other restricted items. A capture on scan: when the cashier scans an item whose 'Customers must be at least this old' is set (its own, or a group named on the scan service), the till shows the date of birth the customer must be born on or before and the sale detail PP AGE ID Checked holding '18 or over'; 'Add with these details' puts the item on the sale and records the check, 'Don't add it' leaves both off. A check before payment: when the cashier presses Checkout, the service refuses a line that needs an age the sale's recorded check does not cover (a check refused earlier, or a lower age; an item picked from a list is asked the age too, from POS build 2.1.0.714); the cashier can type the age in Sale details. An item's age is its own, else the nearest item group above it that has one. Since 0.3, selling hours: the settings' table Selling hours gives an item group (and the groups below it) the hours it may be sold, for every store or one store, every day or one day (a row with no times: not sold that day, as for a store without the licence); outside them the scan refuses the item and Checkout refuses the line, counted on the store's own clock (the till's time zone on the store, else the settings' hours from UTC). A refund is never judged. No date of birth or ID number is asked or kept. The settings are the store's own, in the record Default of PP AGE Settings, and the ages are on its Item Groups and Items; the service reads them, and each store's time zone, with the app's integration user and writes nothing. The install makes the role PP AGE Integration; the install gives it to the app's own user and, from role_rights, a plain read on Item Group, Item and Warehouse. Both services are on from the install. When the service is down the item goes on, or the sale is paid, and it is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": ["https://host.docker.internal:8125/age/scan", "https://host.docker.internal:8125/age/check"],
  "doctypes": [
+  {
+   "name": "PP AGE Selling Hours",
+   "istable": 1,
+   "fields": [
+    {"fieldname": "item_group", "fieldtype": "Link", "options": "Item Group", "label": "Item group", "reqd": 1, "in_list_view": 1,
+     "description": "The restricted group, such as Alcohol. Its hours cover every group below it, unless a group below has rows of its own: for each store and day, the most specific rows win, and the nearest group first."},
+    {"fieldname": "store", "fieldtype": "Link", "options": "Warehouse", "label": "Store", "in_list_view": 1,
+     "description": "Blank: every store. On the days a store's own rows name, they replace the every-store rows for this group."},
+    {"fieldname": "day", "fieldtype": "Select", "options": "\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday", "label": "Day", "in_list_view": 1,
+     "description": "Blank: every day. A day's own rows replace the every-day rows on that day."},
+    {"fieldname": "sell_from", "fieldtype": "Time", "label": "Sell from", "in_list_view": 1,
+     "description": "Blank: from midnight. Leave both times blank for not sold that day."},
+    {"fieldname": "sell_until", "fieldtype": "Time", "label": "Sell until", "in_list_view": 1,
+     "description": "Blank: until midnight. Earlier than Sell from: past midnight (10:00 to 02:00); its hours after midnight count on the next day."}
+   ]
+  },
   {
    "name": "PP AGE Settings",
    "autoname": "field:title",
@@ -16,9 +32,11 @@
     {"fieldname": "title", "fieldtype": "Data", "label": "Title", "reqd": 1, "unique": 1, "default": "Default",
      "description": "The service reads the record named Default."},
     {"fieldname": "hours_from_utc", "fieldtype": "Float", "label": "Hours from UTC at your store",
-     "description": "The store's own day decides the date of birth the till shows: 4 for Dubai, 3 for Nairobi or Riyadh, 2 for Johannesburg, -6 for Mexico City. Blank: UTC. Change it when your clocks change."},
+     "description": "For a store with no Time Zone of its own (set on the store for the till): its day decides the date of birth the till shows, and its clock the selling hours. 4 for Dubai, 3 for Nairobi or Riyadh, 2 for Johannesburg, -6 for Mexico City. Blank: UTC. Change it when your clocks change, or better, set each store's Time Zone."},
     {"fieldname": "look_under", "fieldtype": "Int", "label": "Ask for ID from anyone who looks under",
-     "description": "Your policy, such as 25: the till adds 'Ask for ID if they look under 25.' to an item whose age is lower. 0 or blank: 'See their ID.'"}
+     "description": "Your policy, such as 25: the till adds 'Ask for ID if they look under 25.' to an item whose age is lower. 0 or blank: 'See their ID.'"},
+    {"fieldname": "selling_hours", "fieldtype": "Table", "options": "PP AGE Selling Hours", "label": "Selling hours",
+     "description": "When restricted items may be sold. A group with no rows: any time. Counted on the store's own clock (its Time Zone, else the hours from UTC above). The scan refuses an item whose group or item has an age, or whose group is named on the Age check service; Checkout refuses every line."}
    ],
    "permissions": [
     {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1, "export": 1, "share": 0, "print": 1, "email": 0},
@@ -52,13 +70,15 @@
  ],
  "role_rights": [
   {"doctype": "Item Group", "role": "PP AGE Integration", "rights": ["read"]},
-  {"doctype": "Item", "role": "PP AGE Integration", "rights": ["read"]}
+  {"doctype": "Item", "role": "PP AGE Integration", "rights": ["read"]},
+  {"doctype": "Warehouse", "role": "PP AGE Integration", "rights": ["read"]}
  ],
  "translations": [
   {
    "language": "en",
    "words": {
     "PP AGE Settings": "Age check settings",
+    "PP AGE Selling Hours": "Selling hours",
     "PP AGE Check": "Age check feed",
     "PP AGE ID Checked": "ID checked"
    }
