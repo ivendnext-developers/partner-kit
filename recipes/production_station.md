@@ -34,7 +34,8 @@ A production station is a screen where a worker prices and tags donated goods. A
 ### Tags
 
 7. The worker taps their name (kept on the station's browser until **Change worker**), a category and a price. The service checks the worker, the category and that the price is one of the category's price points, finds today's color and the category's item of that color, and has the engine make the barcode with the price inside (`get_item_barcode_for_label`). The first time a price is printed, **the engine reads the barcode back** (`resolve_barcode`): the tag prints only when it reads as the same item at the same price, which is what the till will charge. Then one **PP PST Tag** is written (station, worker, category, item, color and the color week's first day, price, barcode, day and hour) and the page prints it: the price large, the category and the color, the Code 128 barcode drawn by the page itself, and its digits.
-8. **Undo last tag** takes back the last tag printed at this station, before its cart is sent. A tag taken back is never received. If the answer to a tap or an undo does not come back, the worker taps again: the same tap counts once.
+   Beside the worker's name, *Tagged today: 14* counts her tags today at every station, without the ones taken back.
+8. **Undo last tag** takes back the last tag printed at this station, before its cart is sent. A wrong tag further back: tap *In this cart*, which lists the cart's tags (the last 100), newest first, each with its own **Take back**. A tag taken back is never received; one already in a sent cart is refused. If the answer to a tap or an undo does not come back, the worker taps again: the same tap counts once.
 
 <a id="carts"></a>
 
@@ -42,13 +43,13 @@ A production station is a screen where a worker prices and tags donated goods. A
 
 ### Carts
 
-9. **Cart full** shows the places; a tap sends the cart. The service gathers the station's tags since the last cart, makes a **PP PST Cart** and posts, as the app's user, a **Material Receipt** of the tags into the processing room, one line per item at rate 0 with *Allow Zero Valuation Rate*, then a **Material Transfer** of the same lines to the place chosen. Both name the cart in *Production cart*. A cart kept in the processing room gets the receipt only, and moves later with the engine's transfer or on the Handheld.
+9. **Send cart** shows the places; a tap sends the cart. On an empty cart it says *Nothing in this cart yet* and asks nothing; a cart received but not sent yet (a place refused, an answer lost) is still continued. The service gathers the station's tags since the last cart, makes a **PP PST Cart** and posts, as the app's user, a **Material Receipt** of the tags into the processing room, one line per item at rate 0 with *Allow Zero Valuation Rate*, then a **Material Transfer** of the same lines to the place chosen. Both name the cart in *Production cart*. A cart kept in the processing room gets the receipt only, and moves later with the engine's transfer or on the Handheld. A sent cart's **slip** prints on the station's label printer: where it goes in large, the cart's number and its pieces, for whoever pushes it.
 10. **Each cart posts once.** Before each entry the service looks for a submitted one that names the cart and takes it instead. A second tap of a cart just sent answers the same cart; a tap after a lost answer, or after a failure between the two entries, continues the same cart and finishes it (within a minute of the first it says the cart is being sent). A place that cannot take the cart says so, and another place tapped sends the same cart there; its receipt is never posted again. A station has one open cart at a time, and a cart kept in the processing room stays where it was received whatever the settings later say.
 11. The lead may type the cart's **Pounds** in Desk. After a cart is sent, the lead corrects it with a stock entry.
 
 <a id="reports"></a>
 
-![Cart full: the worker taps where the cart goes](../samples/s64_production_station/screenshots/04_cart.png)
+![Sending a cart: the worker taps where it goes](../samples/s64_production_station/screenshots/04_cart.png)
 
 ### Reports
 
@@ -69,7 +70,7 @@ A production station is a screen where a worker prices and tags donated goods. A
 ## Limits
 
 - A price that is not one of a category's price points is never printed at the station: one-off pieces are priced in the store.
-- A site whose labels do not carry the price their scan reads back (an engine before its label fix of 12 October 2026) refuses the prices it cannot carry, with *This price cannot be printed on a tag yet. Tell your lead: iVendNext needs an update.*
+- A site whose labels do not carry the price their scan reads back (an engine before its label fix of 12 October 2026, which every iVendNext release from 26.12.0 carries) refuses the prices it cannot carry, with *This price cannot be printed on a tag yet. Tell your lead: iVendNext needs an update.*
 - A cart has at most 5,000 tags; a report covers at most 92 days.
 - *Sold* counts every unit of the color's items at the stores in the window, the color's earlier weeks' pieces too.
 - A station needs the internet: no tag prints and no production posts offline, and the screen says so; the station keeps nothing offline.

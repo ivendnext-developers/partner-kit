@@ -64,7 +64,7 @@ From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selli
 5. **The station.** A **PP PST Station** with its **Fresh counter** set to the counter's name, and **Make link** pressed. On v15 each cut needs its selling price on the default selling price list: a cut's rate is its share of weight x price of the carcass's cost, and a cut with no price (bone and trim) is at no value.
 6. **The day.** The section head makes a **PP PST Production Day** for the counter, presses **Work out the day**, then **Raise requisition** with the day it is needed by. The main store sends what the requisition asks for with its usual stock transfer, as it does today. Until that stock arrives, the counter's store may not have enough to post a batch, and the station says so. A third service, *Production day service*, answers the two buttons: an update from 0.1.0 keeps the two services you have, switched on and consented.
 
-**The engine it needs.** A site whose price labels carry the price their scan reads back: the engine's label fix of 12 October 2026. The app checks every price before it prints it the first time: the engine reads back the barcode it made, and the tag prints only when it reads as the same item at the same price. On an older site, the app refuses a price it cannot carry with *This price cannot be printed on a tag yet. Tell your lead: iVendNext needs an update.*, and prices it can carry still print.
+**The engine it needs.** A site whose price labels carry the price their scan reads back: the engine's label fix of 12 October 2026, in every iVendNext release from 26.12.0 (17 December 2026). The app checks every price before it prints it the first time: the engine reads back the barcode it made, and the tag prints only when it reads as the same item at the same price. On an earlier site, the app refuses a price it cannot carry with *This price cannot be printed on a tag yet. Tell your lead: iVendNext needs an update.*, and prices it can carry still print.
 
 ## Run it
 
@@ -73,12 +73,12 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (178 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (191 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
 - In Desk, press Make link on a station and open the link in a browser.
-- Tap a worker, a category and a price: a tag prints. Tap Cart full and choose a store.
+- Tap a worker, a category and a price: a tag prints, and *Tagged today* beside the worker's name counts it. Tap *In this cart* to see the cart's tags and take any one back. Tap *Send cart* and choose a store: the cart's slip prints.
 - Scan the tag at the till: it rings at the tag's price. Close the till day when you are done.
 
 ## What it does not do
@@ -90,6 +90,13 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 - A price at the station is always one of the settings' price points: the store prices one-off pieces.
 
 ## Versions
+
+### 0.3.0
+
+- From the thrift walk: the worker's own tags today beside her name (*Tagged today: 14*), at every station; the cart's count lists its tags, newest first, each with its own *Take back*; *Send cart* (it was *Cart full*) on an empty cart says *Nothing in this cart yet* and asks nothing; a sent cart prints its slip (where it goes, the cart's number and its pieces) on a tag-sized label; a cart received but not sent (a place refused, an answer lost) is still continued by *Send cart*; a cart kept in the processing room reads *kept*; the *Printed* line keeps its own strip, so it never pushes the tiles under the next tap.
+- A production station's title, not its number, in every Desk link to it: the reports' rows and a stock entry's *Production station*.
+- *Tagged on* is indexed: the worker's count today reads it.
+- An update from 0.2.x keeps every service on and consented; the station's page changes with the service: reload each station's page after the update.
 
 ### 0.2.2
 

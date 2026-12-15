@@ -152,10 +152,10 @@ class Station(unittest.TestCase):
         (call,) = [c for c in b["calls"] if c["path"] == "/pst/cart"]
         self.assertEqual(call["warehouse"], "Store 12 - GW")
         self.assertEqual((b["dialogOpen"], b["count"], b["note"]),
-                         (False, "In this cart: 0", "Cart PST-C-00007: 4 pieces sent to Store 12."))
+                         (False, "In this cart: 0", "Cart PST-C-00007 sent to Store 12. Pieces: 4."))
         c = page(answers={"/pst/board": [BOARD], "/pst/cart": [{"state": "busy"}]}, storage={KEY: "Ana"},
                  steps=["click:full", "tap:Store 12"])
-        self.assertEqual((c["count"], c["note"]), ("In this cart: 4", "This cart is being sent. Wait a minute, then tap Cart full again."))
+        self.assertEqual((c["count"], c["note"]), ("In this cart: 4", "This cart is being sent. Wait a minute, then tap Send cart again."))
 
     def test_a_tap_whose_answer_was_lost_is_sent_again_as_the_same_tap(self):
         a = page(answers={"/pst/board": [BOARD], "/pst/tag": [{"state": "unavailable"}, TAG]}, storage={KEY: "Ana"},
@@ -173,6 +173,92 @@ class Station(unittest.TestCase):
         tags = [c.get("tag") for c in a["calls"] if c["path"] == "/pst/undo"]
         self.assertEqual(tags, ["PST-T-00000042", "PST-T-00000042", None])   # the same tag after a lost answer; then none named
         self.assertEqual(a["count"], "In this cart: 4")                      # 4 + 1 printed - 1 taken back
+
+    def test_the_workers_own_count_today_shows_beside_her_name_and_follows_her_taps(self):
+        board = dict(BOARD, today=14)
+        a = page(answers={"/pst/board": [board], "/pst/tag": [TAG]}, storage={KEY: "Ana"},
+                 steps=["tap:Women's tops", "tap:$19.99"])
+        self.assertEqual(a["calls"][0].get("worker"), "Ana")                 # the board is read for her
+        self.assertEqual((a["who"], a["today"]), ("Ana", "Tagged today: 15"))
+        undone = {"state": "undone", "tag": {"name": "PST-T-00000042", "price": 19.99, "category": "Women's tops", "worker": "Ana"}}
+        b = page(answers={"/pst/board": [board], "/pst/tag": [TAG], "/pst/undo": [undone]}, storage={KEY: "Ana"},
+                 steps=["tap:Women's tops", "tap:$19.99", "click:undo"])
+        self.assertEqual(b["today"], "Tagged today: 14")
+        c = page(answers={"/pst/board": [BOARD]})                            # no worker yet: no count
+        self.assertIsNone(c["today"])
+        d = page(answers={"/pst/board": [board]}, storage={KEY: "Ana"}, steps=["click:change", "tap:Ben"])
+        self.assertEqual(d["calls"][-1], {"path": "/pst/board", "s": "thrift.example.com", "t": "PST-S-00001.1.sig", "worker": "Ben"})
+
+    def test_a_printed_line_takes_no_room_from_the_tiles(self):
+        src = open(os.path.join(os.path.dirname(HERE), "service", "page.html"), encoding="utf-8").read()
+        self.assertIn('id="note" class="ivn-banner pst-note is-empty"', src)    # the strip is there before any note
+        self.assertNotIn('id="note" class="ivn-banner pst-note is-empty" role="status" dir="auto" hidden', src)
+        a = page(answers={"/pst/board": [BOARD], "/pst/tag": [TAG]}, storage={KEY: "Ana"},
+                 steps=["tap:Women's tops", "tap:$19.99"])
+        self.assertEqual((a["noteHidden"], a["noteEmpty"]), (False, False))
+        b = page(answers={"/pst/board": [BOARD]}, storage={KEY: "Ana"})
+        self.assertEqual((b["noteHidden"], b["noteEmpty"]), (False, True))   # empty, still keeping its room
+
+    def test_the_carts_tags_are_listed_each_with_its_own_take_back(self):
+        listed = {"state": "open", "more": False, "tags": [
+            {"name": "PST-T-00000044", "price": 6.99, "category": "Men's shirts", "worker": "Ana"},
+            {"name": "PST-T-00000043", "price": 4.99, "category": "Women's tops", "worker": "Ben"},
+            {"name": "PST-T-00000042", "price": 19.99, "category": "Women's tops", "worker": "Ana"}]}
+        undone = {"state": "undone", "tag": {"name": "PST-T-00000043", "price": 4.99, "category": "Women's tops", "worker": "Ben"}}
+        a = page(answers={"/pst/board": [dict(BOARD, today=5)], "/pst/tags": [listed], "/pst/undo": [undone]},
+                 storage={KEY: "Ana"}, steps=["click:count", "back:PST-T-00000043"])
+        (call,) = [c for c in a["calls"] if c["path"] == "/pst/undo"]
+        self.assertEqual(call["tag"], "PST-T-00000043")                     # the one tapped, not the last
+        self.assertTrue(a["tagsOpen"])
+        self.assertEqual(a["listed"], ["$6.99 Men's shirts · Ana", "$19.99 Women's tops · Ana"])
+        self.assertEqual((a["count"], a["note"], a["today"]), ("In this cart: 2", "Taken back: $4.99 Women's tops", "Tagged today: 5"))
+        gone = page(answers={"/pst/board": [BOARD], "/pst/tags": [listed], "/pst/undo": [{"state": "refused", "why": "no_undo"}]},
+                    storage={KEY: "Ana"}, steps=["click:count", "back:PST-T-00000043"])
+        self.assertEqual((gone["count"], gone["note"]), ("In this cart: 3", "No tag to take back since the last cart."))
+        many = page(answers={"/pst/board": [dict(BOARD, cart=140)], "/pst/tags": [dict(listed, more=True)]},
+                    storage={KEY: "Ana"}, steps=["click:count"])
+        self.assertEqual((many["count"], many["more"]), ("In this cart: 140", "Only the last 3 are listed."))
+
+    def test_send_cart_on_an_empty_cart_says_so_and_asks_nothing(self):
+        a = page(answers={"/pst/board": [dict(BOARD, cart=0)]}, storage={KEY: "Ana"}, steps=["click:full"])
+        self.assertEqual((a["dialogOpen"], a["note"], a["words"]["full"]), (False, "Nothing in this cart yet.", "Send cart"))
+        self.assertEqual([c for c in a["calls"] if c["path"] == "/pst/cart"], [])
+        self.assertEqual(len([c for c in a["calls"] if c["path"] == "/pst/board"]), 2)      # read again before saying so
+        b = page(answers={"/pst/board": [dict(BOARD, cart=0), dict(BOARD, cart=3)]}, storage={KEY: "Ana"}, steps=["click:full"])
+        self.assertTrue(b["dialogOpen"])                                  # another tablet tagged since: it asks where
+
+    def test_a_cart_received_but_not_sent_is_continued_though_its_count_is_0(self):
+        sent = {"state": "sent", "cart": "PST-C-00007", "pieces": 4, "place": "Outlet", "kept": False}
+        a = page(answers={"/pst/board": [dict(BOARD, cart=0, open_cart=True)], "/pst/cart": [sent]}, storage={KEY: "Ana"},
+                 steps=["click:full", "tap:Store 12"])
+        self.assertEqual([c["warehouse"] for c in a["calls"] if c["path"] == "/pst/cart"], ["Store 12 - GW"])
+        self.assertEqual(a["note"], "Cart PST-C-00007 sent to Outlet. Pieces: 4.")
+
+    def test_an_empty_list_opens_nothing(self):
+        a = page(answers={"/pst/board": [BOARD], "/pst/tags": [{"state": "open", "tags": [], "more": False}]},
+                 storage={KEY: "Ana"}, steps=["click:count"])
+        self.assertEqual((a["tagsOpen"], a["note"], a["count"]), (False, "Nothing in this cart yet.", "In this cart: 0"))
+
+    def test_the_last_tag_taken_back_from_the_list_is_not_undone_again(self):
+        listed = {"state": "open", "more": False, "tags": [{"name": "PST-T-00000042", "price": 19.99, "category": "Women's tops", "worker": "Ana"}]}
+        undone = {"state": "undone", "tag": {"name": "PST-T-00000042", "price": 19.99, "category": "Women's tops", "worker": "Ana"}}
+        a = page(answers={"/pst/board": [BOARD], "/pst/tag": [TAG], "/pst/tags": [listed],
+                          "/pst/undo": [undone, {"state": "refused", "why": "no_undo"}]}, storage={KEY: "Ana"},
+                 steps=["tap:Women's tops", "tap:$19.99", "click:count", "back:PST-T-00000042", "click:undo"])
+        self.assertEqual([c.get("tag") for c in a["calls"] if c["path"] == "/pst/undo"], ["PST-T-00000042", None])
+
+    def test_a_sent_cart_prints_its_slip_and_a_kept_one_does_not(self):
+        sent = {"state": "sent", "cart": "PST-C-00007", "pieces": 4, "place": "Store 12", "kept": False}
+        a = page(answers={"/pst/board": [BOARD], "/pst/cart": [sent]}, storage={KEY: "Ana"}, steps=["click:full", "tap:Store 12"])
+        (p,) = a["prints"]
+        self.assertEqual((p["price"], p["what"], p["digits"], p["title"], p["bars"], p["slip"]),
+                         ("Store 12", "Cart PST-C-00007 · Pieces: 4", "PST-C-00007", "cart PST-C-00007", 0, True))
+        t = page(answers={"/pst/board": [BOARD], "/pst/cart": [sent], "/pst/tag": [TAG]}, storage={KEY: "Ana"},
+                 steps=["click:full", "tap:Store 12", "tap:Women's tops", "tap:$19.99"])
+        self.assertEqual([(x["slip"], x["bars"] > 0) for x in t["prints"]], [(True, False), (False, True)])   # a tag after it
+        kept = dict(sent, kept=True, place="Keep here")
+        b = page(answers={"/pst/board": [BOARD], "/pst/cart": [kept]}, storage={KEY: "Ana"}, steps=["click:full", "tap:Keep here"])
+        self.assertEqual((b["prints"], b["note"]), ([], "Cart PST-C-00007 kept in the processing room. Pieces: 4."))
 
     def test_prices_read_the_same_on_every_device(self):
         a = page(answers={"/pst/board": [BOARD], "/pst/tag": [TAG]}, languages=["es-MX"], storage={KEY: "Ana"},
@@ -205,7 +291,7 @@ class Station(unittest.TestCase):
         a = page(answers={"/pst/board": [BOARD]}, languages=["es-MX"], storage={KEY: "Ana"})
         self.assertEqual((a["lang"], a["colour"], a["count"], a["words"]),
                          ("es", "Esta semana: Blue", "En este carro: 4",
-                          {"undo": "Deshacer la última etiqueta", "full": "Carro lleno", "change": "Cambiar de persona"}))
+                          {"undo": "Deshacer la última etiqueta", "full": "Enviar carro", "change": "Cambiar de persona"}))
 
     def test_a_link_with_nothing_after_the_hash_calls_nothing(self):
         a = page(hash="")

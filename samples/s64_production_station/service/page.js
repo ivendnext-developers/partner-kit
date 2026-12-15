@@ -1,8 +1,10 @@
 // S64 — the production station's page. Its address carries #s=<the retailer's site>&t=<station>.<number>.<signature>; the
 // part after # is never sent to a server in the address, only in the body of the calls below. A worker taps their name
 // once (kept on this device), then a category and a price: one tag printed and counted. The category stays chosen, so
-// the next piece of the same kind is one tap. Undo last tag takes the last tag of this cart back; Cart full asks where
-// the cart goes and sends it. Every word the retailer wrote (a name, a category, a place) is put on the page as text,
+// the next piece of the same kind is one tap. Undo last tag takes the last tag of this cart back; the cart's count lists
+// its tags, each with its own Take back (0.3.0); Send cart asks where the cart goes, sends it and prints its slip (the
+// cart's number and its place, on a tag-sized label, for whoever pushes it). The worker's own tags today show beside her
+// name. Every word the retailer wrote (a name, a category, a place) is put on the page as text,
 // never as markup, with dir="auto". The page holds no secret and decides no price: the service answers the tag's price,
 // colour and barcode, and the page prints exactly that.
 // PRINTING: the page fills the print-only tag (its size from the settings, @page at the same millimetres and no margin)
@@ -16,10 +18,12 @@
   var READ_MS = 60000, RETRY_MS = 5000, NOTE_MS = 6000;
   var WORDS = {
     en: { pickWorker: "Tap your name", changeWorker: "Change worker", thisWeek: "This week: {colour}", today: "Today: {colour}",
-          inCart: "In this cart: {n}", undo: "Undo last tag", cartFull: "Cart full", whereTo: "Where does this cart go?",
+          inCart: "In this cart: {n}", undo: "Undo last tag", cartFull: "Send cart", whereTo: "Where does this cart go?",
+          todayCount: "Tagged today: {n}", thisCart: "This cart's tags", takeBack: "Take back", close: "Close",
+          moreTags: "Only the last {n} are listed.", nothingYet: "Nothing in this cart yet.", slipWhat: "Cart {cart} · Pieces: {n}",
           cancel: "Cancel", printed: "Printed: {price} {category}", undone: "Taken back: {price} {category}",
-          sent: "Cart {cart}: {n} pieces sent to {place}.", kept: "Cart {cart}: {n} pieces received in the processing room.",
-          busy: "This cart is being sent. Wait a minute, then tap Cart full again.",
+          sent: "Cart {cart} sent to {place}. Pieces: {n}.", kept: "Cart {cart} kept in the processing room. Pieces: {n}.",
+          busy: "This cart is being sent. Wait a minute, then tap Send cart again.",
           empty: "No tags since the last cart.", no_undo: "No tag to take back since the last cart.",
           no_worker: "Tap your name again.", no_price: "That price is no longer one of this category's. The screen is read again.",
           no_colour: "This week's colour is not set. Tell your lead.",
@@ -54,11 +58,13 @@
           no_cart: "This station records production, not tags.",
           no_type: "iVendNext has no stock entry type for this yet. Tell your lead (a Stock Entry Type of that purpose)." },
     es: { pickWorker: "Toque su nombre", changeWorker: "Cambiar de persona", thisWeek: "Esta semana: {colour}", today: "Hoy: {colour}",
-          inCart: "En este carro: {n}", undo: "Deshacer la última etiqueta", cartFull: "Carro lleno",
+          inCart: "En este carro: {n}", undo: "Deshacer la última etiqueta", cartFull: "Enviar carro",
+          todayCount: "Etiquetadas hoy: {n}", thisCart: "Etiquetas de este carro", takeBack: "Retirar", close: "Cerrar",
+          moreTags: "Solo se muestran las últimas {n}.", nothingYet: "Este carro aún está vacío.", slipWhat: "Carro {cart} · Piezas: {n}",
           whereTo: "¿Adónde va este carro?", cancel: "Cancelar", printed: "Impresa: {price} {category}",
-          undone: "Retirada: {price} {category}", sent: "Carro {cart}: {n} piezas enviadas a {place}.",
-          kept: "Carro {cart}: {n} piezas recibidas en la sala de proceso.",
-          busy: "Este carro se está enviando. Espere un minuto y toque Carro lleno otra vez.",
+          undone: "Retirada: {price} {category}", sent: "Carro {cart} enviado a {place}. Piezas: {n}.",
+          kept: "Carro {cart} guardado en la sala de proceso. Piezas: {n}.",
+          busy: "Este carro se está enviando. Espere un minuto y toque Enviar carro otra vez.",
           empty: "No hay etiquetas desde el último carro.", no_undo: "No hay etiqueta que retirar desde el último carro.",
           no_worker: "Toque su nombre otra vez.", no_price: "Ese precio ya no es de esta categoría. La pantalla se lee de nuevo.",
           no_colour: "El color de esta semana no está configurado. Avise a su responsable.",
@@ -113,6 +119,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var last = null, worker = "", category = "", busy = false, printed = 0, count = 0, timer = null, noteUntil = 0, sized = "";
   var noteKey = "", pending = null, lastTag = "";   // pending: a tap whose answer was lost ({key, req}); lastTag: the tag Undo takes back
+  var mine = null;                 // the worker's own tags today (0.3.0): the board's count, kept by this page's own taps
 
   function kept() { try { return window.localStorage.getItem(KEY) || ""; } catch (e) { return ""; } }
   function keep(v) {
@@ -136,8 +143,8 @@
   }
   function note(key, args, good, lasting) {
     var n = $("note");
-    if (!key) { if (performance.now() >= noteUntil) { n.hidden = true; n.textContent = ""; } noteKey = ""; return; }
-    n.textContent = w(key, args); n.hidden = false; noteKey = key;
+    if (!key) { if (performance.now() >= noteUntil) { n.classList.add("is-empty"); n.textContent = ""; } noteKey = ""; return; }
+    n.textContent = w(key, args); n.classList.remove("is-empty"); noteKey = key;
     n.classList.toggle("is-good", !!good);
     noteUntil = good || lasting ? 0 : performance.now() + NOTE_MS;
   }
@@ -287,6 +294,8 @@
     if (!category && cats.length === 1) category = cats[0];
     $("who").hidden = $("change").hidden = !worker;
     $("who").textContent = worker;
+    $("today").hidden = !worker || !!a.fresh || mine === null;
+    $("today").textContent = mine === null ? "" : w("todayCount", { n: mine });
     $("workers-title").hidden = $("workers").hidden = !!worker;
     $("work").hidden = $("foot").hidden = !worker || !!a.fresh;
     $("fresh").hidden = true;
@@ -294,7 +303,7 @@
     if (!worker) {
       $("workers-title").textContent = a.workers.length ? w("pickWorker") : w("noWorkers");
       a.workers.forEach(function (n) {
-        $("workers").appendChild(tile(n, false, function () { worker = n; keep(n); note(""); draw(); }));
+        $("workers").appendChild(tile(n, false, function () { worker = n; keep(n); mine = null; note(""); draw(); read(); }));
       });
       return;
     }
@@ -311,11 +320,12 @@
 
   function read() {
     clearTimeout(timer);
-    return call("/pst/board").then(function (a) {
+    return call("/pst/board", worker ? { worker: worker } : {}).then(function (a) {
       if (a.state === "open") {
         var same = JSON.stringify(a) === lastBoard;   // unchanged: no redraw, so a box being typed in keeps its focus
         lastBoard = JSON.stringify(a);
         last = a; count = a.cart || 0; size();
+        if (a.today !== undefined) mine = a.today === null ? null : Number(a.today) || 0;
         if (noteKey === "cannotReach") note("");
         if (!same || !a.fresh) draw();
         timer = setTimeout(function () { if (!busy) read(); else timer = setTimeout(read, RETRY_MS); }, READ_MS);
@@ -326,18 +336,22 @@
     });
   }
 
-  function printTag(t) {
+  function printLabel(big, what, code, job, slip) {
     var title = document.title;
-    $("tag-price").textContent = money(t.price);
-    $("tag-what").textContent = t.category + " · " + t.colour;
-    clear($("tag-bars"));
-    $("tag-bars").appendChild(window.pstCode128.svg(document, t.barcode, Math.round(((last.tag || {}).height_mm || 30) * 0.36)));
-    $("tag-digits").textContent = t.barcode;
-    document.title = "tag " + (t.name || t.barcode);    // a kept print job is named by its tag
+    $("tag").classList.toggle("is-slip", !!slip);
+    $("tag-price").textContent = big;
+    $("tag-what").textContent = what;
+    clear($("tag-bars"));          // a slip carries no bars: nothing scans a cart's number, and the place needs the room
+    if (!slip) $("tag-bars").appendChild(window.pstCode128.svg(document, code, Math.round(((last.tag || {}).height_mm || 30) * 0.36)));
+    $("tag-digits").textContent = code;
+    document.title = job;                                // a kept print job is named by its tag or its cart
     try { window.print(); } finally { document.title = title; }
     printed += 1;
     document.body.setAttribute("data-printed", String(printed));
   }
+  function printTag(t) { printLabel(money(t.price), t.category + " · " + t.colour, t.barcode, "tag " + (t.name || t.barcode)); }
+  // 0.3.0: a sent cart's slip, on the same label: where it goes in large, the cart and its pieces, its number
+  function printSlip(a) { printLabel(a.place, w("slipWhat", { cart: a.cart, n: a.pieces }), a.cart, "cart " + a.cart, true); }
 
   function refused(a) {
     if (a.state === "refused" && WORDS.en[a.why]) {
@@ -354,7 +368,7 @@
       setBusy(false);
       if (a.state === "tagged") {
         pending = null; lastTag = a.tag.name || "";
-        printTag(a.tag); count += 1;
+        printTag(a.tag); count += 1; if (mine !== null) mine += 1;
         note("printed", { price: money(a.tag.price), category: a.tag.category }, true);
         draw();
       } else if (a.state === "unavailable") {
@@ -364,26 +378,58 @@
     });
   }
 
-  $("undo").addEventListener("click", function () {
+  function takeBack(name, row) {      // the last tag (name "" when none was printed here), or one of the cart's list
     if (busy) return;
     setBusy(true);
-    call("/pst/undo", lastTag ? { tag: lastTag } : {}).then(function (a) {
+    call("/pst/undo", name ? { tag: name } : {}).then(function (a) {
       setBusy(false);
       if (a.state === "undone") {
-        lastTag = "";
+        if (!name || a.tag.name === lastTag) lastTag = "";
         count = Math.max(0, count - 1);
+        if (mine !== null && a.tag.worker === worker) mine = Math.max(0, mine - 1);
+        if (row && row.parentNode) row.parentNode.removeChild(row);
         note("undone", { price: money(a.tag.price), category: a.tag.category || "" }, true);
         draw();
       } else refused(a);
     });
-  });
-  $("full").addEventListener("click", function () {
+  }
+  $("undo").addEventListener("click", function () { takeBack(lastTag, null); });
+  // 0.3.0: the cart's tags, newest first, each with its own Take back
+  $("count").addEventListener("click", function () {
     if (busy || !last) return;
+    setBusy(true);
+    call("/pst/tags").then(function (a) {
+      setBusy(false);
+      if (a.state !== "open") { refused(a); return; }
+      if (!(a.tags || []).length) { count = 0; draw(); note("nothingYet"); return; }   // no empty list opened
+      clear($("tags-list"));
+      (a.tags || []).forEach(function (t) {
+        var li = document.createElement("li"), sp = document.createElement("span"), b = document.createElement("button");
+        sp.setAttribute("dir", "auto"); sp.textContent = money(t.price) + " " + (t.category || "") + (t.worker ? " · " + t.worker : "");
+        b.type = "button"; b.className = "ivn-btn pst-act"; b.textContent = w("takeBack"); b.setAttribute("data-tag", t.name);
+        b.addEventListener("click", function () { takeBack(t.name, li); });
+        li.appendChild(sp); li.appendChild(b); $("tags-list").appendChild(li);
+      });
+      if (!a.more) count = (a.tags || []).length;      // what the cart holds now (another tablet on this link counts too)
+      $("tags-more").hidden = !a.more;
+      $("tags-more").textContent = w("moreTags", { n: (a.tags || []).length });
+      draw();
+      window.ivnKit.openDialog($("tags-dialog"));
+    });
+  });
+  function askWhere() {
     clear($("places"));
     last.places.forEach(function (p) {
       $("places").appendChild(tile(p.label, false, function () { window.ivnKit.closeDialog($("places-dialog")); send(p.warehouse); }));
     });
     window.ivnKit.openDialog($("places-dialog"));
+  }
+  $("full").addEventListener("click", function () {
+    if (busy || !last) return;
+    if (count) { askWhere(); return; }
+    // never asks where an empty cart goes (it then named the last cart). The board is read again first: another tablet on
+    // this link may have tagged since, and a cart received but not sent yet (a place refused, an answer lost) is continued
+    read().then(function () { if (count || (last && last.open_cart)) askWhere(); else note("nothingYet"); });
   });
   function send(where) {
     if (busy) return;
@@ -392,6 +438,7 @@
       setBusy(false);
       if (a.state === "sent") {
         count = 0; lastTag = ""; pending = null;
+        if (!a.kept) printSlip(a);
         note(a.kept ? "kept" : "sent", { cart: a.cart, n: a.pieces, place: a.place }, true);
         draw();
       } else refused(a);
@@ -405,6 +452,8 @@
   $("post").textContent = w("post");
   $("places-title").textContent = w("whereTo");
   $("places-close").textContent = w("cancel");
+  $("tags-title").textContent = w("thisCart");
+  $("tags-close").textContent = w("close");
   document.documentElement.setAttribute("lang", lang);
   window.addEventListener("hashchange", function () { location.reload(); });
   window.addEventListener("online", function () { read(); });

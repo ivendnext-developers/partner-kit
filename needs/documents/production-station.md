@@ -10,12 +10,12 @@ blocked-by: -
 recipe: recipes/production_station.md
 sample: samples/s64_production_station
 request: -
-verified: read 2026-12-13 · the help site's *What iVendNext offers a thrift chain* and *a grocery chain*, the App library's Production station card (1.1.0) and kit sample S64 0.2.0, for the fresh counters (not run on a site); run on a bench 2026-11-28 · the tagging (tags at two colours, one hundred printed in a row through the browser's print to PDF, decoded and scanned at the till; carts received at no value and moved to a store; the counts and sell-through)
+verified: run on a bench 2026-12-15 · S64 0.3.0's station (the worker's count today, a middle tag taken back and its cart's receipt and transfer, the cart's slip) through the update from the listed 1.1.0 (191 laptop tests, 114 canaries); read 2026-12-13 · the help site's *What iVendNext offers a thrift chain* and *a grocery chain*, the App library's Production station card (1.1.0) and kit sample S64 0.2.0, for the fresh counters (not run on a site); run on a bench 2026-11-28 · the tagging (tags at two colours, one hundred printed in a row through the browser's print to PDF, decoded and scanned at the till; carts received at no value and moved to a store; the counts and sell-through)
 ---
 ## What you build
 The App library's Production station answers it as listed; sample S64 is the same app to copy and change. A station screen opened by a link on the station's own browser, with no sign-in.
 
-**Tagging:** a worker taps their name, a category and one of its prices, and a tag prints whose barcode carries the price, in the colour the rotation gives today. *Cart full* posts the cart into the processing room at no value and moves it to a store, each once. A Desk report counts pieces by day, station and worker, and sell-through by colour week.
+**Tagging:** a worker taps their name, a category and one of its prices, and a tag prints whose barcode carries the price, in the colour the rotation gives today. *Send cart* posts the cart into the processing room at no value and moves it to a store, each once, and prints the cart's slip. The worker sees her own tags today beside her name and takes back any tag of the cart before it is sent. A Desk report counts pieces by day, station and worker, and sell-through by colour week.
 
 **A fresh counter:** *Made* posts a batch from the item's default recipe at its ingredients' cost; *Wasted* takes stock out with the reason the retailer named; *Cut* breaks a carcass into cuts that add up to its cost. The section head's production day plans from the last four same weekdays' sales and raises the requisition from the main store.
 
@@ -24,7 +24,7 @@ The App library's Production station answers it as listed; sample S64 is the sam
 - A price is one of the prices the settings list for its category: one-off pieces are priced in the store.
 - A cart holds at most 5,000 tags; a report covers at most 92 days. Sold counts every unit of a colour's items in the week's window.
 - A fresh counter needs a default recipe (BOM) on each item it makes, a carcass recipe with each cut's share (on today's engine each cut needs a selling price on the default price list instead), and each waste reason as a Stock Entry Type with the purpose Material Issue. Not run.
-- A site whose labels do not carry the price their scan reads back (before the engine's label fix of 12 October 2026) refuses the prices it cannot carry, and says so.
+- A site whose labels do not carry the price their scan reads back (before the engine's label fix of 12 October 2026, in every iVendNext release from 26.12.0) refuses the prices it cannot carry, and says so.
 - The service runs on CitiXsys hosting in the United States; it reads no customer.
 - Not in the app, so each is a version of your own: a condition or grade on each piece, more than one level of category, raw printer commands through an agent on each station.
 
