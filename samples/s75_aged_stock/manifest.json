@@ -720,15 +720,6 @@
    ]
   },
   {
-   "doctype": "ToDo",
-   "role": "PP AGS Integration",
-   "rights": [
-    "read",
-    "create",
-    "write"
-   ]
-  },
-  {
    "doctype": "Warehouse",
    "role": "PP AGS Reviewer",
    "rights": [

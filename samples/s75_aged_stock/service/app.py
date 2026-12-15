@@ -14,7 +14,8 @@
 There is nothing to press: the store opens its review in iVendNext Desk. Every read and write is made with the app's own
 integration user's key (that user's rights): read on Warehouse, Item Group, Item and System Settings (the site's time
 zone), the *Stock Ageing* report (whose rows also carry stock values: none is kept or written), read and
-write on the app's own reviews and actions and on ToDo, and read, create and write (never submit) on Stock Entry. It reads no customer, and keeps nothing between passes.
+write on the app's own reviews and actions and on the to-dos it makes, and read, create and write (never submit) on
+Stock Entry. It reads no customer, and keeps nothing between passes.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user)

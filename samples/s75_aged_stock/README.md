@@ -46,7 +46,7 @@ More: the [recipe](../../recipes/aged_stock.md).
 What the app's role may do, and no more:
 
 - on the record types the app adds, read, write and create the reviews and actions (`permissions` in `manifest.json`), and take an action's *Done*;
-- from `role_rights`, read Warehouse, Item Group, Company, System Settings (the site's time zone) and Item, run the *Stock Ageing* report, and read, create and write Stock Entry and ToDo.
+- from `role_rights`, read Warehouse, Item Group, Company, System Settings (the site's time zone) and Item, run the *Stock Ageing* report, and read, create and write Stock Entry (the to-dos it makes are its own, so it needs no right on them).
 
 It never submits a stock entry: a person does, under their own sign-in, and the site's own stock check applies then. With these rights the app's key could change any draft stock entry on the site, and submit none. It reads no customer; the report's rows also carry stock values, which it keeps nowhere.
 
