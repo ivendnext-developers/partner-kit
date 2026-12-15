@@ -3,14 +3,12 @@
  "app": "pp_cof",
  "prefix": "PP COF",
  "title": "Cash office",
- "version": "0.1.4",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals. The same press makes a Variance review (PP COF Variance Review) for each close with a difference, straight to treasury above the store's Treasury above (a field on Warehouse). A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the service, after working it out again) refuses without the crew's name, ID, date, time and signed receipt. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out after its count and a difference, or expenses over the limit, has its reason. The same press makes a Variance review (PP COF Variance Review) for each close with a difference; one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cof/safe",
-  "https://host.docker.internal:8125/cof/close",
   "https://host.docker.internal:8125/cof/banking",
-  "https://host.docker.internal:8125/cof/handover",
   "https://host.docker.internal:8125/cof/audit"
  ],
  "doctypes": [
@@ -134,6 +132,62 @@
      "read_only": 1,
      "in_list_view": 1,
      "columns": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  },
+  {
+   "name": "PP COF Expense Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "expense",
+     "fieldtype": "Link",
+     "label": "Store expense",
+     "options": "Store Expense",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "posting_date",
+     "fieldtype": "Date",
+     "label": "Date",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "expense_type",
+     "fieldtype": "Data",
+     "label": "Type",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "cashier",
+     "fieldtype": "Data",
+     "label": "Paid by",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Amount",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
     },
     {
      "fieldname": "currency",
@@ -276,7 +330,7 @@
      "fieldtype": "Currency",
      "label": "Float kept",
      "options": "currency",
-     "description": "What stays in the safe as change for tomorrow."
+     "description": "What stays in the safe as change for tomorrow. Changed after Work out the safe? Press it again before you close the day."
     },
     {
      "fieldname": "sb_lines",
@@ -288,7 +342,7 @@
      "fieldtype": "Table",
      "label": "Lines",
      "options": "PP COF Safe Line",
-     "description": "Work out the safe fills the till lines and the bankings. Add petty cash and other movements of the safe yourself as Petty cash, Other in or Other out: only those stay when you work it out again."
+     "description": "Work out the safe fills the till lines and the bankings. Add petty cash and other movements of the safe yourself as Petty cash, Other in or Other out: only those stay when you work it out again. Changed after Work out the safe? Press it again before you close the day."
     },
     {
      "fieldname": "sb_totals",
@@ -339,7 +393,54 @@
      "fieldtype": "Currency",
      "label": "To bank",
      "options": "currency",
-     "description": "Counted less Float kept. Close the safe day, then make its Banking: press + beside Banking at the top of the form.",
+     "description": "Counted less Float kept. Close the day (Actions), then make its Banking: press + beside Banking at the top of the form.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sb_expenses",
+     "fieldtype": "Section Break",
+     "label": "Till expenses",
+     "depends_on": "till_expenses"
+    },
+    {
+     "fieldname": "till_expenses",
+     "fieldtype": "Currency",
+     "label": "Till expenses",
+     "options": "currency",
+     "read_only": 1,
+     "description": "The store expenses the tills paid out in this safe day's till days. Written by Work out the safe."
+    },
+    {
+     "fieldname": "expenses_limit",
+     "fieldtype": "Currency",
+     "label": "Store limit",
+     "options": "currency",
+     "read_only": 1,
+     "description": "The store's Till expenses above (Warehouse). 0: no limit."
+    },
+    {
+     "fieldname": "cb_expenses",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "expenses_over",
+     "fieldtype": "Currency",
+     "label": "Over the limit by",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 0
+    },
+    {
+     "fieldname": "expense_reason",
+     "fieldtype": "Small Text",
+     "label": "Reason for the expenses",
+     "description": "Over the store limit: say why before you close the day."
+    },
+    {
+     "fieldname": "expense_lines",
+     "fieldtype": "Table",
+     "label": "Expenses",
+     "options": "PP COF Expense Line",
      "read_only": 1
     },
     {
@@ -582,7 +683,7 @@
      "fieldtype": "Table",
      "label": "Notes and coins",
      "options": "PP COF Banking Note",
-     "description": "Press Work out the banking for the notes and coins, type each count, then press it again."
+     "description": "Press Work out the banking for the notes and coins, type each count, then press it again. Changed a count after Work out the banking? Press it again before you hand it over."
     },
     {
      "fieldname": "sb_totals",
@@ -625,7 +726,7 @@
      "fieldname": "sb_crew",
      "fieldtype": "Section Break",
      "label": "Hand-over to the cash-in-transit crew",
-     "description": "Fill in the crew member's name and ID, attach the signed receipt and save: Hand over then appears."
+     "description": "Fill in the crew member's name and ID, the date and time, attach the signed receipt and save: Hand over is then in Actions."
     },
     {
      "fieldname": "crew_company",
@@ -1150,6 +1251,14 @@
    "label": "Treasury above",
    "insert_after": "warehouse_name",
    "description": "A till close whose differences add up to more than this goes to treasury (Accounts Manager) to accept. Leave at 0 for the store manager to accept every one."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_cof_expenses_above",
+   "fieldtype": "Currency",
+   "label": "Till expenses above",
+   "insert_after": "pp_cof_treasury_above",
+   "description": "A safe day whose till expenses add up to more than this asks for a reason before it closes, and shows in Safe days over the expense limit. Leave at 0 for no limit."
   }
  ],
  "workflows": [
@@ -1174,9 +1283,31 @@
      "state": "PP COF Open",
      "action": "PP COF Close",
      "next_state": "PP COF Closed",
-     "allowed": "PP COF Integration",
+     "allowed": "Accounts User",
      "allow_self_approval": 1,
+     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
+     "condition_words": "the safe is worked out after its count and float, and a difference, or till expenses over the store limit, has its reason",
      "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP COF Open",
+     "action": "PP COF Close",
+     "next_state": "PP COF Closed",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
+     "condition_words": "the safe is worked out after its count and float, and a difference, or till expenses over the store limit, has its reason",
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP COF Open",
+     "action": "PP COF Close",
+     "next_state": "PP COF Closed",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
+     "condition_words": "the safe is worked out after its count and float, and a difference, or till expenses over the store limit, has its reason",
+     "workflow_builder_id": "action-4"
     },
     {
      "state": "PP COF Closed",
@@ -1267,8 +1398,73 @@
      "targetHandle": "left",
      "updatable": true,
      "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 320
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-2",
+     "type": "transition",
+     "source": "action-3",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 440
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-4",
+     "type": "transition",
+     "source": "1",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-2",
+     "type": "transition",
+     "source": "action-4",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
     }
-   ]
+   ],
+   "enable_action_confirmation": 1
   },
   {
    "name": "PP COF Banking",
@@ -1296,9 +1492,31 @@
      "state": "PP COF Prepared",
      "action": "PP COF Hand over",
      "next_state": "PP COF Handed over",
-     "allowed": "PP COF Integration",
+     "allowed": "Accounts User",
      "allow_self_approval": 1,
+     "condition": "doc.worked_out_by and doc.prepared and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
+     "condition_words": "the banking is worked out and counted, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
      "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP COF Prepared",
+     "action": "PP COF Hand over",
+     "next_state": "PP COF Handed over",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "condition": "doc.worked_out_by and doc.prepared and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
+     "condition_words": "the banking is worked out and counted, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP COF Prepared",
+     "action": "PP COF Hand over",
+     "next_state": "PP COF Handed over",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "condition": "doc.worked_out_by and doc.prepared and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
+     "condition_words": "the banking is worked out and counted, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
+     "workflow_builder_id": "action-6"
     },
     {
      "state": "PP COF Prepared",
@@ -1477,8 +1695,73 @@
      "targetHandle": "left",
      "updatable": true,
      "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 320
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-5",
+     "type": "transition",
+     "source": "1",
+     "target": "action-5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-2",
+     "type": "transition",
+     "source": "action-5",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 440
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-6",
+     "type": "transition",
+     "source": "1",
+     "target": "action-6",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-6-2",
+     "type": "transition",
+     "source": "action-6",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
     }
-   ]
+   ],
+   "enable_action_confirmation": 1
   },
   {
    "name": "PP COF Variance Review",
@@ -1508,7 +1791,9 @@
      "next_state": "PP COF Accepted",
      "allowed": "Retail Manager",
      "allow_self_approval": 1,
-     "workflow_builder_id": "action-1"
+     "workflow_builder_id": "action-1",
+     "condition": "doc.route != \"Treasury\"",
+     "condition_words": "the review is the store's: its differences are within the store's Treasury above"
     },
     {
      "state": "PP COF To review",
@@ -1517,14 +1802,6 @@
      "allowed": "Retail Manager",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-2"
-    },
-    {
-     "state": "PP COF To review",
-     "action": "PP COF Send to treasury",
-     "next_state": "PP COF With treasury",
-     "allowed": "PP COF Integration",
-     "allow_self_approval": 1,
-     "workflow_builder_id": "action-3"
     },
     {
      "state": "PP COF To review",
@@ -1633,38 +1910,6 @@
      "animated": true
     },
     {
-     "id": "action-3",
-     "type": "action",
-     "position": {
-      "x": 360,
-      "y": 440
-     },
-     "data": {
-      "from_id": "1",
-      "to_id": "2"
-     }
-    },
-    {
-     "id": "edge-1-action-3",
-     "type": "transition",
-     "source": "1",
-     "target": "action-3",
-     "sourceHandle": "right",
-     "targetHandle": "left",
-     "updatable": true,
-     "animated": true
-    },
-    {
-     "id": "edge-action-3-2",
-     "type": "transition",
-     "source": "action-3",
-     "target": "2",
-     "sourceHandle": "right",
-     "targetHandle": "left",
-     "updatable": true,
-     "animated": true
-    },
-    {
      "id": "action-4",
      "type": "action",
      "position": {
@@ -1754,7 +1999,12 @@
     "methods",
     "summary",
     "worked_out_by",
-    "worked_out_at"
+    "worked_out_at",
+    "till_expenses",
+    "expenses_limit",
+    "expenses_over",
+    "expense_reason",
+    "expense_lines"
    ],
    "message": "This safe day is closed: its counts and lines stay as they were. Treasury (Accounts Manager) can reopen it."
   },
@@ -1829,7 +2079,7 @@
      "value": "PP COF Open"
     }
    ],
-   "message": "Close the safe day first (Close the safe day on it): the banking is worked out from its count."
+   "message": "Close the safe day first (Close the day, in Actions on it): the banking is worked out from its count."
   }
  ],
  "print_formats": [
@@ -1910,24 +2160,10 @@
    "timeout_seconds": 10
   },
   {
-   "key": "close",
-   "point": "desk_action",
-   "label": "Cash office close",
-   "endpoint_url": "https://host.docker.internal:8125/cof/close",
-   "timeout_seconds": 10
-  },
-  {
    "key": "banking",
    "point": "desk_action",
    "label": "Cash office banking",
    "endpoint_url": "https://host.docker.internal:8125/cof/banking",
-   "timeout_seconds": 10
-  },
-  {
-   "key": "handover",
-   "point": "desk_action",
-   "label": "Cash office handover",
-   "endpoint_url": "https://host.docker.internal:8125/cof/handover",
    "timeout_seconds": 10
   },
   {
@@ -1961,28 +2197,6 @@
    ]
   },
   {
-   "record_type": "PP COF Safe Day",
-   "label": "Close the safe day",
-   "placement": "form",
-   "service": "close",
-   "roles": [
-    "Accounts User",
-    "Retail Manager",
-    "Accounts Manager"
-   ],
-   "on_draft": 1,
-   "on_submitted": 0,
-   "send_fields": "name",
-   "conditions": [
-    {
-     "field": "workflow_state",
-     "operator": "=",
-     "value": "PP COF Open"
-    }
-   ],
-   "confirm_text": "Work the safe out again with your count and close the day? A closed day cannot change."
-  },
-  {
    "record_type": "PP COF Banking",
    "label": "Work out the banking",
    "placement": "form",
@@ -2002,36 +2216,6 @@
      "value": "PP COF Prepared"
     }
    ]
-  },
-  {
-   "record_type": "PP COF Banking",
-   "label": "Hand over",
-   "placement": "form",
-   "service": "handover",
-   "roles": [
-    "Accounts User",
-    "Retail Manager",
-    "Accounts Manager"
-   ],
-   "on_draft": 1,
-   "on_submitted": 0,
-   "send_fields": "name",
-   "conditions": [
-    {
-     "field": "workflow_state",
-     "operator": "=",
-     "value": "PP COF Prepared"
-    },
-    {
-     "field": "crew_id",
-     "operator": "is set"
-    },
-    {
-     "field": "receipt",
-     "operator": "is set"
-    }
-   ],
-   "confirm_text": "Hand this banking to the crew? Check the counts, the crew's name and ID and the signed receipt first: a handed-over banking cannot change."
   },
   {
    "record_type": "PP COF Cash Audit",
@@ -2096,6 +2280,13 @@
    "rights": [
     "read"
    ]
+  },
+  {
+   "doctype": "Store Expense",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
   }
  ],
  "translations": [
@@ -2125,8 +2316,75 @@
     "PP COF Hand over": "Hand over",
     "PP COF Cancel": "Cancel",
     "PP COF Accept": "Accept",
-    "PP COF Send to treasury": "Send to treasury"
+    "PP COF Send to treasury": "Send to treasury",
+    "PP COF Expense Line": "Till expense line",
+    "PP COF Safe days over the expense limit": "Safe days over the expense limit",
+    "PP COF Reviews for treasury": "Reviews for treasury"
    }
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP COF Safe days over the expense limit",
+   "ref_doctype": "PP COF Safe Day",
+   "report_type": "Report Builder",
+   "columns": [
+    "store",
+    "date",
+    "till_expenses",
+    "expenses_limit",
+    "expenses_over",
+    "expense_reason",
+    "workflow_state"
+   ],
+   "filters": [
+    [
+     "expenses_over",
+     ">",
+     0
+    ]
+   ],
+   "order_by": "date desc",
+   "roles": [
+    "Accounts User",
+    "Accounts Manager",
+    "Retail Manager"
+   ]
+  },
+  {
+   "name": "PP COF Reviews for treasury",
+   "ref_doctype": "PP COF Variance Review",
+   "report_type": "Report Builder",
+   "columns": [
+    "close",
+    "store",
+    "till",
+    "cashier",
+    "close_date",
+    "difference",
+    "size",
+    "explanation",
+    "workflow_state"
+   ],
+   "filters": [
+    [
+     "route",
+     "=",
+     "Treasury"
+    ],
+    [
+     "workflow_state",
+     "in",
+     [
+      "PP COF To review",
+      "PP COF With treasury"
+     ]
+    ]
+   ],
+   "order_by": "close_date asc",
+   "roles": [
+    "Accounts Manager"
+   ]
   }
  ]
 }

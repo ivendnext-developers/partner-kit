@@ -87,6 +87,93 @@ class Base(unittest.TestCase):
         return self.s.own[cof.SAFE]["SAFE-1"]
 
 
+class SafeTest02(Base):
+    """0.2: a safe day carrying the 0.2 fields reads the till's store
+    expenses against the store's limit, never moves a review, and names the workflow's own steps."""
+
+    def setUp(self):
+        super().setUp()
+        self.safe()[cof.SINCE_0_2] = 0                       # a 0.2 install's safe day carries the field
+        self.s.warehouses[0]["pp_cof_expenses_above"] = 500.0
+        for i, (opening, amount, typ) in enumerate((("OPE-1", 300.0, "Cleaning"), ("OPE-2", 350.0, "Fuel"),
+                                                   ("OPE-OTHER", 999.0, "Fuel"), ("OPE-OLD", 777.0, "Fuel"))):
+            self.s.expenses.append({"name": f"SEXP-{i}", "posting_date": DAY, "owner": f"cashier-{i}@shop.example",
+                                    "expense_type": typ, "amount": amount, "pos_opening_entry": opening, "docstatus": 1})
+        self.s.expenses.append({"name": "SEXP-OPEN", "posting_date": DAY, "owner": "x", "expense_type": "Fuel",
+                                "amount": 80.0, "pos_opening_entry": "OPE-OPEN", "docstatus": 1})  # its till still trading
+        self.s.expenses.append({"name": "SEXP-DRAFT", "posting_date": DAY, "owner": "x", "expense_type": "Fuel",
+                                "amount": 50.0, "pos_opening_entry": "OPE-1", "docstatus": 0})
+
+    def test_e1_the_till_expenses_of_its_till_days_against_the_store_limit(self):
+        code, out = self.press()
+        self.assertEqual(code, 200, out)
+        d = self.safe()
+        self.assertEqual([(x["expense"], x["expense_type"], x["amount"]) for x in d["expense_lines"]],
+                         [("SEXP-0", "Cleaning", 300.0), ("SEXP-1", "Fuel", 350.0)])    # its till days, submitted only
+        self.assertEqual((d["till_expenses"], d["expenses_limit"], d["expenses_over"]), (650.0, 500.0, 150.0))
+        self.assertIn("over the store limit by 150.00", d["summary"])
+
+    def test_e1c_a_one_retailer_service_starts_with_the_three_secrets_of_1_1(self):
+        conf = {k: v for k, v in CONF.items() if k not in ("PP_CLOSE_SECRET", "PP_HANDOVER_SECRET")}
+        svc = app.Service(conf, self.s)
+        raw = body("SAFE-1")
+        code, _ = svc.handle("POST", "/cof/close", signed(raw, ""), raw)     # no secret: nothing to check against
+        self.assertEqual(code, 401)
+        code, _ = svc.handle("POST", "/cof/safe", signed(raw, "safe-secret"), raw)
+        self.assertEqual(code, 200)
+
+    def test_e2_no_limit_no_over(self):
+        self.s.warehouses[0]["pp_cof_expenses_above"] = 0
+        self.press()
+        self.assertEqual((self.safe()["till_expenses"], self.safe()["expenses_over"]), (650.0, 0.0))
+
+    def test_e3_a_review_for_treasury_is_made_in_to_review_and_never_moved(self):
+        self.press()
+        self.press()
+        revs = {r["close"]: r for r in self.s.own[cof.REV].values() if r["name"] != "VAR-OLD"}
+        self.assertEqual({c: (r["route"], r["workflow_state"]) for c, r in revs.items()},
+                         {"OPE-1-CL": ("Store", cof.R_OPEN), "OPE-2-CL": ("Treasury", cof.R_OPEN)})
+        self.assertFalse([w for w in self.s.writes if w[0] == cof.REV])              # the store manager sends it
+        self.assertFalse([b for _, b in self.s.inserts if "move" in b])
+
+    def test_e4_the_words_name_what_close_still_needs_then_the_step(self):
+        self.safe()["counted"] = 54300.0                     # 50 short of the expected
+        code, out = self.press()
+        words = out["message"]["body"]
+        self.assertIn("Fill in Reason for the difference and Reason for the expenses (over the limit by 150.00)", words)
+        self.assertIn("choose Close the day from Actions", words)
+        self.safe().update(difference_reason="miscount", expense_reason="a broken fridge")
+        code, out = self.press()
+        self.assertTrue(out["message"]["body"].endswith("Choose Close the day from Actions."), out["message"]["body"])
+
+    def test_e5_a_1_0_safe_day_reads_no_expense_and_writes_none(self):
+        del self.safe()[cof.SINCE_0_2]
+        self.press()
+        self.assertFalse([r for r in self.s.reads if r[1] == "Store Expense"])
+        self.assertNotIn("till_expenses", self.s.writes[-1][2])
+
+
+    def test_e1b_an_expense_follows_its_tills_close(self):
+        # the last closed day counted OPE-OLD's close (with no float line: a till opened with no cash); a till still
+        # trading (OPE-OPEN) brings its expense with its close, on the day that counts it
+        prev = self.s.own[cof.SAFE]["SAFE-0"]
+        prev["lines"] = [x for x in prev["lines"] if x["kind"] != "Float issued"]
+        self.press()
+        self.assertEqual([x["expense"] for x in self.safe()["expense_lines"]], ["SEXP-0", "SEXP-1"])
+        self.assertEqual(self.safe()["till_expenses"], 650.0)
+
+    def test_e6_the_banking_names_hand_over_in_actions(self):
+        self.safe()["counted"] = 54350.0
+        self.safe()["workflow_state"] = cof.S_CLOSED          # closed by the workflow's step
+        self.press()
+        self.s.record(cof.BANK, "BANK-9", safe_day="SAFE-1", workflow_state=cof.B_PREP, notes=[])
+        self.press("banking", "BANK-9")
+        for r in self.s.own[cof.BANK]["BANK-9"]["notes"]:
+            r["count"] = 1 if r["value"] == 1000.0 else 0
+        code, out = self.press("banking", "BANK-9")
+        self.assertIn("choose Hand over from Actions", out["message"]["body"])
+
+
 class SafeTest(Base):
     def test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line(self):
         code, out = self.press()

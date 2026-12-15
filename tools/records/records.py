@@ -300,6 +300,9 @@ SKIP = {
     "Data Export": "a Desk tool named as one more way a register's columns are read",
     "Retail Drawer Spot Count": "the till's own record of a manager's count of a drawer during its day (S65 reads it for a cash "
                                 "audit); it joins the list above at the kit's next catch-up fetch against the pinned release",
+    "Store Expense": "the engine's record of a store expense a till paid out of its drawer, posted at once (S65 reads its "
+                     "amount and type for a safe day); it joins the list above at the kit's next catch-up fetch against the "
+                     "pinned release",
     "Cash Drawer Log": "the engine's log of each time a till's drawer opens (S67 reads its no-sale opens after the sale); it "
                        "joins the list above at the kit's next catch-up fetch against the pinned release",
     "Retail Device Trust": "the till's record of each phone or till enrolled at a store, with its last contact (S14's applier "
