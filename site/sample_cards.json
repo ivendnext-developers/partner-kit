@@ -323,5 +323,11 @@
    "app": "ivendnext_wfs",
    "title": "Customer orders waiting for stock"
   }
+ ],
+ "s74_lost_sales": [
+  {
+   "app": "ivendnext_lsr",
+   "title": "Lost sales report"
+  }
  ]
 }

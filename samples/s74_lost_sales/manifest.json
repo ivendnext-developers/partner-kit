@@ -1,0 +1,468 @@
+{
+ "manifest_version": 2,
+ "app": "pp_lsr",
+ "prefix": "PP LSR",
+ "title": "Lost sales report",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Which items customers asked for and left without, store by store and week by week, beside the stock. When an item is out of stock the till's Not today saves it as a Lost Sale row: on the sale when one is open, on the cashier's POS day when none is. A run, PP LSR Run, names From and To (blank: the last four whole weeks) and the stores (blank: every store: a warehouse marked a retail store, or one an enabled POS Profile sells from). A Desk button, Work out lost sales, on the run: the service counts, as the app's user, the taps on the stores' submitted POS Invoices in Sale or Order mode that are not returns, and on their POS Opening Entries, by store, week (from the site's First Day of the Week) and item, and writes one PP LSR Line per store, week and item: times asked, of which with no sale open, on hand now, on order and requested (the store's Bin today), and None here. It works store after store while the press's time lasts and keeps its place on the run (Status Working, Stores worked out); a pass every 15 minutes carries on, and the run reads Done. A Done run is not worked out again. Each line is its own record, so a user limited to a store sees only that store's lines. A report, Lost sales by store and week, lists them. Nothing moves money or stock; no customer is read. The install makes the role PP LSR Integration and gives it read on POS Invoice, POS Opening Entry, POS Profile, Warehouse, Item, Bin and System Settings. allowed_urls is the programme bench's address; a partner writes its own.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/lsr/work"
+ ],
+ "doctypes": [
+  {
+   "name": "PP LSR Store",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "columns": 6,
+     "ignore_user_permissions": 1,
+     "description": "A store's warehouse. Anyone who may read runs opens a run that names several stores."
+    }
+   ]
+  },
+  {
+   "name": "PP LSR Run",
+   "autoname": "format:LSR-{#####}",
+   "search_fields": "status",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP LSR Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "links": [
+    {
+     "link_doctype": "PP LSR Line",
+     "link_fieldname": "run"
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "from_date",
+     "fieldtype": "Date",
+     "label": "From",
+     "in_list_view": 1,
+     "description": "Blank: the first day of the fourth whole week before this one. Filled in by the first press."
+    },
+    {
+     "fieldname": "to_date",
+     "fieldtype": "Date",
+     "label": "To",
+     "in_list_view": 1,
+     "description": "Blank: the last day of last week. Filled in by the first press."
+    },
+    {
+     "fieldname": "column_status",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Draft\nWorking\nDone",
+     "default": "Draft",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "Set by Work out lost sales: Working until every store is worked out, then Done."
+    },
+    {
+     "fieldname": "stores_worked",
+     "fieldtype": "Int",
+     "label": "Stores worked out",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Datetime",
+     "label": "Worked out at",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "working_until",
+     "fieldtype": "Datetime",
+     "label": "Being worked out until",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "section_stores",
+     "fieldtype": "Section Break",
+     "label": "Stores"
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Table",
+     "label": "Stores",
+     "options": "PP LSR Store",
+     "description": "Blank: every store. The first press fills in the stores it works out."
+    },
+    {
+     "fieldname": "section_result",
+     "fieldtype": "Section Break",
+     "label": "What happened"
+    },
+    {
+     "fieldname": "what_happened",
+     "fieldtype": "Small Text",
+     "label": "What happened",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "The lines are under Connections, and in the report Lost sales by store and week."
+    }
+   ]
+  },
+  {
+   "name": "PP LSR Line",
+   "autoname": "hash",
+   "title_field": "item_name",
+   "search_fields": "item,item_name,store",
+   "sort_field": "times_asked",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP LSR Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "week",
+     "fieldtype": "Date",
+     "label": "Week",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1,
+     "description": "The week's first day (the site's First Day of the Week)."
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Item group",
+     "options": "Item Group",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_count",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "times_asked",
+     "fieldtype": "Int",
+     "label": "Times asked",
+     "in_list_view": 1,
+     "read_only": 1,
+     "description": "Taps of Not today at the till: a tap is one ask, whatever the quantity."
+    },
+    {
+     "fieldname": "no_sale_open",
+     "fieldtype": "Int",
+     "label": "Of which, no sale open",
+     "read_only": 1
+    },
+    {
+     "fieldname": "run",
+     "fieldtype": "Link",
+     "label": "Run",
+     "options": "PP LSR Run",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_stock",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "on_hand",
+     "fieldtype": "Float",
+     "label": "On hand now",
+     "in_list_view": 1,
+     "read_only": 1,
+     "description": "The store's stock when the run was worked out, not the week's."
+    },
+    {
+     "fieldname": "on_order",
+     "fieldtype": "Float",
+     "label": "On order",
+     "read_only": 1
+    },
+    {
+     "fieldname": "requested",
+     "fieldtype": "Float",
+     "label": "Requested",
+     "read_only": 1,
+     "description": "Asked for on a material request, a transfer from the warehouse among them."
+    },
+    {
+     "fieldname": "none_here",
+     "fieldtype": "Check",
+     "label": "None here",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP LSR Lost sales by store and week",
+   "ref_doctype": "PP LSR Line",
+   "report_type": "Report Builder",
+   "columns": [
+    "store",
+    "week",
+    "item",
+    "item_name",
+    "item_group",
+    "times_asked",
+    "no_sale_open",
+    "on_hand",
+    "on_order",
+    "requested",
+    "none_here",
+    "run"
+   ],
+   "filters": [],
+   "order_by": "times_asked desc"
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP LSR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Opening Entry",
+   "role": "PP LSR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP LSR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP LSR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP LSR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP LSR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP LSR Integration",
+   "rights": [
+    "read"
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP LSR Run",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://docs.ivendnext.com/docs/retail-extensions/lost-sales#the-run"
+  },
+  {
+   "doc_type": "PP LSR Line",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://docs.ivendnext.com/docs/retail-extensions/lost-sales#the-lines"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP LSR Lost sales feed",
+   "description": "the lost sales service reads the till's Not today taps and the stores' stock and writes the run's lines as this user",
+   "events": [
+    "PP LSR Run"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "work",
+   "point": "desk_action",
+   "label": "Lost sales",
+   "endpoint_url": "https://host.docker.internal:8125/lsr/work",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP LSR Run",
+   "label": "Work out lost sales",
+   "placement": "form",
+   "service": "work",
+   "roles": [
+    "Stock Manager",
+    "Stock User",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP LSR Run": "Lost sales",
+    "PP LSR Line": "Lost sales line",
+    "PP LSR Store": "Lost sales store",
+    "PP LSR Lost sales by store and week": "Lost sales by store and week",
+    "PP LSR Lost sales feed": "Lost sales feed"
+   }
+  }
+ ]
+}
