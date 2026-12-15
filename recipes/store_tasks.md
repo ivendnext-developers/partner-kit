@@ -49,11 +49,11 @@ A run (*PP TSK Run*) is one store's checklist for one day. The service copies it
 - **Answer each item:** *Yes* or *No*; a figure and *Save*; *Take photo*. Any item may carry a photo (*Add photo*). The page shows who answered and whether it is in order.
 - **A finding** is raised at once, as described under *Findings*.
 - **The score** is the share of the run's items in order: of its required items and the optional ones answered (an optional item left blank counts neither way).
-- **Certify** (on *Certify checklists*, for *PP TSK Supervisor*): refused while a required item has no answer, with the items named: *Not yet: 2 required items have no answer: Chiller temperature, Fresh counters stocked and labelled.* Open findings do not stop it. A certified run takes no more answers. For a hand-over, the person taking over certifies: that is the acknowledgement.
+- **Certify** (sample version 0.2.0: the run's own workflow step in Desk, for *PP TSK Supervisor*): offered only once every required item has an answer; its condition reads the run's rows, `doc.answers and not [a for a in doc.answers if a.required and not a.result]` (a run nobody has opened has no rows yet, and is never certified empty), the same rule *Certify checklists* names in words: *Not yet: 2 required items have no answer: Chiller temperature, Fresh counters stocked and labelled.* That page names the run; open **Checklist run** in Desk, pick it, type a note if you like, save, then **Actions**, **Certify**. The next pass fills *Certified by* and *Certified at* from the step. A step's webhook runs after the step is saved and could not refuse, so the rule is the step's condition, not a service. Open findings do not stop it. A certified run takes no more answers. For a hand-over, the person taking over certifies: that is the acknowledgement.
 
 ![Certify checklists, refused while two required items have no answer; the No on Alarm armed already a finding](../samples/s66_store_tasks/screenshots/03_certify.png)
 
-*Certify checklists, refused in words while required items have no answer.*
+*Certify checklists before version 0.2.0, which certified on the page; since 0.2.0 it names the missing items and the run, and **Certify** is the run's own step in Desk.*
 
 ### Findings
 
@@ -65,7 +65,7 @@ A finding (*PP TSK Finding*) has:
 - who fixes it (*Finding goes to*) and by when (*Fix by*);
 - a to-do for the owner with that date, which Desk shows on the finding as its assignment.
 
-Answering the item again, in order, does not withdraw the finding. The owner fixes it, writes *What was done*, and sets it to **Resolved** (or *Cancelled*). The next pass closes the to-do. If someone closes the to-do in Desk instead, the next pass resolves the finding, with *Closed from its to-do.* When a finding is still open the day after its *Fix by* date, the service e-mails its owner. *PP TSK Open findings* lists the open ones by their date.
+Answering the item again, in order, does not withdraw the finding. The owner fixes it, writes *What was done*, and uses **Actions**, **Resolve** (a supervisor may **Cancel** it), or closes its to-do: the next pass resolves the finding through the same step, as the app's own role. The next pass closes the to-do. If someone closes the to-do in Desk instead, the next pass resolves the finding, with *Closed from its to-do.* When a finding is still open the day after its *Fix by* date, the service e-mails its owner. *PP TSK Open findings* lists the open ones by their date.
 
 The owner needs *PP TSK Supervisor* to open a finding in Desk: give the role to the store managers who fix them. (The app does not use iVendNext's *Non Conformance* record: its module is kept out of Desk on a retail site.)
 

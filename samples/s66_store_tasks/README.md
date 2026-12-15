@@ -1,6 +1,6 @@
 # S66: Store tasks and audits (`pp_tsk`)
 
-This app runs a store's daily checklists on a phone, with a sign-off and findings. A supermarket chain's stores run the same checklists every day: pre-opening, section readiness, close-down, promotion readiness, the night hand-over. Staff who sign in to iVendNext Desk (supervisors, section heads and managers) open **Checklists** in the handheld's browser, or on any phone or PC. They pick their store once, tap today's checklist and answer it: one tap an item, a figure where an item has a range, a photo where it asks for one. A *No*, or a figure outside its range, raises a **finding** at once, with an owner, a fix-by date and a to-do for the owner. The owner sets it *Resolved* when it is fixed. A supervisor opens **Certify checklists** and certifies the run; the page refuses, in words, while a required item has no answer. Each run carries a **score**: the share of its items in order (required items, and optional ones answered).
+This app runs a store's daily checklists on a phone, with a sign-off and findings. A supermarket chain's stores run the same checklists every day: pre-opening, section readiness, close-down, promotion readiness, the night hand-over. Staff who sign in to iVendNext Desk (supervisors, section heads and managers) open **Checklists** in the handheld's browser, or on any phone or PC. They pick their store once, tap today's checklist and answer it: one tap an item, a figure where an item has a range, a photo where it asks for one. A *No*, or a figure outside its range, raises a **finding** at once, with an owner, a fix-by date and a to-do for the owner. The owner sets it *Resolved* when it is fixed. A supervisor opens **Certify checklists**, which names any required item still without an answer, and certifies the run itself in Desk with **Certify** (offered once every required item has an answer). Each run carries a **score**: the share of its items in order (required items, and optional ones answered).
 
 ![The Pre-opening checklist on a phone, certified: each item in order or a finding, who answered, and the score](screenshots/02_run.png)
 
@@ -56,8 +56,8 @@ The tests: `python3 -m unittest discover -s samples/s66_store_tasks/tests -p 'te
 
 - In Desk, open the *Pre-opening* template, tick *Opens every day*, list a store and set *Opens at* to a time that has passed.
 - Within a quarter of an hour the run is open. Open *Partner pages*, then *Checklists*, pick the store, open *Pre-opening* and answer it: type 7 for the chiller.
-- The finding is in *PP TSK Finding* (and *PP TSK Open findings*) and the store's owner has a to-do. Open *Certify checklists* as a supervisor: it says which required items have no answer.
-- Set the finding to *Resolved*: its to-do closes on the next pass.
+- The finding is in *PP TSK Finding* (and *PP TSK Open findings*) and the store's owner has a to-do. Open *Certify checklists* as a supervisor: it says which required items have no answer, and names the run to open in Desk (**Checklist run**), where **Certify** is offered once every required item has an answer.
+- Use **Actions**, **Resolve** on the finding (or close its to-do): the next pass closes the to-do (or resolves the finding).
 
 ## How it knows who is answering
 
@@ -78,6 +78,9 @@ The site opens the page with a context that it signs with the page's secret, and
 - Removing the app does not touch the to-dos it made: resolve or cancel the open findings and let a pass run first, or a to-do still open stays in its owner's list (the site then refuses to edit it, as its record type is gone).
 
 ## Versions
+
+### 0.2.0
+Certifying is the run's own workflow step: **Certify** on the run in Desk, for *PP TSK Supervisor*, offered only once every required item has an answer (its condition reads the run's rows: the same rule as before). *Certify checklists* lists the runs, names the missing items, and names each run to open in Desk. A finding is resolved or cancelled with its own workflow's **Resolve** and **Cancel**; closing its to-do still resolves it at the next pass. The typed *Status* follows each step, so the Desk action, the reports and the overdue e-mail are unchanged. The next pass fills a certified run's *Certified by* and *Certified at* from the step. The services, the feed and the Desk action are unchanged, so an update keeps them on.
 
 ### 0.1.6
 

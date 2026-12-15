@@ -9,7 +9,7 @@ each day's checklists (standard library only).
     POST /tsk/api/run       {"t", "run"}                     → 200 {"run": {…, "rows": […]}}
     POST /tsk/api/answer    {"t", "run", "row", "answer"}    → 200 {"row", "score", "finding"} | refused
     POST /tsk/api/photo     {"t", "run", "row", "image"}     → 200 {"row", "score"} | refused (a JPEG, base64)
-    POST /tsk/api/certify   {"t", "run", "note"}             → 200 {"run"} | refused
+    POST /tsk/api/certify   {"t", "run"}                     → refused: certify on the run in Desk (its Certify step, 0.2.0)
     GET  /health            200 {"ok": 1, "zones": …}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
     a schedule ``pass`` (every 15 minutes): opens each day's runs, closes the to-dos of findings that are resolved
@@ -19,11 +19,14 @@ checklists* (``certify``, which the site opens only for the roles its page names
 with that page's own secret and puts the signed-in user in it (``page_send_user``). ``/tsk/api/open`` checks that
 signature and its expiry (``read_context``), then hands the page a session of its own, signed with the same page's
 secret, so a walk round the store longer than the context's fifteen minutes is not cut off. Every answer is written
-under that user's name; only a session from *Certify checklists* may certify. The page holds no secret.
+under that user's name. Since 0.2.0 a supervisor certifies on the run itself in Desk, with the workflow's *Certify*
+step (offered once every required item has an answer); *Certify checklists* lists the runs and names each one to open in Desk.
+The page holds no secret.
 
 **What it writes** (as the app's own user, through the record API): the run's answers, score and certification; a photo
 (a private File attached to the run); a finding (*PP TSK Finding*, the app's own record) with a to-do (*ToDo*) for its
-owner, each once; the day's runs; and a to-do closed when its finding is resolved. Nothing posts, and no customer is read.
+owner, each once; the day's runs; a to-do closed when its finding is resolved; a finding resolved (its workflow's
+*Resolve*) when its owner closed the to-do; and a certified run's *Certified by* and *Certified at*, from the step. Nothing posts, and no customer is read.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the app's user), IVN_RUN_SECRET and IVN_CERTIFY_SECRET
@@ -99,6 +102,14 @@ REFUSED = "The app may not read or write what it needs. Ask whoever looks after 
 GONE = "This checklist is no longer there. Go back and open it again."
 SIGNED_OFF = "This checklist is certified: it takes no more answers."
 CERTIFY_ONLY = "Certify from Certify checklists. Ask your manager for the supervisor's role if you certify."
+CERTIFY_IN_DESK = ("Certify on the run in iVendNext: open Checklist run, pick this run, add a note if you like, save, "
+                   "then Actions, Certify.")
+
+
+def legacy(run: dict) -> bool:
+    """A run of a retailer still on 0.1.2: its record type has no workflow, so the record carries no workflow_state."""
+    return "workflow_state" not in run
+
 LATE = "Your page ran out. Open Checklists again: your answers are kept."
 BUSY = "Someone else saved this checklist at the same moment. Tap your answer again."
 UNREACHABLE = "iVendNext did not answer. Tap Send again."
@@ -443,7 +454,7 @@ class Service:
         return {"name": run["name"], "template": run.get("template"), "store": run.get("store"),
                 "run_date": run.get("run_date"), "due": run.get("due"), "status": run.get("status"),
                 "score": tsk.score(rows), "findings": tsk.findings(rows), "certified_by": run.get("certified_by"),
-                "certified_at": run.get("certified_at"), "missing": tsk.missing(rows),
+                "certified_at": run.get("certified_at"), "missing": tsk.missing(rows), "legacy": legacy(run),
                 "rows": [_page_row(r) for r in rows]}
 
     # ── writes ──
@@ -570,6 +581,7 @@ class Service:
         return {"state": "saved", "run": self.page_run(saved)}
 
     def certify(self, door, site: str, user: str, mode: str, body: dict) -> dict:
+        """0.2.0: certification is the run's own workflow step in Desk; a page from before it is told where."""
         if mode != "certify":
             raise _Answer(200, _refused(CERTIFY_ONLY))
         note = body.get("note") if isinstance(body.get("note"), str) else ""
@@ -579,8 +591,9 @@ class Service:
                 return {"state": "saved", "run": self.page_run(run)}
             rows = run.get("answers") or []
             why = tsk.refusal_to_certify(rows)
-            if why:
-                return _refused(why, run=self.page_run(run))
+            if why or not legacy(run):      # 0.2.0: the run's own Certify step; the page only names what is missing
+                return _refused(why or CERTIFY_IN_DESK, run=self.page_run(run))
+            # a retailer still on 0.1.2 (its runs have no workflow): certified here, as before, until it updates
             at = self.site_now(door, site).strftime("%Y-%m-%d %H:%M:%S")
             try:
                 saved = door.update(tsk.RUN, run["name"], {
@@ -703,9 +716,36 @@ class Service:
             finished |= {r["reference_name"] for r in door.rows(
                 tsk.TODO, ["reference_name"], [["reference_type", "=", tsk.FINDING_DT], ["reference_name", "in", part],
                                                ["status", "=", "Closed"]], limit=len(part))}
-        for name in sorted(finished):
-            door.update(tsk.FINDING_DT, name, {"status": tsk.F_RESOLVED, "action": tsk.CLOSED_FROM_TODO})
+        for name in sorted(finished):          # the workflow's Resolve, which the app's role may take (0.2.0)
+            door.update(tsk.FINDING_DT, name, {"workflow_state": tsk.FINDING_RESOLVED, "status": tsk.F_RESOLVED,
+                                               "action": tsk.CLOSED_FROM_TODO})
         return len(finished)
+
+    def into_steps(self, door) -> int:
+        """An updated retailer's runs and findings from before the workflows: each put in the step its typed Status
+        says (the framework starts every record without a step at the first one, Open), through the app's own role."""
+        moved = 0
+        for dt, status, state in ((tsk.RUN, tsk.CERTIFIED, tsk.RUN_CERTIFIED), (tsk.FINDING_DT, tsk.F_RESOLVED, tsk.FINDING_RESOLVED),
+                                  (tsk.FINDING_DT, tsk.F_CANCELLED, f"{tsk.PREFIX} Cancelled")):
+            try:
+                found = door.rows(dt, ["name"], [["status", "=", status], ["workflow_state", "!=", state]], limit=500)
+            except TenantError as e:
+                if e.code == 417:       # a retailer not yet updated has no workflow on these records: nothing to move
+                    return moved
+                raise
+            for r in found:
+                door.update(dt, r["name"], {"workflow_state": state})
+                moved += 1
+        return moved
+
+    def sign_certified(self, door) -> int:
+        """A run certified with the workflow's step since the last pass: its Certified by and Certified at, read from that
+        step's own save (a certified run is changed by nobody after it but a System Manager), for the report and page."""
+        done = door.rows(tsk.RUN, ["name", "modified_by", "modified"], [["status", "=", tsk.CERTIFIED],
+                                                                         ["certified_by", "is", "not set"]], limit=500)
+        for r in done:
+            door.update(tsk.RUN, r["name"], {"certified_by": r.get("modified_by"), "certified_at": r.get("modified")})
+        return len(done)
 
     def pass_all(self, seconds: float = 900) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
@@ -717,8 +757,9 @@ class Service:
                 if door is None:
                     out[site] = {"state": "not_set_up"}
                     continue
+                signed = self.sign_certified(door)      # first: the pass's own writes below never pass for the certifier
                 out[site] = {"opened": self.open_runs(door, site), "resolved": self.close_findings(door),
-                             "closed": self.close_todos(door)}
+                             "closed": self.close_todos(door), "signed": signed, "in_step": self.into_steps(door)}
             except TenantError as e:
                 out[site] = {"error": str(e)}
             finally:

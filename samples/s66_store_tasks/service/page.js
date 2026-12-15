@@ -134,7 +134,7 @@
     var answered = run.rows.filter(function (r) { return r.result; }).length;
     var words = answered + " of " + run.rows.length + " answered · score " + run.score + " %";
     if (run.findings) words += " · " + run.findings + (run.findings === 1 ? " finding" : " findings");
-    if (run.status === "Certified") words += " · certified by " + run.certified_by;
+    if (run.status === "Certified") words += " · certified" + (run.certified_by ? " by " + run.certified_by : "");
     else {
       /* the line that says she is finished: every starred item answered (KITAPPSOWED's re-walk: no Done anywhere) */
       var starred = run.rows.some(function (r) { return r.required; });
@@ -146,7 +146,13 @@
     text($("progress"), words);
     var list = $("rows"); list.textContent = "";
     run.rows.forEach(function (r) { list.appendChild(drawRow(run, r)); });
-    show("sign", state.mode === "certify" && run.status !== "Certified");
+    var left = run.missing || [];
+    if (state.mode === "certify" && run.status !== "Certified" && left.length)    /* the step is not offered yet: say why */
+      note("Not yet: " + left.length + (left.length === 1 ? " required item has" : " required items have") + " no answer: " +
+           left.slice(0, 5).join(", ") + (left.length > 5 ? " and " + (left.length - 5) + " more" : "") + ".");
+    show("sign", state.mode === "certify" && run.status !== "Certified" && !left.length);
+    text($("certify-run"), run.name);   /* Desk's frame may not open the window: the words name the place (partner_page.md) */
+    show("sign-desk", !run.legacy); show("sign-here", !!run.legacy);   /* a retailer still on 0.1.2 certifies here, as before */
   }
 
   function drawRow(run, r) {
@@ -189,13 +195,13 @@
       /* what happens next, as the owner's to-do says it (tsk.py), the finding and the to-dos one tap away (KITAPPSOWED3) */
       li.appendChild(line("tsk-q-res tsk-q-found", ["Not in order. Finding ", r.finding || "",
         mine ? " is on " : " is on the to-do list of " + who + ", who fixes it.",
-        mine ? TODO_PLACE : "", mine ? ": fix it, then set the finding to Resolved." : ""]));
+        mine ? TODO_PLACE : "", mine ? ": fix it, then Actions, Resolve on it, or close the to-do." : ""]));
       if (by) li.appendChild(make("p", "tsk-q-by", by.trim()));
     } else if (r.result) {
       li.appendChild(make("p", "tsk-q-res", "In order." + by));
       /* a finding stays with its owner, even when the item is answered again in order */
       if (r.finding) li.appendChild(line("tsk-q-res tsk-q-found", ["Finding ", r.finding || "",
-        mine ? " is still open: set it to Resolved once it is fixed." : " is still open with " + who + "."]));
+        mine ? " is still open: Actions, Resolve on it once it is fixed." : " is still open with " + who + "."]));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));
     return li;
@@ -285,7 +291,7 @@
     }, Promise.resolve());
   });
 
-  /* ── certification ── */
+  /* ── certification: the run's own Certify step in Desk (0.2.0); on a retailer still on 0.1.2, here, as before ── */
   $("certify").addEventListener("click", function () {
     var run = state.run;
     if (!run) return;

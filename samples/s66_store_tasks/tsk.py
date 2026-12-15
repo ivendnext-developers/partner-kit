@@ -5,7 +5,9 @@ figures that are in order, and a unit), *Photo* or *Text*; whether it is require
 days. A **run** is one store's checklist for one day; its questions are copied from the template the first time it is
 opened. An **answer** is graded here (``grade``): *Yes* is in order and *No* is a finding; a number outside its range is
 a finding; a photo or a text is in order once given. The run's *score* is the share of its items answered and in order.
-A supervisor's certification is refused while a required item has no answer (``missing``). An item out of order is a
+A supervisor certifies a run with the workflow's *Certify* step, offered only once every required item has an answer
+(``CERTIFY_CONDITION``, the same rule as ``missing``); the step and the finding's *Resolve* and *Cancel* keep the typed
+*Status* in step (version 0.2.0). An item out of order is a
 **finding** (the app's own record, with its owner, its fix-by date and its status) and a to-do for the owner.
 
 The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP TSK``; the App library's app is
@@ -32,16 +34,21 @@ NUMBER_RE = re.compile(r"^\s*[-+]?(\d+(\.\d*)?|\.\d+)\s*$")
 
 PREFIX = "PP TSK"
 TEMPLATE = RUN = ANSWER = FINDING_DT = SUPERVISOR = ""
+RUN_CERTIFIED = FINDING_RESOLVED = ""          # the workflow states (prefixed), written beside the typed status
+# the Certify step's condition, on the run's own rows: missing() in the site's words (a row's Required is 0 or 1 there);
+# a run nobody has opened has no rows yet (its questions are copied at its first opening): never certified empty
+CERTIFY_CONDITION = "doc.answers and not [a for a in doc.answers if a.required and not a.result]"
 APP_ID = ""
 
 
 def use_prefix(prefix: str) -> None:
     """Name every record type, role and field from the app's prefix (``PP TSK``, or ``IVENDNEXT TSK``)."""
-    global PREFIX, TEMPLATE, RUN, ANSWER, FINDING_DT, SUPERVISOR, APP_ID
+    global PREFIX, TEMPLATE, RUN, ANSWER, FINDING_DT, SUPERVISOR, APP_ID, RUN_CERTIFIED, FINDING_RESOLVED
     PREFIX = prefix.strip() or "PP TSK"
     TEMPLATE, RUN, ANSWER = f"{PREFIX} Template", f"{PREFIX} Run", f"{PREFIX} Answer"
     FINDING_DT = f"{PREFIX} Finding"
     SUPERVISOR = f"{PREFIX} Supervisor"
+    RUN_CERTIFIED, FINDING_RESOLVED = f"{PREFIX} Certified", f"{PREFIX} Resolved"
     APP_ID = PREFIX.lower().replace(" ", "_")
 
 
@@ -219,7 +226,7 @@ def new_finding(run: dict, row: dict, owner: str, due: datetime.date, answered_b
 
 
 def todo_text(subj: str, due: datetime.date) -> str:
-    return f"<p>{html.escape(subj)}</p><p>Fix it by {due.isoformat()}, then set the finding to Resolved.</p>"
+    return f"<p>{html.escape(subj)}</p><p>Fix it by {due.isoformat()}, then use Actions, Resolve on the finding, or close this to-do.</p>"
 
 
 # ── the day's runs ──

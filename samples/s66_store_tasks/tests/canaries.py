@@ -23,9 +23,32 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S, R = "service/app.py", "tsk.py"
 T = "test_service."
+M = "manifest.json"
+K = "tsk.py"
+W = "test_workflow.WorkflowTest."
 RU = "test_rules."
 
 CANARIES = [
+    ("the page never certifies by itself", S, "                return _refused(why or CERTIFY_IN_DESK, run=self.page_run(run))",
+     "                return {\"state\": \"saved\", \"run\": self.page_run(run)}", T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
+    ("the page names the blank required items", S, "return _refused(why or CERTIFY_IN_DESK,", "return _refused(CERTIFY_IN_DESK,",
+     T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
+    ("a retailer still on 0.1 still certifies", S, "            if why or not legacy(run):", "            if True:",
+     T + "AnswerTest.test_a_retailer_still_on_0_1_certifies_on_the_page_as_before"),
+    ("a retailer not yet updated passes quietly", S, "                if e.code == 417:       # a retailer not yet updated", "                if False:       # a retailer not yet updated",
+     T + "PassTest.test_a_retailer_not_yet_updated_passes_with_nothing_to_put_in_step"),
+    ("a run nobody opened is never certified empty", "tsk.py", 'CERTIFY_CONDITION = "doc.answers and not [', 'CERTIFY_CONDITION = "not [',
+     W + "test_certify_is_offered_only_when_no_required_item_lacks_its_answer"),
+    # 0.2.0: certification and findings as workflows
+    ("an optional item never holds the Certify step", "tsk.py", 'CERTIFY_CONDITION = "doc.answers and not [a for a in doc.answers if a.required and not a.result]"',
+     'CERTIFY_CONDITION = "not [a for a in doc.answers if not a.result]"', W + "test_certify_is_offered_only_when_no_required_item_lacks_its_answer"),
+    ("a run with an unanswered required item is never certified", "manifest.json", '"allowed": "PP TSK Supervisor",\n     "allow_self_approval": 1,\n     "condition": "doc.answers and not [a for a in doc.answers if a.required and not a.result]",',
+     '"allowed": "PP TSK Supervisor",\n     "allow_self_approval": 1,\n     "condition": "1",', W + "test_certify_is_offered_only_when_no_required_item_lacks_its_answer"),
+    ("the certified state writes the typed Status", "manifest.json", '"update_value": "Certified",', '"update_value": "Open",', W + "test_each_state_writes_the_typed_status"),
+    ("old records take the step their status says", S, '                door.update(dt, r["name"], {"workflow_state": state})', "                pass",
+     T + "PassTest.test_an_updated_retailers_old_runs_and_findings_take_the_step_their_status_says"),
+    ("the pass signs a certified run", S, '"closed": self.close_todos(door), "signed": signed, "in_step": self.into_steps(door)}', '"closed": self.close_todos(door), "signed": 0, "in_step": self.into_steps(door)}',
+     T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
     # who is answering
     ("the context's signature is checked", S,
      "    if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).digest(), got):\n        return None, \"unknown\"",
@@ -55,8 +78,6 @@ CANARIES = [
      RU + "RunTest.test_the_score_counts_required_items_and_answered_optional_ones"),
     ("a certification waits for required items", R, '    if not left:\n        return ""', '    if True:\n        return ""',
      RU + "RunTest.test_a_certification_waits_for_required_items_only"),
-    ("the service refuses a certification with blank required items", S, "            if why:\n                return _refused(why",
-     "            if False:\n                return _refused(why", T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
     ("a certified run takes no more answers", S, '            if run.get("status") == tsk.CERTIFIED:\n                raise _Answer(200, _refused(SIGNED_OFF))\n            rows',
      "            if False:\n                raise _Answer(200, _refused(SIGNED_OFF))\n            rows",
      T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
@@ -95,8 +116,8 @@ CANARIES = [
      T + "PassTest.test_a_site_with_no_retail_store_mark_opens_only_named_stores"),
     ("only a resolved finding's to-do closes", S, '            if t.get("reference_name") in done:', "            if True:",
      T + "PassTest.test_a_resolved_finding_closes_its_todo_on_the_next_pass"),
-    ("a to-do closed in Desk resolves its finding", S, '            door.update(tsk.FINDING_DT, name, {"status": tsk.F_RESOLVED, "action": tsk.CLOSED_FROM_TODO})',
-     "            pass", T + "PassTest.test_a_todo_its_owner_closed_resolves_its_finding"),
+    ("a to-do closed in Desk resolves its finding", S, '                                               "action": tsk.CLOSED_FROM_TODO})',
+     '                                               "action": tsk.CLOSED_FROM_TODO}) if False else None', T + "PassTest.test_a_todo_its_owner_closed_resolves_its_finding"),
     # the routes
     ("a test call is checked with the page's own secret", S, "            if stamp and hmac.compare_digest(want, sig):", "            if stamp:",
      T + "RoutesTest.test_a_test_call_is_checked_with_the_pages_own_secret"),
