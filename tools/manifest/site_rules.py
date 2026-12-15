@@ -13,6 +13,9 @@ them first, in the words the install would use:
    only instead, or give it a default.
 4. **A notification's subject holds at most 140 characters,** as written (a Jinja branch counts in full): *"'Subject' (...)
    will get truncated, as max characters allowed is 140"* (APPFV item 9, 15 Dec).
+5. **A list mark never goes on a record type with a workflow** (or one that is submitted): the workflow already shows each
+   row's state. *"A submitted record's label says what can be done with it; a mark goes on a record type without one."*
+   (the POS app's ``list_mark.py`` ``validate_mark``; APPF item 10, 16 Dec).
 
     python3 tools/manifest/site_rules.py samples/s33_click_and_collect/manifest.json    # exit 0 = none; 1 = refused
 
@@ -65,6 +68,12 @@ def refusals(m: dict) -> list[dict]:
             out.append({"where": f"notifications[{i}]", "name": n.get("name"),
                         "reason": f"the subject is {len(sub)} characters as written; the shop keeps at most {SUBJECT_MAX} "
                                   "(it will get truncated, and the install stops): shorten it, a Jinja branch counted in full"})
+    flowed = {w.get("document_type") for w in _rows(m, "workflows") if w.get("is_active", 1) not in (0, "0", False)}
+    for i, mk in enumerate(_rows(m, "list_marks")):
+        if mk.get("record_type") in flowed:
+            out.append({"where": f"list_marks[{i}]", "name": mk.get("label"),
+                        "reason": "A submitted record's label says what can be done with it; a mark goes on a record type "
+                                  "without one: this record type has a workflow, which shows each row's state already"})
     return out
 
 

@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""S73's canaries: each test that guards what is left to hand over, the stock items only, a line followed once, why a
+line closes, the till's sales not yet booked, the oldest order first, a line first seen with stock never announced, a
+told line kept, only what changed written, the reads' filters, a refused line and the library copy's prefix, must go RED
+when that check is removed. For each mutation this copies the sample (and the kit folders it uses) to a temporary
+folder, runs the one test named on the unmutated copy (it must pass, else BROKEN), applies ONE change (the anchor must
+match exactly once, and a Python mutant must compile), runs the test again, and reports RED (the test caught it) or
+GREEN (a dead test). The runner is S71's: a defect here is a defect there.
+
+    python3 samples/s73_orders_waiting/tests/canaries.py      # exit 0 only when every canary is RED
+"""
+
+from __future__ import annotations
+
+import os
+import py_compile
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+S, R = "service/app.py", "wfs.py"
+T = "test_service."
+RU = "test_rules."
+M = "test_manifest."
+
+CANARIES = [
+    ("what is left is in the stock unit", R,
+     '    return round(num(row.get("stock_qty")) - num(row.get("delivered_qty")) * (num(row.get("conversion_factor")) or 1.0), ROUND)',
+     '    return round(num(row.get("stock_qty")) - num(row.get("delivered_qty")), ROUND)', RU + "DeliverTest.test_what_is_left_is_in_the_stock_unit"),
+    ("only stock items are followed", R, ' or r.get("item_code") not in stock_items:', ":",
+     RU + "NewLinesTest.test_each_undelivered_stock_line_of_a_till_order_makes_one_waiting_line"),
+    ("a line is followed once", R, "            kept.add(row)\n", "",
+     RU + "NewLinesTest.test_two_invoices_naming_one_order_make_its_lines_once"),
+    ("a closed order makes no line", R, ' or order["status"] in ("Closed", "Completed"):', ":",
+     RU + "NewLinesTest.test_a_line_already_followed_or_an_order_closed_makes_none"),
+    ("a dropped row closes the line", R, "    if row is None:", "    if False:", RU + "ClosingTest.test_why_a_line_closes"),
+    ("a closed order closes the line", R, '    if order["status"] == "Closed":', "    if False:", RU + "ClosingTest.test_why_a_line_closes"),
+    ("the till's sales not yet booked count", R, '        out[k] = out.get(k, 0.0) - num(s.get("qty"))', "        pass",
+     RU + "StockTest.test_stock_on_hand_less_the_tills_sales_not_yet_booked"),
+    ("the oldest order first", R, '    for ln in sorted(lines, key=lambda x: (str(x.get("ordered_on") or ""), str(x.get("name") or ""))):',
+     "    for ln in lines:", RU + "StockTest.test_the_oldest_order_takes_the_units_first"),
+    ("first seen with stock is never announced", R, "        return HAD if first_seen else IN_STOCK", "        return IN_STOCK",
+     RU + "StateTest.test_waiting_comes_in_only_after_it_waited"),
+    ("gone again goes back", R, "    if state in (IN_STOCK, HAD) and not is_covered:", "    if False:",
+     RU + "StateTest.test_gone_again_goes_back_to_waiting_but_told_stays"),
+    ("an unchanged line is not written", R, "        if change:\n            out.append", "        if True:\n            out.append",
+     RU + "PlanTest.test_only_what_changed_is_written"),
+    ("the store's person follows the store", R, '        if (before.get("tell") or "") != tell:', "        if False:",
+     RU + "PlanTest.test_only_what_changed_is_written"),
+    ("the stock read leaves out the order rows", S, '            ["POS Invoice Item", "transaction_mode", "!=", "Order"]]), items)', "            ]), items)",
+     T + "PassTest.test_the_stock_read_leaves_out_the_order_rows_and_merged_sales"),
+    ("the first pass reads ninety days", S, "                days=wfs.FIRST_DAYS)", "                days=1)",
+     T + "PassTest.test_the_first_pass_reads_ninety_days_and_later_ones_from_the_newest_order"),
+    ("the next pass reads from the newest order", S, '        day = str((newest[0] or {}).get("ordered_on") or "")[:10] if newest else ""',
+     '        day = ""', T + "PassTest.test_the_first_pass_reads_ninety_days_and_later_ones_from_the_newest_order"),
+    ("other orders' holds are not offered", R, '        others = max(0.0, num(b.get("reserved_qty")) - ours.get(k, 0.0))', "        others = 0.0",
+     RU + "StockTest.test_units_another_order_holds_are_not_offered_but_our_own_are"),
+    ("a sale for later delivery is held", S, '                ["POS Invoice Item", "transaction_mode", "=", "FulFillment"],',
+     '                ["POS Invoice Item", "transaction_mode", "=", "Nothing"],', T + "PassTest.test_a_sale_for_later_delivery_and_a_web_orders_hold_keep_it_waiting"),
+    ("a closed line is never made again", S, '            lambda b: door.rows(wfs.LINE, ["order_line"], [["sales_order", "in", b]]), new_orders)}',
+     "            lambda b: [], new_orders)}",
+     T + "PassTest.test_a_closed_line_is_never_made_again"),
+    ("the oldest order is followed first", R, '    for inv in sorted(invoices, key=lambda i: (str(i.get("posting_date") or ""), str(i.get("name") or ""))):',
+     "    for inv in invoices:", RU + "NewLinesTest.test_the_oldest_order_is_followed_first"),
+    ("a refused line does not stop the pass", S, "                except TenantError as e:\n                    print(json.dumps({\"line_failed\": \"made\"",
+     "                except KeyError as e:\n                    print(json.dumps({\"line_failed\": \"made\"", T + "PassTest.test_a_refused_line_is_counted_and_the_pass_goes_on"),
+    ("the library copy needs its prefix", S, "        if self.app and not prefix:", "        if False:",
+     T + "SettingsTest.test_the_library_copy_needs_its_prefix"),
+    ("a store-fenced user opens a line taken elsewhere", "manifest.json", '"ignore_user_permissions": 1', '"ignore_user_permissions": 0',
+     M + "ManifestTest.test_a_store_fenced_user_opens_a_line_taken_at_another_store"),
+]
+
+def run(name, path, anchor, mutant, test) -> tuple[str, str]:
+    tmp = tempfile.mkdtemp(prefix="s73-canary-")
+    try:
+        kit = os.path.dirname(os.path.dirname(ROOT))
+        dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
+        shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "screenshots"))
+        for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
+            shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
+        base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                              capture_output=True, text=True, timeout=120)
+        if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing
+            return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
+        f = os.path.join(dest, path)
+        src = open(f, encoding="utf-8").read()
+        if src.count(anchor) != 1:
+            return "BROKEN", f"anchor found {src.count(anchor)} times"
+        open(f, "w", encoding="utf-8").write(src.replace(anchor, mutant))
+        if f.endswith(".py"):
+            py_compile.compile(f, doraise=True)
+        p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                           capture_output=True, text=True, timeout=120)
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        return ("RED" if p.returncode else "GREEN"), last
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    bad = 0
+    for c in CANARIES:
+        verdict, last = run(*c)
+        bad += verdict != "RED"
+        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    sys.exit(1 if bad else 0)
