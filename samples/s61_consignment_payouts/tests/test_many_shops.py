@@ -19,7 +19,7 @@ sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "serv
 import app  # noqa: E402
 import consign  # noqa: E402
 import shops  # noqa: E402
-from test_service import body, shop, signed  # noqa: E402
+from test_service import body, hooked, shop, signed  # noqa: E402
 
 APP, A, B = "ivendnext_csg", "shop-a.ivendnext.com", "shop-b.ivendnext.com"
 LIB = {"IVN_LIBRARY_APP": APP, "CSG_PREFIX": "IVENDNEXT CSG"}
@@ -43,7 +43,8 @@ class ManyShops(unittest.TestCase):
         self.store = shops.FileStore(os.path.join(self.tmp, "shops.json"))
         for site, n in ((A, "a"), (B, "b")):
             self.store.put(site, {"site": site, "url": f"https://{site}", "secrets": {
-                f"{APP}:sub:work": f"wk-{n}", f"{APP}:sub:pay": f"py-{n}", "user:csg@x": f"key-{n}:sec-{n}"}})
+                f"{APP}:sub:work": f"wk-{n}", f"{APP}:sub:pay": f"py-{n}", "user:csg@x": f"key-{n}:sec-{n}",
+                "IVENDNEXT CSG Pay check": f"hk-{n}"}})                 # 1.3.0: a webhook's secret, by its own name
         self.store.put("shop-c.ivendnext.com", {"site": "shop-c.ivendnext.com", "url": "https://shop-c.ivendnext.com",
                                                 "secrets": {f"{APP}:sub:work": "wk-c"}})     # no user key yet
         self.doors, self.refuse = {}, None
@@ -78,6 +79,13 @@ class ManyShops(unittest.TestCase):
     def test_each_button_has_its_own_secret(self):
         self.assertEqual(self.press("wk-a", A, sub="pay")[0], 401)
         self.assertEqual(self.press("py-a", A, sub="pay")[0], 200)
+
+    def test_the_pay_steps_webhook_is_checked_with_its_own_sites_webhook_secret(self):
+        raw = json.dumps({"doctype": consign.PAYOUT, "name": "CSG-P-00001", "event": "workflow_transition"}).encode()
+        for secret, site, want in (("py-a", A, 401), ("hk-b", A, 401), ("hk-a", None, 401), ("hk-a", A, 200)):
+            h = dict(hooked(raw, secret), **({shops.SITE_HEADER: site} if site else {}))
+            self.assertEqual(self.svc.handle("POST", "/csg/paying", h, raw)[0], want, (secret, site))
+        self.assertEqual(consign.HOOK, "IVENDNEXT CSG Pay check")
 
     def test_another_sites_secret_an_unknown_site_and_no_site_are_refused(self):
         for secret, site in (("wk-b", A), ("wk-a", B), ("wk-a", "shop-z.ivendnext.com"), ("wk-a", None)):
@@ -200,7 +208,8 @@ class Prefix(unittest.TestCase):
         self.assertEqual({c["fieldname"] for c in manifest["custom_fields"]},
                          {consign.FIELD + "consignor", consign.FIELD + "share"})
         self.assertEqual({s["state"] for s in manifest["workflows"][0]["states"]},
-                         {consign.DRAFT, consign.PAID, consign.CANCELLED})
+                         {consign.DRAFT, consign.PAYING, consign.PAID, consign.CANCELLED})
+        self.assertEqual([w["name"] for w in manifest["webhooks"]], [consign.HOOK])
         self.assertEqual(manifest["save_rules"][0]["rule_name"], consign.LOCK_RULE)
         self.assertEqual({a["record_type"] for a in manifest["desk_actions"]}, {consign.PAYOUT, consign.CONSIGNOR})
 

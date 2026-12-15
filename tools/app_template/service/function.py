@@ -38,6 +38,11 @@ class Headers:
     def get(self, name: str, default=None):
         return self._h.get(name.lower(), default)
 
+    def items(self):
+        """Every header, lower-cased: a receiver that also takes an older header by its ending (a webhook's signature,
+        recipes/webhook_receiver.md §2) looks through them."""
+        return self._h.items()
+
 
 def request(event: dict) -> tuple[str, str, Headers, bytes]:
     """(method, path, headers, the body's exact bytes) from the load balancer's event."""

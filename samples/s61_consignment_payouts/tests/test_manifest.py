@@ -45,10 +45,31 @@ class ManifestTest(unittest.TestCase):
     def test_only_the_apps_role_moves_a_payout_to_paid(self):
         wf = self.m["workflows"][0]
         to_paid = [t for t in wf["transitions"] if t["next_state"] == f"{P} Paid"]
-        self.assertEqual([(t["state"], t["allowed"]) for t in to_paid], [(f"{P} Draft", INT)])
+        self.assertEqual([(t["state"], t["allowed"]) for t in to_paid], [(f"{P} Draft", INT), (f"{P} Paying", INT)])
         self.assertEqual(sorted((t["state"], t["next_state"], t["allowed"]) for t in wf["transitions"]),
                          [(f"{P} Draft", f"{P} Cancelled", "Accounts User"), (f"{P} Draft", f"{P} Paid", INT),
-                          (f"{P} Paid", f"{P} Cancelled", "Accounts Manager")])
+                          (f"{P} Draft", f"{P} Paying", "Accounts Manager"),
+                          (f"{P} Paid", f"{P} Cancelled", "Accounts Manager"),
+                          (f"{P} Paying", f"{P} Draft", "Accounts Manager"), (f"{P} Paying", f"{P} Draft", INT),
+                          (f"{P} Paying", f"{P} Paid", INT)])
+
+    def test_no_two_steps_leave_one_state_by_one_action(self):
+        """A user holding both roles would land on the last one (the step's own lookup): never the app's own Pay."""
+        steps = [(t["state"], t["action"]) for t in self.m["workflows"][0]["transitions"]]
+        self.assertEqual(len(steps), len(set(steps)), steps)
+        paying = [s for s in self.m["workflows"][0]["states"] if s["state"] == f"{P} Paying"][0]
+        self.assertIn("Pay this payout", paying["message"])
+
+    def test_the_accounts_managers_pay_step_asks_the_service_to_check_it(self):
+        """1.3.0: paying is a person's workflow step; the money check stays the service's, after it."""
+        wf = self.m["workflows"][0]
+        (pay,) = [t for t in wf["transitions"] if t["next_state"] == f"{P} Paying"]
+        self.assertEqual((pay["state"], pay["action"], pay["allowed"], pay["tasks"]),
+                         (f"{P} Draft", f"{P} Pay", "Accounts Manager", [{"webhook": f"{P} Pay check"}]))
+        self.assertEqual(pay["condition"], "doc.worked_out_by and doc.paid_with and doc.paid_on")
+        self.assertLessEqual(len(pay["condition_words"]), 140)
+        paying = [s for s in wf["states"] if s["state"] == f"{P} Paying"]
+        self.assertEqual([s["allow_edit"] for s in paying], [INT])     # nobody types on a payout being checked
 
     def test_a_paid_or_cancelled_payout_is_locked_on_every_field_its_money_rests_on(self):
         rule = self.m["save_rules"][0]
@@ -66,10 +87,11 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((work["label"], work["service"], work["roles"]),
                          ("Work out the payout", "work", ["Accounts User", "Accounts Manager"]))
         self.assertEqual((pay["label"], pay["service"], pay["roles"]), ("Pay this payout", "pay", ["Accounts Manager"]))
-        for a in (work, pay):
-            self.assertEqual((a["record_type"], a["placement"], a["send_fields"], a["conditions"]),
-                             (f"{P} Payout", "form", "name",
-                              [{"field": "workflow_state", "operator": "=", "value": f"{P} Draft"}]))
+        self.assertEqual(work["conditions"], [{"field": "workflow_state", "operator": "=", "value": f"{P} Draft"}])
+        self.assertEqual(pay["conditions"], [{"field": "workflow_state", "operator": "!=", "value": f"{P} Paid"},
+                                             {"field": "workflow_state", "operator": "!=", "value": f"{P} Cancelled"}])
+        for a in (work, pay):                     # Pay this payout also finishes a Paying payout (1.3.0)
+            self.assertEqual((a["record_type"], a["placement"], a["send_fields"]), (f"{P} Payout", "form", "name"))
             self.assertLessEqual(len(a["confirm_text"]), 140)
 
     def test_nobody_but_a_system_manager_deletes_a_payout(self):
@@ -97,7 +119,11 @@ class ManifestTest(unittest.TestCase):
                          (f"{P} Consignor", "share_shown", "scale", "share"))
 
     def test_the_addresses_are_the_services(self):
-        self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]])
+        self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]]
+                         + [w["url"] for w in self.m["webhooks"]])
+        (hook,) = self.m["webhooks"]               # 1.3.0: the Pay step's webhook, on its own address
+        self.assertEqual((hook["doctype"], hook["event"], hook["url"].rsplit("/", 1)[1]),
+                         (f"{P} Payout", "workflow_transition", "paying"))
         self.assertEqual({s["key"]: s["point"] for s in self.m["extension_subscriptions"]},
                          {"work": "desk_action", "pay": "desk_action", "owe": "desk_action"})
 
