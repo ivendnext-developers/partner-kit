@@ -52,6 +52,8 @@ class ManifestTest(unittest.TestCase):
         for k in ("status", "stores_worked", "what_happened", "worked_out_at", "working_until"):
             self.assertTrue(self.run[k].get("read_only") and self.run[k].get("no_copy"), k)
         self.assertTrue(self.run["working_until"].get("hidden"))
+        self.assertTrue(self.run["from_date"].get("no_copy") and self.run["to_date"].get("no_copy"))   # a copy: the last four weeks
+        self.assertNotIn("Connections", self.run["what_happened"]["description"])
         self.assertFalse(self.run["stores"].get("read_only"))                 # the buyer names the stores
         self.assertFalse(any(self.run[k].get("reqd") for k in ("from_date", "to_date", "stores")))   # blank is a choice
 
@@ -65,9 +67,11 @@ class ManifestTest(unittest.TestCase):
         line = {p["role"]: sorted(k for k, v in p.items() if v == 1) for p in self.types[lsr.LINE]["permissions"]}
         for buyer in ("Stock Manager", "Stock User"):
             self.assertTrue({"create", "read", "write", "report"} <= set(run[buyer]), buyer)
-            self.assertNotIn("delete", run[buyer])
             self.assertTrue({"read", "report"} <= set(line[buyer]), buyer)
-            self.assertFalse({"write", "create", "delete"} & set(line[buyer]), buyer)
+            self.assertFalse({"write", "create"} & set(line[buyer]), buyer)
+        # a wrong run, and its lines, are removed by the buyer's manager; a buyer removes nothing
+        self.assertTrue("delete" in run["Stock Manager"] and "delete" in line["Stock Manager"])
+        self.assertFalse("delete" in run["Stock User"] or "delete" in line["Stock User"])
         self.assertEqual(run[ROLE], ["read", "write"])
         self.assertEqual(line[ROLE], ["create", "delete", "read", "write"])
 
@@ -106,9 +110,10 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(p["property"], "documentation")
             self.assertTrue(p["value"].startswith(DOCS), p["value"])
 
-    def test_the_run_is_found_as_lost_sales_and_shows_its_lines(self):
+    def test_the_run_is_found_as_lost_sales(self):
         self.assertEqual(self.m["translations"][0]["words"][lsr.RUN], "Lost sales")
-        self.assertEqual(self.types[lsr.RUN]["links"], [{"link_doctype": lsr.LINE, "link_fieldname": "run"}])
+        # no Connections link to the lines: the install makes the run before the line type exists (bench, 16 Dec)
+        self.assertNotIn("links", self.types[lsr.RUN])
 
     def test_the_feed_registration_is_frozen(self):
         self.assertEqual(self.m["registered_applications"], [FEED])

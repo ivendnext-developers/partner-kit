@@ -72,25 +72,35 @@ READERS = 8                          # reads at once
 WRITERS = 6                          # lines written or deleted at once
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 # one grouped read per record type and store: the taps by day and item (kit recipes/bulk_reads.md §1–2). The table is
-# joined, so each tap is a row; `count(*)` counts them, and the filter on the table's field keeps only sales with a tap
-TAP_FIELDS = ["posting_date", "custom_lost_sale.item_code as item_code", "count(*) as taps"]
+# joined, so each tap is a row; counting the table's own names counts them (the record API refuses `count(*)`: 'Field
+# not permitted in query: *', HTTP 417, bench 16 Dec), and the filter on the table's field keeps only sales with a tap
+TAP_FIELDS = ["posting_date", "custom_lost_sale.item_code as item_code", "count(`tabLost Sale`.name) as taps"]
 TAP_GROUP = "posting_date, item_code"
 TAPPED = ["Lost Sale", "item_code", "is", "set"]
 # the run's totals once it is done; never an alias that is one of the database's own words (LINES is: the customers'
 # release passes an alias unquoted, S68's lesson)
-TOTAL_FIELDS = ["count(*) as line_count", "sum(times_asked) as tap_count", "sum(no_sale_open) as day_count"]
+TOTAL_FIELDS = ["count(name) as line_count", "sum(times_asked) as tap_count", "sum(no_sale_open) as day_count"]
 SETTINGS_FIELDS = ("first_day_of_the_week", "time_zone")
 NOT_SET_UP = ("Lost sales is not set up yet: no key from this site has reached it. Ask whoever looks after "
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
 REFUSED = ("Lost sales may not read the sales, POS days, stores or stock, or write the run's lines. Ask whoever looks "
            "after iVendNext to check the app's user and its role.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
-LATE = "Your iVendNext took the press's time before a store was worked out. Press again in a minute."
+LATE = ("Your iVendNext was slow to answer. The run is Working and carries on by itself within 15 minutes: nothing to "
+        "press.")
+SLOW = "Your iVendNext was slow to answer, so nothing was worked out yet. Press again in a minute."
 DONE_ALREADY = "{0} is done: its lines stay as they were worked out. Make a new run for today's figures."
 BUSY = "{0} is being worked out right now ({1} of {2} stores so far). Open it again in a few minutes."
 NO_STORES = "{0}: no store to work out. Name the stores on the run, then press again."
+PASS_FAILED = ("Lost sales could not carry on: your iVendNext answered {0}. It tries again within 15 minutes; if this "
+               "stays, ask whoever looks after iVendNext.")
+PRESS_HOLD_S = BUDGET_S + 3          # a press holds its run this long, so the pass does not work it at the same time
 NO_DAY_TAPS = (" This site keeps no Not today taps with no sale open (its POS days have no lost sales table), so only "
                "the taps on sales are counted.")
+
+
+class Held(Exception):
+    """Another press or the pass is working the run out right now: (its name, stores worked out, stores)."""
 
 
 class TenantError(Exception):
@@ -275,9 +285,11 @@ class Service:
         return door.rows(doctype, TAP_FIELDS, filters, timeout=t.left(), group_by=TAP_GROUP)
 
     def work_store(self, door, run: str, store: str, tills: list, start, end, first: int, t: Clock) -> tuple[int, bool]:
-        """(the lines written for ``store``, whether the site has no taps on its POS days). The run's lines for the store
-        are deleted first, so a store worked out again is never counted twice."""
-        old = door.rows(lsr.LINE, ["name"], [["run", "=", run], ["store", "=", store]], timeout=t.left())
+        """(the lines written for ``store``, whether the site has no taps on its POS days). Every line of the store in
+        the run's weeks is deleted first, whatever run made it: the store, week and item read once, the latest run's
+        count, and a store worked out again is never counted twice."""
+        weeks = [lsr.week_of(start, first).isoformat(), lsr.week_of(end, first).isoformat()]
+        old = door.rows(lsr.LINE, ["name"], [["store", "=", store], ["week", "between", weeks]], timeout=t.left())
         together([lambda n=r["name"]: door.delete(lsr.LINE, n, timeout=t.left()) for r in old if r.get("name")], WRITERS)
         if not tills:                   # a store no till sells from has no taps
             return 0, False
@@ -328,8 +340,8 @@ class Service:
             lambda: door.rows("Warehouse", ["*"], [["is_group", "=", 0]], timeout=t.left()) if not stores else []])
         now = self.site_now(settings or {})
         stamp = now.strftime("%Y-%m-%d %H:%M:%S")
-        if press and str(doc.get("working_until") or "")[:19] > stamp:     # the pass is on it
-            return BUSY.format(name, done, len(stores)), "warning"
+        if str(doc.get("working_until") or "")[:19] > stamp:     # another press or the pass is on it
+            raise Held(name, done, len(stores))
         first = lsr.first_weekday((settings or {}).get("first_day_of_the_week"))
         span = lsr.period(doc, now.date(), first)
         if isinstance(span, str):
@@ -344,10 +356,10 @@ class Service:
                 return NO_STORES.format(name), "warning"
             start_up.update(from_date=start.isoformat(), to_date=end.isoformat(), status=lsr.WORKING, stores_worked=0,
                             what_happened=lsr.left_words(0, len(stores)))
-        if not press:                  # the pass holds the run while it works, so a press meanwhile does not double it
-            start_up["working_until"] = (now + datetime.timedelta(seconds=min(t.rest(), 900))).strftime("%Y-%m-%d %H:%M:%S")
-        if start_up:
-            door.update(lsr.RUN, name, start_up, timeout=t.left(SAVE_S))
+        # the press or the pass holds the run while it works, so another one meanwhile does not double it
+        hold = PRESS_HOLD_S if press else min(t.rest(), 900)
+        start_up["working_until"] = (now + datetime.timedelta(seconds=hold)).strftime("%Y-%m-%d %H:%M:%S")
+        door.update(lsr.RUN, name, start_up, timeout=t.left(SAVE_S))
         no_day, worked = False, 0
         for i in range(done, len(stores)):
             if press and self.press_stores and worked >= self.press_stores:
@@ -367,16 +379,20 @@ class Service:
                 break
         note = NO_DAY_TAPS if no_day else ""
         if done < len(stores):
-            if not press and t.rest() > 1:
+            if t.rest() > 1:           # let go: the pass, or the buyer's next press, carries on at once
                 door.update(lsr.RUN, name, {"working_until": None}, timeout=t.left(SAVE_S))
-            if press and not worked:   # the press's time went before its first store: nothing to say but that
+            if press and not worked:   # the site was slow before the first store: the pass carries on
                 return LATE, "warning"
             return lsr.left_words(done, len(stores)) + note, "success"
-        (totals,) = door.rows(lsr.LINE, TOTAL_FIELDS,
-                              [["run", "=", name]], timeout=t.left()) or [{}]
-        words = lsr.done_words(len(stores), totals, start, end) + note
-        door.update(lsr.RUN, name, {"status": lsr.DONE, "stores_worked": len(stores), "what_happened": words,
-                                    "worked_out_at": stamp, "working_until": None}, timeout=t.left(SAVE_S))
+        try:
+            (totals,) = door.rows(lsr.LINE, TOTAL_FIELDS, [["run", "=", name]], timeout=t.left()) or [{}]
+            words = lsr.done_words(len(stores), totals, start, end) + note
+            door.update(lsr.RUN, name, {"status": lsr.DONE, "stores_worked": len(stores), "what_happened": words,
+                                        "worked_out_at": stamp, "working_until": None}, timeout=t.left(SAVE_S))
+        except TenantError as e:       # every store is worked out: the next pass only marks it Done
+            if not _late(e):
+                raise
+            return (LATE, "warning") if press else (lsr.left_words(done, len(stores)), "success")
         return words, "success"
 
     # ---- the press -------------------------------------------------------------------------------------------------
@@ -399,34 +415,48 @@ class Service:
             return 200, lsr.message(NOT_SET_UP, "warning")
         try:
             return 200, lsr.message(*self.work(door, name, Clock(BUDGET_S, READ_S, self.clock)))
+        except Held as h:
+            return 200, lsr.message(BUSY.format(*h.args), "warning")
         except TenantError as e:
             if e.code in (401, 403):    # the retailer refused the app's user: say so
                 return 200, lsr.message(REFUSED + (CONNECT_AGAIN if self.app else ""), "warning")
             if e.code == 404:
                 return 200, lsr.message(f"{name} was not found.", "warning")
-            if _late(e):
-                return 200, lsr.message(LATE, "warning")
+            if _late(e):                # before the run was started or held: nothing was worked out
+                return 200, lsr.message(SLOW, "warning")
             # the retailer tells the user "did not answer in time. Check the record before you try again"
             return 502, {"error": str(e)}
 
     # ---- the scheduled pass ----------------------------------------------------------------------------------------
 
     def pass_site(self, door, t: Clock) -> dict:
-        """Every run still Working carried on, while the pass's time lasts."""
-        out = {"worked": 0, "done": 0, "failed": 0}
+        """Every run still Working carried on, while the pass's time lasts; a run held by a press is left to it."""
+        out = {"worked": 0, "done": 0, "held": 0, "failed": 0}
         for r in door.rows(lsr.RUN, ["name"], [["status", "=", lsr.WORKING]], timeout=t.left()):
             if t.rest() < STORE_FROM:
                 break
+            why = ""
             try:
                 what, level = self.work(door, r["name"], t, press=False)
-                if level == "warning":      # nothing written, and why: in the log for whoever looks after the app
-                    out["failed"] += 1
-                    print(json.dumps({"pass_failed": r.get("name"), "why": what[:200]}), flush=True)
+                if level != "warning":
+                    out["done" if what.startswith("Done") else "worked"] += 1
                     continue
-                out["done" if what.startswith("Done") else "worked"] += 1
+                why = what              # the run's own fault, in the press's words
+            except Held:
+                out["held"] += 1
+                continue
             except TenantError as e:
-                out["failed"] += 1
-                print(json.dumps({"pass_failed": r.get("name"), "error": str(e)}), flush=True)
+                if _late(e) or e.code == 404:       # the pass's time is up, or the run is gone: nothing to say on it
+                    out["failed"] += 1
+                    print(json.dumps({"pass_failed": r.get("name"), "error": str(e)}), flush=True)
+                    continue
+                why = REFUSED + (CONNECT_AGAIN if self.app else "") if e.code in (401, 403) else PASS_FAILED.format(e)
+            out["failed"] += 1
+            print(json.dumps({"pass_failed": r.get("name"), "why": why[:200]}), flush=True)
+            try:                        # said on the run, as the press says it, for the buyer who opens it
+                door.update(lsr.RUN, r["name"], {"what_happened": why, "working_until": None}, timeout=t.left(SAVE_S))
+            except TenantError:
+                pass
         return out
 
     def pass_all(self, seconds: float = 900) -> dict:

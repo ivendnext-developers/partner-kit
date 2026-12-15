@@ -2,13 +2,13 @@
 
 This app shows which items customers asked for and left without, store by store and week by week, beside the stock each store has today. When an item is out of stock, the till's out-of-stock sheet offers **Not today**. One tap saves the item as a lost sale: on the sale when one is open, or on the cashier's POS day when the basket is empty. The till keeps every tap, but nothing adds them up. A buyer cannot see which items customers asked for most, in which store, while the shelf was empty.
 
-With this app, a buyer makes a **Lost sales** run in iVendNext Desk and presses **Work out lost sales**. The app writes one line per store, week and item:
+With this app, a buyer makes a **Lost sales** run in iVendNext Desk and presses **Work out lost sales**. The app writes one line per store, week and item, each once: the latest run's count.
 
 - **Times asked:** the *Not today* taps, and **Of which, no sale open**;
 - **On hand now**, **On order** and **Requested:** the store's stock of the item today;
 - **None here** when the store has none on hand.
 
-A run left blank covers the last four whole weeks and every store. The app works out one store after another while the press lasts, and says how many stores are left. Every 15 minutes it carries on by itself, so the buyer presses once and the run reads **Done** when it is. Each line is its own record, so a store manager limited to their store sees only that store's lines.
+A run left blank covers the last four whole weeks and every store. The app works out one store after another while the press lasts, and says how many stores are left. Every 15 minutes it carries on by itself, so the buyer presses once and the run reads **Done** when it is. Each line is its own record, so a store manager limited to their store sees only that store's lines, and the report lists each store, week and item once.
 
 **Industries:** Electronics and phones, Fashion and footwear
 
@@ -38,7 +38,7 @@ More: the [recipe](../../recipes/lost_sales.md).
 
 What the app's role may do, and no more:
 
-- on the app's record types, read and write the runs, and read, write, make and delete the lines (`permissions` in `manifest.json`);
+- on the app's record types, read and write the runs, and read, write, make and delete the lines (`permissions` in `manifest.json`). A Stock Manager may delete a wrong run and its lines; a Stock User deletes nothing;
 - from `role_rights`, read POS Invoice, POS Opening Entry, POS Profile, Warehouse, Item, Bin and System Settings (the site's first day of the week and time zone).
 
 It reads each sale's date, till, mode, return mark and lost-sale items, each POS day's date, till and lost-sale items, the asked items' name and group, and the stores' stock of them. It reads no customer and no amount, and posts nothing.
@@ -57,7 +57,7 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 - At the till, add an item that is out of stock and tap **Not today**; finish the sale. Tap **Not today** again on an empty basket.
 - Do the same at a second store, and close both POS days.
 - In Desk, open **Lost sales**, press **New**, **Save**, then **Work out lost sales**. Name today in *To*: a blank run covers the last four whole weeks, not this one.
-- Open the run's lines (*Connections*), or the report **Lost sales by store and week**.
+- Open the report **Lost sales by store and week** and filter it by your store.
 - Press again: a run that is done says to make a new run.
 
 ## How the figures are made
@@ -65,17 +65,17 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 - **A sale counts** when it is submitted, is not a return, and its mode is *Sale* or *Order*. A quote is not a sale, and a delivery is not a customer asking. A return copies its sale's taps, so returns are left out and each tap counts once.
 - **A tap with no sale open** counts on its POS day's date, and is shown again in *Of which, no sale open*.
 - **The store** of a tap is the store its till's POS Profile sells from (a disabled till's past sales too). **The week** is the week of the sale's or the POS day's date, starting on the site's *First Day of the Week* (System Settings; Sunday when unset). A run whose dates cut a week counts only the days inside them.
-- **The count** comes from the record API's own grouped read, one per store for the sales and one for the POS days: the lost-sale table joined, `count(*)` by day and item. The app reads the asked items' name and group, and the store's stock record (Bin), only for the items asked.
+- **The count** comes from the record API's own grouped read, one per store for the sales and one for the POS days: the lost-sale table joined, its rows counted by day and item. The app reads the asked items' name and group, and the store's stock record (Bin), only for the items asked.
 - **Stock is today's**, read when the store is worked out: a line reads "asked when out; here is what you have now". *Requested* includes a transfer asked for from the warehouse, so a store restocked by transfer does not read as "nothing coming".
 - **A blank run** gets its period and stores on the first press: *From* and *To* (the last four whole weeks), and every store (a warehouse marked a retail store, or one an enabled POS Profile sells from). Later presses and the pass work the same stores and dates.
-- **Store after store:** before a store is worked out, the run's lines for that store are deleted, so a press cut short in the middle of a store never counts it twice. The run keeps its place in *Stores worked out*.
+- **Store after store:** before a store is worked out, every line of that store in the run's weeks is deleted, whatever run made it. Each store, week and item is read once, with the latest run's count, and a press cut short in the middle of a store never counts it twice. The run keeps its place in *Stores worked out*.
 - **A site whose POS days have no lost-sale table** (a release before the till kept the taps with no sale open) counts the sales' taps only, and the run says so.
 
 ## When something is down
 
-- A press that runs out of time keeps the stores already worked out and says how many are left. The pass carries on within 15 minutes.
-- While the pass is working out a run, a press on it says so and writes nothing.
-- The app words each refusal (the app's user, a run not found) with what to check; the pass logs a run it could not work out.
+- A press whose iVendNext is slow keeps the stores already worked out and says how many are left, or that the run carries on by itself. The pass carries on within 15 minutes: nothing to press.
+- A press holds its run for its own few seconds, and the pass holds a run while it works it out. While one holds a run, the other leaves it alone, and a press says the run is being worked out.
+- A pass that cannot read what it needs says why on the run's *What happened*, in the press's words, and tries again within 15 minutes.
 
 ## What it does not do
 

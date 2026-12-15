@@ -88,7 +88,7 @@ class FakeTenant:
     def __init__(self):
         self.runs = {"LSR-1": {"name": "LSR-1", "status": lsr.DRAFT, "stores": []}}
         self.lines, self.calls, self.writes, self.refuse, self.slow, self.n = {}, [], [], None, {}, 0
-        self.first_day, self.day_table = "Sunday", True
+        self.first_day, self.day_table, self.refuse_on, self.sale_taps = "Sunday", True, {}, list(SALE_TAPS)
         self.warehouses = [{"name": A, "is_group": 0, "disabled": 0}, {"name": B, "custom_is_retail_store": 1},
                            {"name": "Depot - CL"}, {"name": "Closed - CL", "disabled": 1, "custom_is_retail_store": 1}]
         self.profiles = [{"name": "A-1", "warehouse": A, "disabled": 0}, {"name": "A-2", "warehouse": A, "disabled": 1},
@@ -98,6 +98,8 @@ class FakeTenant:
         self.calls.append(kind)
         if self.refuse:
             raise app.TenantError("refused", self.refuse)
+        if kind[0] == "rows" and kind[1] in self.refuse_on:      # one record type refused to the app's user
+            raise app.TenantError(f"GET {kind[1]} -> HTTP {self.refuse_on[kind[1]]}", self.refuse_on[kind[1]])
         if kind[1] in self.slow:
             self.slow[kind[1]]()
 
@@ -111,6 +113,8 @@ class FakeTenant:
 
     def rows(self, doctype, fields, filters, timeout=None, group_by=""):
         self._check(("rows", doctype, json.dumps(filters), group_by))
+        if any("(*)" in f for f in fields):     # the record API: 'Field not permitted in query: *' (bench, 16 Dec)
+            raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
         if doctype == "System Settings":
             raise AssertionError("read as a record")
         if doctype == "POS Profile":
@@ -124,7 +128,7 @@ class FakeTenant:
                 raise app.TenantError("no such table", 417)
             if fields != app.TAP_FIELDS or group_by != app.TAP_GROUP:
                 raise AssertionError(f"an unexpected read of {doctype}: {fields} {group_by}")
-            taps = SALE_TAPS if doctype == "POS Invoice" else DAY_TAPS
+            taps = self.sale_taps if doctype == "POS Invoice" else DAY_TAPS
             got = {}
             for t in taps:
                 row = dict(t, pos_profile=t["pos_profile"])
@@ -204,7 +208,8 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         self.shop, self.clock = FakeTenant(), Clock()
-        self.svc = app.Service(self.conf, tenant=self.shop, now=lambda: NOW, clock=self.clock)
+        self.when = NOW
+        self.svc = app.Service(self.conf, tenant=self.shop, now=lambda: self.when, clock=self.clock)
 
     def press(self, raw=None, headers=None):
         raw = raw if raw is not None else body_for()
@@ -281,11 +286,24 @@ class ServiceTest(Base):
         self.press()
         self.assertEqual(self.shop.by_line(), before)
         self.assertEqual(len(self.shop.lines), len(WANT))
-        other = {"run": "LSR-9", "store": B, "week": W2, "item": "Lamp", "times_asked": 9, "no_sale_open": 0}
-        self.shop.lines["X"] = other                       # another run's line is never touched
+        other = {"run": "LSR-9", "store": B, "week": "2026-11-08", "item": "Lamp", "times_asked": 9, "no_sale_open": 0}
+        self.shop.lines["X"] = other                       # a line of a week outside the run's is never touched
         self.shop.runs["LSR-1"].update(status=lsr.WORKING, stores_worked=1)
         self.press()
         self.assertEqual(self.shop.lines["X"], other)
+
+    def test_s5b_runs_over_the_same_weeks_leave_each_store_week_and_item_once_the_latest_count(self):
+        self.press()                                       # LSR-1: both stores
+        self.shop.sale_taps.append(tap("TV", "2026-12-08"))   # one more ask at A since
+        self.shop.runs["LSR-2"] = {"name": "LSR-2", "status": lsr.DRAFT, "stores": [{"store": A}],
+                                   "from_date": "2026-11-22", "to_date": "2026-12-12"}
+        self.press(body_for("LSR-2"))
+        keys = [(x["store"], x["week"], x["item"]) for x in self.shop.lines.values()]
+        self.assertEqual(len(keys), len(set(keys)))      # one line a store, week and item, whatever run made it
+        runs = {(x["store"], x["week"], x["item"]): (x["run"], x["times_asked"]) for x in self.shop.lines.values()}
+        self.assertEqual(runs[(A, W2, "TV")], ("LSR-2", 2))       # the latest run's count
+        self.assertEqual(runs[(A, W1, "TV")], ("LSR-2", 4))
+        self.assertEqual(runs[(B, W2, "Lamp")], ("LSR-1", 2))     # a store the later run did not name keeps its line
 
     def test_s6_named_stores_are_worked_out_as_named_and_kept(self):
         self.shop.runs["LSR-1"]["stores"] = [{"store": B}]
@@ -303,8 +321,9 @@ class ServiceTest(Base):
         self.assertEqual(ans["message"]["body"], lsr.left_words(1, 2))
         self.assertEqual((self.run_()["status"], self.run_()["stores_worked"]), (lsr.WORKING, 1))
         self.shop.slow = {}
+        self.when += 60                # the press's hold is over by the next pass
         out = self.svc.pass_all()
-        self.assertEqual(list(out.values())[0], {"worked": 0, "done": 1, "failed": 0})
+        self.assertEqual(list(out.values())[0], {"worked": 0, "done": 1, "held": 0, "failed": 0})
         self.assertEqual(self.shop.by_line(), WANT)
         self.assertEqual((self.run_()["status"], self.run_()["working_until"]), (lsr.DONE, None))
 
@@ -330,7 +349,7 @@ class ServiceTest(Base):
             self.clock.t += app.BUDGET_S
         self.shop.slow["POS Profile"] = slow
         code, ans = self.press()
-        self.assertEqual((code, ans["message"]["body"]), (200, app.LATE))
+        self.assertEqual((code, ans["message"]["body"]), (200, app.SLOW))
         self.assertEqual((self.shop.writes, self.shop.lines), ([], {}))
 
     def test_s8_a_site_whose_pos_days_have_no_lost_sales_table_counts_the_sales_and_says_so(self):
@@ -364,7 +383,7 @@ class ServiceTest(Base):
 
     def test_s12_the_pass_carries_on_only_working_runs_and_holds_them_while_it_works(self):
         self.shop.runs["LSR-2"] = {"name": "LSR-2", "status": lsr.DONE, "stores": [{"store": A}]}
-        self.assertEqual(list(self.svc.pass_all().values())[0], {"worked": 0, "done": 0, "failed": 0})   # a draft waits
+        self.assertEqual(list(self.svc.pass_all().values())[0], {"worked": 0, "done": 0, "held": 0, "failed": 0})   # a draft waits
         self.assertEqual(self.shop.lines, {})
         self.shop.runs["LSR-1"].update(status=lsr.WORKING, stores=[{"store": A}], stores_worked=0,
                                        from_date="2026-11-15", to_date="2026-12-12")
@@ -383,6 +402,37 @@ class ServiceTest(Base):
         self.shop.runs["LSR-1"]["working_until"] = "2026-12-16 09:59:00"            # a pass that died: held no longer
         self.press()
         self.assertEqual(self.run_()["status"], lsr.DONE)
+
+    def test_s12c_the_press_holds_the_run_and_a_pass_meanwhile_writes_nothing(self):
+        def slow():                  # the press stops after its first store, its hold still on
+            if self.shop.calls[-1][0] == "rows" and B in self.shop.calls[-1][2]:
+                self.clock.t += app.BUDGET_S
+        self.shop.slow[lsr.LINE] = slow
+        self.press()
+        held = [b for n, b in self.shop.writes if "working_until" in b]
+        self.assertEqual(held[0]["working_until"], "2026-12-16 10:00:10")      # now and the press's time and 3 seconds
+        self.shop.slow, writes = {}, len(self.shop.writes)
+        self.assertEqual(list(self.svc.pass_all().values())[0], {"worked": 0, "done": 0, "held": 1, "failed": 0})
+        self.assertEqual(len(self.shop.writes), writes)
+        self.when += 11                # the hold is over: the next pass carries on
+        self.assertEqual(list(self.svc.pass_all().values())[0]["done"], 1)
+
+    def test_s12d_a_repress_of_a_working_run_holds_it_too(self):
+        self.shop.runs["LSR-1"].update(status=lsr.WORKING, stores=[{"store": A}, {"store": B}], stores_worked=1,
+                                       from_date="2026-11-15", to_date="2026-12-12")
+        self.press()
+        self.assertEqual(self.shop.writes[0], ("LSR-1", {"working_until": "2026-12-16 10:00:10"}))
+
+    def test_s12e_a_pass_refused_a_read_says_why_on_the_run(self):
+        self.shop.runs["LSR-1"].update(status=lsr.WORKING, stores=[{"store": A}], stores_worked=0,
+                                       from_date="2026-11-15", to_date="2026-12-12")
+        self.shop.refuse_on = {"Bin": 403}
+        self.assertEqual(list(self.svc.pass_all().values())[0]["failed"], 1)
+        self.assertEqual((self.run_()["what_happened"], self.run_()["working_until"]), (app.REFUSED, None))
+        self.shop.refuse_on = {"Bin": 417}
+        self.svc.pass_all()
+        self.assertEqual(self.run_()["what_happened"], app.PASS_FAILED.format("GET Bin -> HTTP 417"))
+        self.assertEqual(self.run_()["status"], lsr.WORKING)
 
     def test_s13_dates_it_cannot_use_say_what_to_fix_and_write_nothing(self):
         self.shop.runs["LSR-1"].update(from_date="2026-12-10", to_date="2026-12-01")
@@ -422,7 +472,7 @@ class OneStoreAPress(Base):
                                                  "minutes, or press again.")
         self.assertEqual({k[0] for k in self.shop.by_line()}, {A})
         self.assertEqual((self.run_()["status"], self.run_()["stores_worked"]), (lsr.WORKING, 1))
-        self.assertEqual(list(self.svc.pass_all().values())[0], {"worked": 0, "done": 1, "failed": 0})  # the pass is not cut
+        self.assertEqual(list(self.svc.pass_all().values())[0], {"worked": 0, "done": 1, "held": 0, "failed": 0})  # the pass is not cut
         self.assertEqual(self.shop.by_line(), WANT)
         self.assertEqual(self.run_()["status"], lsr.DONE)
         self.assertEqual(self.press()[1]["message"]["body"], app.DONE_ALREADY.format("LSR-1"))
