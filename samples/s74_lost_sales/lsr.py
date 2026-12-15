@@ -112,8 +112,10 @@ def week_of(day: datetime.date, first: int) -> datetime.date:
 
 
 def period(doc: dict, today: datetime.date, first: int) -> tuple[datetime.date, datetime.date] | str:
-    """(From, To) of a run, or the sentence that says what to fix. To left blank: the last day of the last whole week;
-    From left blank: the first day of the fourth week up to To's week. Both blank: the last four whole weeks."""
+    """(From, To) of a run, in whole weeks, or the sentence that says what to fix. To left blank: the last day of the last
+    whole week; From left blank: the first day of the fourth week up to To's week. Both blank: the last four whole weeks.
+    A given From is taken back to its week's first day and a given To on to its week's last (a day not yet come holds no
+    tap), so a run never writes a part of a week over another run's whole week."""
     name = doc.get("name") or ""
     given_from, given_to = _date(doc.get("from_date")), _date(doc.get("to_date"))
     if _text(doc.get("from_date")) and not given_from or _text(doc.get("to_date")) and not given_to:
@@ -122,7 +124,7 @@ def period(doc: dict, today: datetime.date, first: int) -> tuple[datetime.date, 
     start = given_from or week_of(to, first) - datetime.timedelta(days=7 * (WEEKS - 1))
     if start > to:
         return f"{name}: From is after To. Fix the dates, then press again."
-    return start, to
+    return week_of(start, first), week_of(to, first) + datetime.timedelta(days=6)
 
 
 def stores_of(warehouses: list, profiles: list) -> list[str]:

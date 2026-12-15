@@ -56,7 +56,7 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 
 - At the till, add an item that is out of stock and tap **Not today**; finish the sale. Tap **Not today** again on an empty basket.
 - Do the same at a second store, and close both POS days.
-- In Desk, open **Lost sales**, press **New**, **Save**, then **Work out lost sales**. Name today in *To*: a blank run covers the last four whole weeks, not this one.
+- In Desk, open **Lost sales**, press **New**, **Save**, then **Work out lost sales**. Name today in *To*: a blank run covers the last four whole weeks, not this one; a *To* this week counts this whole week so far.
 - Open the report **Lost sales by store and week** and filter it by your store.
 - Press again: a run that is done says to make a new run.
 
@@ -64,7 +64,7 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 
 - **A sale counts** when it is submitted, is not a return, and its mode is *Sale* or *Order*. A quote is not a sale, and a delivery is not a customer asking. A return copies its sale's taps, so returns are left out and each tap counts once.
 - **A tap with no sale open** counts on its POS day's date, and is shown again in *Of which, no sale open*.
-- **The store** of a tap is the store its till's POS Profile sells from (a disabled till's past sales too). **The week** is the week of the sale's or the POS day's date, starting on the site's *First Day of the Week* (System Settings; Sunday when unset). A run whose dates cut a week counts only the days inside them.
+- **The store** of a tap is the store its till's POS Profile sells from (a disabled till's past sales too). **The week** is the week of the sale's or the POS day's date, starting on the site's *First Day of the Week* (System Settings; Sunday when unset). A run counts whole weeks: a *From* or *To* in mid-week is taken to its week's first or last day, so a run never writes part of a week over a whole one.
 - **The count** comes from the record API's own grouped read, one per store for the sales and one for the POS days: the lost-sale table joined, its rows counted by day and item. The app reads the asked items' name and group, and the store's stock record (Bin), only for the items asked.
 - **Stock is today's**, read when the store is worked out: a line reads "asked when out; here is what you have now". *Requested* includes a transfer asked for from the warehouse, so a store restocked by transfer does not read as "nothing coming".
 - **A blank run** gets its period and stores on the first press: *From* and *To* (the last four whole weeks), and every store (a warehouse marked a retail store, or one an enabled POS Profile sells from). Later presses and the pass work the same stores and dates.
@@ -82,7 +82,7 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 - **Quantity:** *Times asked* counts taps. The till keeps no quantity, so two units asked may be one tap or two.
 - **A quote converted in several passes** puts its taps on each sale made from it, and each is counted.
 - **A tap the till could not save** is not counted: online, when the save is slow and the next customer's first item is already on the basket, the till drops the note.
-- **A Done run** is not worked out again. Make a new run for today's figures.
+- **A Done run** is not worked out again. Make a new run for today's figures; the report keeps each store and week's latest count. While a run is being worked out, its dates and stores cannot be changed.
 - It suggests no reorder and puts no value on a lost sale: both are a partner's version.
 
 ## Versions

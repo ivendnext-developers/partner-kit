@@ -43,10 +43,15 @@ class Period(unittest.TestCase):
         self.assertEqual(lsr.period({"name": "R"}, TODAY, MON), (D(2026, 11, 16), D(2026, 12, 13)))
 
     def test_a_blank_from_is_four_weeks_up_to_tos_week_and_a_blank_to_is_last_weeks_end(self):
-        self.assertEqual(lsr.period({"to_date": "2026-12-02"}, TODAY, SUN), (D(2026, 11, 8), D(2026, 12, 2)))
-        self.assertEqual(lsr.period({"from_date": "2026-12-01"}, TODAY, SUN), (D(2026, 12, 1), END))
+        self.assertEqual(lsr.period({"to_date": "2026-12-05"}, TODAY, SUN), (D(2026, 11, 8), D(2026, 12, 5)))
+        self.assertEqual(lsr.period({"from_date": "2026-11-29"}, TODAY, SUN), (D(2026, 11, 29), END))
+
+    def test_given_dates_are_whole_weeks_so_no_run_writes_part_of_a_week(self):
         self.assertEqual(lsr.period({"from_date": "2026-12-01", "to_date": "2026-12-03"}, TODAY, SUN),
-                         (D(2026, 12, 1), D(2026, 12, 3)))
+                         (D(2026, 11, 29), D(2026, 12, 5)))
+        self.assertEqual(lsr.period({"from_date": "2026-12-01", "to_date": "2026-12-03"}, TODAY, MON),
+                         (D(2026, 11, 30), D(2026, 12, 6)))
+        self.assertEqual(lsr.period({"to_date": "2026-12-16"}, TODAY, SUN), (D(2026, 11, 22), D(2026, 12, 19)))   # this week, whole
 
     def test_from_after_to_or_a_date_it_cannot_read_says_what_to_fix(self):
         self.assertIn("From is after To", lsr.period({"name": "R", "from_date": "2026-12-05", "to_date": "2026-12-01"},

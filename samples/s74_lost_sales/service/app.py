@@ -89,7 +89,7 @@ CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a n
 LATE = ("Your iVendNext was slow to answer. The run is Working and carries on by itself within 15 minutes: nothing to "
         "press.")
 SLOW = "Your iVendNext was slow to answer, so nothing was worked out yet. Press again in a minute."
-DONE_ALREADY = "{0} is done: its lines stay as they were worked out. Make a new run for today's figures."
+DONE_ALREADY = "{0} is done. Make a new run for today's figures; the report keeps each store and week's latest count."
 BUSY = "{0} is being worked out right now ({1} of {2} stores so far). Open it again in a few minutes."
 NO_STORES = "{0}: no store to work out. Name the stores on the run, then press again."
 PASS_FAILED = ("Lost sales could not carry on: your iVendNext answered {0}. It tries again within 15 minutes; if this "
@@ -464,10 +464,13 @@ class Service:
         out = {}
         t = Clock(max(seconds - PASS_SPARE_S, 1.0), PASS_READ_S, self.clock)
         claimed = function.Claimed(self.store, seconds) if self.app else None
-        for site in (claimed.sites() if claimed else [self.site]):
+        sites = claimed.sites() if claimed else [self.site]
+        for i, site in enumerate(sites):
             try:
                 _, _, door = self.retailer(site, claimed) if self.app else self.retailer(site)
-                out[site] = self.pass_site(door, t) if door else {"state": "not_set_up"}
+                # each retailer its share of what is left, so one large run never leaves a later retailer no time
+                share = Clock(max(t.rest() / (len(sites) - i), 1.0), PASS_READ_S, self.clock)
+                out[site] = self.pass_site(door, share) if door else {"state": "not_set_up"}
             except TenantError as e:
                 out[site] = {"error": str(e)}
             finally:

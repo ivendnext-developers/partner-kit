@@ -89,16 +89,18 @@
      "fieldtype": "Date",
      "label": "From",
      "in_list_view": 1,
-     "description": "Blank: the first day of the fourth whole week before this one. Filled in by the first press; a copy of the run starts blank.",
-     "no_copy": 1
+     "description": "Blank: the first day of the fourth whole week before this one. A date mid-week counts from its week's first day. Filled in by the first press; a copy of the run starts blank.",
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.status!='Draft'"
     },
     {
      "fieldname": "to_date",
      "fieldtype": "Date",
      "label": "To",
      "in_list_view": 1,
-     "description": "Blank: the last day of last week. Filled in by the first press.",
-     "no_copy": 1
+     "description": "Blank: the last day of last week. A date mid-week counts to its week's last day. Filled in by the first press.",
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.status!='Draft'"
     },
     {
      "fieldname": "column_status",
@@ -149,7 +151,8 @@
      "fieldtype": "Table",
      "label": "Stores",
      "options": "PP LSR Store",
-     "description": "Blank: every store. The first press fills in the stores it works out."
+     "description": "Blank: every store. The first press fills in the stores it works out.",
+     "read_only_depends_on": "eval:doc.status!='Draft'"
     },
     {
      "fieldname": "section_result",

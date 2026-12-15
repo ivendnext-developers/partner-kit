@@ -482,6 +482,26 @@ class OneStoreAPress(Base):
         self.assertEqual((self.shop.runs["LSR-2"]["status"], self.shop.by_line("LSR-2")), (lsr.DONE, WANT))   # one pass, both
 
 
+class EachSiteItsShare(unittest.TestCase):
+    def test_a_large_run_at_one_retailer_leaves_the_next_retailer_its_share_of_the_pass(self):
+        d = tempfile.mkdtemp()
+        doors, clock = {}, Clock()
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_lsr", "IVN_SHOPS_FILE": os.path.join(d, "s.json"),
+                           "LSR_PREFIX": "PP LSR"}, tenants=lambda url, key: doors[url], now=lambda: NOW, clock=clock)
+        for site in ("one.example", "two.example"):
+            doors[f"https://{site}"] = shop = FakeTenant()
+            shop.runs["LSR-1"].update(status=lsr.WORKING, stores=[{"store": A}, {"store": B}], stores_worked=0,
+                                      from_date="2026-11-15", to_date="2026-12-12")
+            svc.store.put(site, {"url": f"https://{site}", "secrets": {"ivendnext_lsr:sub:work": SECRET, "user:k": "k:s"}})
+
+        def slow():                 # the first retailer's first store takes ten minutes
+            clock.t += 600
+        doors["https://one.example"].slow[lsr.LINE] = slow
+        out = svc.pass_all(900)
+        self.assertEqual(out["two.example"]["done"], 1, out)
+        self.assertEqual(doors["https://two.example"].by_line(), WANT)
+
+
 class Aliases(unittest.TestCase):
     def test_no_alias_is_one_of_the_databases_own_words(self):
         """The customers' release passes an alias to the database unquoted (S68's lesson: ``as change`` answered HTTP

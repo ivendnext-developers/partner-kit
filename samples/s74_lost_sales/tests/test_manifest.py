@@ -57,6 +57,10 @@ class ManifestTest(unittest.TestCase):
         self.assertFalse(self.run["stores"].get("read_only"))                 # the buyer names the stores
         self.assertFalse(any(self.run[k].get("reqd") for k in ("from_date", "to_date", "stores")))   # blank is a choice
 
+    def test_a_run_being_worked_out_keeps_its_dates_and_stores(self):
+        for k in ("from_date", "to_date", "stores"):
+            self.assertEqual(self.run[k].get("read_only_depends_on"), "eval:doc.status!='Draft'", k)
+
     def test_the_status_is_the_services_own_three_words_and_no_workflow_moves_it(self):
         self.assertEqual(self.run["status"]["options"].split("\n"), [lsr.DRAFT, lsr.WORKING, lsr.DONE])
         self.assertEqual(self.run["status"]["default"], lsr.DRAFT)
