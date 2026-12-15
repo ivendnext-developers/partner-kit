@@ -206,7 +206,18 @@ class AnswerTest(Base):
         self.assertEqual(b["why"], app.SIGNED_OFF)
         self.assertNotIn("File", self.shop.db)
 
+    def test_a_retailer_still_on_0_1_certifies_on_the_page_as_before(self):
+        sup = self.open(fs.SUPER, fs.CERTIFY_SECRET)["t"]          # its runs have no workflow, so no workflow_state
+        self.answer("Fire exits clear", "Yes")
+        self.answer("Chiller temperature", "3")
+        self.call("photo", t=self.t, run=self.run, row=self.row("Fresh counter"), image=base64.b64encode(JPEG).decode())
+        a = self.call("certify", t=sup, run=self.run, note="All good")
+        run = self.shop.db["PP TSK Run"][self.run]
+        self.assertEqual((a["state"], run["status"], run["certified_by"], run["note"]), ("saved", "Certified", fs.SUPER, "All good"))
+        self.assertIs(a["run"]["legacy"], True)
+
     def test_certification_is_refused_while_a_required_item_is_blank_then_given(self):
+        self.shop.db["PP TSK Run"][self.run]["workflow_state"] = "PP TSK Open"     # a retailer on 0.2.0
         sup = self.open(fs.SUPER, fs.CERTIFY_SECRET)["t"]
         self.answer("Fire exits clear", "Yes")
         a = self.call("certify", t=sup, run=self.run)
@@ -215,10 +226,16 @@ class AnswerTest(Base):
         self.assertEqual(self.shop.db["PP TSK Run"][self.run]["status"], "Open")
         self.answer("Chiller temperature", "3")
         self.call("photo", t=self.t, run=self.run, row=self.row("Fresh counter"), image=base64.b64encode(JPEG).decode())
-        a = self.call("certify", t=sup, run=self.run, note="All good")
+        a = self.call("certify", t=sup, run=self.run, note="All good")     # 0.2.0: the run's own Certify step, in Desk
+        self.assertEqual((a["state"], a["why"], a["run"]["legacy"]), ("refused", app.CERTIFY_IN_DESK, False))
         run = self.shop.db["PP TSK Run"][self.run]
-        self.assertEqual((a["state"], run["status"], run["certified_by"], run["note"], run["score"]),
-                         ("saved", "Certified", fs.SUPER, "All good", 100.0))
+        self.assertEqual((run["status"], run.get("certified_by")), ("Open", None))
+        # the supervisor's Certify step in Desk: the workflow moves the run and writes its Status (update_field)
+        run.update(workflow_state="PP TSK Certified", status="Certified", note="All good", modified_by=fs.SUPER,
+                   modified="2026-12-10 07:42:00.000001")
+        self.assertEqual(self.svc.pass_all()[fs.SITE]["signed"], 1)       # the pass copies who and when from the step
+        self.assertEqual((run["certified_by"], run["certified_at"], run["score"]), (fs.SUPER, "2026-12-10 07:42:00.000001", 100.0))
+        self.assertEqual(self.svc.pass_all()[fs.SITE]["signed"], 0)       # once
         self.assertEqual(self.answer("Anything to report", "late")["why"], app.SIGNED_OFF)
 
     def test_only_the_certify_page_certifies(self):
@@ -250,7 +267,7 @@ class PassTest(Base):
         self.shop.hooks[("insert", "PP TSK Run")] = lambda: self.shop.insert("PP TSK Run", {
             "template": "Pre-opening", "store": fs.STORE, "run_date": "2026-12-10", "run_key": "Pre-opening|Store 1 - QC|2026-12-10"})
         out = self.svc.pass_all()
-        self.assertEqual(out[fs.SITE], {"opened": 0, "resolved": 0, "closed": 0})
+        self.assertEqual(out[fs.SITE], {"opened": 0, "resolved": 0, "closed": 0, "signed": 0, "in_step": 0})
         self.assertEqual(len(self.shop.db["PP TSK Run"]), 1)
 
     def test_a_site_with_no_retail_store_mark_opens_only_named_stores(self):
@@ -272,6 +289,28 @@ class PassTest(Base):
         self.assertEqual([t["status"] for t in self.shop.db["ToDo"].values()], ["Closed", "Open"])
 
 
+    def test_an_updated_retailers_old_runs_and_findings_take_the_step_their_status_says(self):
+        run = self.first_run()
+        self.shop.db["PP TSK Run"][run].update(status="Certified", workflow_state="PP TSK Open")    # from before 0.2.0
+        f = self.shop.insert("PP TSK Finding", {"status": "Cancelled", "workflow_state": "PP TSK Open", "run": run})
+        out = self.svc.pass_all()[fs.SITE]
+        self.assertEqual(out["in_step"], 2)
+        self.assertEqual(self.shop.db["PP TSK Run"][run]["workflow_state"], "PP TSK Certified")
+        self.assertEqual(self.shop.db["PP TSK Finding"][f["name"]]["workflow_state"], "PP TSK Cancelled")
+        self.assertEqual(self.svc.pass_all()[fs.SITE]["in_step"], 0)
+
+    def test_a_retailer_not_yet_updated_passes_with_nothing_to_put_in_step(self):
+        real = self.shop.rows
+
+        def rows(doctype, fields, filters, *a, **k):        # 0.1.2's records have no workflow_state column
+            if any(f[0] == "workflow_state" for f in filters):
+                raise app.TenantError("GET PP TSK Run -> HTTP 417", 417, "DataError")
+            return real(doctype, fields, filters, *a, **k)
+        self.shop.rows = rows
+        out = self.svc.pass_all()[fs.SITE]
+        self.assertEqual(out["in_step"], 0)
+        self.assertNotIn("error", out)
+
     def test_a_todo_its_owner_closed_resolves_its_finding(self):
         run = self.first_run()
         t = self.open()["t"]
@@ -283,8 +322,9 @@ class PassTest(Base):
         todo["status"] = "Closed"                                           # the manager closes it in Desk
         out = self.svc.pass_all()[fs.SITE]
         self.assertEqual((out["resolved"], out["closed"]), (1, 0))
-        self.assertEqual((self.shop.db["PP TSK Finding"][f1]["status"], self.shop.db["PP TSK Finding"][f1]["action"]),
-                         ("Resolved", "Closed from its to-do."))
+        f = self.shop.db["PP TSK Finding"][f1]
+        self.assertEqual((f["workflow_state"], f["status"], f["action"]), ("PP TSK Resolved", "Resolved", "Closed from its to-do."))
+        # the workflow's Resolve, taken by the app's own role: the state and the typed Status in one write
         self.assertEqual(self.shop.db["PP TSK Finding"][f2]["status"], "Open")
         self.assertEqual(self.svc.pass_all()[fs.SITE]["resolved"], 0)
 
@@ -329,8 +369,8 @@ class RoutesTest(Base):
         """The cold re-walk of 14 Dec (KITAPPSOWED-LEFT): a done line, a finding's next step, and Take photo's words."""
         code, body, _ = self.svc.handle("GET", "/tsk/run/page.js", {}, b"")
         js = body if isinstance(body, str) else body.decode() if isinstance(body, (bytes, bytearray)) else json.dumps(body)
-        for words in ("The checklist is done.", "starred left", "your To Do list (search To Do in iVendNext)", ": fix it, then set the finding to Resolved.",
-                      "is still open: set it to Resolved once it is fixed.", "Take a photo, or pick one from your files.",
+        for words in ("The checklist is done.", "starred left", "your To Do list (search To Do in iVendNext)", ": fix it, then Actions, Resolve on it, or close the to-do.",
+                      "is still open: Actions, Resolve on it once it is fixed.", "Take a photo, or pick one from your files.",
                       "if (run.store) state.store = run.store;"):
             self.assertIn(words, js)
         self.assertNotIn('" is with "', js)        # the old words, which named no next step

@@ -3,9 +3,9 @@
  "app": "pp_tsk",
  "prefix": "PP TSK",
  "title": "Store tasks and audits",
- "version": "0.1.2",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "A store's checklists (pre-opening, close-down, promotion readiness and any the retailer writes) answered on a page in Desk or in a handheld's browser, one tap an item, with photos. PP TSK Template holds the questions (Yes or no, Number with the range that is in order, Photo, Text), whether each is required, who gets its finding and in how many days, and which stores it opens in every day (blank: every warehouse marked a retail store). The service's pass, every 15 minutes, makes each store's PP TSK Run for the day and closes the to-dos of findings that are resolved. Two Desk pages, each sent the signed-in user: Checklists (every Desk user) and Certify checklists (PP TSK Supervisor). An answer No, or a number outside its range, makes a PP TSK Finding (store, question, answer, owner, fix-by date, status) and a ToDo for its owner, once; a photo is a private File attached to the run. Certification is refused while a required item has no answer. A field on Warehouse, Checklist findings go to, names a store's owner. A Notification e-mails a finding's owner the day after its fix-by date while it is open. The install makes the roles and the app's own user; role_rights give PP TSK Integration read on Warehouse and System Settings, and PP TSK Supervisor select on Warehouse. It reads no customer and posts nothing. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "A store's checklists (pre-opening, close-down, promotion readiness and any the retailer writes) answered on a page in Desk or in a handheld's browser, one tap an item, with photos. PP TSK Template holds the questions (Yes or no, Number with the range that is in order, Photo, Text), whether each is required, who gets its finding and in how many days, and which stores it opens in every day (blank: every warehouse marked a retail store). The service's pass, every 15 minutes, makes each store's PP TSK Run for the day and closes the to-dos of findings that are resolved. Two Desk pages, each sent the signed-in user: Checklists (every Desk user) and Certify checklists (PP TSK Supervisor). An answer No, or a number outside its range, makes a PP TSK Finding (store, question, answer, owner, fix-by date, status) and a ToDo for its owner, once; a photo is a private File attached to the run. Certification is refused while a required item has no answer. A field on Warehouse, Checklist findings go to, names a store's owner. A Notification e-mails a finding's owner the day after its fix-by date while it is open. The install makes the roles and the app's own user; role_rights give PP TSK Integration read on Warehouse and System Settings, and PP TSK Supervisor select on Warehouse. It reads no customer and posts nothing. allowed_urls is the programme bench's address; a partner writes its own. Since 0.2.0 a supervisor certifies a run on the run itself in Desk, with the workflow step Certify, offered once every required item has an answer; Certify checklists lists the runs and names each one to open in Desk. A finding is resolved or cancelled with its own workflow's steps; closing its to-do still resolves it at the next pass. The typed Status follows each step.",
  "allowed_urls": [
   "https://host.docker.internal:8125/tsk/run/",
   "https://host.docker.internal:8125/tsk/certify/",
@@ -454,21 +454,23 @@
      "label": "Certified by",
      "options": "User",
      "read_only": 1,
-     "no_copy": 1
+     "no_copy": 1,
+     "depends_on": "eval:doc.certified_by"
     },
     {
      "fieldname": "certified_at",
      "fieldtype": "Datetime",
      "label": "Certified at",
      "read_only": 1,
-     "no_copy": 1
+     "no_copy": 1,
+     "depends_on": "eval:doc.certified_by"
     },
     {
      "fieldname": "note",
      "fieldtype": "Small Text",
      "label": "Note",
-     "read_only": 1,
-     "no_copy": 1
+     "no_copy": 1,
+     "description": "The supervisor's note, typed before Certify; it cannot change after."
     },
     {
      "fieldname": "run_key",
@@ -544,7 +546,8 @@
      "default": "Open",
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "Set it to Resolved when it is fixed: the owner's to-do closes by itself."
+     "description": "Set by the finding's steps: use Actions, Resolve when it is fixed (or close its to-do: the next pass resolves it).",
+     "read_only": 1
     },
     {
      "fieldname": "finding_owner",
@@ -685,7 +688,7 @@
    "channel": "Email",
    "condition": "doc.status == \"Open\"",
    "subject": "Overdue: {{ doc.store }}: {{ doc.question }}",
-   "message": "<p>The finding {{ doc.name }} was due on {{ doc.due }} and is still open.</p><p>{{ doc.store }}, {{ doc.template }}: {{ doc.question }}. The answer was {{ doc.answer }}.</p><p>Fix it, then set its status to Resolved.</p>",
+   "message": "<p>The finding {{ doc.name }} was due on {{ doc.due }} and is still open.</p><p>{{ doc.store }}, {{ doc.template }}: {{ doc.question }}. The answer was {{ doc.answer }}.</p><p>Fix it, then close its to-do, or open it and use Actions, Resolve.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "finding_owner"
@@ -970,7 +973,14 @@
     "PP TSK Template Store": "Checklist store",
     "PP TSK Finding": "Checklist finding",
     "PP TSK Checklist runs": "Checklist runs",
-    "PP TSK Open findings": "Open checklist findings"
+    "PP TSK Open findings": "Open checklist findings",
+    "PP TSK Open": "Open",
+    "PP TSK Certified": "Certified",
+    "PP TSK Certify": "Certify",
+    "PP TSK Resolved": "Resolved",
+    "PP TSK Cancelled": "Cancelled",
+    "PP TSK Resolve": "Resolve",
+    "PP TSK Cancel": "Cancel"
    }
   }
  ],
@@ -991,6 +1001,253 @@
      "field": "status",
      "operator": "=",
      "value": "Open"
+    }
+   ]
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP TSK Run",
+   "document_type": "PP TSK Run",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP TSK Open",
+     "allow_edit": "PP TSK Supervisor",
+     "update_field": "status",
+     "update_value": "Open",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP TSK Certified",
+     "allow_edit": "System Manager",
+     "update_field": "status",
+     "update_value": "Certified",
+     "workflow_builder_id": "2"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP TSK Open",
+     "action": "PP TSK Certify",
+     "next_state": "PP TSK Certified",
+     "allowed": "PP TSK Supervisor",
+     "allow_self_approval": 1,
+     "condition": "doc.answers and not [a for a in doc.answers if a.required and not a.result]",
+     "condition_words": "the checklist was opened and every required item has its answer",
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP TSK Open",
+     "action": "PP TSK Certify",
+     "next_state": "PP TSK Certified",
+     "allowed": "PP TSK Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.answers and not [a for a in doc.answers if a.required and not a.result]",
+     "condition_words": "the checklist was opened and every required item has its answer",
+     "workflow_builder_id": "action-1"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  },
+  {
+   "name": "PP TSK Finding",
+   "document_type": "PP TSK Finding",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP TSK Open",
+     "allow_edit": "PP TSK Supervisor",
+     "update_field": "status",
+     "update_value": "Open",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP TSK Resolved",
+     "allow_edit": "PP TSK Supervisor",
+     "update_field": "status",
+     "update_value": "Resolved",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP TSK Cancelled",
+     "allow_edit": "System Manager",
+     "update_field": "status",
+     "update_value": "Cancelled",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP TSK Open",
+     "action": "PP TSK Resolve",
+     "next_state": "PP TSK Resolved",
+     "allowed": "PP TSK Supervisor",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP TSK Open",
+     "action": "PP TSK Resolve",
+     "next_state": "PP TSK Resolved",
+     "allowed": "PP TSK Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP TSK Open",
+     "action": "PP TSK Cancel",
+     "next_state": "PP TSK Cancelled",
+     "allowed": "PP TSK Supervisor",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP TSK Open",
+     "action": "PP TSK Cancel",
+     "next_state": "PP TSK Cancelled",
+     "allowed": "PP TSK Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 400
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 240
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
     }
    ]
   }
