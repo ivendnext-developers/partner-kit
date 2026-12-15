@@ -256,6 +256,23 @@ class ServiceTest(unittest.TestCase):
         self.assertTrue(self.words(a).startswith("Set Status to Agreed once the supplier agrees, and press again after "
                                                  "2026-12-31"), self.words(a))
 
+    def test_s8b_our_own_promotion_has_its_results_and_never_a_claim(self):
+        f = self.shop.fundings["SPF-1"]
+        # a funded, agreed funding switched to our own: its hidden status stays Agreed, and still no claim
+        f.update(basis=spf.OWN, supplier="", per_unit=None, status=spf.AGREED_TERMS)
+        code, a = self.press()
+        self.assertEqual(code, 200, a)
+        self.assertEqual(self.shop.inserts, [])                               # ended, yet no claim
+        self.assertFalse([w for w in self.shop.writes if w[0] == spf.CLAIM])
+        self.assertEqual((f["units"], f["discount"], f["funding"], f["net_cost"], f["status"]),
+                         (16.0, 12.0, 0.0, 12.0, spf.AGREED_TERMS))
+        self.assertEqual([x["promotion"] for x in f["clashes"]], ["P-DAIRY"])
+        self.assertTrue(self.words(a).startswith("Worked out. 16.00 units sold"), self.words(a))
+        self.assertIn("No supplier funds it: net cost 12.00 KES", self.words(a))
+        self.assertNotIn("Status", self.words(a))
+        code, a = self.press()                                                # pressed again: nothing written
+        self.assertTrue(self.words(a).startswith("No change since it was last worked out."), self.words(a))
+
     def test_s9_units_returned_are_taken_off_the_claim(self):
         self.shop.returns["POS Invoice"] = [{"name": "R1", "return_against": "S1", "source_line": "L1", "qty": -2}]
         self.shop.sold_lines = [{"doctype": "POS Invoice", "parent": "S1", "line_name": "L1", "idx": 1, "qty": 4}]

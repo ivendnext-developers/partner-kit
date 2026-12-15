@@ -12,7 +12,8 @@ the promotion's rows on the till's submitted sales (POS Invoice) added up by sto
 (the till's, and the Sales Invoices not made by a till's close) in the promotion's dates and in as many days before; every other
 active promotion; the like promotion's funding. Then the returns of those sales, line by line. It writes the funding's
 results and clashes in one save and, once the promotion has ended on agreed terms, the claim in Draft (made, or worked
-out again while it is still a Draft). A claim sent to the supplier is never changed.
+out again while it is still a Draft). A claim sent to the supplier is never changed. On the retailer's own promotion
+(*The supplier pays*: *Nothing (our own promotion)*, since 0.2) it writes the results and clashes alone, never a claim.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_WORK_SECRET (handed back at
@@ -449,7 +450,9 @@ class Service:
         claim_doc, claim_word = None, ""
         ended, agreed = promo["ended"], doc.get("status") in (spf.AGREED_TERMS, spf.ENDED)
         end = promo["end"].isoformat()
-        if ended and agreed:
+        if terms["basis"] == spf.OWN:      # our own promotion (0.2): its results and clashes only, never a claim
+            pass
+        elif ended and agreed:
             claim_doc, claim_word = self.claim_for(door, doc, promo, terms, claim, currency, t)
         elif ended:
             claim_word = "Set Status to Agreed once the supplier agrees, then press again to make the claim. "

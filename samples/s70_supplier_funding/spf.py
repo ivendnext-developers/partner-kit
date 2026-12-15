@@ -1,7 +1,9 @@
 """S70 — *Supplier-funded promotions*: the pure core (no framework, no network), shared by the service and its tests.
 
 On a promotion the retailer already made (the engine's *Promotion Bonus Buys Master*), one *PP SPF Funding* records who
-pays and how: per unit sold, a share of the discount, or a fixed sum, with a cap. Its Desk button *Work out* reads:
+pays and how: per unit sold, a share of the discount, or a fixed sum, with a cap; or, since 0.2, that nothing is funded
+(``OWN``: the retailer's own promotion, judged by its results and clashes alone, never a claim). Its Desk button *Work
+out* reads:
 
 - the promotion: its dates, its items (an *Item* or an *Item Group* row on either side) and its stores (*Warehouse* rows;
   none means every store);
@@ -31,7 +33,8 @@ FUNDING, CLAIM = "PP SPF Funding", "PP SPF Claim"
 DRAFT, SENT, AGREED = "PP SPF Draft", "PP SPF Sent", "PP SPF Agreed"
 PROPOSED, AGREED_TERMS, ENDED = "Proposed", "Agreed", "Ended"          # the funding's own status (a field, no workflow)
 PER_UNIT, SHARE, FIXED = "Per unit sold", "Share of the discount", "Fixed sum"
-BASES = (PER_UNIT, SHARE, FIXED)
+BASES = (PER_UNIT, SHARE, FIXED)        # how a supplier pays
+OWN = "Nothing (our own promotion)"     # 0.2: no supplier pays; the press works out the results and clashes, never a claim
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
 EVERY_STORE = "Every store"
 RESULTS = ("sales", "transactions", "units", "discount", "funding", "net_cost", "cost", "margin", "units_before",
@@ -106,11 +109,15 @@ def _date(v) -> datetime.date | None:
 
 
 def terms_of(doc: dict) -> dict | str:
-    """The funding's terms ({promotion, supplier, basis, rate, cap, items}), or the sentence that says what to fix."""
+    """The funding's terms ({promotion, supplier, basis, rate, cap, items}), or the sentence that says what to fix. On
+    our own promotion (``OWN``) no supplier pays: no supplier, rate or cap is needed, and none is kept."""
     name = doc.get("name") or ""
     promotion, supplier, basis = _text(doc.get("promotion")), _text(doc.get("supplier")), _text(doc.get("basis"))
     if not promotion:
         return f"{name}: choose the promotion, then press again."
+    items = sorted({_text(r.get("item")) for r in doc.get("items") or [] if isinstance(r, dict) and _text(r.get("item"))})
+    if basis == OWN:
+        return {"promotion": promotion, "supplier": "", "basis": OWN, "rate": 0.0, "cap": 0.0, "items": items}
     if not supplier:
         return f"{name}: choose the supplier who pays, then press again."
     if basis not in BASES:
@@ -119,7 +126,6 @@ def terms_of(doc: dict) -> dict | str:
     if rate <= 0:
         what = {PER_UNIT: "the amount a unit", SHARE: "the share of the discount", FIXED: "the fixed sum"}[basis]
         return f"{name}: fill {what}, then press again."
-    items = sorted({_text(r.get("item")) for r in doc.get("items") or [] if isinstance(r, dict) and _text(r.get("item"))})
     return {"promotion": promotion, "supplier": supplier, "basis": basis, "rate": rate,
             "cap": max(_num(doc.get("cap")), 0.0), "items": items}
 
@@ -211,7 +217,8 @@ def claim_of(terms: dict, sums: list, back: dict, items: list) -> dict:
     ``sums``: the promotion's rows on the till's sales added up by store and item (``store``, ``item``, ``units``,
     ``discount``); ``back``: ``returned``'s answer; ``items``: the funded items (a row of another item is the
     promotion's, not this supplier's; a row with no item, a sale-level discount, is never a line). Per unit sold:
-    units × the amount; a share of the discount: the discount × the share; a fixed sum: the sum, with no amount by line.
+    units × the amount; a share of the discount: the discount × the share; a fixed sum: the sum, with no amount by line;
+    our own promotion: nothing (the units and discount still feed the results).
     Each line's amount is rounded to the cent and the claim is their sum, so the statement adds up as printed. The cap,
     when there is one, is applied to the whole claim, and its lines keep what each would have been."""
     lines: dict = {}
@@ -234,7 +241,8 @@ def claim_of(terms: dict, sums: list, back: dict, items: list) -> dict:
             line["returned_units"] += units
     basis, rate = terms["basis"], terms["rate"]
     for line in lines.values():
-        line["amount"] = round({PER_UNIT: line["units"] * rate, SHARE: line["discount"] * rate / 100, FIXED: 0.0}[basis], 2)
+        line["amount"] = round({PER_UNIT: line["units"] * rate, SHARE: line["discount"] * rate / 100, FIXED: 0.0,
+                                OWN: 0.0}[basis], 2)
     out_lines = [{k: (_r(v) if isinstance(v, float) else v) for k, v in line.items()}
                  for _, line in sorted(lines.items())]
     before = rate if basis == FIXED else sum(x["amount"] for x in lines.values())
@@ -292,7 +300,7 @@ def results_of(during: list, before: list, transactions: int, costs: dict, claim
             "margin": _r(sales - cost + funding) if priced and rows else None,
             "units_before": _r(units_before), "lift": _pct(units, units_before),
             "forecast_units": _r(_num((like or {}).get("units"))) if like else None,
-            "forecast_funding": _r(_num((like or {}).get("funding"))) if like else None}
+            "forecast_funding": _r(_num((like or {}).get("funding"))) if like and claim["basis"] != OWN else None}
 
 
 def window_before(start: datetime.date, end: datetime.date) -> tuple[datetime.date, datetime.date]:
@@ -346,10 +354,16 @@ def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency:
          f"{_money(res['discount'])}{cur} discount given")
     if res["lift"] is not None:
         s += f", {res['lift']:+g}% units on the " + ("day before" if days_before == 1 else f"{days_before} days before")
-    s += f". Funding {_money(res['funding'])}{cur}"
-    if claim["capped"]:
-        s += f" (capped: {_money(claim['amount_before_cap'])} before the cap)"
-    s += f", net cost {_money(res['net_cost'])}{cur}."
+    if claim["basis"] == OWN:           # no supplier pays: the promotion's cost is the discount it gave
+        s += f". No supplier funds it: net cost {_money(res['net_cost'])}{cur}"
+        if res["margin"] is not None:
+            s += f", margin {_money(res['margin'])}{cur}"
+        s += "."
+    else:
+        s += f". Funding {_money(res['funding'])}{cur}"
+        if claim["capped"]:
+            s += f" (capped: {_money(claim['amount_before_cap'])} before the cap)"
+        s += f", net cost {_money(res['net_cost'])}{cur}."
     if clashes:
         s += f" {len(clashes)} other promotion{' clashes' if len(clashes) == 1 else 's clash'}: " + \
              ", ".join(c["promotion"] for c in clashes[:3]) + (f" and {len(clashes) - 3} more" if len(clashes) > 3 else "") + "."

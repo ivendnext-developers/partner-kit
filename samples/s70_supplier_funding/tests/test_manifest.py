@@ -22,6 +22,8 @@ from validate import validate  # noqa: E402
 FEED = {"name": "PP SPF Supplier funding feed",
         "description": "the supplier funding service reads promotions and their sales and writes the results and the claim as this user",
         "events": ["PP SPF Funding"], "reads_events": False}
+SERVICE = {"key": "work", "point": "desk_action", "label": "Supplier funding",
+           "endpoint_url": "https://host.docker.internal:8125/spf/work", "timeout_seconds": 10}
 INT, TEAM, BUYER = "PP SPF Integration", "PP SPF Promotions", "Purchase Manager"
 MASTER = "Promotion Bonus Buys Master"
 TERMS = {"promotion", "supplier", "status", "basis", "per_unit", "share", "fixed_sum", "cap", "items", "like_funding"}
@@ -43,7 +45,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({k for k in data if not self.funding[k].get("read_only")}, TERMS)
         written = set(spf.RESULTS) | {"clashes", "worked_out_at"}
         self.assertEqual(data - TERMS, written)
-        self.assertEqual(self.funding["basis"]["options"].split("\n"), list(spf.BASES))
+        self.assertEqual(self.funding["basis"]["options"].split("\n"), list(spf.BASES) + [spf.OWN])
         self.assertEqual(self.funding["status"]["options"].split("\n"), [spf.PROPOSED, spf.AGREED_TERMS, spf.ENDED])
         self.assertFalse(self.funding["items"].get("reqd"))       # a child table that may be empty is never reqd
         self.assertEqual(self.funding["promotion"]["options"], MASTER)
@@ -111,6 +113,24 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_feed_registration_is_frozen(self):
         self.assertEqual(self.m["registered_applications"], [FEED])
+
+    def test_the_service_entry_is_frozen(self):
+        # an update compares the whole entry: a changed one is switched off and its consent cleared on every site
+        self.assertEqual(self.m["extension_subscriptions"], [SERVICE])
+
+    def test_our_own_promotion_needs_no_supplier(self):
+        # 0.2: the supplier, its status and its cap are asked only when a supplier pays
+        need = f"eval:doc.basis!='{spf.OWN}'"
+        # 0, never left out: an update keeps a property the new manifest leaves out (the bench's first run, 15 Dec)
+        self.assertEqual(self.funding["supplier"]["reqd"], 0)
+        self.assertEqual(self.funding["supplier"]["mandatory_depends_on"], need)
+        for k in ("supplier", "status", "cap"):
+            self.assertEqual(self.funding[k]["depends_on"], need, k)
+        self.assertTrue(self.funding["basis"]["reqd"])
+        # own and funded promotions told apart in the list, its filter and the results report
+        self.assertTrue(self.funding["basis"]["in_list_view"] and self.funding["basis"]["in_standard_filter"])
+        (results,) = [r for r in self.m["reports"] if r["ref_doctype"] == spf.FUNDING]
+        self.assertIn("basis", results["columns"])
 
 
 if __name__ == "__main__":

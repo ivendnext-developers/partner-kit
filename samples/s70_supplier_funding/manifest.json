@@ -3,9 +3,9 @@
  "app": "pp_spf",
  "prefix": "PP SPF",
  "title": "Supplier-funded promotions",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Who pays for a promotion and how, the claim worked out from what sold, and each promotion's results and clashes. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one PP SPF Funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days, and, once the promotion has ended on agreed terms, the claim (PP SPF Claim) in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) sends it and marks it agreed; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. The service reads, as the app's user, the promotions, the items, stock valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns line by line; no customers), and writes only the funding and the claim. Nothing moves money. The install makes PP SPF Integration and PP SPF Promotions and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Bin, Warehouse, Company and System Settings for the integration; Select on Promotion Bonus Buys Master, Supplier and Item for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Who pays for a promotion and how, the claim worked out from what sold, and each promotion's results and clashes. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one PP SPF Funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days, and, once the promotion has ended on agreed terms, the claim (PP SPF Claim) in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) sends it and marks it agreed; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. The service reads, as the app's user, the promotions, the items, stock valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns line by line; no customers), and writes only the funding and the claim. Nothing moves money. The install makes PP SPF Integration and PP SPF Promotions and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Bin, Warehouse, Company and System Settings for the integration; Select on Promotion Bonus Buys Master, Supplier and Item for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/spf/work"
  ],
@@ -424,9 +424,11 @@
      "fieldtype": "Link",
      "label": "Supplier who pays",
      "options": "Supplier",
-     "reqd": 1,
+     "reqd": 0,
      "in_list_view": 1,
-     "in_standard_filter": 1
+     "in_standard_filter": 1,
+     "depends_on": "eval:doc.basis!='Nothing (our own promotion)'",
+     "mandatory_depends_on": "eval:doc.basis!='Nothing (our own promotion)'"
     },
     {
      "fieldname": "status",
@@ -436,7 +438,8 @@
      "default": "Proposed",
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "Agreed: the supplier agreed these terms. After the promotion ends, press Work out to make the claim. Ended: its claim is made."
+     "description": "Agreed: the supplier agreed these terms. After the promotion ends, press Work out to make the claim. Ended: its claim is made.",
+     "depends_on": "eval:doc.basis!='Nothing (our own promotion)'"
     },
     {
      "fieldname": "column_terms",
@@ -446,8 +449,11 @@
      "fieldname": "basis",
      "fieldtype": "Select",
      "label": "The supplier pays",
-     "options": "Per unit sold\nShare of the discount\nFixed sum",
-     "reqd": 1
+     "options": "Per unit sold\nShare of the discount\nFixed sum\nNothing (our own promotion)",
+     "reqd": 1,
+     "description": "Nothing (our own promotion): no supplier pays. Work out then gives the promotion's results and clashes, and makes no claim.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
     },
     {
      "fieldname": "per_unit",
@@ -474,19 +480,20 @@
      "fieldname": "cap",
      "fieldtype": "Currency",
      "label": "Cap",
-     "description": "The most the supplier pays for this promotion. Leave it blank for no cap."
+     "description": "The most the supplier pays for this promotion. Leave it blank for no cap.",
+     "depends_on": "eval:doc.basis!='Nothing (our own promotion)'"
     },
     {
      "fieldname": "section_items",
      "fieldtype": "Section Break",
-     "label": "Items the supplier funds"
+     "label": "Items"
     },
     {
      "fieldname": "items",
      "fieldtype": "Table",
      "label": "Items",
      "options": "PP SPF Funded Item",
-     "description": "Leave it empty when the supplier funds every item on the promotion. If two suppliers pay for one promotion, list each supplier's own items."
+     "description": "Leave it empty for every item on the promotion. On a funded promotion, the items the supplier funds: if two suppliers pay for one promotion, list each supplier's own items."
     },
     {
      "fieldname": "like_funding",
@@ -586,7 +593,7 @@
      "label": "Net cost of the promotion",
      "read_only": 1,
      "options": "currency",
-     "description": "Discount given less funding."
+     "description": "Discount given less funding (on your own promotion, the discount given)."
     },
     {
      "fieldname": "column_margin",
@@ -879,6 +886,7 @@
    "columns": [
     "promotion",
     "supplier",
+    "basis",
     "status",
     "start_date",
     "end_date",
