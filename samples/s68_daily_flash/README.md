@@ -7,7 +7,9 @@ This app makes a daily flash report: yesterday's sales against target, approved 
 - takings by store and tender;
 - each store against its **target** and its **last year** (the same weekday 52 weeks back);
 - the **like-for-like** stores (those that sold on both days);
-- every **till not closed**, named with its store and cashier.
+- every **till not closed**, named with its store and cashier;
+- how many till sales **named a customer**, by store and cashier, rather than leaving the sale on the store's cash customer;
+- the **till use board**: each store's sales and refunds in each quarter of each hour, with how many tills rang them, for planning how many checkouts to staff.
 
 Finance reads it, presses **Work out again** if a till has closed since, and **approves** it. iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash that finance reopens and works out again becomes its next version; the earlier figures stay in its history.
 
@@ -48,7 +50,7 @@ What the app's role may do, and no more:
 - on the record types the app adds, read the targets, and read, write and create the flashes (`permissions` in `manifest.json`);
 - from `role_rights`, run the Tender Collection Report, and read the day's POS Invoices (and report on them), Sales Invoices, till days and closes, tills, stores, companies and System Settings (the site's time zone), with a look-up of payment methods and users (the report's filters).
 
-It reads the invoices as totals only: no line, no customer. It posts nothing.
+It reads the invoices as totals, with no lines, and each till sale's till, cashier, customer and time, which it only counts: no customer is written on the flash. It posts nothing.
 
 ## Run it
 
@@ -65,6 +67,7 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - In Desk, make a *PP FLS Report* for today and your company, and press **Work out again**: the stores, the tills, the tenders, and the till still open, named.
 - Close that till's day and press again: every till closed.
 - As an Accounts Manager, **Approve** it: everyone with *PP FLS Reader* gets the summary and the PDF. **Reopen**, press **Work out again**: version 2.
+- Ring one more sale with a named customer: **Customers named** shows the share by cashier, and **Till use by hour** counts it in its quarter hour.
 - Tomorrow, today's flash is there by itself.
 
 ## How the figures are made
@@ -73,6 +76,8 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - **Takings** come from the retailer's Tender Collection Report, *Report By* POS, through `run_report`: each till's takings by tender, with refunds taken off and loyalty points redeemed shown as a separate tender, added up by store. The report counts cash as it was handed over, so the app shows the change given (the POS Invoices' `base_change_amount`) as a separate line and takes it off, as the till's close does.
 - The app does not count **a sale that sold nothing** (a payment on account or a layaway instalment taken at the till).
 - **A till not closed** is a till day (POS Opening Entry) whose closing (POS Closing Entry) is still *Queued* or *Failed*, or a till day still *Open* with no closing, of the day or earlier. A closing's merge leaves its till day *Open* until it works, so the app reads the closing first.
+- **Customers named:** the app reads the day's till sales one by one (the till, who rang it, its customer and its time; the same sales the sums count) and counts a sale as named when its customer is neither its store's cash customer nor the default customer (POS Profile *Customer*) of any of that store's tills. A refund is not counted. Only the counts reach the flash, never a customer's name. The stores are read with every field, so a site whose stores have no cash customer field still works the flash out.
+- **Till use** counts the same sales, refunds included, by store, hour and quarter of the hour, from each sale's time on the store's own clock (its time zone, when the store has one, else the site's), and the tills that rang in each hour (each POS Terminal a sale names, else its POS Profile). Hours with no sale are left out.
 - **The day** is the site's day, in its time zone from System Settings.
 - The app does not write an unchanged flash again, so its history keeps only real changes.
 
@@ -89,6 +94,10 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - The branch's end-of-day mail is iVendNext's **Auto Email Report** of any report, set up in Desk: no app is needed for it.
 
 ## Versions
+
+### 0.2.0
+
+- **Customers named** by store and cashier, and the **till use board** by store, hour and quarter hour, on the flash's form; each store's share named is also in the PDF's *By store* and the summary. A store's hours follow its own time zone (the till's receipts' zone on the store), and a till is the POS Terminal a sale names. The service reads each till sale's till, cashier, customer and time as well, and keeps only counts. Its Desk button is unchanged, so an update keeps it switched on. A flash approved before the update keeps its figures; the next flash has the new tables.
 
 ### 0.1.3
 

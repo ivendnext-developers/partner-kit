@@ -119,6 +119,21 @@ class ManifestTest(unittest.TestCase):
         fields = {f["fieldname"] for f in self.types[fls.TARGET]["fields"]}
         self.assertEqual(fields, {"store", "target_date", "amount", "last_year"})       # what the service reads    # else the site refuses the import right
 
+    def test_the_service_entry_is_the_listed_ones(self):
+        # an update compares the whole entry: a changed one is switched off and its consent cleared for every retailer
+        self.assertEqual(self.m["extension_subscriptions"],
+                         [{"key": "work", "point": "desk_action", "label": "Daily flash",
+                           "endpoint_url": "https://host.docker.internal:8125/fls/work", "timeout_seconds": 10}])
+
+    def test_0_2_customers_named_and_till_use_on_the_form_and_the_named_share_in_the_print(self):
+        for f in ("capture", "cashier_lines", "hour_lines"):
+            self.assertTrue(self.report[f].get("read_only"))
+        self.assertEqual(self.report["hour_lines"]["options"], "PP FLS Hour Line")
+        html = self.m["print_formats"][0]["html"]
+        self.assertIn('{% if r.till_sales > 0 %}{{ r.capture }}%{% endif %}', html)    # a stored blank share is 0
+        self.assertEqual(self.m["version"], "0.2.0")
+        self.assertIn("capture", self.m["reports"][0]["columns"])     # a week's share, flash by flash
+
     def test_the_feed_registration_is_frozen(self):
         self.assertEqual(self.m["registered_applications"], [FEED])
 
