@@ -9,7 +9,8 @@
 
 There is nothing to press: the retailer opens the list in iVendNext Desk. Every read and write is made with the app's own
 integration user's key (that user's rights): read on Retail Device Trust, POS Terminal, POS Profile, Warehouse, POS
-Opening Entry, POS Closing Entry and System Settings, and the app's own *Till status* rows. It reads no customer, no
+Opening Entry, POS Closing Entry and System Settings, the app's own *Till status* rows, and (since 0.2, where the
+retailer gives it Read) iVendNext Handheld's own *Handheld Device Trust*. It reads no customer, no
 sale and no amount, and keeps nothing between passes.
 
 ONE RETAILER (env or an env file):
@@ -54,7 +55,7 @@ import shops  # noqa: E402
 import tem  # noqa: E402
 
 READ_S = 30.0                        # one read in the pass, where nobody waits
-READERS = 7                          # reads at once: the pass's seven reads go side by side
+READERS = 8                          # reads at once: the pass's eight reads go side by side
 WRITERS = 4                          # row writes at once
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 
@@ -198,11 +199,26 @@ class Service:
             lambda: door.rows("POS Opening Entry", tem.OPENING_FIELDS, [["docstatus", "=", 1], ["status", "=", "Open"]]),
             # every closing still Queued or Failed, whatever its day: its till day stays Open until it is merged
             lambda: door.rows("POS Closing Entry", tem.CLOSING_FIELDS, [["status", "in", ["Queued", "Failed"]]]),
-            lambda: door.rows(tem.STATUS, ["name"] + tem.ROW_FIELDS, []),
+            # every field: a site still on 0.1 has no ``kind``, and a read naming it would be refused (417)
+            lambda: door.rows(tem.STATUS, ["*"], []),
+            lambda: self.handhelds(door),
         ])
-        out = dict(zip(names, got))
+        out = dict(zip(names + ["handhelds"], got))
         out["zone"] = (door.doc("System Settings", "System Settings") or {}).get("time_zone") or SITE_DEFAULT_ZONE
         return out
+
+    @staticmethod
+    def handhelds(door) -> list:
+        """0.2: iVendNext Handheld's enrolled devices; none on a site without Handheld, or where the app's role has not
+        been given Read on Handheld Device Trust (a refusal is no Handheld, never a failed pass)."""
+        try:
+            return door.rows(tem.HH_DOCTYPE, tem.HH_FIELDS, [["status", "in", ["Enrolled"]]])
+        except TenantError as e:
+            if e.code in (403, 404, 417):
+                if e.code == 417:       # the record answered but refused the read: a field drifted, say so (403 and
+                    print(json.dumps({"handheld_read": str(e)}), flush=True)    # 404 are every site without Handheld)
+                return []
+            raise
 
     def pass_site(self, door) -> dict:
         """One retailer: every enrolled device's row worked out, and only the changed ones written."""
@@ -215,6 +231,12 @@ class Service:
                           tem.days_by_till(got["openings"], got["closings"]),
                           {w["name"]: w.get(tem.field("alerts_to")) or "" for w in got["stores"] if w.get("name")},
                           now)
+        if not got["kept"] or any(tem.SINCE_0_2 in r for r in got["kept"]):     # 0.2's site (or none kept yet)
+            rows.update(tem.assess_handhelds(got["handhelds"], {w["name"]: w.get(tem.field("alerts_to")) or ""
+                                                                  for w in got["stores"] if w.get("name")}, now))
+        else:                           # 0.1's site: no kind to write, no Handheld row
+            for r in rows.values():
+                r.pop(tem.SINCE_0_2, None)
         make, write, gone = tem.plan(got["kept"], rows)
         out = {"made": 0, "written": 0, "deleted": 0, "failed": 0, **tem.summary(rows)}
 

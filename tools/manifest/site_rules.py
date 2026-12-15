@@ -1,7 +1,7 @@
 """What the shop's INSTALL stops on that its checker (``validate.py``, a byte-equal copy of the shop's own) passes.
 
 The install screen runs ``validate.py`` first; then the installer saves each record, and iVendNext's own save rules stop the
-install, which takes back what it had made. Three of those stops are worth knowing before you send the app, so ``ivn check`` says
+install, which takes back what it had made. Four of those stops are worth knowing before you send the app, so ``ivn check`` says
 them first, in the words the install would use:
 
 1. **A feed registration's description holds at most 140 characters.** The shop's Registered Application keeps its description
@@ -11,6 +11,8 @@ them first, in the words the install would use:
 3. **A field of your record type is never both hidden and required with no default.** Nobody could fill it in Desk:
    *"Field ⟨label⟩ in row ⟨n⟩ cannot be hidden and mandatory without default"* (POS build 2.1.0.798, APPF run 27). Show it read
    only instead, or give it a default.
+4. **A notification's subject holds at most 140 characters,** as written (a Jinja branch counts in full): *"'Subject' (...)
+   will get truncated, as max characters allowed is 140"* (APPFV item 9, 15 Dec).
 
     python3 tools/manifest/site_rules.py samples/s33_click_and_collect/manifest.json    # exit 0 = none; 1 = refused
 
@@ -28,6 +30,7 @@ import sys
 
 DESCRIPTION_MAX = 140    # Registered Application's description field
 NAME_MAX = 61            # a record type's name
+SUBJECT_MAX = 140        # Notification's subject field
 
 
 def _rows(m, kind):
@@ -56,6 +59,12 @@ def refusals(m: dict) -> list[dict]:
             out.append({"where": f"registered_applications[{i}]", "name": r.get("name"),
                         "reason": f"the description is {len(d)} characters; the shop keeps at most {DESCRIPTION_MAX} "
                                   "(CharacterLengthExceededError at install)"})
+    for i, n in enumerate(_rows(m, "notifications")):
+        sub = n.get("subject")
+        if isinstance(sub, str) and len(sub) > SUBJECT_MAX:
+            out.append({"where": f"notifications[{i}]", "name": n.get("name"),
+                        "reason": f"the subject is {len(sub)} characters as written; the shop keeps at most {SUBJECT_MAX} "
+                                  "(it will get truncated, and the install stops): shorten it, a Jinja branch counted in full"})
     return out
 
 

@@ -120,6 +120,43 @@ class StoreAndDayTest(unittest.TestCase):
         self.assertIn("S1-T2", tem.days_by_till([o], []))
 
 
+class HandheldTest(unittest.TestCase):
+    """0.2: iVendNext Handheld's own device record, on Handheld's own line (14 days), its unsent work counted only once
+    it reported a count."""
+
+    def hh(self, name="hh1", days=1, held=None, store="Store 1", **more):
+        return {"name": name, "device_label": name.upper(), "warehouse": store,
+                "last_contact": ago(days * 1440) if days is not None else None,
+                "held_count": held or 0, "held_count_at": ago(days * 1440) if held is not None else None, **more}
+
+    def one(self, d):
+        (row,) = tem.assess_handhelds([d], {"Store 1": "mgr1@chain.example.com"}, NOW).values()
+        return row
+
+    def test_a_handheld_quiet_for_days_is_fine_and_past_fourteen_is_no_contact(self):
+        self.assertEqual(self.one(self.hh(days=13))["attention"], tem.OK)       # it reports at start and reconnect only
+        r = self.one(self.hh(days=15))
+        self.assertEqual((r["attention"], r["kind"], r["device"], r["till"]), (tem.NO_CONTACT, tem.HANDHELD, "HH-hh1", None))
+        self.assertEqual(self.one(self.hh(days=None))["attention"], tem.NO_CONTACT)    # never in touch
+
+    def test_unsent_work_counts_only_once_reported(self):
+        r = self.one(self.hh(days=1, held=3))
+        self.assertEqual((r["attention"], r["held_sales"], r["at_risk"]), (tem.UNSENT, 3, 0))
+        self.assertEqual(self.one(self.hh(days=1, held=None, held_count=5))["attention"], tem.OK)   # never reported: not 5
+        r = self.one(self.hh(days=20, held=2))
+        self.assertEqual((r["attention"], r["at_risk"], r["alerts_to"]), (tem.AT_RISK, 1, "mgr1@chain.example.com"))
+
+    def test_a_handheld_is_never_off_and_has_no_day(self):
+        r = self.one(self.hh(days=400))
+        self.assertEqual((r["attention"], r["day"], r["held_by"]), (tem.NO_CONTACT, None, None))
+
+    def test_a_till_row_says_till_and_a_0_1_row_without_kind_is_never_changed_by_it(self):
+        (row,) = assess([dev("a", "S1-T1")]).values()
+        self.assertEqual(row["kind"], tem.TILL)
+        kept = {k: v for k, v in row.items() if k != "kind"}            # a site still on 0.1 keeps no kind
+        self.assertEqual(tem.changes(kept, row), {})
+
+
 class PlanTest(unittest.TestCase):
     def test_an_unchanged_row_is_not_written(self):
         rows = assess([dev("a", "S1-T1", minutes=5)])

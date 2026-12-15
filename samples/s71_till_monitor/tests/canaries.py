@@ -69,6 +69,21 @@ CANARIES = [
      "                except KeyError as e:\n                    print(", T + "PassTest.test_one_refused_write_does_not_stop_the_others"),
     ("the library copy needs its prefix", S, "        if self.app and not prefix:", "        if False:",
      T + "RoutesTest.test_the_library_copy_needs_its_prefix"),
+    # 0.2: Handheld devices
+    ("a Handheld is quiet only past its own 14 days", R, "        quiet = age is None or age > HH_STALE_S",
+     "        quiet = age is None or age > QUIET_S", RU + "HandheldTest.test_a_handheld_quiet_for_days_is_fine_and_past_fourteen_is_no_contact"),
+    ("a Handheld's count counts only once reported", R, '        held = _int(d.get("held_count")) if reported else 0',
+     '        held = _int(d.get("held_count"))', RU + "HandheldTest.test_unsent_work_counts_only_once_reported"),
+    ("a silent Handheld with unsent work alerts", R, "        if held and quiet:", "        if False:",
+     RU + "HandheldTest.test_unsent_work_counts_only_once_reported"),
+    ("a refused Handheld read is no Handheld", S, "            if e.code in (403, 404, 417):\n                if e.code == 417:",
+     "            if False:\n                if e.code == 417:", T + "HandheldPassTest.test_a_refused_handheld_read_is_no_handheld_and_the_tills_go_on"),
+    ("a 0.1 site gets no Handheld", S, "        if not got[\"kept\"] or any(tem.SINCE_0_2 in r for r in got[\"kept\"]):",
+     "        if True:", T + "HandheldPassTest.test_a_0_1_site_gets_no_handheld_and_no_kind"),
+    ("a 0.1 row's missing kind is never a change", R, "if k != \"device\" and (k in kept or k != SINCE_0_2) and",
+     "if k != \"device\" and", RU + "HandheldTest.test_a_till_row_says_till_and_a_0_1_row_without_kind_is_never_changed_by_it"),
+    ("only enrolled Handhelds are read", S, '[["status", "in", ["Enrolled"]]]', "[]",
+     T + "HandheldPassTest.test_handhelds_are_rows_of_their_own_kind_and_an_unsent_silent_one_alerts"),
 ]
 
 

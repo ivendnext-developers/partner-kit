@@ -34,6 +34,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.fields["attention"]["options"].split("\n"), list(tem.ATTENTION))
         self.assertEqual((self.status["sort_field"], self.status["sort_order"]), ("severity", "ASC"))
         self.assertFalse(any(f.get("reqd") for n, f in self.fields.items() if n != "device"))
+        self.assertEqual(self.fields["kind"]["options"].split("\n"), [tem.TILL, tem.HANDHELD])     # 1.1
 
     def test_the_list_marks_follow_the_severity(self):
         marks = {m["label"]: m["conditions"][0]["value"] for m in self.m["list_marks"]}
