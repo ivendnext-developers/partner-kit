@@ -19,7 +19,8 @@
       "s52_phone_plans",
       "s58_repairs_by_serial",
       "s72_shelf_labels",
-      "s73_orders_waiting"
+      "s73_orders_waiting",
+      "s75_aged_stock"
     ],
     "Fashion and footwear": [
       "s2_bins",
@@ -29,7 +30,8 @@
       "s44_lucky_draw",
       "s53_alteration_tickets",
       "s54_sell_through",
-      "s73_orders_waiting"
+      "s73_orders_waiting",
+      "s75_aged_stock"
     ],
     "Grocery": [
       "s2_bins",
@@ -41,13 +43,15 @@
       "s61_consignment_payouts",
       "s64_production_station",
       "s70_supplier_funding",
-      "s72_shelf_labels"
+      "s72_shelf_labels",
+      "s75_aged_stock"
     ],
     "Hardware and DIY": [
       "s1_warranty",
       "s2_bins",
       "s24_price_checker",
-      "s60_project_quotes"
+      "s60_project_quotes",
+      "s75_aged_stock"
     ],
     "Hospitality": [
       "s22_customer_loyalty",
@@ -63,7 +67,8 @@
       "s22_customer_loyalty",
       "s37_age_check",
       "s38_expiry_markdown",
-      "s62_liquor_excise_returns"
+      "s62_liquor_excise_returns",
+      "s75_aged_stock"
     ],
     "Optical": [
       "s42_optical_prescriptions",

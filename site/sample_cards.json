@@ -323,5 +323,11 @@
    "app": "ivendnext_wfs",
    "title": "Customer orders waiting for stock"
   }
+ ],
+ "s75_aged_stock": [
+  {
+   "app": "ivendnext_ags",
+   "title": "Aged stock decisions by store"
+  }
  ]
 }
