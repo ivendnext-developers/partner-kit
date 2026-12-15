@@ -73,7 +73,7 @@ A new developer first asks: where does each thing that my app needs go? There ar
 | **The manifest** | Roles (by naming them in workflows, rights, reports and buttons), rights for your roles on any record type (**`role_rights`**), default rows every retailer gets alike (**`records`**), the till rights of your app's user (**`app_user_rights`**), workflows, numbering rules, property setters, print formats, notifications, number cards, sale attributes, the feed |
 | **The retailer's administrator** | What is the retailer's to decide: who has each role, a right for a role of the retailer's (Desk → Role Permissions Manager), a value only the retailer knows |
 | **A setup script** | What no kind covers: a document that posts, one of the till's records, a value on the engine's settings (Retail Setting, Stock Settings), a Stock Entry, a Customer, and what differs per retailer (a company, a warehouse, a walk-in customer). [Sample S5](../samples/s5_config_pack/README.md) is the shape |
-| **Ask CitiXsys** | A server app, such as the payments Remote Connector or a connector for WooCommerce, Acumatica or Sage 300. On a sandbox, ask partner management and it is added; on a customer's site, ask for that site |
+| **Ask CitiXsys** | A server app, such as the payments Remote Connector. For your sandbox, write to partner management (partners@citixsys.com), who also add a WooCommerce, Acumatica or Sage 300 connector there; for a customer's site, ask for that site (connectors: [chapter 10](10_integrations.md)) |
 
 Three things follow:
 

@@ -52,7 +52,9 @@ A sandbox we give out goes back to us if nobody signs in to it for 60 days, and 
 
 ## Connectors on your sandbox
 
-A new sandbox has the iVendNext POS, Handheld, Loyalty and the payments core. Building for a customer on WooCommerce, Acumatica or Sage 300? Ask our partner management team to add that connector to your sandbox, with the payments Remote Connector if you need it. We add it and e-mail you the app's setup page. The other system's own account, a WooCommerce store, an Acumatica instance or a Sage 300 server, is yours to bring.
+A new sandbox carries iVendNext POS, iVendNext Handheld, iVendNext Loyalty and iVendNext Payments Core. Building for a customer on WooCommerce, Acumatica or Sage 300? Write to our partner management team at partners@citixsys.com with your sandbox's address and the connector you need. We add it to your sandbox and reply with the app's setup page on docs.ivendnext.com. The other system's own account is yours to bring: a test WooCommerce store, an Acumatica test instance or a Sage 300 test server, never your customer's live one.
+
+Building a payment or wallet connector? Ask the same way for the payments Remote Connector: [Your own card or mobile-money connector](../../recipes/payment_connector.md).
 
 ## Your sites and your customers' sites
 
