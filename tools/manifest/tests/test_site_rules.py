@@ -76,6 +76,25 @@ class FeedDescription(unittest.TestCase):
             bad = [r for r in site(json.loads(f.read_text())) if "description" in r["reason"]]
             self.assertEqual(bad, [], f.parent.name)
 
+class MarkOnAWorkflow(unittest.TestCase):
+    """The shop's list mark refuses a record type with a workflow (list_mark.py validate_mark), at the install."""
+
+    def test_a_mark_on_a_record_type_with_a_workflow_is_refused_and_without_one_passes(self):
+        m = json.loads((HERE.parents[2] / "samples" / "s73_orders_waiting" / "manifest.json").read_text())
+        line = m["doctypes"][0]["name"]
+        m["list_marks"] = [{"record_type": line, "label": "Open", "colour": "blue", "sequence": 10,
+                            "conditions": [{"field": "item", "operator": "is", "value": "set"}]}]
+        self.assertEqual(validate(m), [])                 # the shop's checker passes it: only the install refuses it
+        self.assertTrue(any(r["where"] == "list_marks[0]" for r in site(m)))
+        m["workflows"][0]["is_active"] = 0
+        self.assertEqual([r for r in site(m) if r["where"] == "list_marks[0]"], [])
+
+    def test_no_sample_has_one(self):
+        for f in sorted((HERE.parents[2] / "samples").glob("*/manifest.json")):
+            bad = [r for r in site(json.loads(f.read_text())) if r["where"].startswith("list_marks")]
+            self.assertEqual(bad, [], f.parent.name)
+
+
 class ServiceLabel(unittest.TestCase):
     """A till service's label of 1 to 40 characters is the shop's checker's own refusal since POS build 2.1.0.798, so it
     left this list: ``validate.py`` says it, in the installer's words."""

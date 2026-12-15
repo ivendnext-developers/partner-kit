@@ -1,0 +1,94 @@
+"""S73's manifest: the kit's copy of the site's checker takes it whole; the line holds what the service writes; the
+workflow gives the service its moves and the staff one step; the notice fires once a line comes in stock; the app's
+user only reads the till's records.
+
+    python3 -m unittest discover -s samples/s73_orders_waiting/tests -p 'test_*.py'
+"""
+
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAMPLE = os.path.dirname(HERE)
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+import wfs  # noqa: E402
+from validate import validate  # noqa: E402
+
+
+class ManifestTest(unittest.TestCase):
+    def setUp(self):
+        wfs.use_prefix("PP WFS")
+        with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as f:
+            self.m = json.load(f)
+        self.line = self.m["doctypes"][0]
+        self.fields = {f["fieldname"]: f for f in self.line["fields"]}
+        self.wf = self.m["workflows"][0]
+
+    def test_the_kits_copy_of_the_sites_checker_takes_the_whole_manifest(self):
+        self.assertEqual(validate(self.m), [])
+        self.assertEqual((self.m["app"], self.m["prefix"], self.line["name"]), ("pp_wfs", wfs.PREFIX, wfs.LINE))
+
+    def test_the_line_holds_what_the_service_writes_and_follows_one_order_line(self):
+        written = set(wfs.LINE_FIELDS) - {"name", "workflow_state"} | {"selling_store", "till_order", "customer",
+                                                                       "closed_why"}
+        self.assertTrue(written <= set(self.fields), written - set(self.fields))
+        self.assertEqual((self.fields["order_line"]["unique"], self.fields["order_line"]["set_only_once"]), (1, 1))
+        self.assertTrue(all(f.get("read_only") for f in self.fields.values() if f["fieldtype"] != "Column Break"))
+        self.assertEqual(self.fields["closed_why"]["options"].split("\n")[1:], [wfs.DELIVERED, wfs.CANCELLED, wfs.ORDER_CLOSED])
+
+    def test_the_customers_phone_is_the_tills_with_the_mobile_beside_it(self):
+        self.assertEqual((self.fields["phone"]["fetch_from"], self.fields["mobile"]["fetch_from"]),
+                         ("customer.custom_phone_no", "customer.mobile_no"))
+
+    def test_a_store_fenced_user_opens_a_line_taken_at_another_store(self):
+        self.assertEqual(self.fields["selling_store"].get("ignore_user_permissions"), 1)
+        self.assertFalse(self.fields["store"].get("ignore_user_permissions"))
+
+    def test_the_workflow_gives_the_service_its_moves_and_the_staff_one_step(self):
+        self.assertEqual([s["state"] for s in self.wf["states"]], [wfs.WAITING, wfs.HAD, wfs.IN_STOCK, wfs.TOLD, wfs.CLOSED])
+        moves = {(t["state"], t["next_state"]): t["allowed"] for t in self.wf["transitions"]}
+        for a, b in ((wfs.WAITING, wfs.IN_STOCK), (wfs.WAITING, wfs.HAD), (wfs.IN_STOCK, wfs.WAITING),
+                     (wfs.HAD, wfs.WAITING)) + tuple((s, wfs.CLOSED) for s in wfs.OPEN):
+            self.assertEqual(moves[(a, b)], wfs.INTEGRATION, (a, b))
+        self.assertEqual(moves[(wfs.IN_STOCK, wfs.TOLD)], wfs.STAFF)
+        self.assertEqual(len(moves), len(self.wf["transitions"]))
+        self.assertTrue(self.wf["workflow_data"] and all(t.get("workflow_builder_id") for t in self.wf["transitions"]))
+
+    def test_no_two_steps_leave_one_state_by_one_action(self):
+        seen = [(t["state"], t["action"]) for t in self.wf["transitions"]]
+        self.assertEqual(len(seen), len(set(seen)))
+
+    def test_the_notice_fires_when_a_line_comes_in_stock_to_the_stores_person(self):
+        n, late = self.m["notifications"]
+        self.assertEqual((n["document_type"], n["event"], n["value_changed"], n["condition"]),
+                         (wfs.LINE, "Value Change", "workflow_state", f'doc.workflow_state == "{wfs.IN_STOCK}"'))
+        self.assertEqual(n["recipients"], [{"receiver_by_document_field": "tell"}])
+        self.assertLessEqual(len(n["subject"]), 140)
+        for part in ("{% elif doc.mobile %}", "no phone is kept", "doc.sales_order", "doc.uom"):
+            self.assertIn(part, n["message"])
+        # a person named on the store after the line came in stock is told then
+        self.assertEqual((late["value_changed"], late["condition"], late["recipients"]),
+                         ("tell", f'doc.workflow_state == "{wfs.IN_STOCK}" and doc.tell', n["recipients"]))
+
+    def test_the_field_on_warehouse_is_the_services(self):
+        self.assertEqual([(c["dt"], c["fieldname"], c["options"]) for c in self.m["custom_fields"]],
+                         [("Warehouse", wfs.field("tell"), "User")])
+
+    def test_the_apps_user_only_reads_the_tills_records(self):
+        rights = {(r["doctype"], r["role"]): r["rights"] for r in self.m["role_rights"]}
+        for d in ("POS Invoice", "Sales Order", "Item", "Bin", "Warehouse"):
+            self.assertEqual(rights[(d, wfs.INTEGRATION)], ["read"], d)
+        self.assertNotIn(("Customer", wfs.INTEGRATION), rights)
+        perms = {p["role"]: p for p in self.line["permissions"]}
+        self.assertEqual([perms[wfs.INTEGRATION][k] for k in ("read", "write", "create", "delete")], [1, 1, 1, 0])
+        self.assertEqual([perms[wfs.STAFF][k] for k in ("read", "write", "create", "delete")], [1, 1, 0, 0])
+
+    def test_the_feed_registration_only_makes_the_apps_user(self):
+        self.assertEqual([(r["events"], r["reads_events"]) for r in self.m["registered_applications"]], [([wfs.LINE], False)])
+        self.assertEqual(self.m.get("extension_subscriptions", []), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

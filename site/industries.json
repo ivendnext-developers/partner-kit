@@ -18,7 +18,8 @@
       "s32_coupon_rules",
       "s52_phone_plans",
       "s58_repairs_by_serial",
-      "s72_shelf_labels"
+      "s72_shelf_labels",
+      "s73_orders_waiting"
     ],
     "Fashion and footwear": [
       "s2_bins",
@@ -27,7 +28,8 @@
       "s32_coupon_rules",
       "s44_lucky_draw",
       "s53_alteration_tickets",
-      "s54_sell_through"
+      "s54_sell_through",
+      "s73_orders_waiting"
     ],
     "Grocery": [
       "s2_bins",

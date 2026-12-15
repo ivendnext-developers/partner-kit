@@ -1,0 +1,597 @@
+{
+ "manifest_version": 2,
+ "app": "pp_wfs",
+ "prefix": "PP WFS",
+ "title": "Customer orders waiting for stock",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Know when the item a customer ordered at the iVendNext POS is in stock, so the store can call them. The service's pass, every 15 minutes, follows every order taken at the till in Order mode and keeps one PP WFS Waiting Line per undelivered line, at the store that hands it over. The lines move by a workflow: Waiting while the store lacks the units; In stock once they come in, by any door (a receipt, a transfer, a count), oldest order first; Stock was there when the store had them when the line was first seen (on the install day, check those once: their stock may have come in since the order); Customer told, the staff's own step once they have called; Closed when the order line is delivered, cancelled or its order closed. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked, its sales for later delivery not yet delivered and a set's parts), less what other orders, from the web or Desk, hold there. A field on Warehouse, Customer orders: tell, names the store's person, who gets an e-mail when a line comes in stock (or, for a line already in stock, when they are named). The service reads till orders, Sales Orders, items, stock and stores with the app's own user, never a phone number or an amount (the site fetches the customer's phone onto the line), and writes only its own lines.",
+ "doctypes": [
+  {
+   "name": "PP WFS Waiting Line",
+   "autoname": "WFS-.#####",
+   "title_field": "item_name",
+   "sort_field": "ordered_on",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "search_fields": "customer_name,item_name",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP WFS Staff",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP WFS Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "read_only": 1,
+     "options": "Customer",
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "The customer who ordered it at the till."
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "read_only": 1,
+     "fetch_from": "customer.customer_name",
+     "in_list_view": 0
+    },
+    {
+     "fieldname": "phone",
+     "fieldtype": "Data",
+     "label": "Phone",
+     "read_only": 1,
+     "fetch_from": "customer.custom_phone_no",
+     "options": "Phone",
+     "description": "The phone the till keeps for the customer."
+    },
+    {
+     "fieldname": "mobile",
+     "fieldtype": "Data",
+     "label": "Mobile",
+     "read_only": 1,
+     "fetch_from": "customer.mobile_no",
+     "options": "Phone",
+     "description": "The customer's mobile from their contact: where the till kept no phone, call this one."
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "read_only": 1,
+     "options": "Item",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "read_only": 1,
+     "fetch_from": "item.item_name"
+    },
+    {
+     "fieldname": "qty",
+     "fieldtype": "Float",
+     "label": "Still to hand over",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "In the item's stock unit."
+    },
+    {
+     "fieldname": "uom",
+     "fieldtype": "Data",
+     "label": "Unit",
+     "read_only": 1,
+     "fetch_from": "item.stock_uom"
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "read_only": 1,
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2,
+     "description": "The store that hands the order over: with an order filled by another store, that store."
+    },
+    {
+     "fieldname": "column_order",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "selling_store",
+     "fieldtype": "Link",
+     "label": "Taken at",
+     "read_only": 1,
+     "options": "Warehouse",
+     "ignore_user_permissions": 1,
+     "description": "The store whose till took the order."
+    },
+    {
+     "fieldname": "ordered_on",
+     "fieldtype": "Date",
+     "label": "Ordered on",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "sales_order",
+     "fieldtype": "Link",
+     "label": "Order",
+     "read_only": 1,
+     "options": "Sales Order"
+    },
+    {
+     "fieldname": "till_order",
+     "fieldtype": "Link",
+     "label": "Till order",
+     "read_only": 1,
+     "options": "POS Invoice"
+    },
+    {
+     "fieldname": "order_line",
+     "fieldtype": "Data",
+     "label": "Order line",
+     "read_only": 1,
+     "unique": 1,
+     "set_only_once": 1,
+     "description": "The order's line this follows."
+    },
+    {
+     "fieldname": "tell",
+     "fieldtype": "Link",
+     "label": "Who is told",
+     "read_only": 1,
+     "options": "User",
+     "description": "The store's person in Customer orders: tell on the store, told by e-mail when it comes in."
+    },
+    {
+     "fieldname": "closed_why",
+     "fieldtype": "Select",
+     "label": "Closed because",
+     "read_only": 1,
+     "options": "\nDelivered\nCancelled\nOrder closed"
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_wfs_tell",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Customer orders: tell",
+   "insert_after": "company",
+   "description": "Who is told when an item a customer ordered at this store's tills is in stock (usually the store manager). Blank: nobody is e-mailed; the list still shows the line."
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP WFS Waiting Line",
+   "document_type": "PP WFS Waiting Line",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP WFS Waiting",
+     "allow_edit": "PP WFS Integration",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP WFS Stock was there",
+     "allow_edit": "PP WFS Integration",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP WFS In stock",
+     "allow_edit": "PP WFS Staff",
+     "workflow_builder_id": "3"
+    },
+    {
+     "state": "PP WFS Customer told",
+     "allow_edit": "PP WFS Staff",
+     "workflow_builder_id": "4"
+    },
+    {
+     "state": "PP WFS Closed",
+     "allow_edit": "PP WFS Integration",
+     "workflow_builder_id": "5"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP WFS Waiting",
+     "action": "PP WFS Came in",
+     "next_state": "PP WFS In stock",
+     "allowed": "PP WFS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP WFS Waiting",
+     "action": "PP WFS Had stock",
+     "next_state": "PP WFS Stock was there",
+     "allowed": "PP WFS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP WFS In stock",
+     "action": "PP WFS Gone again",
+     "next_state": "PP WFS Waiting",
+     "allowed": "PP WFS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP WFS Stock was there",
+     "action": "PP WFS Gone again",
+     "next_state": "PP WFS Waiting",
+     "allowed": "PP WFS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP WFS In stock",
+     "action": "PP WFS Customer told",
+     "next_state": "PP WFS Customer told",
+     "allowed": "PP WFS Staff",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP WFS Waiting",
+     "action": "PP WFS Close",
+     "next_state": "PP WFS Closed",
+     "allowed": "PP WFS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6"
+    },
+    {
+     "state": "PP WFS Stock was there",
+     "action": "PP WFS Close",
+     "next_state": "PP WFS Closed",
+     "allowed": "PP WFS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-7"
+    },
+    {
+     "state": "PP WFS In stock",
+     "action": "PP WFS Close",
+     "next_state": "PP WFS Closed",
+     "allowed": "PP WFS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-8"
+    },
+    {
+     "state": "PP WFS Customer told",
+     "action": "PP WFS Close",
+     "next_state": "PP WFS Closed",
+     "allowed": "PP WFS Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-9"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 400
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 400
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 40,
+      "y": 240
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 140
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 160,
+      "y": 240
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 80
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 300
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 440
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "action-8",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 240
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "action-9",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 300
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "5"
+     }
+    }
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP WFS Order in stock",
+   "document_type": "PP WFS Waiting Line",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP WFS In stock\"",
+   "subject": "In stock: {{ doc.item_name or doc.item }} for {{ doc.customer_name or doc.customer }}",
+   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.qty }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.ordered_on }} is in stock at {{ doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at {{ doc.selling_store }}{% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take <b>Customer told</b> from its Actions.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "tell"
+    }
+   ]
+  },
+  {
+   "name": "PP WFS Order in stock, newly named",
+   "document_type": "PP WFS Waiting Line",
+   "event": "Value Change",
+   "value_changed": "tell",
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP WFS In stock\" and doc.tell",
+   "subject": "In stock: {{ doc.item_name or doc.item }} for {{ doc.customer_name or doc.customer }}",
+   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.qty }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.ordered_on }} is in stock at {{ doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at {{ doc.selling_store }}{% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take <b>Customer told</b> from its Actions.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "tell"
+    }
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP WFS Waiting Line",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/orders_waiting.html#the-list"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP WFS Orders waiting feed",
+   "description": "the orders waiting service reads the till's orders, their stock and the stores, and writes the waiting lines",
+   "events": [
+    "PP WFS Waiting Line"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP WFS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Sales Order",
+   "role": "PP WFS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP WFS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP WFS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP WFS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP WFS Staff",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP WFS Staff",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Customer",
+   "role": "PP WFS Staff",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP WFS Waiting Line": "Customer order waiting",
+    "PP WFS Waiting": "Waiting",
+    "PP WFS Stock was there": "Stock was there",
+    "PP WFS Customer told": "Customer told",
+    "PP WFS Closed": "Closed",
+    "PP WFS Came in": "Came in",
+    "PP WFS Had stock": "Had stock",
+    "PP WFS Gone again": "Gone again",
+    "PP WFS Close": "Close",
+    "PP WFS In stock": "In stock",
+    "PP WFS Order in stock": "Customer order in stock",
+    "PP WFS Order in stock, newly named": "Customer order in stock (to a newly named person)"
+   }
+  }
+ ],
+ "allowed_urls": []
+}

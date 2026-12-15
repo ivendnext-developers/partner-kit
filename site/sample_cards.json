@@ -317,5 +317,11 @@
    "app": "ivendnext_slp",
    "title": "Shelf labels for price changes"
   }
+ ],
+ "s73_orders_waiting": [
+  {
+   "app": "ivendnext_wfs",
+   "title": "Customer orders waiting for stock"
+  }
  ]
 }
