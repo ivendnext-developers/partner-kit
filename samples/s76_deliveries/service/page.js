@@ -30,6 +30,7 @@
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function day(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? (+m[3]) + " " + MONTHS[+m[2] - 1] + " " + m[1] : (iso || ""); }
   function who(s) { return s.customer_name || s.customer || ""; }
+  function taken(outcome) { return outcome === "Delivered" || outcome === "Refused in part"; }   // goods handed over: proof of who took them
 
   /* ── opening ── */
   function start() {
@@ -102,7 +103,7 @@
   function pick(outcome) {
     state.outcome = outcome;
     Array.prototype.forEach.call(document.querySelectorAll(".dlv-out"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.outcome === outcome)); });
-    show("f-delivered", outcome === "Delivered"); show("f-part", outcome === "Refused in part");
+    show("f-delivered", taken(outcome)); show("f-part", outcome === "Refused in part");
     show("f-reason", outcome === "Refused in part" || outcome === "Not delivered"); show("save", !!outcome);
   }
   Array.prototype.forEach.call(document.querySelectorAll(".dlv-out"), function (b) { b.addEventListener("click", function () { pick(b.dataset.outcome); }); });
@@ -146,21 +147,20 @@
   /* ── saving: what the door needs is checked here, so a proof kept with no signal is one the server will take ── */
   function body() {
     var s = state.stop, b = { stop: s.stop, outcome: state.outcome, note: $("note-in").value };
-    if (state.outcome === "Delivered") {
+    if (taken(state.outcome)) {
       b.received_by = $("received-by").value;
       if (state.signed) b.signature = pad.toDataURL("image/png").split(",")[1];
       if (state.photo) b.photo = state.photo;
-    } else {
-      b.reason = $("reason").value;
-      if (state.outcome === "Refused in part") {
-        b.lines = Array.prototype.map.call(document.querySelectorAll("#part-lines input"), function (i) { return { row: i.dataset.row, qty: +i.value || 0 }; });
-      }
+    }
+    if (state.outcome !== "Delivered") b.reason = $("reason").value;
+    if (state.outcome === "Refused in part") {
+      b.lines = Array.prototype.map.call(document.querySelectorAll("#part-lines input"), function (i) { return { row: i.dataset.row, qty: +i.value || 0 }; });
     }
     return b;
   }
   function missing(b) {
-    if (b.outcome === "Delivered" && !String(b.received_by || "").trim()) return "Type the name of the person who took the goods.";
-    if (b.outcome === "Delivered" && !b.signature && !b.photo && !(state.stop.proof && state.stop.proof.outcome === "Delivered")) return "Take the signature or a photo.";
+    if (taken(b.outcome) && !String(b.received_by || "").trim()) return "Type the name of the person who took the goods.";
+    if (taken(b.outcome) && !b.signature && !b.photo && !(state.stop.proof && taken(state.stop.proof.outcome))) return "Take the signature or a photo.";
     if (b.outcome !== "Delivered" && !b.reason) return "Pick why.";
     if (b.outcome === "Refused in part" && !b.lines.some(function (x) { return x.qty > 0; })) return "Set how many of each refused line came back.";
     return "";

@@ -71,8 +71,9 @@ class Retailer:
                     for s, i, dn, c in t["stops"]]
         if doctype == "Delivery Note":
             names = [f for f in filters if f[0] == "name"][0][2]
-            return [{"name": dn, "customer_name": dn + " customer", "contact_mobile": "+1", "row": r, "item_code": it,
-                     "item_name": it.title(), "qty": q, "uom": "Nos"} for dn in names for r, it, q in self.notes.get(dn, [])]
+            return [{"name": dn, "customer_name": dn + " customer", "contact_mobile": "+1", "set_warehouse": "Store 1",
+                     "warehouse": "Store 1", "row": r, "item_code": it, "item_name": it.title(), "qty": q, "uom": "Nos"}
+                    for dn in names for r, it, q in self.notes.get(dn, [])]
         if doctype == dlv.PROOF:
             k, op, v = filters[0]
             vals = v if op == "in" else [v]
@@ -157,8 +158,8 @@ class RecordTest(Base):
         a = self.call("record", t=t, stop="s1", outcome="Delivered", received_by="Asha", signature=PNG, photo=JPG)
         self.assertEqual(a["state"], "saved")
         p = self.proof("s1")
-        self.assertEqual((p["workflow_state"], p["received_by"], p["recorded_by"], p["driver"]),
-                         (dlv.S_DELIVERED, "Asha", "ravi@x", "D1"))
+        self.assertEqual((p["workflow_state"], p["received_by"], p["recorded_by"], p["driver"], p["store"]),
+                         (dlv.S_DELIVERED, "Asha", "ravi@x", "D1", "Store 1"))
         self.assertTrue(p["signature"].endswith(".png") and p["photo"].endswith(".jpg"))
         self.assertTrue(all(f["is_private"] == 1 and f["attached_to_doctype"] == dlv.PROOF for f in self.site.db["File"].values()))
         self.assertEqual(sorted(f["attached_to_field"] for f in self.site.db["File"].values()), ["photo", "signature"])
@@ -181,8 +182,11 @@ class RecordTest(Base):
 
     def test_a_refusal_goes_to_book_back_and_a_later_delivery_moves_it_back(self):
         t = self.open()["t"]
-        self.call("record", t=t, stop="s2", outcome="Refused in part", reason="Damaged", lines=[{"row": "r2", "qty": 1}])
-        self.assertEqual((self.proof("s2")["workflow_state"], self.proof("s2")["refused"][0]["qty"]), (dlv.S_BACK, 1))
+        part = dict(stop="s2", outcome="Refused in part", reason="Damaged", received_by="Ben", lines=[{"row": "r2", "qty": 1}])
+        self.assertIn("signature", self.call("record", t=t, **part)["why"])       # the rest was taken: proof of who took it
+        self.call("record", t=t, photo=JPG, **part)
+        self.assertEqual((self.proof("s2")["workflow_state"], self.proof("s2")["refused"][0]["qty"], self.proof("s2")["received_by"]),
+                         (dlv.S_BACK, 1, "Ben"))
         self.call("record", t=t, stop="s2", outcome="Delivered", received_by="Ben", photo=JPG)
         self.assertEqual(self.proof("s2")["workflow_state"], dlv.S_DELIVERED)
 

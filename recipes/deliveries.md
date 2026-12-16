@@ -6,7 +6,7 @@ iVendNext plans a delivery run on its own *Delivery Trip*: a vehicle, a driver a
 
 ## Steps
 
-1. Make a *Proof* record type: the stop (unique, so each stop has one proof), the trip, the delivery note, the customer, the driver, the outcome, who took the goods, why, the signature and the photo (*Attach Image*), and a child table of the lines that came back. Give only the planner's role a read on it; the driver records through the page.
+1. Make a *Proof* record type: the stop (unique, so each stop has one proof), the trip, the delivery note, the customer, the store (the note's warehouse, so a planner's User Permission on a store limits what they see), the driver, the outcome, who took the goods, why, the signature and the photo (*Attach Image*), and a child table of the lines that came back. Give only the planner's role a read on it; the driver records through the page.
 2. Give it a workflow: *Recorded* first, then *Delivered* or *To book back* (your app's role), then *Booked back* (the planner, once the return is booked from the delivery note).
 3. Add a Desk page (an `extension_subscriptions` entry with `point` `page`, `page_roles` the driver's role and `page_send_user` on). Desk signs the page's context with the page's own secret and puts the signed-in user in it; your service checks the signature and its expiry, then hands the page a session of its own for the day.
 4. Find the driver from the signed-in user: the *Driver* whose **User** is that login. List their own submitted *Delivery Trip* records leaving on the site's own date (its time zone), with the stops' fields read in the same call (`` `tabDelivery Stop`.customer_address ``) and the delivery notes' lines.
@@ -15,7 +15,7 @@ iVendNext plans a delivery run on its own *Delivery Trip*: a vehicle, a driver a
 
 ## At the door
 
-The driver taps a stop, then **Delivered**, **Refused in part** or **Not delivered**. Delivered needs the name of the person who took the goods and a signature or a photo; Refused in part needs how many of each line came back; both refusals need a reason. With no signal, the page keeps the proof on the phone until **Send again**.
+The driver taps a stop, then **Delivered**, **Refused in part** or **Not delivered**. Delivered and Refused in part need the name of the person who took the goods and a signature or a photo; Refused in part also needs how many of each line came back; both refusals need a reason. With no signal, the page keeps the proof on the phone until **Send again**.
 
 ## Limits
 

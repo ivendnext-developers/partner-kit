@@ -380,7 +380,8 @@ class Service:
         names = sorted({r["delivery_note"] for r in rows if r.get("delivery_note")})
         for part in _chunks(names):
             item = "`tabDelivery Note Item`"
-            notes += door.rows("Delivery Note", ["name", "customer_name", "contact_mobile", f"{item}.name as row",
+            notes += door.rows("Delivery Note", ["name", "customer_name", "contact_mobile", "set_warehouse",
+                                                 f"{item}.warehouse as warehouse", f"{item}.name as row",
                                                  f"{item}.item_code as item_code", f"{item}.item_name as item_name",
                                                  f"{item}.qty as qty", f"{item}.uom as uom"], [["name", "in", part]], limit=2000)
         for part in _chunks(sorted({r["stop"] for r in rows if r.get("stop")})):
@@ -424,8 +425,8 @@ class Service:
         if mine is None:
             raise _Answer(200, _refused(NOT_YOURS))
         why = dlv.check(mine, body)
-        if body.get("outcome") == dlv.DELIVERED and not why and not (
-                sign or photo or (mine.get("proof") or {}).get("outcome") == dlv.DELIVERED):   # a delivery kept before keeps its pictures
+        if body.get("outcome") in dlv.TAKEN and not why and not (
+                sign or photo or (mine.get("proof") or {}).get("outcome") in dlv.TAKEN):   # goods taken before: its pictures are kept
             why = "Take the signature or a photo."
         if why:
             raise _Answer(200, _refused(why))

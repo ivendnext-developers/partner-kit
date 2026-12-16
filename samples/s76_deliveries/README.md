@@ -7,12 +7,12 @@ A driver signs in to iVendNext Desk as themselves and opens the Desk page **Toda
 | Outcome | What the driver records | The proof's state |
 |---|---|---|
 | **Delivered** | who took the goods, and a signature, a photo or both | *Delivered* |
-| **Refused in part** | how many of each line came back, and why | *To book back* |
+| **Refused in part** | who took the rest, a signature or a photo, how many of each line came back, and why | *To book back* |
 | **Not delivered** | why (nobody home, wrong address and others) | *To book back*, every line |
 
 With no signal at the door, the proof is kept on the phone and sent with **Send again**.
 
-Each stop gets one **PP DLV Proof**, the app's own record. It holds the outcome, the person who took the goods, the driver, the time, and the signature and photo as private files. Only the planner role reads it; a driver records through the page and never opens the records. When goods came back, the store books the return from the delivery note in Desk the usual way and the planner takes **Booked back** on the proof. The proofs show under each delivery note and each trip (*Connections*), and two reports list them: *Refused and not delivered* (the proofs to book back) and *Deliveries by day*.
+Each stop gets one **PP DLV Proof**, the app's own record. It holds the outcome, the person who took the goods, the store the delivery note goes out from, the driver, the time, and the signature and photo as private files. Only the planner role reads it, and a planner limited to their store by a User Permission sees only that store's proofs; a driver records through the page and never opens the records. When goods came back, the store books the return from the delivery note in Desk the usual way and the planner takes **Booked back** on the proof. The proofs show under each delivery note and each trip (*Connections*), and two reports list them: *Refused and not delivered* (the proofs to book back) and *Deliveries by day*.
 
 **Industries:** Electronics and phones, Hardware and DIY, Grocery, Distribution and warehousing
 
@@ -42,7 +42,7 @@ More: the [recipe](../../recipes/deliveries.md).
 1. Install the app, then on its page **Today's deliveries** (*Retail Extension Subscription*) tick the consent and **Enabled**: the kit's install leaves it switched off. (The App library's install records the consent and switches it on.)
 2. A **Vehicle** for each van: its plate, make and model, and the other details Desk asks for.
 3. A login for each driver with the role **PP DLV Driver** and nothing else (the page needs a Desk login; the driver sees only the page), and a **Driver** record with **User** set to that login. One login a driver: a second phone signing in ends the first one's session.
-4. The role **PP DLV Planner** for whoever plans the runs and books back returns, with Stock User to make delivery trips.
+4. The role **PP DLV Planner** for whoever plans the runs and books back returns, with Stock User to make delivery trips, and a User Permission on their store if they plan for one store only.
 5. Each day, a **Delivery Trip** per van: its driver, its vehicle, today's departure time and the delivery notes as stops (**Get stops from** fills them), then submit it. Drivers open the page from `/app/partner-page`.
 
 What the app's role may do, and no more:
@@ -74,6 +74,7 @@ The tests: `python3 -m unittest discover -s samples/s76_deliveries/tests -p 'tes
 - It books no return and makes no credit note: the store does, from the delivery note.
 - It plans no route: the trip's stops are in the order the planner puts them.
 - It tracks no van on a map and sends the customer no message.
+- It leaves the trip's own status at *Scheduled*: the proofs under the trip show how far the run has got.
 - A driver sees only today's trips (the site's own date); a trip that leaves after midnight is the next day's.
 
 ## Make it your own

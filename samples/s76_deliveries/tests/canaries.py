@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S76's canaries: each test that guards a stop's order, what each outcome needs, a refusal within what was delivered,
+"""S76's canaries: each test that guards a stop's order, what each outcome needs, a refusal within what was delivered, who took the rest of a partial refusal, the note's store,
 the lines that come back, the proof's state, the driver's own trips of today, a stop on another driver's run, a
 signature or photo for a delivery (a second visit too), a picture that is not one, a picture sent twice, a booked-back stop, a session's end, the site's own date, a forged session,
 a login that is no driver's, the page's files and the library copy's prefix, must go RED when that check is removed. For
@@ -29,7 +29,7 @@ M = "test_manifest."
 CANARIES = [
     ("stops in each trip's order", R, '    for r in sorted(rows, key=lambda x: (str(x.get("departure_time") or ""), x.get("name") or "", int(num(x.get("idx"))))):',
      "    for r in rows:", RU + "StopsTest.test_stops_come_in_each_trips_order_with_their_items_and_proof"),
-    ("a delivery names who took it", R, '    if outcome == DELIVERED and not str(body.get("received_by") or "").strip():', "    if False:",
+    ("goods taken name who took them", R, '    if outcome in TAKEN and not str(body.get("received_by") or "").strip():', "    if False:",
      RU + "CheckTest.test_what_each_outcome_needs"),
     ("a refusal says why", R, '    if outcome in (PART, NOT) and body.get("reason") not in REASONS:', "    if False:",
      RU + "CheckTest.test_what_each_outcome_needs"),
@@ -46,7 +46,7 @@ CANARIES = [
     ("a stop on another driver's run is refused", S, "        if mine is None:\n            raise _Answer(200, _refused(NOT_YOURS))",
      "        if mine is None:\n            mine = {\"stop\": body.get(\"stop\"), \"trip\": \"\", \"delivery_note\": \"\", \"customer\": \"\", \"items\": []}",
      T + "RecordTest.test_another_drivers_stop_and_a_booked_back_stop_are_refused"),
-    ("a delivery needs a signature or a photo", S, '        if body.get("outcome") == dlv.DELIVERED and not why and not (', "        if False and not (",
+    ("goods taken need a signature or a photo", S, '        if body.get("outcome") in dlv.TAKEN and not why and not (', "        if False and not (",
      T + "RecordTest.test_delivered_needs_a_signature_or_a_photo"),
     ("a picture that is not one is refused", S, "        if not raw.startswith(magic):", "        if False:",
      T + "RecordTest.test_a_picture_that_is_not_one_is_refused"),
@@ -68,9 +68,15 @@ CANARIES = [
      '             ["departure_time", "<", "9999"]], limit=500)', T + "StopsTest.test_a_driver_sees_only_their_own_trips_of_today_in_order"),
     ("the site's own date", S, "        return datetime.datetime.fromtimestamp(self.now(), zone)",
      "        return datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc)", T + "StopsTest.test_today_is_the_sites_own_date"),
-    ("a second visit needs its own picture", S, '                sign or photo or (mine.get("proof") or {}).get("outcome") == dlv.DELIVERED):',
+    ("a second visit needs its own picture", S, '                sign or photo or (mine.get("proof") or {}).get("outcome") in dlv.TAKEN):   # goods taken before: its pictures are kept',
      '                sign or photo or (mine.get("proof") or {}).get("outcome")):',
      T + "RecordTest.test_a_second_visit_after_nobody_home_needs_its_own_signature_or_photo"),
+    ("a partial refusal names who took the rest", R, '    if outcome in TAKEN and not str(body.get("received_by") or "").strip():',
+     '    if outcome == DELIVERED and not str(body.get("received_by") or "").strip():', RU + "CheckTest.test_a_partial_refusal_names_its_lines_within_what_was_sent"),
+    ("a stop carries its note's store", R, '                    "store": (head.get(note) or {}).get("set_warehouse") or (items[0]["warehouse"] if items else ""),',
+     '                    "store": "",', RU + "StopsTest.test_a_stop_carries_its_notes_store_for_the_planners_permission"),
+    ("a partial refusal needs a picture too", S, '        if body.get("outcome") in dlv.TAKEN and not why and not (',
+     '        if body.get("outcome") == dlv.DELIVERED and not why and not (', T + "RecordTest.test_a_refusal_goes_to_book_back_and_a_later_delivery_moves_it_back"),
     ("the library copy needs its prefix", S, "        if self.app and not prefix:", "        if False:", T + "PageTest.test_the_library_copy_needs_its_prefix"),
 ]
 
