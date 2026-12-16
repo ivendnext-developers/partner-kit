@@ -51,6 +51,12 @@ ivn try
 
 ## Versions
 
+### 1.3.3
+
+Manifest 0.4.3.
+
+- The service's message and the manifest's description say *Is Device User*, the User record's check box for a till or a handheld (*Is POS User* before iVendNext release 27.1.0). No logic changed.
+
 ### 1.3.2
 
 Manifest 0.4.2.

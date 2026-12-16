@@ -48,6 +48,12 @@ ivn try
 
 ## Versions
 
+### 1.3.8
+
+Manifest 0.3.6.
+
+- The manifest's description say *Is Device User*, the User record's check box for a till or a handheld (*Is POS User* before iVendNext release 27.1.0). No logic changed.
+
 ### 1.3.7
 
 - The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.

@@ -53,6 +53,12 @@ The hosted service reserves 10 of the account's concurrent copies, shared by eve
 
 ## Versions
 
+### 1.3.3
+
+Manifest 0.2.7.
+
+- The manifest's description say *Is Device User*, the User record's check box for a till or a handheld (*Is POS User* before iVendNext release 27.1.0). No logic changed.
+
 ### 1.3.2
 
 - The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.
