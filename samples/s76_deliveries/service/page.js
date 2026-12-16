@@ -1,0 +1,198 @@
+/* S76 — the driver's page. It holds no secret: the retailer's Desk opens it with a signed context in the address's
+   fragment (#ctx=…), which the page sends once to its own server and takes out of the address bar; the server answers
+   with a session of its own, kept for this tab only. A proof that could not be sent (no signal at the door) is kept on
+   this phone, under the driver who recorded it, and sent with "Send again". The shape is S66's page. */
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY_T = "dlv:t", KEY_UNSENT = "dlv:unsent";
+  var state = { t: null, user: "", stops: [], stop: null, outcome: null, photo: null, signed: false };
+
+  function text(el, words) { el.textContent = words == null ? "" : String(words); return el; }
+  function make(tag, cls, words) { var el = document.createElement(tag); if (cls) el.className = cls; if (words != null) text(el, words); el.dir = "auto"; return el; }
+  function show(id, on) { $(id).hidden = !on; }
+  function note(words) { text($("note"), words || ""); show("note", !!words); if (words) $("note").scrollIntoView({ block: "nearest" }); }
+
+  function post(verb, body) {
+    body.t = state.t;
+    return fetch("/dlv/api/" + verb, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body), credentials: "omit", cache: "no-store" })
+      .then(function (r) { return r.json().catch(function () { return { state: "unavailable" }; }); })
+      .catch(function () { return { state: "unavailable" }; });
+  }
+  function trouble(a) {
+    if (a.state === "late" || a.state === "not_set_up" || a.state === "no_driver") { note(a.why || "Open Today's deliveries again from iVendNext."); return true; }
+    if (a.state === "unavailable" || a.state === "unknown") { note(a.why || "iVendNext did not answer. Tap Send again."); return true; }
+    return false;
+  }
+
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function day(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? (+m[3]) + " " + MONTHS[+m[2] - 1] + " " + m[1] : (iso || ""); }
+
+  /* ── opening ── */
+  function start() {
+    var m = /(?:^#|&)ctx=([^&]+)/.exec(location.hash || "");
+    if (m) { history.replaceState(null, "", location.pathname); return post("open", { ctx: decodeURIComponent(m[1]) }).then(opened); }
+    var kept = sessionStorage.getItem(KEY_T);
+    if (kept) { try { return opened(JSON.parse(kept)); } catch (e) { /* fall through */ } }
+    note("Open this page from Today's deliveries in iVendNext.");
+  }
+  function opened(a) {
+    if (a.state === "no_user" || a.state === "unknown") { note("Open this page from Today's deliveries in iVendNext."); return; }
+    if (trouble(a)) return;
+    sessionStorage.setItem(KEY_T, JSON.stringify(a));
+    state.t = a.t; state.user = a.user;
+    if (window.ivnKit) { ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); }
+    text($("sub"), a.driver + " · " + day(a.today));
+    unsentBar();
+    load();
+  }
+
+  /* ── the day's stops ── */
+  function load() {
+    show("stop", false); show("back", false); note("");
+    return post("stops", {}).then(function (a) {
+      if (trouble(a)) return;
+      state.stops = a.stops || [];
+      var box = $("stops"); box.textContent = "";
+      if (!state.stops.length) box.appendChild(make("p", "dlv-muted", "No delivery run is planned for you today."));
+      var unsent = unsentAll();
+      state.stops.forEach(function (s, i) {
+        var p = s.proof, waiting = unsent[state.user + "|" + s.stop];
+        var b = make("button", "ivn-btn dlv-item" + (p ? (p.outcome === "Delivered" ? " is-done" : " is-back") : "")); b.type = "button";
+        b.appendChild(make("span", "dlv-item-title", (i + 1) + ". " + (s.customer_name || s.customer)));
+        b.appendChild(make("span", "dlv-item-sub", (s.address || "").split("\n")[0]));
+        b.appendChild(make("span", "dlv-item-sub", waiting ? "Not sent yet" : p ? p.outcome + (p.received_by ? " · " + p.received_by : "") : s.items.length + (s.items.length === 1 ? " line" : " lines")));
+        b.addEventListener("click", function () { openStop(s); });
+        box.appendChild(b);
+      });
+      show("list", true);
+    });
+  }
+
+  /* ── one stop ── */
+  function openStop(s) {
+    state.stop = s; state.outcome = null; state.photo = null; clearPad(); note("");
+    show("list", false); show("back", true); show("stop", true);
+    text($("s-who"), s.customer_name || s.customer);
+    text($("s-where"), s.address || "");
+    var call = $("s-call"); call.textContent = "";
+    var phone = s.phone || "";
+    if (phone) { var a = make("a", "ivn-btn ivn-btn-sm", "Call " + phone); a.href = "tel:" + phone.replace(/[^\d+]/g, ""); call.appendChild(a); }
+    else if (s.contact) call.appendChild(make("span", "dlv-muted", s.contact));
+    var ul = $("s-items"); ul.textContent = "";
+    s.items.forEach(function (it) { var li = make("li"); li.appendChild(make("span", null, it.item_name)); li.appendChild(make("span", null, it.qty + " " + it.uom)); ul.appendChild(li); });
+    var pl = $("part-lines"); pl.textContent = "";
+    s.items.forEach(function (it) {
+      var li = make("li"); li.appendChild(make("span", null, it.item_name + " (" + it.qty + ")"));
+      var inp = document.createElement("input"); inp.type = "number"; inp.min = "0"; inp.max = String(it.qty); inp.step = "any";
+      inp.className = "ivn-input"; inp.dataset.row = it.row; inp.value = "0"; li.appendChild(inp); pl.appendChild(li);
+    });
+    $("received-by").value = (s.proof && s.proof.received_by) || ""; $("reason").value = ""; $("note-in").value = "";
+    text($("photo-words"), "");
+    pick(s.proof ? s.proof.outcome : null);
+    if (s.proof && s.proof.booked_back) note("The store has booked this stop's goods back.");
+  }
+  function pick(outcome) {
+    state.outcome = outcome;
+    Array.prototype.forEach.call(document.querySelectorAll(".dlv-out"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.outcome === outcome)); });
+    show("f-delivered", outcome === "Delivered"); show("f-part", outcome === "Refused in part");
+    show("f-reason", outcome === "Refused in part" || outcome === "Not delivered"); show("save", !!outcome);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".dlv-out"), function (b) { b.addEventListener("click", function () { pick(b.dataset.outcome); }); });
+
+  /* ── the signature: drawn with a finger, sent as a small PNG ── */
+  var pad = $("pad"), ctx2 = pad.getContext("2d"), drawing = false;
+  function clearPad() { ctx2.fillStyle = "#fff"; ctx2.fillRect(0, 0, pad.width, pad.height); state.signed = false; }
+  function at(e) { var r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; }
+  pad.addEventListener("pointerdown", function (e) { drawing = true; var p = at(e); ctx2.beginPath(); ctx2.moveTo(p[0], p[1]); pad.setPointerCapture(e.pointerId); });
+  pad.addEventListener("pointermove", function (e) { if (!drawing) return; var p = at(e); ctx2.lineWidth = 3; ctx2.lineCap = "round"; ctx2.strokeStyle = "#111"; ctx2.lineTo(p[0], p[1]); ctx2.stroke(); state.signed = true; });
+  pad.addEventListener("pointerup", function () { drawing = false; });
+  $("clear").addEventListener("click", clearPad);
+
+  /* ── the photo: at most 1,280 pixels, under 760,000 characters as sent (with the signature, under 1 MB a call) ── */
+  $("take").addEventListener("click", function () { $("camera").value = ""; $("camera").click(); });
+  $("camera").addEventListener("change", function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    shrink(f).then(function (b64) { state.photo = b64; text($("photo-words"), "Photo taken"); })
+      .catch(function () { note("Take the photo again: it could not be read."); });
+  });
+  function shrink(file) {
+    return new Promise(function (ok, fail) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var side = 1280, quality = 0.75, out = "";
+        for (var i = 0; i < 6; i++) {
+          var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, side / Math.max(w, h));
+          var c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL("image/jpeg", quality).split(",")[1];
+          if (out.length < 760000) break;
+          side = Math.round(side * 0.8); quality = Math.max(0.5, quality - 0.05);
+        }
+        URL.revokeObjectURL(url); ok(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); fail(); };
+      img.src = url;
+    });
+  }
+
+  /* ── saving ── */
+  function body() {
+    var s = state.stop, b = { stop: s.stop, outcome: state.outcome, note: $("note-in").value };
+    if (state.outcome === "Delivered") {
+      b.received_by = $("received-by").value;
+      if (state.signed) b.signature = pad.toDataURL("image/png").split(",")[1];
+      if (state.photo) b.photo = state.photo;
+    } else {
+      b.reason = $("reason").value;
+      if (state.outcome === "Refused in part") {
+        b.lines = Array.prototype.map.call(document.querySelectorAll("#part-lines input"), function (i) { return { row: i.dataset.row, qty: +i.value || 0 }; });
+      }
+    }
+    return b;
+  }
+  $("save").addEventListener("click", function () {
+    if (!state.stop || !state.outcome) return;
+    var b = body();
+    $("save").disabled = true;
+    send(b).then(function (a) {
+      $("save").disabled = false;
+      if (a.state === "saved") { note(""); load(); return; }
+      if (a.state === "refused") { note(a.why); return; }
+      if (a.state === "unavailable") { keepUnsent(b); note("No connection: it is kept on this phone. Tap Send again when you have a signal."); load(); return; }
+      trouble(a);
+    });
+  });
+  function send(b) { return post("record", JSON.parse(JSON.stringify(b))); }
+
+  /* ── proofs not sent yet: kept on this phone, under the driver who recorded them, until they are ── */
+  function stored() { try { return JSON.parse(localStorage.getItem(KEY_UNSENT) || "{}"); } catch (e) { return {}; } }
+  function unsentAll() { var all = stored(), mine = {}; Object.keys(all).forEach(function (k) { if (all[k].user === state.user) mine[k] = all[k]; }); return mine; }
+  function keepUnsent(b) {
+    var u = stored(); u[state.user + "|" + b.stop] = { user: state.user, body: b };
+    try { localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); }
+    catch (e) { delete u[state.user + "|" + b.stop].body.photo; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); note("The phone is full: the photo was not kept. Take it again when you send."); }
+    unsentBar();
+  }
+  function dropUnsent(stop) { var u = stored(); delete u[state.user + "|" + stop]; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); unsentBar(); }
+  function unsentBar() {
+    var n = Object.keys(unsentAll()).length;
+    text($("unsent-words"), n === 1 ? "1 stop is not sent yet." : n + " stops are not sent yet.");
+    show("unsent", n > 0);
+  }
+  $("resend").addEventListener("click", function () {
+    var u = unsentAll();
+    Object.keys(u).reduce(function (p, k) {
+      return p.then(function () {
+        return send(u[k].body).then(function (a) {
+          if (a.state === "saved" || a.state === "refused") dropUnsent(u[k].body.stop);
+          if (a.state === "refused") note(a.why); else if (a.state !== "saved") trouble(a);
+        });
+      });
+    }, Promise.resolve()).then(load);
+  });
+
+  $("back").addEventListener("click", load);
+  start();
+})();

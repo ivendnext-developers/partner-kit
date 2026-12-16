@@ -1,0 +1,515 @@
+{
+ "manifest_version": 2,
+ "app": "pp_dlv",
+ "prefix": "PP DLV",
+ "title": "Store deliveries",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Each driver's stops on a phone, and proof at the door: who took the goods, a signature or a photo, and what came back. The day's run is planned on iVendNext's own Delivery Trip (its stops from the day's delivery notes, in the order the van goes, its driver and its vehicle). A driver, signed in to iVendNext Desk as themselves and named on their Driver record (User), opens the Desk page Today's deliveries: their own submitted trips leaving today, each stop with the customer, the address, a phone to call and the items. At each stop they record Delivered (who took it, a signature or a photo), Refused in part (the lines and how many came back, and why) or Not delivered (why); with no signal the proof is kept on the phone until Send again. Each stop gets one PP DLV Proof, the app's own record, with its signature and photo as private files, read only by PP DLV Planner: its workflow is Delivered, or To book back when goods came back, then Booked back, the planner's own step once the store has booked the return from the delivery note. The proofs are listed under each delivery note and trip. The service reads the driver's trips, their stops and delivery notes with the app's own user, and writes only the proofs and their files: it never changes a delivery note or a trip, and moves no stock.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/dlv/today/"
+ ],
+ "doctypes": [
+  {
+   "name": "PP DLV Refused Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "qty",
+     "fieldtype": "Float",
+     "label": "Came back",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "note_row",
+     "fieldtype": "Data",
+     "label": "Delivery note line",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP DLV Proof",
+   "autoname": "DLV-.#####",
+   "title_field": "customer_name",
+   "sort_field": "recorded_at",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP DLV Planner",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP DLV Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "delivery_note",
+     "fieldtype": "Link",
+     "label": "Delivery note",
+     "options": "Delivery Note",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "fetch_from": "customer.customer_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "outcome",
+     "fieldtype": "Select",
+     "label": "What happened",
+     "options": "Delivered\nRefused in part\nNot delivered",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "received_by",
+     "fieldtype": "Data",
+     "label": "Taken by",
+     "read_only": 1
+    },
+    {
+     "fieldname": "reason",
+     "fieldtype": "Select",
+     "label": "Why",
+     "options": "\nNobody home\nWrong address\nDamaged\nWrong item\nNot wanted\nOther",
+     "read_only": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Driver's note",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_trip",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "delivery_trip",
+     "fieldtype": "Link",
+     "label": "Delivery trip",
+     "options": "Delivery Trip",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "stop",
+     "fieldtype": "Data",
+     "label": "Trip stop",
+     "unique": 1,
+     "set_only_once": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "driver",
+     "fieldtype": "Link",
+     "label": "Driver",
+     "options": "Driver",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "recorded_by",
+     "fieldtype": "Link",
+     "label": "Recorded by",
+     "options": "User",
+     "read_only": 1
+    },
+    {
+     "fieldname": "recorded_at",
+     "fieldtype": "Datetime",
+     "label": "Recorded at",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_proof",
+     "fieldtype": "Section Break",
+     "label": "Proof"
+    },
+    {
+     "fieldname": "signature",
+     "fieldtype": "Attach Image",
+     "label": "Signature",
+     "read_only": 1
+    },
+    {
+     "fieldname": "photo",
+     "fieldtype": "Attach Image",
+     "label": "Photo",
+     "read_only": 1
+    },
+    {
+     "fieldname": "refused",
+     "fieldtype": "Table",
+     "label": "Refused or not delivered",
+     "options": "PP DLV Refused Line",
+     "read_only": 1
+    }
+   ]
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP DLV Proof",
+   "document_type": "PP DLV Proof",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP DLV Recorded",
+     "allow_edit": "PP DLV Integration",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP DLV Delivered",
+     "allow_edit": "PP DLV Integration",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP DLV To book back",
+     "allow_edit": "PP DLV Integration",
+     "workflow_builder_id": "3"
+    },
+    {
+     "state": "PP DLV Booked back",
+     "allow_edit": "PP DLV Planner",
+     "workflow_builder_id": "4"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP DLV Recorded",
+     "action": "PP DLV Delivered",
+     "next_state": "PP DLV Delivered",
+     "allowed": "PP DLV Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP DLV Recorded",
+     "action": "PP DLV Came back",
+     "next_state": "PP DLV To book back",
+     "allowed": "PP DLV Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP DLV Delivered",
+     "action": "PP DLV Came back",
+     "next_state": "PP DLV To book back",
+     "allowed": "PP DLV Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP DLV To book back",
+     "action": "PP DLV Delivered",
+     "next_state": "PP DLV Delivered",
+     "allowed": "PP DLV Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP DLV To book back",
+     "action": "PP DLV Booked back",
+     "next_state": "PP DLV Booked back",
+     "allowed": "PP DLV Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 240
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 400
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 400
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 140
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 340
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 720,
+      "y": 240
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 560,
+      "y": 240
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 400
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "4"
+     }
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP DLV Refused and not delivered",
+   "ref_doctype": "PP DLV Proof",
+   "report_type": "Report Builder",
+   "columns": [
+    "recorded_at",
+    "delivery_note",
+    "customer_name",
+    "outcome",
+    "reason",
+    "driver",
+    "delivery_trip"
+   ],
+   "filters": [
+    [
+     "workflow_state",
+     "=",
+     "PP DLV To book back"
+    ]
+   ],
+   "order_by": "recorded_at desc"
+  },
+  {
+   "name": "PP DLV Deliveries by day",
+   "ref_doctype": "PP DLV Proof",
+   "report_type": "Report Builder",
+   "columns": [
+    "recorded_at",
+    "delivery_trip",
+    "driver",
+    "delivery_note",
+    "customer_name",
+    "outcome",
+    "received_by"
+   ],
+   "filters": [],
+   "order_by": "recorded_at desc"
+  }
+ ],
+ "links": [
+  {
+   "doctype": "Delivery Note",
+   "link_doctype": "PP DLV Proof",
+   "link_fieldname": "delivery_note",
+   "group": "Delivery"
+  },
+  {
+   "doctype": "Delivery Trip",
+   "link_doctype": "PP DLV Proof",
+   "link_fieldname": "delivery_trip",
+   "group": "Proof of delivery"
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "today",
+   "point": "page",
+   "label": "Today's deliveries",
+   "endpoint_url": "https://host.docker.internal:8125/dlv/today/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "PP DLV Driver"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP DLV Proof",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/samples/s76_deliveries/index.html"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP DLV Deliveries feed",
+   "description": "the deliveries service reads the drivers' trips and delivery notes and writes the proofs",
+   "events": [
+    "PP DLV Proof"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Driver",
+   "role": "PP DLV Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Delivery Trip",
+   "role": "PP DLV Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Delivery Note",
+   "role": "PP DLV Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP DLV Integration",
+   "rights": [
+    "read"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP DLV Proof": "Proof of delivery",
+    "PP DLV Refused Line": "Refused line",
+    "PP DLV Recorded": "Recorded",
+    "PP DLV Delivered": "Delivered",
+    "PP DLV To book back": "To book back",
+    "PP DLV Booked back": "Booked back",
+    "PP DLV Came back": "Came back",
+    "PP DLV Refused and not delivered": "Refused and not delivered",
+    "PP DLV Deliveries by day": "Deliveries by day"
+   }
+  }
+ ]
+}

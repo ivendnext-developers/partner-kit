@@ -1,0 +1,28 @@
+# Store deliveries with proof at the door
+
+Put each driver's stops on their phone and keep proof of every delivery: who took the goods, a signature or a photo, and what came back. Sample: [S76](../samples/s76_deliveries/README.md).
+
+iVendNext plans a delivery run on its own *Delivery Trip*: a vehicle, a driver and the day's delivery notes as stops, in order. Nothing in it takes a signature at the door or records what came back. This app adds a page for the driver and a proof record for each stop.
+
+## Steps
+
+1. Make a *Proof* record type: the stop (unique, so each stop has one proof), the trip, the delivery note, the customer, the driver, the outcome, who took the goods, why, the signature and the photo (*Attach Image*), and a child table of the lines that came back. Give only the planner's role a read on it; the driver records through the page.
+2. Give it a workflow: *Recorded* first, then *Delivered* or *To book back* (your app's role), then *Booked back* (the planner, once the return is booked from the delivery note).
+3. Add a Desk page (an `extension_subscriptions` entry with `point` `page`, `page_roles` the driver's role and `page_send_user` on). Desk signs the page's context with the page's own secret and puts the signed-in user in it; your service checks the signature and its expiry, then hands the page a session of its own for the day.
+4. Find the driver from the signed-in user: the *Driver* whose **User** is that login. List their own submitted *Delivery Trip* records leaving on the site's own date (its time zone), with the stops' fields read in the same call (`` `tabDelivery Stop`.customer_address ``) and the delivery notes' lines.
+5. On each save, check the stop is on one of that driver's trips today, then make or update the stop's proof, attach the signature (a PNG) and the photo (a JPEG) as private files, and take the workflow step.
+6. Show the proofs under Delivery Note and Delivery Trip with `links` (*Connections*), and list the ones to book back in a report.
+
+## At the door
+
+The driver taps a stop, then **Delivered**, **Refused in part** or **Not delivered**. Delivered needs the name of the person who took the goods and a signature or a photo; Refused in part needs how many of each line came back; both refusals need a reason. With no signal, the page keeps the proof on the phone until **Send again**.
+
+## Limits
+
+- The app moves no stock: the store books the return from the delivery note.
+- The page lists only today's trips; plan tomorrow's run tomorrow, or open it after midnight.
+- A photo is shrunk on the phone to send in one call.
+
+## Make it your own
+
+The prefix is a setting (`DLV_PREFIX`); `tools/manifest/rename.py` makes your copy. A partner usually adds delivery slots booked at the sale, a message to the customer when the van leaves, or a credit note drafted from a refusal.

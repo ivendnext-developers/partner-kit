@@ -1,0 +1,87 @@
+# S76: Store deliveries (`pp_dlv`)
+
+This app puts each driver's stops on their phone and keeps proof at the door: who took the goods, a signature or a photo, and what came back. The day's run is planned on iVendNext's own *Delivery Trip*: its stops are the day's delivery notes in the order the van goes, with its driver and its vehicle.
+
+A driver signs in to iVendNext Desk as themselves and opens the Desk page **Today's deliveries**. The page lists their own submitted trips leaving today, stop by stop: the customer, the address, a phone to call and the items. At each stop the driver records one of three outcomes:
+
+| Outcome | What the driver records | The proof's state |
+|---|---|---|
+| **Delivered** | who took the goods, and a signature, a photo or both | *Delivered* |
+| **Refused in part** | how many of each line came back, and why | *To book back* |
+| **Not delivered** | why (nobody home, wrong address and others) | *To book back*, every line |
+
+With no signal at the door, the proof is kept on the phone and sent with **Send again**.
+
+Each stop gets one **PP DLV Proof**, the app's own record. It holds the outcome, the person who took the goods, the driver, the time, and the signature and photo as private files. Only the planner role reads it; a driver records through the page and never opens the records. When goods came back, the store books the return from the delivery note in Desk the usual way and the planner takes **Booked back** on the proof. The proofs show under each delivery note and each trip (*Connections*), and two reports list them: *Refused and not delivered* (the proofs to book back) and *Deliveries by day*.
+
+**Industries:** Electronics and phones, Hardware and DIY, Grocery, Distribution and warehousing
+
+**When to use it:** a chain delivers bulky or ordered goods from its stores with its own vans and wants each driver's stops in order on a phone, a signature or photo for every delivery, and the goods that came back booked, instead of paper delivery notes signed at the door.
+
+## Start from it
+
+```bash
+ivn new acme_deliveries --from s76
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **The rules:** `dlv.py`: the outcomes and reasons (`OUTCOMES`, `REASONS`), what each one needs (`check`), and what a proof holds (`proof_of`).
+- **The page:** `service/page.html`, `page.js` and `page.css`: the fields at the door, the photo's size.
+- **The steps:** the proof's workflow in `manifest.json` (a second step for a damaged item, a credit note).
+- **The names:** the record types in `manifest.json`; `DLV_PREFIX` names them for the service.
+
+Delivery slots booked at the sale come later as a version of this app, with a record type of their own beside these.
+
+More: the [recipe](../../recipes/deliveries.md).
+
+**The customer sets, in this order:**
+
+1. A **Vehicle** for each van (its plate, make and model).
+2. A **Driver** for each driver, with **User** set to their iVendNext login. Give the driver the role **PP DLV Driver** and nothing else: the page needs a Desk login, and the driver sees only the page.
+3. The role **PP DLV Planner** for whoever plans the runs and books back returns, with Stock User to make delivery trips.
+4. Each day, a **Delivery Trip** per van: its driver, its vehicle, today's departure time and the delivery notes as stops (**Get stops from** fills them), then submit it.
+5. On the app's page **Today's deliveries**, consent and switch it on (it installs switched off).
+
+What the app's role may do, and no more:
+
+- on the record types the app adds, read, write and create the proofs (`permissions` in `manifest.json`), and take the *Delivered* and *To book back* steps;
+- from `role_rights`, read Driver, Delivery Trip, Delivery Note and System Settings (the site's time zone).
+
+It never changes a delivery note or a trip and moves no stock. It reads each stop's customer, address and phone to show the driver, and keeps on the proof only the customer, the name of the person who took the goods, the signature and the photo.
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+The tests: `python3 -m unittest discover -s samples/s76_deliveries/tests -p 'test_*.py'` (laptop tests, against a stand-in site) and `python3 samples/s76_deliveries/tests/canaries.py` (each check that can fail, removed one at a time).
+
+## Try it
+
+- Make a Vehicle, a Driver with your test user as **User**, and give that user **PP DLV Driver**.
+- Submit two delivery notes, then a Delivery Trip leaving today with both as stops and your driver.
+- Sign in as the driver and open **Today's deliveries**: the two stops, in order.
+- Record the first as **Delivered** with a signature, the second as **Refused in part**.
+- As the planner, open *Refused and not delivered*, book the return from the delivery note, and take **Booked back**.
+
+## What it does not do
+
+- It books no return and makes no credit note: the store does, from the delivery note.
+- It plans no route: the trip's stops are in the order the planner puts them.
+- It tracks no van on a map and sends the customer no message.
+- A driver sees only today's trips (the site's own date); a trip that leaves after midnight is the next day's.
+
+## Make it your own
+
+The app's prefix is a setting (`DLV_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. A copy moves no records: proofs kept under the old prefix stay with it.
+
+## Versions
+
+### 0.1.0
+
+- First version in the kit: the driver's page (their own trips of today, stop by stop), proof at the door (who took it, a signature or a photo, the lines that came back), one proof per stop with a workflow to *Booked back*, read only by the planner, under each delivery note and trip, and two reports.
