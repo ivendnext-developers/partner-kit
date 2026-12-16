@@ -69,11 +69,19 @@ A partner page is a screen that your server serves and that iVendNext shows insi
 
 Anyone signed in who holds one of the page's roles: no one needs a Desk login only to open an app's page. A person outside the Desk also needs **Is Limited User** ticked on their login.
 
+### Who needs a Limited user licence
+
+**An app never needs a licence. A person who works for the retailer does, if they use an app on their own phone or computer, to view or to record, and have no Desk, till or handheld login.** That person is a **Limited user**: one named person, whatever number of apps they use.
+
+Most apps need none: a connector, a check or a discount rule at the till, a receipt layout, a report or an approval in Desk. Nobody opens those outside the Desk, a till or a handheld. Shoppers need none either.
+
+### Where each person opens it
+
 | The person | Where they open it |
 |---|---|
 | A cashier | On the till, as a till key |
 | A Desk user | In Desk, or at the page's short address |
-| A **Limited user**: a named person who opens app pages and never the Desk, such as a driver | At the page's short address, on their own phone |
+| A **Limited user**, such as a driver | At the page's short address, on their own phone |
 
 **For people who never open the Desk**, give the page a short address in your manifest and name their role:
 
