@@ -39,7 +39,7 @@ More: the [recipe](../../recipes/repeat_reminders.md).
 2. In the Consent app, add a purpose named exactly **Repeat purchase reminders** (*Needs no consent* off; Consent does not ship it), and record each customer's consent to it by channel (SMS, WhatsApp, Email).
 3. In **Role Permissions Manager**, give the app's role **PP RPT Integration** (*Repeat reminders service*) **Read** on **Consent** and on **Consent purpose**. The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, or without the purpose, no reminder is made: the stores' lists still work.
 4. The role **PP RPT Staff** (*Repeat reminders staff*) for the people who read the list and take *Done*. A user permission on their own store's warehouse shows them only their store's records; head office gets the role with none.
-5. A Notification on **Repeat reminder** for each channel you send, on *New*, each with its channel's condition: an SMS to *Mobile* with `"SMS" in doc.channels`, an e-mail to *E-mail* with `"Email" in doc.channels`, or a WhatsApp Notification with an approved template and `"WhatsApp" in doc.channels`. Without the condition, a customer who agreed to WhatsApp alone would also get an SMS. Write words that name no item, for example *"It may be time to restock your regular items at {{ doc.store }}."*
+5. A Notification on **Repeat reminder** for each channel you send, on *New*, each with its channel's condition: an SMS to *Mobile* with `"SMS" in doc.channels`, an e-mail to *E-mail* with `"Email" in doc.channels`, or a WhatsApp Notification with an approved template and `"WhatsApp" in doc.channels`. Without the condition, a customer who agreed to WhatsApp alone would also get an SMS. Write words that name no item, for example *"It may be time to restock your regular items at {{ doc.store_name }}."* (*Store name* is the store's own name; *Store* is its warehouse ID.)
 6. Test with your own customer record and number: set **Lasts (days per unit)** to 1 on a test item and sell it to yourself; the next day, between 09:00 and 18:00, your reminder is made.
 
 The first pass reads 180 days of sales of the marked items: a customer whose item is already overdue is on the list as *Due* with no reminder; reminders go only to customers whose date is still ahead (within 3 days) or today. The list sorts by date, so filter it by *Due* once: Desk remembers the filter.
@@ -79,7 +79,7 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 - A return of an earlier sale than the last one does not move the date.
 - A sale cancelled after the pass read it keeps its record until the next sale or the lapse.
 - A customer's *stop* reply on WhatsApp withdraws nothing by itself: the care team withdraws the consent in Consent.
-- To erase a customer, delete their *Repeat item due* and *Repeat reminder* records first, then use the till's *Erase personal data* (version 16 sites).
+- To erase a customer, delete their *Repeat item due* and *Repeat reminder* records first; a System Manager then deletes their rows in **Deleted Document** (each deleted record leaves a full copy there, item included), as Consent's guide says; then the till's *Erase personal data* (version 16 sites).
 
 ## Make it your own
 

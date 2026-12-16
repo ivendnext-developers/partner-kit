@@ -78,7 +78,9 @@
      "read_only": 1,
      "fetch_from": "customer.custom_phone_no",
      "options": "Phone",
-     "description": "The phone the till keeps for the customer."
+     "description": "The phone the till keeps for the customer.",
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "mobile",
@@ -269,6 +271,14 @@
      "in_standard_filter": 1,
      "columns": 2,
      "description": "The store of the customer's newest item due: name it in your message."
+    },
+    {
+     "fieldname": "store_name",
+     "fieldtype": "Data",
+     "label": "Store name",
+     "read_only": 1,
+     "fetch_from": "store.warehouse_name",
+     "description": "The store's own name, for your message."
     },
     {
      "fieldname": "column_send",

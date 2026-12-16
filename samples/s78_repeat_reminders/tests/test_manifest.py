@@ -40,7 +40,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.due["reminder"]["options"], rpt.REMINDER)
 
     def test_the_reminder_holds_no_item_so_no_message_can_name_one(self):
-        self.assertTrue({"customer", "store", "date", "mobile", "email", "channels"} <= set(self.rem))
+        self.assertTrue({"customer", "store", "store_name", "date", "mobile", "email", "channels"} <= set(self.rem))
+        self.assertEqual(self.rem["store_name"]["fetch_from"], "store.warehouse_name")
         for f in self.rem.values():
             self.assertNotIn("item", f["fieldname"])
             self.assertNotIn(f.get("options"), ("Item", "Item Group", rpt.DUE, "POS Invoice"))
