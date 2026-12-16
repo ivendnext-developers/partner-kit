@@ -19,7 +19,7 @@ The till's *Other stores* view, switched on with Retail Setting *Use Inter Store
 ## Limits
 - Off by default.
 - Nothing is collected at the till: the customer pays when the other store delivers or hands it over.
-- Needs a named customer and a connection; items taken now and items from another store cannot share one sale.
+- Needs a named customer with an address, a *Fulfillment Plan for Order* on the selling store's warehouse, and a connection; items taken now and items from another store cannot share one sale.
 - One order may hold lines from several stores, with one delivery address for the order.
 - Only stores marked as retail stores are offered: those on the till's store list, or with no list the first 50 by name, so a chain of more than 50 lists each till's stores (the card *branch-sees-own-stock*).
 - Not run on a site.
