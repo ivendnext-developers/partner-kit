@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""S79's canaries: each test that guards a visit and a spend by period, a return off the spend, the home store, the walk-in
+left out, the quote and the draft left out, a write only of what changed, the erased customer, a merge's second row, the
+night's hour and its mark, a condition as a filter, the upper limit, the consent's answer, a paused list kept, a draft
+emptied, the members kept equal, the pass's time, a refused write, paging, the press's signature and its one segment,
+the fetched contact details and the manager's workflow, must go RED when that check is removed. For each mutation this copies the sample (and the kit
+folders it uses) to a temporary folder, runs the one test named on the unmutated copy (it must pass, else BROKEN),
+applies ONE change (the anchor must match exactly once, and a Python mutant must compile), runs the test again, and
+reports RED (the test caught it) or GREEN (a dead test). The runner is S73's: a defect here is a defect there.
+
+    python3 samples/s79_customer_segments/tests/canaries.py      # exit 0 only when every canary is RED
+"""
+
+from __future__ import annotations
+
+import os
+import py_compile
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+S, R, MF = "service/app.py", "seg.py", "manifest.json"
+T = "test_service.ServiceTest."
+RU = "test_rules."
+M = "test_manifest.ManifestTest."
+
+CANARIES = [
+    ("visits add up by period", R, '            a[f"visits_{days}"] += whole(r.get("sale_count"))', '            a[f"visits_{days}"] = whole(r.get("sale_count"))',
+     RU + "ActivityTest.test_visits_and_spend_by_period_returns_off_the_spend_never_a_visit"),
+    ("a return comes off the spend", R, '                out[c][f"spend_{days}"] += num(r.get("net_total"))', '                pass',
+     RU + "ActivityTest.test_visits_and_spend_by_period_returns_off_the_spend_never_a_visit"),
+    ("returns after every period's sales", R, '    for days in WINDOWS:                            # after every period\'s sales',
+     '    for days in []:                            # after every period\'s sales',
+     RU + "ActivityTest.test_a_return_in_90_days_comes_off_a_customer_with_no_sale_in_90_days"),
+    ("the home store is the most visited", R, '        a["home_store"] = max(stores, key=lambda s: (stores[s][0], stores[s][1], s)) if stores else None',
+     '        a["home_store"] = max(stores, key=lambda s: (stores[s][1], s)) if stores else None',
+     RU + "ActivityTest.test_the_home_store_is_the_most_visited_and_a_tie_goes_to_the_latest_visit"),
+    ("the walk-in is left out", S, '        outside = [["customer", "not in", walk_ins]] if walk_ins else []', '        outside = []',
+     T + "test_the_night_works_out_each_named_customer_and_never_the_walk_in"),
+    ("a quote is not a visit", S, '            flt += [["is_return", "=", 0], ["transaction_mode", "in", seg.SALE_MODES]]', '            flt += [["is_return", "=", 0]]',
+     T + "test_the_night_works_out_each_named_customer_and_never_the_walk_in"),
+    ("a draft sale is not read", S, '            flt = [["docstatus", "=", 1], ["customer", "is", "set"], ["posting_date", ">", since]] + outside',
+     '            flt = [["customer", "is", "set"], ["posting_date", ">", since]] + outside',
+     T + "test_the_night_works_out_each_named_customer_and_never_the_walk_in"),
+    ("only what changed is written", R, '        if change:\n            updates.append', '        if True:\n            updates.append',
+     RU + "ActivityTest.test_a_new_customer_is_inserted_a_changed_one_only_its_changes_an_unchanged_one_nothing"),
+    ("no sale in the year zeroes the counts", R, '    zero = {**{f"visits_{d}": 0 for d in WINDOWS}, **{f"spend_{d}": 0.0 for d in WINDOWS}}',
+     '    zero = {}', RU + "ActivityTest.test_no_sale_in_the_year_keeps_the_last_visit_and_store_with_counts_at_0"),
+    ("an erased customer's row goes", R, '        if cust is None or tick(cust.get("disabled")):', '        if cust is None:',
+     T + "test_an_erased_customer_leaves_the_activity_and_every_list_paused_too"),
+    ("a merge's second row goes", R, '        if not c or c in rows:\n            deletes.append(r["name"])', '        if not c:\n            deletes.append(r["name"])',
+     RU + "ActivityTest.test_an_erased_or_gone_customer_and_a_second_row_of_one_customer_are_deleted"),
+    ("an erased customer leaves a paused list", R, '        if c not in kept or k in seen:', '        if k in seen:',
+     T + "test_an_erased_customer_leaves_the_activity_and_every_list_paused_too"),
+    ("a changed customer's member is saved again", R, '            saves.append((m["name"], {"customer": c}))', '            pass',
+     T + "test_a_customer_changed_since_their_member_was_saved_is_saved_again_that_night"),
+    ("the night waits for 2am", R, '    return done is None or (done < clock.date() and clock.hour >= WORK_HOUR)', '    return done is None or done < clock.date()',
+     RU + "ActivityTest.test_the_night_runs_from_2am_once_a_day_and_at_once_on_a_new_site"),
+    ("the night is done once a day", S, '        if seg.night_due(settings, clock):', '        if True:',
+     T + "test_the_night_reads_its_windows_and_a_second_pass_the_same_day_writes_no_activity"),
+    ("an unfinished night is not marked done", S, '        if not left:\n            mark["worked_out_on"]', '        if True:\n            mark["worked_out_on"]',
+     T + "test_a_pass_out_of_time_says_what_is_left_and_the_next_carries_on"),
+    ("the last visit's window", R, '            out.append(["last_visit", ">=", (today - datetime.timedelta(days=hi)).isoformat()])', '            pass',
+     RU + "SegmentTest.test_each_ticked_condition_is_a_filter_and_an_unticked_one_none"),
+    ("0 sets no upper limit", R, '            if cast(seg.get(f"{what}_max")) > 0:', '            if True:',
+     RU + "SegmentTest.test_each_ticked_condition_is_a_filter_and_an_unticked_one_none"),
+    ("a store condition", R, '        out.append(["home_store", "in", stores])', '        pass',
+     T + "test_an_active_segment_gets_its_members_within_the_pass_and_a_change_of_its_figures_moves_them"),
+    ("an unticked condition is none", R, '    if tick(seg.get("by_last_visit")):', '    if True:',
+     RU + "SegmentTest.test_each_ticked_condition_is_a_filter_and_an_unticked_one_none"),
+    ("the newest consent decides", R, '    if consents[0].get("status") == "Given":', '    if any(c.get("status") == "Given" for c in consents):',
+     T + "test_a_consent_condition_keeps_only_who_gave_it_and_an_unreadable_consent_leaves_the_members"),
+    ("consent narrows the members", S, '            want = want if yes is None else want & yes', '            want = want',
+     T + "test_a_consent_condition_keeps_only_who_gave_it_and_an_unreadable_consent_leaves_the_members"),
+    ("an unreadable consent leaves the members", S, '        if note:\n            self.mark(', '        if False:\n            self.mark(',
+     T + "test_a_consent_condition_keeps_only_who_gave_it_and_an_unreadable_consent_leaves_the_members"),
+    ("a paused list is kept", S, '                             [["workflow_state", "in", [seg.ACTIVE, seg.DRAFT]]], "name asc")', '                             [], "name asc")',
+     T + "test_a_paused_segment_keeps_its_list_and_one_back_in_draft_is_emptied"),
+    ("a draft is emptied", S, '            left = self.writes(door, seg.MEMBER, [m["name"] for m in have], [], [], until, out, "members")',
+     '            left = 0', T + "test_a_paused_segment_keeps_its_list_and_one_back_in_draft_is_emptied"),
+    ("members leave who no longer fit", R, '        if c not in want or c in seen:\n            drop.append', '        if c in seen:\n            drop.append',
+     T + "test_an_active_segment_gets_its_members_within_the_pass_and_a_change_of_its_figures_moves_them"),
+    ("the pass stops in time", S, '        while i < len(calls) and self.clock() < until:', '        while i < len(calls):',
+     T + "test_a_pass_out_of_time_says_what_is_left_and_the_next_carries_on"),
+    ("a refused write never stops the pass", S, '            except TenantError as e:\n                print(json.dumps({"write_failed": args[0]',
+     '            except KeyError as e:\n                print(json.dumps({"write_failed": args[0]', T + "test_a_refused_write_is_counted_and_the_pass_goes_on"),
+    ("long reads are paged", S, '        if len(page) < PAGE:\n            return out', '        return out', T + "test_long_reads_are_paged"),
+    ("the segment is written only on a change", R, '    return dict(change, refreshed_at=stamp) if change or moved else {}', '    return dict(change, refreshed_at=stamp)',
+     RU + "SegmentTest.test_the_segment_is_written_only_when_what_it_shows_changed"),
+    ("a press must be signed", S, '        if not secrets or all(seg.verify(ts, sig, raw, s.decode()) for s in secrets):', '        if not secrets:',
+     T + "test_count_refuses_a_press_not_signed_by_the_retailer_and_answers_the_test_call"),
+    ("a stale press is refused", R, '    if not (ts.isascii() and ts.isdigit()) or abs((now or time.time()) - int(ts)) > SKEW_S:', '    if not (ts.isascii() and ts.isdigit()):',
+     RU + "PressTest.test_a_press_is_the_retailers_only_with_its_secret_and_a_fresh_time"),
+    ("one segment a press", R, '    if len(ctx["records"]) != 1:', '    if not ctx["records"]:', RU + "PressTest.test_one_customer_segment_a_press"),
+    ("count reads the conditions", S, '            got = door.rows(seg.ACTIVITY, ["count(name) as customer_count"], seg.filters_of(doc, clock.date()))',
+     '            got = door.rows(seg.ACTIVITY, ["count(name) as customer_count"], [])', T + "test_count_answers_how_many_fit_now"),
+    ("the members' phone is fetched", MF, '"fetch_from": "customer.custom_phone_no",', '"fetch_from": "customer.mobile_no",',
+     M + "test_the_members_contact_details_are_fetched_by_the_site_never_written_by_the_service"),
+    ("the workflow is the manager's", MF, '"allowed": "PP SEG Manager",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-1"',
+     '"allowed": "PP SEG Integration",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-1"',
+     M + "test_the_workflow_is_the_managers_and_the_default_segment_starts_in_draft"),
+    ("the library copy's names", R, '    ACTIVITY, SEGMENT, MEMBER, SETTINGS = (f"{PREFIX} Activity", f"{PREFIX} Segment", f"{PREFIX} Member",',
+     '    ACTIVITY, SEGMENT, MEMBER, SETTINGS = ("PP SEG Activity", f"{PREFIX} Segment", f"{PREFIX} Member",',
+     T + "test_the_library_copy_reads_its_own_names"),
+    ("a fulfilment sale is a visit", R, 'SALE_MODES = ["Sale", "Order", "FulFillment"]', 'SALE_MODES = ["Sale", "Order"]',
+     T + "test_a_fulfilment_sale_is_a_visit_as_the_engine_counts_it"),
+    ("a consent condition needs its channel", S, '        if purpose and not channel:\n            note = NO_CHANNEL', '        if False:\n            note = NO_CHANNEL',
+     T + "test_a_consent_purpose_needs_its_channel_and_one_needing_no_consent_takes_everyone"),
+    ("a purpose needing no consent takes everyone", R, '    if purpose is not None and str(purpose.get("needs_no_consent")) == "1":\n        return None',
+     '    if False:\n        return None', T + "test_a_consent_purpose_needs_its_channel_and_one_needing_no_consent_takes_everyone"),
+    ("a draft's size goes to 0", S, '            self.mark(door, doc, left, left, "", out, moved=True)',
+     '            self.mark(door, doc, int(doc.get("size_now") or 0), left, "", out, moved=True)',
+     T + "test_a_paused_segment_keeps_its_list_and_one_back_in_draft_is_emptied"),
+    ("the site's own clock", S, '            zone = zoneinfo.ZoneInfo(name)', '            zone = datetime.timezone.utc',
+     T + "test_the_night_and_the_stamp_follow_the_sites_own_clock"),
+    ("the stamp in the site's time", S, '        today, self.zone = clock.date(), clock.tzinfo', '        today = clock.date()',
+     T + "test_the_night_and_the_stamp_follow_the_sites_own_clock"),
+    ("a stamp when members move", S, '        self.mark(door, doc, len(want), left, "", out, moved=bool(adds or drops))',
+     '        self.mark(door, doc, len(want), left, "", out)', T + "test_one_member_out_and_one_in_stamps_the_segment_though_its_size_is_the_same"),
+    ("reversed bounds are said", R, '    return [w for t, lo, hi, w in pairs if tick(seg.get(t)) and 0 < num(seg.get(hi)) < num(seg.get(lo))]',
+     '    return []', RU + "PressTest.test_counts_words"),
+    ("count says it is not set up", S, '        if door is None:\n            return 200, seg.message(NOT_SET_UP, "warning")', '        if False:\n            pass',
+     T + "test_count_says_when_the_app_is_not_connected_or_the_site_is_slow"),
+]
+
+
+def run(name, path, anchor, mutant, test) -> tuple[str, str]:
+    tmp = tempfile.mkdtemp(prefix="s79-canary-")
+    try:
+        kit = os.path.dirname(os.path.dirname(ROOT))
+        dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
+        shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "screenshots"))
+        for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
+            shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
+        base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                              capture_output=True, text=True, timeout=120)
+        if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing
+            return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
+        f = os.path.join(dest, path)
+        src = open(f, encoding="utf-8").read()
+        if src.count(anchor) != 1:
+            return "BROKEN", f"anchor found {src.count(anchor)} times"
+        open(f, "w", encoding="utf-8").write(src.replace(anchor, mutant))
+        if f.endswith(".py"):
+            py_compile.compile(f, doraise=True)
+        p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                           capture_output=True, text=True, timeout=120)
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        return ("RED" if p.returncode else "GREEN"), last
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    bad = 0
+    for c in CANARIES:
+        verdict, last = run(*c)
+        bad += verdict != "RED"
+        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    sys.exit(1 if bad else 0)

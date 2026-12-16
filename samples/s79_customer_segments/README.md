@@ -1,0 +1,100 @@
+# S79: Customer segments (`pp_seg`)
+
+This app keeps lists of the retailer's customers by when they last came in, how often they come and what they spend, sizes a list before it is used, and keeps it up to date by itself. Nothing changes at the till: the cashier sells as always.
+
+Each night the app's service reads the till's sales of the last 90 and 365 days, added up by customer and till (never a till's walk-in customer), and keeps one *Customer activity* per named customer who bought at a till: the last visit, visits (each sale is one visit) and net spend (sales less returns, before tax) in the last 90 and 365 days, the home store (the store whose tills the customer visited most in the year) and the customer group.
+
+A *Customer segment* is a rule from a short list of conditions; a customer fits when every ticked condition holds:
+
+| Condition | Example |
+|---|---|
+| **Last visit** between two numbers of days ago | 60 to 180 days ago |
+| **Visits** in the last 90 or 365 days, at least and at most | at least 6 in the year |
+| **Net spend** in the last 90 or 365 days, at least and at most | at least 500 in 90 days |
+| **Home store** is one of a list | the two city stores |
+| **Customer group** is one of a list | Gold |
+| **Gave consent** for a purpose, on the channel the list is sent on, in the Consent app ([S69](../s69_consent/README.md)) | *Offers and news* by SMS |
+
+No birth date, gender or other personal attribute can be chosen. **Count** on the segment shows how many customers fit now. The segment moves by a workflow the retailer can change in the Workflow Builder:
+
+| State | What the app does |
+|---|---|
+| **Draft** | nothing: write the rule, press **Count** |
+| **Active** | every hour, keeps one *Segment member* per customer who fits: customers join and leave by themselves |
+| **Paused** | keeps the members as they are: a list that no longer changes |
+
+**Back to draft** takes the members away at the next pass, within the hour; then the segment can be deleted. A member carries the customer's name, phone and e-mail, fetched by the retailer's own site. One segment ships ready-made, in Draft: **Lapsing regulars** (at least 6 visits in the last year, the last one 60 to 180 days ago).
+
+**Industries:** Grocery, Thrift and resale, Electronics and phones, Fashion and footwear
+
+**When to use it:** a marketing or loyalty team wants lists of its own customers (regulars who stopped coming, big spenders at one store, a group's members who gave consent), sized before a campaign and up to date when it is sent, without a marketing platform. A retailer that has a platform builds its segments there from the event feed instead.
+
+## Start from it
+
+```bash
+ivn new acme_segments --from s79
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **The conditions:** `seg.py` `filters_of` and the segment's fields in `manifest.json`; a partner adds a condition (an item group bought, a loyalty tier) as a field the night's work writes on *Customer activity* and a filter on it.
+- **The periods:** `seg.py` `WINDOWS` (90 and 365 days) with the activity's fields, and the night's hour (`WORK_HOUR`).
+- **The steps:** the workflow in `manifest.json`; a partner adds an approval before **Activate**.
+- **The names:** the record types in `manifest.json`; `SEG_PREFIX` names them for the service, and `SEG_CONSENT_PREFIX` names the retailer's Consent app (`IVENDNEXT CNS`, the App library's, by default).
+
+More: the [recipe](../../recipes/customer_segments.md).
+
+**The customer sets, in this order:**
+
+1. The role **PP SEG Manager** (*Segments manager*) for the people who build lists. Give them no store permission, so they see every customer.
+2. For a consent condition only: install the Consent app, and in **Role Permissions Manager** give the app's role **PP SEG Integration** (*Customer segments service*) **Read** on **Consent** and on **Consent purpose**. The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, a segment that names a purpose keeps its members as they were and its *Note* says why.
+3. Open **Lapsing regulars**, change its figures, **Save**, press **Count**, then **Actions** → **Activate**. Make your own segments the same way.
+
+The first pass works out every named customer's activity at once; after that the night's work runs from 02:00 on the site's clock. *Customer segments settings* says when it last ran and how many rows it had no time for (the next pass writes them).
+
+What the app's role may do, and no more:
+
+- on the record types the app adds, read, write and create its records and delete its activity rows and members (`permissions` in `manifest.json`);
+- from `role_rights`, read POS Invoice (the till's sales and returns, added up by customer), POS Profile (each till's walk-in customer and store), Customer (the group, the disabled tick and when it changed) and System Settings (the site's time zone);
+- read the Consent app's purposes and consents, once the retailer gives the role Read on them (setup step 2).
+
+It reads customers by their ID (on a site that names customers by their name, the ID is the name), never their phone or e-mail, an item or a sale's lines, and it changes no sale, no customer, no price and no customer group. *PP SEG Manager* writes segments and reads and exports the activity and the members, which only the app writes.
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+The tests: `python3 -m unittest discover -s samples/s79_customer_segments/tests -p 'test_*.py'` (laptop tests, against a stand-in site) and `python3 samples/s79_customer_segments/tests/canaries.py` (each check that can fail, removed one at a time).
+
+## Try it
+
+- Install the app on a site whose tills have sold to named customers: within the hour the first pass works out every customer's *Customer activity* (visits, spend, home store). After that a new sale shows after the night's work, from 02:00 on the site's clock.
+- Make a segment with **By last visit**, at least 0 and at most 30 days ago, save it and press **Count**: the customers seen in the last 30 days are counted.
+- **Actions** → **Activate**: within the hour the segment's **Members** lists them, with their phone.
+- Once **Still to come** reads 0, **Actions** → **Pause**, then change the figures: the list stays as it was. **Resume**: it follows the new figures.
+- Open **Members**, then **Menu** → **Export** for the list.
+
+## What it does not do
+
+- It sends nothing: a sender (a marketing platform, a partner's app) reads *Segment member* with its own key and asks Consent before each send.
+- It never writes a customer group or a price: an offer for a segment is a partner's version.
+- Only customers who bought at a till have activity: a customer imported, signed up elsewhere or buying only on a web store is in no segment.
+- Sales made in iVendNext Desk or on a web store are not read: only the till's (*Sale*, *Order* and *FulFillment* modes).
+- Count is the number before consent: once a segment is Active, its members are only those who gave it.
+- A customer changed during the day keeps their old figures on the activity until the night's work; a member's phone follows the customer within a day.
+- To erase a customer, use the till's *Erase personal data* (version 16 sites): the next night deletes their activity and every membership, a paused segment's too. Each deleted record leaves a copy in **Deleted Document**, the member's phone included: a System Manager deletes those rows, as Consent's guide says.
+
+## Make it your own
+
+The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The activity and the members are worked out from the sales again, so a copy moves only its segments: copy them with `tools/deploy/copy_records.py`.
+
+## Versions
+
+### 0.1.0
+
+- First version in the kit: one *Customer activity* per named customer, worked out each night from the till's sales; *Customer segment* rules from a closed list of conditions, sized by **Count**; *Draft*, *Active* and *Paused* in a workflow; an Active segment's members kept every hour; a consent condition names its channel.

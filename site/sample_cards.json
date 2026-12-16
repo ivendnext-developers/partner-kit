@@ -353,5 +353,11 @@
    "app": "ivendnext_rpt",
    "title": "Repeat purchase and refill reminders"
   }
+ ],
+ "s79_customer_segments": [
+  {
+   "app": "ivendnext_seg",
+   "title": "Customer segments"
+  }
  ]
 }

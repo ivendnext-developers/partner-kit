@@ -1,0 +1,889 @@
+{
+ "manifest_version": 2,
+ "app": "pp_seg",
+ "prefix": "PP SEG",
+ "title": "Customer segments",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Lists of your customers by when they last came in, how often they come and what they spend, sized before you use them and kept up to date by themselves. Each night the service works out, from the till's sales of the last 90 and 365 days (never a till's walk-in customer), one PP SEG Activity per named customer who bought at a till: visits, net spend, last visit, home store and customer group. A PP SEG Segment is a rule from a short list of conditions (last visit, visits, net spend, home store, customer group, consent given in the Consent app); Count shows how many customers fit. The segment moves by a workflow: Draft, Active, Paused. Every hour the service keeps an Active segment's PP SEG Member records, one per customer who fits; a Paused segment keeps its list; Back to draft empties it. The members' names, phones and e-mails are fetched by this site. The service reads sales totals by customer id, the customers' group, disabled tick and change time, and their consents where a segment names a purpose, with the app's own user, and writes only its own records.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/seg/count"
+ ],
+ "doctypes": [
+  {
+   "name": "PP SEG Member",
+   "autoname": "SEG-M-.########",
+   "title_field": "customer_name",
+   "sort_field": "customer_name",
+   "sort_order": "ASC",
+   "search_fields": "customer_name",
+   "fields": [
+    {
+     "fieldname": "segment",
+     "fieldtype": "Link",
+     "label": "Segment",
+     "options": "PP SEG Segment",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "read_only": 1,
+     "fetch_from": "customer.customer_name",
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "column_contact",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "phone",
+     "fieldtype": "Data",
+     "label": "Phone",
+     "options": "Phone",
+     "read_only": 1,
+     "fetch_from": "customer.custom_phone_no",
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "The phone the till keeps for the customer."
+    },
+    {
+     "fieldname": "mobile",
+     "fieldtype": "Data",
+     "label": "Mobile",
+     "options": "Phone",
+     "read_only": 1,
+     "fetch_from": "customer.mobile_no",
+     "description": "The customer's mobile from their contact: where the till kept no phone, use this one."
+    },
+    {
+     "fieldname": "email",
+     "fieldtype": "Data",
+     "label": "E-mail",
+     "options": "Email",
+     "read_only": 1,
+     "fetch_from": "customer.custom_email",
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "The e-mail the till keeps for the customer."
+    },
+    {
+     "fieldname": "contact_email",
+     "fieldtype": "Data",
+     "label": "Contact e-mail",
+     "options": "Email",
+     "read_only": 1,
+     "fetch_from": "customer.email_id",
+     "description": "The customer's e-mail from their contact: where the till kept none, use this one."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP SEG Store",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP SEG Group",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "customer_group",
+     "fieldtype": "Link",
+     "label": "Customer group",
+     "options": "Customer Group",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP SEG Activity",
+   "autoname": "SEG-A-.#######",
+   "title_field": "customer_name",
+   "sort_field": "last_visit",
+   "sort_order": "DESC",
+   "search_fields": "customer_name",
+   "fields": [
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "read_only": 1,
+     "fetch_from": "customer.customer_name"
+    },
+    {
+     "fieldname": "customer_group",
+     "fieldtype": "Link",
+     "label": "Customer group",
+     "options": "Customer Group",
+     "read_only": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "home_store",
+     "fieldtype": "Link",
+     "label": "Home store",
+     "options": "Warehouse",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2,
+     "description": "The store whose tills the customer visited most in the last 365 days."
+    },
+    {
+     "fieldname": "column_counts",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "last_visit",
+     "fieldtype": "Date",
+     "label": "Last visit",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "visits_90",
+     "fieldtype": "Int",
+     "label": "Visits (90 days)",
+     "read_only": 1
+    },
+    {
+     "fieldname": "visits_365",
+     "fieldtype": "Int",
+     "label": "Visits (365 days)",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "spend_90",
+     "fieldtype": "Currency",
+     "label": "Net spend (90 days)",
+     "read_only": 1,
+     "description": "Sales less returns at the tills, before tax, in the company's currency."
+    },
+    {
+     "fieldname": "spend_365",
+     "fieldtype": "Currency",
+     "label": "Net spend (365 days)",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "worked_out_on",
+     "fieldtype": "Date",
+     "label": "Changed on",
+     "read_only": 1,
+     "description": "The night these figures last changed."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP SEG Segment",
+   "autoname": "field:segment_name",
+   "title_field": "segment_name",
+   "sort_field": "segment_name",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "search_fields": "description",
+   "fields": [
+    {
+     "fieldname": "segment_name",
+     "fieldtype": "Data",
+     "label": "Segment name",
+     "reqd": 1,
+     "set_only_once": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "description",
+     "fieldtype": "Small Text",
+     "label": "What it is for"
+    },
+    {
+     "fieldname": "section_who",
+     "fieldtype": "Section Break",
+     "label": "Who fits",
+     "description": "Tick each condition to use; a customer fits when every ticked condition holds. Save, then press Count to see how many fit now. Only customers who bought at a till have activity."
+    },
+    {
+     "fieldname": "by_last_visit",
+     "fieldtype": "Check",
+     "label": "By last visit"
+    },
+    {
+     "fieldname": "last_visit_min_days",
+     "fieldtype": "Int",
+     "label": "Last visit at least (days ago)",
+     "non_negative": 1,
+     "depends_on": "eval:doc.by_last_visit"
+    },
+    {
+     "fieldname": "last_visit_max_days",
+     "fieldtype": "Int",
+     "label": "and at most (days ago)",
+     "non_negative": 1,
+     "description": "0: no limit.",
+     "depends_on": "eval:doc.by_last_visit"
+    },
+    {
+     "fieldname": "by_visits",
+     "fieldtype": "Check",
+     "label": "By visits"
+    },
+    {
+     "fieldname": "visits_period",
+     "fieldtype": "Select",
+     "label": "Visits in the last",
+     "options": "365 days\n90 days",
+     "default": "365 days",
+     "depends_on": "eval:doc.by_visits"
+    },
+    {
+     "fieldname": "visits_min",
+     "fieldtype": "Int",
+     "label": "Visits at least",
+     "non_negative": 1,
+     "depends_on": "eval:doc.by_visits"
+    },
+    {
+     "fieldname": "visits_max",
+     "fieldtype": "Int",
+     "label": "Visits at most",
+     "non_negative": 1,
+     "description": "0: no limit.",
+     "depends_on": "eval:doc.by_visits"
+    },
+    {
+     "fieldname": "column_spend",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "by_spend",
+     "fieldtype": "Check",
+     "label": "By net spend"
+    },
+    {
+     "fieldname": "spend_period",
+     "fieldtype": "Select",
+     "label": "Net spend in the last",
+     "options": "365 days\n90 days",
+     "default": "365 days",
+     "depends_on": "eval:doc.by_spend"
+    },
+    {
+     "fieldname": "spend_min",
+     "fieldtype": "Currency",
+     "label": "Net spend at least",
+     "non_negative": 1,
+     "depends_on": "eval:doc.by_spend"
+    },
+    {
+     "fieldname": "spend_max",
+     "fieldtype": "Currency",
+     "label": "Net spend at most",
+     "non_negative": 1,
+     "description": "0: no limit.",
+     "depends_on": "eval:doc.by_spend"
+    },
+    {
+     "fieldname": "consent_purpose",
+     "fieldtype": "Data",
+     "label": "Gave consent for",
+     "description": "A purpose's name in the Consent app, for example Offers and news. Blank: no consent condition."
+    },
+    {
+     "fieldname": "consent_channel",
+     "mandatory_depends_on": "eval:doc.consent_purpose",
+     "fieldtype": "Select",
+     "label": "On the channel",
+     "options": "\nEmail\nSMS\nWhatsApp\nPhone call\nPost\nApp notification\nData sharing",
+     "description": "The channel the list will be sent on: a customer is a member only if they gave consent on it.",
+     "depends_on": "eval:doc.consent_purpose"
+    },
+    {
+     "fieldname": "section_where",
+     "fieldtype": "Section Break",
+     "label": "Stores and groups"
+    },
+    {
+     "fieldname": "home_stores",
+     "fieldtype": "Table",
+     "label": "Home store is one of",
+     "options": "PP SEG Store",
+     "description": "Blank: any store."
+    },
+    {
+     "fieldname": "column_groups",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "customer_groups",
+     "fieldtype": "Table",
+     "label": "Customer group is one of",
+     "options": "PP SEG Group",
+     "description": "Blank: any group."
+    },
+    {
+     "fieldname": "section_members",
+     "fieldtype": "Section Break",
+     "label": "Members",
+     "description": "Kept by the app every hour while the segment is Active. Open them from Members above."
+    },
+    {
+     "fieldname": "size_now",
+     "fieldtype": "Int",
+     "label": "Members now",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "still_to_come",
+     "fieldtype": "Int",
+     "label": "Still to come",
+     "read_only": 1,
+     "description": "Members the app writes at its next pass."
+    },
+    {
+     "fieldname": "column_note",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "refreshed_at",
+     "fieldtype": "Datetime",
+     "label": "Members last changed",
+     "read_only": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note",
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP SEG Settings",
+   "issingle": 1,
+   "fields": [
+    {
+     "fieldname": "worked_out_on",
+     "fieldtype": "Date",
+     "label": "Customers' activity worked out on",
+     "read_only": 1,
+     "description": "The night's work runs from 02:00 on this site's clock."
+    },
+    {
+     "fieldname": "customers",
+     "fieldtype": "Int",
+     "label": "Named customers",
+     "read_only": 1
+    },
+    {
+     "fieldname": "still_to_write",
+     "fieldtype": "Int",
+     "label": "Still to write",
+     "read_only": 1,
+     "description": "Rows the night's work had no time for: the next pass writes them."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP SEG Segment",
+   "link_doctype": "PP SEG Member",
+   "link_fieldname": "segment",
+   "group": "Members"
+  }
+ ],
+ "records": [
+  {
+   "doctype": "PP SEG Segment",
+   "name": "Lapsing regulars",
+   "values": {
+    "segment_name": "Lapsing regulars",
+    "description": "Regular customers who have stopped coming: at least 6 visits in the last year, the last one 60 to 180 days ago.",
+    "by_visits": 1,
+    "visits_period": "365 days",
+    "visits_min": 6,
+    "by_last_visit": 1,
+    "last_visit_min_days": 60,
+    "last_visit_max_days": 180
+   }
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP SEG Segment",
+   "document_type": "PP SEG Segment",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP SEG Draft",
+     "allow_edit": "PP SEG Manager",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP SEG Active",
+     "allow_edit": "PP SEG Manager",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP SEG Paused",
+     "allow_edit": "PP SEG Manager",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP SEG Draft",
+     "action": "PP SEG Activate",
+     "next_state": "PP SEG Active",
+     "allowed": "PP SEG Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP SEG Active",
+     "action": "PP SEG Pause",
+     "next_state": "PP SEG Paused",
+     "allowed": "PP SEG Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP SEG Paused",
+     "action": "PP SEG Resume",
+     "next_state": "PP SEG Active",
+     "allowed": "PP SEG Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP SEG Active",
+     "action": "PP SEG Back to draft",
+     "next_state": "PP SEG Draft",
+     "allowed": "PP SEG Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP SEG Paused",
+     "action": "PP SEG Back to draft",
+     "next_state": "PP SEG Draft",
+     "allowed": "PP SEG Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 40
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 200
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 200
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 360
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "1"
+     }
+    }
+   ]
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP SEG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP SEG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Customer",
+   "role": "PP SEG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP SEG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP SEG Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Customer Group",
+   "role": "PP SEG Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Customer",
+   "role": "PP SEG Manager",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP SEG Segment",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/customer_segments.html#a-segment"
+  },
+  {
+   "doc_type": "PP SEG Member",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/customer_segments.html#the-members"
+  },
+  {
+   "doc_type": "PP SEG Activity",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/customer_segments.html#customer-activity"
+  },
+  {
+   "doc_type": "PP SEG Settings",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/customer_segments.html#the-night"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP SEG Customer segments feed",
+   "description": "the customer segments service reads the till's sales totals by customer and writes the activity and the members",
+   "events": [
+    "PP SEG Segment"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "count",
+   "point": "desk_action",
+   "label": "Customer segments",
+   "endpoint_url": "https://host.docker.internal:8125/seg/count",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP SEG Segment",
+   "label": "Count",
+   "placement": "form",
+   "service": "count",
+   "roles": [
+    "PP SEG Manager",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP SEG Activity": "Customer activity",
+    "PP SEG Segment": "Customer segment",
+    "PP SEG Member": "Segment member",
+    "PP SEG Settings": "Customer segments settings",
+    "PP SEG Store": "Segment store",
+    "PP SEG Group": "Segment customer group",
+    "PP SEG Draft": "Draft",
+    "PP SEG Active": "Active",
+    "PP SEG Paused": "Paused",
+    "PP SEG Activate": "Activate",
+    "PP SEG Pause": "Pause",
+    "PP SEG Resume": "Resume",
+    "PP SEG Back to draft": "Back to draft",
+    "PP SEG Manager": "Segments manager",
+    "PP SEG Integration": "Customer segments service"
+   }
+  }
+ ]
+}
