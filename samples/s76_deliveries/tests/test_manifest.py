@@ -65,7 +65,7 @@ class ManifestTest(unittest.TestCase):
         self.assertIn(p["endpoint_url"], self.m["allowed_urls"])
 
     def test_a_driver_lands_on_their_own_address_and_their_role_opens_nothing_else(self):
-        """The install makes a role it names only for a page with a short address with no Desk access: a Light user."""
+        """The install makes a role it names only for a page with a short address with no Desk access: a Limited user."""
         p = self.m["extension_subscriptions"][0]
         self.assertEqual((p["page_route"], p["page_placement"]), ("/delivery", "Desk page"))
         elsewhere = dict(self.m, extension_subscriptions=[], description="")

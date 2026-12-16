@@ -2,7 +2,7 @@
 
 This app puts each driver's stops on their phone and keeps proof at the door: who took the goods, a signature or a photo, and what came back. The day's run is planned on iVendNext's own *Delivery Trip*: its stops are the day's delivery notes in the order the van goes, with its driver and its vehicle.
 
-A driver is a **Light user**: a named person who opens app pages on their own phone and never the Desk. They sign in on the retailer's site as themselves and land on **`/delivery`**, *Today's deliveries*. The page lists their own submitted trips leaving today, stop by stop: the customer, the address, a phone to call and the items. At each stop the driver records one of three outcomes:
+A driver is a **Limited user**: a named person who opens app pages on their own phone and never the Desk. They sign in on the retailer's site as themselves and land on **`/delivery`**, *Today's deliveries*. The page lists their own submitted trips leaving today, stop by stop: the customer, the address, a phone to call and the items. At each stop the driver records one of three outcomes:
 
 | Outcome | What the driver records | The proof's state |
 |---|---|---|
@@ -41,7 +41,7 @@ More: the [recipe](../../recipes/deliveries.md).
 
 1. Install the app, then on its page **Today's deliveries** (*Retail Extension Subscription*) tick the consent and **Enabled**: the kit's install leaves it switched off. (The App library's install records the consent and switches it on.)
 2. A **Vehicle** for each van: its plate, make and model, and the other details Desk asks for.
-3. A login for each driver: a **User** with **Is Light User** ticked and the role **PP DLV Driver** and nothing else, so they never reach the Desk. Then a **Driver** record with **User** set to that login. One login a driver: a second phone signing in ends the first one's session.
+3. A login for each driver: a **User** with **Is Limited User** ticked and the role **PP DLV Driver** and nothing else, so they never reach the Desk. Then a **Driver** record with **User** set to that login. One login a driver: a second phone signing in ends the first one's session.
 4. The role **PP DLV Planner** for whoever plans the runs and books back returns, with Stock User to make delivery trips, and a User Permission on their store if they plan for one store only.
 5. Each day, a **Delivery Trip** per van: its driver, its vehicle, today's departure time and the delivery notes as stops (**Get stops from** fills them), then submit it. Drivers open `/delivery` on the retailer's site, on their own phone: signing in takes them there. A Desk user with the role opens it there too, or from `/app/partner-page` in Desk.
 
@@ -63,7 +63,7 @@ The tests: `python3 -m unittest discover -s samples/s76_deliveries/tests -p 'tes
 
 ## Try it
 
-- Make a Vehicle, a user with **Is Light User** ticked and the role **PP DLV Driver**, and a Driver with that user as **User**.
+- Make a Vehicle, a user with **Is Limited User** ticked and the role **PP DLV Driver**, and a Driver with that user as **User**.
 - Submit two delivery notes, then a Delivery Trip leaving today with both as stops and your driver.
 - Sign in as the driver, on a phone: **Today's deliveries** opens at `/delivery` with the two stops, in order.
 - Record the first as **Delivered** with a signature, the second as **Refused in part**.
@@ -83,7 +83,7 @@ The app's prefix is a setting (`DLV_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## The release it needs
 
-The driver's own address and **Is Light User** come with iVendNext release 27.1.0 (January 2027). On a release before it the app installs the same, `/delivery` is not there, and the driver needs a Desk login and opens the page from `/app/partner-page`.
+The driver's own address and **Is Limited User** come with iVendNext release 27.1.0 (January 2027). On a release before it the app installs the same, `/delivery` is not there, and the driver needs a Desk login and opens the page from `/app/partner-page`.
 
 ## Versions
 
@@ -91,7 +91,7 @@ The driver's own address and **Is Light User** come with iVendNext release 27.1.
 
 - A stop's address reads on its own lines, with no `<br>` in it.
 - The page is easier at the door: the address opens the phone's own maps app, a stop kept with no signal goes by itself when the signal is back, a photo shows before it is saved, a saved stop says so when opened again, and each stop lists its items (*4 × Dining chair*).
-- The driver is a Light user: they sign in on their own phone, land on `/delivery` and never open the Desk. An install of 0.1.0 made the driver's role with Desk access: after the update, untick *Desk Access* on the role **PP DLV Driver**, then tick *Is Light User* on each driver.
+- The driver is a Limited user: they sign in on their own phone, land on `/delivery` and never open the Desk. An install of 0.1.0 made the driver's role with Desk access: after the update, untick *Desk Access* on the role **PP DLV Driver**, then tick *Is Limited User* on each driver.
 
 ### 0.1.0
 
