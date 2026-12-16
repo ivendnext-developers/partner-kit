@@ -7,7 +7,7 @@ Every customization you agree with a customer is built and handed over as an ins
 ## Steps
 
 1. **List each customization as its own row** in the blueprint's section (b), with the door you chose. One customization is one row; write each app it ships as.
-2. **Build it as an app.** Start from the nearest sample or from [a copy of one of our apps](make_it_your_own.md). Your own records and formats, as data, are a **manifest** ([Ship your data in a manifest](manifest.md)).
+2. **Build it as an app.** A person who does work through an app signs in as themselves; the app's own user is only for the app's machine work. Each app page does one job ([Who may open your page](partner_page.md#who-may-open-your-page)). Start from the nearest sample or from [a copy of one of our apps](make_it_your_own.md). Your own records and formats, as data, are a **manifest** ([Ship your data in a manifest](manifest.md)).
 3. **Test it** on your sandbox, then on the customer's test site once Switch has loaded it. Write its business cases as you test, one line each: *what to do → what it gives*.
 4. **Publish it to the customer's test shelf**, as [Copy one of our apps and adapt it](make_it_your_own.md) step 6 shows. A shelf for one customer needs no approval from us.
 5. **Add its row in Switch**, at step 5 with the plan, in **The customer's solution**: its name, **What it is**, **Installable app** as the site names it, and its business cases. Press **Save the list**.

@@ -64,6 +64,13 @@ class ManifestTest(unittest.TestCase):
                          ("today", "page", [dlv.DRIVER_ROLE], 1, 0))
         self.assertIn(p["endpoint_url"], self.m["allowed_urls"])
 
+    def test_a_driver_lands_on_their_own_address_and_their_role_opens_nothing_else(self):
+        """The install makes a role it names only for a page with a short address with no Desk access: a Light user."""
+        p = self.m["extension_subscriptions"][0]
+        self.assertEqual((p["page_route"], p["page_placement"]), ("/delivery", "Desk page"))
+        elsewhere = dict(self.m, extension_subscriptions=[], description="")
+        self.assertNotIn(dlv.DRIVER_ROLE, json.dumps({k: v for k, v in elsewhere.items() if k != "translations"}))
+
     def test_the_proofs_show_under_each_delivery_note_and_trip(self):
         self.assertEqual({(x["doctype"], x["link_fieldname"]) for x in self.m["links"]},
                          {("Delivery Note", "delivery_note"), ("Delivery Trip", "delivery_trip")})

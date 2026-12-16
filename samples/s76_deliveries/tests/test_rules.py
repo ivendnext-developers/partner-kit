@@ -35,6 +35,10 @@ class StopsTest(unittest.TestCase):
                          ("Asha", "+254700", 1, None))
         self.assertEqual(got[1]["proof"], {"outcome": "Delivered", "received_by": "Ben", "booked_back": False})
 
+    def test_an_address_reads_one_line_each_as_the_trip_keeps_it(self):
+        self.assertEqual(dlv.plain_lines("1 Main St<br>Fish &amp; Co Yard<br/>\nNairobi<br>"), "1 Main St\nFish & Co Yard\nNairobi")
+        self.assertEqual(dlv.plain_lines(None), "")
+
     def test_a_stop_carries_its_notes_store_for_the_planners_permission(self):
         rows = [{"name": "T1", "stop": "s1", "idx": 1, "delivery_note": "DN1"}, {"name": "T1", "stop": "s2", "idx": 2, "delivery_note": "DN2"}]
         notes = [{"name": "DN1", "set_warehouse": "Store 2", "row": "r1", "warehouse": "Store 1"},

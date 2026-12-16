@@ -19,6 +19,9 @@ Delivery slots booked at the sale come later as a version of this app (its own r
 
 from __future__ import annotations
 
+import html
+import re
+
 DELIVERED, PART, NOT = "Delivered", "Refused in part", "Not delivered"
 OUTCOMES = (DELIVERED, PART, NOT)
 REASONS = ("Nobody home", "Wrong address", "Damaged", "Wrong item", "Not wanted", "Other")
@@ -80,12 +83,18 @@ def stops_of(rows: list, notes: list, proofs: list) -> list:
         items = lines.get(note, [])
         out.append({"stop": r["stop"], "trip": r["name"], "order": int(num(r.get("idx"))), "delivery_note": note,
                     "customer": r.get("customer") or "", "customer_name": (head.get(note) or {}).get("customer_name") or "",
-                    "address": r.get("customer_address") or "", "contact": r.get("customer_contact") or "",
+                    "address": plain_lines(r.get("customer_address")), "contact": r.get("customer_contact") or "",
                     "phone": (head.get(note) or {}).get("contact_mobile") or "", "items": items,
                     "store": (head.get(note) or {}).get("set_warehouse") or (items[0]["warehouse"] if items else ""),
                     "proof": {"outcome": p.get("outcome"), "received_by": p.get("received_by") or "",
                               "booked_back": p.get("workflow_state") == S_BOOKED} if p else None})
     return out
+
+
+def plain_lines(text) -> str:
+    """An address as the trip holds it (its lines joined with ``<br>``), one line each, for a page that shows text."""
+    lines = re.split(r"<br\s*/?>|\n", str(text or ""))
+    return "\n".join(x for x in (html.unescape(re.sub(r"<[^>]*>", "", line)).strip() for line in lines) if x)
 
 
 def check(stop: dict, body: dict) -> str:

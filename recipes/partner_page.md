@@ -4,9 +4,9 @@
 
 *A cashier presses **Deliveries** on a sale; the partner's order board opens over the sale; when the cashier applies the till's confirm sheet, the delivery number is on it.*
 
-A partner page is a screen that your server serves and that iVendNext shows inside its frame. Examples are a delivery partner's order board on the till, or a console in Desk. Use it when your work needs **a separate screen** beside the retailer's screens. **Reference implementation:** `samples/s17_partner_page/`, an order board.
+A partner page is a screen that your server serves and that iVendNext shows inside its frame. Examples are a delivery partner's order board on the till, a console in Desk, or a driver's stops on their own phone. Use it when your work needs **a separate screen** beside the retailer's screens. **Reference implementation:** `samples/s17_partner_page/`, an order board.
 
-**How it differs** from an app inside the retailer's iVendNext: nothing of yours runs inside the retailer's iVendNext. Your page stays on **your** server and iVendNext frames it. On the till (counter and tablet) it is a sheet over the sale, and in Desk it is a page for a record. The frame keeps your page on its origin (your server's address), so it cannot read iVendNext's screen, session or storage. The phone shows no app keys, so no page either.
+**How it differs** from an app inside the retailer's iVendNext: nothing of yours runs inside the retailer's iVendNext. Your page stays on **your** server and iVendNext frames it. On the till (counter and tablet) it is a sheet over the sale, in Desk it is a page for a record, and at a short address of its own (`/delivery`) it fills the phone of a person who never opens the Desk. The frame keeps your page on its origin (your server's address), so it cannot read iVendNext's screen, session or storage. The till on a phone shows no app keys, so no page either.
 
 ## Steps
 
@@ -57,13 +57,37 @@ A partner page is a screen that your server serves and that iVendNext shows insi
 
    *The delivery number is on the sale.*
 
-5. **Who may open it in Desk.** iVendNext's server checks this. `/app/partner-page/<page>?doctype=Sales Order&name=…` (`/desk/partner-page/<page>` on a release that serves Desk at `/desk`; a link that begins `/app/` works on every release and is sent on to `/desk/` where that applies) asks iVendNext for a context. `page_roles` says who may open it: S17's *Desk User* is every staff user, and the retailer can narrow it in *Who may open the Desk page* on the record. iVendNext gives a context only to a user who has one of those roles **and** may read that record. Anyone else sees *"You can't open this page for that record."*
+5. **Who may open it in Desk.** iVendNext's server checks this. `/app/partner-page/<page>?doctype=Sales Order&name=…` (`/desk/partner-page/<page>` on a release that serves Desk at `/desk`; a link that begins `/app/` works on every release and is sent on to `/desk/` where that applies) asks iVendNext for a context. `page_roles` says who may open it: S17's *Desk User* is every staff user, and the retailer can narrow it in *Who may open the page* on the record (*Who may open the Desk page* before release 27.1.0). iVendNext gives a context only to a user who has one of those roles **and** may read that record. Anyone else sees *"You can't open this page for that record."*
 
    ![the board as a Desk page for a Sales Order](../samples/s17_partner_page/screenshots/05_board_as_desk_page.png)
 
    *The same board in Desk, as a page for a Sales Order.*
 
 6. **Test it.** Unit-test the context check and the answer with contexts minted the way iVendNext mints them (`samples/s17_partner_page/tests/`). Check your answers against `partner_page.v1.schema.json` in [`contracts/`](../contracts/README.md) (S17's contract test runs it).
+
+## Who may open your page
+
+Anyone signed in who holds one of the page's roles: no one needs a Desk login only to open an app's page.
+
+| The person | Where they open it |
+|---|---|
+| A cashier | On the till, as a till key |
+| A Handheld user | On the Handheld, when you place the page there (`page_placement` *Handheld page*) and the Handheld's version lists app pages ([chapter 12](../guide/12_handheld_and_other_apps.md)) |
+| A Desk user | In Desk, or at the page's short address |
+| A **Light user**: a named person who opens app pages and never the Desk, such as a driver | At the page's short address, on their own phone |
+
+**For people who never open the Desk**, give the page a short address in your manifest and name their role:
+
+```json
+"page_placement": "Desk page", "page_route": "/delivery", "page_roles": ["ACME DLV Driver"], "page_send_user": 1
+```
+
+They sign in on the retailer's site and land on `/delivery`; with several pages they get a list. The install makes a role that you name only there without Desk access. The retailer gives each person a login with that role and ticks **Is Light User**. One address opens one page: an install that names an address the site already uses is refused, in words. [S76, Store deliveries](../samples/s76_deliveries/README.md) is the example.
+
+- **A person who does work through your app signs in as themselves.** Your app's own user is only for the app's machine work.
+- **Make each page do one job**, and let the role say who does it.
+- **An app that needs the sign-in page's *Allow* step is for Desk users.** A Light user cannot pass it ([Sign in with iVendNext](sign_in.md)). A page does not need that step: its signed context already names the person (`page_send_user`).
+- The short address, the Handheld placement and *Is Light User* come with iVendNext release 27.1.0 (January 2027). Before it, a page opens on the till and in Desk only.
 
 ## When your page is down, and offline
 

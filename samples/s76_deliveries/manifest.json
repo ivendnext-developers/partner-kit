@@ -3,9 +3,9 @@
  "app": "pp_dlv",
  "prefix": "PP DLV",
  "title": "Store deliveries",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Each driver's stops on a phone, and proof at the door: who took the goods, a signature or a photo, and what came back. The day's run is planned on iVendNext's own Delivery Trip (its stops from the day's delivery notes, in the order the van goes, its driver and its vehicle). A driver, signed in to iVendNext Desk as themselves and named on their Driver record (User), opens the Desk page Today's deliveries: their own submitted trips leaving today, each stop with the customer, the address, a phone to call and the items. At each stop they record Delivered (who took it, a signature or a photo), Refused in part (who took the rest, a signature or a photo, and the lines that came back, and why) or Not delivered (why); with no signal the proof is kept on the phone until Send again. Each stop gets one PP DLV Proof, the app's own record, with its signature and photo as private files, read only by PP DLV Planner (a planner limited to a store by a User Permission sees only its proofs): its workflow is Delivered, or To book back when goods came back, then Booked back, the planner's own step once the store has booked the return from the delivery note. The proofs are listed under each delivery note and trip. The service reads the driver's trips, their stops and delivery notes with the app's own user, and writes only the proofs and their files: it never changes a delivery note or a trip, and moves no stock.",
+ "description": "Each driver's stops on a phone, and proof at the door: who took the goods, a signature or a photo, and what came back. The day's run is planned on iVendNext's own Delivery Trip (its stops from the day's delivery notes, in the order the van goes, its driver and its vehicle). A driver is a Light user: a named person who opens app pages on their own phone and never the Desk. Signed in as themselves and named on their Driver record (User), they land on /delivery, Today's deliveries: their own submitted trips leaving today, each stop with the customer, the address, a phone to call and the items. At each stop they record Delivered (who took it, a signature or a photo), Refused in part (who took the rest, a signature or a photo, and the lines that came back, and why) or Not delivered (why); with no signal the proof is kept on the phone until Send again. Each stop gets one PP DLV Proof, the app's own record, with its signature and photo as private files, read only by PP DLV Planner (a planner limited to a store by a User Permission sees only its proofs): its workflow is Delivered, or To book back when goods came back, then Booked back, the planner's own step once the store has booked the return from the delivery note. The proofs are listed under each delivery note and trip. The service reads the driver's trips, their stops and delivery notes with the app's own user, and writes only the proofs and their files: it never changes a delivery note or a trip, and moves no stock.",
  "allowed_urls": [
   "https://host.docker.internal:8125/dlv/today/"
  ],
@@ -449,6 +449,7 @@
    "label": "Today's deliveries",
    "endpoint_url": "https://host.docker.internal:8125/dlv/today/",
    "page_placement": "Desk page",
+   "page_route": "/delivery",
    "page_roles": [
     "PP DLV Driver"
    ],
