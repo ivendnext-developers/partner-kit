@@ -48,6 +48,10 @@ class Shop:
         self.put("Warehouse", STORE, custom_is_retail_store=1, is_group=0, disabled=0, pp_tsk_owner=MANAGER)
         self.put("Warehouse", STORE2, custom_is_retail_store=1, is_group=0, disabled=0)
         self.put("Warehouse", "Stores - QC", custom_is_retail_store=0, is_group=1, disabled=0)
+        # 0.4.0: the people the page names, by their full name (every Desk user has Select on User; full_name is its
+        # search field)
+        for u, full in ((MANAGER, "Mary Mwangi"), (STAFF, "Ana Otieno"), (SUPER, "Sam Kariuki"), (HEAD_OFFICE, "Hana Odhiambo")):
+            self.put("User", u, full_name=full)
 
     def stamp(self) -> str:
         self.seq += 1

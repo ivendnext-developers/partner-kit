@@ -39,7 +39,8 @@ What the app's role may do, and no more:
 
 - on the record types the app adds, read the templates, and read, write and create the runs and findings (`permissions` in `manifest.json`);
 - from `role_rights`, read Warehouse (each store's findings owner and its retail-store mark) and System Settings (the site's time zone);
-- make and close to-dos and attach photos, which every user may do on records they can write.
+- make and close to-dos and attach photos, which every user may do on records they can write;
+- since 0.4.0, read a person's full name, so the page names who answered and who fixes a finding: the site gives every Desk user *Select* on User, with the full name as its search field. A site that refuses it gets no names, and the page says *the person who fixes it*, never an e-mail address.
 
 *PP TSK Supervisor* reads and writes the templates, runs and findings, and may pick a store (select on Warehouse). The app reads no customer and posts nothing.
 
@@ -78,6 +79,17 @@ The site opens the page with a context that it signs with the page's secret, and
 - Removing the app does not touch the to-dos it made: resolve or cancel the open findings and let a pass run first, or a to-do still open stays in its owner's list (the site then refuses to edit it, as its record type is gone).
 
 ## Versions
+
+### 0.4.0
+The page, from the walk of *Checklists* on iVendNext Handheld by a store colleague with no Desk login:
+- the checklist ends with **Done**: with every required question answered it goes back to the store's checklists and says the supervisor can see the answers; with one left it goes to that question;
+- what a tap answers (*Take a photo, or pick one from your files*, *Type a number.*, not sent) is said on the question, and the page stays where it is;
+- a person is named by their full name, never an e-mail address, and the finding's number is shown to the supervisor only;
+- the page reopens at the first question with no answer;
+- the words: *3 of 7 done* and *Required*, not *score* or *starred* (the supervisor still sees the score); *Saved.* on a note, *Photo kept.* on a photo, *In order.* only on a yes or a figure;
+- a figure's box takes figures only, and a refused figure puts the kept answer back.
+
+The manifest is unchanged but for its version, so an update keeps every page, the Desk action and the feed on.
 
 ### 0.3.0
 *Checklists* is also placed on iVendNext Handheld (`page_placement` *Handheld page*, its own subscription `handheld`, the same page at its own address `/tsk/hh/`): from iVendNext release 27.1.0, a store colleague opens it under **Apps** on the Handheld, signed in as themselves, with no Desk login and without leaving the Handheld, and the page opens at the store chosen there. The Desk pages, the Desk action and the certification are unchanged. One retailer: set `IVN_HANDHELD_SECRET` (handed back at install as `pp_tsk:sub:handheld`); unset, the Handheld's page says to open it from iVendNext.
