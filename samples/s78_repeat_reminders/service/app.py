@@ -188,6 +188,12 @@ class Service:
             return list(pool.map(lambda f: f(), calls))
 
     @staticmethod
+    def first_alone(calls: list) -> list:
+        """New records: the first made alone, then the rest side by side. A site's naming series has no counter row before
+        its first record, and two first inserts at once collide on making it (the bench met an HTTP 500)."""
+        return [calls[0]()] + Service.together(calls[1:], WRITERS) if calls else []
+
+    @staticmethod
     def batched(read, names) -> list:
         """One read per BATCH names (a filter's list stays short), the rows together."""
         names = sorted(n for n in set(names) if n)
@@ -280,7 +286,7 @@ class Service:
                         print(json.dumps({"write_failed": "made", "error": str(e)}), flush=True)
                         return None
                 return run
-            for made in self.together([make(b) for b in inserts], WRITERS):
+            for made in self.first_alone([make(b) for b in inserts]):
                 if made:
                     out["made"] += 1
                     by_key[(made.get("customer"), made.get("item"))] = {k: made.get(k) for k in rpt.DUE_FIELDS}
@@ -354,7 +360,7 @@ class Service:
                 return [(n, {"reminder": made["name"]}) for n in names], 0
             return run
         links, failed = [], 0
-        for got, bad in self.together([make(*p) for p in plan], WRITERS):
+        for got, bad in self.first_alone([make(*p) for p in plan]):
             links += got
             failed += bad
         out["failed"] += failed
