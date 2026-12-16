@@ -81,7 +81,8 @@
     ],
     "Optical": [
       "s42_optical_prescriptions",
-      "s43_third_party_payer"
+      "s43_third_party_payer",
+      "s78_repeat_reminders"
     ],
     "Pharmacy": [
       "s19_unit_codes",
@@ -95,7 +96,8 @@
       "s40_expiry_recall",
       "s41_regulated_register",
       "s43_third_party_payer",
-      "s72_shelf_labels"
+      "s72_shelf_labels",
+      "s78_repeat_reminders"
     ],
     "Thrift and resale": [
       "s3_price_audit",

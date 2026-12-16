@@ -347,5 +347,11 @@
    "app": "ivendnext_btg",
    "title": "Bought-together suggestions"
   }
+ ],
+ "s78_repeat_reminders": [
+  {
+   "app": "ivendnext_rpt",
+   "title": "Repeat purchase and refill reminders"
+  }
  ]
 }
