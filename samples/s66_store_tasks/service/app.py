@@ -32,6 +32,8 @@ ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the app's user), IVN_RUN_SECRET and IVN_CERTIFY_SECRET
     (handed back at install as pp_tsk:sub:run and pp_tsk:sub:certify), IVN_HANDHELD_SECRET (pp_tsk:sub:handheld,
     0.3.0: unset, Checklists under Apps on iVendNext Handheld is told to open it from iVendNext), PORT
+0.4.0: the page names who answered and who fixes a finding by their full name (a read of User, which every Desk user
+    may select); a refused read names no one, never an e-mail address.
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_tsk), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 TSK_PREFIX (default PP TSK; IVENDNEXT TSK for the library's app)
@@ -311,6 +313,14 @@ def _page_row(r: dict) -> dict:
     return out
 
 
+def _named(rows: list[dict], names: dict) -> list[dict]:
+    """0.4.0 (the F229 walk): the page names people by their full name, never by their e-mail address."""
+    for r in rows:
+        r["answered_by_name"] = names.get(r.get("answered_by") or "") or ""
+        r["sent_to_name"] = names.get(r.get("sent_to") or "") or ""
+    return rows
+
+
 class Service:
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time, clock=time.monotonic):
         self.app = oneshop.value(conf, oneshop.MANY)
@@ -330,6 +340,7 @@ class Service:
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
         self._owners: dict = {}
         self._keepers: dict = {}
+        self._names: dict = {}
         self._zones: dict = {}
         self._lock = threading.Lock()
 
@@ -457,13 +468,41 @@ class Service:
             run = door.doc(tsk.RUN, run["name"])
         raise _Answer(200, _refused(BUSY))
 
-    def page_run(self, run: dict) -> dict:
+    def names(self, door, site: str, users) -> dict:
+        """{user: full name} for the people a run's page names (who answered an item, who fixes its finding). The site
+        gives every Desk user Select on User, whose search field is the full name, so the app's own user reads it with
+        no right of its own (measured on the bench). A refused read names no one: the page then says *you* or *the
+        person who fixes it*, never an e-mail address (the F229 walk)."""
+        out, want = {}, []
+        for u in sorted({u for u in users if isinstance(u, str) and u}):
+            kept = self._kept(self._names, (site, u), STORE_KEEP_S)
+            if kept is None:
+                want.append(u)
+            elif kept:
+                out[u] = kept
+        if want and door is not None:
+            try:
+                got = {r.get("name"): r.get("full_name") or "" for r in door.rows("User", ["name", "full_name"],
+                                                                                      [["name", "in", want]], limit=len(want))}
+            except TenantError as e:
+                if e.code not in (403, 417):
+                    raise
+                got = {}
+            for u in want:
+                self._keep(self._names, (site, u), got.get(u) or "")
+                if got.get(u):
+                    out[u] = got[u]
+        return out
+
+    def page_run(self, run: dict, door=None, site: str = "") -> dict:
         rows = run.get("answers") or []
+        page_rows = [_page_row(r) for r in rows]
+        named = self.names(door, site, [u for r in page_rows for u in (r.get("answered_by"), r.get("sent_to"))])
         return {"name": run["name"], "template": run.get("template"), "store": run.get("store"),
                 "run_date": run.get("run_date"), "due": run.get("due"), "status": run.get("status"),
                 "score": tsk.score(rows), "findings": tsk.findings(rows), "certified_by": run.get("certified_by"),
                 "certified_at": run.get("certified_at"), "missing": tsk.missing(rows), "legacy": legacy(run),
-                "rows": [_page_row(r) for r in rows]}
+                "rows": _named(page_rows, named)}
 
     # ── writes ──
     def store_owner(self, door, store: str) -> str:
@@ -544,7 +583,7 @@ class Service:
             if result == tsk.FINDING and not row.get("finding"):
                 row["finding"], row["finding_owner"] = self.finding(door, run, row, user, at, today)
         saved = self.write_row(door, site, user, body.get("run"), body.get("row"), change)
-        return {"state": "saved", "run": self.page_run(saved)}
+        return {"state": "saved", "run": self.page_run(saved, door, site)}
 
     def photo(self, door, site: str, user: str, body: dict) -> dict:
         image = body.get("image")
@@ -586,7 +625,7 @@ class Service:
             except TenantError as e:
                 if e.code != 404:
                     raise
-        return {"state": "saved", "run": self.page_run(saved)}
+        return {"state": "saved", "run": self.page_run(saved, door, site)}
 
     def certify(self, door, site: str, user: str, mode: str, body: dict) -> dict:
         """0.2.0: certification is the run's own workflow step in Desk; a page from before it is told where."""
@@ -596,11 +635,11 @@ class Service:
         for _ in range(WRITES):
             run = self.with_questions(door, self.read_run(door, body.get("run")))
             if run.get("status") == tsk.CERTIFIED:
-                return {"state": "saved", "run": self.page_run(run)}
+                return {"state": "saved", "run": self.page_run(run, door, site)}
             rows = run.get("answers") or []
             why = tsk.refusal_to_certify(rows)
             if why or not legacy(run):      # 0.2.0: the run's own Certify step; the page only names what is missing
-                return _refused(why or CERTIFY_IN_DESK, run=self.page_run(run))
+                return _refused(why or CERTIFY_IN_DESK, run=self.page_run(run, door, site))
             # a retailer still on 0.1.2 (its runs have no workflow): certified here, as before, until it updates
             at = self.site_now(door, site).strftime("%Y-%m-%d %H:%M:%S")
             try:
@@ -611,7 +650,7 @@ class Service:
                 if e.kind == STALE:
                     continue
                 raise
-            return {"state": "saved", "run": self.page_run(saved)}
+            return {"state": "saved", "run": self.page_run(saved, door, site)}
         raise _Answer(200, _refused(BUSY))
 
     def api(self, verb: str, raw: bytes) -> tuple[int, dict]:
@@ -629,7 +668,7 @@ class Service:
                 store = body.get("store")
                 return 200, {"state": "ok", "runs": self.runs(door, site, store) if isinstance(store, str) else []}
             if verb == "run":
-                return 200, {"state": "ok", "run": self.page_run(self.with_questions(door, self.read_run(door, body.get("run"))))}
+                return 200, {"state": "ok", "run": self.page_run(self.with_questions(door, self.read_run(door, body.get("run"))), door, site)}
             if verb == "answer":
                 return 200, self.answer(door, site, user, body)
             if verb == "photo":

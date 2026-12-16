@@ -28,13 +28,26 @@ K = "tsk.py"
 W = "test_workflow.WorkflowTest."
 RU = "test_rules."
 
+PJ = "service/page.js"
 CANARIES = [
+    ("0.4.0: the page names a person, never an e-mail address", S, '        r["sent_to_name"] = names.get(r.get("sent_to") or "") or ""',
+     '        r["sent_to_name"] = r.get("sent_to") or ""', T + "NamesTest.test_the_page_names_people_by_their_full_name_never_their_address"),
+    ("0.4.0: who answered, by name", S, '        r["answered_by_name"] = names.get(r.get("answered_by") or "") or ""',
+     '        r["answered_by_name"] = r.get("answered_by") or ""', T + "NamesTest.test_the_page_names_people_by_their_full_name_never_their_address"),
+    ("0.4.0: a refused read of names never refuses the answer", S, "                if e.code not in (403, 417):\n                    raise\n                got = {}",
+     "                raise", T + "NamesTest.test_a_refused_read_names_no_one_and_the_answer_stands"),
+    ("0.4.0: names are read once, not at every tap", S, "            if kept is None:\n                want.append(u)",
+     "            if True:\n                want.append(u)", T + "NamesTest.test_names_are_read_once_for_a_while"),
+    ("0.4.0: the page's who-answered line takes the name", PJ, 'r.answered_by_name ? " Answered by " + r.answered_by_name + "." : "";',
+     '" Answered by " + r.answered_by + ".";', T + "RoutesTest.test_the_page_says_when_the_checklist_is_done_and_what_follows_a_finding"),
+    ("0.4.0: the page closes with Done", PJ, '    show("finish", !supervisor() && run.status !== "Certified");', "",
+     T + "RoutesTest.test_the_page_says_when_the_checklist_is_done_and_what_follows_a_finding"),
     ("an unset Handheld secret is never an empty key", S, "            return ([secret.encode()] if secret else [], self.tenant)",
      "            return ([secret.encode()], self.tenant)", T + "OpeningTest.test_with_no_handheld_secret_set_a_handheld_context_opens_nothing"),
     ("the Handheld's store reaches the page", S, '        if mode == "handheld" and isinstance(payload.get("store"), str) and payload["store"]:',
      "        if False:", T + "OpeningTest.test_opened_under_apps_on_the_handheld_the_page_opens_at_its_store_and_answers"),
-    ("the page never certifies by itself", S, "                return _refused(why or CERTIFY_IN_DESK, run=self.page_run(run))",
-     "                return {\"state\": \"saved\", \"run\": self.page_run(run)}", T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
+    ("the page never certifies by itself", S, "                return _refused(why or CERTIFY_IN_DESK, run=self.page_run(run, door, site))",
+     "                return {\"state\": \"saved\", \"run\": self.page_run(run, door, site)}", T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
     ("the page names the blank required items", S, "return _refused(why or CERTIFY_IN_DESK,", "return _refused(CERTIFY_IN_DESK,",
      T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
     ("a retailer still on 0.1 still certifies", S, "            if why or not legacy(run):", "            if True:",

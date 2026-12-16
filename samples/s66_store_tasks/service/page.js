@@ -7,7 +7,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var KEY_T = "tsk:t", KEY_STORE = "tsk:store", KEY_UNSENT = "tsk:unsent";
-  var state = { t: null, mode: "run", user: "", stores: [], store: null, run: null };
+  var state = { t: null, mode: "run", user: "", stores: [], store: null, run: null, msg: null };
 
   function text(el, words) { el.textContent = words == null ? "" : String(words); return el; }
   function make(tag, cls, words) { var el = document.createElement(tag); if (cls) el.className = cls; if (words != null) text(el, words); el.dir = "auto"; return el; }
@@ -24,6 +24,11 @@
     text($("note"), words || ""); show("note", !!words);
     if (words) $("note").scrollIntoView({ block: "nearest" });   /* a refusal after a tap at the bottom of a long list */
   }
+
+  /* 0.4.0 (the F229 walk): what a tap on a question answers is said on that question, never in the banner at the top,
+     which moved the page away from the question */
+  function say(r, words) { state.msg = words ? { row: r.name, words: words } : null; }
+  function supervisor() { return state.mode === "certify"; }
 
   function post(verb, body) {
     body.t = state.t;
@@ -108,7 +113,8 @@
         b.appendChild(make("span", "tsk-item-title", r.template));
         var due = (r.due || "").slice(11, 16);
         var words = day(r.run_date) + (due ? " · due " + due : "") + " · " + (r.status === "Certified" ? "certified" : "open") +
-          " · " + (r.score || 0) + " %" + (r.findings ? " · " + r.findings + (r.findings === 1 ? " finding" : " findings") : "");
+          (supervisor() ? " · score " + (r.score || 0) + " %" : "") +
+          (r.findings ? " · " + r.findings + " not in order" : "");
         b.appendChild(make("span", "tsk-item-sub", words));
         b.addEventListener("click", function () { openRun(r.name); });
         box.appendChild(b);
@@ -119,12 +125,22 @@
 
   /* ── one run ── */
   function openRun(name) {
-    note("");
+    note(""); say(null);
     post("run", { run: name }).then(function (a) {
       if (trouble(a)) return;
       if (a.state === "refused") { note(a.why); return; }
       drawRun(a.run);
+      toNext(a.run);
     });
+  }
+
+  /* the first question with no answer, in view, once one is answered: a colleague back from an interruption carries on */
+  function toNext(run) {
+    var i = -1;
+    run.rows.some(function (r, k) { if (!r.result) { i = k; return true; } return false; });
+    if (i <= 0) { window.scrollTo(0, 0); return; }
+    var li = $("rows").children[i];
+    if (li && li.scrollIntoView) li.scrollIntoView({ block: "center" });
   }
 
   function drawRun(run) {
@@ -133,17 +149,14 @@
     show("pick", false); show("today", false); show("run", true); show("back", !!state.store || state.stores.length > 0);
     text($("title"), run.template); text($("sub"), run.store + " · " + day(run.run_date));
     var answered = run.rows.filter(function (r) { return r.result; }).length;
-    var words = answered + " of " + run.rows.length + " answered · score " + run.score + " %";
-    if (run.findings) words += " · " + run.findings + (run.findings === 1 ? " finding" : " findings");
+    var left = run.rows.filter(function (r) { return r.required && !r.result; }).length;
+    /* the colleague's words (the F229 walk): how far they are, never a score; the supervisor keeps the score */
+    var words = answered + " of " + run.rows.length + " done";
+    if (supervisor()) words += " · score " + run.score + " %";
+    if (run.findings) words += " · " + run.findings + " not in order";
     if (run.status === "Certified") words += " · certified" + (run.certified_by ? " by " + run.certified_by : "");
-    else {
-      /* the line that says she is finished: every starred item answered (KITAPPSOWED's re-walk: no Done anywhere) */
-      var starred = run.rows.some(function (r) { return r.required; });
-      var left = run.rows.filter(function (r) { return r.required && !r.result; }).length;
-      if (left) words += " · " + left + " starred left";
-      else if (answered && answered === run.rows.length) words += " · The checklist is done.";
-      else if (starred) words += " · Every starred item is answered: the checklist is done.";
-    }
+    else if (left) words += " · " + left + " required left";
+    else words += " · The checklist is done.";
     text($("progress"), words);
     var list = $("rows"); list.textContent = "";
     run.rows.forEach(function (r) { list.appendChild(drawRow(run, r)); });
@@ -154,11 +167,17 @@
     show("sign", state.mode === "certify" && run.status !== "Certified" && !left.length);
     text($("certify-run"), run.name);   /* Desk's frame may not open the window: the words name the place (partner_page.md) */
     show("sign-desk", !run.legacy); show("sign-here", !!run.legacy);   /* a retailer still on 0.1.2 certifies here, as before */
+    /* the closing step (the F229 walk: the list ended with no Done) */
+    show("finish", !supervisor() && run.status !== "Certified");
+    text($("finish-words"), left ? left + (left === 1 ? " required question still needs" : " required questions still need") +
+      " an answer." : "Every required question is answered. Tap Done: your supervisor sees this checklist in iVendNext.");
+    state.msg = null;
   }
 
   function drawRow(run, r) {
     var li = make("li", "tsk-q" + (r.result === "Finding" ? " is-finding" : r.result ? " is-done" : ""));
-    var head = make("p", "tsk-q-text", r.question + (r.required ? " *" : ""));
+    var head = make("p", "tsk-q-text", r.question);
+    if (r.required) { head.appendChild(document.createTextNode(" ")); head.appendChild(make("span", "tsk-req", "Required")); }
     li.appendChild(head);
     if (r.range) li.appendChild(make("p", "tsk-q-range", "In order: " + r.range));
     var closed = run.status === "Certified";
@@ -177,6 +196,11 @@
       var pending = unsentValue(run.name, r.name);
       input.value = pending != null ? pending : (r.answer || "");
       input.placeholder = r.kind === "Number" ? (r.unit || "Number") : "Answer";
+      /* a figure only (the F229 walk: the temperature box took letters): digits, one sign, a decimal point or comma */
+      if (r.kind === "Number") input.addEventListener("input", function () {
+        var v = input.value.replace(/\u2212/g, "-").replace(/[^0-9.,-]/g, "").replace(/(?!^)-/g, "");
+        if (v !== input.value) input.value = v;
+      });
       var save = make("button", "ivn-btn ivn-btn-primary", "Save"); save.type = "button"; save.disabled = closed;
       var go = function () { send(run, r, input.value); };
       save.addEventListener("click", go);
@@ -189,34 +213,46 @@
     cam.addEventListener("click", function () { takePhoto(run, r); });
     act.appendChild(cam);
     li.appendChild(act);
-    var by = !r.answered_by ? "" : r.answered_by === state.user ? " Answered by you." : " Answered by " + r.answered_by + ".";
-    var who = r.sent_to === state.user ? "you" : (r.sent_to || "its owner");
+    /* people by their name, never their e-mail address; the finding's number only for the supervisor (the F229 walk) */
+    var by = !r.answered_by ? "" : r.answered_by === state.user ? " Answered by you." :
+      r.answered_by_name ? " Answered by " + r.answered_by_name + "." : "";
     var mine = r.sent_to === state.user;
+    var who = r.sent_to_name || "the person who fixes it";
+    var code = supervisor() && r.finding ? " (" + r.finding + ")" : "";
     if (r.result === "Finding") {
-      /* what happens next, as the owner's to-do says it (tsk.py), the finding and the to-dos one tap away (KITAPPSOWED3) */
-      li.appendChild(line("tsk-q-res tsk-q-found", ["Not in order. Finding ", r.finding || "",
-        mine ? " is on " : " is on the to-do list of " + who + ", who fixes it.",
-        mine ? TODO_PLACE : "", mine ? ": fix it, then Actions, Resolve on it, or close the to-do." : ""]));
+      /* what happens next, as the owner's to-do says it (tsk.py), the to-dos one tap away (KITAPPSOWED3) */
+      li.appendChild(line("tsk-q-res tsk-q-found", mine ?
+        ["Not in order" + code + ". It is on ", TODO_PLACE, ": fix it, then Actions, Resolve on it, or close the to-do."] :
+        ["Not in order" + code + ". It is on the to-do list of " + who + ", who fixes it. You need do nothing more."]));
       if (by) li.appendChild(make("p", "tsk-q-by", by.trim()));
     } else if (r.result) {
-      li.appendChild(make("p", "tsk-q-res", "In order." + by));
+      /* "In order" judges a figure or a yes; a note or a photo is only kept */
+      var kept = r.kind === "Text" ? "Saved." : r.kind === "Photo" ? "Photo kept." : "In order.";
+      li.appendChild(make("p", "tsk-q-res", kept + by));
       /* a finding stays with its owner, even when the item is answered again in order */
-      if (r.finding) li.appendChild(line("tsk-q-res tsk-q-found", ["Finding ", r.finding || "",
-        mine ? " is still open: Actions, Resolve on it once it is fixed." : " is still open with " + who + "."]));
+      if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", mine ?
+        "Still open" + code + ": Actions, Resolve on it once it is fixed." : "Still being fixed" + code + " by " + who + "."));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));
+    if (state.msg && state.msg.row === r.name) {
+      var m = make("p", "tsk-q-msg", state.msg.words); m.setAttribute("role", "status"); li.appendChild(m);
+    }
     return li;
   }
 
   function send(run, r, value) {
+    say(null);
     keepUnsent(run.name, r.name, value, true);   /* kept first, in case the send never returns; shown only if it fails */
     return post("answer", { run: run.name, row: r.name, answer: value }).then(function (a) { answered(run, r, a); });
   }
 
+  /* the answer's outcome on its own question; a refused figure puts the kept answer back in the box */
   function answered(run, r, a) {
     if (a.state === "saved") { dropUnsent(run.name, r.name); note(""); drawRun(a.run); return; }
-    if (a.state === "refused") { dropUnsent(run.name, r.name); note(a.why); if (a.run) drawRun(a.run); return; }
-    unsentBar(); trouble(a); if (state.run) drawRun(state.run);
+    if (a.state === "refused") { dropUnsent(run.name, r.name); say(r, a.why); drawRun(a.run || state.run); return; }
+    unsentBar();
+    if (a.state === "late") { trouble(a); return; }
+    say(r, a.why || "Not sent: iVendNext did not answer. Tap Send again below."); if (state.run) drawRun(state.run);
   }
 
   /* ── photos: made at most 1,600 pixels wide, as a JPEG ── */
@@ -226,16 +262,16 @@
     input.onchange = function () {
       var f = input.files && input.files[0];
       if (!f) return;
-      note("Sending the photo…");
+      say(r, "Sending the photo…"); drawRun(state.run);
       shrink(f).then(function (b64) {
         return post("photo", { run: run.name, row: r.name, image: b64 });
       }).then(function (a) {
-        if (a.state === "unavailable") { note("The photo was not sent. Take it again when you have a connection."); return; }
+        if (a.state === "unavailable") { say(r, "The photo was not sent. Take it again when you have a connection."); drawRun(state.run); return; }
         answered(run, r, a);
-      }).catch(function () { note("Take the photo again: it could not be read."); });
+      }).catch(function () { say(r, "Take the photo again: it could not be read."); drawRun(state.run); });
     };
-    /* a browser says nothing when no camera or file picker opens: say first what should open */
-    note("Take a photo, or pick one from your files.");
+    /* a browser says nothing when no camera or file picker opens: say first what should open, on the question */
+    say(r, "Take a photo, or pick one from your files."); drawRun(state.run);
     input.click();
   }
 
@@ -303,6 +339,25 @@
       if (a.state === "refused") { note(a.why); if (a.run) drawRun(a.run); return; }
       trouble(a);
     });
+  });
+
+  /* Done: every required question answered, back to the store's checklists with a line that says so; else to the first
+     required question still without an answer */
+  $("done").addEventListener("click", function () {
+    var run = state.run;
+    if (!run) return;
+    var i = -1;
+    run.rows.some(function (r, k) { if (r.required && !r.result) { i = k; return true; } return false; });
+    if (i >= 0) {
+      say(run.rows[i], "This question still needs an answer.");
+      drawRun(run);
+      var li = $("rows").children[i];
+      if (li && li.scrollIntoView) li.scrollIntoView({ block: "center" });
+      return;
+    }
+    var store = run.store || state.store;
+    if (store) openStore(store); else pickStore();
+    note(run.template + " is done. Your answers are saved, and your supervisor can see them.");
   });
 
   $("back").addEventListener("click", function () {
