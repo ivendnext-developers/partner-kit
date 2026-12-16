@@ -266,11 +266,11 @@ class SandboxCheck(unittest.TestCase):
 
     def test_point_types_match_the_installer(self):
         # The installer lives in the POS app since row DEPLOY (business_logic/manifest_install.py, POINT_DT), which a
-        # laptop does not have, so its list is pinned here as read at iVendNext_PWA development f2892014a (the T88 head; the same four since b13203dcf) — re-read it at
+        # laptop does not have, so its list is pinned here as read at iVendNext_PWA development a37bbf6b4 (build 2.1.0.810; the same four since b13203dcf) — re-read it at
         # each re-pin of the kit's checker copy (tools/manifest/validate.py names the same commit).
         point_dt = {"extension_subscriptions": "Retail Extension Subscription", "desk_actions": "Retail Desk Action",
                     "save_rules": "Retail Save Rule", "fiscal_readers": "Retail Fiscal Reader"}
-        self.assertIn("f2892014a744e0cfa813968c66d8f0e868bf65d5",
+        self.assertIn("a37bbf6b41838ace55125485e04a6cf6b6eda72e",
                       open(os.path.join(HERE, "..", "..", "manifest", "validate.py")).read(1000))
         self.assertEqual(sorted(C.POINT_TYPES), sorted([*point_dt.values(), "Retail Extension Log"]))
 
