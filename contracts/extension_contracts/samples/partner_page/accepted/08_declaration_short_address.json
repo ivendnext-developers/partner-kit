@@ -1,0 +1,22 @@
+{
+  "extension_point": "partner_page",
+  "contract": "declaration",
+  "about": "A page drivers open at /acme-delivery on their own phones, without the Desk.",
+  "payload": {
+    "doctype": "Retail Extension Subscription",
+    "point": "page",
+    "partner_name": "Acme Deliveries",
+    "transport": "remote",
+    "label": "Deliveries",
+    "endpoint_url": "https://partner.example/board",
+    "secret": "a-long-shared-secret",
+    "page_placement": "Desk page",
+    "page_roles": [
+      {
+        "role": "ACME DLV Driver"
+      }
+    ],
+    "page_route": "/acme-delivery",
+    "page_send_user": 1
+  }
+}

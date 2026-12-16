@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_page.md @ f2892014a744, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_page.md @ a37bbf6b4183, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner page
 
 **Contract:** [`partner_page.v1.schema.json`](../extension_contracts/partner_page.v1.schema.json)
@@ -10,14 +10,47 @@
 ## 1. What it is and when it fires
 
 Your own page, inside our frame: a delivery partner's order board in a sheet over the sale on the till
-(counter and tablet), or a console in Desk at `/app/partner-page/<page>`. (A link that begins `/app/` works on
+(counter and tablet), a console in Desk at `/app/partner-page/<page>`, a driver's run on their own phone at
+`/delivery`, or a checklist on the Handheld. (A link that begins `/app/` works on
 every release. A release that serves Desk at `/desk` sends it on to the same address under `/desk/` and keeps
 its query.) Your page learns who is looking
 at what from a **signed context** in its address, good for 15 minutes, and on the till your server may
 **answer once** — a message, Sale Attribute rows, or both — which the cashier confirms like any till key.
 
-It fires when the cashier presses the page's key on the till, or when a Desk user opens the page (a link
-or shortcut the shop adds, or a [Desk action's](desk_action.md) `open_page` answer).
+It fires when the cashier presses the page's key on the till, when a Desk user opens the page (a link
+or shortcut the shop adds, or a [Desk action's](desk_action.md) `open_page` answer), when a person signs in at
+the page's short address, or when it is opened on the Handheld.
+
+### People who never open the Desk
+
+A driver, an installer or a manager doing one job on their own phone needs your page, not the Desk. Place the
+page on Desk, name their role in `page_roles`, and give the page a **short address** (`page_route`, such as
+`/delivery`). They sign in on the shop's own site and land on it. With several pages they land on a list, also at
+`/app-pages`; a page with no short address opens at `/app-pages/<page>`.
+
+**Who may open an app page:** anyone signed in who holds one of the page's roles. A person
+outside the Desk also needs *Is Limited User* ticked on their login.
+
+| The person | Opens it |
+|---|---|
+| a cashier on the till | as a till key, with no role needed |
+| a Handheld user | on the Handheld, when the page is placed there and its version lists app pages |
+| a Desk user | in Desk, or at its short address |
+| a **Limited user**: opens app pages and never the Desk | at its short address |
+
+The short address, the Handheld placement and *Is Limited User* come with release 27.1.0.
+
+The shop makes a Limited user by giving the login your page's role and ticking **Is Limited User** on the User record.
+A role your manifest names only for a page with a short address is created without Desk access, and a person with
+no other role can never open the Desk. ⚠ A role an earlier version of your app already made keeps the Desk access
+it was made with: the shop clears *Desk Access* on the role.
+
+⚠ **A Limited user cannot pass the sign-in page's *Allow* step.** An app that signs its people in with
+[OAuth](../../recipes/sign_in.md) is for Desk users. A page here needs no such step: the signed context already says who
+is looking (`page_send_user`).
+
+Make each page do one job, and let the role say who does it. The address is one word of 2 to 40 small letters, digits
+or hyphens after the `/`; one address opens one page, and never one the shop's site already uses.
 
 **Your capture service's notice can carry a button that opens this page.** A
 [capture](partner_capture.md) service on scan or on customer select whose settings name this page
@@ -37,12 +70,13 @@ Version 1: the context carries `"v": 1`.
 
 **The declaration** — a **Retail Extension Subscription** of extension point `page`: your page's address
 (HTTPS; its host is the only one we frame, never the shop's own), a secret, where it opens (*Till key*,
-*Desk page*, or *Till key and Desk page*), who may open the Desk page (roles; none named means every
-Desk user, and the read check on a named record always holds), whether the signed-in
+*Desk page*, *Till key and Desk page*, or *Handheld page*), who may open it in Desk or on the Handheld (roles;
+none named means every Desk user, or every Handheld user for a Handheld page; the read check on a named record
+always holds), its short address (a page placed on Desk), whether the signed-in
 user's id and the sale are sent, what the page may answer on the till (`message`, `sale_attributes`, or
 nothing: a board of your own, whose key then opens on an empty basket too), its
 height on the counter (40 to 100 percent: a figure outside that is held to the nearest), and optionally the POS Profiles whose tills may open it — ⚠ a
-page limited to POS Profiles never opens in Desk, nor from a Desk action's `open_page`. On the
+page limited to POS Profiles never opens in Desk, at a short address or on the Handheld, nor from a Desk action's `open_page`. On the
 till the page is a key like any app key: switch it on in **POS Studio → Apps** (the phone places no app
 keys).
 
@@ -60,12 +94,15 @@ keys).
 ```
 
 - On the till: `store`, `pos_profile`, and `sale` (the [remote till key's](remote_till_key.md) moneyless
-  picture) when declared. In Desk: `doctype` and `name` when opened for a record. `user` when declared.
+  picture) when declared. In Desk: `doctype` and `name` when opened for a record. At its short address: nothing
+  of the kind, the person opened the page itself. On the Handheld: `store`, the store the person chose there, and no
+  `pos_profile`. `user` when declared.
 - **Your duties:** send the fragment to your own server; there, recompute HMAC-SHA256 of the decoded
   payload bytes with the secret and compare in constant time, and refuse an `exp` in the past. A page
   reloaded inside its time opens again; iVendNext takes one answer.
 - **The frame:** `sandbox="allow-scripts allow-forms allow-same-origin"`, `referrerpolicy="no-referrer"`,
-  `allow=""`. Your page keeps its own origin, so it cannot read ours; it cannot navigate the top window or
+  `allow=""`. Outside the Desk (a short address) `allow-top-navigation-to-custom-protocols` is added, so a tap on a
+  `tel:` link dials. Your page keeps its own origin, so it cannot read ours; it cannot navigate the top window or
   open pop-ups. `/pos` sends `frame-src 'self' <your origin>` while your page is placed on a till. Let the
   shop frame you (`frame-ancestors` / `X-Frame-Options`), and never redirect to another origin.
 - **Your address:** declare the FOLDER your pages live under (`https://partner.example/pos/`): Desk opens
@@ -107,12 +144,18 @@ the context, so ⚠ post `done` only after `submit` returned `{"ok": 1}`) · *"�
 Nothing was added to the sale."* (the pick-up itself failed) · a page that has not loaded in 10 seconds:
 *"⟨label⟩ isn't answering."* with Close.
 
-**In Desk:** *"Your role can't open this page. Ask your administrator to add you under Who may open the
-Desk page."* (the user holds none of the page's roles) · *"This page is switched off, waiting for consent on its
+**In Desk:** *"Your role can't open this page. Ask your administrator to add your role to the
+page's Retail Extension Subscription, under Who may open the page."* (the user holds none of the page's roles) · *"This page is switched off, waiting for consent on its
 subscription, or gone."* (switched off, deleted, not placed on Desk, limited to POS Profiles, or its consent or
 address no longer holds) · *"You can't
 open this page for that record."* (no read right on the record named) · *"This address is not the partner
 page's own."* · *"This page cannot be opened right now."*
+
+**At its short address:** the same, and *"Your login is not set up for app pages yet. Ask your administrator to tick
+Is Limited User on your user record."* (a person with neither the Desk nor the tick) · *"The page did not open. Check
+the signal, then try again."* · *"No app page is open to you yet. Ask your administrator."* (the list, with none)
+
+**On the Handheld:** the same as in Desk, and *"Choose your store on the Handheld first."*
 
 **Finding the page in Desk:** the page's *Retail Extension Subscription* record has an *Open the page* button
 when the page is placed on Desk, and `/app/partner-page` with no page lists, by label, every Desk page the
@@ -128,6 +171,9 @@ user may open now (switched on, for every store, a role they hold).
   characters."* · *"Write its host in plain letters (a name in another script in its xn-- form)."* · *"Its
   path must not contain . or .. parts, a backslash, ; or an encoded / or %."* · *"A partner page cannot be
   on this site's own address."*
+- *"Write the short address as / and 2 to 40 small letters, digits or hyphens, such as /delivery."* · *"The short
+  address ⟨address⟩ already opens ⟨label⟩. Choose another one."* · *"The short address ⟨address⟩ is already a page on
+  this site. Choose another one."* (an install refuses these before it makes anything)
 - *"The time to answer must be more than 0 and at most 10 seconds."* · *"When the service is down, this
   extension point can only: refuse."* · *"The extension point's settings must be a JSON object."*
 
@@ -143,6 +189,7 @@ The consent text is built from the declaration, word for word, from these parts:
 
 then *"On the till: the store and the POS Profile."* (with the sale, the sale's fields in words) when it
 opens on the till, *"In Desk: the record type and name the page is opened for."* when it opens in Desk,
+*"On the Handheld: the store."* when it opens there,
 *"The signed-in user's id (personal data)."* when the user is sent, and always *"No price, total or
 payment is sent."* Changing the address or any of those choices clears the consent until a System Manager
 ticks it again.
@@ -189,6 +236,11 @@ Where this does not hold: **offline** the remote check is not called — its dec
 and the synced sale is flagged in *Sales to review*, never refused. An **order** or a **layaway plan** is
 checked once, at placement (its deliveries and the plan's pickup go on that answer), so the booking must be
 in place before the order is placed.
+
+**A driver's run on a phone.** Declared *Desk page*, for the role *ACME DLV Driver*, with the short address
+`/delivery` and the user sent. The shop gives each driver a login with that role and ticks *Is Limited User*. The driver
+signs in on their phone and lands on your page; your server reads `user` from the context and shows that driver's
+stops.
 
 **A console in Desk for a record.** Declared *Desk page* at `https://partner.example/console/`, for the
 role *Stock Manager*. A Desk user opens `/app/partner-page/<page>?doctype=Sales%20Order&name=SO-0042`;

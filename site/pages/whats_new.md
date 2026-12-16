@@ -4,6 +4,19 @@ This page has one entry for each iVendNext POS release train, newest first. Each
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
+## Build 2.1.0.810 · 16 December
+
+- **A page for people who never open the Desk.** A page your app places in Desk may name a short address of its own (`page_route`, such as `/delivery`). A person who holds the page's role signs in on the retailer's site on their own phone and lands on it; with several pages they get a list. The Desk stays closed to them. Such a person is a **Limited user**: the retailer ticks *Is Limited User* on their login, which comes with iVendNext release 27.1.0 (January 2027). The install makes a role that you name only there without Desk access, and refuses an address the site already uses. Start with [who may open your page](../../recipes/partner_page.md#who-may-open-your-page); [S76, Store deliveries](../../samples/s76_deliveries/README.md) is the example.
+- The field that narrows a page's readers is now *Who may open the page* (it was *Who may open the Desk page*), and a person without the role is told where an administrator adds it.
+- A phone number your page shows as a `tel:` link dials from the short address, and a link to the phone's own maps app opens it.
+
+## Build 2.1.0.809 · 15 December
+
+- **A flow can start on a sale (v16).** An automation flow on the site can start when a sale is booked, a return is booked or a till's day is closed: name `sale.booked`, `return.booked` or `pos_closing_entry.on_submit` as its *Custom Event*. It runs after the save, so it never slows or refuses a sale ([the event feed page, section 10](../../contracts/pages/event_feed.md)).
+- **A reminder minutes before a time (v16).** A notification your app ships may be *Minutes Before* or *Minutes After* a Datetime field, with `datetime_changed` and `minutes_offset` of 10 or more: an hour before a booked pick-up, for example ([the package install page](../../contracts/pages/package_install.md)). *Check* refuses one with no field or under 10 minutes, as the install would.
+- *Check* refuses a field that is hidden and required with no default, as the install would. Give it a default, show it or make it optional.
+- Builds 2.1.0.802 to 2.1.0.808 change nothing you call, check or install.
+
 ## Build 2.1.0.801 · 14 December
 
 - A partner check at a store whose cash rounds to a coin holds for the sale it saw. A cash sale with a check in scope now books at the coin on the first press; a basket changed after the check is still refused. The refusal the build 2.1.0.796 entry describes is gone.

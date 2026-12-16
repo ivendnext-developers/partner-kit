@@ -1,0 +1,42 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A field that is hidden and required with no default: nobody can fill it, so the install would refuse it.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_hdn",
+    "prefix": "PP HDN",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP HDN Note",
+        "autoname": "hash",
+        "fields": [
+          {
+            "fieldname": "title",
+            "fieldtype": "Data",
+            "label": "Title",
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "ref_code",
+            "fieldtype": "Data",
+            "label": "Reference code",
+            "hidden": 1,
+            "reqd": 1
+          }
+        ],
+        "permissions": [
+          {
+            "role": "Stock Manager",
+            "read": 1,
+            "write": 1,
+            "create": 1
+          }
+        ]
+      }
+    ]
+  },
+  "expect_refusal": "cannot be hidden and mandatory without a default",
+  "beyond_schema": true
+}

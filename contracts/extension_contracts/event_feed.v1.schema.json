@@ -101,6 +101,37 @@
         }
       }
     },
+    "flow_event": {
+      "description": "v16: the payload a flow reads when it starts on one of the till's events (Custom Event; the page's section 10). The names are the feed's own. Raised after the sale or the close has committed.",
+      "type": "object",
+      "required": [
+        "event_name",
+        "doc_type",
+        "doc_name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event_name": {
+          "type": "string",
+          "enum": [
+            "sale.booked",
+            "return.booked",
+            "pos_closing_entry.on_submit"
+          ]
+        },
+        "doc_type": {
+          "type": "string",
+          "enum": [
+            "POS Invoice",
+            "POS Closing Entry"
+          ]
+        },
+        "doc_name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "done_request": {
       "type": "object",
       "required": [

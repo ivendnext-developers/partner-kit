@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/tests/test_manifest_check.py,
-# at development f2892014a744e0cfa813968c66d8f0e868bf65d5; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
+# at development a37bbf6b41838ace55125485e04a6cf6b6eda72e; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
 # report it with the Kit defect form (feedback/README.md).
 """Validator tests: stdlib only, no bench. Every fixture passes; each kept gate, planted into a good
 manifest, is refused with its own reason and nothing else; what Desk allows the shop's administrator
@@ -43,6 +43,15 @@ def _field(dt, **extra):
     )
 
 
+_HIDDEN_REQD = {
+    "fieldname": "pp_tst_hidden",
+    "fieldtype": "Data",
+    "label": "Hidden",
+    "hidden": 1,
+    "reqd": 1,
+}
+
+
 def _sub(**extra):
     return lambda m: m["extension_subscriptions"][0].update(extra)
 
@@ -51,8 +60,30 @@ def _reader(**extra):
     return lambda m: m["fiscal_readers"][0].update(extra)
 
 
+def _page(**extra):
+    """A page for people who never open the Desk, beside the fixture's own."""
+    page = {
+        "key": "drive",
+        "point": "page",
+        "label": "Today's deliveries",
+        "endpoint_url": "https://partner.example/knd/page/",
+        "page_placement": "Desk page",
+        "page_roles": ["PP KND Driver"],
+        "page_route": "/delivery",
+    }
+    return lambda m: m["extension_subscriptions"].append({**page, **extra})
+
+
 # (label, base, change, a phrase the ONE refusal's reason contains). One row per gate on the list.
 KEPT = [
+    ("a short address in two parts", KINDS, _page(page_route="/a/b"), "such as /delivery"),
+    (
+        "a short address for a page not in Desk",
+        KINDS,
+        _page(page_placement="Handheld page"),
+        "a page that opens in Desk",
+    ),
+    ("a short address nobody may open", KINDS, _page(page_roles=[]), "name who opens the page"),
     # S: the installer reads it
     ("the prefix", FULL, lambda m: m.update(prefix="pp tst"), "one to three upper-case"),
     ("the app name", FULL, lambda m: m.update(app="pp_other"), "the prefix in lower case"),
@@ -249,6 +280,42 @@ KEPT = [
         FULL,
         lambda m: m["notifications"][0].update(document_type="POS Invoice", event="Submit"),
         "runs inside the till's save",
+    ),
+    # T3-IO F56: v16's Minutes events, with the framework's own Notification rule moved into Check
+    (
+        "a Minutes notification with no datetime field",
+        FULL,
+        lambda m: m["notifications"][0].update(event="Minutes Before", minutes_offset=60),
+        "datetime_changed",
+    ),
+    (
+        "a Minutes notification with no offset",
+        FULL,
+        lambda m: m["notifications"][0].update(
+            event="Minutes After", datetime_changed="pp_tst_at"
+        ),
+        "minutes_offset",
+    ),
+    (
+        "a Minutes notification under ten minutes",
+        FULL,
+        lambda m: m["notifications"][0].update(
+            event="Minutes Before", datetime_changed="pp_tst_at", minutes_offset=5
+        ),
+        "at least 10 minutes",
+    ),
+    # T3-IO M6: the install refuses a field both hidden and required with no default
+    (
+        "a hidden required field with no default",
+        FULL,
+        lambda m: m["doctypes"][0]["fields"].append(_HIDDEN_REQD),
+        "cannot be hidden and mandatory without a default",
+    ),
+    (
+        "a hidden required custom field with no default",
+        FULL,
+        _field("Material Request", hidden=1, reqd=1),
+        "cannot be hidden and mandatory without a default",
     ),
     (
         "a webhook condition on a customer",
@@ -483,6 +550,38 @@ ALLOWED = [
     ("a default that does not post", FULL, _field("Purchase Order", default="A")),
     ("the app's own field's default on a purchase", FULL, _field("Purchase Invoice", default="A")),
     ("a required field on a customer group", FULL, _field("Customer Group", reqd=1)),
+    (
+        "a Minutes Before notification on the till's own record",
+        FULL,
+        lambda m: m["notifications"][0].update(
+            document_type="POS Invoice",
+            event="Minutes Before",
+            datetime_changed="creation",
+            minutes_offset=60,
+        ),
+    ),
+    (
+        "a Minutes After notification on a record of the app's own",
+        FULL,
+        lambda m: m["notifications"][0].update(
+            event="Minutes After", datetime_changed="pp_tst_at", minutes_offset=10
+        ),
+    ),
+    (
+        "a hidden required field with a default",
+        FULL,
+        lambda m: m["doctypes"][0]["fields"].append({**_HIDDEN_REQD, "default": "A"}),
+    ),
+    (
+        "a hidden field, not required",
+        FULL,
+        lambda m: m["doctypes"][0]["fields"].append({**_HIDDEN_REQD, "reqd": 0}),
+    ),
+    (
+        "a required field, not hidden",
+        FULL,
+        lambda m: m["doctypes"][0]["fields"].append({**_HIDDEN_REQD, "hidden": 0}),
+    ),
     (
         "a plain notification condition",
         FULL,

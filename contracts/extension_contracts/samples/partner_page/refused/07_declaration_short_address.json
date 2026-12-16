@@ -1,0 +1,17 @@
+{
+  "extension_point": "partner_page",
+  "contract": "declaration",
+  "about": "A short address with a capital letter and two parts.",
+  "payload": {
+    "doctype": "Retail Extension Subscription",
+    "point": "page",
+    "partner_name": "Acme Deliveries",
+    "transport": "remote",
+    "label": "Deliveries",
+    "endpoint_url": "https://partner.example/board",
+    "secret": "a-long-shared-secret",
+    "page_placement": "Desk page",
+    "page_route": "/Acme/delivery"
+  },
+  "expect_refusal": "such as /delivery"
+}
