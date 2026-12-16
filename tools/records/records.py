@@ -310,6 +310,11 @@ SKIP = {
                            "catch-up fetch against the pinned release",
     "Manager Override Log": "the engine's log of a manager's act on a till day (S67 reads the approvals given when an offline "
                             "till's sales were posted); it joins the list above at the kit's next catch-up fetch",
+    "Delivery Trip": "a delivery run: its vehicle, its driver and its stops, each a delivery note, in the order the van goes "
+                     "(S76 reads a driver's submitted trips of the day); it joins the list above at the kit's next catch-up "
+                     "fetch against the pinned release",
+    "Driver": "one of the retailer's drivers, with the login named on it (S76 finds the signed-in driver by it); it joins the "
+              "list above at the kit's next catch-up fetch against the pinned release",
     "Server Script": NOT_AN_APPS, "Client Script": NOT_AN_APPS, "Web Page": NOT_AN_APPS, "Web Template": NOT_AN_APPS,
     "Custom HTML Block": NOT_AN_APPS, "Workstation Type": NOT_AN_APPS,
     "Customize Form": FORM_TOOL, "Custom Field": FORM_TOOL, "Property Setter": FORM_TOOL, "Custom DocPerm": FORM_TOOL,
