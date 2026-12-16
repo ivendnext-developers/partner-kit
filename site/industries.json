@@ -23,7 +23,8 @@
       "s74_lost_sales",
       "s75_aged_stock",
       "s76_deliveries",
-      "s77_bought_together"
+      "s77_bought_together",
+      "s79_customer_segments"
     ],
     "Fashion and footwear": [
       "s2_bins",
@@ -35,7 +36,8 @@
       "s54_sell_through",
       "s73_orders_waiting",
       "s74_lost_sales",
-      "s75_aged_stock"
+      "s75_aged_stock",
+      "s79_customer_segments"
     ],
     "Grocery": [
       "s2_bins",
@@ -50,7 +52,8 @@
       "s72_shelf_labels",
       "s75_aged_stock",
       "s76_deliveries",
-      "s77_bought_together"
+      "s77_bought_together",
+      "s79_customer_segments"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -105,7 +108,8 @@
       "s44_lucky_draw",
       "s57_donation_intake",
       "s61_consignment_payouts",
-      "s64_production_station"
+      "s64_production_station",
+      "s79_customer_segments"
     ],
     "Travel retail": [
       "s36_duty_free",

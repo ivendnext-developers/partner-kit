@@ -1,0 +1,107 @@
+"""S79's manifest: the kit's copy of the site's checker takes it whole; the activity holds what the night writes and the
+segment what its conditions read; the members' contact details are fetched by the site; no condition reads a personal
+attribute; the workflow is the manager's; the app's user only reads the retailer's records.
+
+    python3 -m unittest discover -s samples/s79_customer_segments/tests -p 'test_*.py'
+"""
+
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAMPLE = os.path.dirname(HERE)
+sys.path[:0] = [HERE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+from standin import manifest, seg  # noqa: E402
+from validate import validate  # noqa: E402
+
+
+class ManifestTest(unittest.TestCase):
+    def setUp(self):
+        seg.use_prefix("PP SEG")
+        self.m = manifest()
+        self.types = {d["name"]: d for d in self.m["doctypes"]}
+        self.f = {n: {f["fieldname"]: f for f in d["fields"]} for n, d in self.types.items()}
+        self.wf = self.m["workflows"][0]
+
+    def test_the_kits_copy_of_the_sites_checker_takes_the_whole_manifest(self):
+        self.assertEqual(validate(self.m), [])
+        self.assertEqual((self.m["app"], self.m["prefix"]), ("pp_seg", seg.PREFIX))
+        names = [d["name"] for d in self.m["doctypes"]]
+        self.assertLess(names.index(seg.MEMBER), names.index(seg.SEGMENT))   # a links entry names a type listed before it
+        self.assertEqual(self.m["links"], [{"doctype": seg.SEGMENT, "link_doctype": seg.MEMBER, "link_fieldname": "segment",
+                                            "group": "Members"}])
+
+    def test_the_activity_holds_what_the_night_writes_all_read_only(self):
+        act = self.f[seg.ACTIVITY]
+        self.assertTrue(set(seg.ACTIVITY_FIELDS) - {"name"} <= set(act), set(seg.ACTIVITY_FIELDS) - set(act))
+        self.assertIn("worked_out_on", act)
+        self.assertTrue(all(f.get("read_only") for f in act.values() if f["fieldtype"] != "Column Break"))
+        for d in seg.WINDOWS:
+            self.assertIn(f"visits_{d}", act)
+            self.assertIn(f"spend_{d}", act)
+        self.assertNotIn("unique", act["customer"])          # a customer merge moves rows by a direct write
+
+    def test_the_segment_holds_every_field_its_conditions_read_and_no_personal_attribute(self):
+        s = self.f[seg.SEGMENT]
+        read = {"by_last_visit", "last_visit_min_days", "last_visit_max_days", "by_visits", "visits_period", "visits_min",
+                "visits_max", "by_spend", "spend_period", "spend_min", "spend_max", "home_stores", "customer_groups",
+                "consent_purpose", "consent_channel", "size_now", "still_to_come", "refreshed_at", "note"}
+        self.assertTrue(read <= set(s), read - set(s))
+        for k in ("visits_period", "spend_period"):
+            self.assertEqual({seg.period_of(o) for o in s[k]["options"].split("\n")}, set(seg.WINDOWS))
+        self.assertEqual(tuple(s["consent_channel"]["options"].split("\n")[1:]), seg.CONSENT_CHANNELS)
+        self.assertEqual((self.types[seg.SEGMENT]["autoname"], s["segment_name"].get("set_only_once")), ("field:segment_name", 1))
+        self.assertEqual(self.f[f"{seg.PREFIX} Store"]["store"]["options"], "Warehouse")
+        self.assertEqual(self.f[f"{seg.PREFIX} Group"]["customer_group"]["options"], "Customer Group")
+        everything = " ".join(f"{f['fieldname']} {f.get('label', '')} {f.get('fetch_from', '')}"
+                              for d in (seg.ACTIVITY, seg.SEGMENT) for f in self.types[d]["fields"]).lower()
+        for word in ("birth", "gender", "salutation", "religion", "nationality", "age"):
+            self.assertNotIn(word, everything.replace("page", ""))
+
+    def test_the_members_contact_details_are_fetched_by_the_site_never_written_by_the_service(self):
+        m = self.f[seg.MEMBER]
+        self.assertEqual({k: m[k]["fetch_from"] for k in ("customer_name", "phone", "mobile", "email", "contact_email")},
+                         {"customer_name": "customer.customer_name", "phone": "customer.custom_phone_no",
+                          "mobile": "customer.mobile_no", "email": "customer.custom_email", "contact_email": "customer.email_id"})
+        self.assertEqual(m["segment"]["options"], seg.SEGMENT)
+
+    def test_the_workflow_is_the_managers_and_the_default_segment_starts_in_draft(self):
+        self.assertEqual([s["state"] for s in self.wf["states"]], [seg.DRAFT, seg.ACTIVE, seg.PAUSED])
+        moves = {(t["state"], t["next_state"]) for t in self.wf["transitions"]}
+        self.assertEqual(moves, {(seg.DRAFT, seg.ACTIVE), (seg.ACTIVE, seg.PAUSED), (seg.PAUSED, seg.ACTIVE),
+                                 (seg.ACTIVE, seg.DRAFT), (seg.PAUSED, seg.DRAFT)})
+        self.assertEqual({t["allowed"] for t in self.wf["transitions"]}, {seg.MANAGER})
+        self.assertEqual({s["allow_edit"] for s in self.wf["states"]}, {seg.MANAGER})
+        acts = {(t["state"], t["action"]) for t in self.wf["transitions"]}
+        self.assertEqual(len(acts), len(self.wf["transitions"]))          # no two steps leave a state by one action
+        ids = {s["workflow_builder_id"] for s in self.wf["states"]} | {t["workflow_builder_id"] for t in self.wf["transitions"]}
+        self.assertEqual(ids, {d["id"] for d in self.wf["workflow_data"]})
+        rec = self.m["records"][0]
+        self.assertEqual((rec["doctype"], rec["name"]), (seg.SEGMENT, "Lapsing regulars"))
+        self.assertEqual(seg.filters_of(rec["values"], seg.datetime.date(2026, 12, 16)),
+                         [["last_visit", "<=", "2026-10-17"], ["last_visit", ">=", "2026-06-19"], ["visits_365", ">=", 6]])
+
+    def test_count_is_a_press_on_the_segment_for_the_manager(self):
+        sub, act = self.m["extension_subscriptions"][0], self.m["desk_actions"][0]
+        self.assertEqual((sub["key"], sub["point"], act["service"], act["record_type"], act["label"]),
+                         ("count", "desk_action", "count", seg.SEGMENT, "Count"))
+        self.assertEqual(set(act["roles"]), {seg.MANAGER, "System Manager"})
+        self.assertTrue(sub["endpoint_url"].endswith("/seg/count"))
+        self.assertEqual(self.m["allowed_urls"], [sub["endpoint_url"]])
+
+    def test_the_apps_user_reads_the_retailers_records_and_writes_only_its_own(self):
+        rights = {(r["doctype"], r["role"]): r["rights"] for r in self.m["role_rights"]}
+        self.assertEqual({d for d, r in rights if r == seg.INTEGRATION}, {"POS Invoice", "POS Profile", "Customer", "System Settings"})
+        self.assertTrue(all(v == ["read"] for (d, r), v in rights.items() if r == seg.INTEGRATION))
+        self.assertTrue(all(v == ["select"] for (d, r), v in rights.items() if r == seg.MANAGER))
+        perms = {n: {p["role"]: p for p in d.get("permissions", [])} for n, d in self.types.items()}
+        for t in (seg.ACTIVITY, seg.MEMBER):
+            self.assertEqual((perms[t][seg.MANAGER]["write"], perms[t][seg.MANAGER]["create"]), (0, 0))
+            self.assertEqual(perms[t][seg.MANAGER]["export"], 1)
+        reg = self.m["registered_applications"][0]
+        self.assertEqual((reg["reads_events"], len(reg["description"]) <= 140), (False, True))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,39 @@
+# Customer segments
+
+Keep lists of a retailer's customers by when they last came in, how often they come and what they spend, sized before they are used and kept up to date by themselves. Sample: [S79](../samples/s79_customer_segments/README.md).
+
+A customer group in iVendNext is a static list, and it carries prices, tax and credit: never write a segment into one. This app keeps its own records instead: one activity row per named customer, worked out each night from the till's sales, and segments that are rules over those rows.
+
+## Steps
+
+1. Make a record type of your own for **customer activity**: the customer (fetch their name), the customer group, the home store, the last visit, and visits and net spend for each period you count (S79: 90 and 365 days). Make every field read only: your service writes them.
+2. Make a record type for the **segment**: a tick and figures for each condition, a table of stores and one of customer groups, and the fields your service writes back (how many members, how many still to come, a note).
+3. Make a record type for the **member**: the segment, the customer, and the customer's name, phone and e-mail fetched by the site (`fetch_from`), so your service never reads them. Show the members under the segment with a `links` entry (list the member type before the segment in the manifest).
+4. Put a workflow on the segment (*Draft*, *Active*, *Paused*), held by the people who build lists.
+5. A hosted function on an hourly schedule, and a Desk action **Count** on the segment.
+
+## Customer activity
+
+Read the till's sales with the record API's own sums, one grouped read per period: `count(name)`, `sum(base_net_total)` and `max(posting_date)` grouped by `customer, pos_profile`, never a till's walk-in customer (each POS Profile's *Customer*), only *Sale*, *Order* and *FulFillment* modes (as the engine counts a sale), submitted sales only. Returns are a second read (`is_return` 1) whose negative totals come off the spend and are no visit. The home store is the warehouse of the POS Profile the customer visited most in the year. Page long reads (`limit_start`, ordered by the grouped fields) and write only the rows that changed.
+
+## The night
+
+The year of sales is read once a night, from a fixed hour on the site's own clock (System Settings *Time Zone*), never every hour. Keep the night's mark on a settings record of your own and set it only when nothing is left to write: a night that runs out of time carries on at the next pass. A customer disabled by the till's erase loses their activity row and every membership that night; a merge of two customers leaves two rows for one customer, so keep one.
+
+## A segment
+
+Turn each ticked condition into a list filter on the activity rows, so the site does the filtering: the last visit between two dates worked out from today, a period's visits and spend at least and at most, the home store and customer group `in` a list. Count is one filtered `count(name)` read, answered within the press's 10 seconds. Offer no personal attribute (a birth date, a gender) as a condition.
+
+## The members
+
+Every pass, for each *Active* segment, read the customers who fit and its members, and add and delete the difference. Where the segment names a Consent purpose, read Consent as its own sender does ([S69's `ask.py`](../samples/s69_consent/ask.py)): the newest consent per customer on the segment's channel decides, *Given* is yes. Make the channel required once a purpose is named: a list exported for e-mail must not hold a customer who gave consent by SMS only. Your app's own user keeps the one role its install gave it, so the retailer gives that role Read on Consent's two record types; a read Consent refuses leaves the members as they were and says so on the segment. A *Paused* segment keeps its members; one back in *Draft* loses them, so it can be deleted. Each night, save again a member whose customer changed after it: the site fetches the new phone.
+
+## Limits
+
+- Only the till's sales are read (*Sale*, *Order* and *FulFillment* modes): a customer who never bought at a till is in no segment.
+- Count is before consent; an Active segment's members are only those who gave it.
+- The activity changes once a night; a member's phone follows the customer within a day.
+
+## Make it your own
+
+The prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes your copy. A partner usually adds a condition (an item group bought, a loyalty tier) as an activity field the night writes, an approval before *Activate*, or a sender that reads the members.
