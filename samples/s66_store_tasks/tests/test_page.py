@@ -118,6 +118,7 @@ class PageTest(unittest.TestCase):
         done = page(case="done", run=run([row("a", result="In order")]), answers={"runs": listed})
         self.assertEqual(done["note_after"], "Pre-opening is done. Your answers are saved, and your supervisor can see them.")
         self.assertTrue(done["run_hidden"])
+        self.assertIn("is-ok", done["note_class"])                       # the done line is not the pink of a refusal
 
 
 if __name__ == "__main__":

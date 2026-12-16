@@ -43,3 +43,4 @@ body.tsk { margin: 0; background: var(--ivn-bg); color: var(--ivn-text); font-fa
   background: var(--ivn-bg); font-size: .9rem; font-weight: 600; overflow-wrap: anywhere; }
 .tsk-finish { margin-block-start: var(--ivn-s4); display: flex; flex-direction: column; gap: var(--ivn-s2); }
 .tsk-finish .ivn-btn { min-block-size: 3rem; font-size: 1.05rem; }
+.tsk-note.is-ok { background: var(--ivn-pill-green-bg); }

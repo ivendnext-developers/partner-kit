@@ -82,6 +82,7 @@ if (opts.case === "draw") {
   out.rows = rowsOut();
   setTimeout(() => {
     out.note_after = $("note").hidden ? "" : $("note").textContent;
+    out.note_class = $("note").className;
     out.run_hidden = $("run").hidden;
     process.stdout.write(JSON.stringify(out));
   }, 20);

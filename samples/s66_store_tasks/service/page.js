@@ -20,8 +20,9 @@
   }
   /* the page sits in Desk's frame and may not open the window (partner_page.md): the words name the place (KITAPPSOWED3) */
   var TODO_PLACE = "your To Do list (search To Do in iVendNext)";
-  function note(words) {
+  function note(words, ok) {
     text($("note"), words || ""); show("note", !!words);
+    $("note").className = "ivn-banner tsk-note" + (ok ? " is-ok" : "");   /* a line that something went well is not pink */
     if (words) $("note").scrollIntoView({ block: "nearest" });   /* a refusal after a tap at the bottom of a long list */
   }
 
@@ -108,7 +109,7 @@
       if (trouble(a)) return;
       var box = $("runs"); box.textContent = "";
       if (!a.runs.length) box.appendChild(make("p", "ivn-muted", "No checklist is open in this store today."));
-      if (done) note(done);         /* Done's line, once the list it stands over is in (a weak signal keeps the run) */
+      if (done) note(done, true);         /* Done's line, once the list it stands over is in (a weak signal keeps the run) */
       a.runs.forEach(function (r) {
         var b = make("button", "ivn-btn tsk-item"); b.type = "button";
         b.appendChild(make("span", "tsk-item-title", r.template));
@@ -374,7 +375,7 @@
     if (unsent) { note(unsent === 1 ? "1 answer is not sent yet. Tap Send again." : unsent + " answers are not sent yet. Tap Send again."); return; }
     var store = run.store || state.store;
     var done = run.template + " is done. Your answers are saved, and your supervisor can see them.";
-    if (store) openStore(store, done); else { pickStore(); note(done); }
+    if (store) openStore(store, done); else { pickStore(); note(done, true); }
   });
 
   $("back").addEventListener("click", function () {
