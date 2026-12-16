@@ -36,7 +36,7 @@ This list shows the catalog's cards with the verdict *Not yet* (the need takes a
 | A customer's busiest hour sets the load | run the customer's scale profile on a sandbox before go-live |
 | Our Acumatica connector: about 2.75 complete sales a minute per connection | size the busiest hour against it |
 | One ERP per company | choose one ERP per company |
-| Handheld books online only, and offers no extension point | receiving and counts need a connection |
+| Handheld books online only, and its one extension point is an app page under **Apps** (release 27.1.0) | receiving and counts need a connection; a job of your own on the Handheld is your page there ([chapter 12](12_handheld_and_other_apps.md)) |
 | A sandboxed function that runs on a till is compiled from Rust | JavaScript started too slowly on a slowed-down till stand-in; a function that only runs on the server may be JavaScript ([the Wasm kit](../tools/wasm_kit/README.md)) |
 | Till keys answer online only, and the request carries no money and no serial numbers | read money and serials from the booked sale, after it is booked |
 | An API key acts with its user's role; there are no scoped keys and no server-to-server sign-in grant | narrow the role; one user per app |

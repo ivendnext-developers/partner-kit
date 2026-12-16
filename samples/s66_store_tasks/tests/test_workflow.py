@@ -77,8 +77,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(len({t["workflow_builder_id"] for t in resolve}), 1)   # one step, two roles: one box in the Builder
 
     def test_the_services_the_feed_and_the_desk_action_are_as_listed(self):
+        # 0.3.0 ADDS one page, Checklists on iVendNext Handheld (`handheld`): a new service asks for consent once, while
+        # every listed one stays byte for byte as listed, so an update keeps it on
+        added = {"handheld"}
         for k, v in LISTED.items():
-            self.assertEqual(MANIFEST[k], v, k)
+            got = MANIFEST[k]
+            if k == "extension_subscriptions":
+                got = [s for s in got if s["key"] not in added]
+                self.assertEqual({s["key"] for s in MANIFEST[k]} - {s["key"] for s in v}, added)
+            self.assertEqual(got, v, k)
 
     def test_the_overdue_mail_and_the_empty_certified_fields(self):
         (n,) = MANIFEST["notifications"]

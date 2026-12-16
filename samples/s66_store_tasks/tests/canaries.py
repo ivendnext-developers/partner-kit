@@ -29,6 +29,10 @@ W = "test_workflow.WorkflowTest."
 RU = "test_rules."
 
 CANARIES = [
+    ("an unset Handheld secret is never an empty key", S, "            return ([secret.encode()] if secret else [], self.tenant)",
+     "            return ([secret.encode()], self.tenant)", T + "OpeningTest.test_with_no_handheld_secret_set_a_handheld_context_opens_nothing"),
+    ("the Handheld's store reaches the page", S, '        if mode == "handheld" and isinstance(payload.get("store"), str) and payload["store"]:',
+     "        if False:", T + "OpeningTest.test_opened_under_apps_on_the_handheld_the_page_opens_at_its_store_and_answers"),
     ("the page never certifies by itself", S, "                return _refused(why or CERTIFY_IN_DESK, run=self.page_run(run))",
      "                return {\"state\": \"saved\", \"run\": self.page_run(run)}", T + "AnswerTest.test_certification_is_refused_while_a_required_item_is_blank_then_given"),
     ("the page names the blank required items", S, "return _refused(why or CERTIFY_IN_DESK,", "return _refused(CERTIFY_IN_DESK,",

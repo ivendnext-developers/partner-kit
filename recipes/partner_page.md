@@ -82,6 +82,7 @@ Most apps need none: a connector, a check or a discount rule at the till, a rece
 | A cashier | On the till, as a till key |
 | A Desk user | In Desk, or at the page's short address |
 | A **Limited user**, such as a driver | At the page's short address, on their own phone |
+| A Handheld user | On iVendNext Handheld, under **Apps**, when you place the page there (`page_placement` *Handheld page*): it opens with the store they chose ([chapter 12](../guide/12_handheld_and_other_apps.md), [S66](../samples/s66_store_tasks/README.md)) |
 
 **For people who never open the Desk**, give the page a short address in your manifest and name their role:
 
@@ -95,7 +96,7 @@ They sign in on the retailer's site and land on `/delivery`; with several pages 
 - **A Limited user is not a Desk user with fewer rights.** They never open the Desk: your page is all they see.
 - **Make each page do one job**, and let the role say who does it.
 - **A page needs no sign-in step of its own.** Its signed context names the person (`page_send_user`). An app that signs people in with the *Allow* step ([Sign in with iVendNext](sign_in.md)) is for Desk users.
-- The short address and *Is Limited User* come with iVendNext release 27.1.0 (January 2027). Before it, a page opens on the till and in Desk only.
+- The short address, the Handheld placement and *Is Limited User* come with iVendNext release 27.1.0 (January 2027). Before it, a page opens on the till and in Desk only.
 
 ## When your page is down, and offline
 

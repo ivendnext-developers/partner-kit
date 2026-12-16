@@ -30,7 +30,8 @@ owner, each once; the day's runs; a to-do closed when its finding is resolved; a
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the app's user), IVN_RUN_SECRET and IVN_CERTIFY_SECRET
-    (handed back at install as pp_tsk:sub:run and pp_tsk:sub:certify), PORT
+    (handed back at install as pp_tsk:sub:run and pp_tsk:sub:certify), IVN_HANDHELD_SECRET (pp_tsk:sub:handheld,
+    0.3.0: unset, Checklists under Apps on iVendNext Handheld is told to open it from iVendNext), PORT
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_tsk), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 TSK_PREFIX (default PP TSK; IVENDNEXT TSK for the library's app)
@@ -72,7 +73,10 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 import tsk  # noqa: E402
 
-PAGES = {"/tsk/run": "run", "/tsk/certify": "certify"}     # the manifest's extension_subscriptions[].key, by route
+PAGES = {"/tsk/run": "run", "/tsk/hh": "handheld", "/tsk/certify": "certify"}   # extension_subscriptions[].key, by route
+# the page subscriptions whose signed context opens the page: Checklists in Desk, Certify checklists, and (0.3.0)
+# Checklists under Apps on iVendNext Handheld, at /tsk/hh/: the same page, answering as Checklists does
+PAGE_KEYS = ("run", "handheld", "certify")
 DOOR = "/tsk/door"                   # *Answer this checklist* on a run (desk_action/1, key ``door``): opens Checklists at it
 DOOR_SKEW_S = 300                    # a press stamped further than this from our clock is refused
 STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"),
@@ -266,7 +270,7 @@ def session_claims(token) -> dict | None:
     except (binascii.Error, ValueError):
         return None
     ok = isinstance(claims, dict) and all(isinstance(claims.get(k), str) for k in ("s", "u", "m"))
-    return claims if ok and claims["m"] in ("run", "certify") and isinstance(claims.get("x"), int) else None
+    return claims if ok and claims["m"] in PAGE_KEYS and isinstance(claims.get("x"), int) else None
 
 
 def session_holds(token: str, secret: str) -> bool:
@@ -321,6 +325,7 @@ class Service:
             one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_RUN_SECRET", "IVN_CERTIFY_SECRET"])
             self.site = _host(one["IVN_SHOP_URL"])
             self.secrets = {"run": one["IVN_RUN_SECRET"], "certify": one["IVN_CERTIFY_SECRET"],
+                            "handheld": oneshop.value(conf, "IVN_HANDHELD_SECRET") or "",
                             "door": oneshop.value(conf, "IVN_DOOR_SECRET") or ""}   # 0.1.3: unset, the button answers 401
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
         self._owners: dict = {}
@@ -333,7 +338,8 @@ class Service:
         """(the secrets ``sub``'s page may be signed with, newest first, the retailer's door: None until it handed over
         its user's key). A site the service does not know has no secrets."""
         if not self.app:
-            return ([self.secrets[sub].encode()], self.tenant) if site == self.site else ([], None)
+            secret = self.secrets.get(sub) or ""          # ⛔ an unset secret signs nothing: never an empty key
+            return ([secret.encode()] if secret else [], self.tenant) if site == self.site else ([], None)
         record = self.store.get(site) if shops.site_of(site) else None
         key = user_key(record)
         return shops.secrets_for(record, f"{self.app}:sub:{sub}"), (self.tenants(record["url"], key) if key else None)
@@ -365,7 +371,7 @@ class Service:
         ctx, now = body.get("ctx"), self.now()
         found = None
         late = False
-        for sub in ("run", "certify"):
+        for sub in PAGE_KEYS:
             for site in self.sites():
                 secrets, door = self.retailer(site, sub)
                 for secret in secrets:
@@ -392,6 +398,8 @@ class Service:
                "stores": self.stores(door, today)}
         if payload.get("doctype") == tsk.RUN and isinstance(payload.get("name"), str):
             out["open_run"] = payload["name"]       # opened from a run in Desk: the page opens that run
+        if mode == "handheld" and isinstance(payload.get("store"), str) and payload["store"]:
+            out["store"] = payload["store"]         # 0.3.0: the store the person chose on iVendNext Handheld
         return out
 
     def session(self, body: dict) -> tuple[str, str, str, object]:

@@ -58,12 +58,12 @@
     }
     var kept = sessionStorage.getItem(KEY_T);
     if (kept) { try { return opened(JSON.parse(kept)); } catch (e) { /* fall through */ } }
-    note("Open this page from Checklists in iVendNext.");
+    note("Open Checklists again from iVendNext. If this stays, ask your manager to check its setup.");
   }
 
   function opened(a) {
     if (a.state === "no_user") { note("This page needs the signed-in user: ask your manager to send the user on the page."); return; }
-    if (a.state === "unknown") { note("Open this page from Checklists in iVendNext."); return; }
+    if (a.state === "unknown") { note("Open Checklists again from iVendNext. If this stays, ask your manager to check its setup."); return; }
     if (trouble(a)) return;
     sessionStorage.setItem(KEY_T, JSON.stringify(a));
     state.t = a.t; state.mode = a.mode; state.user = a.user; state.stores = a.stores || [];
@@ -74,6 +74,7 @@
     unsentBar();
     if (a.open_run) return openRun(a.open_run);
     if (asked) return openRun(asked);           /* *Answer this checklist* on the run's form (TSKDESKDOOR) */
+    if (a.store) return openStore(a.store);     /* 0.3.0: iVendNext Handheld sends the store its user chose */
     var kept = localStorage.getItem(KEY_STORE);
     if (kept && state.stores.indexOf(kept) >= 0) return openStore(kept);
     if (state.stores.length === 1) return openStore(state.stores[0]);   /* one store: nothing to pick */

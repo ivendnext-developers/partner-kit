@@ -62,6 +62,11 @@ class ManifestTest(unittest.TestCase):
         (a,) = self.m["desk_actions"]
         self.assertEqual((a["record_type"], a["label"], a["service"], a["send_fields"]),
                          (tsk.RUN, "Answer this checklist", "door", "name"))
+        hh = subs.pop("handheld")            # 0.3.0: Checklists under Apps on iVendNext Handheld, the same page at /tsk/hh/
+        self.assertEqual((hh["point"], hh["page_placement"], hh["page_roles"], hh["page_send_user"], hh["page_send_sale"]),
+                         ("page", "Handheld page", [], 1, 0))
+        self.assertEqual((hh["label"], hh["endpoint_url"]), (subs["run"]["label"], "https://host.docker.internal:8125/tsk/hh/"))
+        self.assertIn(hh["endpoint_url"], self.m["allowed_urls"])     # its own route: one connection point per route
         self.assertEqual(set(subs), {"run", "certify"})
         run = {f["fieldname"]: f for d in self.m["doctypes"] if d["name"] == tsk.RUN for f in d["fields"]}
         self.assertIn("Answer this checklist", run["section_answers"]["description"])     # the re-walk of 14 Dec

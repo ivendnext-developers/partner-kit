@@ -17,6 +17,7 @@ import app  # noqa: E402
 
 SITE = "chain.example.com"
 RUN_SECRET, CERTIFY_SECRET = "run-secret-for-tests", "certify-secret-for-tests"
+HANDHELD_SECRET = "handheld-secret-for-tests"
 STORE, STORE2 = "Store 1 - QC", "Store 2 - QC"
 MANAGER, STAFF, SUPER = "manager1@chain.example.com", "ana@chain.example.com", "sup@chain.example.com"
 HEAD_OFFICE = "ho@chain.example.com"

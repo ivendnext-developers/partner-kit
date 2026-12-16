@@ -21,7 +21,7 @@ iVendNext Handheld, our app, set up for the stores: goods received against a pur
 - A held count can post for 7 days unless the store sets another number; after that it is counted again.
 - Receiving more than ordered follows the site's settings, and an expired batch is refused when the receipt is saved.
 - A count posts at once: Handheld has no approval step, and a posted count is not cancelled; a new count replaces it.
-- Handheld offers no extension point.
+- Handheld's one extension point is an app page under **Apps** (release 27.1.0): your own page, framed, never a change to a Handheld screen.
 
 ## Tell the customer
 Stores receive and count on Handheld; work scanned without a connection is kept on the device for the user to post when it is back, and a held count may have to be counted again.
