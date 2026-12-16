@@ -1,0 +1,664 @@
+{
+ "manifest_version": 2,
+ "app": "pp_btg",
+ "prefix": "PP BTG",
+ "title": "Bought-together suggestions",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Companion items worked out from the retailer's own till sales, suggested to its merchandisers and offered at the iVendNext POS once they accept. Tick Suggest companions for its items on the item groups of considered buys (barbecues, phones, drills), never everyday staples: the till offers companions on every scan of the item. The service's pass, every 15 minutes, counts once a day (01:00 on the site's clock) the till sales made since its last count that hold such an item, each sale once, into weekly tallies on the retailer's site (PP BTG Tally, the 100 most bought companions per item and week, 13 weeks kept), and suggests up to three companions per item bought with it in at least 5 baskets, 5% of its baskets and twice as often as in all baskets (PP BTG Suggestion). A merchandiser takes Accept or Reject (a workflow the administrator may change in the Workflow Builder); the next pass adds an accepted companion to the item's companion rows at the till's own price, never added by itself, and moves it to Offered, or to Not added with the reason. Each count leaves a PP BTG Run saying what it read; the merchandisers get one e-mail when a count made suggestions. The service reads till sales and their items' codes (never a customer, price or amount), item groups and items, and the site's time zone, and writes only its own records and the items' companion rows.",
+ "doctypes": [
+  {
+   "name": "PP BTG Suggestion",
+   "autoname": "BTG-.#####",
+   "title_field": "companion_name",
+   "sort_field": "together",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "search_fields": "main_item_name,companion_name",
+   "fields": [
+    {
+     "fieldname": "main_item",
+     "fieldtype": "Link",
+     "label": "Main item",
+     "options": "Item",
+     "read_only": 1,
+     "in_standard_filter": 1,
+     "description": "An item of a group ticked Suggest companions for its items."
+    },
+    {
+     "fieldname": "main_item_name",
+     "fieldtype": "Data",
+     "label": "Main item name",
+     "read_only": 1,
+     "fetch_from": "main_item.item_name",
+     "in_list_view": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "companion",
+     "fieldtype": "Link",
+     "label": "Companion",
+     "options": "Item",
+     "read_only": 1,
+     "description": "Offered on the till's Goes well with when the main item is scanned, once accepted."
+    },
+    {
+     "fieldname": "companion_name",
+     "fieldtype": "Data",
+     "label": "Companion name",
+     "read_only": 1,
+     "fetch_from": "companion.item_name"
+    },
+    {
+     "fieldname": "column_figures",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "together",
+     "fieldtype": "Int",
+     "label": "Baskets with both",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Till sales in the last 13 weeks that held both."
+    },
+    {
+     "fieldname": "baskets",
+     "fieldtype": "Int",
+     "label": "Baskets with the main item",
+     "read_only": 1,
+     "description": "Till sales in the last 13 weeks that held the main item; for a group ticked after the install, since it was ticked."
+    },
+    {
+     "fieldname": "share",
+     "fieldtype": "Percent",
+     "label": "Share of the main item's baskets",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "times",
+     "fieldtype": "Float",
+     "label": "Times as often as in all baskets",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "How much more often the companion is bought with the main item than in any till sale: 2 is twice as often."
+    },
+    {
+     "fieldname": "why_not",
+     "fieldtype": "Small Text",
+     "label": "Why it was not added",
+     "read_only": 1,
+     "description": "Set when the item refused the companion. Fix the item or the companion, then take Accept again."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP BTG Merchandiser",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP BTG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP BTG Tally",
+   "autoname": "BTG-T-.######",
+   "title_field": "main_item",
+   "sort_field": "week",
+   "sort_order": "DESC",
+   "fields": [
+    {
+     "fieldname": "main_item",
+     "fieldtype": "Link",
+     "label": "Main item",
+     "options": "Item",
+     "read_only": 1,
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "week",
+     "fieldtype": "Date",
+     "label": "Week from",
+     "read_only": 1,
+     "reqd": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "The Monday of the week, by the sales' posting date."
+    },
+    {
+     "fieldname": "baskets",
+     "fieldtype": "Int",
+     "label": "Baskets with the main item",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "counted_to",
+     "fieldtype": "Datetime",
+     "label": "Counted up to",
+     "read_only": 1,
+     "description": "Sales made before this are counted in; a count reads only later ones."
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Bought with it (the 100 most)",
+     "options": "PP BTG Tally Line",
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP BTG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP BTG Tally Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "companion",
+     "fieldtype": "Link",
+     "label": "Companion",
+     "options": "Item",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 6
+    },
+    {
+     "fieldname": "together",
+     "fieldtype": "Int",
+     "label": "Baskets with both",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    }
+   ]
+  },
+  {
+   "name": "PP BTG Run",
+   "autoname": "BTG-R-.#####",
+   "sort_field": "started",
+   "sort_order": "DESC",
+   "fields": [
+    {
+     "fieldname": "started",
+     "fieldtype": "Datetime",
+     "label": "Started",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Done\nFailed",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "baskets",
+     "fieldtype": "Int",
+     "label": "Baskets read",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Till sales holding a main item, made between Read from and Read to."
+    },
+    {
+     "fieldname": "suggested",
+     "fieldtype": "Int",
+     "label": "Suggestions made",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "column_run",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "read_from",
+     "fieldtype": "Datetime",
+     "label": "Read from",
+     "read_only": 1
+    },
+    {
+     "fieldname": "read_to",
+     "fieldtype": "Datetime",
+     "label": "Read to",
+     "read_only": 1,
+     "description": "The next count reads from here, once this run is Done."
+    },
+    {
+     "fieldname": "tallies",
+     "fieldtype": "Int",
+     "label": "Tallies written",
+     "read_only": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Why it failed",
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP BTG Merchandiser",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP BTG Integration",
+     "read": 1,
+     "write": 0,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Item Group",
+   "fieldname": "pp_btg_main",
+   "fieldtype": "Check",
+   "label": "Suggest companions for its items",
+   "insert_after": "parent_item_group",
+   "description": "Its items, and those of the groups under it, get companions suggested from what customers buy with them. Tick considered buys (barbecues, phones, drills), never everyday staples: the till offers companions on every scan of the item."
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP BTG Suggestion",
+   "document_type": "PP BTG Suggestion",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP BTG Suggested",
+     "allow_edit": "PP BTG Merchandiser",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP BTG Accepted",
+     "allow_edit": "PP BTG Integration",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP BTG Offered",
+     "allow_edit": "PP BTG Integration",
+     "workflow_builder_id": "3"
+    },
+    {
+     "state": "PP BTG Rejected",
+     "allow_edit": "PP BTG Merchandiser",
+     "workflow_builder_id": "4"
+    },
+    {
+     "state": "PP BTG Not added",
+     "allow_edit": "PP BTG Merchandiser",
+     "workflow_builder_id": "5"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP BTG Suggested",
+     "action": "PP BTG Accept",
+     "next_state": "PP BTG Accepted",
+     "allowed": "PP BTG Merchandiser",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP BTG Suggested",
+     "action": "PP BTG Reject",
+     "next_state": "PP BTG Rejected",
+     "allowed": "PP BTG Merchandiser",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP BTG Rejected",
+     "action": "PP BTG Suggest again",
+     "next_state": "PP BTG Suggested",
+     "allowed": "PP BTG Merchandiser",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP BTG Accepted",
+     "action": "PP BTG Added",
+     "next_state": "PP BTG Offered",
+     "allowed": "PP BTG Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP BTG Accepted",
+     "action": "PP BTG Refused",
+     "next_state": "PP BTG Not added",
+     "allowed": "PP BTG Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP BTG Not added",
+     "action": "PP BTG Accept",
+     "next_state": "PP BTG Accepted",
+     "allowed": "PP BTG Merchandiser",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 400
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 400
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 40,
+      "y": 240
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 200,
+      "y": 240
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 40
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 240
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 760,
+      "y": 300
+     },
+     "data": {
+      "from_id": "5",
+      "to_id": "2"
+     }
+    }
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP BTG New suggestions",
+   "document_type": "PP BTG Run",
+   "event": "New",
+   "channel": "Email",
+   "condition": "doc.status == \"Done\" and doc.suggested > 0",
+   "subject": "{{ doc.suggested }} new bought-together suggestions",
+   "message": "<p>The latest count of the till's sales suggested {{ doc.suggested }} new companions.</p><p>Open Bought-together suggestion in iVendNext Desk and click Suggested in the list (its Workflow State), tick the ones to keep and take Accept (or Reject) from Actions. An accepted companion is offered at the till within 15 minutes; one that cannot be shows Not added with the reason.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP BTG Merchandiser"
+    }
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP BTG Suggestion",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/bought_together.html#the-suggestions"
+  },
+  {
+   "doc_type": "PP BTG Tally",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/bought_together.html#the-count"
+  },
+  {
+   "doc_type": "PP BTG Run",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/bought_together.html#the-count"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP BTG Bought together feed",
+   "description": "the bought-together service reads till sales, items and item groups, and writes its tallies, suggestions and runs",
+   "events": [
+    "PP BTG Run"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP BTG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP BTG Integration",
+   "rights": [
+    "read",
+    "write"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP BTG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP BTG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP BTG Merchandiser",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP BTG Suggestion": "Bought-together suggestion",
+    "PP BTG Tally": "Bought-together tally",
+    "PP BTG Tally Line": "Bought-together tally line",
+    "PP BTG Run": "Bought-together run",
+    "PP BTG Suggested": "Suggested",
+    "PP BTG Accepted": "Accepted",
+    "PP BTG Offered": "Offered",
+    "PP BTG Rejected": "Rejected",
+    "PP BTG Not added": "Not added",
+    "PP BTG Accept": "Accept",
+    "PP BTG Reject": "Reject",
+    "PP BTG Suggest again": "Suggest again",
+    "PP BTG Added": "Added",
+    "PP BTG Refused": "Refused",
+    "PP BTG New suggestions": "New bought-together suggestions"
+   }
+  }
+ ],
+ "allowed_urls": []
+}

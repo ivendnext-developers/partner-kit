@@ -1,0 +1,94 @@
+# S77: Bought-together suggestions (`pp_btg`)
+
+This app works out companion items from what customers buy together at the iVendNext POS, suggests them to the retailer's merchandisers, and puts the ones they accept on the item's companion rows, so the till offers them when the item is scanned (*Goes well with*). Nothing changes at the counter: the cashier gets the offer as for a companion typed by hand, at the item's normal price, and may skip it.
+
+Once a day, at 01:00 on the site's own clock, the app's service reads the till sales made since its last count that hold a **main item** (an item of a group ticked *Suggest companions for its items*), each sale once, and counts, for each main item and week, its baskets and the baskets that hold each other item with it. The counts are kept on the retailer's site as *Tallies*, the 100 most bought companions per main item and week, for 13 weeks. Over those 13 weeks a companion is suggested when it was bought with the main item:
+
+- in at least **5** baskets,
+- in at least **5%** of the main item's baskets,
+- and at least **twice as often** as in all baskets (a carrier bag is in nearly every basket, so it is never suggested).
+
+Never the item itself, a companion already on its rows, one suggested before (accepted or rejected) or one the till will not offer: a disabled item, one not for sale, a template, a gift card, a serial or batch item, a weighed item or a set. At most three suggestions stand open per main item, the most bought first; an open one's figures are kept current.
+
+The suggestions move by a workflow the retailer can change in the Workflow Builder:
+
+| State | When |
+|---|---|
+| **Suggested** | the count found it: the merchandiser decides |
+| **Accepted** | the merchandiser's **Accept**: the next pass (within 15 minutes) adds it to the item |
+| **Offered** | on the item's companion rows: the till offers it |
+| **Rejected** | the merchandiser's **Reject**: never suggested again (**Suggest again** brings it back) |
+| **Not added** | the item refused it, or the till would not offer it: *Why it was not added* says why; fix it and take **Accept** again |
+
+**Industries:** Grocery, Hardware and DIY, Electronics and phones, Liquor and wine
+
+**When to use it:** a retailer whose considered buys have natural companions (charcoal with a barbecue, a case and a screen protector with a phone, drill bits with a drill, glasses with wine) wants the till to offer them, chosen from its own sales rather than typed from memory.
+
+## Start from it
+
+```bash
+ivn new acme_bought_together --from s77
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **The bars:** `btg.py`: `FEWEST`, `SHARE`, `TIMES` (the companion's baskets against all baskets), how many stand open (`MOST`), the weeks read (`WEEKS`) and the companions a tally keeps (`TOP`, 100).
+- **What a basket is:** `MODES` in `btg.py` (*Sale* and *Order* mode; a quote and an order's delivery visit are not baskets) and `sale_filters` in `service/app.py`.
+- **The companion row:** `companion_row` in `btg.py` (one unit, the till's own price, never added by itself). A partner may add a discount or *Auto add* for a retailer that wants it.
+- **The steps:** the workflow in `manifest.json`.
+- **The names:** the record types in `manifest.json`; `BTG_PREFIX` names them for the service.
+
+More: the [recipe](../../recipes/bought_together.md).
+
+**The customer sets, in this order:**
+
+1. On **Item Group**, tick **Suggest companions for its items** on the groups of considered buys (barbecues, phones, drills, wine). A group under a ticked group is ticked with it. Tick them before the first count: a group ticked later counts from that night on. Never tick everyday staples: the till offers an item's companions on **every** scan of it, and rings each scan of it as a line of its own.
+2. Give the role **PP BTG Merchandiser** to whoever keeps your items' companions. They read and decide the suggestions and the counts; *Select* on Item comes with the role, for the list's filter.
+3. The first count reads the last 13 weeks of till sales, a day at a time over the next passes; after that, one count a night. A count that made suggestions sends each merchandiser one e-mail.
+4. Open **Bought-together suggestion** (*PP BTG Suggestion*) in Desk and click *Suggested* in the list (its **Workflow State**), tick the rows to keep and take **Actions** → **Accept** (or **Reject**). Within 15 minutes the till offers an accepted one; click *Not added* afterwards to see any the item refused, and why.
+
+What the app's role may do, and no more:
+
+- on the record types the app adds, read and write its suggestions, tallies and runs, and move a suggestion through the workflow's two service steps (*Added*, *Refused*);
+- from `role_rights`, read POS Invoice (the till's sales and their items' codes; never a customer, a price or an amount), Item Group, System Settings (the site's time zone), and read and write Item (to add a companion row: the item is saved with the `modified` it was read at, so a save someone made meanwhile refuses and the next pass tries again).
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+The tests: `python3 -m unittest discover -s samples/s77_bought_together/tests -p 'test_*.py'` (laptop tests, against a stand-in site) and `python3 samples/s77_bought_together/tests/canaries.py` (each check that can fail, removed one at a time).
+
+`python3 service/app.py --count service/.env.local` runs a count now, whatever the hour.
+
+## Try it
+
+- Tick **Suggest companions for its items** on a group of barbecues, and give yourself **PP BTG Merchandiser**.
+- Ring a few sales of a barbecue with a bag of charcoal at the till (five or more).
+- Run a count (`--count`), or wait for 01:00: *Bought-together run* shows what it read, and the charcoal is **Suggested** for the barbecue.
+- Take **Accept**. Within 15 minutes the barbecue's *Cross Selling Product Details* hold the charcoal, and the till offers it when the barbecue is scanned.
+
+## What it does not do
+
+- Companion rows have no store: a companion accepted from the whole chain's sales is offered at every store.
+- The till offers companions on every scan of a main item, even when the companion is already in the basket. That is why only the ticked groups' items get suggestions.
+- Companions are counted and offered per item sold: a phone sold in several colours gets its suggestions per colour.
+- It does not take a companion off an item: a merchandiser removes the row on the item, as today. The suggestion stays *Offered* and is not suggested again.
+- A companion that drops out of a week's 100 most bought loses that week's count: in a grocery basket the staples fill many of those places.
+- A group ticked, or an item moved into one, after the install counts from that night on: its first suggestions take a few weeks of sales.
+- It does not change a price or a promotion: an offered companion sells at its own price.
+- Only POS Invoices are baskets (the till's sales, and the Desk's own POS screen): a Sales Invoice made in Desk or a web store's order is not read.
+
+## Make it your own
+
+The app's prefix is a setting (`BTG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. A copy moves no records: its first count reads the last 13 weeks of till sales again.
+
+## Versions
+
+### 0.1.0
+
+- First version in the kit: a nightly count of the till's sales holding a main item into weekly tallies on the retailer's site (each sale once), up to three suggestions per main item by three bars, the merchandiser's *Accept* or *Reject* (a workflow), and an accepted companion added to the item's companion rows at the till's own price, never added by itself.

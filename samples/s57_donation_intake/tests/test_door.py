@@ -1,4 +1,4 @@
-"""S57 0.2.0's laptop tests: what the donation door's walk asked for (W236f, Goodwill, 28 Nov). A way in from Desk (the
+"""S57 0.2.0's laptop tests: what a donation-door walk asked for. A way in from Desk (the
 Donations page: the list, No receipt yet, the report, today's count); a Receipt choice (never a tick) that keeps a donor
 who wanted none off No receipt yet; the receipt's words (Donation, Door, 1 Box); a count of today's donations. No
 receipt for no goods is in test_manifest; the donor's name stays typed (test_manifest).
