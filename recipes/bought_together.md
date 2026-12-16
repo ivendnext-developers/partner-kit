@@ -1,0 +1,37 @@
+# Bought-together suggestions
+
+Work out companion items from what customers buy together at the iVendNext POS, and let the retailer's merchandisers put the ones they accept on the till's *Goes well with* offer. Sample: [S77](../samples/s77_bought_together/README.md).
+
+The till offers an item's companions when it is scanned: rows in the item's *Cross Selling Product Details* (`custom_cross_selling_product_details`: `item_code`, `qty`, `price_type`, `discount_type`, `discount`, `auto_add_to_transaction`). A merchandiser types them by hand. This app counts the till's sales and suggests them; the rows it writes are the same rows, so the till changes nothing.
+
+## Steps
+
+1. Add a field on Item Group, a tick, that makes its items (and those of the groups under it) **main items**: only they get suggestions. A main item rings each scan as a line of its own and offers its companions on every scan, so the retailer ticks considered buys, never staples.
+2. Make three record types of your own: a *Tally* per main item and week (its baskets, when it was last counted up to, and a child table of the most bought companions), a *Suggestion* per main item and companion (its figures), and a *Run* per count (what it read and whether it is *Done*).
+3. Put a workflow on the suggestion: the merchandiser's *Accept* and *Reject* (and *Suggest again*), and two steps your app's own role takes: *Added* and *Refused*.
+4. A hosted function on a 15-minute schedule (below).
+
+## The count
+
+Once a day, at an hour on the site's own clock (System Settings' time zone), or at any pass while it is behind:
+
+1. Read the main items: the ticked groups with every group under them (`lft` and `rgt`), then their enabled items.
+2. Read the baskets made since the last *Done* run's *Read to* and up to ten minutes ago, a day at a time: submitted till sales (`POS Invoice`, `docstatus` 1, not `is_return`, `transaction_mode` *Sale* or *Order*) holding a main item, one read per batch of items with the child table's filter. Then read all their lines.
+3. Add each basket into the tally of each main item it holds, for the week of its posting date, unless the basket was made before that tally's own *Counted up to*. Keep a tally's 100 most bought companions: a grocery basket's staples fill many places, and the third bar comes later. A count stopped half way never counts a basket twice, and the next run reads the same sales again.
+4. For each main item counted, add up its tallies over 13 weeks and measure each companion: baskets with both, its share of the main item's baskets, and how many times as often as in all baskets (its baskets over the 13 weeks, `count(distinct …)` of the sales grouped by item, against all the baskets). Suggest those that pass the three bars, at most three open, the most bought first; never one on the item, one suggested before, or one the till will not offer.
+5. Delete the tallies and runs older than 13 weeks, and write the run.
+
+## The suggestions
+
+The suggestion's list in Desk is the merchandiser's screen: filter *Suggested*, tick, **Actions** → **Accept**. Each pass reads the *Accepted* ones, reads each item, appends a companion row after the rows already there (sent back as they were, the till's option rows included), and saves the item with the `modified` it read: a save someone made meanwhile is refused (`TimestampMismatchError`) and the suggestion waits for the next pass. A companion the till would not offer, or one the item refuses, goes to *Not added* with the reason; the merchandiser fixes it and takes *Accept* again.
+
+## Limits
+
+- Companion rows have no store column: an accepted companion is offered at every store.
+- The till offers companions on every scan of a main item.
+- Only POS Invoices are baskets: the till's sales and the Desk's own POS screen.
+- A group ticked after the first count counts from that night on.
+
+## Make it your own
+
+The prefix is a setting (`BTG_PREFIX`); `tools/manifest/rename.py` makes your copy. A partner usually tunes the bars, adds a discount on the companion row, or counts by region for a retailer whose stores sell differently.

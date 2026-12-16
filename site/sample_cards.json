@@ -341,5 +341,11 @@
    "app": "ivendnext_dlv",
    "title": "Store deliveries"
   }
+ ],
+ "s77_bought_together": [
+  {
+   "app": "ivendnext_btg",
+   "title": "Bought-together suggestions"
+  }
  ]
 }

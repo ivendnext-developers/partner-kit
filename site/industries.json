@@ -22,7 +22,8 @@
       "s73_orders_waiting",
       "s74_lost_sales",
       "s75_aged_stock",
-      "s76_deliveries"
+      "s76_deliveries",
+      "s77_bought_together"
     ],
     "Fashion and footwear": [
       "s2_bins",
@@ -48,7 +49,8 @@
       "s70_supplier_funding",
       "s72_shelf_labels",
       "s75_aged_stock",
-      "s76_deliveries"
+      "s76_deliveries",
+      "s77_bought_together"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -56,7 +58,8 @@
       "s24_price_checker",
       "s60_project_quotes",
       "s75_aged_stock",
-      "s76_deliveries"
+      "s76_deliveries",
+      "s77_bought_together"
     ],
     "Hospitality": [
       "s22_customer_loyalty",
@@ -73,7 +76,8 @@
       "s37_age_check",
       "s38_expiry_markdown",
       "s62_liquor_excise_returns",
-      "s75_aged_stock"
+      "s75_aged_stock",
+      "s77_bought_together"
     ],
     "Optical": [
       "s42_optical_prescriptions",

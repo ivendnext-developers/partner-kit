@@ -126,7 +126,7 @@ class ManifestTest(unittest.TestCase):
     def test_no_receipt_is_given_for_no_goods(self):
         tables = [f for f in DT[DONATION]["fields"] if f["fieldtype"] == "Table"]
         self.assertEqual([(f["options"], f["label"]) for f in tables], [(GOODS, "What they dropped off")])
-        # the walk's door attendant saved empty donations by mistake (W236f F-GW); a required table cannot ship in an
+        # a walk's door attendant saved empty donations by mistake; a required table cannot ship in an
         # update (the installer refuses a field that becomes mandatory: run pp-20261215T181236Z-85039), so the table stays
         # optional, as in 1.0, and Give receipt is offered only once a row is listed: no receipt for nothing, and an old
         # empty donation can still be cancelled

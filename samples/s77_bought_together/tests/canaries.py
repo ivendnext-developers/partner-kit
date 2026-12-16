@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""S77's canaries: each test that guards a basket counted once, the main item never its own companion, a tally's top
+companions, the three bars, the open suggestions per item, one suggested or on the item never again, the till's
+refusals, the rows sent back with the item's save, its ``modified``, a save made meanwhile, where a count reads from,
+the count's hour and catching up, what a basket is, what is old deleted, the ten minutes' margin, the time left, the
+merchandisers' e-mail, a retry's suggestions, one day read with no time left, baskets not lines, a save with no answer, a refusal of only the new rows, a failed clock read, a disabled main item, a basket's week and the library copy's prefix, must go RED when that check is removed. For each mutation this
+copies the sample (and the kit folders it uses) to a temporary folder, runs the one test named on the unmutated copy (it
+must pass, else BROKEN), applies ONE change (the anchor must match exactly once, and a Python mutant must compile), runs
+the test again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S73's (S71's): a defect here
+is a defect there.
+
+    python3 samples/s77_bought_together/tests/canaries.py      # exit 0 only when every canary is RED
+"""
+
+from __future__ import annotations
+
+import os
+import py_compile
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+S, R = "service/app.py", "btg.py"
+T = "test_service."
+RU = "test_rules."
+M = "test_manifest."
+
+CANARIES = [
+    ("a basket before the tally's own mark is left out", R, '            if b["made"] < stamp(since.get(key)):\n                continue\n', "",
+     RU + "CountTest.test_a_basket_made_before_the_tallys_own_counted_up_to_is_left_out"),
+    ("the main item is never its own companion", R, '            for c in b["items"] - {m}:', '            for c in b["items"]:',
+     RU + "CountTest.test_each_basket_counts_once_into_each_main_item_it_holds_and_its_week"),
+    ("a tally keeps its most bought", R, "    best = sorted(have.items(), key=lambda kv: (-kv[1], kv[0]))[:top]",
+     "    best = list(have.items())[:top]", RU + "CountTest.test_a_tally_keeps_its_most_bought_companions_ties_by_name"),
+    ("a tally comes once into the figures", R, '        if r["name"] not in seen:', "        if True:",
+     RU + "SuggestTest.test_a_tally_with_its_lines_comes_once_into_the_figures"),
+    ("the bag in every basket is never suggested", R,
+     '    return m["together"] >= FEWEST and m["share"] >= SHARE and m["times"] >= TIMES',
+     '    return m["together"] >= FEWEST and m["share"] >= SHARE', RU + "SuggestTest.test_the_three_bars_and_the_bag_in_every_basket"),
+    ("at most three open", R, "    room = MOST - sum(", "    room = 9 - sum(", RU + "SuggestTest.test_at_most_three_open_the_most_bought_first"),
+    ("one suggested before is never again", R, "        if c == main or c in mine or c in on_item", "        if c == main or c in on_item",
+     RU + "SuggestTest.test_never_one_on_the_item_one_suggested_before_or_one_the_till_will_not_offer"),
+    ("one on the item is never suggested", R, " or c in on_item or not passes(m)", " or not passes(m)",
+     RU + "SuggestTest.test_never_one_on_the_item_one_suggested_before_or_one_the_till_will_not_offer"),
+    ("one the till will not offer is never suggested", R, " or not passes(m) or why_not(items.get(c)):", " or not passes(m):",
+     RU + "SuggestTest.test_never_one_on_the_item_one_suggested_before_or_one_the_till_will_not_offer"),
+    ("the rows there are sent back", R, "    return (list(rows or []) + new if new else None), offered, refused",
+     "    return (new if new else None), offered, refused",
+     RU + "AdditionsTest.test_the_rows_there_are_sent_back_as_they_were_and_the_new_one_after_them"),
+    ("a companion is never added by itself", R, '"auto_add_to_transaction": 0}', '"auto_add_to_transaction": 1}',
+     RU + "AdditionsTest.test_the_rows_there_are_sent_back_as_they_were_and_the_new_one_after_them"),
+    ("the item is saved with the modified it was read at", S, '{btg.ROWS: rows, "modified": item.get("modified")}',
+     "{btg.ROWS: rows}", T + "AcceptTest.test_an_accepted_companion_is_added_after_the_rows_there_and_offered"),
+    ("a save made meanwhile waits for the next pass", S, 'e.kind == "TimestampMismatchError"', 'e.kind == "Nothing"',
+     T + "AcceptTest.test_a_save_made_meanwhile_leaves_it_accepted_for_the_next_pass"),
+    ("a later count reads from the last Done run", S, "        start = last or btg.stamp(first)", "        start = btg.stamp(first)",
+     T + "CountTest.test_a_later_count_reads_only_what_is_new_and_counts_each_basket_once"),
+    ("a failed run moves no watermark", S, '        got = door.rows(btg.RUN, ["read_to"], [["status", "=", btg.DONE]],',
+     '        got = door.rows(btg.RUN, ["read_to"], [],', T + "CountTest.test_a_count_stopped_half_way_never_counts_a_basket_twice"),
+    ("the count runs once in its hour", S, "        return now.hour == btg.COUNT_HOUR and last <", "        return now.hour == btg.COUNT_HOUR or last <",
+     T + "CountTest.test_the_count_runs_once_at_one_on_the_sites_clock_or_while_behind"),
+    ("a count behind runs at any hour", S,
+     "        if not last or last < btg.stamp(now - datetime.timedelta(days=btg.BEHIND_DAYS)):", "        if not last:",
+     T + "CountTest.test_the_count_runs_once_at_one_on_the_sites_clock_or_while_behind"),
+    ("a return and a quote are not baskets", S,
+     '    return [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "in", btg.MODES]] + (extra or [])',
+     '    return [["docstatus", "=", 1]] + (extra or [])', T + "CountTest.test_a_return_and_a_quote_are_not_baskets"),
+    ("what is old is deleted", S, '[["week", "<", cut]]', '[["week", "<", "1900-01-01"]]',
+     T + "CountTest.test_what_is_older_than_13_weeks_is_deleted"),
+    ("the last ten minutes wait", S, "        end = btg.stamp(now - datetime.timedelta(minutes=btg.MARGIN_MINUTES))",
+     "        end = btg.stamp(now)", T + "CountTest.test_the_first_count_reads_13_weeks_and_suggests_what_passes_the_bars"),
+    ("a count stops reading in time", S, "            while upto < end and (upto == start or self.clock() < deadline - KEEP_S):",
+     "            while upto < end:", T + "CountTest.test_a_first_count_with_little_time_reads_what_it_can_and_the_next_pass_goes_on"),
+    ("the library copy needs its prefix", S, "        if self.app and not prefix:", "        if False:",
+     T + "SettingsTest.test_the_library_copy_needs_its_prefix"),
+    ("a retry suggests for every main item it read", S, "            out[\"suggested\"] = self.suggest(door, touched, cut)",
+     "            out[\"suggested\"] = self.suggest(door, sorted({k[0] for k in adds}), cut)",
+     T + "CountTest.test_a_retry_after_a_failed_first_count_still_suggests"),
+    ("a count reads one day even with no time left", S, "(upto == start or self.clock() < deadline - KEEP_S)",
+     "(self.clock() < deadline - KEEP_S)", T + "CountTest.test_with_no_time_left_a_count_still_reads_one_day"),
+    ("the third bar counts baskets, not lines", S, '"count(distinct `tabPOS Invoice`.name) as n"', 'f"count({pos}.name) as n"',
+     T + "CountTest.test_the_first_count_reads_13_weeks_and_suggests_what_passes_the_bars"),
+    ("no answer from the item save waits", S, "if e.code is None or e.code >= 500 or e.kind", "if e.kind",
+     T + "AcceptTest.test_no_answer_from_the_item_save_waits_for_the_next_pass"),
+    ("a refusal marks only the companions being added", S, 'refused += [(s, why) for s in offered if s["companion"] in new]',
+     "refused += [(s, why) for s in offered]", T + "AcceptTest.test_a_refusal_marks_only_the_companions_the_save_was_adding"),
+    ("a failed clock read counts nothing", S,
+     '        name = (door.doc("System Settings", "System Settings") or {}).get("time_zone") or SITE_DEFAULT_ZONE',
+     '        name = "UTC"', T + "CountTest.test_a_failed_clock_read_counts_nothing_this_pass"),
+    ("a disabled main item is never read", S, '[["item_group", "in", b], ["disabled", "=", 0]]', '[["item_group", "in", b]]',
+     T + "CountTest.test_a_disabled_main_item_is_never_read"),
+    ("a basket's week is its posting date's", R, '        week = week_of(b["day"])', '        week = week_of(b["made"])',
+     T + "CountTest.test_a_sale_made_after_the_mark_counts_in_the_week_of_its_posting_date"),
+    ("the merchandisers are e-mailed", "manifest.json", '"receiver_by_role": "PP BTG Merchandiser"',
+     '"receiver_by_role": "PP BTG Integration"', M + "ManifestTest.test_the_merchandisers_hear_once_when_a_count_made_suggestions"),
+]
+
+def run(name, path, anchor, mutant, test) -> tuple[str, str]:
+    tmp = tempfile.mkdtemp(prefix="s77-canary-")
+    try:
+        kit = os.path.dirname(os.path.dirname(ROOT))
+        dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
+        shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "screenshots"))
+        for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
+            shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
+        base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                              capture_output=True, text=True, timeout=120)
+        if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing
+            return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
+        f = os.path.join(dest, path)
+        src = open(f, encoding="utf-8").read()
+        if src.count(anchor) != 1:
+            return "BROKEN", f"anchor found {src.count(anchor)} times"
+        open(f, "w", encoding="utf-8").write(src.replace(anchor, mutant))
+        if f.endswith(".py"):
+            py_compile.compile(f, doraise=True)
+        p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                           capture_output=True, text=True, timeout=120)
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        return ("RED" if p.returncode else "GREEN"), last
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    bad = 0
+    for c in CANARIES:
+        verdict, last = run(*c)
+        bad += verdict != "RED"
+        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    sys.exit(1 if bad else 0)

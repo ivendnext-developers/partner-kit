@@ -10,7 +10,7 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-related: extended-warranty-as-item, add-on-by-unit-or-customer, own-screen-in-shop-frame
+related: extended-warranty-as-item, add-on-by-unit-or-customer, own-screen-in-shop-frame, companions-from-what-customers-buy-together
 verified: read from the product's notes 2026-10-27 · POS 2.1.0; nothing run for this card: the nearest is the card extended-warranty-as-item, whose set-up (one group of non-stock service items) was run on a sandbox
 ---
 ## What you build
