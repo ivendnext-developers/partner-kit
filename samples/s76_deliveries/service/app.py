@@ -89,9 +89,8 @@ NO_DRIVER = ("Your login is not a driver's yet. Ask your manager to open your Dr
              "your login.")
 NOT_YOURS = "This stop is not on one of your runs today. Go back and open it again."
 BOOKED = "The store has booked this stop's goods back: it takes no more changes."
-LATE = ("Your page ran out. Open Today's deliveries again from iVendNext, then tap Send again: what you recorded is kept "
-        "on this phone.")
-UNREACHABLE = "iVendNext did not answer. Tap Send again."
+LATE = ("Your page ran out. Open Today's deliveries again: what you recorded is kept on this phone and goes when it opens.")
+UNREACHABLE = "iVendNext did not answer. What you recorded is kept on this phone: tap Send again in a minute."
 
 
 class TenantError(Exception):

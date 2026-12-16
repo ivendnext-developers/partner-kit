@@ -15,7 +15,7 @@ iVendNext plans a delivery run on its own *Delivery Trip*: a vehicle, a driver a
 
 ## At the door
 
-The driver taps a stop, then **Delivered**, **Refused in part** or **Not delivered**. Delivered and Refused in part need the name of the person who took the goods and a signature or a photo; Refused in part also needs how many of each line came back; both refusals need a reason. With no signal, the page keeps the proof on the phone until **Send again**.
+The driver taps a stop, then **Delivered**, **Refused in part** or **Not delivered**. Delivered and Refused in part need the name of the person who took the goods and a signature or a photo; Refused in part also needs how many of each line came back; both refusals need a reason. With no signal, the page keeps the proof on the phone; it goes when the signal is back, or with **Send again**. Tapping the address opens the phone's own maps app.
 
 ## Limits
 
