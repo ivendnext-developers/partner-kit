@@ -11,7 +11,7 @@ recipe: recipes/deliveries.md
 sample: samples/s76_deliveries
 request: -
 related: shipments-and-delivery-trips
-verified: 2026-12-16 · laptop (28 tests, 25 of 25 canaries RED) · our test bench, v16 (a van, two drivers with their logins, three delivery notes on two trips: each driver saw only their own stops; Delivered with a signature and a photo, Refused in part and Not delivered kept as proofs read only by the planner, under each delivery note and trip; Booked back by the planner)
+verified: 2026-12-16 · laptop (30 tests) · our test bench, v16 (a van, two drivers as Light users, three delivery notes on two trips: each driver landed on /delivery, never opened the Desk and saw only their own stops; Delivered with a signature and a photo, Refused in part and Not delivered kept as proofs read only by the planner, under each delivery note and trip; Booked back by the planner)
 ---
 ## What you build
 A page for drivers, who open it on their own phones at `/delivery` and never the Desk, listing their own trips of today from iVendNext's *Delivery Trip* (its vehicle, driver and delivery notes as stops, in order), and a *Proof* record per stop, your manifest's own: Delivered or Refused in part with who took the goods and a signature or photo kept as private files (and, for a refusal, the lines that came back), or Not delivered. Each proof carries the delivery note's store, so a planner limited to a store sees only its proofs. A workflow takes the proofs with goods back to *Booked back*; only the planner's role reads them, under each delivery note and trip.
