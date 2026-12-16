@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/deliveries.md
 sample: samples/s76_deliveries
 request: -
+related: shipments-and-delivery-trips
 verified: 2026-12-16 · laptop (28 tests, 25 of 25 canaries RED) · our test bench, v16 (a van, two drivers with their logins, three delivery notes on two trips: each driver saw only their own stops; Delivered with a signature and a photo, Refused in part and Not delivered kept as proofs read only by the planner, under each delivery note and trip; Booked back by the planner)
 ---
 ## What you build
