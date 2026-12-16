@@ -34,8 +34,9 @@ def context(user, now=NOW, life=900, secret=SECRET):
     return b(raw) + "." + b(hmac.new(secret.encode(), raw, hashlib.sha256).digest())
 
 
-class Shop:
+class Retailer:
     def __init__(self):
+        self.zone = "UTC"
         self.db = {"Driver": {"D1": {"name": "D1", "full_name": "Ravi", "user": "ravi@x", "status": "Active"},
                               "D2": {"name": "D2", "full_name": "Sam", "user": "sam@x", "status": "Active"}},
                    dlv.PROOF: {}, "File": {}}
@@ -44,14 +45,16 @@ class Shop:
                       {"name": "T2", "departure_time": "2025-12-16 09:00:00", "driver": "D2", "docstatus": 1,
                        "stops": [("s3", 1, "DN3", "C3")]},
                       {"name": "T0", "departure_time": "2025-12-15 08:00:00", "driver": "D1", "docstatus": 1,
-                       "stops": [("s0", 1, "DN0", "C0")]}]
+                       "stops": [("s0", 1, "DN0", "C0")]},
+                      {"name": "T3", "departure_time": "2025-12-17 00:30:00", "driver": "D1", "docstatus": 1,
+                       "stops": [("s4", 1, "DN4", "C4")]}]
         self.notes = {"DN1": [("r1", "TABLE", 1)], "DN2": [("r2", "CHAIR", 4)], "DN3": [("r3", "SOFA", 1)],
-                      "DN0": [("r0", "LAMP", 1)]}
+                      "DN0": [("r0", "LAMP", 1)], "DN4": [("r4", "RUG", 1)]}
         self.n = 0
 
     def doc(self, doctype, name):
         if doctype == "System Settings":
-            return {"time_zone": "UTC"}
+            return {"time_zone": self.zone}
         return dict(self.db[doctype][name])
 
     def rows(self, doctype, fields, filters, limit=500, order_by="", group_by=""):
@@ -94,9 +97,10 @@ class Shop:
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.shop = Shop()
+        self.site = Retailer()
         self.svc = app.Service({"IVN_SHOP_URL": "https://chain.example.com", "IVN_SHOP_KEY": "k:s",
-                                "IVN_TODAY_SECRET": SECRET}, tenant=self.shop, now=lambda: NOW)
+                                "IVN_TODAY_SECRET": SECRET}, tenant=self.site, now=lambda: self.now)
+        self.now = NOW
 
     def call(self, verb, **body):
         code, raw, _ = self.svc.handle("POST", f"/dlv/api/{verb}", {}, json.dumps(body).encode())
@@ -107,7 +111,7 @@ class Base(unittest.TestCase):
         return self.call("open", ctx=context(user))
 
     def proof(self, stop):
-        return [p for p in self.shop.db[dlv.PROOF].values() if p["stop"] == stop][0]
+        return [p for p in self.site.db[dlv.PROOF].values() if p["stop"] == stop][0]
 
 
 class OpeningTest(Base):
@@ -121,6 +125,13 @@ class OpeningTest(Base):
         self.assertEqual(self.open(user=None)["state"], "no_user")
         self.assertEqual(self.open(user="clerk@x")["state"], "no_driver")
 
+    def test_a_session_lasts_a_shift_then_runs_out(self):
+        t = self.open()["t"]
+        self.now = NOW + 11 * 3600
+        self.assertEqual(self.call("stops", t=t)["state"], "ok")
+        self.now = NOW + app.SESSION_S + 1
+        self.assertEqual(self.call("stops", t=t)["state"], "late")
+
     def test_a_forged_session_is_refused(self):
         t = self.open()["t"]
         body, sig = t.split(".")
@@ -132,7 +143,12 @@ class StopsTest(Base):
         t = self.open()["t"]
         got = self.call("stops", t=t)["stops"]
         self.assertEqual([s["stop"] for s in got], ["s1", "s2"])          # not Sam's s3, not yesterday's s0
-        self.assertEqual(got[0]["items"][0]["item"], "TABLE")
+        self.assertEqual(got[0]["items"][0]["item"], "TABLE")             # and not tomorrow's s4 (leaves 00:30)
+
+    def test_today_is_the_sites_own_date(self):
+        self.site.zone = "Pacific/Kiritimati"                               # 10:13 UTC is already the 17th there
+        got = self.call("stops", t=self.open()["t"])["stops"]
+        self.assertEqual([s["stop"] for s in got], ["s4"])
 
 
 class RecordTest(Base):
@@ -144,10 +160,18 @@ class RecordTest(Base):
         self.assertEqual((p["workflow_state"], p["received_by"], p["recorded_by"], p["driver"]),
                          (dlv.S_DELIVERED, "Asha", "ravi@x", "D1"))
         self.assertTrue(p["signature"].endswith(".png") and p["photo"].endswith(".jpg"))
-        self.assertTrue(all(f["is_private"] == 1 and f["attached_to_doctype"] == dlv.PROOF for f in self.shop.db["File"].values()))
-        self.assertEqual(sorted(f["attached_to_field"] for f in self.shop.db["File"].values()), ["photo", "signature"])
+        self.assertTrue(all(f["is_private"] == 1 and f["attached_to_doctype"] == dlv.PROOF for f in self.site.db["File"].values()))
+        self.assertEqual(sorted(f["attached_to_field"] for f in self.site.db["File"].values()), ["photo", "signature"])
         self.call("record", t=t, stop="s1", outcome="Delivered", received_by="Asha", signature=PNG, photo=JPG)
-        self.assertEqual((len(self.shop.db[dlv.PROOF]), len(self.shop.db["File"])), (1, 2))   # sent twice: one of each
+        self.assertEqual((len(self.site.db[dlv.PROOF]), len(self.site.db["File"])), (1, 2))   # sent twice: one of each
+
+    def test_a_second_visit_after_nobody_home_needs_its_own_signature_or_photo(self):
+        t = self.open()["t"]
+        self.call("record", t=t, stop="s1", outcome="Not delivered", reason="Nobody home")
+        self.assertIn("signature", self.call("record", t=t, stop="s1", outcome="Delivered", received_by="Asha")["why"])
+        self.assertEqual(self.call("record", t=t, stop="s1", outcome="Delivered", received_by="Asha", photo=JPG)["state"], "saved")
+        a = self.call("record", t=t, stop="s1", outcome="Delivered", received_by="Asha Rao")      # a correction keeps the photo
+        self.assertEqual((a["state"], self.proof("s1")["received_by"]), ("saved", "Asha Rao"))
 
     def test_delivered_needs_a_signature_or_a_photo(self):
         t = self.open()["t"]

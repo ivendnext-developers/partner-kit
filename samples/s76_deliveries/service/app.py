@@ -11,8 +11,8 @@
 
 **Who records.** The retailer's Desk opens the page for the roles its manifest names (the driver's) and signs its
 context with the page's own secret, with the signed-in user in it (``page_send_user``). ``/dlv/api/open`` checks that
-signature and its expiry, finds the *Driver* whose ``user`` is that user, and hands the page a session of its own (four
-hours, a day's run). The page lists only that driver's own submitted trips of the site's today, and a proof is kept only
+signature and its expiry, finds the *Driver* whose ``user`` is that user, and hands the page a session of its own (twelve
+hours, a shift). The page lists only that driver's own submitted trips of the site's today, and a proof is kept only
 for a stop of one of them, under that user's name. The page holds no secret.
 
 **What it writes** (as the app's own user, through the record API): one *Proof* per stop (the app's own record) with
@@ -73,7 +73,7 @@ SET_UP = ("PermissionError",)
 TWICE = ("UniqueValidationError", "DuplicateEntryError")
 READ_S = 6.0
 CONTEXT_SKEW_S = 60
-SESSION_S = 4 * 3600                 # the page's own session; a day's run opens the page again from Desk
+SESSION_S = 12 * 3600                # the page's own session: one driver's shift
 SESSION_TAG = b"dlv-session|"        # what a session's signature covers besides its body: never a context's bytes
 ZONE_KEEP_S = 3600
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
@@ -89,7 +89,8 @@ NO_DRIVER = ("Your login is not a driver's yet. Ask your manager to open your Dr
              "your login.")
 NOT_YOURS = "This stop is not on one of your runs today. Go back and open it again."
 BOOKED = "The store has booked this stop's goods back: it takes no more changes."
-LATE = "Your page ran out. Open Today's deliveries again: what you recorded is kept."
+LATE = ("Your page ran out. Open Today's deliveries again from iVendNext, then tap Send again: what you recorded is kept "
+        "on this phone.")
 UNREACHABLE = "iVendNext did not answer. Tap Send again."
 
 
@@ -423,7 +424,8 @@ class Service:
         if mine is None:
             raise _Answer(200, _refused(NOT_YOURS))
         why = dlv.check(mine, body)
-        if body.get("outcome") == dlv.DELIVERED and not why and not (sign or photo or (mine.get("proof") or {}).get("outcome")):
+        if body.get("outcome") == dlv.DELIVERED and not why and not (
+                sign or photo or (mine.get("proof") or {}).get("outcome") == dlv.DELIVERED):   # a delivery kept before keeps its pictures
             why = "Take the signature or a photo."
         if why:
             raise _Answer(200, _refused(why))

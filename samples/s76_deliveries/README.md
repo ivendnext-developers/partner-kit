@@ -39,11 +39,11 @@ More: the [recipe](../../recipes/deliveries.md).
 
 **The customer sets, in this order:**
 
-1. A **Vehicle** for each van (its plate, make and model).
-2. A **Driver** for each driver, with **User** set to their iVendNext login. Give the driver the role **PP DLV Driver** and nothing else: the page needs a Desk login, and the driver sees only the page.
-3. The role **PP DLV Planner** for whoever plans the runs and books back returns, with Stock User to make delivery trips.
-4. Each day, a **Delivery Trip** per van: its driver, its vehicle, today's departure time and the delivery notes as stops (**Get stops from** fills them), then submit it.
-5. On the app's page **Today's deliveries**, consent and switch it on (it installs switched off).
+1. Install the app, then on its page **Today's deliveries** (*Retail Extension Subscription*) tick the consent and **Enabled**: the kit's install leaves it switched off. (The App library's install records the consent and switches it on.)
+2. A **Vehicle** for each van: its plate, make and model, and the other details Desk asks for.
+3. A login for each driver with the role **PP DLV Driver** and nothing else (the page needs a Desk login; the driver sees only the page), and a **Driver** record with **User** set to that login. One login a driver: a second phone signing in ends the first one's session.
+4. The role **PP DLV Planner** for whoever plans the runs and books back returns, with Stock User to make delivery trips.
+5. Each day, a **Delivery Trip** per van: its driver, its vehicle, today's departure time and the delivery notes as stops (**Get stops from** fills them), then submit it. Drivers open the page from `/app/partner-page`.
 
 What the app's role may do, and no more:
 

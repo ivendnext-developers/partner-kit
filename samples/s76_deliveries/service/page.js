@@ -1,7 +1,8 @@
 /* S76 — the driver's page. It holds no secret: the retailer's Desk opens it with a signed context in the address's
    fragment (#ctx=…), which the page sends once to its own server and takes out of the address bar; the server answers
-   with a session of its own, kept for this tab only. A proof that could not be sent (no signal at the door) is kept on
-   this phone, under the driver who recorded it, and sent with "Send again". The shape is S66's page. */
+   with a session of its own, kept for this tab only. A proof is kept on this phone, under the driver who recorded it,
+   before it is sent, and taken off only once the server has kept it (or refused it, with the reason shown): with no
+   signal at the door the driver carries on with the next stop and taps "Send again" later. The shape is S66's page. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -22,12 +23,13 @@
   }
   function trouble(a) {
     if (a.state === "late" || a.state === "not_set_up" || a.state === "no_driver") { note(a.why || "Open Today's deliveries again from iVendNext."); return true; }
-    if (a.state === "unavailable" || a.state === "unknown") { note(a.why || "iVendNext did not answer. Tap Send again."); return true; }
+    if (a.state === "unavailable" || a.state === "unknown") { note(a.why || "No signal: what you record is kept on this phone. Tap Send again when you have one."); return true; }
     return false;
   }
 
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function day(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? (+m[3]) + " " + MONTHS[+m[2] - 1] + " " + m[1] : (iso || ""); }
+  function who(s) { return s.customer_name || s.customer || ""; }
 
   /* ── opening ── */
   function start() {
@@ -48,37 +50,41 @@
     load();
   }
 
-  /* ── the day's stops ── */
+  /* ── the day's stops: read from the server, drawn from what the page last read when there is no signal ── */
   function load() {
-    show("stop", false); show("back", false); note("");
     return post("stops", {}).then(function (a) {
-      if (trouble(a)) return;
-      state.stops = a.stops || [];
-      var box = $("stops"); box.textContent = "";
-      if (!state.stops.length) box.appendChild(make("p", "dlv-muted", "No delivery run is planned for you today."));
-      var unsent = unsentAll();
-      state.stops.forEach(function (s, i) {
-        var p = s.proof, waiting = unsent[state.user + "|" + s.stop];
-        var b = make("button", "ivn-btn dlv-item" + (p ? (p.outcome === "Delivered" ? " is-done" : " is-back") : "")); b.type = "button";
-        b.appendChild(make("span", "dlv-item-title", (i + 1) + ". " + (s.customer_name || s.customer)));
-        b.appendChild(make("span", "dlv-item-sub", (s.address || "").split("\n")[0]));
-        b.appendChild(make("span", "dlv-item-sub", waiting ? "Not sent yet" : p ? p.outcome + (p.received_by ? " · " + p.received_by : "") : s.items.length + (s.items.length === 1 ? " line" : " lines")));
-        b.addEventListener("click", function () { openStop(s); });
-        box.appendChild(b);
-      });
-      show("list", true);
+      if (a.state === "ok") state.stops = a.stops || [];
+      else if (!state.stops.length) { trouble(a); return; }
+      else trouble(a);
+      draw();
     });
+  }
+  function draw() {
+    show("stop", false); show("back", false);
+    var box = $("stops"); box.textContent = "";
+    if (!state.stops.length) box.appendChild(make("p", "dlv-muted", "No delivery run is planned for you today. If you expected one, ask your planner whether it is submitted."));
+    var unsent = unsentAll();
+    state.stops.forEach(function (s, i) {
+      var p = s.proof, waiting = unsent[state.user + "|" + s.stop];
+      var b = make("button", "ivn-btn dlv-item" + (p ? (p.outcome === "Delivered" ? " is-done" : " is-back") : "")); b.type = "button";
+      b.appendChild(make("span", "dlv-item-title", (i + 1) + ". " + who(s)));
+      b.appendChild(make("span", "dlv-item-sub", (s.address || "").split("\n")[0]));
+      b.appendChild(make("span", "dlv-item-sub", waiting ? waiting.body.outcome + " · not sent yet" : p ? p.outcome + (p.received_by ? " · " + p.received_by : "") : s.items.length + (s.items.length === 1 ? " line" : " lines")));
+      b.addEventListener("click", function () { openStop(s); });
+      box.appendChild(b);
+    });
+    show("list", true);
   }
 
   /* ── one stop ── */
   function openStop(s) {
     state.stop = s; state.outcome = null; state.photo = null; clearPad(); note("");
     show("list", false); show("back", true); show("stop", true);
-    text($("s-who"), s.customer_name || s.customer);
+    text($("s-who"), who(s));
     text($("s-where"), s.address || "");
     var call = $("s-call"); call.textContent = "";
     var phone = s.phone || "";
-    if (phone) { var a = make("a", "ivn-btn ivn-btn-sm", "Call " + phone); a.href = "tel:" + phone.replace(/[^\d+]/g, ""); call.appendChild(a); }
+    if (phone) { var a = make("a", "ivn-btn dlv-big", "Call " + phone); a.href = "tel:" + phone.replace(/[^\d+]/g, ""); call.appendChild(a); }
     else if (s.contact) call.appendChild(make("span", "dlv-muted", s.contact));
     var ul = $("s-items"); ul.textContent = "";
     s.items.forEach(function (it) { var li = make("li"); li.appendChild(make("span", null, it.item_name)); li.appendChild(make("span", null, it.qty + " " + it.uom)); ul.appendChild(li); });
@@ -137,7 +143,7 @@
     });
   }
 
-  /* ── saving ── */
+  /* ── saving: what the door needs is checked here, so a proof kept with no signal is one the server will take ── */
   function body() {
     var s = state.stop, b = { stop: s.stop, outcome: state.outcome, note: $("note-in").value };
     if (state.outcome === "Delivered") {
@@ -152,47 +158,69 @@
     }
     return b;
   }
+  function missing(b) {
+    if (b.outcome === "Delivered" && !String(b.received_by || "").trim()) return "Type the name of the person who took the goods.";
+    if (b.outcome === "Delivered" && !b.signature && !b.photo && !(state.stop.proof && state.stop.proof.outcome === "Delivered")) return "Take the signature or a photo.";
+    if (b.outcome !== "Delivered" && !b.reason) return "Pick why.";
+    if (b.outcome === "Refused in part" && !b.lines.some(function (x) { return x.qty > 0; })) return "Set how many of each refused line came back.";
+    return "";
+  }
   $("save").addEventListener("click", function () {
     if (!state.stop || !state.outcome) return;
-    var b = body();
+    var b = body(), why = missing(b);
+    if (why) { note(why); return; }
+    keepUnsent(b);                                   // kept first: a hang, a closed tab or a run-out page loses nothing
     $("save").disabled = true;
     send(b).then(function (a) {
       $("save").disabled = false;
-      if (a.state === "saved") { note(""); load(); return; }
-      if (a.state === "refused") { note(a.why); return; }
-      if (a.state === "unavailable") { keepUnsent(b); note("No connection: it is kept on this phone. Tap Send again when you have a signal."); load(); return; }
-      trouble(a);
+      if (a.state === "saved") { dropUnsent(b.stop); note(""); load(); return; }
+      if (a.state === "refused") { dropUnsent(b.stop); note(a.why); return; }
+      trouble(a); draw();
     });
   });
   function send(b) { return post("record", JSON.parse(JSON.stringify(b))); }
 
-  /* ── proofs not sent yet: kept on this phone, under the driver who recorded them, until they are ── */
+  /* ── proofs not sent yet: kept on this phone, under the driver who recorded them, until the server answers ── */
   function stored() { try { return JSON.parse(localStorage.getItem(KEY_UNSENT) || "{}"); } catch (e) { return {}; } }
+  function save(u) { try { localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); return true; } catch (e) { return false; } }
   function unsentAll() { var all = stored(), mine = {}; Object.keys(all).forEach(function (k) { if (all[k].user === state.user) mine[k] = all[k]; }); return mine; }
   function keepUnsent(b) {
     var u = stored(); u[state.user + "|" + b.stop] = { user: state.user, body: b };
-    try { localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); }
-    catch (e) { delete u[state.user + "|" + b.stop].body.photo; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); note("The phone is full: the photo was not kept. Take it again when you send."); }
+    if (!save(u)) {
+      delete u[state.user + "|" + b.stop].body.photo;
+      if (!save(u)) note("The phone is full: this stop is not kept. Send it now or free some space.");
+      else note("The phone is full: the photo was not kept. Take it again when you send.");
+    }
     unsentBar();
   }
-  function dropUnsent(stop) { var u = stored(); delete u[state.user + "|" + stop]; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); unsentBar(); }
+  function dropUnsent(stop) { var u = stored(); delete u[state.user + "|" + stop]; save(u); unsentBar(); }
   function unsentBar() {
     var n = Object.keys(unsentAll()).length;
     text($("unsent-words"), n === 1 ? "1 stop is not sent yet." : n + " stops are not sent yet.");
     show("unsent", n > 0);
   }
   $("resend").addEventListener("click", function () {
-    var u = unsentAll();
+    var u = unsentAll(), names = {}, refused = [], stopped = null;
+    state.stops.forEach(function (s) { names[s.stop] = who(s); });
+    $("resend").disabled = true;
     Object.keys(u).reduce(function (p, k) {
       return p.then(function () {
+        if (stopped) return;
         return send(u[k].body).then(function (a) {
-          if (a.state === "saved" || a.state === "refused") dropUnsent(u[k].body.stop);
-          if (a.state === "refused") note(a.why); else if (a.state !== "saved") trouble(a);
+          if (a.state === "saved") dropUnsent(u[k].body.stop);
+          else if (a.state === "refused") { dropUnsent(u[k].body.stop); refused.push((names[u[k].body.stop] || "A stop") + ": " + a.why); }
+          else stopped = a;
         });
       });
-    }, Promise.resolve()).then(load);
+    }, Promise.resolve()).then(function () {
+      $("resend").disabled = false;
+      return load();
+    }).then(function () {
+      if (refused.length) note("Not kept: " + refused.join(" · "));
+      else if (stopped) trouble(stopped);
+    });
   });
 
-  $("back").addEventListener("click", load);
+  $("back").addEventListener("click", function () { note(""); load(); });
   start();
 })();

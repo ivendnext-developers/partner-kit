@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """S76's canaries: each test that guards a stop's order, what each outcome needs, a refusal within what was delivered,
 the lines that come back, the proof's state, the driver's own trips of today, a stop on another driver's run, a
-signature or photo for a delivery, a picture that is not one, a picture sent twice, a booked-back stop, a forged session,
+signature or photo for a delivery (a second visit too), a picture that is not one, a picture sent twice, a booked-back stop, a session's end, the site's own date, a forged session,
 a login that is no driver's, the page's files and the library copy's prefix, must go RED when that check is removed. For
 each mutation this copies the sample (and the kit folders it uses) to a temporary folder, runs the one test named on the
 unmutated copy (it must pass, else BROKEN), applies ONE change (the anchor must match exactly once, and a Python mutant
@@ -62,6 +62,15 @@ CANARIES = [
      '        if False:\n            raise _Answer(200, {"state": "no_driver"', T + "OpeningTest.test_a_forged_run_out_userless_or_non_driver_context_is_refused"),
     ("only the page's own files are served", S, "                    if rest in STATIC:", "                    if rest in STATIC or rest == \"app.py\":",
      T + "PageTest.test_the_page_and_its_files_are_served_and_nothing_else"),
+    ("a session runs out after a shift", S, "        if self.now() > claims[\"x\"]:", "        if False:",
+     T + "OpeningTest.test_a_session_lasts_a_shift_then_runs_out"),
+    ("tomorrow's trips are not today's", S, '             ["departure_time", "<", f"{(today + datetime.timedelta(days=1)).isoformat()} 00:00:00"]], limit=500)',
+     '             ["departure_time", "<", "9999"]], limit=500)', T + "StopsTest.test_a_driver_sees_only_their_own_trips_of_today_in_order"),
+    ("the site's own date", S, "        return datetime.datetime.fromtimestamp(self.now(), zone)",
+     "        return datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc)", T + "StopsTest.test_today_is_the_sites_own_date"),
+    ("a second visit needs its own picture", S, '                sign or photo or (mine.get("proof") or {}).get("outcome") == dlv.DELIVERED):',
+     '                sign or photo or (mine.get("proof") or {}).get("outcome")):',
+     T + "RecordTest.test_a_second_visit_after_nobody_home_needs_its_own_signature_or_photo"),
     ("the library copy needs its prefix", S, "        if self.app and not prefix:", "        if False:", T + "PageTest.test_the_library_copy_needs_its_prefix"),
 ]
 
