@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ f2892014a744, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ a37bbf6b4183, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -128,7 +128,9 @@ type's permission rows, a notification's recipients, a report, a chart, a workfl
 button, a page, a save rule's bypass) is created at install, as named, with no one in it. A role named with the
 app's prefix is the app's own and goes when no installed app uses it; any other name (*PO Approver*) is the shop's from
 then on and stays at uninstall. A role the site already has is used as it is. The summary lists them: *Roles it uses: …
-Those this site lacks are created empty.* A role the shop made itself is never removed. A manifest may not use another
+Those this site lacks are created empty.* A role your manifest names only
+   in the `page_roles` of a page with a [short address](partner_page.md#people-who-never-open-the-desk) is created
+   without Desk access, so a person who holds nothing else never opens the Desk; every other role works in Desk. A role the shop made itself is never removed. A manifest may not use another
 installed app's fiscal writer role. A permission row's rights that the manifest leaves out are off. Every record type the app makes also gives **System Manager every right**, unless
 the manifest already gives System Manager its own row at level 0 (then that row, as written), so the shop's
 administrator can use the app at once and hand it to any role with Desk's own *Role Permissions Manager* and the
@@ -362,7 +364,7 @@ A manifest report is a Report Builder report over one record type (`ref_doctype`
 its `columns`, in that order, its `filters` applied, and with a totals row when `add_total_row` is set. (A report installed before 2.0.0.654 opened with Desk's default columns instead. It gets its own columns when
 its app is reinstalled, or updated with that report changed: an update leaves an unchanged report as it is.)
 A report, a number card or a chart over a shop's record type may name a field the same manifest adds to it
-(`custom_fields`), in one package: the install makes your fields first. So may a date notification's `date_changed` and
+(`custom_fields`), in one package: the install makes your fields first. So may a date notification's `date_changed` (or a time notification's `datetime_changed`) and
 its `{{ doc.field }}` placeholders.
 
 **Columns from one table of the record.** A column or a filter may name a field of the record's rows as
@@ -403,9 +405,10 @@ type, as the shop's administrator can in Desk: *mail the buyer when a Purchase O
 print attached*. The consent names each recipient. Two limits:
 
 - On **the till's own records** (the sale, the day's opening and close, the records the till's booking writes, and
-  Customer, Contact and Address) it is only **Days Before** or **Days After** a date. Any other event runs inside the
-  till's save, and an error in it would stop the sale. iVendFramework sends the two date events once a day from its
-  scheduler, never in a save.
+  Customer, Contact and Address) it is only **Days Before** or **Days After** a date, or **Minutes Before** or **Minutes After** a time (v16; its
+  `datetime_changed` names the Datetime field and `minutes_offset` is 10 or more). Any other event runs inside the
+  till's save, and an error in it would stop the sale. iVendFramework sends these four events from its scheduler,
+  the *Days* pair once a day and the *Minutes* pair through the day, never in a save.
 - E-mail or the in-app bell, to the shop's own people (by role, or by a field of the record): never to an address
   the manifest names, which the consent could not show.
 - A `condition` compares the record's own fields with plain values (`doc.grand_total > 50000 and doc.status ==
@@ -425,6 +428,11 @@ print attached*. The consent names each recipient. Two limits:
 
 - A Date field the same manifest adds to a shop's record type (`custom_fields`) may carry the reminder, and a
   placeholder may name any field it adds: the install makes your fields before your notifications.
+- An hour before a booked pick-up is the same notification with the *Minutes* pair (v16 sites; a v15 site refuses
+  the event): `"event": "Minutes Before", "datetime_changed": "pp_exp_pickup_at", "minutes_offset": 60` in place of
+  `days_in_advance` and `date_changed`. *Check* refuses a *Minutes* event with no `datetime_changed`, or a
+  `minutes_offset` missing or under 10, as the install would. A Datetime field the manifest adds (`custom_fields`,
+  named with your prefix as every field you add to a shop's record type) may carry it.
 
 **What the shop accepts, as it does for the same notification set by hand in Desk:**
 
@@ -614,7 +622,7 @@ elements, and every new outside address), consent, update. An update:
   workspaces; webhooks; and services. Each element's current form is saved on the package first; a change writes what
   the new version states, and a property it leaves out keeps the value it had — except a service, which is written
   whole: a property it leaves out (its settings) is cleared, and *may approve* is cleared (the shop grants it again
-  with the consent). *When the service is down*, *Who may open the Desk page*, its order (`sequence`) and its time to
+  with the consent). *When the service is down*, *Who may open the page*, its order (`sequence`) and its time to
   answer stay the shop's when they differ from what the old version said; if the shop never changed them, the new
   version's apply, or the product's default where it names none, and a new version that moves a down answer still
   asks. On a payer service the
@@ -705,7 +713,7 @@ leave the site with it. The export holds every child table whole, in one file, s
 makes a large file. Two paths outside the uninstall remove child rows without a fresh export: **Finish** on a failed
 install, and the undo of a failed update (rows typed into the update's new field before the undo); the update's own
 export was written before those rows existed. The uninstall deletes those comments and that history with the
-records, so the export is where they are kept; a file attached to one of the records is kept, private, among the
+records, so the export is where they are kept; a file attached to one of the records is kept, as private or public as it was, among the
 package record's attachments (the export's `files` names the record each one was on), and the to-dos, bell
 notifications and shares that pointed at the app's records go with them. The schema is left as it was found, except four kept on purpose: a sale detail that booked sales point at (kept,
 switched off, adopted again on reinstall; if it listed your record type, it now reads *No Validation* with no record type, and a list the customer set on it stays), a workflow state or action another workflow uses, a partner module

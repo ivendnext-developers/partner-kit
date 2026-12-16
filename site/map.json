@@ -481,7 +481,7 @@
   {
    "page": "partner_page",
    "table": "calls",
-   "when": "It fires when the cashier presses the page's key on the till, or when a Desk user opens the page",
+   "when": "It fires when the cashier presses the page's key on the till",
    "sends": "Your page learns who is looking at what from a **signed context** in its address, good for 15 minutes",
    "answer": "on the till your server may **answer once** — a message, Sale Attribute rows, or both — which the cashier confirms like any till key",
    "limit": "a page that has not loaded in 10 seconds",

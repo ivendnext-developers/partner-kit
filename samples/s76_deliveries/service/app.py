@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """S76 — *Store deliveries*: the service behind the drivers' *Today's deliveries* page (standard library only).
 
-    GET  /dlv/today/                    the page (the retailer's Desk opens it with #ctx=<payload>.<signature>)
+    GET  /dlv/today/                    the page (the retailer's site frames it at /delivery, or in Desk, with #ctx=<payload>.<signature>)
     GET  /dlv/today/page.js · page.css · ivn-kit.css · ivn-kit.js
     POST /dlv/api/open      {"ctx"}                          → 200 {"t", "user", "driver", "today", …}
     POST /dlv/api/stops     {"t"}                            → 200 {"stops": […]}: the driver's own, today's
@@ -9,7 +9,7 @@
     GET  /health            200 {"ok": 1, "zones": …}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
-**Who records.** The retailer's Desk opens the page for the roles its manifest names (the driver's) and signs its
+**Who records.** The retailer's site opens the page for the roles its manifest names (the driver's) and signs its
 context with the page's own secret, with the signed-in user in it (``page_send_user``). ``/dlv/api/open`` checks that
 signature and its expiry, finds the *Driver* whose ``user`` is that user, and hands the page a session of its own (twelve
 hours, a shift). The page lists only that driver's own submitted trips of the site's today, and a proof is kept only
@@ -89,9 +89,8 @@ NO_DRIVER = ("Your login is not a driver's yet. Ask your manager to open your Dr
              "your login.")
 NOT_YOURS = "This stop is not on one of your runs today. Go back and open it again."
 BOOKED = "The store has booked this stop's goods back: it takes no more changes."
-LATE = ("Your page ran out. Open Today's deliveries again from iVendNext, then tap Send again: what you recorded is kept "
-        "on this phone.")
-UNREACHABLE = "iVendNext did not answer. Tap Send again."
+LATE = ("Your page ran out. Open Today's deliveries again: what you recorded is kept on this phone and goes when it opens.")
+UNREACHABLE = "iVendNext did not answer. What you recorded is kept on this phone: tap Send again in a minute."
 
 
 class TenantError(Exception):

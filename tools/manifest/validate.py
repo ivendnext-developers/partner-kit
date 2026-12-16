@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/business_logic/manifest_check.py,
-# at development f2892014a744e0cfa813968c66d8f0e868bf65d5. The shop's own checker (the install screen runs it) is the source;
+# at development a37bbf6b41838ace55125485e04a6cf6b6eda72e. The shop's own checker (the install screen runs it) is the source;
 # this copy lets you check a manifest before you send it, and refuses the same manifests in the same words. Everything
 # below this header equals the source. A defect here is a defect there: report it with the Kit defect form (feedback/README.md).
 """The companion manifest — the VALIDATOR. Pure Python: no framework import, no network.
@@ -405,6 +405,8 @@ NOTIFY_KEYS = {
     "condition",
     "days_in_advance",
     "date_changed",
+    "datetime_changed",  # v16's Minutes Before / Minutes After: the datetime field, and the offset
+    "minutes_offset",
     "value_changed",
     "set_property_after_alert",
     "property_value",
@@ -619,10 +621,13 @@ PRINT_SERVED_TYPES = frozenset(
         )
     ).split("|")
 )
-# P-NOTIFYDATE: the two date events match no save event (the framework's save runs only the notifications
-# whose event is the save's own); the daily scheduler sends them. So on a shop's own record type a manifest may ship
-# those two, and nothing that would read more than the record or write back into it from the scheduler.
-DATE_EVENTS = {"Days Before", "Days After"}
+# P-NOTIFYDATE: the date events match no save event (the framework's save runs only the notifications
+# whose event is the save's own); the scheduler sends them (the *Days* pair daily, v16's *Minutes* pair
+# through the day). So on a shop's own record type a manifest may ship those, and nothing that would
+# read more than the record or write back into it from the scheduler.
+MINUTES_EVENTS = {"Minutes Before", "Minutes After"}
+DATE_EVENTS = {"Days Before", "Days After"} | MINUTES_EVENTS
+MINUTES_LEAST = 10  # the framework's own floor (Notification.validate): the scheduler's pace
 
 
 _SCRIPT_RE = re.compile(r"<\s*(script|iframe|object|embed)\b|\bon[a-z]+\s*=|javascript\s*:", re.I)
@@ -747,6 +752,14 @@ def _fields(v: _V, where: str, owner: str, fields: list, engine: bool, single: b
         for k in sorted(set(f) & DEPENDS_KEYS):
             if not isinstance(f[k], str) or not _COND_RE.match(f[k].strip()):
                 v.refuse(w, fn, EVAL_REASON)
+        if f.get("hidden") and f.get("reqd") and not f.get("default"):
+            # the install's own refusal (the framework's DocField save), told here first
+            v.refuse(
+                w,
+                fn,
+                f"a field cannot be hidden and mandatory without a default: give {fn} a default, "
+                "show it, or make it optional",
+            )
         v.no_script(w, fn, f.get("description"))
         v.no_script(w, fn, f.get("label"))  # Desk writes a field's label raw too
 
@@ -934,6 +947,31 @@ def _print_format_warnings(m: dict) -> list[dict]:
     return out
 
 
+def _minutes_refusal(n: dict):
+    """A *Minutes* notification names its datetime field and an offset of 10 or more,
+    as the install's own save asks (the framework's Notification); told here, where the partner is.
+    """
+    if n.get("event") not in MINUTES_EVENTS:
+        return None
+    off = n.get("minutes_offset")
+    if not n.get("datetime_changed"):
+        return (
+            f"{n['event']} needs datetime_changed, the datetime field it counts from: name one, or "
+            "use Days Before or Days After with a date field"
+        )
+    if isinstance(off, bool) or not isinstance(off, (int, float)):
+        return (
+            f"{n['event']} needs minutes_offset as a whole number of minutes before or after "
+            f"that time to send: {MINUTES_LEAST} or more"
+        )
+    if off < MINUTES_LEAST:
+        return (
+            f"minutes_offset must be at least {MINUTES_LEAST} minutes: the site checks at that "
+            f"pace, so set {MINUTES_LEAST} or more"
+        )
+    return None
+
+
 def _notifications(v: _V):
     for i, n in enumerate(v.list_of("notifications")):
         w, name, dt = f"notifications[{i}]", n.get("name"), n.get("document_type")
@@ -948,9 +986,13 @@ def _notifications(v: _V):
             v.refuse(
                 w,
                 name,
-                f"on {dt}, one of the till's own records, a notification is Days Before or Days After "
-                "a date: any other event runs inside the till's save, and an error in it stops the sale",
+                f"on {dt}, one of the till's own records, a notification is Days Before, Days After, "
+                "Minutes Before or Minutes After a date or time: any other event runs inside the till's "
+                "save, and an error in it stops the sale",
             )
+        why = _minutes_refusal(n)
+        if why:
+            v.refuse(w, name, why)
         v.no_script(f"{w}.message", name, n.get("message"))
         # its condition, subject and message are evaluated with a Server Script's globals (database
         # writes included), inside the save that sends it: a condition is a plain comparison only
@@ -1386,7 +1428,36 @@ PAGE_KEYS = {
     "page_returns_message",
     "page_returns_sale_attributes",
     "page_height",
+    "page_route",
 }
+# the page's own short address, for people who never open the Desk (app_pages.ROUTE_RE)
+PAGE_ROUTE_RE = re.compile(r"^/[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$")
+
+
+def _page_route(v: _V, w, key, s: dict) -> None:
+    if "page_route" not in s:
+        return
+    route = s["page_route"]
+    if not isinstance(route, str) or not PAGE_ROUTE_RE.fullmatch(route):
+        v.refuse(
+            w,
+            key,
+            "page_route is / and 2 to 40 small letters, digits or hyphens, such as /delivery",
+        )
+    elif s.get("page_placement") not in ("Desk page", "Till key and Desk page"):
+        v.refuse(
+            w,
+            key,
+            "page_route is for a page that opens in Desk: set page_placement to 'Desk page' or "
+            "'Till key and Desk page', or leave page_route out",
+        )
+    elif not s.get("page_roles"):
+        v.refuse(
+            w,
+            key,
+            "name who opens the page in page_roles: with none, only Desk users may, and a "
+            "page_route is for people who never open the Desk",
+        )
 
 
 def _extension_subscriptions(v: _V):
@@ -1409,6 +1480,7 @@ def _extension_subscriptions(v: _V):
         if s.get("point") == "payer":
             _payer_settings(v, w, key, s.get("settings"))
         _roles(v, w, key, s.get("page_roles"))
+        _page_route(v, w, key, s)
 
 
 def _payer_settings(v: _V, w, key, settings) -> None:
@@ -1758,8 +1830,8 @@ def _automation_flows(v: _V):
             v.refuse(
                 w,
                 name,
-                "a flow in a package always runs as the app's own user, with its one role: "
-                "leave run_as and automation_user out",
+                "a flow in a package always runs as the app's own user, with the app's own role "
+                "(and the site's automatic Desk User role): leave run_as and automation_user out",
             )
         for k in sorted(set(f) - FLOW_KEYS - FLOW_CODE_KEYS - FLOW_USER_KEYS):
             v.refuse(

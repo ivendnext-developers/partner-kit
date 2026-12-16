@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ f2892014a744, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ a37bbf6b4183, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Event feed
 
 **Contract:** [`event_feed.v1.schema.json`](../extension_contracts/event_feed.v1.schema.json)
@@ -23,8 +23,8 @@ writes no event for you: you never receive an echo of your own writes.
 **Setting it up.** List the feed under `registered_applications` in your manifest: one feed per app,
 with every record type it follows in its `events`. The install makes the **Registered Application**
 record, switched on, and **your app's own user**, `<app>@integration.example`, named on it as the user
-whose API key you call with (`application_user`). That user holds one role, `<PREFIX> Integration` (made
-empty if your manifest does not declare it), works through the API only (it can never sign in to Desk,
+whose API key you call with (`application_user`). That user holds one role of yours, `<PREFIX> Integration` (made
+empty if your manifest does not declare it), and the site's automatic Desk User role, works through the API only (it can never sign in to Desk,
 even with a password) and takes no seat. A site that installed your app on an earlier release keeps
 the user it made then, at `<app>@integration.invalid`, and an update finds it: read the user from
 `application_user`, never build the address. A hosted app receives its key at connect (`user:<email>`); for
@@ -177,3 +177,39 @@ by your application's user, write no event.
 > handled events with `done`, record a failure
 > with `failed`, and follow `page` until it is null. Skip consolidated Sales Invoices if you also follow
 > POS Invoice.
+
+## 10. A flow that starts on an event (v16)
+
+On v16 a flow (*Automation Flow*) on the site can start on one of these events, so a sale or a till's
+close can make your app's record or send a message with no service of your own. The flow is set up on
+the site, in Desk, by the shop's administrator or your consultant. The names are the feed's own, so a
+worker and a flow read the same word.
+
+| *Custom Event* (type it exactly) | What it means | When | *Document Type* |
+|---|---|---|---|
+| `sale.booked` | A sale booked | a POS Invoice that is not a return is submitted: at a till, drained from one that sold offline, in Desk or through the API | POS Invoice |
+| `return.booked` | A return booked | a POS Invoice that is a return is submitted | POS Invoice |
+| `pos_closing_entry.on_submit` | A till's day closed | a POS Closing Entry is submitted (the day's counted takings booked) | POS Closing Entry |
+
+- **On the flow's form:** *Trigger Type* *Custom Event*; *Custom Event* the name from the first column,
+  typed exactly (it is a text box: a name typed wrong never starts the flow, and nothing says so);
+  *Document Type* the record in the last column, so the flow reads that record as `doc`; at least one
+  row in *Actions*; then tick *Enabled*.
+- **After the commit.** The event is raised once the sale or the close is saved, in a job of its own,
+  and your flow runs after that. It never slows a sale and can never refuse one: a flow that fails,
+  fails on its own run (the *Automation Run* list), and the sale stands.
+- **Whose rights.** The form's *Run As* decides: *Automation User* (the default) runs as the user named
+  in *Automation User*, Administrator unless you name another; *Triggering User* runs as the user who
+  submitted the record (the cashier, or whoever closed the day); *Document Owner* as the record's owner.
+  Name a user with only the rights the flow needs.
+- **Once a record.** A flow is queued once for a record while its run waits; an offline sale's event
+  comes when the till drains it, as in the feed.
+- **Start, not wait.** These events start a flow. A *Wait for Event* step cannot wait on them: they
+  carry no correlation key.
+- **Telling an area manager when a day closes with a difference.** A flow on
+  `pos_closing_entry.on_submit`, *Document Type* POS Closing Entry, *Advanced Expression using Python*
+  `[r for r in doc.payment_reconciliation if r.difference]`, and a *Send Notification* action to the
+  area manager. A day with no difference does not match.
+- The flow's payload carries `event_name`, `doc_type` and `doc_name` (`flow_event` in
+  `event_feed.v1.schema.json`). Read anything else from the record.
+- v15 has no flows: on a v15 site nothing is raised, and your app reads the feed (sections 1 to 9).

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ivendnext.com/extending/contracts/partner_page.v1.schema.json",
   "title": "Partner page, version 1",
-  "description": "A partner's own page framed on the till or in Desk: the Retail Extension Subscription a System Manager declares (declaration, checked by business_logic/partner_point.py validate_subscription and partner_page.validate_declaration), the signed context the page receives in its address (context), and the answer the partner's server posts to api/page.submit (submit, judged by partner_page.submit and app_button.validate_result). Page: docs/extending/partner_page.md.",
+  "description": "A partner's own page framed on the till, in Desk, at its own address outside the Desk or on the Handheld: the Retail Extension Subscription a System Manager declares (declaration, checked by business_logic/partner_point.py validate_subscription and partner_page.validate_declaration), the signed context the page receives in its address (context), and the answer the partner's server posts to api/page.submit (submit, judged by partner_page.submit and app_button.validate_result). Page: docs/extending/partner_page.md.",
   "$defs": {
     "declaration": {
       "type": "object",
@@ -90,11 +90,17 @@
           "enum": [
             "Till key",
             "Desk page",
-            "Till key and Desk page"
+            "Till key and Desk page",
+            "Handheld page"
           ]
         },
+        "page_route": {
+          "description": "A short address of its own on the shop's site, for people who never open the Desk: they sign in and land on it. Only for a page placed on Desk.",
+          "type": "string",
+          "pattern": "^/[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$"
+        },
         "page_roles": {
-          "description": "Who may open the Desk page. Empty or left out: every Desk user.",
+          "description": "Who may open the page in Desk, at its short address or on the Handheld. Empty or left out: every Desk user, or every Handheld user for a Handheld page.",
           "type": "array",
           "items": {
             "type": "object",

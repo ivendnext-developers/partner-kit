@@ -2,10 +2,11 @@
    fragment (#ctx=…), which the page sends once to its own server and takes out of the address bar; the server answers
    with a session of its own, kept for this tab only. A proof is kept on this phone, under the driver who recorded it,
    before it is sent, and taken off only once the server has kept it (or refused it, with the reason shown): with no
-   signal at the door the driver carries on with the next stop and taps "Send again" later. The shape is S66's page. */
+   signal at the door the driver carries on with the next stop, and it goes when the signal is back (or with "Send again"). The shape is S66's page. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
+  var OPEN = "Open Today's deliveries again: reload this page, and sign in if it asks.";
   var KEY_T = "dlv:t", KEY_UNSENT = "dlv:unsent";
   var state = { t: null, user: "", stops: [], stop: null, outcome: null, photo: null, signed: false };
 
@@ -16,14 +17,16 @@
 
   function post(verb, body) {
     body.t = state.t;
+    var stop = new AbortController(), late = setTimeout(function () { stop.abort(); }, 30000);   // a weak signal: give up, keep it, try later
     return fetch("/dlv/api/" + verb, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body), credentials: "omit", cache: "no-store" })
+      body: JSON.stringify(body), credentials: "omit", cache: "no-store", signal: stop.signal })
       .then(function (r) { return r.json().catch(function () { return { state: "unavailable" }; }); })
-      .catch(function () { return { state: "unavailable" }; });
+      .catch(function () { return { state: "unavailable" }; })
+      .then(function (a) { clearTimeout(late); return a; });
   }
   function trouble(a) {
-    if (a.state === "late" || a.state === "not_set_up" || a.state === "no_driver") { note(a.why || "Open Today's deliveries again from iVendNext."); return true; }
-    if (a.state === "unavailable" || a.state === "unknown") { note(a.why || "No signal: what you record is kept on this phone. Tap Send again when you have one."); return true; }
+    if (a.state === "late" || a.state === "not_set_up" || a.state === "no_driver") { note(a.why || OPEN); return true; }
+    if (a.state === "unavailable" || a.state === "unknown") { note(a.why || "No signal: what you record is kept on this phone and goes when the signal is back."); return true; }
     return false;
   }
 
@@ -38,23 +41,23 @@
     if (m) { history.replaceState(null, "", location.pathname); return post("open", { ctx: decodeURIComponent(m[1]) }).then(opened); }
     var kept = sessionStorage.getItem(KEY_T);
     if (kept) { try { return opened(JSON.parse(kept)); } catch (e) { /* fall through */ } }
-    note("Open this page from Today's deliveries in iVendNext.");
+    note(OPEN);
   }
   function opened(a) {
-    if (a.state === "no_user" || a.state === "unknown") { note("Open this page from Today's deliveries in iVendNext."); return; }
+    if (a.state === "no_user" || a.state === "unknown") { note(OPEN); return; }
     if (trouble(a)) return;
     sessionStorage.setItem(KEY_T, JSON.stringify(a));
     state.t = a.t; state.user = a.user;
     if (window.ivnKit) { ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); }
     text($("sub"), a.driver + " · " + day(a.today));
     unsentBar();
-    load();
+    load().then(sendWaiting);
   }
 
   /* ── the day's stops: read from the server, drawn from what the page last read when there is no signal ── */
   function load() {
     return post("stops", {}).then(function (a) {
-      if (a.state === "ok") state.stops = a.stops || [];
+      if (a.state === "ok") { state.stops = a.stops || []; note(""); }
       else if (!state.stops.length) { trouble(a); return; }
       else trouble(a);
       draw();
@@ -70,7 +73,7 @@
       var b = make("button", "ivn-btn dlv-item" + (p ? (p.outcome === "Delivered" ? " is-done" : " is-back") : "")); b.type = "button";
       b.appendChild(make("span", "dlv-item-title", (i + 1) + ". " + who(s)));
       b.appendChild(make("span", "dlv-item-sub", (s.address || "").split("\n")[0]));
-      b.appendChild(make("span", "dlv-item-sub", waiting ? waiting.body.outcome + " · not sent yet" : p ? p.outcome + (p.received_by ? " · " + p.received_by : "") : s.items.length + (s.items.length === 1 ? " line" : " lines")));
+      b.appendChild(make("span", "dlv-item-sub", waiting ? waiting.body.outcome + " · not sent yet" : p ? p.outcome + (p.received_by ? " · " + p.received_by : "") : s.items.map(function (it) { return it.qty + " × " + it.item_name; }).join(", ")));
       b.addEventListener("click", function () { openStop(s); });
       box.appendChild(b);
     });
@@ -79,16 +82,17 @@
 
   /* ── one stop ── */
   function openStop(s) {
-    state.stop = s; state.outcome = null; state.photo = null; clearPad(); note("");
+    state.stop = s; state.outcome = null; clearPad(); note("");
     show("list", false); show("back", true); show("stop", true);
     text($("s-who"), who(s));
-    text($("s-where"), s.address || "");
+    var where = $("s-where"), map = mapOf(s.address); where.textContent = "";
+    if (map) { var go = make("a", null, s.address); go.href = map; where.appendChild(go); } else text(where, s.address || "");
     var call = $("s-call"); call.textContent = "";
     var phone = s.phone || "";
     if (phone) { var a = make("a", "ivn-btn dlv-big", "Call " + phone); a.href = "tel:" + phone.replace(/[^\d+]/g, ""); call.appendChild(a); }
     else if (s.contact) call.appendChild(make("span", "dlv-muted", s.contact));
     var ul = $("s-items"); ul.textContent = "";
-    s.items.forEach(function (it) { var li = make("li"); li.appendChild(make("span", null, it.item_name)); li.appendChild(make("span", null, it.qty + " " + it.uom)); ul.appendChild(li); });
+    s.items.forEach(function (it) { var li = make("li"); li.appendChild(make("span", null, it.item_name)); li.appendChild(make("span", null, it.qty + (it.uom === "Nos" ? "" : " " + it.uom))); ul.appendChild(li); });
     var pl = $("part-lines"); pl.textContent = "";
     s.items.forEach(function (it) {
       var li = make("li"); li.appendChild(make("span", null, it.item_name + " (" + it.qty + ")"));
@@ -96,12 +100,22 @@
       inp.className = "ivn-input"; inp.dataset.row = it.row; inp.value = "0"; li.appendChild(inp); pl.appendChild(li);
     });
     $("received-by").value = (s.proof && s.proof.received_by) || ""; $("reason").value = ""; $("note-in").value = "";
-    text($("photo-words"), "");
+    photo(null, s.proof && taken(s.proof.outcome) ? "Saved with its signature or photo. Take one again only to replace it." : "");
     pick(s.proof ? s.proof.outcome : null);
     if (s.proof && s.proof.booked_back) note("The store has booked this stop's goods back.");
   }
+  /* the phone's own maps app: an app's address, which the frame lets a tap open (a web page in a new tab it does not) */
+  function mapOf(address) {
+    var q = encodeURIComponent(String(address || "").replace(/\s*\n\s*/g, ", ")), ua = navigator.userAgent;
+    return !q ? "" : /iPhone|iPad/.test(ua) ? "maps://?q=" + q : /Android/.test(ua) ? "geo:0,0?q=" + q : "";
+  }
+  function photo(b64, words) {
+    if (b64) note("");
+    state.photo = b64; text($("photo-words"), words); show("photo-view", !!b64);
+    if (b64) $("photo-view").src = "data:image/jpeg;base64," + b64;
+  }
   function pick(outcome) {
-    state.outcome = outcome;
+    note(""); state.outcome = outcome;
     Array.prototype.forEach.call(document.querySelectorAll(".dlv-out"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.outcome === outcome)); });
     show("f-delivered", taken(outcome)); show("f-part", outcome === "Refused in part");
     show("f-reason", outcome === "Refused in part" || outcome === "Not delivered"); show("save", !!outcome);
@@ -113,7 +127,7 @@
   function clearPad() { ctx2.fillStyle = "#fff"; ctx2.fillRect(0, 0, pad.width, pad.height); state.signed = false; }
   function at(e) { var r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; }
   pad.addEventListener("pointerdown", function (e) { drawing = true; var p = at(e); ctx2.beginPath(); ctx2.moveTo(p[0], p[1]); pad.setPointerCapture(e.pointerId); });
-  pad.addEventListener("pointermove", function (e) { if (!drawing) return; var p = at(e); ctx2.lineWidth = 3; ctx2.lineCap = "round"; ctx2.strokeStyle = "#111"; ctx2.lineTo(p[0], p[1]); ctx2.stroke(); state.signed = true; });
+  pad.addEventListener("pointermove", function (e) { if (!drawing) return; var p = at(e); ctx2.lineWidth = 3; ctx2.lineCap = "round"; ctx2.strokeStyle = "#111"; ctx2.lineTo(p[0], p[1]); ctx2.stroke(); if (!state.signed) { state.signed = true; note(""); } });
   pad.addEventListener("pointerup", function () { drawing = false; });
   $("clear").addEventListener("click", clearPad);
 
@@ -121,7 +135,7 @@
   $("take").addEventListener("click", function () { $("camera").value = ""; $("camera").click(); });
   $("camera").addEventListener("change", function () {
     var f = this.files && this.files[0]; if (!f) return;
-    shrink(f).then(function (b64) { state.photo = b64; text($("photo-words"), "Photo taken"); })
+    shrink(f).then(function (b64) { photo(b64, "Photo taken"); })
       .catch(function () { note("Take the photo again: it could not be read."); });
   });
   function shrink(file) {
@@ -165,6 +179,7 @@
     if (b.outcome === "Refused in part" && !b.lines.some(function (x) { return x.qty > 0; })) return "Set how many of each refused line came back.";
     return "";
   }
+  $("stop").addEventListener("input", function () { note(""); });      // answered: the words asking for it go
   $("save").addEventListener("click", function () {
     if (!state.stop || !state.outcome) return;
     var b = body(), why = missing(b);
@@ -199,28 +214,38 @@
     text($("unsent-words"), n === 1 ? "1 stop is not sent yet." : n + " stops are not sent yet.");
     show("unsent", n > 0);
   }
-  $("resend").addEventListener("click", function () {
+  function sendKept() {
     var u = unsentAll(), names = {}, refused = [], stopped = null;
     state.stops.forEach(function (s) { names[s.stop] = who(s); });
     $("resend").disabled = true;
     Object.keys(u).reduce(function (p, k) {
       return p.then(function () {
         if (stopped) return;
-        return send(u[k].body).then(function (a) {
-          if (a.state === "saved") dropUnsent(u[k].body.stop);
-          else if (a.state === "refused") { dropUnsent(u[k].body.stop); refused.push((names[u[k].body.stop] || "A stop") + ": " + a.why); }
+        var kept = unsentAll()[k];                     // as it is now: the driver may have saved this stop again
+        if (!kept) return;
+        return send(kept.body).then(function (a) {
+          var same = JSON.stringify(unsentAll()[k]) === JSON.stringify(kept);      // not saved again meanwhile
+          if (a.state === "saved") { if (same) dropUnsent(kept.body.stop); }
+          else if (a.state === "refused") { if (same) dropUnsent(kept.body.stop); refused.push((names[kept.body.stop] || "A stop") + ": " + a.why); }
           else stopped = a;
         });
       });
     }, Promise.resolve()).then(function () {
       $("resend").disabled = false;
-      return load();
+      if ($("stop").hidden) return load();             // a stop being filled in stays open
     }).then(function () {
       if (refused.length) note("Not kept: " + refused.join(" · "));
       else if (stopped) trouble(stopped);
     });
-  });
+  }
+  $("resend").addEventListener("click", sendKept);
+  /* by itself: when the signal is back, when the phone is unlocked, and every minute (a weak signal tells the page nothing);
+     not while a stop is being filled in, so what comes back is read on the list */
+  function sendWaiting() { if (state.t && $("stop").hidden && !$("resend").disabled && Object.keys(unsentAll()).length) return sendKept(); }
+  window.addEventListener("online", sendWaiting);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) sendWaiting(); });
+  setInterval(sendWaiting, 60000);
 
-  $("back").addEventListener("click", function () { note(""); load(); });
+  $("back").addEventListener("click", function () { note(""); load().then(sendWaiting); });
   start();
 })();

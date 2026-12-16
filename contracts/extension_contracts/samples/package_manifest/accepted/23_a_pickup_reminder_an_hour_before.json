@@ -1,0 +1,58 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A reminder an hour before a booked pick-up, to the Stock Manager role, on the app's own record. The scheduler sends it (v16's Minutes Before); no save of the record runs it.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_pup",
+    "prefix": "PP PUP",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP PUP Pick Up",
+        "autoname": "hash",
+        "fields": [
+          {
+            "fieldname": "pickup_at",
+            "fieldtype": "Datetime",
+            "label": "Pick-up at",
+            "reqd": 1,
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "customer",
+            "fieldtype": "Link",
+            "options": "Customer",
+            "label": "Customer",
+            "in_list_view": 1
+          }
+        ],
+        "permissions": [
+          {
+            "role": "Stock Manager",
+            "read": 1,
+            "write": 1,
+            "create": 1
+          }
+        ]
+      }
+    ],
+    "notifications": [
+      {
+        "name": "PP PUP Pick Up Soon",
+        "document_type": "PP PUP Pick Up",
+        "event": "Minutes Before",
+        "minutes_offset": 60,
+        "datetime_changed": "pickup_at",
+        "channel": "System Notification",
+        "subject": "Pick-up {{ doc.name }} is at {{ doc.pickup_at }}",
+        "message": "Pick-up {{ doc.name }} for {{ doc.customer }} is due at {{ doc.pickup_at }}.",
+        "recipients": [
+          {
+            "receiver_by_role": "Stock Manager"
+          }
+        ]
+      }
+    ]
+  }
+}
