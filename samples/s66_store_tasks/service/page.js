@@ -58,12 +58,12 @@
     }
     var kept = sessionStorage.getItem(KEY_T);
     if (kept) { try { return opened(JSON.parse(kept)); } catch (e) { /* fall through */ } }
-    note("Open this page from Checklists in iVendNext.");
+    note("Open Checklists again from iVendNext. If this stays, ask your manager to check its setup.");
   }
 
   function opened(a) {
     if (a.state === "no_user") { note("This page needs the signed-in user: ask your manager to send the user on the page."); return; }
-    if (a.state === "unknown") { note("Open this page from Checklists in iVendNext."); return; }
+    if (a.state === "unknown") { note("Open Checklists again from iVendNext. If this stays, ask your manager to check its setup."); return; }
     if (trouble(a)) return;
     sessionStorage.setItem(KEY_T, JSON.stringify(a));
     state.t = a.t; state.mode = a.mode; state.user = a.user; state.stores = a.stores || [];

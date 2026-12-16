@@ -73,9 +73,9 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 import tsk  # noqa: E402
 
-PAGES = {"/tsk/run": "run", "/tsk/certify": "certify"}     # the manifest's extension_subscriptions[].key, by route
+PAGES = {"/tsk/run": "run", "/tsk/hh": "handheld", "/tsk/certify": "certify"}   # extension_subscriptions[].key, by route
 # the page subscriptions whose signed context opens the page: Checklists in Desk, Certify checklists, and (0.3.0)
-# Checklists under Apps on iVendNext Handheld, which shares /tsk/run/ and answers as Checklists does
+# Checklists under Apps on iVendNext Handheld, at /tsk/hh/: the same page, answering as Checklists does
 PAGE_KEYS = ("run", "handheld", "certify")
 DOOR = "/tsk/door"                   # *Answer this checklist* on a run (desk_action/1, key ``door``): opens Checklists at it
 DOOR_SKEW_S = 300                    # a press stamped further than this from our clock is refused

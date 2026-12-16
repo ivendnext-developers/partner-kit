@@ -397,7 +397,7 @@ class RoutesTest(Base):
         self.assertNotIn('" is with "', js)        # the old words, which named no next step
 
     def test_the_page_is_served_at_both_addresses_and_framed_by_the_site(self):
-        for path in ("/tsk/run/", "/tsk/certify/", "/tsk/run/page.js", "/tsk/certify/ivn-kit.css"):
+        for path in ("/tsk/run/", "/tsk/hh/", "/tsk/certify/", "/tsk/run/page.js", "/tsk/hh/page.js", "/tsk/certify/ivn-kit.css"):
             code, body, hdrs = self.svc.handle("GET", path, {}, b"")
             self.assertEqual(code, 200, path)
         self.assertIn("frame-ancestors https:", hdrs["Content-Security-Policy"])

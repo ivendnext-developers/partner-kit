@@ -37,7 +37,7 @@ Corvane Mobile wants its nine stores and its web store on iVendNext, with every 
 | 9 | Take the customer's old phone as a trade-in, valued at the till and taken off the new one | none | Not yet | Request | No card. Nearest request class: payment / tender (the trade-in as a tender, so the new phone's price never changes after the cashier has seen it, rule 1). An extension-point request to send. |
 | 10 | Every sale, stock move and purchase goes to our Acumatica | erp-acumatica | Ready, with limits | Our connector | About 2.75 complete sales a minute per connection (165 an hour): the launch-day peak is above it (risk 1); one ERP per company. |
 | 11 | Our WooCommerce web store shows the stores' stock and prices, and its orders come in | online-shop-woocommerce | Ready, with limits | Our connector | It does not reserve stock; it takes percentage vouchers only. |
-| 12 | Store staff receive deliveries and count stock with a Handheld | receiving-and-counts-on-handheld | Ready, with limits | Configure | Handheld books online only; a count has no in-app approval step; Handheld offers no extension point. |
+| 12 | Store staff receive deliveries and count stock with a Handheld | receiving-and-counts-on-handheld | Ready, with limits | Configure | Handheld books online only; a count has no in-app approval step; Handheld's one extension point is an app page under Apps. |
 
 ## (c) Scale profile
 

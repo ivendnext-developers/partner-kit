@@ -129,8 +129,8 @@ def version(folder: pathlib.Path) -> str | None:
 def till_part(folder: pathlib.Path) -> bool:
     m = manifest(folder) or {}
     if any(m.get(k) for k in TILL_KEYS) or any(isinstance(s, dict) and s.get("point") in TILL_POINTS
-                                               and not (s.get("point") == "page" and s.get("page_placement") == "Desk page")
-                                               for s in m.get("extension_subscriptions") or []):   # a Desk-only page is not at the till
+                                               and not (s.get("point") == "page" and s.get("page_placement") in ("Desk page", "Handheld page"))
+                                               for s in m.get("extension_subscriptions") or []):   # a Desk or Handheld page is not at the till
         return True
     return any(POINT_ROUTE.search(p.read_text(encoding="utf-8", errors="ignore")) for p in folder.rglob("*.py")
                if "tests" not in p.relative_to(folder).parts)

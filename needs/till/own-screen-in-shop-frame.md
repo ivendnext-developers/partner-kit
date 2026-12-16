@@ -25,7 +25,7 @@ A choice such as an extended warranty needs no screen of yours: the till's item 
 ## Limits
 - The page opens from a key, never by itself, and answers once, with a message and sale details, never an item or a price.
 - Online only: the key is dimmed offline. Not on the phone frame, which shows no app keys.
-- Not on Handheld, which offers no extension point for a screen (the card *extend-handheld*).
+- On Handheld, a page of yours opens under **Apps** instead of from a key (release 27.1.0; the card *extend-handheld*).
 - A page that opens on its own at a moment, and a capture that offers a choice, are not available today.
 - Your JavaScript inside the till stays refused (`contracts/pages/what_an_app_may_not_do.md`).
 
