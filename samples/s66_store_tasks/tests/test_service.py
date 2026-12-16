@@ -385,16 +385,94 @@ class DoorTest(Base):
                          [f"Pre-opening · {fs.STORE}", f"Pre-opening · {fs.STORE2}"])
 
 
+class NamesTest(Base):
+    """0.4.0 (the F229 walk): the page names the person who fixes a finding, and who answered, by their full name;
+    never by an e-mail address or only the finding's number."""
+
+    def setUp(self):
+        super().setUp()
+        self.t = self.open(fs.STAFF, fs.HANDHELD_SECRET, store=fs.STORE)["t"]
+        self.run = self.first_run()
+        self.rows = self.call("run", t=self.t, run=self.run)["run"]["rows"]
+
+    def no(self):
+        return self.call("answer", t=self.t, run=self.run, row=self.rows[0]["name"], answer="No")
+
+    def test_the_page_names_people_by_their_full_name_never_their_address(self):
+        a = self.no()
+        row = a["run"]["rows"][0]
+        self.assertEqual((row["result"], row["sent_to"]), ("Finding", fs.MANAGER))
+        self.assertEqual((row["sent_to_name"], row["answered_by_name"]), ("Mary Mwangi", "Ana Otieno"))
+        self.assertEqual([r["sent_to_name"] for r in a["run"]["rows"][1:]], ["", "", ""])   # no finding, no one named
+
+    def test_a_refused_read_names_no_one_and_the_answer_stands(self):
+        self.svc._names.clear()
+        self.shop.fail[("rows", "User")] = "refuse"
+        a = self.no()
+        self.assertEqual(a["state"], "saved")
+        self.assertEqual((a["run"]["rows"][0]["sent_to_name"], a["run"]["rows"][0]["answered_by_name"]), ("", ""))
+        self.assertEqual(len(self.shop.db["PP TSK Finding"]), 1)
+
+    def test_a_lost_read_names_no_one_this_time_and_asks_again_next_time(self):
+        self.svc._names.clear()
+        self.shop.fail[("rows", "User")] = "lose"
+        a = self.no()
+        self.assertEqual((a["state"], a["run"]["rows"][0]["sent_to_name"]), ("saved", ""))
+        b = self.call("run", t=self.t, run=self.run)
+        self.assertEqual(b["run"]["rows"][0]["sent_to_name"], "Mary Mwangi")
+
+    def test_a_certified_run_names_who_certified_it(self):
+        self.shop.db["PP TSK Run"][self.run].update(status="Certified", certified_by=fs.SUPER)
+        self.assertEqual(self.call("run", t=self.t, run=self.run)["run"]["certified_by_name"], "Sam Kariuki")
+
+    def test_names_are_read_once_for_a_while(self):
+        self.no()
+        before = sum(1 for c in self.shop.calls if c[:2] == ("rows", "User"))
+        self.call("run", t=self.t, run=self.run)
+        self.call("run", t=self.t, run=self.run)
+        self.assertEqual(sum(1 for c in self.shop.calls if c[:2] == ("rows", "User")), before)
+
+
+class ListTest(Base):
+    """0.4.0 (the F229 walk): the list says how far each of today's open checklists is."""
+
+    def test_the_list_counts_todays_answers_and_a_failed_read_only_leaves_the_count_out(self):
+        t = self.open(fs.STAFF, fs.HANDHELD_SECRET, store=fs.STORE)["t"]
+        run = self.first_run()
+        self.assertEqual({k: self.call("runs", t=t, store=fs.STORE)["runs"][0].get(k) for k in ("total", "answered")},
+                         {"total": 0, "answered": 0})                    # nobody opened it: no questions copied yet
+        rows = self.call("run", t=t, run=run)["run"]["rows"]
+        self.call("answer", t=t, run=run, row=rows[0]["name"], answer="Yes")
+        got = self.call("runs", t=t, store=fs.STORE)["runs"][0]
+        self.assertEqual((got["total"], got["answered"]), (4, 1))
+        self.shop.fail[("doc", "PP TSK Run")] = "lose"
+        got = self.call("runs", t=t, store=fs.STORE)
+        self.assertEqual(got["state"], "ok")
+        self.assertNotIn("total", got["runs"][0])
+
+
 class RoutesTest(Base):
     def test_the_page_says_when_the_checklist_is_done_and_what_follows_a_finding(self):
         """The cold re-walk of 14 Dec (KITAPPSOWED-LEFT): a done line, a finding's next step, and Take photo's words."""
         code, body, _ = self.svc.handle("GET", "/tsk/run/page.js", {}, b"")
         js = body if isinstance(body, str) else body.decode() if isinstance(body, (bytes, bytearray)) else json.dumps(body)
-        for words in ("The checklist is done.", "starred left", "your To Do list (search To Do in iVendNext)", ": fix it, then Actions, Resolve on it, or close the to-do.",
-                      "is still open: Actions, Resolve on it once it is fixed.", "Take a photo, or pick one from your files.",
-                      "if (run.store) state.store = run.store;"):
+        for words in ("The checklist is done.", "required left", "your To Do list (search To Do in iVendNext)", ": fix it, then Actions, Resolve on it, or close the to-do.",
+                      "Still open", ": Actions, Resolve on it once it is fixed.", "Take a photo, or pick one from your files.",
+                      "if (run.store) state.store = run.store;",
+                      # 0.4.0, the F229 walk: a closing Done, a person's name, a note only saved, a figure only, the next question
+                      'show("finish", !supervisor() && run.status !== "Certified");', "This question still needs an answer.",
+                      " is done. Your answers are saved, and your supervisor can see them.", "You need do nothing more.",
+                      'r.answered_by_name ? " Answered by " + r.answered_by_name + "." : "";', '"the person who fixes it"',
+                      'r.kind === "Text" ? "Saved."', 'r.kind === "Photo" ? "Photo kept."', "toNext(a.run);",
+                      '.replace(/[^0-9.,-]/g, "")', "function say(r, words)"):
             self.assertIn(words, js)
         self.assertNotIn('" is with "', js)        # the old words, which named no next step
+        for gone in ("starred", '" Answered by " + r.answered_by + "."', "is on the to-do list of \" + who + \", who fixes it.\",",
+                     'note("Take a photo'):
+            self.assertNotIn(gone, js)               # the walk's words, and the banner far from the question
+        _, html, _ = self.svc.handle("GET", "/tsk/hh/", {}, b"")
+        html = html if isinstance(html, str) else html.decode()
+        self.assertIn('id="done"', html)
 
     def test_the_page_is_served_at_both_addresses_and_framed_by_the_site(self):
         for path in ("/tsk/run/", "/tsk/hh/", "/tsk/certify/", "/tsk/run/page.js", "/tsk/hh/page.js", "/tsk/certify/ivn-kit.css"):
