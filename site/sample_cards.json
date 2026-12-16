@@ -335,5 +335,11 @@
    "app": "ivendnext_ags",
    "title": "Aged stock decisions by store"
   }
+ ],
+ "s76_deliveries": [
+  {
+   "app": "ivendnext_dlv",
+   "title": "Store deliveries"
+  }
  ]
 }

@@ -21,7 +21,8 @@
       "s72_shelf_labels",
       "s73_orders_waiting",
       "s74_lost_sales",
-      "s75_aged_stock"
+      "s75_aged_stock",
+      "s76_deliveries"
     ],
     "Fashion and footwear": [
       "s2_bins",
@@ -46,14 +47,16 @@
       "s64_production_station",
       "s70_supplier_funding",
       "s72_shelf_labels",
-      "s75_aged_stock"
+      "s75_aged_stock",
+      "s76_deliveries"
     ],
     "Hardware and DIY": [
       "s1_warranty",
       "s2_bins",
       "s24_price_checker",
       "s60_project_quotes",
-      "s75_aged_stock"
+      "s75_aged_stock",
+      "s76_deliveries"
     ],
     "Hospitality": [
       "s22_customer_loyalty",
@@ -105,7 +108,8 @@
     "Distribution and warehousing": [
       "s2_bins",
       "s16_pick_route",
-      "s29_print_pack"
+      "s29_print_pack",
+      "s76_deliveries"
     ]
   },
   "every_industry": [
