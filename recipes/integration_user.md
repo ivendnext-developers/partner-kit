@@ -11,7 +11,7 @@ A connected app is a program on your server that signs in to a retailer's iVendN
 The retailer's administrator does these steps in iVendNext Desk. An app with an event feed does not make its user manually (step 2). Instead:
 
 - the install makes its user and role (below);
-- an app that lists `app_user_rights` also gets the user's Retail Permission, *Is POS User*, store rows and Shift Profile, so step 2 is done for you;
+- an app that lists `app_user_rights` also gets the user's Retail Permission, *Is Device User*, store rows and Shift Profile, so step 2 is done for you;
 - the install gives the role read on every record type the feed follows, and your manifest's `role_rights` carry any further right;
 - for a service that the retailer or the maker hosts, the retailer presses **Generate Keys** (step 3).
 
@@ -95,7 +95,7 @@ The user does not change either. If the key is revoked or rotated without your s
 
 ### Making the user from a script
 
-Over the record API (`POST /api/resource/User`), step 2's *Is Desk User* tick is the field `custom_is_desk_user`: set it to `1` on the new user. Without it iVendNext refuses the user: *"Select at least one option: 'Is Desk User' or 'Is POS User'."* (Sample S8's `rollout.py` does this.)
+Over the record API (`POST /api/resource/User`), step 2's *Is Desk User* tick is the field `custom_is_desk_user`: set it to `1` on the new user. Without it iVendNext refuses the user: *"Select at least one option: 'Is Desk User' or 'Is Device User'."* (Sample S8's `rollout.py` does this.)
 
 ### What was proven where
 

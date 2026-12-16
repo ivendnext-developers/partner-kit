@@ -34,7 +34,7 @@ More: the [recipe](../../recipes/guest_ordering.md).
 - the role **PP GOR Manager**, for whoever makes the codes;
 - one *PP GOR Code* for each table and kiosk, made with **Make code** and printed.
 
-The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is POS User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile.
+The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is Device User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile.
 
 ## Run it
 
@@ -80,7 +80,7 @@ Manifest 0.2.3. Needs POS build `2.1.0.697` or later.
 
 Needs POS build 2.1.0.682 or later. Manifest 0.2.2.
 
-- The manifest's `app_user_rights` make the app's user at the install, with a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is POS User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile. So the administrator sets nothing up manually (a user already set up manually stays as it is).
+- The manifest's `app_user_rights` make the app's user at the install, with a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is Device User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile. So the administrator sets nothing up manually (a user already set up manually stays as it is).
 
 ### 1.2.1
 

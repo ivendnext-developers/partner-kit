@@ -464,7 +464,7 @@ class Service:
         store, register = r["store"], row.get("register")
         if e.kind in UNASSIGNED:
             return (f"Not seated: the app's user is not assigned to register {register} at {store}. In iVendNext Desk, "
-                    "give the app's user that store and register (with Is POS User ticked), save, then press again.")
+                    "give the app's user that store and register (with Is Device User ticked), save, then press again.")
         if e.kind == "TableServiceOffError":
             return f"Not seated: Table Service is off on register {register}. Switch it on in that POS Profile."
         if e.kind == "PermissionError" or e.code == 403:
