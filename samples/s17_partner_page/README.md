@@ -21,7 +21,7 @@ What a partner usually changes:
 - **The page's address:** `allowed_urls` in `manifest.json`. Write the address of your page, on your host. iVendNext refuses an address on the retailer's iVendNext site.
 - **The board:** `service/board.html`, and `service/app.py` for what it offers and answers with.
 - **What the till sends:** `page_send_sale` (the sale, with the cashier's login and the customer's id) and `page_send_user` in `manifest.json`. Set `page_send_sale` to 0 if the board does not need the sale.
-- **Who may open it in Desk:** `page_roles` in `manifest.json` (*Desk User* here: every staff user; the retailer can narrow it in *Who may open the Desk page* on the record).
+- **Who may open it in Desk:** `page_roles` in `manifest.json` (*Desk User* here: every staff user; the retailer can narrow it in *Who may open the page* on the record, *Who may open the Desk page* before release 27.1.0).
 - **The answer:** the sale detail *PP PGE Delivery Order*, which the board answers with. In a partner's copy, the sale detail has the name that the partner gives it.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 

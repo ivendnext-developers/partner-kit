@@ -90,6 +90,7 @@ The driver's own address and **Is Light User** come with iVendNext release 27.1.
 ### 0.2.0
 
 - A stop's address reads on its own lines, with no `<br>` in it.
+- The page is easier at the door: the address opens the phone's own maps app, a stop kept with no signal goes by itself when the signal is back, a photo shows before it is saved, a saved stop says so when opened again, and each stop lists its items (*4 × Dining chair*).
 - The driver is a Light user: they sign in on their own phone, land on `/delivery` and never open the Desk. An install of 0.1.0 made the driver's role with Desk access: after the update, untick *Desk Access* on the role **PP DLV Driver**, then tick *Is Light User* on each driver.
 
 ### 0.1.0

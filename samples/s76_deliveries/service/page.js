@@ -6,6 +6,7 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
+  var OPEN = "Open Today's deliveries again: reload this page, and sign in if it asks.";
   var KEY_T = "dlv:t", KEY_UNSENT = "dlv:unsent";
   var state = { t: null, user: "", stops: [], stop: null, outcome: null, photo: null, signed: false };
 
@@ -16,13 +17,15 @@
 
   function post(verb, body) {
     body.t = state.t;
+    var stop = new AbortController(), late = setTimeout(function () { stop.abort(); }, 30000);   // a weak signal: give up, keep it, try later
     return fetch("/dlv/api/" + verb, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body), credentials: "omit", cache: "no-store" })
+      body: JSON.stringify(body), credentials: "omit", cache: "no-store", signal: stop.signal })
       .then(function (r) { return r.json().catch(function () { return { state: "unavailable" }; }); })
-      .catch(function () { return { state: "unavailable" }; });
+      .catch(function () { return { state: "unavailable" }; })
+      .then(function (a) { clearTimeout(late); return a; });
   }
   function trouble(a) {
-    if (a.state === "late" || a.state === "not_set_up" || a.state === "no_driver") { note(a.why || "Open Today's deliveries again from iVendNext."); return true; }
+    if (a.state === "late" || a.state === "not_set_up" || a.state === "no_driver") { note(a.why || OPEN); return true; }
     if (a.state === "unavailable" || a.state === "unknown") { note(a.why || "No signal: what you record is kept on this phone and goes when the signal is back."); return true; }
     return false;
   }
@@ -38,17 +41,17 @@
     if (m) { history.replaceState(null, "", location.pathname); return post("open", { ctx: decodeURIComponent(m[1]) }).then(opened); }
     var kept = sessionStorage.getItem(KEY_T);
     if (kept) { try { return opened(JSON.parse(kept)); } catch (e) { /* fall through */ } }
-    note("Open this page from Today's deliveries in iVendNext.");
+    note(OPEN);
   }
   function opened(a) {
-    if (a.state === "no_user" || a.state === "unknown") { note("Open this page from Today's deliveries in iVendNext."); return; }
+    if (a.state === "no_user" || a.state === "unknown") { note(OPEN); return; }
     if (trouble(a)) return;
     sessionStorage.setItem(KEY_T, JSON.stringify(a));
     state.t = a.t; state.user = a.user;
     if (window.ivnKit) { ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); }
     text($("sub"), a.driver + " · " + day(a.today));
     unsentBar();
-    if (Object.keys(unsentAll()).length) sendKept(); else load();
+    load().then(sendWaiting);
   }
 
   /* ── the day's stops: read from the server, drawn from what the page last read when there is no signal ── */
@@ -107,11 +110,12 @@
     return !q ? "" : /iPhone|iPad/.test(ua) ? "maps://?q=" + q : /Android/.test(ua) ? "geo:0,0?q=" + q : "";
   }
   function photo(b64, words) {
+    if (b64) note("");
     state.photo = b64; text($("photo-words"), words); show("photo-view", !!b64);
     if (b64) $("photo-view").src = "data:image/jpeg;base64," + b64;
   }
   function pick(outcome) {
-    state.outcome = outcome;
+    note(""); state.outcome = outcome;
     Array.prototype.forEach.call(document.querySelectorAll(".dlv-out"), function (b) { b.setAttribute("aria-pressed", String(b.dataset.outcome === outcome)); });
     show("f-delivered", taken(outcome)); show("f-part", outcome === "Refused in part");
     show("f-reason", outcome === "Refused in part" || outcome === "Not delivered"); show("save", !!outcome);
@@ -123,7 +127,7 @@
   function clearPad() { ctx2.fillStyle = "#fff"; ctx2.fillRect(0, 0, pad.width, pad.height); state.signed = false; }
   function at(e) { var r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height]; }
   pad.addEventListener("pointerdown", function (e) { drawing = true; var p = at(e); ctx2.beginPath(); ctx2.moveTo(p[0], p[1]); pad.setPointerCapture(e.pointerId); });
-  pad.addEventListener("pointermove", function (e) { if (!drawing) return; var p = at(e); ctx2.lineWidth = 3; ctx2.lineCap = "round"; ctx2.strokeStyle = "#111"; ctx2.lineTo(p[0], p[1]); ctx2.stroke(); state.signed = true; });
+  pad.addEventListener("pointermove", function (e) { if (!drawing) return; var p = at(e); ctx2.lineWidth = 3; ctx2.lineCap = "round"; ctx2.strokeStyle = "#111"; ctx2.lineTo(p[0], p[1]); ctx2.stroke(); if (!state.signed) { state.signed = true; note(""); } });
   pad.addEventListener("pointerup", function () { drawing = false; });
   $("clear").addEventListener("click", clearPad);
 
@@ -220,8 +224,9 @@
         var kept = unsentAll()[k];                     // as it is now: the driver may have saved this stop again
         if (!kept) return;
         return send(kept.body).then(function (a) {
-          if (a.state === "saved") dropUnsent(kept.body.stop);
-          else if (a.state === "refused") { dropUnsent(kept.body.stop); refused.push((names[kept.body.stop] || "A stop") + ": " + a.why); }
+          var same = JSON.stringify(unsentAll()[k]) === JSON.stringify(kept);      // not saved again meanwhile
+          if (a.state === "saved") { if (same) dropUnsent(kept.body.stop); }
+          else if (a.state === "refused") { if (same) dropUnsent(kept.body.stop); refused.push((names[kept.body.stop] || "A stop") + ": " + a.why); }
           else stopped = a;
         });
       });
@@ -234,8 +239,13 @@
     });
   }
   $("resend").addEventListener("click", sendKept);
-  window.addEventListener("online", function () { if (state.t && !$("resend").disabled && Object.keys(unsentAll()).length) sendKept(); });
+  /* by itself: when the signal is back, when the phone is unlocked, and every minute (a weak signal tells the page nothing);
+     not while a stop is being filled in, so what comes back is read on the list */
+  function sendWaiting() { if (state.t && $("stop").hidden && !$("resend").disabled && Object.keys(unsentAll()).length) return sendKept(); }
+  window.addEventListener("online", sendWaiting);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) sendWaiting(); });
+  setInterval(sendWaiting, 60000);
 
-  $("back").addEventListener("click", function () { note(""); load(); });
+  $("back").addEventListener("click", function () { note(""); load().then(sendWaiting); });
   start();
 })();
