@@ -11,7 +11,7 @@ A connected app is a program on your server that signs in to a retailer's iVendN
 The retailer's administrator does these steps in iVendNext Desk. An app with an event feed does not make its user manually (step 2). Instead:
 
 - the install makes its user and role (below);
-- an app that lists `app_user_rights` also gets the user's Retail Permission, *Is POS User*, store rows and Shift Profile, so step 2 is done for you;
+- an app that lists `app_user_rights` also gets the user's Retail Permission, *Is Device User*, store rows and Shift Profile, so step 2 is done for you;
 - the install gives the role read on every record type the feed follows, and your manifest's `role_rights` carry any further right;
 - for a service that the retailer or the maker hosts, the retailer presses **Generate Keys** (step 3).
 
@@ -31,7 +31,7 @@ The retailer's administrator does these steps in iVendNext Desk. An app with an 
 
 2. **Make one user for the app** (Desk → User → New):
    - an e-mail that names the app, for example `bins-service@yourstore.example`;
-   - tick **Is Desk User**. iVendNext refuses a manually made user that is neither a desk user nor a POS user, so a manually made user is never the API-only kind (the user that the install makes for an event feed is);
+   - tick **Is Desk User**. iVendNext refuses a manually made user that is neither a desk user nor a device user (a till or a handheld), so a manually made user is never the API-only kind (the user that the install makes for an event feed is);
    - give it only the role from step 1;
    - set no password. The user never signs in to Desk: only its API key is used.
 
@@ -79,7 +79,7 @@ PUT /api/resource/Registered%20Application/<registration name>
 
 ## What is refused, and why
 
-- **An API-only user made manually.** A user made in Desk must be a desk user or a POS user, so a manually made integration user takes a desk user and its license. The user that the install makes for an app with an event feed is the API-only kind: it works through the API and can never sign in to Desk.
+- **An API-only user made manually.** A user made in Desk must be a desk user or a device user, so a manually made integration user takes a desk user and its license. The user that the install makes for an app with an event feed is the API-only kind: it works through the API and can never sign in to Desk.
 - **Enforced scopes** for a server-to-server sign-in are not available today. The API key plus a narrow role is the boundary, so keep the role narrow.
 
 ## When your service is down, and when the till is offline
@@ -95,7 +95,7 @@ The user does not change either. If the key is revoked or rotated without your s
 
 ### Making the user from a script
 
-Over the record API (`POST /api/resource/User`), step 2's *Is Desk User* tick is the field `custom_is_desk_user`: set it to `1` on the new user. Without it iVendNext refuses the user: *"Select at least one option: 'Is Desk User' or 'Is POS User'."* (Sample S8's `rollout.py` does this.)
+Over the record API (`POST /api/resource/User`), step 2's *Is Desk User* tick is the field `custom_is_desk_user`: set it to `1` on the new user. Without it iVendNext refuses the user: *"Select at least one option: 'Is Desk User' or 'Is Device User'."* (Sample S8's `rollout.py` does this.)
 
 ### What was proven where
 

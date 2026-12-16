@@ -31,7 +31,7 @@ More: the [recipe](../../recipes/kitchen_screen.md).
 - the role **PP KSC Manager**, for whoever makes the screens (the install gives it *Select* on *Warehouse* and *Kitchen Station*);
 - one `PP KSC Screen` for each screen, with **Make link** pressed and the link opened full screen on its browser.
 
-The manifest's `role_rights` give **PP KSC Integration** *Read* on *POS Profile* and *Item* (a ticket in the store's usual service mode shows no pill; a cook finds any dish by name). Only for sold out, give it *Read*, *Write* and *Create* on *Retail Item Availability*. The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only **May Work a Kitchen Screen**, **Is POS User**, a row for every store, and a Shift Profile.
+The manifest's `role_rights` give **PP KSC Integration** *Read* on *POS Profile* and *Item* (a ticket in the store's usual service mode shows no pill; a cook finds any dish by name). Only for sold out, give it *Read*, *Write* and *Create* on *Retail Item Availability*. The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only **May Work a Kitchen Screen**, **Is Device User**, a row for every store, and a Shift Profile.
 
 ## Run it
 
@@ -47,6 +47,12 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.8
+
+Manifest 0.3.6.
+
+- The manifest's description says *Is Device User*, the User record's check box for a till or a handheld (*Is POS User* before iVendNext release 27.1.0). No logic changed.
 
 ### 1.3.7
 
@@ -72,7 +78,7 @@ Needs POS build 2.1.0.682 or later. Manifest 0.3.3.
 
 Needs POS build 2.1.0.682 or later. Manifest 0.3.2.
 
-- The manifest's `app_user_rights` make the app's user at the install, with a separate Retail Permission that has only **May Work a Kitchen Screen**, **Is POS User**, a row for every store and a Shift Profile. So the administrator sets nothing up manually (a user already set up manually stays as it is).
+- The manifest's `app_user_rights` make the app's user at the install, with a separate Retail Permission that has only **May Work a Kitchen Screen**, **Is Device User**, a row for every store and a Shift Profile. So the administrator sets nothing up manually (a user already set up manually stays as it is).
 
 ### 1.3.2
 

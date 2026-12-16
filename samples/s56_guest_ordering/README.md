@@ -34,7 +34,7 @@ More: the [recipe](../../recipes/guest_ordering.md).
 - the role **PP GOR Manager**, for whoever makes the codes;
 - one *PP GOR Code* for each table and kiosk, made with **Make code** and printed.
 
-The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is POS User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile.
+The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is Device User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile.
 
 ## Run it
 
@@ -52,6 +52,12 @@ ivn try
 The hosted service reserves 10 of the account's concurrent copies, shared by every store that installs it. Each copy keeps a menu read for two minutes, so on a busy evening the guests read the store once a copy rather than once a guest.
 
 ## Versions
+
+### 1.3.3
+
+Manifest 0.2.7.
+
+- The manifest's description says *Is Device User*, the User record's check box for a till or a handheld (*Is POS User* before iVendNext release 27.1.0). No logic changed.
 
 ### 1.3.2
 
@@ -80,7 +86,7 @@ Manifest 0.2.3. Needs POS build `2.1.0.697` or later.
 
 Needs POS build 2.1.0.682 or later. Manifest 0.2.2.
 
-- The manifest's `app_user_rights` make the app's user at the install, with a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is POS User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile. So the administrator sets nothing up manually (a user already set up manually stays as it is).
+- The manifest's `app_user_rights` make the app's user at the install, with a separate Retail Permission that has only *open a check*, *add to a check* and *see the checks*, **Is Device User**, a row for every store (on the store's Table Service till, if it has one), and a Shift Profile. So the administrator sets nothing up manually (a user already set up manually stays as it is).
 
 ### 1.2.1
 

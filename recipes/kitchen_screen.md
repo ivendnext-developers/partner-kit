@@ -23,11 +23,11 @@ A kitchen screen shows the tickets a station must make, and a cook taps each one
 1. Install the manifest. It adds the settings (one per company, with a row per store), the screen record and its stations table, the roles **PP KSC Manager** and **PP KSC Integration**, the button *Make link* and its service, and the feed registration that makes a separate user for the app (`pp_ksc@integration.example` (or `pp_ksc@integration.invalid` where an install before POS build 2.1.0.769 made it)).
 2. You set up nothing for the app's user. The manifest's `app_user_rights` set it up under the one consent:
    - a Retail Permission for the app, **PP KSC Integration**, with **May Work a Kitchen Screen** and nothing else;
-   - **Is POS User** beside *Is Desk User*;
+   - **Is Device User** beside *Is Desk User*;
    - a row for every store (on the store's Table Service register if it has one, or else its first register by name);
    - any Shift Profile.
 
-   The page [package install](../contracts/pages/package_install.md#the-apps-own-user-at-the-till) has the rest. The site hands the key to a hosted service itself. For a service you run yourself, the install shows the key once to whoever installed, and **Generate Keys** on the user makes a new one. A chain that wants the app at fewer stores removes rows on the user; unticking *Is POS User* takes the app off the till, and to put it back tick it again and add the store rows on the user.
+   The page [package install](../contracts/pages/package_install.md#the-apps-own-user-at-the-till) has the rest. The site hands the key to a hosted service itself. For a service you run yourself, the install shows the key once to whoever installed, and **Generate Keys** on the user makes a new one. A chain that wants the app at fewer stores removes rows on the user; unticking *Is Device User* takes the app off the till, and to put it back tick it again and add the store rows on the user.
 3. The manifest's `role_rights` give **PP KSC Integration** **Read** on *POS Profile* (so a ticket in the store's usual service mode shows no pill and *To go* stands out; registers that default to different modes keep every pill) and on *Item* (so a cook can find any dish by name). **Sold out** needs one more grant, only if the kitchen should mark dishes sold out: in **Role Permissions Manager**, give **Read**, **Write** and **Create** on *Retail Item Availability*. The app marks only the screen's store.
 4. On **PP KSC Settings**, one row per store: *Sold out from the screens*, *Warn after* and *Late after* (8 and 15 minutes to start), the screens' look (*Dark*), an accent color, the screens' language, *Ticket size* (*Standard*) and *Board shows tables* (off: the board shows counter sales' numbers only).
 
