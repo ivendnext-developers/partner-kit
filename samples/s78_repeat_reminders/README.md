@@ -1,0 +1,92 @@
+# S78: Repeat purchase and refill reminders (`pp_rpt`)
+
+This app reminds customers when an item they buy on a cycle is due again, and gives each store its list of who is due. A monthly medicine, a box of daily contact lenses: on each such item the retailer sets **Lasts (days per unit)**, a field the app adds on Item. The cashier sells as always; nothing changes at the till.
+
+Every hour the app's service reads the till's sales of those items (never the till's walk-in customer) and keeps one *Repeat item due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts: three boxes last three times as long. The records move by a workflow the retailer can change in the Workflow Builder:
+
+| State | When |
+|---|---|
+| **Waiting** | the customer bought it and it is not due yet |
+| **Due** | within 3 days of its date: on the store's list, and in a reminder if the customer agreed |
+| **Done** | the store has put stock aside or spoken to the customer: the staff's own step, from the record's **Actions** |
+| **Closed** | 30 days past its date with no new sale (*Lapsed*), or every unit of the last sale returned (*Returned*) |
+
+A newer sale of the item to the customer, at any store, moves the record back to *Waiting* with its new date. Between 09:00 and 18:00 on the site's clock the service makes one *Repeat reminder* a day for each customer with an item due who agreed to **Repeat purchase reminders** in the Consent app ([S69](../s69_consent/README.md)), on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store. **The reminder carries no item**, so no medicine shows on a phone's locked screen; the retailer's own Notification on it sends the message.
+
+**Industries:** Pharmacy, Optical
+
+**When to use it:** a pharmacy, an optical store or any retailer whose customers buy the same item again on a cycle wants each store to see who is due and to remind the customers who agreed, before they buy it somewhere else.
+
+## Start from it
+
+```bash
+ivn new acme_refills --from s78
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **The rules:** `rpt.py`: how many days before the date a record turns *Due* (`REMIND_BEFORE`), when it lapses (`LAPSE_AFTER`), how far back an item's first read goes (`FIRST_DAYS`), the hours reminders are made (`REMIND_FROM`, `REMIND_UNTIL`), the purpose (`PURPOSE`) and the channels (`CHANNELS`).
+- **The steps:** the workflow in `manifest.json`; a partner adds a *Called* state or a second reminder.
+- **The names:** the record types in `manifest.json`; `RPT_PREFIX` names them for the service, and `RPT_CONSENT_PREFIX` names the retailer's Consent app (`IVENDNEXT CNS`, the App library's, by default).
+
+More: the [recipe](../../recipes/repeat_reminders.md).
+
+**The customer sets, in this order:**
+
+1. On each item bought on a cycle, **Lasts (days per unit)**: how many days one unit of its stock unit lasts (30 for a monthly pack, 90 for a three-month box, 0.5 for a tablet taken twice a day). On a template, it covers the variants that leave it blank. For many items at once, use Data Import on Item.
+2. In the Consent app, add a purpose named exactly **Repeat purchase reminders** (*Needs no consent* off; Consent does not ship it), and record each customer's consent to it by channel (SMS, WhatsApp, Email).
+3. In **Role Permissions Manager**, give the app's role **PP RPT Integration** (*Repeat reminders service*) **Read** on **Consent** and on **Consent purpose**. The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, or without the purpose, no reminder is made: the stores' lists still work.
+4. The role **PP RPT Staff** (*Repeat reminders staff*) for the people who read the list and take *Done*. A user permission on their own store's warehouse shows them only their store's records; head office gets the role with none.
+5. A Notification on **Repeat reminder** for each channel you send, on *New*, each with its channel's condition: an SMS to *Mobile* with `"SMS" in doc.channels`, an e-mail to *E-mail* with `"Email" in doc.channels`, or a WhatsApp Notification with an approved template and `"WhatsApp" in doc.channels`. Without the condition, a customer who agreed to WhatsApp alone would also get an SMS. Write words that name no item, for example *"It may be time to restock your regular items at {{ doc.store_name }}."* (*Store name* is the store's own name; *Store* is its warehouse ID.)
+6. Test with your own customer record and number: set **Lasts (days per unit)** to 1 on a test item and sell it to yourself; the next day, between 09:00 and 18:00, your reminder is made.
+
+The first pass reads 180 days of sales of the marked items: a customer whose item is already overdue is on the list as *Due* with no reminder; reminders go only to customers whose date is still ahead (within 3 days) or today. The list sorts by date, so filter it by *Due* once: Desk remembers the filter.
+
+**No reminder?** Check, in order: the purpose's exact name; the role's Read on Consent and Consent purpose; the customer's consent *Given* on that channel; a mobile (the till's phone, else the contact's) or an e-mail on the customer; the hours, 09:00 to 18:00 on the site's clock; the due date still ahead or today; the customer not disabled.
+
+What the app's role may do, and no more:
+
+- on the record types the app adds, read, write and create its records (`permissions` in `manifest.json`), and move the due records through the workflow's service steps;
+- from `role_rights`, read POS Invoice (the till's sales and returns), POS Profile (each till's walk-in customer), Customer (the phone and e-mail, and whether the customer is disabled), Item (the repeat items) and System Settings (the site's time zone);
+- read the Consent app's purposes and consents, once the retailer gives the role Read on them (setup step 3).
+
+It changes no sale, no customer, no stock and no money, and never messages a customer itself. *PP RPT Staff* reads the due records and reminders, takes *Done*, and may pick a store, an item or a customer in the list's filters.
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -p 'test_*.py'` (laptop tests, against a stand-in site) and `python3 samples/s78_repeat_reminders/tests/canaries.py` (each check that can fail, removed one at a time).
+
+## Try it
+
+- Set **Lasts (days per unit)** to 1 on an item. Sell it at the till to a customer with a phone; within the hour a *Repeat item due* reads *Waiting*, due tomorrow.
+- In Consent, give the customer's consent to *Repeat purchase reminders* on SMS.
+- The next day the record reads *Due*, and between 09:00 and 18:00 a *Repeat reminder* is made: your Notification sends it.
+- Open the record and press **Actions** → **Done**.
+- Sell the item to the customer again: the next pass moves the record back to *Waiting*, with the new date.
+
+## What it does not do
+
+- It never messages the customer itself, and a reminder names no item: the item stays on the store's list, which only the store's own users read.
+- Sales made in iVendNext Desk or on a web store are not read: only the till's (*Sale* and *Order* modes).
+- A customer who buys a second pack the same day at another till has the later sale's units only.
+- A return of an earlier sale than the last one does not move the date.
+- A sale cancelled after the pass read it keeps its record until the next sale or the lapse.
+- A customer's *stop* reply on WhatsApp withdraws nothing by itself: the care team withdraws the consent in Consent.
+- To erase a customer, delete their *Repeat item due* and *Repeat reminder* records first; a System Manager then deletes their rows in **Deleted Document** (each deleted record leaves a full copy there, item included), as Consent's guide says; then the till's *Erase personal data* (version 16 sites).
+
+## Make it your own
+
+The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The service makes each record from the sales again, so a copy moves no records: its first pass reads 180 days of sales of the marked items.
+
+## Versions
+
+### 0.1.0
+
+- First version in the kit: one *Repeat item due* per customer and repeat item, kept by an hourly pass from the till's sales; *Waiting*, *Due*, *Done* (the staff's step) and *Closed*, in a workflow; one *Repeat reminder* a customer a day, with no item, on the channels the customer agreed to in Consent.

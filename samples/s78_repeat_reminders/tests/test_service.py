@@ -1,0 +1,224 @@
+"""S78's service against a stand-in retailer: a till sale of a repeat item makes a record, never the walk-in's; a variant
+takes its template's days; the date turns it Due; one reminder a customer a day, only on a channel the customer agreed
+to and has an address for, carrying no item; a newer sale moves it back; a return closes it; 30 days past it lapses;
+the reads' windows.
+
+    python3 -m unittest discover -s samples/s78_repeat_reminders/tests -p 'test_*.py'
+"""
+
+import datetime
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from standin import Shop, app, rpt, service  # noqa: E402
+
+
+def at(day, hour=10):
+    return datetime.datetime.fromisoformat(f"{day}T{hour:02d}:00:00+00:00").timestamp()
+
+
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        rpt.use_prefix("PP RPT")
+        self.shop = Shop()
+        self.shop.item("PILLS", 30)
+        self.shop.item("LENS", 0, has_variants=1)
+        self.shop.item("LENS-2.00", 0, template="LENS")
+        self.shop.item("SOAP")
+        self.shop.items[1][rpt.field()] = 90           # the template carries the days; its variant leaves them blank
+        self.shop.customer("C1", phone="+1 555 0101", email="c1@example.com")
+
+    def run_pass(self, day, hour=10):
+        return service(self.shop, at(day, hour)).pass_site(self.shop)
+
+    def test_a_till_sale_of_a_repeat_item_makes_one_record_never_for_the_walk_in(self):
+        self.shop.sale("S1", "C1", "2026-12-01", [("PILLS", 2), ("SOAP", 1)])
+        self.shop.sale("S2", "Walk-in", "2026-12-01", [("PILLS", 1)])
+        self.shop.sale("S3", "C1", "2026-12-01", [("LENS-2.00", 1)], mode="Quotation")
+        self.shop.sale("S4", "C1", "2026-12-01", [("LENS-2.00", 1)], docstatus=0)       # held, never paid
+        self.shop.sale("S5", "C1", "2026-12-01", [("LENS-2.00", 1)], docstatus=2)       # cancelled
+        out = self.run_pass("2026-12-02")
+        due = self.shop.due()
+        self.assertEqual(sorted(due), [("C1", "PILLS")])
+        r = due[("C1", "PILLS")]
+        self.assertEqual((r["due_on"], r["units"], r["days_per_unit"], r["store"], r["last_sale"], r["workflow_state"]),
+                         ("2027-01-30", 2.0, 30, "Store A", "S1", rpt.WAITING))
+        self.assertEqual(out["made"], 1)
+        self.assertEqual(self.run_pass("2026-12-02")["made"], 0)           # read again: nothing new written
+        self.assertEqual([w for w in self.shop.writes if w[0] == "insert"], [w for w in self.shop.writes][:1])
+
+    def test_a_variant_takes_its_templates_days(self):
+        self.shop.sale("S1", "C1", "2026-12-01", [("LENS-2.00", 1)])
+        self.run_pass("2026-12-02")
+        self.assertEqual(self.shop.due()[("C1", "LENS-2.00")]["due_on"], "2027-03-01")
+
+    def test_due_soon_turns_due_and_one_reminder_goes_on_the_channel_agreed_with_no_item(self):
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])          # due 2026-12-17
+        self.shop.consent("C1", "SMS")
+        self.shop.consent("C1", "Email", "Withdrawn")
+        out = self.run_pass("2026-12-15")
+        r = self.shop.due()[("C1", "PILLS")]
+        self.assertEqual(r["workflow_state"], rpt.DUE_STATE)
+        (rem,) = self.shop.reminders()
+        self.assertEqual((rem["customer"], rem["channels"], rem["mobile"], rem["email"], rem["store"], rem["date"]),
+                         ("C1", "SMS", "+1 555 0101", "", "Store A", "2026-12-15"))
+        self.assertFalse({"item", "item_code", "item_name", "units"} & set(rem))
+        self.assertEqual((r["reminder"], out["reminders"]), (rem["name"], 1))
+        self.run_pass("2026-12-15", 14)                                    # later the same day: no second reminder
+        self.run_pass("2026-12-16")                                       # the next day: the record is already on one
+        self.assertEqual(len(self.shop.reminders()), 1)
+
+    def test_one_reminder_a_customer_a_day_even_when_a_second_item_turns_due_later(self):
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.shop.consent("C1", "SMS")
+        self.run_pass("2026-12-15", 10)
+        self.shop.records["RPT-9"] = {"name": "RPT-9", "_dt": rpt.DUE, "customer": "C1", "item": "LENS-2.00", "store": "Store A",
+                                      "due_on": "2026-12-16", "bought_at": "2026-09-17 10:00:00", "reminder": "",
+                                      "workflow_state": rpt.DUE_STATE}
+        self.assertEqual(self.run_pass("2026-12-15", 14).get("already_today"), 1)
+        self.assertEqual((len(self.shop.reminders()), self.shop.records["RPT-9"]["reminder"]), (1, ""))
+        self.run_pass("2026-12-16", 10)                                    # the next day it goes on a reminder of its own
+        self.assertEqual((len(self.shop.reminders()), bool(self.shop.records["RPT-9"]["reminder"])), (2, True))
+
+    def test_an_email_only_consent_puts_no_mobile_on_the_reminder(self):
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.shop.consent("C1", "Email")
+        self.run_pass("2026-12-15")
+        (rem,) = self.shop.reminders()
+        self.assertEqual((rem["channels"], rem["mobile"], rem["email"]), ("Email", "", "c1@example.com"))
+
+    def test_no_reminder_without_consent_or_an_address_but_the_store_still_has_its_list(self):
+        self.shop.customer("C2", phone="+1 555 0102")
+        self.shop.customer("C3", phone="")
+        self.shop.customer("C4", phone="+1 555 0104", disabled=1)
+        for c in ("C1", "C2", "C3", "C4"):
+            self.shop.sale(f"S{c}", c, "2026-11-17", [("PILLS", 1)])
+        self.shop.consent("C1", "SMS", "Given", "2026-11-01 10:00:00")
+        self.shop.consent("C1", "SMS", "Withdrawn", "2026-12-01 10:00:00")    # the newest decides
+        self.shop.consent("C3", "WhatsApp")                                    # agreed, but no number
+        self.shop.consent("C4", "SMS")
+        out = self.run_pass("2026-12-15")
+        self.assertEqual(self.shop.reminders(), [])
+        self.assertEqual({k: out[k] for k in ("no_consent", "no_address", "disabled")},
+                         {"no_consent": 2, "no_address": 1, "disabled": 1})
+        self.assertTrue(all(r["workflow_state"] == rpt.DUE_STATE for r in self.shop.due().values()))
+
+    def test_a_purpose_needing_no_consent_reaches_every_channel_with_an_address(self):
+        self.shop.purposes[rpt.PURPOSE]["needs_no_consent"] = 1
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.run_pass("2026-12-15")
+        (rem,) = self.shop.reminders()
+        self.assertEqual((rem["channels"], rem["email"]), ("SMS, WhatsApp, Email", "c1@example.com"))
+
+    def test_without_consent_installed_or_its_purpose_no_reminder_is_made(self):
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.shop.consent("C1", "SMS")
+        self.shop.consent_missing = True
+        out = self.run_pass("2026-12-15")
+        self.assertEqual((self.shop.reminders(), out["consent"][:10]), ([], "unreadable"))
+        self.shop.consent_missing, self.shop.purposes = False, {}
+        out = self.run_pass("2026-12-15")
+        self.assertEqual((self.shop.reminders(), out["consent"][:10]), ([], "no purpose"))
+
+    def test_reminders_wait_for_the_sites_working_hours(self):
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.shop.consent("C1", "SMS")
+        self.assertEqual(self.run_pass("2026-12-15", 6)["reminders"], "not_the_hours")
+        self.assertEqual(self.shop.reminders(), [])
+        self.shop.zone = "Asia/Kolkata"                                   # 06:00 UTC is 11:30 there
+        self.assertEqual(self.run_pass("2026-12-15", 6)["reminders"], 1)
+
+    def test_a_record_past_its_date_gets_no_reminder_and_lapses_after_thirty_days(self):
+        self.shop.sale("S1", "C1", "2026-11-01", [("PILLS", 1)])          # due 2026-12-01
+        self.shop.consent("C1", "SMS")
+        self.run_pass("2026-12-02")
+        self.assertEqual((self.shop.due()[("C1", "PILLS")]["workflow_state"], self.shop.reminders()),
+                         (rpt.DUE_STATE, []))
+        self.run_pass("2026-12-31")
+        self.assertEqual(self.shop.due()[("C1", "PILLS")]["workflow_state"], rpt.DUE_STATE)
+        self.run_pass("2027-01-01")
+        r = self.shop.due()[("C1", "PILLS")]
+        self.assertEqual((r["workflow_state"], r["closed_why"]), (rpt.CLOSED, rpt.LAPSED))
+
+    def test_a_newer_sale_moves_it_back_to_waiting_from_done_with_its_reminder_cleared(self):
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.shop.consent("C1", "SMS")
+        self.run_pass("2026-12-15")
+        name = self.shop.due()[("C1", "PILLS")]["name"]
+        self.shop.records[name]["workflow_state"] = rpt.DONE                # the staff's step
+        self.shop.sale("S2", "C1", "2026-12-16", [("PILLS", 3)], store="Store B")
+        self.run_pass("2026-12-17")
+        r = self.shop.due()[("C1", "PILLS")]
+        self.assertEqual((r["name"], r["workflow_state"], r["reminder"], r["last_sale"], r["store"], r["due_on"]),
+                         (name, rpt.WAITING, "", "S2", "Store B", "2027-03-16"))
+
+    def test_an_older_sale_read_again_moves_nothing(self):
+        self.shop.sale("S2", "C1", "2026-12-10", [("PILLS", 1)], time="15:00:00")
+        self.run_pass("2026-12-11")
+        self.shop.sale("S1", "C1", "2026-12-10", [("PILLS", 5)], time="09:00:00")   # an earlier sale, read late
+        self.run_pass("2026-12-11")
+        self.assertEqual(self.shop.due()[("C1", "PILLS")]["last_sale"], "S2")
+
+    def test_a_return_takes_its_units_off_and_all_of_them_closes_it(self):
+        self.shop.sale("S1", "C1", "2026-12-01", [("PILLS", 3)])
+        self.run_pass("2026-12-02")
+        self.shop.sale("R1", "C1", "2026-12-03", [("PILLS", -1)], ret="S1")
+        self.run_pass("2026-12-04")
+        r = self.shop.due()[("C1", "PILLS")]
+        self.assertEqual((r["returned"], r["due_on"], r["workflow_state"]), (1.0, "2027-01-30", rpt.WAITING))
+        self.run_pass("2026-12-04")                                       # read twice, counted once
+        self.assertEqual(self.shop.due()[("C1", "PILLS")]["returned"], 1.0)
+        self.shop.sale("R2", "C1", "2026-12-05", [("PILLS", -2)], ret="S1")
+        self.run_pass("2026-12-06")
+        r = self.shop.due()[("C1", "PILLS")]
+        self.assertEqual((r["returned"], r["workflow_state"], r["closed_why"]), (3.0, rpt.CLOSED, rpt.RETURNED))
+
+    def test_the_reads_windows_a_week_before_the_newest_followed_else_180_days_and_never_the_walk_in(self):
+        self.shop.sale("S1", "C1", "2026-12-01", [("PILLS", 1)])
+        self.run_pass("2026-12-02")
+        first = [c for c in self.shop.calls if c[0] == "rows" and c[1] == "POS Invoice"]
+        self.assertIn(["posting_date", ">=", "2026-06-05"], first[0][2])
+        self.assertIn(["customer", "not in", ["Walk-in"]], first[0][2])
+        self.shop.calls.clear()
+        self.run_pass("2026-12-03")
+        sales = [c for c in self.shop.calls if c[0] == "rows" and c[1] == "POS Invoice"]
+        windows = {tuple(f) for c in sales for f in c[2] if f[0] == "posting_date"}
+        items = {tuple(f[3]) for c in sales for f in c[2] if len(f) == 4}
+        self.assertEqual(windows, {("posting_date", ">=", "2026-11-24"), ("posting_date", ">=", "2026-06-06")})
+        self.assertEqual(items, {("PILLS",), ("LENS", "LENS-2.00")})
+
+    def test_a_sale_already_thirty_days_past_its_date_makes_no_record(self):
+        self.shop.sale("S1", "C1", "2026-09-01", [("PILLS", 1)])          # due 2026-10-01
+        self.run_pass("2026-12-02")
+        self.assertEqual(self.shop.due(), {})
+
+    def test_a_refused_write_is_counted_and_the_rest_go_on(self):
+        self.shop.customer("C2", phone="+1 555 0102")
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.shop.sale("S2", "C2", "2026-11-17", [("PILLS", 1)])
+        self.run_pass("2026-12-02")
+        self.shop.refuse.add(self.shop.due()[("C1", "PILLS")]["name"])
+        out = self.run_pass("2026-12-15", 6)
+        self.assertEqual((out["failed"], out["dated"]), (1, 1))
+        self.assertEqual(self.shop.due()[("C2", "PILLS")]["workflow_state"], rpt.DUE_STATE)
+
+    def test_the_web_door_answers_health_and_nothing_else(self):
+        svc = service(self.shop, at("2026-12-15"))
+        self.assertEqual(svc.handle("GET", "/health", {}, b"")[0], 200)
+        self.assertEqual(svc.handle("GET", "/", {}, b"")[0], 404)
+        self.assertEqual(svc.handle("POST", "/rpt/anything", {}, b"")[0], 404)
+
+    def test_the_library_copy_reads_its_own_names(self):
+        svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s", "RPT_PREFIX": "IVENDNEXT RPT"},
+                          tenant=self.shop)
+        self.assertEqual((rpt.DUE, rpt.field(), svc.consent), ("IVENDNEXT RPT Item Due", "ivendnext_rpt_days",
+                                                               "IVENDNEXT CNS"))
+        rpt.use_prefix("PP RPT")
+        with self.assertRaises(SystemExit):
+            app.Service({"IVN_LIBRARY_APP": "ivendnext_rpt", "IVN_SHOPS_FILE": "/nonexistent"})
+
+
+if __name__ == "__main__":
+    unittest.main()

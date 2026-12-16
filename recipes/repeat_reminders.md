@@ -1,0 +1,42 @@
+# Repeat purchase and refill reminders
+
+Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. Sample: [S78](../samples/s78_repeat_reminders/README.md).
+
+Nothing in the till or in iVendNext knows that an item is bought again: a sale is a sale. This app adds one number on Item, how many days one unit lasts, and follows the till's sales from outside, keeping one record of its own per customer and item and a reminder per customer a day.
+
+## Steps
+
+1. Add a field on Item, *Lasts (days per unit)* (a number: 0.5 for a tablet taken twice a day). On a template it covers the variants that leave it blank: read the marked templates' variants (`variant_of`) once a pass.
+2. Make a record type of your own, one record per customer and item: the customer, the item, the store of the last sale, the last sale, when, the units bought and returned, the days per unit and the date it is due. Fetch the customer's name and phones onto it (`fetch_from`), so a store can call.
+3. Put a workflow on it, with a step for each move your service makes (held by your app's own role) and one for the staff (*Done*).
+4. Make a second record type for the reminder: the customer, the store, the date, the mobile and e-mail, and the channels allowed. **Give it no item field**: the retailer's message is written from its fields, so it can never name a medicine.
+5. A hosted function on an hourly schedule: read the marked items, the tills' walk-in customers (each POS Profile's *Customer*) and the site's clock (System Settings *Time Zone*); read the till's sales and returns of those items (one read with the child table's fields, filtered on the line's item); move the records; make the day's reminders in the store's hours.
+
+## The list
+
+The due record type's list, in Desk, is the list: one row per customer and item, its state shown by the workflow, sorted by the date. Staff open a record and take **Actions** → **Done** once they have put stock aside or spoken to the customer. A user permission on a store's warehouse shows a store only its records.
+
+## The dates
+
+- A record is due on its last sale's date plus the units bought (in the stock unit, less any returned) times the days one unit lasts.
+- Read sales from a week before the newest sale you follow (a till offline for days sends its sales with their own dates), and an item you follow for nobody yet from further back (S78: 180 days), so a newly marked item finds its customers.
+- The newest sale wins: compare the sale's date and time, never its name. A sale read twice moves nothing.
+- A return against the record's last sale takes its units off: read all the returns of that sale afresh each time, so a return read twice is counted once.
+- Turn a record *Due* a few days before its date (never on the day it was bought), and close it a while after with no new sale.
+
+## The message
+
+Consent decides who hears. Read the retailer's Consent app as its own sender does ([S69's `ask.py`](../samples/s69_consent/ask.py); S78 copies its rule, so a copy of the sample runs on its own). Your app's own user keeps the one role its install gave it, so the retailer gives that role Read on Consent's two record types in Role Permissions Manager: a grant in your manifest would be refused on a site without Consent. Read the purpose first (one marked *Needs no consent* reaches everyone), then the customers' consents for it by channel, newest first: *Given* is yes, *Withdrawn* or no record is no. A read Consent refuses is no answer: make no reminder. Put on the reminder only the channels that say yes and have an address: the till's phone (`custom_phone_no`) else the contact's mobile (`mobile_no`) for SMS and WhatsApp, the till's e-mail (`custom_email`) else the contact's (`email_id`).
+
+A manifest's notifications reach the retailer's own users only, so the retailer makes its own Notification on the reminder, on *New*, one per channel, each with its channel's condition (`"SMS" in doc.channels`): the reminder carries the mobile for SMS and WhatsApp alike. Make reminders only in the store's hours on the site's clock, one per customer a day.
+
+## Limits
+
+- Only the till's sales are read (*Sale* and *Order* modes): a sale made in Desk or on a web store is not.
+- Two sales of the item to one customer on one day count the later one's units.
+- A return of an earlier sale than the last does not move the date.
+- The reminder carries no item; the store's list does, and only the store's own users read it.
+
+## Make it your own
+
+The prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes your copy. A partner usually changes the days (`rpt.py`), adds a *Called* state or a second reminder, or reads a pharmacy's prescriptions instead of the item's days.
