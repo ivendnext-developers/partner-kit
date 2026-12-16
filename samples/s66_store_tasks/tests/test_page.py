@@ -1,0 +1,124 @@
+"""S66's page, run under node through ``tests/page_harness.js`` (a small stand-in for the browser): what the F229 walk's
+colleague sees (0.4.0): the closing Done and the line above it, a message on its own question, the next question with no
+answer, a figure's box that keeps figures, a person's name, and the supervisor's page unchanged. Skipped where node is
+not installed."""
+
+import json
+import os
+import shutil
+import subprocess
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NODE = shutil.which("node")
+ANA, MIA = "ana@chain.example.com", "mia@chain.example.com"
+
+
+def page(**opts):
+    out = subprocess.run([NODE, os.path.join(HERE, "page_harness.js"), json.dumps(opts)], capture_output=True, text=True,
+                         timeout=60)
+    if out.returncode:
+        raise AssertionError(out.stderr)
+    return json.loads(out.stdout)
+
+
+def row(name, kind="Yes or no", result="", required=1, **more):
+    return dict({"name": name, "question": name, "kind": kind, "required": required, "result": result, "answer": "",
+                 "answered_by": ANA if result else None, "answered_by_name": "Ana Otieno" if result else ""}, **more)
+
+
+def run(rows, status="Open", **more):
+    return dict({"name": "TSK-R-1", "template": "Pre-opening", "store": "Store 1", "run_date": "2026-12-16",
+                 "status": status, "score": 50.0, "findings": sum(r["result"] == "Finding" for r in rows),
+                 "missing": [r["name"] for r in rows if r["required"] and not r["result"]], "rows": rows}, **more)
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class PageTest(unittest.TestCase):
+    def test_the_line_above_done_counts_the_required_questions_left(self):
+        done = page(case="draw", run=run([row("a", result="In order"), row("b", result="In order")]))
+        self.assertFalse(done["finish_hidden"])
+        self.assertEqual(done["finish_words"], "Every required question is answered. Tap Done: your supervisor sees this "
+                                               "checklist in iVendNext.")
+        self.assertEqual(done["progress"], "2 of 2 done · The checklist is done.")
+        one = page(case="draw", run=run([row("a", result="In order"), row("b")]))
+        self.assertEqual(one["finish_words"], "1 required question still needs an answer.")
+        self.assertEqual(one["progress"], "1 of 2 done · 1 required left")
+        two = page(case="draw", run=run([row("a"), row("b"), row("c", required=0)]))
+        self.assertEqual(two["finish_words"], "2 required questions still need an answer.")
+
+    def test_the_supervisor_keeps_the_score_and_has_no_done(self):
+        p = page(case="draw", mode="certify", run=run([row("a", result="Finding", finding="TSK-F-2", sent_to=MIA,
+                                                            sent_to_name="Mia Wanjiru")]))
+        self.assertTrue(p["finish_hidden"])
+        self.assertIn("score 50 %", p["progress"])
+        self.assertIn("(TSK-F-2)", p["rows"][0]["text"])              # the finding's number: the supervisor's only
+        certified = page(case="draw", run=run([row("a", result="In order")], status="Certified", certified_by=MIA,
+                                              certified_by_name="Mia Wanjiru"))
+        self.assertTrue(certified["finish_hidden"])
+        self.assertEqual(certified["progress"], "1 of 1 done · certified by Mia Wanjiru")
+
+    def test_a_colleague_reads_a_person_and_plain_words_never_an_address_or_a_score(self):
+        p = page(case="draw", run=run([row("Fire exits", result="Finding", finding="TSK-F-2", sent_to=MIA,
+                                           sent_to_name="Mia Wanjiru"),
+                                       row("Note", kind="Text", result="In order", required=0),
+                                       row("Counter", kind="Photo", result="In order", photo=True)]),
+                 user="hana@chain.example.com")              # a colleague reading Ana's answers
+        fire, note_, photo = (r["text"] for r in p["rows"])
+        self.assertIn("Not in order. It is on the to-do list of Mia Wanjiru, who fixes it. You need do nothing more.", fire)
+        self.assertIn("Answered by Ana Otieno.", fire)
+        for t in (fire, note_, photo, p["progress"]):
+            self.assertNotIn("@", t)
+            self.assertNotIn("TSK-F-", t)
+            self.assertNotIn("score", t)
+            self.assertNotIn("starred", t)
+        self.assertTrue(note_.startswith("Note") and "Saved." in note_ and "In order" not in note_)
+        self.assertIn("Photo kept.", photo)
+        nameless = page(case="draw", run=run([row("Fire exits", result="Finding", finding="TSK-F-2", sent_to=MIA,
+                                                  sent_to_name="", answered_by_name="")]),
+                        user="hana@chain.example.com")
+        self.assertIn("It is on the to-do list of the person who fixes it. You need do nothing more.",
+                      nameless["rows"][0]["text"])
+        self.assertIn("the to-do list of the person who fixes it", nameless["rows"][0]["text"])
+        self.assertNotIn("Answered by", nameless["rows"][0]["text"])
+
+    def test_a_message_is_said_on_its_own_question_once(self):
+        p = page(case="draw", run=run([row("a"), row("b", kind="Number")]), say={"row": 1, "words": "Type a number."})
+        self.assertEqual([r["msg"] for r in p["rows"]], ["", "Type a number."])
+        self.assertEqual([r["msg"] for r in p["rows_again"]], ["", ""])
+
+    def test_a_figure_typed_and_not_saved_stays_but_a_refused_one_shows_what_is_kept(self):
+        r = run([row("Chiller", kind="Number"), row("Freezer", kind="Number", result="In order", answer="-20")])
+        self.assertEqual(page(case="keep", run=r)["boxes"], ["4", "-20"])
+
+    def test_a_checklist_with_no_required_question_is_not_done_before_an_answer(self):
+        p = page(case="draw", run=run([row("a", required=0), row("b", required=0)]))
+        self.assertEqual(p["progress"], "0 of 2 done")
+
+    def test_the_page_opens_at_the_first_question_with_no_answer(self):
+        p = page(case="next", run=run([row("a", result="In order"), row("b", result="In order"), row("c"), row("d")]))
+        self.assertEqual(p["scrolled"], [2])
+        fresh = page(case="next", run=run([row("a"), row("b")]))
+        self.assertEqual((fresh["scrolled"], fresh["to_top"]), ([], 1))
+
+    def test_a_figures_box_keeps_figures_only(self):
+        r = run([row("Freezer", kind="Number", signed=True), row("Chiller", kind="Number")])
+        p = page(case="type", row=0, run=r, typed=["seven", "-2a0", "−18", "4,5", "1-2"])
+        self.assertEqual(p["typed"], ["", "-20", "-18", "4,5", "12"])
+        self.assertEqual(p["inputMode"], "text")                      # a range below zero keeps the minus key
+        self.assertEqual(page(case="type", row=1, run=r, typed=["7"])["inputMode"], "decimal")
+
+    def test_done_goes_to_the_question_left_or_back_to_the_list_with_its_line(self):
+        left = page(case="done", run=run([row("a", result="In order"), row("b")]))
+        self.assertEqual(left["scrolled"], [1])
+        self.assertEqual(left["rows"][1]["msg"], "This question still needs an answer.")
+        self.assertFalse(left["run_hidden"])
+        listed = {"state": "ok", "runs": [{"name": "TSK-R-1", "template": "Pre-opening", "run_date": "2026-12-16",
+                                           "status": "Open", "score": 100, "findings": 0}]}
+        done = page(case="done", run=run([row("a", result="In order")]), answers={"runs": listed})
+        self.assertEqual(done["note_after"], "Pre-opening is done. Your answers are saved, and your supervisor can see them.")
+        self.assertTrue(done["run_hidden"])
+
+
+if __name__ == "__main__":
+    unittest.main()

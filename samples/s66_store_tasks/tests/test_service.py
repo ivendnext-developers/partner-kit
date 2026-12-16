@@ -413,6 +413,18 @@ class NamesTest(Base):
         self.assertEqual((a["run"]["rows"][0]["sent_to_name"], a["run"]["rows"][0]["answered_by_name"]), ("", ""))
         self.assertEqual(len(self.shop.db["PP TSK Finding"]), 1)
 
+    def test_a_lost_read_names_no_one_this_time_and_asks_again_next_time(self):
+        self.svc._names.clear()
+        self.shop.fail[("rows", "User")] = "lose"
+        a = self.no()
+        self.assertEqual((a["state"], a["run"]["rows"][0]["sent_to_name"]), ("saved", ""))
+        b = self.call("run", t=self.t, run=self.run)
+        self.assertEqual(b["run"]["rows"][0]["sent_to_name"], "Mary Mwangi")
+
+    def test_a_certified_run_names_who_certified_it(self):
+        self.shop.db["PP TSK Run"][self.run].update(status="Certified", certified_by=fs.SUPER)
+        self.assertEqual(self.call("run", t=self.t, run=self.run)["run"]["certified_by_name"], "Sam Kariuki")
+
     def test_names_are_read_once_for_a_while(self):
         self.no()
         before = sum(1 for c in self.shop.calls if c[:2] == ("rows", "User"))

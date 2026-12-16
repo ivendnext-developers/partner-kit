@@ -98,7 +98,7 @@
     show("pick", true);
   }
 
-  function openStore(store) {
+  function openStore(store, done) {
     state.store = store; note("");
     /* the heading a run put up goes back to the page's own (KITAPPSOWED3: Back kept the run's heading and banner) */
     text($("title"), state.mode === "certify" ? "Certify checklists" : "Checklists"); text($("sub"), day(state.today));
@@ -108,6 +108,7 @@
       if (trouble(a)) return;
       var box = $("runs"); box.textContent = "";
       if (!a.runs.length) box.appendChild(make("p", "ivn-muted", "No checklist is open in this store today."));
+      if (done) note(done);         /* Done's line, once the list it stands over is in (a weak signal keeps the run) */
       a.runs.forEach(function (r) {
         var b = make("button", "ivn-btn tsk-item"); b.type = "button";
         b.appendChild(make("span", "tsk-item-title", r.template));
@@ -130,7 +131,7 @@
       if (trouble(a)) return;
       if (a.state === "refused") { note(a.why); return; }
       drawRun(a.run);
-      toNext(a.run);
+      if (!supervisor()) toNext(a.run);     /* the supervisor reads from the top, under the Not yet line */
     });
   }
 
@@ -154,17 +155,29 @@
     var words = answered + " of " + run.rows.length + " done";
     if (supervisor()) words += " · score " + run.score + " %";
     if (run.findings) words += " · " + run.findings + " not in order";
-    if (run.status === "Certified") words += " · certified" + (run.certified_by ? " by " + run.certified_by : "");
+    if (run.status === "Certified") words += " · certified" + (run.certified_by_name ? " by " + run.certified_by_name : "");
     else if (left) words += " · " + left + " required left";
-    else words += " · The checklist is done.";
+    else if (answered) words += " · The checklist is done.";
     text($("progress"), words);
+    /* a figure typed and not yet saved stays in its box across a redraw of the same run (a photo taken of the gauge,
+       say): not on the item just answered or refused, whose box shows what is kept */
+    var typed = {};
+    if (state.drawn === run.name)
+      Array.prototype.forEach.call($("rows").children, function (li) {
+        if (li.typed && li.typed.value !== li.typed.was) typed[li.row] = { value: li.typed.value, answer: li.answer };
+      });
+    state.drawn = run.name;
     var list = $("rows"); list.textContent = "";
-    run.rows.forEach(function (r) { list.appendChild(drawRow(run, r)); });
-    var left = run.missing || [];
-    if (state.mode === "certify" && run.status !== "Certified" && left.length)    /* the step is not offered yet: say why */
-      note("Not yet: " + left.length + (left.length === 1 ? " required item has" : " required items have") + " no answer: " +
-           left.slice(0, 5).join(", ") + (left.length > 5 ? " and " + (left.length - 5) + " more" : "") + ".");
-    show("sign", state.mode === "certify" && run.status !== "Certified" && !left.length);
+    run.rows.forEach(function (r) {
+      var li = list.appendChild(drawRow(run, r));
+      var t = typed[r.name];
+      if (li.typed && t && t.answer === r.answer && !(state.msg && state.msg.row === r.name)) li.typed.value = t.value;
+    });
+    var gaps = run.missing || [];
+    if (state.mode === "certify" && run.status !== "Certified" && gaps.length)    /* the step is not offered yet: say why */
+      note("Not yet: " + gaps.length + (gaps.length === 1 ? " required item has" : " required items have") + " no answer: " +
+           gaps.slice(0, 5).join(", ") + (gaps.length > 5 ? " and " + (gaps.length - 5) + " more" : "") + ".");
+    show("sign", state.mode === "certify" && run.status !== "Certified" && !gaps.length);
     text($("certify-run"), run.name);   /* Desk's frame may not open the window: the words name the place (partner_page.md) */
     show("sign-desk", !run.legacy); show("sign-here", !!run.legacy);   /* a retailer still on 0.1.2 certifies here, as before */
     /* the closing step (the F229 walk: the list ended with no Done) */
@@ -206,6 +219,7 @@
       save.addEventListener("click", go);
       input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
       act.appendChild(input); act.appendChild(save);
+      li.row = r.name; li.answer = r.answer; li.typed = input; input.was = input.value;
     }
     var cam = make("button", "ivn-btn" + (r.kind === "Photo" ? " ivn-btn-primary" : " ivn-btn-sm"),
       r.photo ? "Photo kept · take again" : r.kind === "Photo" ? "Take photo" : "Add photo");
@@ -223,7 +237,8 @@
       /* what happens next, as the owner's to-do says it (tsk.py), the to-dos one tap away (KITAPPSOWED3) */
       li.appendChild(line("tsk-q-res tsk-q-found", mine ?
         ["Not in order" + code + ". It is on ", TODO_PLACE, ": fix it, then Actions, Resolve on it, or close the to-do."] :
-        ["Not in order" + code + ". It is on the to-do list of " + who + ", who fixes it. You need do nothing more."]));
+        ["Not in order" + code + ". It is on the to-do list of " + (r.sent_to_name ? who + ", who fixes it" : who) +
+         ". You need do nothing more."]));
       if (by) li.appendChild(make("p", "tsk-q-by", by.trim()));
     } else if (r.result) {
       /* "In order" judges a figure or a yes; a note or a photo is only kept */
@@ -355,9 +370,11 @@
       if (li && li.scrollIntoView) li.scrollIntoView({ block: "center" });
       return;
     }
+    var unsent = Object.keys(unsentAll()).length;
+    if (unsent) { note(unsent === 1 ? "1 answer is not sent yet. Tap Send again." : unsent + " answers are not sent yet. Tap Send again."); return; }
     var store = run.store || state.store;
-    if (store) openStore(store); else pickStore();
-    note(run.template + " is done. Your answers are saved, and your supervisor can see them.");
+    var done = run.template + " is done. Your answers are saved, and your supervisor can see them.";
+    if (store) openStore(store, done); else { pickStore(); note(done); }
   });
 
   $("back").addEventListener("click", function () {

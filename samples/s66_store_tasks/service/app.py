@@ -472,7 +472,8 @@ class Service:
         """{user: full name} for the people a run's page names (who answered an item, who fixes its finding). The site
         gives every Desk user Select on User, whose search field is the full name, so the app's own user reads it with
         no right of its own (measured on the bench). A refused read names no one: the page then says *you* or *the
-        person who fixes it*, never an e-mail address (the F229 walk)."""
+        person who fixes it*, never an e-mail address (the F229 walk); a read that fails otherwise names no one this
+        time and is asked again at the next tap."""
         out, want = {}, []
         for u in sorted({u for u in users if isinstance(u, str) and u}):
             kept = self._kept(self._names, (site, u), STORE_KEEP_S)
@@ -484,9 +485,9 @@ class Service:
             try:
                 got = {r.get("name"): r.get("full_name") or "" for r in door.rows("User", ["name", "full_name"],
                                                                                       [["name", "in", want]], limit=len(want))}
-            except TenantError as e:
+            except TenantError as e:     # a name is only words: never a reason to fail the answer it is shown with
                 if e.code not in (403, 417):
-                    raise
+                    return out                # not kept: asked again at the next tap
                 got = {}
             for u in want:
                 self._keep(self._names, (site, u), got.get(u) or "")
@@ -497,10 +498,12 @@ class Service:
     def page_run(self, run: dict, door=None, site: str = "") -> dict:
         rows = run.get("answers") or []
         page_rows = [_page_row(r) for r in rows]
-        named = self.names(door, site, [u for r in page_rows for u in (r.get("answered_by"), r.get("sent_to"))])
+        named = self.names(door, site, [u for r in page_rows for u in (r.get("answered_by"), r.get("sent_to"))]
+                           + [run.get("certified_by")])
         return {"name": run["name"], "template": run.get("template"), "store": run.get("store"),
                 "run_date": run.get("run_date"), "due": run.get("due"), "status": run.get("status"),
                 "score": tsk.score(rows), "findings": tsk.findings(rows), "certified_by": run.get("certified_by"),
+                "certified_by_name": named.get(run.get("certified_by") or "") or "",
                 "certified_at": run.get("certified_at"), "missing": tsk.missing(rows), "legacy": legacy(run),
                 "rows": _named(page_rows, named)}
 
