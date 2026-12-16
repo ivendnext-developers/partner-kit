@@ -27,7 +27,7 @@ No birth date, gender or other personal attribute can be chosen. **Count** on th
 
 **Industries:** Grocery, Thrift and resale, Electronics and phones, Fashion and footwear
 
-**When to use it:** a marketing or loyalty team wants lists of its own customers (regulars who stopped coming, big spenders at one store, a group's members who gave consent), sized before a campaign and up to date when it is sent, without a marketing platform. A retailer that has a platform builds its segments there from the event feed instead.
+**When to use it:** a marketing or loyalty team wants lists of its own customers (regulars who stopped coming, big spenders at one store, a group's members who gave consent), sized before a campaign and up to date when it is sent, without a marketing platform. A retailer that has a marketing platform builds its segments there instead.
 
 ## Start from it
 
