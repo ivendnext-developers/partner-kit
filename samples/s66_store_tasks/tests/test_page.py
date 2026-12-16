@@ -95,6 +95,23 @@ class PageTest(unittest.TestCase):
         p = page(case="draw", run=run([row("a", required=0), row("b", required=0)]))
         self.assertEqual(p["progress"], "0 of 2 done")
 
+    def test_the_list_says_how_far_each_checklist_is_never_a_score(self):
+        runs = {"state": "ok", "runs": [
+            {"name": "R1", "template": "Pre-opening", "run_date": "2026-12-16", "status": "Open", "score": 33.3, "findings": 1,
+             "total": 7, "answered": 3},
+            {"name": "R2", "template": "Close-down", "run_date": "2026-12-16", "status": "Open", "score": 0, "findings": 0,
+             "total": 0, "answered": 0},
+            {"name": "R3", "template": "Promotion readiness", "run_date": "2026-12-15", "status": "Open", "score": 0, "findings": 0}]}
+        cards = page(case="list", answers={"runs": runs})["cards"]
+        self.assertEqual(cards, ["Pre-opening16 Dec 2026 · 3 of 7 done · 1 not in order", "Close-down16 Dec 2026 · not started",
+                                 "Promotion readiness15 Dec 2026 · open"])
+        self.assertIn("score 33.3 %", page(case="list", mode="certify", answers={"runs": runs})["cards"][0])
+
+    def test_the_supervisors_not_yet_line_does_not_move_the_page_on_a_redraw(self):
+        p = page(case="notyet", mode="certify", run=run([row("a"), row("b", result="In order")]))
+        self.assertEqual(p["note"], "Not yet: 1 required item has no answer: a.")
+        self.assertEqual(p["scrolled_on_redraw"], 0)
+
     def test_the_page_opens_at_the_first_question_with_no_answer(self):
         p = page(case="next", run=run([row("a", result="In order"), row("b", result="In order"), row("c"), row("d")]))
         self.assertEqual(p["scrolled"], [2])

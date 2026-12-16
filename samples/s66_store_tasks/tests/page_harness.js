@@ -63,6 +63,18 @@ if (opts.case === "draw") {
   const box = inputOf(opts.row);
   out.typed = opts.typed.map((v) => { box.value = v; (box.handlers.input || []).forEach((f) => f()); return box.value; });
   out.inputMode = box.inputMode;
+} else if (opts.case === "list") {
+  P.openStore("Store 1");
+  setTimeout(() => {
+    out.cards = $("runs").children.map((b) => b.textContent);
+    process.stdout.write(JSON.stringify(out));
+  }, 20);
+} else if (opts.case === "notyet") {
+  P.drawRun(run);
+  const before = scrolled.length;
+  P.drawRun(run);                            // a redraw after a tap: the Not yet line stays, the page does not move
+  out.note = $("note").textContent;
+  out.scrolled_on_redraw = scrolled.length - before;
 } else if (opts.case === "keep") {
   P.drawRun(run);
   inputOf(0).value = "4"; inputOf(1).value = "-";
@@ -87,4 +99,4 @@ if (opts.case === "draw") {
     process.stdout.write(JSON.stringify(out));
   }, 20);
 }
-if (opts.case !== "done") process.stdout.write(JSON.stringify(out));
+if (opts.case !== "done" && opts.case !== "list") process.stdout.write(JSON.stringify(out));

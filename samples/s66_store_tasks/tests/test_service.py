@@ -433,6 +433,24 @@ class NamesTest(Base):
         self.assertEqual(sum(1 for c in self.shop.calls if c[:2] == ("rows", "User")), before)
 
 
+class ListTest(Base):
+    """0.4.0 (the F229 walk): the list says how far each of today's open checklists is."""
+
+    def test_the_list_counts_todays_answers_and_a_failed_read_only_leaves_the_count_out(self):
+        t = self.open(fs.STAFF, fs.HANDHELD_SECRET, store=fs.STORE)["t"]
+        run = self.first_run()
+        self.assertEqual({k: self.call("runs", t=t, store=fs.STORE)["runs"][0].get(k) for k in ("total", "answered")},
+                         {"total": 0, "answered": 0})                    # nobody opened it: no questions copied yet
+        rows = self.call("run", t=t, run=run)["run"]["rows"]
+        self.call("answer", t=t, run=run, row=rows[0]["name"], answer="Yes")
+        got = self.call("runs", t=t, store=fs.STORE)["runs"][0]
+        self.assertEqual((got["total"], got["answered"]), (4, 1))
+        self.shop.fail[("doc", "PP TSK Run")] = "lose"
+        got = self.call("runs", t=t, store=fs.STORE)
+        self.assertEqual(got["state"], "ok")
+        self.assertNotIn("total", got["runs"][0])
+
+
 class RoutesTest(Base):
     def test_the_page_says_when_the_checklist_is_done_and_what_follows_a_finding(self):
         """The cold re-walk of 14 Dec (KITAPPSOWED-LEFT): a done line, a finding's next step, and Take photo's words."""

@@ -20,10 +20,10 @@
   }
   /* the page sits in Desk's frame and may not open the window (partner_page.md): the words name the place (KITAPPSOWED3) */
   var TODO_PLACE = "your To Do list (search To Do in iVendNext)";
-  function note(words, ok) {
+  function note(words, ok, still) {
     text($("note"), words || ""); show("note", !!words);
     $("note").className = "ivn-banner tsk-note" + (ok ? " is-ok" : "");   /* a line that something went well is not pink */
-    if (words) $("note").scrollIntoView({ block: "nearest" });   /* a refusal after a tap at the bottom of a long list */
+    if (words && !still) $("note").scrollIntoView({ block: "nearest" });   /* a refusal after a tap at the bottom of a long list */
   }
 
   /* 0.4.0 (the F229 walk): what a tap on a question answers is said on that question, never in the banner at the top,
@@ -114,7 +114,10 @@
         var b = make("button", "ivn-btn tsk-item"); b.type = "button";
         b.appendChild(make("span", "tsk-item-title", r.template));
         var due = (r.due || "").slice(11, 16);
-        var words = day(r.run_date) + (due ? " · due " + due : "") + " · " + (r.status === "Certified" ? "certified" : "open") +
+        /* the colleague's list says how far each checklist is (the F229 walk), never a score */
+        var state_ = r.status === "Certified" ? "certified" : r.total ? r.answered + " of " + r.total + " done" :
+          r.total === 0 ? "not started" : "open";
+        var words = day(r.run_date) + (due ? " · due " + due : "") + " · " + state_ +
           (supervisor() ? " · score " + (r.score || 0) + " %" : "") +
           (r.findings ? " · " + r.findings + " not in order" : "");
         b.appendChild(make("span", "tsk-item-sub", words));
@@ -132,7 +135,7 @@
       if (trouble(a)) return;
       if (a.state === "refused") { note(a.why); return; }
       drawRun(a.run);
-      if (!supervisor()) toNext(a.run);     /* the supervisor reads from the top, under the Not yet line */
+      if (!supervisor()) toNext(a.run); else window.scrollTo(0, 0);   /* the supervisor reads from the top, under Not yet */
     });
   }
 
@@ -177,7 +180,7 @@
     var gaps = run.missing || [];
     if (state.mode === "certify" && run.status !== "Certified" && gaps.length)    /* the step is not offered yet: say why */
       note("Not yet: " + gaps.length + (gaps.length === 1 ? " required item has" : " required items have") + " no answer: " +
-           gaps.slice(0, 5).join(", ") + (gaps.length > 5 ? " and " + (gaps.length - 5) + " more" : "") + ".");
+           gaps.slice(0, 5).join(", ") + (gaps.length > 5 ? " and " + (gaps.length - 5) + " more" : "") + ".", false, true);
     show("sign", state.mode === "certify" && run.status !== "Certified" && !gaps.length);
     text($("certify-run"), run.name);   /* Desk's frame may not open the window: the words name the place (partner_page.md) */
     show("sign-desk", !run.legacy); show("sign-here", !!run.legacy);   /* a retailer still on 0.1.2 certifies here, as before */

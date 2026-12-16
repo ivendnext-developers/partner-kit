@@ -97,6 +97,7 @@ SESSION_TAG = b"tsk-session|"        # what a session's signature covers besides
 STORE_KEEP_S = 300                   # a store's findings owner
 ZONE_KEEP_S = 3600
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
+LIST_COUNTS = 10                     # 0.4.0: today's open checklists counted on the list, at most
 RECENT_DAYS = 2                      # the page lists the runs of today and the two days before that are not certified
 PHOTO_MAX = 700 * 1024               # a photo's bytes: sent as base64 in JSON it stays under the hosting's 1 MB a call
 BODY_MAX = 1000 * 1024
@@ -441,7 +442,16 @@ class Service:
         rows = door.rows(tsk.RUN, ["name", "template", "store", "run_date", "due", "status", "score", "findings"],
                          [["store", "=", store], ["run_date", ">=", since]], limit=200,
                          order_by="run_date desc, due asc")
-        return [r for r in rows if r.get("run_date") == today.isoformat() or r.get("status") != tsk.CERTIFIED]
+        out = [r for r in rows if r.get("run_date") == today.isoformat() or r.get("status") != tsk.CERTIFIED]
+        # 0.4.0 (the F229 walk): how far each of today's open checklists is, for the colleague's list ("3 of 7 done");
+        # a run nobody opened has no rows yet. A few reads a store (one a checklist); a failed one only leaves the words out.
+        for r in [r for r in out if r.get("run_date") == today.isoformat() and r.get("status") != tsk.CERTIFIED][:LIST_COUNTS]:
+            try:
+                answers = door.doc(tsk.RUN, r["name"]).get("answers") or []
+            except TenantError:
+                continue
+            r["total"], r["answered"] = len(answers), sum(1 for a in answers if a.get("result"))
+        return out
 
     def read_run(self, door, name: str) -> dict:
         if not isinstance(name, str) or not name:
