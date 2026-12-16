@@ -1,24 +1,24 @@
 # Store tasks and audits on a phone
 
-A chain's stores run the same checks every day: pre-opening, section readiness, close-down, promotion readiness, the night hand-over. This recipe builds them as checklists on a page in iVendNext Desk that opens on any phone, including the handheld's browser. Staff answer each item with one tap and add photos. A supervisor signs off the checklist. Every item out of order becomes a finding, with an owner and a due date. **Reference implementation:** `samples/s66_store_tasks/`.
+A chain's stores run the same checks every day: pre-opening, section readiness, close-down, promotion readiness, the night hand-over. This recipe builds them as checklists on a page that opens under **Apps** on iVendNext Handheld, as the person signed in there, and in iVendNext Desk on any phone or PC. Staff answer each item with one tap and add photos. A supervisor signs off the checklist. Every item out of order becomes a finding, with an owner and a due date. **Reference implementation:** `samples/s66_store_tasks/`.
 
 **Doors it uses:**
-- two Desk pages (the partner page extension point, placed *Desk page*, sent the signed-in user);
+- two Desk pages and one Handheld page (the partner page extension point, placed *Desk page* and *Handheld page*, sent the signed-in user; the Handheld page also the store chosen there);
 - a hosted service with a schedule;
 - the record API;
 - a manifest with three record types that the app adds, and the tables inside them, a field on Warehouse, one notification, two reports and default records.
 
-It adds no screen to iVendNext Handheld, which has no extension point.
+It changes no iVendNext Handheld screen: *Checklists* is the app's own page, framed under **Apps**.
 
-**Who uses it:** the store's Desk users answer (supervisors, section heads, managers), every day, in every store; a supervisor certifies; the store's manager fixes what was found; head office keeps the templates and reads the scores.
+**Who uses it:** the store's colleagues answer on the Handheld, and its Desk users (supervisors, section heads, managers) in Desk, every day, in every store; a supervisor certifies; the store's manager fixes what was found; head office keeps the templates and reads the scores.
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP TSK Supervisor*, a separate user for the app, and the two Desk pages, *Checklists* and *Certify checklists*, and hands the service their secrets.
-2. **Give *PP TSK Supervisor*** to the people who certify and the store managers who fix findings. Anyone who answers needs a Desk login and nothing more (*Checklists* is for every Desk user). A user with a till login only cannot open a Desk page.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP TSK Supervisor*, a separate user for the app, the two Desk pages, *Checklists* and *Certify checklists*, and *Checklists* on the Handheld, and hands the service their secrets.
+2. **Give *PP TSK Supervisor*** to the people who certify and the store managers who fix findings. Anyone who answers needs a Handheld login or a Desk login and nothing more (*Checklists* is for every Handheld user and every Desk user). A user with a till login only opens neither.
 3. **On each store's warehouse**, set *Checklist findings go to*: the person who fixes that store's findings, usually its manager.
 4. **Write the templates** (below), tick *Opens every day*, and name the stores.
-5. **On each handheld**, open *Partner pages* (`/app/partner-page`), tap *Checklists*, and add it to the home screen. In Desk, *Answer this checklist* on a run opens the page at that run.
+5. **On each handheld**, nothing: **Apps** on the Handheld's home lists *Checklists*, and a tap opens it at the store the person chose there. In Desk, *Answer this checklist* on a run opens the page at that run.
 6. **Make a workspace of the shop's own, *Checklists*,** with a link to *Checklist run* (a Workspace Manager: *+ New Workspace*, its **Module** the app's own): an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
 
 ![Checklists in iVendNext Desk on a phone: the store opened by itself and today's checklist](../samples/s66_store_tasks/screenshots/01_checklists.png)
@@ -88,7 +88,7 @@ The page makes each photo at most 1,280 pixels on its longer side, as a JPEG. It
 - The page needs a connection. An answer that could not be sent stays on the phone, marked *Not sent yet*, and goes with *Send again*.
 - When two people answer one checklist at once, both answers are kept. A write that clashes with another is read and written again, up to four times.
 - Kinds of answer are the four above. A choice from a list, a signature or a weighted score is a partner's version.
-- It adds no screen to iVendNext Handheld.
+- It changes no iVendNext Handheld screen; on the Handheld it is a framed page under **Apps**.
 
 ## Technical notes
 

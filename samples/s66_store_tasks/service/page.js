@@ -74,6 +74,7 @@
     unsentBar();
     if (a.open_run) return openRun(a.open_run);
     if (asked) return openRun(asked);           /* *Answer this checklist* on the run's form (TSKDESKDOOR) */
+    if (a.store) return openStore(a.store);     /* 0.3.0: iVendNext Handheld sends the store its user chose */
     var kept = localStorage.getItem(KEY_STORE);
     if (kept && state.stores.indexOf(kept) >= 0) return openStore(kept);
     if (state.stores.length === 1) return openStore(state.stores[0]);   /* one store: nothing to pick */

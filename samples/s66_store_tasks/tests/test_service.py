@@ -33,7 +33,8 @@ class Clock:
 
 def service(shop, clock):
     conf = {"IVN_SHOP_URL": f"https://{fs.SITE}", "IVN_SHOP_KEY": "k:s", "IVN_RUN_SECRET": fs.RUN_SECRET,
-            "IVN_CERTIFY_SECRET": fs.CERTIFY_SECRET, "IVN_DOOR_SECRET": "door-secret"}
+            "IVN_CERTIFY_SECRET": fs.CERTIFY_SECRET, "IVN_HANDHELD_SECRET": fs.HANDHELD_SECRET,
+            "IVN_DOOR_SECRET": "door-secret"}
     return app.Service(conf, tenant=shop, now=clock, clock=clock)
 
 
@@ -90,6 +91,26 @@ class OpeningTest(Base):
     def test_opened_from_a_run_in_desk_the_page_opens_that_run(self):
         run = self.first_run()
         self.assertEqual(self.open(doctype="PP TSK Run", name=run)["open_run"], run)
+
+    def test_opened_under_apps_on_the_handheld_the_page_opens_at_its_store_and_answers(self):
+        """0.3.0: Checklists placed on iVendNext Handheld — its own secret, the store chosen there, no Desk login."""
+        run = self.first_run()
+        a = self.open(fs.STAFF, fs.HANDHELD_SECRET, store=fs.STORE)
+        self.assertEqual((a["state"], a["user"], a["mode"], a["store"]), ("open", fs.STAFF, "handheld", fs.STORE))
+        rows = self.call("run", t=a["t"], run=run)["run"]["rows"]
+        self.assertTrue(rows)
+        # a Handheld session answers as Checklists does, and certifies nothing
+        self.assertEqual(self.call("certify", t=a["t"], run=run)["state"], "refused")
+        # a Desk context carries no store, and names none
+        self.assertNotIn("store", self.open())
+
+    def test_with_no_handheld_secret_set_a_handheld_context_opens_nothing(self):
+        conf = {"IVN_SHOP_URL": f"https://{fs.SITE}", "IVN_SHOP_KEY": "k:s", "IVN_RUN_SECRET": fs.RUN_SECRET,
+                "IVN_CERTIFY_SECRET": fs.CERTIFY_SECRET}
+        self.svc = app.Service(conf, tenant=self.shop, now=self.clock, clock=self.clock)
+        self.assertEqual(self.open(fs.STAFF, fs.HANDHELD_SECRET, store=fs.STORE)["state"], "unknown")
+        # ⛔ an unset secret is never an empty key
+        self.assertEqual(self.open(fs.STAFF, "", store=fs.STORE)["state"], "unknown")
 
 
 class AnswerTest(Base):

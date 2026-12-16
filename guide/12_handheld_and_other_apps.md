@@ -1,11 +1,11 @@
 # 12. Handheld and our other apps
 
-**For:** a builder whose customer uses Handheld for receiving, transfers and counts, and wants an outside app to react to what Handheld books.
+**For:** a builder whose customer uses Handheld for receiving, transfers and counts, and wants an outside app to react to what Handheld books, or a page of their app opened on the Handheld.
 **Reference implementation:** the event-feed loop ([`../tools/feed_client/`](../tools/feed_client/); [the event feed recipe](../recipes/event_feed.md)) and the system-sync sample of chapter 10 ([`../samples/s7_system_sync/`](../samples/s7_system_sync/)), which reads the feed the same way. Neither one handles Handheld's documents yet: you add a handler for the labels below.
 
 ## The short answer
 
-- **Handheld has no extension point today.** You cannot install anything into it, it calls no key of yours, and no screen of yours appears inside it. Handheld does not print labels. It adds them to the back office's print list (an *Item Label Printing* draft), and a desktop utility prints that list. Handheld does not use the till's label layout. The till's scan reads the scan source (chapter 9); Handheld's scan does not.
+- **Handheld has one extension point: an app page under Apps.** A partner page placed *Handheld page* is listed under **Apps** on the Handheld's home, for the people its roles allow, and opens framed, as the person signed in on the Handheld, with the store they chose there (the [partner page recipe](../recipes/partner_page.md)). No Desk login is needed. Nothing else: you cannot install code into Handheld, it calls no key of yours, and no screen of yours changes a Handheld screen. Handheld does not print labels. It adds them to the back office's print list (an *Item Label Printing* draft), and a desktop utility prints that list. Handheld does not use the till's label layout. The till's scan reads the scan source (chapter 9); Handheld's scan does not.
 - **Handheld books standard documents.** Each thing Handheld books is a normal stock document in the retailer's iVendNext. A count posts a Stock Reconciliation, and receiving and transfers post the matching standard stock documents. So an outside app reads and reacts to them as it reads anything else in the retailer's iVendNext: over the record API and the [event feed](../recipes/event_feed.md).
 - **Handheld posts only while it is online.** If the connection drops, the lines already scanned stay on the device, even through sign-out. When the connection comes back, the user reviews and posts each piece from *Docs*, *Held work*. Nothing posts by itself. A count that waits on the device can expire, and then the user counts again.
 
@@ -13,7 +13,7 @@
 
 Use it when a customer says "when the warehouse receives goods, our system must know", "when a count is posted, our ERP must update" or "when stock moves between stores, tell us". Your service meets the need by following iVendNext's feed. Nothing in Handheld changes.
 
-If the need is to change what a Handheld screen does or shows, that is product work on Handheld, and there is no door for it (below). Say so in the request form (chapter 9). Name the compositions you tried and why each falls short.
+If the need is a job of its own that a store colleague does on the Handheld (a checklist, a form, a look-up of your system), place your page on the Handheld: [S66 Store tasks](../samples/s66_store_tasks/) does it for the store's daily checklists. If the need is to change what a Handheld screen does or shows, that is product work on Handheld, and there is no door for it (below). Say so in the request form (chapter 9). Name the compositions you tried and why each falls short.
 
 ## Steps: react to what Handheld books
 
@@ -35,7 +35,7 @@ If the need is to change what a Handheld screen does or shows, that is product w
 
 ## What is refused, and why
 
-- **Your code or a key inside Handheld.** Handheld has no extension point and no app key. You do everything from outside, through iVendNext.
+- **Your code or a key inside Handheld.** Handheld has no app key and runs no code of yours. Its one extension point is your own page, framed under **Apps**; everything else you do from outside, through iVendNext.
 - **Writing stock as a quantity.** Book a movement that iVendNext books, and never set a quantity (chapter 10).
 - **An approval step inside Handheld.** A count has none, and a partner cannot add one. The approval stays outside Handheld (step 5).
 
@@ -59,9 +59,9 @@ If the need is to change what a Handheld screen does or shows, that is product w
 
 ### Sources
 
-- **Sources.** The event labels come from the label table on the event feed page of the extension-point library (POS app, 2026-10-07). Handheld has no extension point and no app key: we read this from its code, at the stamped commit in our capability map (`get_hooks` registers nothing). Two more facts come from the same map and from Handheld's count code: the first release works online only, and the count's behavior (a single pass with a variance review, a blind count, serial and batch capture, a head-office worklist, a posted Stock Reconciliation, and no in-app approval step).
+- **Sources.** The event labels come from the label table on the event feed page of the extension-point library (POS app, 2026-10-07). Handheld has no app key and registers no hook of its own (`get_hooks` registers nothing): we read this from its code, at the stamped commit in our capability map. Its app pages are the POS app's partner pages placed *Handheld page*: that app lists them and signs their context, and Handheld frames them (Handheld, 2026-12-16). Two more facts come from the same map and from Handheld's count code: the first release works online only, and the count's behavior (a single pass with a variance review, a blind count, serial and batch capture, a head-office worklist, a posted Stock Reconciliation, and no in-app approval step).
 - **Why the feed's grant matters.** To follow Purchase Receipt, Stock Entry and Stock Reconciliation, your app needs read on those whole record types. On the engine feed, a document your app cannot read is labeled `….deleted` ([the event feed recipe](../recipes/event_feed.md)).
 
 ## See also
 
-[Outside apps and the event feed](../recipes/event_feed.md) · [9. The extension points](09_points_and_requests.md) · [10. Integrations](10_integrations.md) · [16. Possible, not possible, limits](16_possible_not_possible.md)
+[Outside apps and the event feed](../recipes/event_feed.md) · [A partner page](../recipes/partner_page.md) · [9. The extension points](09_points_and_requests.md) · [10. Integrations](10_integrations.md) · [16. Possible, not possible, limits](16_possible_not_possible.md)
