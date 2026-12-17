@@ -1,5 +1,7 @@
 # Build on iVendNext
 
+CitiXsys builds [iVendNext](https://www.ivendnext.com), the open retail platform.
+
 The guide on this site shows how to build the behavior a customer wants on iVendNext, without changing iVendNext itself. It is for anyone who builds for an iVendNext customer: an iVendNext Partner and its developers, a licensed customer's IT team, and the CitiXsys Consulting Team. The CitiXsys Consulting Team is our team, and it uses this same guide.
 
 **New here?** Read [Before you start](first_app.md#before-you-start) first. Nothing of iVendNext goes on your computer: we host your sites in the cloud. That page says what you need, and gives one line that gets your terminal ready. Then read [How it all works](../../guide/01a_how_it_all_works.md), which takes ten minutes. It explains where your app runs, where the data is kept, and why each customer's data stays separate.
