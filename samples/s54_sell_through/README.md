@@ -35,6 +35,8 @@ More: the [recipe](../../recipes/shop_reports.md).
 
 So the app's user reads every store's figures in the two reports, and the retailer's administrator grants none of them manually. This needs POS build `2.1.0.697` or later, the first that takes a Report in `role_rights`.
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets:** the buyers (Stock Managers and Sales Managers) and their *Select* on Item Attribute and Warehouse: a role of the retailer's is the retailer's to grant, so the manifest cannot.
 
 ## Run it

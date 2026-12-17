@@ -37,6 +37,8 @@ Delivery slots booked at the sale come later as a version of this app, with a re
 
 More: the [recipe](../../recipes/deliveries.md).
 
+**Who needs a licence:** a Limited user for a driver with no Desk, till or handheld login (from release 27.1.0; before it, a Desk user); a Desk user for the planner and the manager. Customers: none.
+
 **The customer sets, in this order:**
 
 1. Install the app, then on its page **Today's deliveries** (*Retail Extension Subscription*) tick the consent and **Enabled**: the kit's install leaves it switched off. (The App library's install records the consent and switches it on.)

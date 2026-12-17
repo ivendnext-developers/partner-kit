@@ -27,6 +27,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/customer_code_check.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:**
 
 - the retailer's SMS gateway in *SMS Settings*;

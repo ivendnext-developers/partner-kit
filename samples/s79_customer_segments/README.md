@@ -46,6 +46,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/customer_segments.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets, in this order:**
 
 1. The role **PP SEG Manager** (*Segments manager*) for the people who build lists. Give them no store permission, so they see every customer.

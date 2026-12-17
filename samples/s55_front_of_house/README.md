@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/front_of_house.md).
 
+**Who needs a licence:** a Desk user for hosts; cashiers need no licence beyond their till. Guests: none.
+
 **The customer sets:**
 
 - the tables on the till's floor: *Retail Floor Section* and its *Retail Floor Place* records, with **Table Service** ticked on the store's till (its POS Profile);

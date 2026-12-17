@@ -26,6 +26,8 @@ Keep the rule that a guest's lines wait unsent. If an app could send them to the
 
 More: the [recipe](../../recipes/guest_ordering.md).
 
+**Who needs a licence:** none for guests; servers need no licence beyond their till; a Desk user for the manager who makes the codes.
+
 **The customer sets:**
 
 - the till (its POS Profile) with **Table Service** ticked, its item groups and price list;

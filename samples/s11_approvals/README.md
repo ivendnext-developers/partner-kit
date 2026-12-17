@@ -10,6 +10,8 @@ This sample is an approval workflow on Purchase Order. A workflow is a set of st
 
 **When to use it:** a customer wants a person's yes before an order goes out, or wants to move it through steps that they choose. If the amount and the approver are all they want, they need no app: *Authorization Rule* in iVendNext Desk does that with no workflow, and [the card](../../needs/documents/approval-by-amount.md) says how.
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 ## Start from it
 
 ```bash

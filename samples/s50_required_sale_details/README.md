@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/required_sale_details.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:**
 
 - the sale details themselves: one **Sale Attribute** for each, switched on, with no default value and its *Required* switch left off;

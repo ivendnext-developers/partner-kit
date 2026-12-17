@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/post_sale_feedback.md).
 
+**Who needs a licence:** none for customers; a Desk user for the managers who send the requests.
+
 **The customer sets:** the message: its SMS gateway in **SMS Settings** and one **Notification** on *PP PSF Request* (channel SMS, e-mail or WhatsApp, the link in the text); and a rule in *PP PSF Rule*: the name customers read, the question and three answers, the days back and days open, and the POS Profiles. Give **PP PSF Manager** to the managers.
 
 ## Run it

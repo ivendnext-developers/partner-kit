@@ -27,6 +27,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/repairs_by_serial.md), which also shows a store how to recall units by serial number, with no app.
 
+**Who needs a licence:** a Desk user for each person who uses it. Customers: none.
+
 **The customer sets:**
 
 - *Read* on Serial No for Sales User and Sales Manager, in Role Permissions Manager, so the counter's form shows the serial's item and warranty date;

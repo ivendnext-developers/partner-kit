@@ -28,6 +28,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/point_handler.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets:** the warranty terms. The install creates the role **PP WRC Integration** and a user for the app. It gives the role read rights on Sales Invoice, POS Invoice, Serial and Batch Bundle and Item, and read and create rights on Comment (`role_rights`), so the retailer's administrator has nothing to grant. The app needs POS build `2.1.0.691` or later. An update adds these rights to an app installed before 0.3.3 only on POS build `2.1.0.696` or later.
 
 ## Run it

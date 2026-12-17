@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/cash_office.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets:**
 
 - which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master);

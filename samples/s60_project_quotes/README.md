@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/project_quotes.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets:**
 
 - who keeps the projects: Sales User for the trade desk, Stock User for whoever sends goods out, Accounts User for accounts and for naming a booked till sale's project, and Retail Manager to see every section of the sheet;

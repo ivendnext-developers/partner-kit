@@ -36,6 +36,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/aged_stock.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets, in this order:**
 
 1. On the item groups to review, **Aged after (days)**: 180 on hardware, 90 on a fashion season. A group below takes the figure above it; a group with none is not reviewed (leave dated perishables blank).

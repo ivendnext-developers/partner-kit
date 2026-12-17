@@ -28,6 +28,8 @@ Name the pharmacy counter app's drug schedules and their axes exactly as each da
 
 More: the [recipe](../../recipes/regulated_register.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:** which of their market's books to switch on, the register stores on each book before the first sale, each item's opening count, and who has the role **PP RSR Register Approver**.
 
 **The purchaser's slip**, where a book asks for one. From POS build 2.1.0.748, the till's receipt screen offers **Purchaser's slip** after an online sale that wrote a line in the book. It offers the slip to anyone who may read the book's entries. For a till sale of Kenya's Poisons Book, it prints *PP RSR ke_pharmacy poisons slip till*. For a Desk sale, a sale taken offline (print it once it has sent), or a till sale on an older build, open the sale in Desk, choose *Print* and the format named for the book's slip (*… slip Desk* for a Desk sale). The slip lists the sale's entries that the person printing may read. For anyone who may not read the book's entries, it says the sale has none they may read.

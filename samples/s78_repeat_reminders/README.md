@@ -33,6 +33,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/repeat_reminders.md).
 
+**Who needs a licence:** a Desk user for each person who uses it. Customers: none.
+
 **The customer sets, in this order:**
 
 1. On each item bought on a cycle, **Lasts (days per unit)**: how many days one unit of its stock unit lasts (30 for a monthly pack, 90 for a three-month box, 0.5 for a tablet taken twice a day). On a template, it covers the variants that leave it blank. For many items at once, use Data Import on Item.

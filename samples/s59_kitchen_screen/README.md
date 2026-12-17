@@ -24,6 +24,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/kitchen_screen.md).
 
+**Who needs a licence:** none for the screens, which open by a link; a Desk user for the manager who makes the links; servers need no licence beyond their till.
+
 **The customer sets:**
 
 - the stations, as the till's *Kitchen Stations*, each listed on the till that sends (under *Kitchen Printers*, with its printer, or with none for a screen only);

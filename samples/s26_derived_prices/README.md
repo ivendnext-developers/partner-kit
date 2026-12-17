@@ -23,6 +23,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/derived_price_lists.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets:** the rules (the source and target lists, the item group, the factor and the rest) and the decimal places to match its currency. One target list has one rule for each item group, and at most one with no group. The install and the manifest set the rights of the role **PP DPL Integration**; the retailer does not. The install gives it read on Item Price, the record type the feed follows, and `role_rights` give read on Price List, Item and Item Group and create and write on Item Price. With these rights the app's key can change any item price, so only the app's user has the role. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install warns that `role_rights` is unknown and skips it. It then gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`).
 
 ## Run it

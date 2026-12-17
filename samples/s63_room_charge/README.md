@@ -21,6 +21,8 @@ ivn new acme_rmc --from s63
 
 More: the [recipe](../../recipes/room_charge.md).
 
+**Who needs a licence:** a Desk user for the night auditor; servers need no licence beyond their till. Hotel guests: none.
+
 **The customer sets:** the *Room Charge* mode and its clearing account first (the restaurant docs show how), then one row per store on *PP RMC Settings*: hotel system, connection, charge code, tip code (blank: the charge code) and, if the store offers a charity round-up at Pay, its round-up code (blank: the charge code).
 
 **The app's role needs:** nothing from the retailer's administrator. The install makes *PP RMC Integration* and a separate user for the app. It gives the role read on POS Invoice, which the feed follows, and read on Journal Entry (`role_rights`), where the till books a tip and a charity round-up rung on the Room Charge leg. Give the night auditor the role *PP RMC Auditor*. Only the System Manager changes the hotel system's settings, unless the retailer gives that right to someone else.

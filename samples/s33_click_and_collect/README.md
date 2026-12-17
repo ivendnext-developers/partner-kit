@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/click_and_collect.md).
 
+**Who needs a licence:** a Desk user for each person who uses it. Customers: none.
+
 **The customer sets:** each store's warehouse in the pick list's filter, and the waiting list's filter (Status, Handed over No, POS Pickup Handed At not set, Set Source Warehouse, and Date on or after the day of install), saved once for each store. Start each store's list name with the store (*New York · waiting for collection*). Desk's sidebar cuts a saved list's name at about 17 letters, so lists named *Waiting for collection - New York* all read *Waiting for col…*.
 
 ## Run it

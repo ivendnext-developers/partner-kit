@@ -25,6 +25,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/receipt_format.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the managers who set it up.
+
 **The customer sets:** the company's **Tax ID** on the Company, an **Address** linked to the Company, the **Company Address** on the till's **POS Profile**, and the pack's format in the **Print Format** field of the POS Profile. The pack cannot set the profile for the retailer. A sale saved before the install prints *—* for the tax number. **Before removing the app** (*Export and uninstall*), set the POS Profile's *Print Format* back to what it was (or empty it): otherwise the profile still names the pack's format, which is gone, and the till prints the sale's plain form.
 
 ## Run it

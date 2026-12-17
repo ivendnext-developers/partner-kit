@@ -53,6 +53,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/consent.md).
 
+**Who needs a licence:** a Desk user for each person who uses it. Customers: none.
+
 **The customer sets:**
 
 - the retailer's purposes, and what each tells the customer;

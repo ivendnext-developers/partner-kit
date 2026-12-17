@@ -23,6 +23,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/gift_card_on_spend.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the managers who set it up.
+
 **The customer sets:** the threshold, each card's value, the gift card item (not rechargeable, not paid out as cash, not store credit), how many hours a new card waits before it can be spent, and the customer groups that never earn a card.
 
 **The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP GCS Integration* and a user for the app, and gives the role **read on POS Invoice**, the record type the feed follows. The manifest's `role_rights` give the rest: read on Customer and Item, read and create on Gift Card, and read, create and submit on Gift Card Balance. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install warns that `role_rights` is unknown and skips it. It then gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`) ([What goes where](../../guide/07_manifests.md#what-goes-where)).

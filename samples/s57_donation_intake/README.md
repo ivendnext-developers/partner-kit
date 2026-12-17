@@ -28,6 +28,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/donation_intake.md).
 
+**Who needs a licence:** a Desk user for each person who uses it. Customers: none.
+
 **The customer sets:**
 
 - the charity's name, registration number and address on the **Letter Head** the store prints with (chosen in the print window);

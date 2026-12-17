@@ -29,6 +29,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/consignment_payouts.md).
 
+**Who needs a licence:** a Desk user for finance, buyers and sales staff. Consignors and suppliers: none.
+
 **The customer sets:**
 
 - each consignor's share and *Consigned since*: set it to the day after the last sale already paid to them, because no sale before it is ever theirs;

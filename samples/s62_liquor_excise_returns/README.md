@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/liquor_excise_returns.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets:**
 
 - the retailer's duty classes, each with the authority's code;

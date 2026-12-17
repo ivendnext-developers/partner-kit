@@ -27,6 +27,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/lucky_draw.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others. Customers: none.
+
 **The customer sets:** the campaign itself, and who has the role **PP LDW Manager** (whoever runs the campaigns).
 
 ## Run it
