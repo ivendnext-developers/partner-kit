@@ -199,6 +199,6 @@
    ]
   }
  },
- "why": "contract register_books; recipe regulated_register; sample S41",
+ "why": "contract register_books; recipe regulated_register; sample S41; site/pages/whats_new.md",
  "written_elsewhere": ""
 }

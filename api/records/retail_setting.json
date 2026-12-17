@@ -235,7 +235,7 @@
    "choices": [],
    "description": "Turn this on to switch to the classic POS screen",
    "fieldname": "keep_classic_pos_interface",
-   "hidden": 0,
+   "hidden": 1,
    "label": "Keep Classic POS Interface",
    "links_to": "",
    "read_only": 0,

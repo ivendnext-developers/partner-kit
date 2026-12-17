@@ -1,16 +1,28 @@
 {
  "area": "Sales and returns",
- "description": "",
+ "description": "A bill to a customer for what you sold.",
  "fields": [
   {
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "title",
-   "hidden": 1,
-   "label": "Title",
-   "links_to": "",
+   "fieldname": "company",
+   "hidden": 0,
+   "label": "Company",
+   "links_to": "Company",
    "read_only": 0,
+   "required": 1,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "company_tax_id",
+   "hidden": 0,
+   "label": "Company Tax ID",
+   "links_to": "",
+   "read_only": 1,
    "required": 0,
    "type": "Data"
   },
@@ -38,7 +50,7 @@
    "label": "Customer",
    "links_to": "Customer",
    "read_only": 0,
-   "required": 0,
+   "required": 1,
    "type": "Link"
   },
   {
@@ -69,33 +81,9 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "company",
-   "hidden": 0,
-   "label": "Company",
-   "links_to": "Company",
-   "read_only": 0,
-   "required": 1,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "company_tax_id",
-   "hidden": 0,
-   "label": "Company Tax ID",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
    "fieldname": "posting_date",
    "hidden": 0,
-   "label": "Date",
+   "label": "Posting Date",
    "links_to": "",
    "read_only": 0,
    "required": 1,
@@ -236,10 +224,22 @@
   {
    "added": 0,
    "choices": [],
-   "description": "Issue a debit note with 0 qty against an existing Sales Invoice",
+   "description": "Issue a debit note against an existing Sales Invoice to adjust the rate. The quantity will be retained from the original invoice.",
    "fieldname": "is_debit_note",
    "hidden": 0,
    "label": "Is Rate Adjustment Entry (Debit Note)",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "apply_tds",
+   "hidden": 0,
+   "label": "Consider for Tax Withholding",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -256,6 +256,42 @@
    "read_only": 1,
    "required": 0,
    "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "is_created_using_pos",
+   "hidden": 1,
+   "label": "Is created using POS",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "pos_closing_entry",
+   "hidden": 1,
+   "label": "POS Closing Entry",
+   "links_to": "POS Closing Entry",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "has_subcontracted",
+   "hidden": 1,
+   "label": "Has Subcontracted",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
   },
   {
    "added": 0,
@@ -369,6 +405,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "last_scanned_warehouse",
+   "hidden": 0,
+   "label": "Last Scanned Warehouse",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "If checked, updates inventory; stock and accounting entries are created together. Leave unchecked if a Delivery Note is created separately.",
    "fieldname": "update_stock",
    "hidden": 0,
    "label": "Update Stock",
@@ -597,49 +645,13 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "base_grand_total",
+   "fieldname": "use_company_roundoff_cost_center",
    "hidden": 0,
-   "label": "Grand Total (Company Currency)",
+   "label": "Use Company default Cost Center for Round off",
    "links_to": "",
-   "read_only": 1,
-   "required": 1,
-   "type": "Currency"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "base_rounding_adjustment",
-   "hidden": 0,
-   "label": "Rounding Adjustment (Company Currency)",
-   "links_to": "",
-   "read_only": 1,
+   "read_only": 0,
    "required": 0,
-   "type": "Currency"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "base_rounded_total",
-   "hidden": 0,
-   "label": "Rounded Total (Company Currency)",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Currency"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "In Words will be visible once you save the Sales Invoice.",
-   "fieldname": "base_in_words",
-   "hidden": 0,
-   "label": "In Words (Company Currency)",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Small Text"
+   "type": "Check"
   },
   {
    "added": 0,
@@ -657,6 +669,30 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "in_words",
+   "hidden": 0,
+   "label": "In Words",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Small Text"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "disable_rounded_total",
+   "hidden": 0,
+   "label": "Disable Rounded Total",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "rounding_adjustment",
    "hidden": 0,
    "label": "Rounding Adjustment",
@@ -664,18 +700,6 @@
    "read_only": 1,
    "required": 0,
    "type": "Currency"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "use_company_roundoff_cost_center",
-   "hidden": 0,
-   "label": "Use Company default Cost Center for Round off",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Check"
   },
   {
    "added": 0,
@@ -693,13 +717,49 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "in_words",
+   "fieldname": "base_grand_total",
+   "hidden": 0,
+   "label": "Grand Total",
+   "links_to": "",
+   "read_only": 1,
+   "required": 1,
+   "type": "Currency"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "In Words will be visible once you save the Sales Invoice.",
+   "fieldname": "base_in_words",
    "hidden": 0,
    "label": "In Words",
    "links_to": "",
    "read_only": 1,
    "required": 0,
    "type": "Small Text"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "base_rounding_adjustment",
+   "hidden": 0,
+   "label": "Rounding Adjustment",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Currency"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "base_rounded_total",
+   "hidden": 0,
+   "label": "Rounded Total",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Currency"
   },
   {
    "added": 0,
@@ -729,13 +789,49 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "disable_rounded_total",
+   "fieldname": "tax_withholding_group",
    "hidden": 0,
-   "label": "Disable Rounded Total",
+   "label": "Tax Withholding Group",
+   "links_to": "Tax Withholding Group",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "ignore_tax_withholding_threshold",
+   "hidden": 0,
+   "label": "Ignore Tax Withholding Threshold",
    "links_to": "",
    "read_only": 0,
    "required": 0,
    "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "override_tax_withholding_entries",
+   "hidden": 0,
+   "label": "Edit Tax Withholding Entries",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "tax_withholding_entries",
+   "hidden": 0,
+   "label": "Tax Withholding Entries",
+   "links_to": "Tax Withholding Entry",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
   },
   {
    "added": 0,
@@ -768,22 +864,10 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "is_cash_or_non_trade_discount",
+   "fieldname": "coupon_code",
    "hidden": 0,
-   "label": "Is Cash or Non Trade Discount",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "additional_discount_account",
-   "hidden": 0,
-   "label": "Discount Account",
-   "links_to": "Account",
+   "label": "Coupon Code",
+   "links_to": "Coupon Code",
    "read_only": 0,
    "required": 0,
    "type": "Link"
@@ -828,6 +912,30 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "is_cash_or_non_trade_discount",
+   "hidden": 0,
+   "label": "Is Cash or Non Trade Discount",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "additional_discount_account",
+   "hidden": 0,
+   "label": "Discount Account",
+   "links_to": "Account",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "other_charges_calculation",
    "hidden": 0,
    "label": "Taxes and Charges Calculation",
@@ -835,6 +943,18 @@
    "read_only": 1,
    "required": 0,
    "type": "Text Editor"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "item_wise_tax_details",
+   "hidden": 1,
+   "label": "Item Wise Tax Details",
+   "links_to": "Item Wise Tax Detail",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
   },
   {
    "added": 0,
@@ -1151,6 +1271,18 @@
   {
    "added": 1,
    "choices": [],
+   "description": "Set by the loyalty engine on submit when this transaction earned or redeemed points. The PointsAwardRedeem email is sent only when it is set.",
+   "fieldname": "custom_earned_or_redeemed_points",
+   "hidden": 1,
+   "label": "Earned or Redeemed Points",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 1,
+   "choices": [],
    "description": "",
    "fieldname": "custom_amount_redeemed",
    "hidden": 0,
@@ -1180,9 +1312,21 @@
    "hidden": 0,
    "label": "Loyalty Program",
    "links_to": "Loyalty Program",
-   "read_only": 1,
+   "read_only": 0,
    "required": 0,
    "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "dont_create_loyalty_points",
+   "hidden": 0,
+   "label": "Don't Create Loyalty Points",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
   },
   {
    "added": 0,
@@ -1266,7 +1410,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -1350,7 +1494,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -1374,7 +1518,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -1398,7 +1542,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -1528,7 +1672,7 @@
    ],
    "description": "",
    "fieldname": "is_opening",
-   "hidden": 0,
+   "hidden": 1,
    "label": "Is Opening Entry",
    "links_to": "",
    "read_only": 0,
@@ -1662,10 +1806,10 @@
    "fieldname": "language",
    "hidden": 0,
    "label": "Print Language",
-   "links_to": "",
+   "links_to": "Language",
    "read_only": 1,
    "required": 0,
-   "type": "Data"
+   "type": "Link"
   },
   {
    "added": 0,
@@ -1695,6 +1839,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "to_date",
+   "hidden": 0,
+   "label": "To Date",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Date"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "auto_repeat",
    "hidden": 0,
    "label": "Auto Repeat",
@@ -1707,13 +1863,49 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "to_date",
+   "fieldname": "utm_source",
    "hidden": 0,
-   "label": "To Date",
+   "label": "Source",
+   "links_to": "UTM Source",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "utm_medium",
+   "hidden": 0,
+   "label": "Medium",
+   "links_to": "UTM Medium",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "utm_campaign",
+   "hidden": 0,
+   "label": "Campaign",
+   "links_to": "UTM Campaign",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "utm_content",
+   "hidden": 0,
+   "label": "Content",
    "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Date"
+   "type": "Data"
   },
   {
    "added": 0,
@@ -1769,49 +1961,13 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "inter_company_invoice_reference",
+   "fieldname": "remarks",
    "hidden": 0,
-   "label": "Inter Company Invoice Reference",
-   "links_to": "Purchase Invoice",
-   "read_only": 1,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "campaign",
-   "hidden": 0,
-   "label": "Campaign",
-   "links_to": "Campaign",
+   "label": "Remarks",
+   "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "Company which internal customer represents",
-   "fieldname": "represents_company",
-   "hidden": 0,
-   "label": "Represents Company",
-   "links_to": "Company",
-   "read_only": 1,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "source",
-   "hidden": 0,
-   "label": "Source",
-   "links_to": "Lead Source",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
+   "type": "Small Text"
   },
   {
    "added": 0,
@@ -1829,6 +1985,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "title",
+   "hidden": 0,
+   "label": "Title",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "is_internal_customer",
    "hidden": 0,
    "label": "Is Internal Customer",
@@ -1836,6 +2004,30 @@
    "read_only": 1,
    "required": 0,
    "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Company which internal customer represents",
+   "fieldname": "represents_company",
+   "hidden": 0,
+   "label": "Represents Company",
+   "links_to": "Company",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "inter_company_invoice_reference",
+   "hidden": 0,
+   "label": "Inter Company Invoice Reference",
+   "links_to": "Purchase Invoice",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
   },
   {
    "added": 0,
@@ -1848,18 +2040,6 @@
    "read_only": 1,
    "required": 0,
    "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "remarks",
-   "hidden": 0,
-   "label": "Remarks",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Small Text"
   },
   {
    "added": 1,
@@ -1881,6 +2061,71 @@
  "submittable": 1,
  "table": 0,
  "tables": {
+  "Item Wise Tax Detail": {
+   "description": "",
+   "fields": [
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "item_row",
+     "hidden": 0,
+     "label": "Item Row",
+     "links_to": "",
+     "read_only": 0,
+     "required": 1,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_row",
+     "hidden": 0,
+     "label": "Tax Row",
+     "links_to": "",
+     "read_only": 0,
+     "required": 1,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "rate",
+     "hidden": 0,
+     "label": "Tax Rate",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "amount",
+     "hidden": 0,
+     "label": "Tax Amount",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_amount",
+     "hidden": 0,
+     "label": "Taxable Amount",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Currency"
+    }
+   ]
+  },
   "Packed Item": {
    "description": "",
    "fields": [
@@ -1919,6 +2164,30 @@
      "read_only": 1,
      "required": 0,
      "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "delivered_by_supplier",
+     "hidden": 0,
+     "label": "Supplier delivers to Customer",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "reserve_stock",
+     "hidden": 0,
+     "label": "Reserve Stock",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Check"
     },
     {
      "added": 0,
@@ -2116,6 +2385,30 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "received_qty",
+     "hidden": 0,
+     "label": "Received Qty",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "requested_qty",
+     "hidden": 0,
+     "label": "Requested Qty",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "incoming_rate",
      "hidden": 0,
      "label": "Incoming Rate",
@@ -2217,18 +2510,6 @@
      "added": 0,
      "choices": [],
      "description": "",
-     "fieldname": "mode_of_payment",
-     "hidden": 0,
-     "label": "Mode of Payment",
-     "links_to": "Mode of Payment",
-     "read_only": 0,
-     "required": 0,
-     "type": "Link"
-    },
-    {
-     "added": 0,
-     "choices": [],
-     "description": "",
      "fieldname": "invoice_portion",
      "hidden": 0,
      "label": "Invoice Portion",
@@ -2239,18 +2520,55 @@
     },
     {
      "added": 0,
-     "choices": [
-      "Percentage",
-      "Amount"
-     ],
+     "choices": [],
      "description": "",
-     "fieldname": "discount_type",
+     "fieldname": "mode_of_payment",
      "hidden": 0,
-     "label": "Discount Type",
-     "links_to": "",
+     "label": "Mode of Payment",
+     "links_to": "Mode of Payment",
      "read_only": 0,
      "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Day(s) after invoice date",
+      "Day(s) after the end of the invoice month",
+      "Month(s) after the end of the invoice month"
+     ],
+     "description": "",
+     "fieldname": "due_date_based_on",
+     "hidden": 0,
+     "label": "Due Date Based On",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
      "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "credit_days",
+     "hidden": 0,
+     "label": "Credit Days",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Int"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "credit_months",
+     "hidden": 0,
+     "label": "Credit Months",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Int"
     },
     {
      "added": 0,
@@ -2275,6 +2593,49 @@
      "read_only": 0,
      "required": 0,
      "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Percentage",
+      "Amount"
+     ],
+     "description": "",
+     "fieldname": "discount_type",
+     "hidden": 0,
+     "label": "Discount Type",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Day(s) after invoice date",
+      "Day(s) after the end of the invoice month",
+      "Month(s) after the end of the invoice month"
+     ],
+     "description": "",
+     "fieldname": "discount_validity_based_on",
+     "hidden": 0,
+     "label": "Discount Validity Based On",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "discount_validity",
+     "hidden": 0,
+     "label": "Discount Validity",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Int"
     },
     {
      "added": 0,
@@ -2333,6 +2694,30 @@
      "label": "Payment Amount (Company Currency)",
      "links_to": "",
      "read_only": 0,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "base_outstanding",
+     "hidden": 0,
+     "label": "Outstanding (Company Currency)",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "base_paid_amount",
+     "hidden": 0,
+     "label": "Paid Amount (Company Currency)",
+     "links_to": "",
+     "read_only": 1,
      "required": 0,
      "type": "Currency"
     }
@@ -2802,6 +3187,30 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "distributed_discount_amount",
+     "hidden": 0,
+     "label": "Distributed Discount Amount",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Tax-exclusive additional discount carried from a source document, per stock unit.",
+     "fieldname": "mapped_additional_discount_amount",
+     "hidden": 0,
+     "label": "Additional Discount per Stock Unit",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "base_rate_with_margin",
      "hidden": 0,
      "label": "Rate With Margin (Company Currency)",
@@ -2886,6 +3295,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "tax_withholding_category",
+     "hidden": 0,
+     "label": "Tax Withholding Category",
+     "links_to": "Tax Withholding Category",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "base_rate",
      "hidden": 0,
      "label": "Rate (Company Currency)",
@@ -2946,11 +3367,35 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "apply_tds",
+     "hidden": 0,
+     "label": "Consider for Tax Withholding",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "grant_commission",
      "hidden": 0,
      "label": "Grant Commission",
      "links_to": "",
      "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "allow_zero_valuation_rate",
+     "hidden": 0,
+     "label": "Allow Zero Valuation Rate",
+     "links_to": "",
+     "read_only": 0,
      "required": 0,
      "type": "Check"
     },
@@ -3061,6 +3506,30 @@
      "read_only": 0,
      "required": 0,
      "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "asset_gross_value",
+     "hidden": 1,
+     "label": "Asset Gross Value",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "asset_value_after_depreciation",
+     "hidden": 1,
+     "label": "Asset Value After Depreciation",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
     },
     {
      "added": 0,
@@ -3246,18 +3715,6 @@
      "added": 0,
      "choices": [],
      "description": "",
-     "fieldname": "allow_zero_valuation_rate",
-     "hidden": 0,
-     "label": "Allow Zero Valuation Rate",
-     "links_to": "",
-     "read_only": 0,
-     "required": 0,
-     "type": "Check"
-    },
-    {
-     "added": 0,
-     "choices": [],
-     "description": "",
      "fieldname": "incoming_rate",
      "hidden": 0,
      "label": "Incoming Rate (Costing)",
@@ -3378,6 +3835,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "pick_list_item",
+     "hidden": 1,
+     "label": "Pick List Item",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "delivery_note",
      "hidden": 0,
      "label": "Delivery Note",
@@ -3451,12 +3920,60 @@
      "choices": [],
      "description": "",
      "fieldname": "custom_tax_breakup",
-     "hidden": 0,
+     "hidden": 1,
      "label": "Tax Total Breakup",
      "links_to": "",
      "read_only": 1,
      "required": 0,
      "type": "Text"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "pos_invoice",
+     "hidden": 0,
+     "label": "POS Invoice",
+     "links_to": "POS Invoice",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "pos_invoice_item",
+     "hidden": 0,
+     "label": "POS Invoice Item",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "scio_detail",
+     "hidden": 1,
+     "label": "SCIO Detail",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "against_pick_list",
+     "hidden": 1,
+     "label": "Against Pick List",
+     "links_to": "Pick List",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
     },
     {
      "added": 0,
@@ -3594,6 +4111,18 @@
      "read_only": 1,
      "required": 0,
      "type": "Currency"
+    },
+    {
+     "added": 1,
+     "choices": [],
+     "description": "A cashier's choice that this one row takes no Mode of Payment tender discount, even though its mode has one configured (iVendNext_PWA#1508 / EA-246) - for a card already charged the full amount on the bank's own terminal before the cashier knew its type.",
+     "fieldname": "custom_tender_discount_declined",
+     "hidden": 0,
+     "label": "Discount Declined",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Check"
     },
     {
      "added": 0,
@@ -4224,10 +4753,46 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "set_by_item_tax_template",
+     "hidden": 1,
+     "label": "Set by Item Tax Template",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "is_tax_withholding_account",
+     "hidden": 0,
+     "label": "Is Tax Withholding Account",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "cost_center",
      "hidden": 0,
      "label": "Cost Center",
      "links_to": "Cost Center",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "project",
+     "hidden": 0,
+     "label": "Project",
+     "links_to": "Project",
      "read_only": 0,
      "required": 0,
      "type": "Link"
@@ -4260,6 +4825,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "net_amount",
+     "hidden": 0,
+     "label": "Net Amount",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "tax_amount",
      "hidden": 0,
      "label": "Amount",
@@ -4287,6 +4864,18 @@
      "fieldname": "tax_amount_after_discount_amount",
      "hidden": 0,
      "label": "Tax Amount After Discount Amount",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "base_net_amount",
+     "hidden": 0,
+     "label": "Net Amount (Company Currency)",
      "links_to": "",
      "read_only": 1,
      "required": 0,
@@ -4332,21 +4921,9 @@
      "added": 0,
      "choices": [],
      "description": "",
-     "fieldname": "item_wise_tax_detail",
-     "hidden": 1,
-     "label": "Item Wise Tax Detail",
-     "links_to": "",
-     "read_only": 1,
-     "required": 0,
-     "type": "Code"
-    },
-    {
-     "added": 0,
-     "choices": [],
-     "description": "",
      "fieldname": "dont_recompute_tax",
      "hidden": 1,
-     "label": "Dont Recompute tax",
+     "label": "Don't Recompute Tax",
      "links_to": "",
      "read_only": 1,
      "required": 0,
@@ -4428,6 +5005,272 @@
      "read_only": 0,
      "required": 0,
      "type": "Currency"
+    }
+   ]
+  },
+  "Tax Withholding Entry": {
+   "description": "",
+   "fields": [
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "company",
+     "hidden": 0,
+     "label": "Company",
+     "links_to": "Company",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "party_type",
+     "hidden": 0,
+     "label": "Party Type",
+     "links_to": "DocType",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "party",
+     "hidden": 0,
+     "label": "Party",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Dynamic Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_id",
+     "hidden": 0,
+     "label": "Tax ID",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_withholding_category",
+     "hidden": 0,
+     "label": "Tax Withholding Category",
+     "links_to": "Tax Withholding Category",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_withholding_group",
+     "hidden": 0,
+     "label": "Tax Withholding Group",
+     "links_to": "Tax Withholding Group",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_amount",
+     "hidden": 0,
+     "label": "Base Taxable Amount",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_rate",
+     "hidden": 0,
+     "label": "Tax Rate",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Percent"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "withholding_amount",
+     "hidden": 0,
+     "label": "Base Tax Withheld",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_doctype",
+     "hidden": 0,
+     "label": "Taxable Document Type",
+     "links_to": "DocType",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_name",
+     "hidden": 0,
+     "label": "Taxable Document Name",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Dynamic Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_date",
+     "hidden": 0,
+     "label": "Taxable Date",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Date"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "currency",
+     "hidden": 0,
+     "label": "Currency",
+     "links_to": "Currency",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "conversion_rate",
+     "hidden": 0,
+     "label": "Exchange Rate",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Threshold Exemption",
+      "Lower Deduction Certificate"
+     ],
+     "description": "",
+     "fieldname": "under_withheld_reason",
+     "hidden": 0,
+     "label": "Under Withheld Reason",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "lower_deduction_certificate",
+     "hidden": 0,
+     "label": "Lower Deduction Certificate",
+     "links_to": "Lower Deduction Certificate",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "withholding_doctype",
+     "hidden": 0,
+     "label": "Withholding Document Type",
+     "links_to": "DocType",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "withholding_name",
+     "hidden": 0,
+     "label": "Withholding Document Name",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Dynamic Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "withholding_date",
+     "hidden": 0,
+     "label": "Withholding Date",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Date"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Settled",
+      "Under Withheld",
+      "Over Withheld",
+      "Duplicate",
+      "Cancelled"
+     ],
+     "description": "",
+     "fieldname": "status",
+     "hidden": 0,
+     "label": "Status",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "created_by_migration",
+     "hidden": 1,
+     "label": "Created By Migration",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
     }
    ]
   },
@@ -4521,6 +5364,6 @@
    ]
   }
  },
- "why": "openapi.yaml; api/validate.sh; recipe bulk_reads; recipe customer_history_page; recipe price_checker; recipe print_pack; recipe project_quotes; recipe repairs_by_serial; recipe webhook_receiver; sample S1; sample S2; sample S24; sample S28; sample S29; sample S3; sample S30; sample S32; sample S39; sample S40; sample S41; sample S43; sample S45; sample S60; sample S61; sample S62; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; the request collection; retail core",
+ "why": "openapi.yaml; api/validate.sh; recipe bulk_reads; recipe customer_history_page; recipe price_checker; recipe print_pack; recipe project_quotes; recipe repairs_by_serial; recipe webhook_receiver; sample S1; sample S14; sample S2; sample S24; sample S28; sample S29; sample S3; sample S30; sample S32; sample S39; sample S40; sample S41; sample S43; sample S45; sample S60; sample S61; sample S62; sample S68; sample S70; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; the request collection; retail core",
  "written_elsewhere": ""
 }

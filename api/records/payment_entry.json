@@ -1,6 +1,6 @@
 {
  "area": "Payments and payment methods",
- "description": "",
+ "description": "Money you received or paid, matched against invoices.",
  "fields": [
   {
    "added": 0,
@@ -99,6 +99,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "bank_account",
+   "hidden": 0,
+   "label": "Company Bank Account",
+   "links_to": "Bank Account",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "party_type",
    "hidden": 0,
    "label": "Party Type",
@@ -136,7 +148,7 @@
    "choices": [],
    "description": "",
    "fieldname": "book_advance_payments_in_separate_party_account",
-   "hidden": 1,
+   "hidden": 0,
    "label": "Book Advance Payments in Separate Party Account",
    "links_to": "",
    "read_only": 1,
@@ -157,28 +169,24 @@
   },
   {
    "added": 0,
-   "choices": [
-    "Advance Payment Date",
-    "Oldest Of Invoice Or Advance",
-    "Reconciliation Date"
-   ],
+   "choices": [],
    "description": "",
-   "fieldname": "advance_reconciliation_takes_effect_on",
-   "hidden": 1,
-   "label": "Advance Reconciliation Takes Effect On",
+   "fieldname": "apply_tds",
+   "hidden": 0,
+   "label": "Consider for Tax Withholding",
    "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Select"
+   "type": "Check"
   },
   {
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "bank_account",
+   "fieldname": "tax_withholding_category",
    "hidden": 0,
-   "label": "Company Bank Account",
-   "links_to": "Bank Account",
+   "label": "Tax Withholding Category",
+   "links_to": "Tax Withholding Category",
    "read_only": 0,
    "required": 0,
    "type": "Link"
@@ -223,18 +231,6 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "party_balance",
-   "hidden": 0,
-   "label": "Party Balance",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Currency"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
    "fieldname": "paid_from",
    "hidden": 0,
    "label": "Account Paid From",
@@ -271,13 +267,13 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "paid_from_account_balance",
+   "fieldname": "reference_no",
    "hidden": 0,
-   "label": "Account Balance (From)",
+   "label": "Cheque/Reference No",
    "links_to": "",
-   "read_only": 1,
+   "read_only": 0,
    "required": 0,
-   "type": "Currency"
+   "type": "Data"
   },
   {
    "added": 0,
@@ -319,13 +315,25 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "paid_to_account_balance",
+   "fieldname": "reference_date",
    "hidden": 0,
-   "label": "Account Balance (To)",
+   "label": "Cheque/Reference Date",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Date"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "clearance_date",
+   "hidden": 0,
+   "label": "Clearance Date",
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Currency"
+   "type": "Date"
   },
   {
    "added": 0,
@@ -463,6 +471,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "payment_term_discounts_calculated",
+   "hidden": 1,
+   "label": "Payment Term Discounts Calculated",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "total_allocated_amount",
    "hidden": 0,
    "label": "Total Allocated Amount",
@@ -535,30 +555,6 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "apply_tax_withholding_amount",
-   "hidden": 0,
-   "label": "Apply Tax Withholding Amount",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "tax_withholding_category",
-   "hidden": 0,
-   "label": "Tax Withholding Category",
-   "links_to": "Tax Withholding Category",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
    "fieldname": "taxes",
    "hidden": 0,
    "label": "Advance Taxes and Charges",
@@ -607,37 +603,49 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "reference_no",
+   "fieldname": "tax_withholding_group",
    "hidden": 0,
-   "label": "Cheque/Reference No",
-   "links_to": "",
+   "label": "Tax Withholding Group",
+   "links_to": "Tax Withholding Group",
    "read_only": 0,
    "required": 0,
-   "type": "Data"
+   "type": "Link"
   },
   {
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "reference_date",
+   "fieldname": "ignore_tax_withholding_threshold",
    "hidden": 0,
-   "label": "Cheque/Reference Date",
+   "label": "Ignore Tax Withholding Threshold",
    "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Date"
+   "type": "Check"
   },
   {
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "clearance_date",
+   "fieldname": "override_tax_withholding_entries",
    "hidden": 0,
-   "label": "Clearance Date",
+   "label": "Edit Tax Withholding Entries",
    "links_to": "",
-   "read_only": 1,
+   "read_only": 0,
    "required": 0,
-   "type": "Date"
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "tax_withholding_entries",
+   "hidden": 0,
+   "label": "Tax Withholding Entries",
+   "links_to": "Tax Withholding Entry",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
   },
   {
    "added": 0,
@@ -734,6 +742,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "title",
+   "hidden": 1,
+   "label": "Title",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "letter_head",
    "hidden": 0,
    "label": "Letter Head",
@@ -806,18 +826,6 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "auto_repeat",
-   "hidden": 0,
-   "label": "Auto Repeat",
-   "links_to": "Auto Repeat",
-   "read_only": 1,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
    "fieldname": "amended_from",
    "hidden": 0,
    "label": "Amended From",
@@ -830,13 +838,13 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "title",
-   "hidden": 1,
-   "label": "Title",
-   "links_to": "",
+   "fieldname": "auto_repeat",
+   "hidden": 0,
+   "label": "Auto Repeat",
+   "links_to": "Auto Repeat",
    "read_only": 1,
    "required": 0,
-   "type": "Data"
+   "type": "Link"
   }
  ],
  "lede": "A payment received from a customer or paid to a supplier, booked in the retailer's accounts.",
@@ -933,10 +941,46 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "set_by_item_tax_template",
+     "hidden": 1,
+     "label": "Set by Item Tax Template",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "is_tax_withholding_account",
+     "hidden": 0,
+     "label": "Is Tax Withholding Account",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "cost_center",
      "hidden": 0,
      "label": "Cost Center",
      "links_to": "Cost Center",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "project",
+     "hidden": 0,
+     "label": "Project",
+     "links_to": "Project",
      "read_only": 0,
      "required": 0,
      "type": "Link"
@@ -969,6 +1013,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "net_amount",
+     "hidden": 0,
+     "label": "Net Amount",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "tax_amount",
      "hidden": 0,
      "label": "Amount",
@@ -993,11 +1049,11 @@
      "added": 0,
      "choices": [],
      "description": "",
-     "fieldname": "allocated_amount",
+     "fieldname": "base_tax_amount",
      "hidden": 0,
-     "label": "Allocated Amount",
+     "label": "Amount (Company Currency)",
      "links_to": "",
-     "read_only": 0,
+     "read_only": 1,
      "required": 0,
      "type": "Currency"
     },
@@ -1005,9 +1061,9 @@
      "added": 0,
      "choices": [],
      "description": "",
-     "fieldname": "base_tax_amount",
+     "fieldname": "base_net_amount",
      "hidden": 0,
-     "label": "Amount (Company Currency)",
+     "label": "Net Amount (Company Currency)",
      "links_to": "",
      "read_only": 1,
      "required": 0,
@@ -1089,6 +1145,18 @@
      "read_only": 0,
      "required": 0,
      "type": "Small Text"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "dunning",
+     "hidden": 0,
+     "label": "Dunning",
+     "links_to": "Dunning",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
     }
    ]
   },
@@ -1170,6 +1238,18 @@
     {
      "added": 0,
      "choices": [],
+     "description": "Discount applied in the reference document currency.",
+     "fieldname": "payment_term_discount",
+     "hidden": 0,
+     "label": "Payment Term Discount",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
      "description": "",
      "fieldname": "account_type",
      "hidden": 0,
@@ -1213,7 +1293,7 @@
      "links_to": "",
      "read_only": 1,
      "required": 0,
-     "type": "Float"
+     "type": "Currency"
     },
     {
      "added": 0,
@@ -1225,7 +1305,7 @@
      "links_to": "",
      "read_only": 1,
      "required": 0,
-     "type": "Float"
+     "type": "Currency"
     },
     {
      "added": 0,
@@ -1237,7 +1317,7 @@
      "links_to": "",
      "read_only": 0,
      "required": 0,
-     "type": "Float"
+     "type": "Currency"
     },
     {
      "added": 0,
@@ -1298,6 +1378,296 @@
      "read_only": 1,
      "required": 0,
      "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "advance_voucher_type",
+     "hidden": 0,
+     "label": "Advance Voucher Type",
+     "links_to": "DocType",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "advance_voucher_no",
+     "hidden": 0,
+     "label": "Advance Voucher No",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Dynamic Link"
+    }
+   ]
+  },
+  "Tax Withholding Entry": {
+   "description": "",
+   "fields": [
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "company",
+     "hidden": 0,
+     "label": "Company",
+     "links_to": "Company",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "party_type",
+     "hidden": 0,
+     "label": "Party Type",
+     "links_to": "DocType",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "party",
+     "hidden": 0,
+     "label": "Party",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Dynamic Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_id",
+     "hidden": 0,
+     "label": "Tax ID",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_withholding_category",
+     "hidden": 0,
+     "label": "Tax Withholding Category",
+     "links_to": "Tax Withholding Category",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_withholding_group",
+     "hidden": 0,
+     "label": "Tax Withholding Group",
+     "links_to": "Tax Withholding Group",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_amount",
+     "hidden": 0,
+     "label": "Base Taxable Amount",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "tax_rate",
+     "hidden": 0,
+     "label": "Tax Rate",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Percent"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "withholding_amount",
+     "hidden": 0,
+     "label": "Base Tax Withheld",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_doctype",
+     "hidden": 0,
+     "label": "Taxable Document Type",
+     "links_to": "DocType",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_name",
+     "hidden": 0,
+     "label": "Taxable Document Name",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Dynamic Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "taxable_date",
+     "hidden": 0,
+     "label": "Taxable Date",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Date"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "currency",
+     "hidden": 0,
+     "label": "Currency",
+     "links_to": "Currency",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "conversion_rate",
+     "hidden": 0,
+     "label": "Exchange Rate",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Threshold Exemption",
+      "Lower Deduction Certificate"
+     ],
+     "description": "",
+     "fieldname": "under_withheld_reason",
+     "hidden": 0,
+     "label": "Under Withheld Reason",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "lower_deduction_certificate",
+     "hidden": 0,
+     "label": "Lower Deduction Certificate",
+     "links_to": "Lower Deduction Certificate",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "withholding_doctype",
+     "hidden": 0,
+     "label": "Withholding Document Type",
+     "links_to": "DocType",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "withholding_name",
+     "hidden": 0,
+     "label": "Withholding Document Name",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Dynamic Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "withholding_date",
+     "hidden": 0,
+     "label": "Withholding Date",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Date"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Settled",
+      "Under Withheld",
+      "Over Withheld",
+      "Duplicate",
+      "Cancelled"
+     ],
+     "description": "",
+     "fieldname": "status",
+     "hidden": 0,
+     "label": "Status",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "created_by_migration",
+     "hidden": 1,
+     "label": "Created By Migration",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
     }
    ]
   }

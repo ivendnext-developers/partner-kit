@@ -8,22 +8,10 @@
    "description": "",
    "fieldname": "client_id",
    "hidden": 0,
-   "label": "App Client ID",
+   "label": "Client ID",
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Data"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "app_name",
-   "hidden": 0,
-   "label": "App Name",
-   "links_to": "",
-   "read_only": 0,
-   "required": 1,
    "type": "Data"
   },
   {
@@ -56,10 +44,22 @@
    "description": "",
    "fieldname": "client_secret",
    "hidden": 0,
-   "label": "App Client Secret",
+   "label": "Client Secret",
    "links_to": "",
    "read_only": 1,
    "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "default_redirect_uri",
+   "hidden": 0,
+   "label": "Default Redirect URI",
+   "links_to": "",
+   "read_only": 0,
+   "required": 1,
    "type": "Data"
   },
   {
@@ -77,6 +77,18 @@
   {
    "added": 0,
    "choices": [],
+   "description": "",
+   "fieldname": "app_name",
+   "hidden": 0,
+   "label": "App Name (Client Name)",
+   "links_to": "",
+   "read_only": 0,
+   "required": 1,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
    "description": "A list of resources which the Client App will have access to after the user allows it.<br> e.g. project",
    "fieldname": "scopes",
    "hidden": 0,
@@ -89,7 +101,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
+   "description": "URIs for receiving authorization code once the user allows access, as well as failure responses. Typically a REST endpoint exposed by the Client App. <br>e.g. https://your-app.example/oauth/callback",
    "fieldname": "redirect_uris",
    "hidden": 0,
    "label": "Redirect URIs",
@@ -101,13 +113,85 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
-   "fieldname": "default_redirect_uri",
+   "description": "URL of a web page providing information about the client.",
+   "fieldname": "client_uri",
    "hidden": 0,
-   "label": "Default Redirect URI",
+   "label": "Client URI",
    "links_to": "",
    "read_only": 0,
-   "required": 1,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Unique ID assigned by the client developer used to identify the client software to be dynamically registered. <br> <b>Should remain same</b> across multiple versions or updates of the software.",
+   "fieldname": "software_id",
+   "hidden": 0,
+   "label": "Software ID",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "URL that points to a human-readable terms of service document for the client. Should be shown to end-user before authorizing.",
+   "fieldname": "tos_uri",
+   "hidden": 0,
+   "label": "TOS URI",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "New lines separated list of strings representing ways to contact people responsible for this client, typically email addresses.",
+   "fieldname": "contacts",
+   "hidden": 0,
+   "label": "Contacts",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Small Text"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "URL that references a logo for the client.",
+   "fieldname": "logo_uri",
+   "hidden": 0,
+   "label": "Logo URI",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "A version identifier string for the client software. <br> The value of the should change on any update of the client software with the same Software ID.",
+   "fieldname": "software_version",
+   "hidden": 0,
+   "label": "Software Version",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "URL that points to a human-readable policy document for the client. Should be shown to end-user before authorizing.",
+   "fieldname": "policy_uri",
+   "hidden": 0,
+   "label": "Policy URI",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
    "type": "Data"
   },
   {
@@ -120,6 +204,22 @@
    "fieldname": "grant_type",
    "hidden": 0,
    "label": "Grant Type",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [
+    "Client Secret Basic",
+    "Client Secret Post",
+    "None"
+   ],
+   "description": "Value of \"None\" implies a public client. In such a case Client Secret is not given to the client and token exchange makes use of PKCE.",
+   "fieldname": "token_endpoint_auth_method",
+   "hidden": 0,
+   "label": "Token Endpoint Auth Method",
    "links_to": "",
    "read_only": 0,
    "required": 0,

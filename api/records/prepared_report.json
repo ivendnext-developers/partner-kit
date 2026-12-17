@@ -8,7 +8,8 @@
     "Error",
     "Queued",
     "Completed",
-    "Started"
+    "Started",
+    "Cancelled"
    ],
    "description": "",
    "fieldname": "status",
@@ -101,7 +102,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Text"
+   "type": "Code"
   },
   {
    "added": 0,
@@ -123,6 +124,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "recipe shop_reports",
+ "why": "card run-a-shop-report; recipe aged_stock; recipe shop_reports; sample S75",
  "written_elsewhere": "`prepare_report` makes it."
 }

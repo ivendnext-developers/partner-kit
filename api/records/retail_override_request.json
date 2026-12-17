@@ -379,6 +379,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "contract save_rules; recipe save_rules; recipe till_guard",
+ "why": "card manager-approvals-kept; contract save_rules; recipe save_rules; recipe till_guard; sample S67",
  "written_elsewhere": ""
 }

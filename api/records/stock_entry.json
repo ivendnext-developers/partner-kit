@@ -1,7 +1,19 @@
 {
  "area": "Stock and stores",
- "description": "",
+ "description": "Moves, receives, issues or manufactures stock.",
  "fields": [
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "company",
+   "hidden": 0,
+   "label": "Company",
+   "links_to": "Company",
+   "read_only": 0,
+   "required": 1,
+   "type": "Link"
+  },
   {
    "added": 0,
    "choices": [
@@ -30,18 +42,6 @@
   },
   {
    "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "outgoing_stock_entry",
-   "hidden": 0,
-   "label": "Stock Entry (Outward GIT)",
-   "links_to": "Stock Entry",
-   "read_only": 1,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
    "choices": [
     "Material Issue",
     "Material Receipt",
@@ -51,7 +51,11 @@
     "Manufacture",
     "Repack",
     "Send to Subcontractor",
-    "Disassemble"
+    "Disassemble",
+    "Receive from Customer",
+    "Return Raw Material to Customer",
+    "Subcontracting Delivery",
+    "Subcontracting Return"
    ],
    "description": "",
    "fieldname": "purpose",
@@ -66,121 +70,13 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "add_to_transit",
+   "fieldname": "set_posting_time",
    "hidden": 0,
-   "label": "Add to Transit",
+   "label": "Edit Posting Date and Time",
    "links_to": "",
    "read_only": 0,
    "required": 0,
    "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "work_order",
-   "hidden": 0,
-   "label": "Work Order",
-   "links_to": "Work Order",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "purchase_order",
-   "hidden": 0,
-   "label": "Purchase Order",
-   "links_to": "Purchase Order",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "subcontracting_order",
-   "hidden": 0,
-   "label": "Subcontracting Order",
-   "links_to": "Subcontracting Order",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "delivery_note_no",
-   "hidden": 0,
-   "label": "Delivery Note No",
-   "links_to": "Delivery Note",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "sales_invoice_no",
-   "hidden": 0,
-   "label": "Sales Invoice No",
-   "links_to": "Sales Invoice",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "pick_list",
-   "hidden": 0,
-   "label": "Pick List",
-   "links_to": "Pick List",
-   "read_only": 1,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "purchase_receipt_no",
-   "hidden": 0,
-   "label": "Purchase Receipt No",
-   "links_to": "Purchase Receipt",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "asset_repair",
-   "hidden": 0,
-   "label": "Asset Repair",
-   "links_to": "Asset Repair",
-   "read_only": 1,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "company",
-   "hidden": 0,
-   "label": "Company",
-   "links_to": "Company",
-   "read_only": 0,
-   "required": 1,
-   "type": "Link"
   },
   {
    "added": 0,
@@ -210,9 +106,21 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "set_posting_time",
+   "fieldname": "add_to_transit",
    "hidden": 0,
-   "label": "Edit Posting Date and Time",
+   "label": "Add to Transit",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "apply_putaway_rule",
+   "hidden": 0,
+   "label": "Apply Putaway Rule",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -234,13 +142,49 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "apply_putaway_rule",
+   "fieldname": "work_order",
    "hidden": 0,
-   "label": "Apply Putaway Rule",
-   "links_to": "",
+   "label": "Work Order",
+   "links_to": "Work Order",
    "read_only": 0,
    "required": 0,
-   "type": "Check"
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "subcontracting_order",
+   "hidden": 0,
+   "label": "Subcontracting Order",
+   "links_to": "Subcontracting Order",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "outgoing_stock_entry",
+   "hidden": 0,
+   "label": "Stock Entry (Outward GIT)",
+   "links_to": "Stock Entry",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "source_stock_entry",
+   "hidden": 0,
+   "label": "Source Stock Entry (Manufacture)",
+   "links_to": "Stock Entry",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
   },
   {
    "added": 0,
@@ -348,7 +292,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -384,7 +328,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -393,6 +337,18 @@
    "fieldname": "scan_barcode",
    "hidden": 0,
    "label": "Scan Barcode",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "last_scanned_warehouse",
+   "hidden": 0,
+   "label": "Last Scanned Warehouse",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -516,7 +472,7 @@
    "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -526,6 +482,18 @@
    "hidden": 0,
    "label": "Project",
    "links_to": "Project",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "cost_center",
+   "hidden": 0,
+   "label": "Cost Center",
+   "links_to": "Cost Center",
    "read_only": 0,
    "required": 0,
    "type": "Link"
@@ -553,6 +521,114 @@
    "read_only": 0,
    "required": 0,
    "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "delivery_note_no",
+   "hidden": 0,
+   "label": "Delivery Note No",
+   "links_to": "Delivery Note",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "sales_invoice_no",
+   "hidden": 0,
+   "label": "Sales Invoice No",
+   "links_to": "Sales Invoice",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "job_card",
+   "hidden": 0,
+   "label": "Job Card",
+   "links_to": "Job Card",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "pick_list",
+   "hidden": 0,
+   "label": "Pick List",
+   "links_to": "Pick List",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "asset_repair",
+   "hidden": 0,
+   "label": "Asset Repair",
+   "links_to": "Asset Repair",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "purchase_receipt_no",
+   "hidden": 0,
+   "label": "Purchase Receipt No",
+   "links_to": "Purchase Receipt",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "purchase_order",
+   "hidden": 0,
+   "label": "Purchase Order",
+   "links_to": "Purchase Order",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "subcontracting_inward_order",
+   "hidden": 0,
+   "label": "Subcontracting Inward Order",
+   "links_to": "Subcontracting Inward Order",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "is_additional_transfer_entry",
+   "hidden": 1,
+   "label": "Is Additional Transfer Entry",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
   },
   {
    "added": 0,
@@ -604,18 +680,6 @@
    "read_only": 1,
    "required": 0,
    "type": "Currency"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "job_card",
-   "hidden": 0,
-   "label": "Job Card",
-   "links_to": "Job Card",
-   "read_only": 1,
-   "required": 0,
-   "type": "Link"
   },
   {
    "added": 0,
@@ -747,6 +811,78 @@
      "read_only": 1,
      "required": 0,
      "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "has_operating_cost",
+     "hidden": 0,
+     "label": "Has Operating Cost",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "operation_id",
+     "hidden": 1,
+     "label": "Operation ID",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "qty",
+     "hidden": 1,
+     "label": "Qty",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "operating_component",
+     "hidden": 1,
+     "label": "Operating Component",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "cost_center",
+     "hidden": 0,
+     "label": "Cost Center",
+     "links_to": "Cost Center",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "project",
+     "hidden": 0,
+     "label": "Project",
+     "links_to": "Project",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
     }
    ]
   },
@@ -839,15 +975,36 @@
     },
     {
      "added": 0,
-     "choices": [],
+     "choices": [
+      "Valuation Rate",
+      "% of Component Cost",
+      "Manual"
+     ],
      "description": "",
-     "fieldname": "is_scrap_item",
+     "fieldname": "valuation_type",
      "hidden": 0,
-     "label": "Is Scrap Item",
+     "label": "Valuation Type",
      "links_to": "",
      "read_only": 0,
      "required": 0,
-     "type": "Check"
+     "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Co-Product",
+      "By-Product",
+      "Scrap",
+      "Additional Finished Good"
+     ],
+     "description": "",
+     "fieldname": "secondary_item_type",
+     "hidden": 0,
+     "label": "Type",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Select"
     },
     {
      "added": 0,
@@ -869,6 +1026,18 @@
      "hidden": 0,
      "label": "Subcontracted Item",
      "links_to": "Item",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "against_fg",
+     "hidden": 0,
+     "label": "Against Finished Good",
+     "links_to": "Subcontracting Inward Order Item",
      "read_only": 0,
      "required": 0,
      "type": "Link"
@@ -930,7 +1099,7 @@
      "label": "Qty as per Stock UOM",
      "links_to": "",
      "read_only": 1,
-     "required": 1,
+     "required": 0,
      "type": "Float"
     },
     {
@@ -1009,9 +1178,33 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "customer_provided_item_cost",
+     "hidden": 0,
+     "label": "Customer Provided Item Cost",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "additional_cost",
      "hidden": 0,
      "label": "Additional Cost",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "landed_cost_voucher_amount",
+     "hidden": 0,
+     "label": "Landed Cost Voucher Amount",
      "links_to": "",
      "read_only": 1,
      "required": 0,
@@ -1261,6 +1454,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "pick_list_item",
+     "hidden": 1,
+     "label": "Pick List Item",
+     "links_to": "Pick List Item",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "original_item",
      "hidden": 1,
      "label": "Original Item",
@@ -1321,6 +1526,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "scio_detail",
+     "hidden": 1,
+     "label": "SCIO Detail",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "putaway_rule",
      "hidden": 0,
      "label": "Putaway Rule",
@@ -1352,10 +1569,22 @@
      "read_only": 1,
      "required": 0,
      "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "bom_secondary_item",
+     "hidden": 1,
+     "label": "BOM Secondary Item",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
     }
    ]
   }
  },
- "why": "openapi.yaml; api/README.md; contract save_rules; recipe connected_app; recipe repairs_by_serial; recipe restaurant_back_office; sample S2; sample S30; sample S40; sample S41; sample S45; sample S5; sample S57; sample S58; sample S62; sample S64; sample S7; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the request collection; retail core",
+ "why": "openapi.yaml; api/README.md; contract save_rules; recipe connected_app; recipe repairs_by_serial; recipe restaurant_back_office; sample S2; sample S30; sample S40; sample S41; sample S45; sample S5; sample S57; sample S58; sample S62; sample S64; sample S7; sample S75; the MCP server; the feed client; the kit's tool manifest; the kit's tool moneykit; the request collection; retail core",
  "written_elsewhere": ""
 }

@@ -1,6 +1,6 @@
 {
  "area": "Prices and price lists",
- "description": "A Price List is a collection of Item Prices either Selling, Buying, or both",
+ "description": "A set of item prices for buying, selling or both.",
  "fields": [
   {
    "added": 0,
@@ -112,6 +112,6 @@
    ]
   }
  },
- "why": "card price-list-with-photos; recipe estate_rollout; sample S14; sample S23; sample S24; sample S26; sample S29; sample S38; sample S43; sample S52; sample S8; retail core",
+ "why": "card price-list-with-photos; recipe estate_rollout; sample S14; sample S23; sample S24; sample S26; sample S29; sample S38; sample S40; sample S43; sample S52; sample S8; retail core",
  "written_elsewhere": ""
 }

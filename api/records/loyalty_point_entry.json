@@ -1,6 +1,6 @@
 {
  "area": "Loyalty",
- "description": "",
+ "description": "Points a customer earned or spent under a loyalty program.",
  "fields": [
   {
    "added": 0,
@@ -11,7 +11,7 @@
    "label": "Loyalty Program",
    "links_to": "Loyalty Program",
    "read_only": 0,
-   "required": 0,
+   "required": 1,
    "type": "Link"
   },
   {
@@ -35,7 +35,7 @@
    "label": "Customer",
    "links_to": "Customer",
    "read_only": 0,
-   "required": 0,
+   "required": 1,
    "type": "Link"
   },
   {
@@ -47,7 +47,7 @@
    "label": "Invoice Type",
    "links_to": "DocType",
    "read_only": 0,
-   "required": 0,
+   "required": 1,
    "type": "Link"
   },
   {
@@ -83,7 +83,7 @@
    "label": "Loyalty Points",
    "links_to": "",
    "read_only": 0,
-   "required": 0,
+   "required": 1,
    "type": "Int"
   },
   {
@@ -107,7 +107,7 @@
    "label": "Expiry Date",
    "links_to": "",
    "read_only": 0,
-   "required": 0,
+   "required": 1,
    "type": "Date"
   },
   {
@@ -119,7 +119,7 @@
    "label": "Posting Date",
    "links_to": "",
    "read_only": 0,
-   "required": 0,
+   "required": 1,
    "type": "Date"
   },
   {
@@ -131,8 +131,20 @@
    "label": "Company",
    "links_to": "Company",
    "read_only": 0,
-   "required": 0,
+   "required": 1,
    "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "discretionary_reason",
+   "hidden": 0,
+   "label": "Discretionary Reason",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
   }
  ],
  "lede": "One movement of a customer's points in iVendNext's own loyalty: earned on a sale, redeemed or expired.",

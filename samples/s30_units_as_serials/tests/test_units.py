@@ -193,6 +193,17 @@ class Classify(unittest.TestCase):
         r = U.classify(sn("A1", "Delivered", None), moves, set())
         self.assertEqual((r["result"], r["voucher_no"]), (U.COUNTED_OUT, "REC-9"))
 
+    def test_version_16_keeps_one_posting_datetime_and_is_judged_the_same(self):
+        def v16(m):
+            m = dict(m)
+            m["posting_datetime"] = f'{m.pop("posting_date")} {m.pop("posting_time")}'
+            return m
+        moves = [v16(RECEIPT), v16(mv("Sales Invoice", "Outward", "2026-10-05", "9:30:00", c="x")),
+                 v16(mv("Sales Invoice", "Inward", "2026-10-05", "9:45:00", c="x")),
+                 v16(mv(U.COUNT, "Outward", "2026-10-05", "14:00:00", c="x", no="REC-9"))]
+        r = U.classify(sn("A1", "Delivered", None), list(reversed(moves)), set())
+        self.assertEqual((r["result"], r["voucher_no"]), (U.COUNTED_OUT, "REC-9"))
+
     def test_a_till_sale_with_the_day_open_reads_so(self):
         r = U.classify(sn("A1"), [RECEIPT, mv("POS Invoice", "Outward", "2026-10-06")], set())
         self.assertEqual(r["result"], U.SOLD_DAY_OPEN)

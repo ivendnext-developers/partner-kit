@@ -1,6 +1,6 @@
 {
  "area": "Your app: its install, its user and its doors",
- "description": "Represents a User in the system.",
+ "description": "Someone who can log in to your site.",
  "fields": [
   {
    "added": 0,
@@ -113,7 +113,7 @@
   {
    "added": 1,
    "choices": [],
-   "description": "",
+   "description": "What this person may do at a till: returns, discounts, overrides. For a new person, Cashier or Manager also chooses the role profile that goes with it.",
    "fieldname": "custom_retail_permission",
    "hidden": 0,
    "label": "Retail Permission",
@@ -125,10 +125,10 @@
   {
    "added": 1,
    "choices": [],
-   "description": "",
+   "description": "Works at a till. Their stores and tills are under Cashier Settings.",
    "fieldname": "custom_is_cashier",
    "hidden": 0,
-   "label": "Is POS User",
+   "label": "Is Device User",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -137,7 +137,7 @@
   {
    "added": 1,
    "choices": [],
-   "description": "",
+   "description": "Works in the back office. What they do there comes from a role profile, under Roles & Permissions.",
    "fieldname": "custom_is_desk_user",
    "hidden": 0,
    "label": "Is Desk User",
@@ -187,12 +187,24 @@
    "choices": [],
    "description": "",
    "fieldname": "role_profile_name",
-   "hidden": 0,
+   "hidden": 1,
    "label": "Role Profile",
    "links_to": "Role Profile",
    "read_only": 0,
    "required": 0,
    "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "A profile gives this person the roles for their job. While a profile is chosen, roles you tick yourself are removed: to give one more role, add another profile that has it.",
+   "fieldname": "role_profiles",
+   "hidden": 0,
+   "label": "Role Profiles",
+   "links_to": "User Role Profile",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table MultiSelect"
   },
   {
    "added": 0,
@@ -356,6 +368,22 @@
   },
   {
    "added": 0,
+   "choices": [
+    "vscode",
+    "vim",
+    "emacs"
+   ],
+   "description": "",
+   "fieldname": "code_editor_type",
+   "hidden": 0,
+   "label": "Code Editor Type",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
    "choices": [],
    "description": "",
    "fieldname": "banner_image",
@@ -389,6 +417,33 @@
    "read_only": 0,
    "required": 0,
    "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Add a link to your own private workspaces in the user menu.",
+   "fieldname": "show_my_space",
+   "hidden": 0,
+   "label": "Show My Space",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [
+    "Floating",
+    "Pinned"
+   ],
+   "description": "Pinned sits beside the sidebar. Floating slides in from the left edge.",
+   "fieldname": "dock_mode",
+   "hidden": 0,
+   "label": "Dock",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
   },
   {
    "added": 0,
@@ -442,6 +497,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "form_navigation_buttons",
+   "hidden": 0,
+   "label": "Show navigation buttons",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "timeline",
    "hidden": 0,
    "label": "Timeline",
@@ -466,8 +533,32 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "new_password",
+   "fieldname": "show_absolute_datetime_in_timeline",
    "hidden": 0,
+   "label": "Show Absolute Datetime in Timeline",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Open linked documents in a side panel instead of navigating away from the report.",
+   "fieldname": "report_split_view",
+   "hidden": 0,
+   "label": "Split view in reports",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "new_password",
+   "hidden": 1,
    "label": "Set New Password",
    "links_to": "",
    "read_only": 0,
@@ -479,7 +570,7 @@
    "choices": [],
    "description": "",
    "fieldname": "logout_all_sessions",
-   "hidden": 0,
+   "hidden": 1,
    "label": "Logout From All Devices After Changing Password",
    "links_to": "",
    "read_only": 0,
@@ -632,7 +723,7 @@
    "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -653,6 +744,18 @@
    "fieldname": "send_me_a_copy",
    "hidden": 0,
    "label": "Send Me A Copy of Outgoing Emails",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "send_read_receipt",
+   "hidden": 0,
+   "label": "Send Read Receipt",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -933,6 +1036,18 @@
    "read_only": 0,
    "required": 0,
    "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "active_sessions",
+   "hidden": 0,
+   "label": "Active Sessions",
+   "links_to": "User Session Display",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
   }
  ],
  "lede": "A person, or an app's own user, who signs in to the retailer's iVendNext, with their roles.",
@@ -1099,6 +1214,100 @@
     }
    ]
   },
+  "User Role Profile": {
+   "description": "",
+   "fields": [
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "role_profile",
+     "hidden": 0,
+     "label": "Role Profile",
+     "links_to": "Role Profile",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    }
+   ]
+  },
+  "User Session Display": {
+   "description": "",
+   "fields": [
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "id",
+     "hidden": 0,
+     "label": "ID",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "is_current",
+     "hidden": 0,
+     "label": "Is Current",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "ip_address",
+     "hidden": 0,
+     "label": "IP Address",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "user_agent",
+     "hidden": 0,
+     "label": "User Agent",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Small Text"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "session_created",
+     "hidden": 0,
+     "label": "Session Created",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Datetime"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "last_updated",
+     "hidden": 0,
+     "label": "Last Updated",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Datetime"
+    }
+   ]
+  },
   "User Social Login": {
    "description": "",
    "fields": [
@@ -1141,6 +1350,6 @@
    ]
   }
  },
- "why": "recipe customer_history_page; recipe desk_action; recipe integration_user; sample S16; sample S27; sample S28; sample S39; sample S40; sample S45; sample S8; site/pages/first_app.md; site/pages/sandbox.md; the kit's tool ivn; the kit's tool sandbox_check",
+ "why": "recipe customer_history_page; recipe deliveries; recipe desk_action; recipe integration_user; sample S16; sample S27; sample S28; sample S39; sample S40; sample S45; sample S65; sample S66; sample S67; sample S68; sample S71; sample S73; sample S75; sample S76; sample S8; site/pages/first_app.md; site/pages/sandbox.md; the kit's tool ivn; the kit's tool sandbox_check",
  "written_elsewhere": ""
 }

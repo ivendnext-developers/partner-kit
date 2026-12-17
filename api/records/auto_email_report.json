@@ -92,7 +92,7 @@
    "description": "",
    "fieldname": "no_of_rows",
    "hidden": 0,
-   "label": "No of Rows (Max 500)",
+   "label": "No of Rows",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -243,7 +243,8 @@
    "choices": [
     "HTML",
     "XLSX",
-    "CSV"
+    "CSV",
+    "PDF"
    ],
    "description": "",
    "fieldname": "format",
@@ -274,6 +275,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "retail core",
+ "why": "sample S68; retail core",
  "written_elsewhere": ""
 }

@@ -123,6 +123,14 @@ class CardLineValue(unittest.TestCase):
         company = {"account_head": "VAT", "item_wise_tax_detail": '{"GOODS": [10, 18], "CARD": [10, 9]}'}
         self.assertEqual(gcs.spend(self.bench_sale(taxes=[company], conversion_rate=2)), Decimal("94.05"))
 
+    def test_on_version_16_the_card_tax_is_read_from_the_sales_own_tax_table(self):
+        # the bench sale as version 16 keeps it: no item_wise_tax_detail on the tax row, one row per line and tax instead
+        items = [dict(i, name=n) for i, n in zip(self.bench_sale()["items"], ("L1", "L2"))]
+        v16 = self.bench_sale(items=items, taxes=[{"account_head": "VAT", "name": "T1"}], conversion_rate=2,
+                              item_wise_tax_details=[{"item_row": "L1", "tax_row": "T1", "amount": 18},    # in the
+                                                     {"item_row": "L2", "tax_row": "T1", "amount": 9}])    # company's currency
+        self.assertEqual(gcs.spend(v16), Decimal("94.05"))
+
     def test_a_taxed_sale_with_no_card_line_counts_its_grand_total(self):
         items = [{"item_code": "GOODS", "amount": 100, "net_amount": 100, "transaction_mode": "Sale"}]
         for detail in ('{"GOODS": [8, 8]}', "not json"):

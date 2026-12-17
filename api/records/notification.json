@@ -70,7 +70,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "To add dynamic subject, use jinja tags like <div><pre><code>{{ doc.name }} Delivered</code></pre></div>",
+   "description": "For a dynamic subject, use Jinja tags like this: <code>{{ doc.name }} Delivered</code>",
    "fieldname": "subject",
    "hidden": 0,
    "label": "Subject",
@@ -88,6 +88,8 @@
     "Cancel",
     "Days After",
     "Days Before",
+    "Minutes After",
+    "Minutes Before",
     "Value Change",
     "Method",
     "Custom"
@@ -140,6 +142,18 @@
   {
    "added": 0,
    "choices": [],
+   "description": "Send alert if datetime matches this field's value",
+   "fieldname": "datetime_changed",
+   "hidden": 0,
+   "label": "Reference Datetime",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [],
    "description": "Send days before or after the reference date",
    "fieldname": "days_in_advance",
    "hidden": 0,
@@ -148,6 +162,30 @@
    "read_only": 0,
    "required": 0,
    "type": "Int"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Send <b>at the earliest</b> this number of minutes before or after the reference datetime. The actual sending may be delayed by up to 5 minutes due to the scheduler's trigger cadence.",
+   "fieldname": "minutes_offset",
+   "hidden": 0,
+   "label": "Minutes Offset",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Int"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "datetime_last_run",
+   "hidden": 0,
+   "label": "Last Run",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Datetime"
   },
   {
    "added": 0,
@@ -188,6 +226,18 @@
   {
    "added": 0,
    "choices": [],
+   "description": "Category for the in-app notification. Used for filtering and per-user email preferences.",
+   "fieldname": "notification_type",
+   "hidden": 0,
+   "label": "Notification Type",
+   "links_to": "Notification Type",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
    "description": "",
    "fieldname": "sender_email",
    "hidden": 0,
@@ -199,6 +249,21 @@
   },
   {
    "added": 0,
+   "choices": [
+    "Python",
+    "Filters"
+   ],
+   "description": "",
+   "fieldname": "condition_type",
+   "hidden": 0,
+   "label": "Condition Type",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
    "choices": [],
    "description": "Optional: The alert will be sent if this expression is true",
    "fieldname": "condition",
@@ -206,6 +271,18 @@
    "label": "Condition",
    "links_to": "",
    "read_only": 0,
+   "required": 0,
+   "type": "Code"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "filters",
+   "hidden": 1,
+   "label": "Filters",
+   "links_to": "",
+   "read_only": 1,
    "required": 0,
    "type": "Code"
   },
@@ -259,6 +336,18 @@
   },
   {
    "added": 0,
+   "choices": [],
+   "description": "Send this notification's content from an Email Template instead of Subject/Message. Also used for the bell if Send System Notification is checked. The template is looked up fresh on every send, so editing it later changes what gets sent here too.",
+   "fieldname": "email_template",
+   "hidden": 0,
+   "label": "Email Template",
+   "links_to": "Email Template",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
    "choices": [
     "Markdown",
     "HTML",
@@ -308,6 +397,33 @@
    "read_only": 0,
    "required": 0,
    "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [
+    "From Field",
+    "All"
+   ],
+   "description": "",
+   "fieldname": "attach_files",
+   "hidden": 0,
+   "label": "Attach Files",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "from_attach_field",
+   "hidden": 0,
+   "label": "From Attach Field",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
   }
  ],
  "lede": "An email or a system message sent when a record changes or on a date. A manifest can install one.",
@@ -383,6 +499,6 @@
    ]
   }
  },
- "why": "recipe alteration_tickets; recipe configure_no_code; recipe customer_code_check; recipe donation_intake; recipe event_feed; recipe front_of_house; recipe post_sale_feedback; recipe repairs_by_serial; sample S22; sample S48; sample S49; the kit's tool manifest",
+ "why": "recipe alteration_tickets; recipe automation_flows; recipe configure_no_code; recipe consent; recipe customer_code_check; recipe donation_intake; recipe event_feed; recipe front_of_house; recipe post_sale_feedback; recipe repairs_by_serial; sample S22; sample S48; sample S49; the kit's tool manifest",
  "written_elsewhere": ""
 }

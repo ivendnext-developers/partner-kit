@@ -1,6 +1,6 @@
 {
  "area": "Prices and price lists",
- "description": "",
+ "description": "Changes a price or gives a discount when its conditions are met.",
  "fields": [
   {
    "added": 0,
@@ -307,7 +307,7 @@
    "fieldname": "campaign",
    "hidden": 0,
    "label": "Campaign",
-   "links_to": "Campaign",
+   "links_to": "UTM Campaign",
    "read_only": 0,
    "required": 0,
    "type": "Link"
@@ -459,6 +459,18 @@
   {
    "added": 0,
    "choices": [],
+   "description": "",
+   "fieldname": "dont_enforce_free_item_qty",
+   "hidden": 0,
+   "label": "Don't Enforce Free Item Qty",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
    "description": "Discounts to be applied in sequential ranges like buy 1 get 1, buy 2 get 2, buy 3 get 3 and so on",
    "fieldname": "is_recursive",
    "hidden": 0,
@@ -510,7 +522,7 @@
    "description": "",
    "fieldname": "valid_upto",
    "hidden": 0,
-   "label": "Valid Upto",
+   "label": "Valid Up To",
    "links_to": "",
    "read_only": 0,
    "required": 0,

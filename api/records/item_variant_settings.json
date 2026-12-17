@@ -30,6 +30,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "allow_different_uom",
+   "hidden": 0,
+   "label": "Allow Variant UOM to be different from Template UOM",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "fields",
    "hidden": 0,
    "label": "Fields",

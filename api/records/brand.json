@@ -1,6 +1,6 @@
 {
  "area": "Items",
- "description": "",
+ "description": "A brand your items are sold under.",
  "fields": [
   {
    "added": 0,
@@ -88,7 +88,7 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "Default price list for buying or selling this item",
      "fieldname": "default_price_list",
      "hidden": 0,
      "label": "Default Price List",
@@ -112,7 +112,31 @@
     {
      "added": 0,
      "choices": [],
+     "description": "Stock account where inventory value for this item will be tracked",
+     "fieldname": "default_inventory_account",
+     "hidden": 0,
+     "label": "Default Inventory Account",
+     "links_to": "Account",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
      "description": "",
+     "fieldname": "inventory_account_currency",
+     "hidden": 0,
+     "label": "Inventory Account Currency",
+     "links_to": "Currency",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Cost center used for tracking purchase expenses for this item",
      "fieldname": "buying_cost_center",
      "hidden": 0,
      "label": "Default Buying Cost Center",
@@ -124,7 +148,7 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "This supplier will be auto-selected in new purchase transactions",
      "fieldname": "default_supplier",
      "hidden": 0,
      "label": "Default Supplier",
@@ -136,7 +160,7 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "Account where the cost of this item will be debited on purchase",
      "fieldname": "expense_account",
      "hidden": 0,
      "label": "Default Expense Account",
@@ -148,10 +172,10 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "Provisional liability account used for service items before invoice is received",
      "fieldname": "default_provisional_account",
      "hidden": 0,
-     "label": "Default Provisional Account",
+     "label": "Default Provisional Account (Service)",
      "links_to": "Account",
      "read_only": 0,
      "required": 0,
@@ -160,7 +184,55 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "Account to record additional purchase expenses like freight or customs for this item",
+     "fieldname": "purchase_expense_account",
+     "hidden": 0,
+     "label": "Purchase Expense Account",
+     "links_to": "Account",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Used to balance the books when recording extra purchase costs like freight or customs",
+     "fieldname": "purchase_expense_contra_account",
+     "hidden": 0,
+     "label": "Purchase Expense Contra Account",
+     "links_to": "Account",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Account to track value added to stock via Stock Entry, Stock Reconciliation or Landed Cost Voucher",
+     "fieldname": "expenses_added_to_stock_account",
+     "hidden": 0,
+     "label": "Expenses Added To Stock Account",
+     "links_to": "Account",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Used to balance the books when recording expenses added to stock",
+     "fieldname": "expenses_added_to_stock_contra_account",
+     "hidden": 0,
+     "label": "Expenses Added To Stock Contra Account",
+     "links_to": "Account",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Cost center used for tracking sales revenue for this item",
      "fieldname": "selling_cost_center",
      "hidden": 0,
      "label": "Default Selling Cost Center",
@@ -172,7 +244,7 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "Account where revenue from selling this item will be credited",
      "fieldname": "income_account",
      "hidden": 0,
      "label": "Default Income Account",
@@ -184,7 +256,19 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "Account where cost of goods sold will be posted when this item is sold",
+     "fieldname": "default_cogs_account",
+     "hidden": 0,
+     "label": "Default COGS Account",
+     "links_to": "Account",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "When you pay for something upfront (like annual insurance), the cost is held here and recognized gradually over time",
      "fieldname": "deferred_expense_account",
      "hidden": 0,
      "label": "Deferred Expense Account",
@@ -196,7 +280,7 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "Revenue received in advance (e.g. annual subscription) is held here and recognized gradually over time",
      "fieldname": "deferred_revenue_account",
      "hidden": 0,
      "label": "Deferred Revenue Account",

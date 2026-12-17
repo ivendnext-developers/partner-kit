@@ -1,6 +1,6 @@
 {
  "area": "Purchase and transfer documents",
- "description": "Supplier of Goods or Services.",
+ "description": "A company or person you buy goods or services from.",
  "fields": [
   {
    "added": 0,
@@ -30,30 +30,6 @@
   },
   {
    "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "country",
-   "hidden": 0,
-   "label": "Country",
-   "links_to": "Country",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "supplier_group",
-   "hidden": 0,
-   "label": "Supplier Group",
-   "links_to": "Supplier Group",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
    "choices": [
     "Company",
     "Individual",
@@ -72,13 +48,49 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "is_transporter",
+   "fieldname": "alias",
    "hidden": 0,
-   "label": "Is Transporter",
+   "label": "Alias",
    "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Check"
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "gender",
+   "hidden": 0,
+   "label": "Gender",
+   "links_to": "Gender",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "supplier_group",
+   "hidden": 0,
+   "label": "Supplier Group",
+   "links_to": "Supplier Group",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "country",
+   "hidden": 0,
+   "label": "Country",
+   "links_to": "Country",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
   },
   {
    "added": 0,
@@ -110,7 +122,7 @@
    "description": "",
    "fieldname": "default_bank_account",
    "hidden": 0,
-   "label": "Default Company Bank Account",
+   "label": "Company Bank Account",
    "links_to": "Bank Account",
    "read_only": 0,
    "required": 0,
@@ -132,6 +144,90 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "payment_terms",
+   "hidden": 0,
+   "label": "Payment Terms Template",
+   "links_to": "Payment Terms Template",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Reselect, if the chosen address is edited after save",
+   "fieldname": "supplier_primary_address",
+   "hidden": 0,
+   "label": "Primary Address",
+   "links_to": "Address",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "primary_address",
+   "hidden": 1,
+   "label": "Primary Address Preview",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Text Editor"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Reselect, if the chosen contact is edited after save",
+   "fieldname": "supplier_primary_contact",
+   "hidden": 0,
+   "label": "Primary Contact",
+   "links_to": "Contact",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "mobile_no",
+   "hidden": 1,
+   "label": "Mobile No",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Read Only"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "email_id",
+   "hidden": 1,
+   "label": "Email ID",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Read Only"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Override the default payable / advance accounts on a per-company basis. Leave blank to use each company's defaults from Company settings.",
+   "fieldname": "accounts",
+   "hidden": 0,
+   "label": "Per-Company Accounts",
+   "links_to": "Party Account",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Used for inter-company transactions",
    "fieldname": "is_internal_supplier",
    "hidden": 0,
    "label": "Is Internal Supplier",
@@ -158,7 +254,7 @@
    "description": "",
    "fieldname": "companies",
    "hidden": 0,
-   "label": "Allowed To Transact With",
+   "label": "Allowed to transact with",
    "links_to": "Allowed To Transact With",
    "read_only": 0,
    "required": 0,
@@ -167,43 +263,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "Statutory info and other general information about your Supplier",
-   "fieldname": "supplier_details",
-   "hidden": 0,
-   "label": "Supplier Details",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Text"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "website",
-   "hidden": 0,
-   "label": "Website",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "language",
-   "hidden": 0,
-   "label": "Print Language",
-   "links_to": "Language",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
+   "description": "Supplier's tax identification number (e.g. PAN, VAT, GST)",
    "fieldname": "tax_id",
    "hidden": 0,
    "label": "Tax ID",
@@ -215,7 +275,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
+   "description": "Determines which tax rules apply to this supplier",
    "fieldname": "tax_category",
    "hidden": 0,
    "label": "Tax Category",
@@ -227,7 +287,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
+   "description": "TDS / withholding tax category applied when paying this supplier",
    "fieldname": "tax_withholding_category",
    "hidden": 0,
    "label": "Tax Withholding Category",
@@ -239,11 +299,11 @@
   {
    "added": 0,
    "choices": [],
-   "description": "Reselect, if the chosen address is edited after save",
-   "fieldname": "supplier_primary_address",
+   "description": "Used to pick the correct rate row inside the Tax Withholding Category for this supplier (e.g. Company vs Individual rates)",
+   "fieldname": "tax_withholding_group",
    "hidden": 0,
-   "label": "Supplier Primary Address",
-   "links_to": "Address",
+   "label": "Tax Withholding Group",
+   "links_to": "Tax Withholding Group",
    "read_only": 0,
    "required": 0,
    "type": "Link"
@@ -251,74 +311,38 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
-   "fieldname": "primary_address",
+   "description": "If checked, this Supplier is only available for transactions in the companies listed below.",
+   "fieldname": "restrict_to_companies",
    "hidden": 0,
-   "label": "Primary Address",
+   "label": "Restrict to Companies",
    "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Text"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "Reselect, if the chosen contact is edited after save",
-   "fieldname": "supplier_primary_contact",
-   "hidden": 0,
-   "label": "Supplier Primary Contact",
-   "links_to": "Contact",
    "read_only": 0,
    "required": 0,
-   "type": "Link"
+   "type": "Check"
   },
   {
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "mobile_no",
+   "fieldname": "allowed_companies",
    "hidden": 0,
-   "label": "Mobile No",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Read Only"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "email_id",
-   "hidden": 0,
-   "label": "Email Id",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Read Only"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "payment_terms",
-   "hidden": 0,
-   "label": "Default Payment Terms Template",
-   "links_to": "Payment Terms Template",
+   "label": "Allowed Companies",
+   "links_to": "Company Restriction",
    "read_only": 0,
    "required": 0,
-   "type": "Link"
+   "type": "Table MultiSelect"
   },
   {
    "added": 0,
    "choices": [],
-   "description": "Mention if non-standard payable account",
-   "fieldname": "accounts",
+   "description": "Enable to make this supplier selectable as a transporter on Delivery Notes and Stock Entries",
+   "fieldname": "is_transporter",
    "hidden": 0,
-   "label": "Accounts",
-   "links_to": "Party Account",
+   "label": "Is Transporter",
+   "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Table"
+   "type": "Check"
   },
   {
    "added": 0,
@@ -326,7 +350,7 @@
    "description": "",
    "fieldname": "allow_purchase_invoice_creation_without_purchase_order",
    "hidden": 0,
-   "label": "Allow Purchase Invoice Creation Without Purchase Order",
+   "label": "Allow purchase invoice creation without purchase order",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -338,7 +362,7 @@
    "description": "",
    "fieldname": "allow_purchase_invoice_creation_without_purchase_receipt",
    "hidden": 0,
-   "label": "Allow Purchase Invoice Creation Without Purchase Receipt",
+   "label": "Allow purchase invoice creation without purchase receipt",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -347,19 +371,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
-   "fieldname": "is_frozen",
-   "hidden": 0,
-   "label": "Is Frozen",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
+   "description": "Disabled suppliers are hidden from selection in new transactions but remain in historical records",
    "fieldname": "disabled",
    "hidden": 0,
    "label": "Disabled",
@@ -371,55 +383,19 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
-   "fieldname": "warn_rfqs",
-   "hidden": 1,
-   "label": "Warn RFQs",
+   "description": "Frozen suppliers block new transactions and ledger entries until unfrozen. Only users with the role set in Company's \"Roles Allowed to Set and Edit Frozen Account Entries\" can transact.",
+   "fieldname": "is_frozen",
+   "hidden": 0,
+   "label": "Is Frozen",
    "links_to": "",
-   "read_only": 1,
+   "read_only": 0,
    "required": 0,
    "type": "Check"
   },
   {
    "added": 0,
    "choices": [],
-   "description": "",
-   "fieldname": "warn_pos",
-   "hidden": 1,
-   "label": "Warn POs",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "prevent_rfqs",
-   "hidden": 1,
-   "label": "Prevent RFQs",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "prevent_pos",
-   "hidden": 1,
-   "label": "Prevent POs",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
+   "description": "When enabled, transactions with this supplier will be blocked based on the Hold Type below",
    "fieldname": "on_hold",
    "hidden": 0,
    "label": "Block Supplier",
@@ -460,10 +436,106 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "warn_rfqs",
+   "hidden": 1,
+   "label": "Warn RFQs",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "prevent_rfqs",
+   "hidden": 1,
+   "label": "Prevent RFQs",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "warn_pos",
+   "hidden": 1,
+   "label": "Warn POs",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "prevent_pos",
+   "hidden": 1,
+   "label": "Prevent POs",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "portal_users",
    "hidden": 0,
    "label": "Supplier Portal Users",
    "links_to": "Portal User",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "website",
+   "hidden": 0,
+   "label": "Website",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "language",
+   "hidden": 0,
+   "label": "Print Language",
+   "links_to": "Language",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "General information about your Supplier",
+   "fieldname": "supplier_details",
+   "hidden": 0,
+   "label": "Supplier Details",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Text"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Account / customer numbers assigned to your companies by this supplier (for reconciliation on their statements)",
+   "fieldname": "customer_numbers",
+   "hidden": 0,
+   "label": "Customer Numbers",
+   "links_to": "Customer Number At Supplier",
    "read_only": 0,
    "required": 0,
    "type": "Table"
@@ -490,6 +562,52 @@
      "read_only": 0,
      "required": 1,
      "type": "Link"
+    }
+   ]
+  },
+  "Company Restriction": {
+   "description": "",
+   "fields": [
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "company",
+     "hidden": 0,
+     "label": "Company",
+     "links_to": "Company",
+     "read_only": 0,
+     "required": 1,
+     "type": "Link"
+    }
+   ]
+  },
+  "Customer Number At Supplier": {
+   "description": "",
+   "fields": [
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "company",
+     "hidden": 0,
+     "label": "Company",
+     "links_to": "Company",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "customer_number",
+     "hidden": 0,
+     "label": "Customer Number",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Data"
     }
    ]
   },
@@ -552,6 +670,6 @@
    ]
   }
  },
- "why": "contract package_install; sample S22; sample S40; sample S42; site/pages/first_app.md; the kit's tool manifest; retail core",
+ "why": "contract package_install; recipe automation_flows; recipe consignment_payouts; sample S22; sample S40; sample S42; sample S61; sample S70; site/pages/first_app.md; the kit's tool manifest; retail core",
  "written_elsewhere": ""
 }

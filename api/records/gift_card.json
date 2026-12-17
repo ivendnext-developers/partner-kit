@@ -30,6 +30,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "posting_date",
+   "hidden": 0,
+   "label": "Posting Date",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Date"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "item_code",
    "hidden": 0,
    "label": "Item",
@@ -174,18 +186,6 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "posting_date",
-   "hidden": 0,
-   "label": "Posting Date",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Date"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
    "fieldname": "pos_invoice_item",
    "hidden": 0,
    "label": "POS Invoice Item",
@@ -226,6 +226,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "recipe gift_card_on_spend; sample S25; retail core",
+ "why": "card gift-card-and-store-credit-owed; recipe gift_card_on_spend; sample S25; retail core",
  "written_elsewhere": ""
 }

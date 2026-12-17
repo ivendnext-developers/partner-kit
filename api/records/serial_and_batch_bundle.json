@@ -1,7 +1,21 @@
 {
  "area": "Batches and serial numbers",
- "description": "",
+ "description": "The serial numbers and batches moved in a transaction.",
  "fields": [
+  {
+   "added": 0,
+   "choices": [
+    "SABB-.########"
+   ],
+   "description": "",
+   "fieldname": "naming_series",
+   "hidden": 0,
+   "label": "Naming Series",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
   {
    "added": 0,
    "choices": [],
@@ -191,25 +205,13 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "posting_date",
+   "fieldname": "posting_datetime",
    "hidden": 0,
-   "label": "Posting Date",
+   "label": "Posting Datetime",
    "links_to": "",
    "read_only": 0,
    "required": 0,
-   "type": "Date"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "posting_time",
-   "hidden": 0,
-   "label": "Posting Time",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Time"
+   "type": "Datetime"
   },
   {
    "added": 0,
@@ -232,6 +234,18 @@
    "label": "Is Cancelled",
    "links_to": "",
    "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "is_packed",
+   "hidden": 0,
+   "label": "Is Packed",
+   "links_to": "",
+   "read_only": 0,
    "required": 0,
    "type": "Check"
   },
@@ -298,6 +312,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "item_code",
+     "hidden": 0,
+     "label": "Item Code",
+     "links_to": "Item",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "qty",
      "hidden": 0,
      "label": "Qty",
@@ -329,6 +355,30 @@
      "read_only": 1,
      "required": 0,
      "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Finished good serial no this raw material was consumed into (Manufacture / Repack)",
+     "fieldname": "fg_serial_no",
+     "hidden": 0,
+     "label": "Finished Good Serial No",
+     "links_to": "Serial No",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Finished good batch this raw material was consumed into (Manufacture / Repack)",
+     "fieldname": "fg_batch_no",
+     "hidden": 0,
+     "label": "Finished Good Batch No",
+     "links_to": "Batch",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
     },
     {
      "added": 0,
@@ -389,10 +439,94 @@
      "read_only": 1,
      "required": 0,
      "type": "Small Text"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "reference_for_reservation",
+     "hidden": 1,
+     "label": "Reference for Reservation",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "voucher_type",
+     "hidden": 0,
+     "label": "Voucher Type",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "voucher_no",
+     "hidden": 0,
+     "label": "Voucher No",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "is_cancelled",
+     "hidden": 0,
+     "label": "Is Cancelled",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "posting_datetime",
+     "hidden": 0,
+     "label": "Posting Datetime",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Datetime"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "type_of_transaction",
+     "hidden": 0,
+     "label": "Type of Transaction",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "voucher_detail_no",
+     "hidden": 0,
+     "label": "Voucher Detail No",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
     }
    ]
   }
  },
- "why": "openapi.yaml; api/README.md; recipe check_by_workflow; recipe expiry_recall; recipe stock_alerts; sample S1; sample S27; sample S30; sample S40; sample S45; the MCP server; the kit's tool manifest; the request collection; retail core",
+ "why": "openapi.yaml; api/README.md; recipe check_by_workflow; recipe expiry_recall; recipe stock_alerts; sample S1; sample S27; sample S30; sample S40; sample S45; sample S64; the MCP server; the kit's tool manifest; the request collection; retail core",
  "written_elsewhere": ""
 }

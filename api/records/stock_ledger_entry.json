@@ -212,7 +212,7 @@
    "description": "",
    "fieldname": "valuation_rate",
    "hidden": 0,
-   "label": "Valuation Rate",
+   "label": "Average Rate",
    "links_to": "",
    "read_only": 1,
    "required": 0,

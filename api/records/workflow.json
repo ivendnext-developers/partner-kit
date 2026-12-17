@@ -65,6 +65,18 @@
   {
    "added": 0,
    "choices": [],
+   "description": "If checked, a confirmation will be required before performing workflow actions.",
+   "fieldname": "enable_action_confirmation",
+   "hidden": 0,
+   "label": "Enable Action Confirmation",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
    "description": "All possible Workflow States and roles of the workflow. Docstatus Options: 0 is \"Saved\", 1 is \"Submitted\" and 2 is \"Cancelled\"",
    "fieldname": "states",
    "hidden": 0,
@@ -164,7 +176,7 @@
     {
      "added": 0,
      "choices": [],
-     "description": "",
+     "description": "Value to set when this workflow state is applied. Use plain text (e.g. Approved) or an expression if “Evaluate as Expression” is enabled.",
      "fieldname": "update_value",
      "hidden": 0,
      "label": "Update Value",
@@ -172,6 +184,18 @@
      "read_only": 0,
      "required": 0,
      "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Check this if the Update Value is a formula or expression (e.g. doc.amount * 2). Leave unchecked for plain text values.",
+     "fieldname": "evaluate_as_expression",
+     "hidden": 0,
+     "label": "Evaluate as Expression",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Check"
     },
     {
      "added": 0,
@@ -220,6 +244,18 @@
      "read_only": 0,
      "required": 1,
      "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "Send email when document transitions to the state.",
+     "fieldname": "send_email",
+     "hidden": 0,
+     "label": "Send Email On State",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Check"
     },
     {
      "added": 0,
@@ -314,6 +350,30 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "send_email_to_creator",
+     "hidden": 0,
+     "label": "Send Email To Creator",
+     "links_to": "",
+     "read_only": 0,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "transition_tasks",
+     "hidden": 0,
+     "label": "Transition Tasks",
+     "links_to": "Workflow Transition Tasks",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "condition",
      "hidden": 0,
      "label": "Condition",
@@ -337,6 +397,6 @@
    ]
   }
  },
- "why": "sample S22; the kit's tool manifest",
+ "why": "card add-an-approver-yourself; recipe approvals; sample S22; the kit's tool manifest",
  "written_elsewhere": ""
 }

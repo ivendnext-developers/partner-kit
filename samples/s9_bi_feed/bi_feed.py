@@ -202,7 +202,8 @@ def control(api: F.Api, db, since: str) -> dict:
             "filters": json.dumps([["docstatus", "=", 1], ["creation", ">=", since]]), "fields": json.dumps(["name", "posting_date", "grand_total"]),
             "limit_page_length": 0}).get("data", []):
         doc = api.call("GET", f"/api/resource/POS%20Closing%20Entry/{urllib.parse.quote(c['name'])}").get("data")
-        inv = [t["pos_invoice"] for t in doc.get("pos_transactions") or []]
+        # the till sales the closing lists: pos_transactions on the customers' release, pos_invoices on version 16
+        inv = [t["pos_invoice"] for t in doc.get("pos_invoices") or doc.get("pos_transactions") or []]
         listed |= set(inv)
         have = {r[0]: r[1] for r in db.execute(f"select invoice, grand_total from fact_sale where status='booked' and invoice in ({','.join('?' * len(inv)) or 'null'})", inv)}
         mine = round(sum(have.values()), 2)

@@ -33,6 +33,16 @@ class Money(unittest.TestCase):
         payout = {"grand_total": "-25", "items": [{"transaction_mode": "Gift Certificate Cashback", "net_amount": -25}]}
         self.assertEqual(money.goods_value(payout), Decimal("0"))                 # a pay-out rides alone and earns nothing
 
+    def test_on_version_16_a_gift_cards_tax_is_read_from_the_sales_own_tax_table(self):
+        # version 16 keeps each line's tax in item_wise_tax_details (by the line's name, in the company's currency): goods
+        # 100 + 8, a card 50 + 4 at a rate of 2, so the card's 4 is 2 in the sale's currency: 162 − 50 − 2
+        items = [{"name": "L1", "item_code": "GOODS", "transaction_mode": "Sale", "net_amount": 100},
+                 {"name": "L2", "item_code": "GIFT", "transaction_mode": "Gift Certificate", "net_amount": 50}]
+        detail = [{"item_row": "L1", "tax_row": "T1", "amount": 16}, {"item_row": "L2", "tax_row": "T1", "amount": 4}]
+        sale = {"grand_total": "162", "items": items, "taxes": [{"name": "T1", "tax_amount": 12}],
+                "item_wise_tax_details": detail, "conversion_rate": 2}
+        self.assertEqual(money.goods_value(sale), Decimal("110"))
+
     def test_a_partial_return_reverses_its_share(self):
         # earned 20.00 on 1000.00; 333.33 returned → 6.6666 → 6.67
         self.assertEqual(money.reversal("20.00", "1000", 0, "333.33", 0, 2), Decimal("6.67"))

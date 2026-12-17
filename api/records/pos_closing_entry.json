@@ -1,6 +1,6 @@
 {
  "area": "Till sales",
- "description": "",
+ "description": "Closes a POS shift and totals what was collected.",
  "fields": [
   {
    "added": 0,
@@ -88,7 +88,7 @@
    "hidden": 0,
    "label": "Company",
    "links_to": "Company",
-   "read_only": 0,
+   "read_only": 1,
    "required": 1,
    "type": "Link"
   },
@@ -112,7 +112,7 @@
    "hidden": 0,
    "label": "POS Profile",
    "links_to": "POS Profile",
-   "read_only": 0,
+   "read_only": 1,
    "required": 1,
    "type": "Link"
   },
@@ -124,7 +124,7 @@
    "hidden": 0,
    "label": "Cashier",
    "links_to": "User",
-   "read_only": 0,
+   "read_only": 1,
    "required": 1,
    "type": "Link"
   },
@@ -132,58 +132,10 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "pos_transactions",
+   "fieldname": "pos_invoices",
    "hidden": 0,
    "label": "POS Transactions",
    "links_to": "POS Invoice Reference",
-   "read_only": 0,
-   "required": 0,
-   "type": "Table"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "payment_reconciliation",
-   "hidden": 0,
-   "label": "Payment Reconciliation",
-   "links_to": "POS Closing Entry Detail",
-   "read_only": 0,
-   "required": 0,
-   "type": "Table"
-  },
-  {
-   "added": 1,
-   "choices": [],
-   "description": "",
-   "fieldname": "custom_currency_denomination_count",
-   "hidden": 0,
-   "label": "Currency Denomination Count",
-   "links_to": "Currency Denomination Count",
-   "read_only": 0,
-   "required": 0,
-   "type": "Table"
-  },
-  {
-   "added": 1,
-   "choices": [],
-   "description": "",
-   "fieldname": "custom_tender_count_detail",
-   "hidden": 0,
-   "label": "Tender Count Detail",
-   "links_to": "Tender Count Detail",
-   "read_only": 0,
-   "required": 0,
-   "type": "Table"
-  },
-  {
-   "added": 1,
-   "choices": [],
-   "description": "",
-   "fieldname": "custom_cash_in_out_detail",
-   "hidden": 0,
-   "label": "Cash In Out Detail",
-   "links_to": "Cash In Out",
    "read_only": 1,
    "required": 0,
    "type": "Table"
@@ -192,25 +144,25 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "grand_total",
+   "fieldname": "sales_invoices",
    "hidden": 0,
-   "label": "Grand Total",
-   "links_to": "",
+   "label": "Sales Invoice Transactions",
+   "links_to": "Sales Invoice Reference",
    "read_only": 1,
    "required": 0,
-   "type": "Currency"
+   "type": "Table"
   },
   {
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "net_total",
+   "fieldname": "taxes",
    "hidden": 0,
-   "label": "Net Total",
-   "links_to": "",
+   "label": "Taxes",
+   "links_to": "POS Closing Entry Taxes",
    "read_only": 1,
    "required": 0,
-   "type": "Currency"
+   "type": "Table"
   },
   {
    "added": 0,
@@ -311,6 +263,18 @@
   {
    "added": 1,
    "choices": [],
+   "description": "The day's payment (tender) discounts - each invoice's write-off from a Mode of Payment's tender discount - so tenders + this - Cash In/Cash Out = Grand Total (iVendNext_PWA#1504 / EA-241).",
+   "fieldname": "custom_payment_discounts",
+   "hidden": 0,
+   "label": "Payment Discounts",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Currency"
+  },
+  {
+   "added": 1,
+   "choices": [],
    "description": "",
    "fieldname": "custom_transaction_total",
    "hidden": 0,
@@ -336,10 +300,82 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "taxes",
+   "fieldname": "net_total",
    "hidden": 0,
-   "label": "Taxes",
-   "links_to": "POS Closing Entry Taxes",
+   "label": "Net Total",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Currency"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "total_taxes_and_charges",
+   "hidden": 0,
+   "label": "Total Taxes and Charges",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Currency"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "grand_total",
+   "hidden": 0,
+   "label": "Grand Total",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Currency"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "payment_reconciliation",
+   "hidden": 0,
+   "label": "Payment Reconciliation",
+   "links_to": "POS Closing Entry Detail",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
+  },
+  {
+   "added": 1,
+   "choices": [],
+   "description": "",
+   "fieldname": "custom_currency_denomination_count",
+   "hidden": 0,
+   "label": "Currency Denomination Count",
+   "links_to": "Currency Denomination Count",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
+  },
+  {
+   "added": 1,
+   "choices": [],
+   "description": "",
+   "fieldname": "custom_tender_count_detail",
+   "hidden": 0,
+   "label": "Tender Count Detail",
+   "links_to": "Tender Count Detail",
+   "read_only": 0,
+   "required": 0,
+   "type": "Table"
+  },
+  {
+   "added": 1,
+   "choices": [],
+   "description": "",
+   "fieldname": "custom_cash_in_out_detail",
+   "hidden": 0,
+   "label": "Cash In Out Detail",
+   "links_to": "Cash In Out",
    "read_only": 1,
    "required": 0,
    "type": "Table"
@@ -681,18 +717,6 @@
      "added": 0,
      "choices": [],
      "description": "",
-     "fieldname": "rate",
-     "hidden": 0,
-     "label": "Tax Rate",
-     "links_to": "",
-     "read_only": 1,
-     "required": 0,
-     "type": "Percent"
-    },
-    {
-     "added": 0,
-     "choices": [],
-     "description": "",
      "fieldname": "amount",
      "hidden": 0,
      "label": "Amount",
@@ -780,6 +804,83 @@
     }
    ]
   },
+  "Sales Invoice Reference": {
+   "description": "",
+   "fields": [
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "sales_invoice",
+     "hidden": 0,
+     "label": "Sales Invoice",
+     "links_to": "Sales Invoice",
+     "read_only": 0,
+     "required": 1,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "posting_date",
+     "hidden": 0,
+     "label": "Date",
+     "links_to": "",
+     "read_only": 0,
+     "required": 1,
+     "type": "Date"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "customer",
+     "hidden": 0,
+     "label": "Customer",
+     "links_to": "Customer",
+     "read_only": 1,
+     "required": 1,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "grand_total",
+     "hidden": 0,
+     "label": "Amount",
+     "links_to": "",
+     "read_only": 0,
+     "required": 1,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "is_return",
+     "hidden": 0,
+     "label": "Is Return",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "return_against",
+     "hidden": 0,
+     "label": "Return Against",
+     "links_to": "Sales Invoice",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    }
+   ]
+  },
   "Tender Count Detail": {
    "description": "",
    "fields": [
@@ -846,6 +947,6 @@
    ]
   }
  },
- "why": "recipe ai_manager; recipe bi_feed; sample S10; sample S9; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; retail core",
+ "why": "recipe ai_manager; recipe automation_flows; recipe bi_feed; sample S10; sample S65; sample S68; sample S71; sample S9; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; the kit's tool selfcheck; retail core",
  "written_elsewhere": ""
 }

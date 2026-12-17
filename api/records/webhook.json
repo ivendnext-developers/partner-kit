@@ -23,7 +23,8 @@
     "on_cancel",
     "on_trash",
     "on_update_after_submit",
-    "on_change"
+    "on_change",
+    "workflow_transition"
    ],
    "description": "",
    "fieldname": "webhook_docevent",
@@ -192,42 +193,6 @@
    "fieldname": "webhook_json",
    "hidden": 0,
    "label": "JSON Request Body",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Code"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "preview_document",
-   "hidden": 0,
-   "label": "Select Document",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Dynamic Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "meets_condition",
-   "hidden": 0,
-   "label": "Meets Condition?",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "preview_request_body",
-   "hidden": 0,
-   "label": "Request Body",
    "links_to": "",
    "read_only": 0,
    "required": 0,

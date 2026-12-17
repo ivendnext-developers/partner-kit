@@ -1,6 +1,6 @@
 {
  "area": "Batches and serial numbers",
- "description": "Distinct unit of an Item",
+ "description": "A single unit of an item, tracked by its own number.",
  "fields": [
   {
    "added": 0,
@@ -61,6 +61,18 @@
    "read_only": 1,
    "required": 0,
    "type": "Float"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "customer",
+   "hidden": 0,
+   "label": "Customer",
+   "links_to": "Customer",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
   },
   {
    "added": 0,
@@ -273,13 +285,37 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "purchase_document_no",
+   "fieldname": "reference_doctype",
    "hidden": 0,
-   "label": "Creation Document No",
+   "label": "Source Document Type",
+   "links_to": "DocType",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "posting_date",
+   "hidden": 0,
+   "label": "Posting Date",
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Data"
+   "type": "Date"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "reference_name",
+   "hidden": 0,
+   "label": "Source Document Name",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Dynamic Link"
   },
   {
    "added": 1,

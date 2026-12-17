@@ -302,7 +302,8 @@ def record_page(rec: dict, have: set[str], release: str, root: pathlib.Path = RO
         lines += [f"*iVendNext's own description:* {rec['description']}", ""]
     lines += ["## Read and write it", "",
               "Every call runs as your app's user, with its key in one header, at the retailer's address. "
-              f"The user reads and writes only what its role allows: [your app's user, and the rights the retailer gives it]({rel('recipes/integration_user.md', src)}).", "",
+              f"The user reads and writes only what its role allows: [your app's user, and the rights the retailer gives it]({rel('recipes/integration_user.md', src)}). "
+              f"On version 16 a field the retailer masks reads masked (such as `XXXXXXXX`) for a user without the *Mask* right, and an update of it keeps the stored value ([a masked field]({rel('api/README.md', src)}#things-you-must-know)).", "",
               "Read a list (only `name` unless you ask for `fields`):", "",
               "```bash", f"curl -s \"https://⟨site⟩{addr}?fields=%5B%22*%22%5D&limit_page_length=20\" \\",
               "  -H \"Authorization: token ⟨api key⟩:⟨api secret⟩\"", "```", "",
@@ -340,7 +341,9 @@ def index_page(idx: dict) -> tuple[str, str, str, str]:
              f"The {len(recs)} record types an app most often reads or writes in a retailer's iVendNext, each with its fields: "
              "which are required, which are read-only, what each links to, and the address to read and write it. They are read "
              f"from the product itself at {idx.get('release') or 'the kit’s pinned release'}, with the fields iVendNext adds, and "
-             "are read again at each release. Every other record type is reached the same way, at `/api/resource/⟨Record Type⟩`.", "",
+             "are read again at each release. Every other record type is reached the same way, at `/api/resource/⟨Record Type⟩`. "
+             "On version 16 a field the retailer masks reads masked for a user without the *Mask* right "
+             f"([a masked field]({rel('api/README.md', src)}#things-you-must-know)).", "",
              f"**{len(recs)} record types.** Browse by area, or find one in the A to Z list. The record types your app adds come from your "
              f"manifest ([what a manifest can add]({rel('site/pages/map.md', src)}#c-what-a-manifest-can-add)).", "",
              "**Areas:** " + " · ".join(f"[{a}](#{re.sub(r'[^\w\- ]', '', a.lower()).replace(' ', '-')})" for a in idx["areas"]

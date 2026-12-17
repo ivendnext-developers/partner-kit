@@ -1,6 +1,6 @@
 {
  "area": "The retailer's setup",
- "description": "",
+ "description": "Emails customers their statements on a schedule.",
  "fields": [
   {
    "added": 0,
@@ -68,13 +68,13 @@
   {
    "added": 0,
    "choices": [
-    "Group by Voucher",
-    "Group by Voucher (Consolidated)"
+    "Categorize by Voucher",
+    "Categorize by Voucher (Consolidated)"
    ],
    "description": "",
-   "fieldname": "group_by",
+   "fieldname": "categorize_by",
    "hidden": 0,
-   "label": "Group By",
+   "label": "Categorize By",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -108,9 +108,21 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "show_opening_entries",
+   "hidden": 0,
+   "label": "Show Opening Entries",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "ignore_exchange_rate_revaluation_journals",
    "hidden": 0,
-   "label": "Ignore Exchange Rate Revaluation Journals",
+   "label": "Ignore Exchange Rate Revaluation and Gain / Loss Journals",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -238,6 +250,18 @@
   },
   {
    "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "show_future_payments",
+   "hidden": 0,
+   "label": "Show Future Payments",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
    "choices": [
     "Customer Group",
     "Territory",
@@ -300,6 +324,18 @@
    "read_only": 0,
    "required": 1,
    "type": "Table"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "print_format",
+   "hidden": 0,
+   "label": "Print Format",
+   "links_to": "Print Format",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
   },
   {
    "added": 0,
@@ -406,7 +442,9 @@
   {
    "added": 0,
    "choices": [
+    "Daily",
     "Weekly",
+    "Biweekly",
     "Monthly",
     "Quarterly"
    ],
