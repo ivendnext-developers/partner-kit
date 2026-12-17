@@ -4,6 +4,21 @@
  "fields": [
   {
    "added": 0,
+   "choices": [
+    "DocType",
+    "Report"
+   ],
+   "description": "",
+   "fieldname": "print_format_for",
+   "hidden": 0,
+   "label": "Print Format For",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
    "choices": [],
    "description": "",
    "fieldname": "doc_type",
@@ -11,7 +26,19 @@
    "label": "DocType",
    "links_to": "DocType",
    "read_only": 0,
-   "required": 1,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "report",
+   "hidden": 0,
+   "label": "Report",
+   "links_to": "Report",
+   "read_only": 0,
+   "required": 0,
    "type": "Link"
   },
   {
@@ -40,11 +67,23 @@
   },
   {
    "added": 0,
+   "choices": [],
+   "description": "Auto-generated thumbnail of this format. Use the 'Generate Preview' button to (re)generate.",
+   "fieldname": "preview_image",
+   "hidden": 1,
+   "label": "Preview Image",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Attach Image"
+  },
+  {
+   "added": 0,
    "choices": [
     "No",
     "Yes"
    ],
-   "description": "",
+   "description": "Ship as files in an app, tracked in git. Developer mode only; duplicate to edit.",
    "fieldname": "standard",
    "hidden": 0,
    "label": "Standard",
@@ -56,7 +95,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
+   "description": "Write the format by hand in HTML and Jinja.",
    "fieldname": "custom_format",
    "hidden": 0,
    "label": "Custom Format",
@@ -80,6 +119,44 @@
   {
    "added": 0,
    "choices": [
+    "wkhtmltopdf",
+    "chrome",
+    "PlutoPrint",
+    "Typst",
+    "WeasyPrint"
+   ],
+   "description": "",
+   "fieldname": "pdf_generator",
+   "hidden": 0,
+   "label": "PDF Generator",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [
+    "A4",
+    "A5",
+    "A3",
+    "Letter",
+    "Legal",
+    "Receipt 80 mm",
+    "Receipt 58 mm"
+   ],
+   "description": "Empty uses the size in Print Settings. A receipt size prints one page as tall as the content.",
+   "fieldname": "paper_size",
+   "hidden": 0,
+   "label": "Paper Size",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [
     "Jinja",
     "JS"
    ],
@@ -95,7 +172,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
+   "description": "Send raw ESC/POS commands to a label or thermal printer.",
    "fieldname": "raw_printing",
    "hidden": 0,
    "label": "Raw Printing",
@@ -250,6 +327,30 @@
   },
   {
    "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "label_color",
+   "hidden": 0,
+   "label": "Label Color",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Color"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "value_color",
+   "hidden": 0,
+   "label": "Value Color",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Color"
+  },
+  {
+   "added": 0,
    "choices": [
     "Hide",
     "Top Left",
@@ -267,6 +368,18 @@
    "read_only": 0,
    "required": 0,
    "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Show a colon after field labels (e.g. \"Name:\"), matching the older print style.",
+   "fieldname": "show_label_colon",
+   "hidden": 0,
+   "label": "Show Colon After Field Labels",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
   },
   {
    "added": 0,
@@ -296,6 +409,30 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "draft_data",
+   "hidden": 1,
+   "label": "Draft Data",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Code"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "classic_format_data",
+   "hidden": 1,
+   "label": "Classic Format Data",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Code"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "print_format_builder",
    "hidden": 1,
    "label": "Print Format Builder",
@@ -307,10 +444,10 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
+   "description": "Edit in the visual builder.",
    "fieldname": "print_format_builder_beta",
    "hidden": 0,
-   "label": "Print Format Builder Beta",
+   "label": "Print Format Editor",
    "links_to": "",
    "read_only": 0,
    "required": 0,

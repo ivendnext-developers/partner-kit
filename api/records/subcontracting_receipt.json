@@ -1,19 +1,7 @@
 {
  "area": "Purchase and transfer documents",
- "description": "",
+ "description": "Items received from a subcontractor.",
  "fields": [
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "title",
-   "hidden": 1,
-   "label": "Title",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Data"
-  },
   {
    "added": 0,
    "choices": [
@@ -315,7 +303,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -375,7 +363,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -399,7 +387,7 @@
    "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Small Text"
+   "type": "Text Editor"
   },
   {
    "added": 0,
@@ -439,6 +427,18 @@
    "read_only": 1,
    "required": 0,
    "type": "Currency"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "title",
+   "hidden": 0,
+   "label": "Title",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
   },
   {
    "added": 0,
@@ -709,6 +709,78 @@
      "read_only": 1,
      "required": 0,
      "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "has_operating_cost",
+     "hidden": 0,
+     "label": "Has Operating Cost",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "operation_id",
+     "hidden": 1,
+     "label": "Operation ID",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "qty",
+     "hidden": 1,
+     "label": "Qty",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "operating_component",
+     "hidden": 1,
+     "label": "Operating Component",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "cost_center",
+     "hidden": 0,
+     "label": "Cost Center",
+     "links_to": "Cost Center",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "project",
+     "hidden": 0,
+     "label": "Project",
+     "links_to": "Project",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
     }
    ]
   },
@@ -729,6 +801,51 @@
     },
     {
      "added": 0,
+     "choices": [
+      "Valuation Rate",
+      "% of Component Cost",
+      "Manual"
+     ],
+     "description": "",
+     "fieldname": "valuation_type",
+     "hidden": 0,
+     "label": "Valuation Type",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Select"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "bom_secondary_item",
+     "hidden": 1,
+     "label": "BOM Secondary Item",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [
+      "Co-Product",
+      "By-Product",
+      "Scrap",
+      "Additional Finished Good"
+     ],
+     "description": "",
+     "fieldname": "secondary_item_type",
+     "hidden": 0,
+     "label": "Type",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Select"
+    },
+    {
+     "added": 0,
      "choices": [],
      "description": "",
      "fieldname": "item_name",
@@ -738,18 +855,6 @@
      "read_only": 0,
      "required": 0,
      "type": "Data"
-    },
-    {
-     "added": 0,
-     "choices": [],
-     "description": "",
-     "fieldname": "is_scrap_item",
-     "hidden": 0,
-     "label": "Is Scrap Item",
-     "links_to": "",
-     "read_only": 0,
-     "required": 0,
-     "type": "Check"
     },
     {
      "added": 0,
@@ -793,7 +898,7 @@
      "description": "",
      "fieldname": "received_qty",
      "hidden": 0,
-     "label": "Received Quantity",
+     "label": "Qty (As per BOM)",
      "links_to": "",
      "read_only": 1,
      "required": 1,
@@ -805,7 +910,7 @@
      "description": "",
      "fieldname": "qty",
      "hidden": 0,
-     "label": "Accepted Quantity",
+     "label": "Accepted Qty",
      "links_to": "",
      "read_only": 0,
      "required": 0,
@@ -817,7 +922,7 @@
      "description": "",
      "fieldname": "rejected_qty",
      "hidden": 0,
-     "label": "Rejected Quantity",
+     "label": "Rejected Qty",
      "links_to": "",
      "read_only": 0,
      "required": 0,
@@ -832,6 +937,18 @@
      "label": "Returned Qty",
      "links_to": "",
      "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "process_loss_qty",
+     "hidden": 0,
+     "label": "Process Loss Qty",
+     "links_to": "",
+     "read_only": 0,
      "required": 0,
      "type": "Float"
     },
@@ -867,7 +984,7 @@
      "hidden": 0,
      "label": "Rate",
      "links_to": "",
-     "read_only": 1,
+     "read_only": 0,
      "required": 0,
      "type": "Currency"
     },
@@ -878,6 +995,18 @@
      "fieldname": "amount",
      "hidden": 0,
      "label": "Amount",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Currency"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "landed_cost_voucher_amount",
+     "hidden": 0,
+     "label": "Landed Cost Voucher Amount",
      "links_to": "",
      "read_only": 1,
      "required": 0,
@@ -923,13 +1052,13 @@
      "added": 0,
      "choices": [],
      "description": "",
-     "fieldname": "scrap_cost_per_qty",
+     "fieldname": "secondary_items_cost_per_qty",
      "hidden": 0,
-     "label": "Scrap Cost Per Qty",
+     "label": "Secondary Items Cost Per Qty",
      "links_to": "",
      "read_only": 1,
      "required": 0,
-     "type": "Float"
+     "type": "Currency"
     },
     {
      "added": 0,
@@ -995,6 +1124,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "job_card",
+     "hidden": 0,
+     "label": "Job Card",
+     "links_to": "Job Card",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "rejected_warehouse",
      "hidden": 0,
      "label": "Rejected Warehouse",
@@ -1002,6 +1143,18 @@
      "read_only": 0,
      "required": 0,
      "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "return_qty_from_rejected_warehouse",
+     "hidden": 0,
+     "label": "Return Qty from Rejected Warehouse",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Check"
     },
     {
      "added": 0,
@@ -1175,6 +1328,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "service_expense_account",
+     "hidden": 0,
+     "label": "Service Expense Account",
+     "links_to": "Account",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "cost_center",
      "hidden": 0,
      "label": "Cost Center",
@@ -1302,7 +1467,7 @@
      "description": "",
      "fieldname": "stock_uom",
      "hidden": 0,
-     "label": "Stock Uom",
+     "label": "Stock UOM",
      "links_to": "UOM",
      "read_only": 1,
      "required": 0,
@@ -1460,6 +1625,30 @@
      "hidden": 0,
      "label": "Batch No",
      "links_to": "Batch",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "expense_account",
+     "hidden": 0,
+     "label": "Expense Account",
+     "links_to": "Account",
+     "read_only": 0,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "cost_center",
+     "hidden": 0,
+     "label": "Cost Center",
+     "links_to": "Cost Center",
      "read_only": 0,
      "required": 0,
      "type": "Link"

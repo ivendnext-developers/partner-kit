@@ -75,12 +75,13 @@ class Shop:
         return self.list_in("Serial No", "item_code", items, ["name", "item_code", "batch_no", "warehouse", "status"])
 
     def movements(self, serials):
-        """{serial: [movement, …]}: each unit's submitted, uncancelled stock movements, read from the bundles' rows."""
+        """{serial: [movement, …]}: each unit's submitted, uncancelled stock movements, read from the bundles' rows. A
+        bundle is read whole (``*``): version 16 keeps its time in one ``posting_datetime``, the customers' release in
+        ``posting_date`` and ``posting_time``, and ``units._when`` reads either."""
         rows = self.list_in("Serial and Batch Entry", "serial_no", serials, ["parent", "serial_no"],
                             parent="Serial and Batch Bundle")
         bundles = {b["name"]: b for b in self.list_in(
-            "Serial and Batch Bundle", "name", [r["parent"] for r in rows],
-            ["name", "voucher_type", "voucher_no", "type_of_transaction", "posting_date", "posting_time", "creation"],
+            "Serial and Batch Bundle", "name", [r["parent"] for r in rows], ["*"],
             other=[["docstatus", "=", 1], ["is_cancelled", "=", 0]])}
         out: dict[str, list] = {}
         for r in rows:

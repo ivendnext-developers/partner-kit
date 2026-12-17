@@ -1,6 +1,6 @@
 {
  "area": "Payments and payment methods",
- "description": "",
+ "description": "A way you pay or get paid, like cash, bank transfer or card.",
  "fields": [
   {
    "added": 0,
@@ -479,6 +479,6 @@
    ]
   }
  },
- "why": "recipe payment_method_rules; recipe refund_rules; sample S22; sample S46; sample S51; sample S61; sample S63; retail core",
+ "why": "recipe payment_method_rules; recipe refund_rules; sample S22; sample S46; sample S51; sample S61; sample S63; sample S65; sample S68; retail core",
  "written_elsewhere": ""
 }

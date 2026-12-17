@@ -85,13 +85,19 @@ def _gift_card_lines(doc: dict, field: str = "net_amount") -> Decimal:
 
 
 def _gift_card_tax(doc: dict) -> Decimal:
-    """The tax the sale's tax rows put on its gift card lines, in the sale's currency: each row's ``item_wise_tax_detail``
-    is ``{item code: [rate, amount]}`` (or ``{item code: {"tax_amount": …}}``) in the COMPANY's currency, and a gift
-    card item is never a goods item, so its code names gift card lines only."""
-    codes = {i.get("item_code") for i in doc.get("items") or [] if i.get("transaction_mode") in GIFT_CARD_LINES}
+    """The tax the sale's tax rows put on its gift card lines, in the sale's currency. Version 16 keeps it in the sale's
+    own table ``item_wise_tax_details``: one row per line and tax, ``item_row`` the line's name, ``amount`` in the
+    COMPANY's currency. The customers' release keeps it in each tax row's ``item_wise_tax_detail``, ``{item code: [rate,
+    amount]}`` (or ``{item code: {"tax_amount": …}}``), also in the company's currency; a gift card item is never a goods
+    item, so its code names gift card lines only."""
+    lines = [i for i in doc.get("items") or [] if i.get("transaction_mode") in GIFT_CARD_LINES]
+    codes = {i.get("item_code") for i in lines}
     if not codes:                                     # a sale with no gift card line counts exactly as before
         return Decimal(0)
     tax = Decimal(0)
+    if doc.get("item_wise_tax_details"):              # version 16: by the line itself
+        names = {i.get("name") for i in lines if i.get("name")}
+        tax = sum((D(r.get("amount")) for r in doc["item_wise_tax_details"] if r.get("item_row") in names), Decimal(0))
     for row in doc.get("taxes") or []:
         detail = row.get("item_wise_tax_detail") or {}
         detail = json.loads(detail) if isinstance(detail, str) else detail

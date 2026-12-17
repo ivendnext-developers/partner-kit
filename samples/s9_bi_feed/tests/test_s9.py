@@ -30,10 +30,10 @@ class FakeApi:
                                "items": items or [{"item_code": "I", "qty": -1 if ret else 1, "rate": abs(total), "amount": total}],
                                "payments": [{"mode_of_payment": "Cash", "amount": total}]}
 
-    def close(self, name, names, day="2026-10-04"):
+    def close(self, name, names, day="2026-10-04", table="pos_transactions"):    # version 16: pos_invoices
         self.closings[name] = {"name": name, "posting_date": day, "creation": f"{day} 20:00:00",
                                "grand_total": round(sum(self.invoices[n]["grand_total"] for n in names), 2),
-                               "pos_transactions": [{"pos_invoice": n} for n in names]}
+                               table: [{"pos_invoice": n} for n in names]}
 
     def call(self, method, path, params=None, body=None):
         p = urllib.parse.unquote(path)
@@ -236,6 +236,12 @@ class Warehouse(Base):
         self.store.db.execute("delete from fact_sale where invoice='S0'")
         d = B.control(self.api, self.store.db, since)["differences"]
         self.assertIn("S0", [m for x in d for m in x.get("missing", [])])
+
+    def test_control_reads_a_version_16_closing_the_same(self):
+        self.api.close("C1", ["S0", "S1"], table="pos_invoices")
+        self.api.close("C2", ["S2", "S3"], table="pos_invoices")
+        c = B.control(self.api, self.store.db, "2026-10-04 00:00:00")
+        self.assertEqual((c["clean"], c["in_an_open_day"], [x["invoices"] for x in c["closings"]]), (True, [], [2, 2]))
 
     def test_unclosed_invoices_are_listed_apart(self):
         self.api.close("C1", ["S0", "S1", "S2"])

@@ -1,6 +1,6 @@
 {
  "area": "Stock and stores",
- "description": "",
+ "description": "A request to buy, transfer or make items.",
  "fields": [
   {
    "added": 0,
@@ -35,6 +35,7 @@
     "Material Transfer",
     "Material Issue",
     "Manufacture",
+    "Subcontracting",
     "Customer Provided"
    ],
    "description": "",
@@ -74,6 +75,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "auto_created_via_reorder",
+   "hidden": 0,
+   "label": "Auto Created (Reorder)",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "transaction_date",
    "hidden": 0,
    "label": "Transaction Date",
@@ -98,6 +111,18 @@
    "added": 0,
    "choices": [],
    "description": "",
+   "fieldname": "buying_price_list",
+   "hidden": 0,
+   "label": "Price List",
+   "links_to": "Price List",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
    "fieldname": "amended_from",
    "hidden": 0,
    "label": "Amended From",
@@ -113,6 +138,18 @@
    "fieldname": "scan_barcode",
    "hidden": 0,
    "label": "Scan Barcode",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "last_scanned_warehouse",
+   "hidden": 0,
+   "label": "Last Scanned Warehouse",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -497,6 +534,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "picked_qty",
+     "hidden": 1,
+     "label": "Picked Qty",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "actual_qty",
      "hidden": 0,
      "label": "Actual Qty",
@@ -689,6 +738,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "packed_item",
+     "hidden": 1,
+     "label": "Packed Item",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Data"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "production_plan",
      "hidden": 0,
      "label": "Production Plan",
@@ -724,6 +785,42 @@
     {
      "added": 0,
      "choices": [],
+     "description": "If the reorder check is set at the Group warehouse level, the available quantity becomes the sum of the projected quantities of all its child warehouses.",
+     "fieldname": "projected_on_hand",
+     "hidden": 0,
+     "label": "Projected On Hand",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "reorder_level",
+     "hidden": 0,
+     "label": "Reorder Level",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
+     "fieldname": "reorder_qty",
+     "hidden": 0,
+     "label": "Reorder Qty",
+     "links_to": "",
+     "read_only": 1,
+     "required": 0,
+     "type": "Float"
+    },
+    {
+     "added": 0,
+     "choices": [],
      "description": "",
      "fieldname": "page_break",
      "hidden": 0,
@@ -736,6 +833,6 @@
    ]
   }
  },
- "why": "recipe approvals; recipe save_rules; sample S27; retail core",
+ "why": "card stock-in-transit-between-stores; recipe approvals; recipe production_station; recipe save_rules; sample S27; sample S64; retail core",
  "written_elsewhere": ""
 }

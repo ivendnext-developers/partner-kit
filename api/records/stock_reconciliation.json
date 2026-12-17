@@ -1,6 +1,6 @@
 {
  "area": "Stock and stores",
- "description": "This tool helps you to update or fix the quantity and valuation of stock in the system. It is typically used to synchronise the system values and what actually exists in your warehouses.",
+ "description": "Sets stock quantities and values to what is actually in your warehouses.",
  "fields": [
   {
    "added": 0,
@@ -32,7 +32,8 @@
    "added": 0,
    "choices": [
     "Opening Stock",
-    "Stock Reconciliation"
+    "Stock Reconciliation",
+    "Adjustment Entry"
    ],
    "description": "",
    "fieldname": "purpose",
@@ -42,6 +43,18 @@
    "read_only": 0,
    "required": 1,
    "type": "Select"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "is_made_from_valuation_comparison",
+   "hidden": 1,
+   "label": "Made from Stock Valuation Comparison",
+   "links_to": "",
+   "read_only": 1,
+   "required": 0,
+   "type": "Check"
   },
   {
    "added": 0,
@@ -98,6 +111,18 @@
    "fieldname": "scan_barcode",
    "hidden": 0,
    "label": "Scan Barcode",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "last_scanned_warehouse",
+   "hidden": 0,
+   "label": "Last Scanned Warehouse",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -274,6 +299,18 @@
      "added": 0,
      "choices": [],
      "description": "",
+     "fieldname": "stock_uom",
+     "hidden": 0,
+     "label": "Stock UOM",
+     "links_to": "UOM",
+     "read_only": 1,
+     "required": 0,
+     "type": "Link"
+    },
+    {
+     "added": 0,
+     "choices": [],
+     "description": "",
      "fieldname": "valuation_rate",
      "hidden": 0,
      "label": "Valuation Rate",
@@ -302,7 +339,7 @@
      "hidden": 0,
      "label": "Allow Zero Valuation Rate",
      "links_to": "",
-     "read_only": 1,
+     "read_only": 0,
      "required": 0,
      "type": "Check"
     },

@@ -1,6 +1,6 @@
 {
  "area": "Customers and groups",
- "description": "",
+ "description": "A postal address of a customer, supplier, company or contact.",
  "fields": [
   {
    "added": 0,

@@ -1,6 +1,6 @@
 {
  "area": "The retailer's setup",
- "description": "",
+ "description": "Requires approval for transactions above a limit.",
  "fields": [
   {
    "added": 0,

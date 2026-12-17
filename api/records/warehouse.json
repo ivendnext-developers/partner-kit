@@ -1,6 +1,6 @@
 {
  "area": "Stock and stores",
- "description": "A logical Warehouse against which stock entries are made.",
+ "description": "A place where you keep stock.",
  "fields": [
   {
    "added": 0,
@@ -82,54 +82,6 @@
    "hidden": 0,
    "label": "Fulfillment Plan for Order",
    "links_to": "Fulfillment Plan",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "is_group",
-   "hidden": 0,
-   "label": "Is Group Warehouse",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "parent_warehouse",
-   "hidden": 0,
-   "label": "Parent Warehouse",
-   "links_to": "Warehouse",
-   "read_only": 0,
-   "required": 0,
-   "type": "Link"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "If yes, then this warehouse will be used to store rejected materials",
-   "fieldname": "is_rejected_warehouse",
-   "hidden": 0,
-   "label": "Is Rejected Warehouse",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "If blank, parent Warehouse Account or company default will be considered in transactions",
-   "fieldname": "account",
-   "hidden": 0,
-   "label": "Account",
-   "links_to": "Account",
    "read_only": 0,
    "required": 0,
    "type": "Link"
@@ -221,6 +173,66 @@
   {
    "added": 0,
    "choices": [],
+   "description": "If yes, then this warehouse will be used to store rejected materials",
+   "fieldname": "is_rejected_warehouse",
+   "hidden": 0,
+   "label": "Is Rejected Warehouse",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "If blank, parent Warehouse Account or company default will be considered in transactions",
+   "fieldname": "account",
+   "hidden": 0,
+   "label": "Account",
+   "links_to": "Account",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "parent_warehouse",
+   "hidden": 0,
+   "label": "Parent Warehouse",
+   "links_to": "Warehouse",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "is_group",
+   "hidden": 0,
+   "label": "Is Group Warehouse",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "Only to be used for Subcontracting Inward.",
+   "fieldname": "customer",
+   "hidden": 0,
+   "label": "Customer",
+   "links_to": "Customer",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
    "description": "",
    "fieldname": "email_id",
    "hidden": 1,
@@ -296,7 +308,7 @@
    "description": "",
    "fieldname": "state",
    "hidden": 0,
-   "label": "State",
+   "label": "State/Province",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -394,6 +406,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "openapi.yaml; guide chapter 04; recipe call_centre_orders; recipe customers_by_store; recipe desk_action; recipe estate_rollout; recipe front_of_house; recipe guest_ordering; recipe kitchen_screen; recipe shop_reports; sample S16; sample S2; sample S22; sample S24; sample S27; sample S30; sample S35; sample S39; sample S40; sample S42; sample S43; sample S45; sample S47; sample S5; sample S53; sample S54; sample S55; sample S56; sample S57; sample S58; sample S59; sample S60; sample S62; sample S63; sample S64; sample S8; the MCP server; the kit's tool sandbox_check; the request collection; retail core",
+ "why": "openapi.yaml; card gift-card-and-store-credit-owed; guide chapter 04; recipe call_centre_orders; recipe customers_by_store; recipe desk_action; recipe estate_rollout; recipe front_of_house; recipe guest_ordering; recipe kitchen_screen; recipe shop_reports; sample S16; sample S2; sample S22; sample S23; sample S24; sample S27; sample S30; sample S35; sample S37; sample S39; sample S40; sample S42; sample S43; sample S45; sample S47; sample S5; sample S53; sample S54; sample S55; sample S56; sample S57; sample S58; sample S59; sample S60; sample S62; sample S63; sample S64; sample S65; sample S66; sample S67; sample S68; sample S70; sample S71; sample S72; sample S73; sample S74; sample S75; sample S76; sample S78; sample S79; sample S8; the MCP server; the kit's tool sandbox_check; the request collection; retail core",
  "written_elsewhere": ""
 }

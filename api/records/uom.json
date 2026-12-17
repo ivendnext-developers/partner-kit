@@ -1,19 +1,7 @@
 {
  "area": "Items",
- "description": "",
+ "description": "A unit you measure items in, like kg or box.",
  "fields": [
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "enabled",
-   "hidden": 0,
-   "label": "Enabled",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Check"
-  },
   {
    "added": 0,
    "choices": [],
@@ -25,6 +13,66 @@
    "read_only": 0,
    "required": 1,
    "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "symbol",
+   "hidden": 0,
+   "label": "Symbol",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "According to CEFACT/ICG/2010/IC013 or CEFACT/ICG/2010/IC010",
+   "fieldname": "common_code",
+   "hidden": 0,
+   "label": "Common Code",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Data"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "description",
+   "hidden": 0,
+   "label": "Description",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Small Text"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "category",
+   "hidden": 0,
+   "label": "Category",
+   "links_to": "UOM Category",
+   "read_only": 0,
+   "required": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "enabled",
+   "hidden": 0,
+   "label": "Enabled",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
   },
   {
    "added": 0,

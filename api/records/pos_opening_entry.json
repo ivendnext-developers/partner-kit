@@ -1,6 +1,6 @@
 {
  "area": "Till sales",
- "description": "",
+ "description": "Opens a POS shift with the cash in the drawer.",
  "fields": [
   {
    "added": 0,
@@ -538,6 +538,6 @@
    ]
   }
  },
- "why": "sample S39; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; retail core",
+ "why": "recipe lost_sales; sample S39; sample S65; sample S67; sample S68; sample S71; sample S74; the kit's tool manifest; the kit's tool moneykit; the kit's tool scale_profile; retail core",
  "written_elsewhere": ""
 }

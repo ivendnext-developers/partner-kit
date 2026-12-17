@@ -682,6 +682,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "contract open_check; contract package_install; contract station_ticket; recipe open_check",
+ "why": "card permissions-by-role; contract open_check; contract package_install; contract station_ticket; recipe open_check",
  "written_elsewhere": ""
 }

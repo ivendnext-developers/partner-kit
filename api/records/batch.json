@@ -1,31 +1,7 @@
 {
  "area": "Batches and serial numbers",
- "description": "",
+ "description": "A group of units of an item made or received together.",
  "fields": [
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "disabled",
-   "hidden": 0,
-   "label": "Disabled",
-   "links_to": "",
-   "read_only": 0,
-   "required": 0,
-   "type": "Check"
-  },
-  {
-   "added": 0,
-   "choices": [],
-   "description": "",
-   "fieldname": "use_batchwise_valuation",
-   "hidden": 0,
-   "label": "Use Batch-wise Valuation",
-   "links_to": "",
-   "read_only": 1,
-   "required": 0,
-   "type": "Check"
-  },
   {
    "added": 0,
    "choices": [],
@@ -68,7 +44,7 @@
    "description": "",
    "fieldname": "image",
    "hidden": 1,
-   "label": "image",
+   "label": "Image",
    "links_to": "",
    "read_only": 0,
    "required": 0,
@@ -138,13 +114,37 @@
    "added": 0,
    "choices": [],
    "description": "",
-   "fieldname": "supplier",
+   "fieldname": "use_batchwise_valuation",
    "hidden": 0,
-   "label": "Supplier",
-   "links_to": "Supplier",
+   "label": "Use Batch-wise Valuation",
+   "links_to": "",
    "read_only": 1,
    "required": 0,
-   "type": "Link"
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "If enabled, the system will allow negative stock entries for this batch, overriding the 'Allow negative stock for Batch' setting in Stock Settings. This may lead to incorrect valuation rates, so it is recommended to avoid using this option.",
+   "fieldname": "allow_negative_stock_for_batch",
+   "hidden": 0,
+   "label": "Allow Negative Stock for Batch",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "disabled",
+   "hidden": 0,
+   "label": "Disabled",
+   "links_to": "",
+   "read_only": 0,
+   "required": 0,
+   "type": "Check"
   },
   {
    "added": 0,
@@ -169,6 +169,18 @@
    "read_only": 1,
    "required": 0,
    "type": "Dynamic Link"
+  },
+  {
+   "added": 0,
+   "choices": [],
+   "description": "",
+   "fieldname": "supplier",
+   "hidden": 0,
+   "label": "Supplier",
+   "links_to": "Supplier",
+   "read_only": 1,
+   "required": 0,
+   "type": "Link"
   },
   {
    "added": 0,
@@ -226,6 +238,6 @@
  "submittable": 0,
  "table": 0,
  "tables": {},
- "why": "contract package_install; guide chapter 07; recipe expiry_markdown; recipe manifest; recipe stock_alerts; recipe unit_codes; sample S19; sample S23; sample S27; sample S30; sample S38; sample S40; retail core",
+ "why": "contract package_install; guide chapter 07; recipe expiry_markdown; recipe manifest; recipe stock_alerts; recipe unit_codes; sample S19; sample S23; sample S27; sample S30; sample S38; sample S40; sample S64; retail core",
  "written_elsewhere": ""
 }

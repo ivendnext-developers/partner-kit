@@ -27,6 +27,12 @@
   },
   {
    "module": "Accounts",
+   "name": "Account Category",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Accounts",
    "name": "Account Closing Balance",
    "single": 0,
    "table": 0
@@ -96,12 +102,6 @@
    "name": "Advance Payment Ledger Entry",
    "single": 0,
    "table": 0
-  },
-  {
-   "module": "Accounts",
-   "name": "Advance Tax",
-   "single": 0,
-   "table": 1
   },
   {
    "module": "Accounts",
@@ -273,6 +273,12 @@
   },
   {
    "module": "Assets",
+   "name": "Asset Repair Purchase Invoice",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Assets",
    "name": "Asset Shift Allocation",
    "single": 0,
    "table": 0
@@ -344,6 +350,54 @@
    "table": 1
   },
   {
+   "module": "Automation",
+   "name": "Auto Repeat User",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Automation",
+   "name": "Automation Action",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Automation",
+   "name": "Automation Event Subscription",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Automation",
+   "name": "Automation Flow",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Automation",
+   "name": "Automation Run",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Automation",
+   "name": "Automation Run Step",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Automation",
+   "name": "Automation Settings",
+   "single": 1,
+   "table": 0
+  },
+  {
+   "module": "Automation",
+   "name": "Automation Trigger Queue",
+   "single": 0,
+   "table": 0
+  },
+  {
    "module": "CRM",
    "name": "Availability Of Slots",
    "single": 0,
@@ -364,6 +418,12 @@
   {
    "module": "Accounts",
    "name": "Bank Account",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Accounts",
+   "name": "Bank Account Balance",
    "single": 0,
    "table": 0
   },
@@ -411,6 +471,18 @@
   },
   {
    "module": "Accounts",
+   "name": "Bank Statement Import Log",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Accounts",
+   "name": "Bank Statement Import Log Column Map",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
    "name": "Bank Transaction",
    "single": 0,
    "table": 0
@@ -424,6 +496,24 @@
   {
    "module": "Accounts",
    "name": "Bank Transaction Payments",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
+   "name": "Bank Transaction Rule",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Accounts",
+   "name": "Bank Transaction Rule Accounts",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
+   "name": "Bank Transaction Rule Description Conditions",
    "single": 0,
    "table": 1
   },
@@ -482,30 +572,6 @@
    "table": 1
   },
   {
-   "module": "Website",
-   "name": "Blog Category",
-   "single": 0,
-   "table": 0
-  },
-  {
-   "module": "Website",
-   "name": "Blog Post",
-   "single": 0,
-   "table": 0
-  },
-  {
-   "module": "Website",
-   "name": "Blog Settings",
-   "single": 1,
-   "table": 0
-  },
-  {
-   "module": "Website",
-   "name": "Blogger",
-   "single": 0,
-   "table": 0
-  },
-  {
    "module": "Setup",
    "name": "Branch",
    "single": 0,
@@ -526,6 +592,12 @@
   {
    "module": "Accounts",
    "name": "Budget Account",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
+   "name": "Budget Distribution",
    "single": 0,
    "table": 1
   },
@@ -656,12 +728,6 @@
    "table": 1
   },
   {
-   "module": "Desk",
-   "name": "Changelog Feed",
-   "single": 0,
-   "table": 0
-  },
-  {
    "module": "Accounts",
    "name": "Chart of Accounts Importer",
    "single": 1,
@@ -684,12 +750,6 @@
    "name": "Closed Document",
    "single": 0,
    "table": 1
-  },
-  {
-   "module": "Stock",
-   "name": "Closing Stock Balance",
-   "single": 0,
-   "table": 0
   },
   {
    "module": "EDI",
@@ -748,6 +808,12 @@
   {
    "module": "Website",
    "name": "Company History",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Stock",
+   "name": "Company Restriction",
    "single": 0,
    "table": 1
   },
@@ -992,6 +1058,18 @@
    "table": 0
   },
   {
+   "module": "Desk",
+   "name": "Custom Sidebar",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Custom Workspace",
+   "single": 0,
+   "table": 0
+  },
+  {
    "module": "Selling",
    "name": "Customer",
    "single": 0,
@@ -1024,6 +1102,12 @@
   {
    "module": "Accounts",
    "name": "Customer Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Buying",
+   "name": "Customer Number At Supplier",
    "single": 0,
    "table": 1
   },
@@ -1113,6 +1197,18 @@
   },
   {
    "module": "Core",
+   "name": "Data Import Skipped Row",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
+   "name": "Data Import Value Mapping",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
    "name": "DefaultValue",
    "single": 0,
    "table": 1
@@ -1134,6 +1230,12 @@
    "name": "Delivery Note Item",
    "single": 0,
    "table": 1
+  },
+  {
+   "module": "Selling",
+   "name": "Delivery Schedule Item",
+   "single": 0,
+   "table": 0
   },
   {
    "module": "Stock",
@@ -1181,6 +1283,18 @@
    "module": "Desk",
    "name": "Desktop Icon",
    "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Desktop Layout",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Desktop Settings",
+   "single": 1,
    "table": 0
   },
   {
@@ -1251,7 +1365,37 @@
   },
   {
    "module": "Core",
+   "name": "DocType Settings Map",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Core",
+   "name": "DocType Settings Map Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
    "name": "DocType State",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Desk",
+   "name": "Dock",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Dock Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
+   "name": "Doctype To Sync",
    "single": 0,
    "table": 1
   },
@@ -1316,10 +1460,16 @@
    "table": 1
   },
   {
-   "module": "Integrations",
-   "name": "Dropbox Settings",
-   "single": 1,
+   "module": "Core",
+   "name": "DuckDB Sync",
+   "single": 0,
    "table": 0
+  },
+  {
+   "module": "Core",
+   "name": "DuckDB Sync Item",
+   "single": 0,
+   "table": 1
   },
   {
    "module": "Accounts",
@@ -1460,24 +1610,6 @@
    "table": 1
   },
   {
-   "module": "Social",
-   "name": "Energy Point Log",
-   "single": 0,
-   "table": 0
-  },
-  {
-   "module": "Social",
-   "name": "Energy Point Rule",
-   "single": 0,
-   "table": 0
-  },
-  {
-   "module": "Social",
-   "name": "Energy Point Settings",
-   "single": 1,
-   "table": 0
-  },
-  {
    "module": "Core",
    "name": "Error Log",
    "single": 0,
@@ -1488,6 +1620,12 @@
    "name": "Event",
    "single": 0,
    "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Event Notifications",
+   "single": 0,
+   "table": 1
   },
   {
    "module": "Desk",
@@ -1522,6 +1660,18 @@
   {
    "module": "Accounts",
    "name": "Finance Book",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Accounts",
+   "name": "Financial Report Row",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
+   "name": "Financial Report Template",
    "single": 0,
    "table": 0
   },
@@ -1580,6 +1730,12 @@
    "table": 0
   },
   {
+   "module": "Integrations",
+   "name": "Geolocation Settings",
+   "single": 1,
+   "table": 0
+  },
+  {
    "module": "iVendNext POS",
    "name": "Gift Card",
    "single": 0,
@@ -1629,14 +1785,14 @@
   },
   {
    "module": "Integrations",
-   "name": "Google Drive",
+   "name": "Google Settings",
    "single": 1,
    "table": 0
   },
   {
-   "module": "Integrations",
-   "name": "Google Settings",
-   "single": 1,
+   "module": "iVendNext Handheld",
+   "name": "Handheld Device Trust",
+   "single": 0,
    "table": 0
   },
   {
@@ -1686,24 +1842,6 @@
    "name": "Holiday List",
    "single": 0,
    "table": 0
-  },
-  {
-   "module": "Portal",
-   "name": "Homepage",
-   "single": 1,
-   "table": 0
-  },
-  {
-   "module": "Portal",
-   "name": "Homepage Section",
-   "single": 0,
-   "table": 0
-  },
-  {
-   "module": "Portal",
-   "name": "Homepage Section Card",
-   "single": 0,
-   "table": 1
   },
   {
    "module": "Regional",
@@ -1893,6 +2031,12 @@
   },
   {
    "module": "Stock",
+   "name": "Item Lead Time",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Stock",
    "name": "Item Manufacturer",
    "single": 0,
    "table": 0
@@ -1976,6 +2120,12 @@
    "table": 1
   },
   {
+   "module": "Accounts",
+   "name": "Item Wise Tax Detail",
+   "single": 0,
+   "table": 1
+  },
+  {
    "module": "iVendNext POS",
    "name": "Ivend Font",
    "single": 0,
@@ -2007,7 +2157,7 @@
   },
   {
    "module": "Manufacturing",
-   "name": "Job Card Scrap Item",
+   "name": "Job Card Secondary Item",
    "single": 0,
    "table": 1
   },
@@ -2054,6 +2204,18 @@
    "table": 1
   },
   {
+   "module": "Desk",
+   "name": "Kanban Board Field",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Desk",
+   "name": "Kanban Board Group Field",
+   "single": 0,
+   "table": 1
+  },
+  {
    "module": "Stock",
    "name": "Landed Cost Item",
    "single": 0,
@@ -2073,6 +2235,12 @@
   },
   {
    "module": "Stock",
+   "name": "Landed Cost Vendor Invoice",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Stock",
    "name": "Landed Cost Voucher",
    "single": 0,
    "table": 0
@@ -2086,12 +2254,6 @@
   {
    "module": "CRM",
    "name": "Lead",
-   "single": 0,
-   "table": 0
-  },
-  {
-   "module": "CRM",
-   "name": "Lead Source",
    "single": 0,
    "table": 0
   },
@@ -2360,10 +2522,16 @@
    "table": 0
   },
   {
-   "module": "Website",
-   "name": "Marketing Campaign",
+   "module": "Manufacturing",
+   "name": "Master Production Schedule",
    "single": 0,
    "table": 0
+  },
+  {
+   "module": "Manufacturing",
+   "name": "Master Production Schedule Item",
+   "single": 0,
+   "table": 1
   },
   {
    "module": "Stock",
@@ -2468,24 +2636,6 @@
    "table": 0
   },
   {
-   "module": "Email",
-   "name": "Newsletter",
-   "single": 0,
-   "table": 0
-  },
-  {
-   "module": "Email",
-   "name": "Newsletter Attachment",
-   "single": 0,
-   "table": 1
-  },
-  {
-   "module": "Email",
-   "name": "Newsletter Email Group",
-   "single": 0,
-   "table": 1
-  },
-  {
    "module": "Quality Management",
    "name": "Non Conformance",
    "single": 0,
@@ -2530,6 +2680,18 @@
   {
    "module": "Desk",
    "name": "Notification Subscribed Document",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Desk",
+   "name": "Notification Type",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Notification Type Preference",
    "single": 0,
    "table": 1
   },
@@ -2580,6 +2742,12 @@
    "name": "OAuth Scope",
    "single": 0,
    "table": 1
+  },
+  {
+   "module": "Integrations",
+   "name": "OAuth Settings",
+   "single": 1,
+   "table": 0
   },
   {
    "module": "Desk",
@@ -3002,6 +3170,12 @@
    "table": 1
   },
   {
+   "module": "Accounts",
+   "name": "Payment Reference",
+   "single": 0,
+   "table": 1
+  },
+  {
    "module": "Payments Core",
    "name": "Payment Refund",
    "single": 0,
@@ -3051,6 +3225,18 @@
   },
   {
    "module": "Accounts",
+   "name": "Pegged Currencies",
+   "single": 1,
+   "table": 0
+  },
+  {
+   "module": "Accounts",
+   "name": "Pegged Currency Details",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
    "name": "Period Closing Voucher",
    "single": 0,
    "table": 0
@@ -3059,6 +3245,18 @@
    "module": "Core",
    "name": "Permission Inspector",
    "single": 1,
+   "table": 0
+  },
+  {
+   "module": "Core",
+   "name": "Permission Log",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Core",
+   "name": "Permission Type",
+   "single": 0,
    "table": 0
   },
   {
@@ -3176,7 +3374,13 @@
    "table": 0
   },
   {
-   "module": "Setup",
+   "module": "Printing",
+   "name": "Print Format Snippet",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Printing",
    "name": "Print Heading",
    "single": 0,
    "table": 0
@@ -3214,6 +3418,18 @@
   {
    "module": "Accounts",
    "name": "Process Payment Reconciliation Log Allocations",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
+   "name": "Process Period Closing Voucher",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Accounts",
+   "name": "Process Period Closing Voucher Detail",
    "single": 0,
    "table": 1
   },
@@ -3292,6 +3508,18 @@
   {
    "module": "Manufacturing",
    "name": "Production Plan Sub Assembly Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Selling",
+   "name": "Proforma Invoice",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Selling",
+   "name": "Proforma Invoice Item",
    "single": 0,
    "table": 1
   },
@@ -3711,6 +3939,12 @@
   },
   {
    "module": "Core",
+   "name": "Recorder Event",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
    "name": "Recorder Query",
    "single": 0,
    "table": 1
@@ -3746,6 +3980,12 @@
    "table": 0
   },
   {
+   "module": "Email",
+   "name": "Reply To Address",
+   "single": 0,
+   "table": 1
+  },
+  {
    "module": "Core",
    "name": "Report",
    "single": 0,
@@ -3774,12 +4014,6 @@
    "name": "Repost Accounting Ledger Items",
    "single": 0,
    "table": 1
-  },
-  {
-   "module": "Accounts",
-   "name": "Repost Accounting Ledger Settings",
-   "single": 1,
-   "table": 0
   },
   {
    "module": "Accounts",
@@ -4250,12 +4484,6 @@
    "table": 0
   },
   {
-   "module": "Social",
-   "name": "Review Level",
-   "single": 0,
-   "table": 1
-  },
-  {
    "module": "Core",
    "name": "Role",
    "single": 0,
@@ -4292,6 +4520,18 @@
    "table": 0
   },
   {
+   "module": "Manufacturing",
+   "name": "Sales Forecast",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Manufacturing",
+   "name": "Sales Forecast Item",
+   "single": 0,
+   "table": 1
+  },
+  {
    "module": "Accounts",
    "name": "Sales Invoice",
    "single": 0,
@@ -4312,6 +4552,12 @@
   {
    "module": "Accounts",
    "name": "Sales Invoice Payment",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
+   "name": "Sales Invoice Reference",
    "single": 0,
    "table": 1
   },
@@ -4408,6 +4654,24 @@
   {
    "module": "iVendNext POS",
    "name": "Search Sequence",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
+   "name": "Security Settings",
+   "single": 1,
+   "table": 0
+  },
+  {
+   "module": "Core",
+   "name": "Security Settings Contact",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
+   "name": "Security Settings Language",
    "single": 0,
    "table": 1
   },
@@ -4550,6 +4814,30 @@
    "table": 1
   },
   {
+   "module": "Desk",
+   "name": "Sidebar",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Sidebar Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Desk",
+   "name": "Sidebar Item Group",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Sidebar Item Group Link",
+   "single": 0,
+   "table": 1
+  },
+  {
    "module": "Integrations",
    "name": "Slack Webhook URL",
    "single": 0,
@@ -4596,6 +4884,18 @@
    "name": "Status Bar Controls Properties",
    "single": 0,
    "table": 1
+  },
+  {
+   "module": "Stock",
+   "name": "Stock Closing Balance",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Stock",
+   "name": "Stock Closing Entry",
+   "single": 0,
+   "table": 0
   },
   {
    "module": "Stock",
@@ -4692,6 +4992,36 @@
    "name": "Subcontracting BOM",
    "single": 0,
    "table": 0
+  },
+  {
+   "module": "Subcontracting",
+   "name": "Subcontracting Inward Order",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Subcontracting",
+   "name": "Subcontracting Inward Order Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Subcontracting",
+   "name": "Subcontracting Inward Order Received Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Subcontracting",
+   "name": "Subcontracting Inward Order Secondary Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Subcontracting",
+   "name": "Subcontracting Inward Order Service Item",
+   "single": 0,
+   "table": 1
   },
   {
    "module": "Subcontracting",
@@ -4798,6 +5128,12 @@
   {
    "module": "Accounts",
    "name": "Supplier Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Selling",
+   "name": "Supplier Number At Customer",
    "single": 0,
    "table": 1
   },
@@ -4989,12 +5325,6 @@
   },
   {
    "module": "Accounts",
-   "name": "Tax Withheld Vouchers",
-   "single": 0,
-   "table": 1
-  },
-  {
-   "module": "Accounts",
    "name": "Tax Withholding Account",
    "single": 0,
    "table": 1
@@ -5002,6 +5332,18 @@
   {
    "module": "Accounts",
    "name": "Tax Withholding Category",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Accounts",
+   "name": "Tax Withholding Entry",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Accounts",
+   "name": "Tax Withholding Group",
    "single": 0,
    "table": 0
   },
@@ -5120,14 +5462,14 @@
    "table": 1
   },
   {
-   "module": "iVendNext POS",
-   "name": "Transaction Item Attribute",
+   "module": "Setup",
+   "name": "Transaction Deletion Record To Delete",
    "single": 0,
-   "table": 0
+   "table": 1
   },
   {
-   "module": "Core",
-   "name": "Transaction Log",
+   "module": "iVendNext POS",
+   "name": "Transaction Item Attribute",
    "single": 0,
    "table": 0
   },
@@ -5235,13 +5577,37 @@
   },
   {
    "module": "Core",
+   "name": "User Invitation",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Core",
    "name": "User Permission",
    "single": 0,
    "table": 0
   },
   {
    "module": "Core",
+   "name": "User Role",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
+   "name": "User Role Profile",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
    "name": "User Select Document Type",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
+   "name": "User Session Display",
    "single": 0,
    "table": 1
   },
@@ -5260,6 +5626,12 @@
   {
    "module": "Core",
    "name": "User Type Module",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Core",
+   "name": "User Workspaces",
    "single": 0,
    "table": 1
   },
@@ -5340,6 +5712,12 @@
    "name": "Web Form List Column",
    "single": 0,
    "table": 1
+  },
+  {
+   "module": "Website",
+   "name": "Web Form Request",
+   "single": 0,
+   "table": 0
   },
   {
    "module": "Website",
@@ -5487,6 +5865,12 @@
   },
   {
    "module": "Manufacturing",
+   "name": "Work Order Additional Item",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Manufacturing",
    "name": "Work Order Item",
    "single": 0,
    "table": 1
@@ -5540,6 +5924,18 @@
    "table": 1
   },
   {
+   "module": "Workflow",
+   "name": "Workflow Transition Task",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Workflow",
+   "name": "Workflow Transition Tasks",
+   "single": 0,
+   "table": 0
+  },
+  {
    "module": "Desk",
    "name": "Workspace",
    "single": 0,
@@ -5582,10 +5978,40 @@
    "table": 1
   },
   {
+   "module": "Desk",
+   "name": "Workspace Sidebar",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Desk",
+   "name": "Workspace Sidebar Item",
+   "single": 0,
+   "table": 1
+  },
+  {
    "module": "Manufacturing",
    "name": "Workstation",
    "single": 0,
    "table": 0
+  },
+  {
+   "module": "Manufacturing",
+   "name": "Workstation Cost",
+   "single": 0,
+   "table": 1
+  },
+  {
+   "module": "Manufacturing",
+   "name": "Workstation Operating Component",
+   "single": 0,
+   "table": 0
+  },
+  {
+   "module": "Manufacturing",
+   "name": "Workstation Operating Component Account",
+   "single": 0,
+   "table": 1
   },
   {
    "module": "Manufacturing",
@@ -5600,5 +6026,5 @@
    "table": 1
   }
  ],
- "release": "POS 2.1.0.742"
+ "release": "26.12.0"
 }

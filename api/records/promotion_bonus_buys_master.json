@@ -920,6 +920,6 @@
    ]
   }
  },
- "why": "recipe ai_manager; sample S10; sample S22; sample S31; sample S5; sample S8; the kit's tool moneykit; the kit's tool selfcheck; retail core",
+ "why": "recipe ai_manager; recipe supplier_funding; sample S10; sample S22; sample S31; sample S5; sample S70; sample S8; the kit's tool moneykit; the kit's tool selfcheck; retail core",
  "written_elsewhere": ""
 }

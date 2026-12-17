@@ -5,11 +5,13 @@
 **The short version.**
 - Run a report with `run_report`: the report's name and its filters. You get its columns and rows, as Desk shows them.
 - Some reports iVendNext runs in the background (a *prepared* report, such as *Stock Balance*). For those, `run_report` never starts a run: it answers the last finished run for those filters, or nothing. Queue a run with `prepare_report`, wait for it, then read it.
-- **Before the retailer gives you a key**, they must know these facts:
-  - On the v15 release customers run, `run_report` reads **as the user the call names** (a v16 site ignores `user` and reads as the caller). A call that passes `user` there reads that user's view of the report: their report rights, their filters and their User Permissions, not your service's.
-  - A run named by its record name (`prepared_report_name`) is read whole, whoever made it.
-  - `prepare_report` checks no right. Any signed-in user may queue any report, and the run reads with that user's User Permissions only.
-  - So: never pass a `user` or a run name iVendNext did not choose, and give your service's user only the reports and stores it needs.
+- **What your service's user sees** (release 26.12.0 and later, version 16):
+  - `run_report` reads **as the caller**: your service's user, with its report rights, its filters and its User Permissions. A `user` in the call is ignored.
+  - For a prepared report it answers **your user's own** last finished run for those filters, never a run another user queued.
+  - A run named by its record name (`prepared_report_name`) is read when your user queued it for that report. Any other run needs your user's read right on *Prepared Report*.
+  - `prepare_report` checks your user's right to run the report: its roles, and the report right on its record type.
+  - So give your service's user the reports and the stores it needs, and nothing more.
+- **On an older site** (version 15), three things differ: `run_report` reads as a `user` named in the call; a named run is read whole, whoever made it; and `prepare_report` checks no right. Never pass a `user` or a run name that iVendNext did not give you.
 
 <a id="sell-through-by-size-and-colour"></a>
 ## Sell-through by size and color
@@ -53,23 +55,24 @@ POST /api/method/ivendnext_mpos.api.v1.run_report  { …the same as the first ca
 → {"message": {"prepared_report": true, "doc": {"name": "<the run>", ...}, "columns": [...], "result": [...]}}
 ```
 
-- `run_report` reads the last finished run for those **exact filters**, owned by the user it reads as. If you change a filter, you need a new run.
+- `run_report` reads the last finished run for those **exact filters** that your user queued. If you change a filter, you need a new run. Read by its filters, a run another user queued is never answered.
 - `prepare_report` inserts a record on every call, even a GET: queue once, then poll. Delete the run's record when you are done with it (its output file goes with it).
-- To read one run by its name, add `"prepared_report_name": "<the run>"` to the filters.
+- To read one run by its name, add `"prepared_report_name": "<the run>"` to the filters. Your user must have queued it for that report, or hold the read right on *Prepared Report*.
 - The run is computed in the background, as the user who queued it, with that user's User Permissions.
 
 ### 3. Rights, plainly
 
 | Call | What it checks | What it does not |
 |---|---|---|
-| `run_report` | the caller's right to the report's record type; the filters the user may use | ⚠ on the v15 release customers run, a `user` named in the call: the report is read **as that user** (their filters and their User Permissions); a v16 site ignores it |
-| `run_report` with `prepared_report_name` | the right to run the report named in the call | ⚠ that the run belongs to that report or to the caller: a named run is read whole |
-| `prepare_report` | nothing | ⚠ any signed-in user may queue any report and read its output, filtered by their User Permissions |
+| `run_report` | the caller's right to the report's record type; the filters the caller may use. It reads as the caller, whatever `user` the call names | on version 15: a `user` named in the call is read as (their filters and their User Permissions) |
+| `run_report` with `prepared_report_name` | the right to run the report; that the caller queued the run for that report, or else the caller's read right on *Prepared Report* | on version 15: whose run it is. A named run is read whole |
+| `prepare_report` | the caller's right to run the report (its roles, and the report right on its record type) | on version 15: anything. Any signed-in user may queue any report |
 
 The calls behave this way on the retailer's site; iVendNext offers them under iVendNext names, and the names add no rights. A report's code may check more, as the caller.
 
 ### What was proven where
 
 - **A sandbox site** (2026-10-21, POS 2.0.0.658, the Administrator's key): `run_report` on *Total Stock Summary* answered 4 columns and 59 rows; on *Stock Balance* (a prepared report) it answered `doc: null` before any run; `prepare_report` answered a run's name, the run was *Completed* within seconds and owned by the caller; `run_report` then read it by its filters (60 rows, 16 columns) and by its name (60 rows); a second `prepare_report` made a second run. Both runs were deleted, and their files with them. A report switched off on the site was refused.
-- **The product's tests** (2026-10-16): a caller naming another user reads that user's last run; `prepare_report` queues for a user with no report right; the three documents built from their source; `ignore_permissions` dropped from a web call.
+- **The product's tests** (2026-10-16, version 15): a caller naming another user reads that user's last run; `prepare_report` queues for a user with no report right; the three documents built from their source; `ignore_permissions` dropped from a web call.
+- **Version 16** (release 26.12.0): read in its code. `run_report` keeps `user` only for older callers and reads as the caller; a prepared report answers the caller's own last run; a named run is read when the caller queued it for the report, else with the read right on *Prepared Report*; `prepare_report` checks the report right first. The POS app's own tests read both answers, each on its version.
 - **Not run on a sandbox:** a call naming another user, a user with fewer rights, and a report's extra checks.

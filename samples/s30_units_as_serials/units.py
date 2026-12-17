@@ -144,15 +144,20 @@ def _clock(t) -> tuple:
 
 
 def _when(m: dict) -> tuple:
-    return (str(m.get("posting_date") or ""), _clock(m.get("posting_time")), str(m.get("creation") or ""))
+    """A movement's time: version 16's ``posting_datetime`` ("2026-10-05 9:30:00"), else the customers' release's
+    ``posting_date`` and ``posting_time``; then ``creation``."""
+    day, _, t = str(m.get("posting_datetime") or "").partition(" ")
+    if not day:
+        day, t = m.get("posting_date"), m.get("posting_time")
+    return (str(day or ""), _clock(t), str(m.get("creation") or ""))
 
 
 def classify(serial: dict, movements: list[dict], defective: set) -> dict:
     """What became of one unit.
 
     ``serial``: its Serial No {name, item_code, batch_no, warehouse, status}. ``movements``: its own submitted, uncancelled
-    stock movements {voucher_type, voucher_no, type_of_transaction ("Inward" or "Outward"), posting_date, posting_time,
-    creation}. ``defective``: the names of the Defective stores.
+    stock movements {voucher_type, voucher_no, type_of_transaction ("Inward" or "Outward"), posting_datetime (or
+    posting_date and posting_time), creation}. ``defective``: the names of the Defective stores.
 
     The unit's status comes first. A unit the count found was taken out and put back, so it is in a store again and in
     stock, whatever the count's own outward entry says. Only a unit that is out (*Delivered*) is judged by its latest

@@ -1,6 +1,6 @@
 {
  "area": "Customers and groups",
- "description": "Classification of Customers by region",
+ "description": "A region you sell in, to group customers and set targets.",
  "fields": [
   {
    "added": 0,
@@ -29,7 +29,7 @@
   {
    "added": 0,
    "choices": [],
-   "description": "",
+   "description": "Only leaf nodes are allowed in transaction",
    "fieldname": "is_group",
    "hidden": 0,
    "label": "Is Group",
