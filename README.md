@@ -1,5 +1,7 @@
 # The iVendNext partner kit
 
+CitiXsys builds [iVendNext](https://www.ivendnext.com), the open retail platform.
+
 Build the app a retail chain needs (a rule at the till, a record of its own, a link to its systems) without changing iVendNext itself.
 
 **Start here: [Build your first app](site/pages/first_app.md)** ([on the site](https://developer.ivendnext.com/first_app.html)). It takes you from one of the kit's samples to your customer's App library in six steps, and it is all you need to read to build one.

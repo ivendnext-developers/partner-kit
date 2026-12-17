@@ -344,7 +344,8 @@ def sitemap(urls: dict[str, str]) -> str:
 
 
 # ── llms.txt ───────────────────────────────────────────────────────────────────────────────────────────────────────
-LLMS_INTRO = ("The iVendNext Developers site is the guide, recipes, samples and needs catalog for anyone who builds for an "
+LLMS_INTRO = ("CitiXsys builds iVendNext (https://www.ivendnext.com), the open retail platform. "
+              "The iVendNext Developers site is the guide, recipes, samples and needs catalog for anyone who builds for an "
               "iVendNext customer: custom retail POS apps, integrations and extensions, built beside iVendNext without changing it. "
               "Every page is built from the partner kit's own files.")
 
