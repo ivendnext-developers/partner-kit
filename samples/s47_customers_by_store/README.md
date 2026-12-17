@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/customers_by_store.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:** the rules, one per customer group, naming the stores or POS Profiles where that group may buy, and the words the cashier reads.
 
 ## Run it

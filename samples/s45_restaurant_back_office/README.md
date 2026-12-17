@@ -25,6 +25,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/restaurant_back_office.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:**
 
 - *Issue sales booked from* (now);

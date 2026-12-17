@@ -23,6 +23,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/rule_guard.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the managers who set it up.
+
 **The customer sets:** the rules.
 
 ## Run it

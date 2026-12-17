@@ -29,6 +29,8 @@ The ticket has no amount: the charge and the deposit belong to the till's sale a
 
 More: the [recipe](../../recipes/alteration_tickets.md).
 
+**Who needs a licence:** a Desk user for each person who uses it. Customers: none.
+
 **The customer sets:**
 
 - who gets the role **Sales User** (they take, move and print tickets);

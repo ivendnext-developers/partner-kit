@@ -28,6 +28,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/supplier_funding.md).
 
+**Who needs a licence:** a Desk user for buyers and marketing. Suppliers: none, they get the statement outside iVendNext.
+
 **The customer sets, in this order:**
 
 1. The role **PP SPF Promotions** for the promotions team (the install makes it with no user, and gives it the look-ups it needs: promotions, suppliers and items). Buyers keep the *Purchase Manager* role they have.

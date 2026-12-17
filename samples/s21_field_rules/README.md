@@ -24,6 +24,8 @@ A rule changes what the till shows and asks for, never what it charges.
 
 More: the [recipe](../../recipes/field_rules.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the managers who set it up.
+
 **The customer sets:** the till theme the rules belong to. If it does not exist yet, make it in POS Studio: open a theme, press **Save as a new theme**, name it and save.
 
 ## Run it

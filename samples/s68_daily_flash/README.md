@@ -39,6 +39,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/daily_flash.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets, in this order:**
 
 1. The role **PP FLS Reader** for the people who receive the approved flash (the install makes it with no user). Each needs a user on the site, with an e-mail address.

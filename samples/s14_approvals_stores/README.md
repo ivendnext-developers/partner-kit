@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/approvals_stores.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets:** who has each role, and the store of each store manager and requester (a User Permission on *POS Profile*). Head office has no User Permission, so it sees every store. A store manager or requester who has the role but no User Permission also sees and approves every store. A manager who also raises requests cannot approve a request they raised: it goes to head office.
 
 ## Run it

@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/age_check.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others. Customers: none.
+
 **The customer sets:** the age on each restricted item group (or item), their hours from UTC and the selling hours in the settings record, and the restricted groups on the scan service's settings (`"item_groups": ["Alcohol", "Tobacco"]`).
 
 ## Run it

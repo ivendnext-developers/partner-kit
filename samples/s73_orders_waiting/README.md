@@ -35,6 +35,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/orders_waiting.md).
 
+**Who needs a licence:** a Desk user for each person who uses it. Customers: none.
+
 **The customer sets, in this order:**
 
 1. On each store's warehouse, **Customer orders: tell**: the person who calls customers (usually the store manager), a Desk user. Blank: nobody is e-mailed, and the list still shows the line; a person named later gets an e-mail for each line already *In stock*.

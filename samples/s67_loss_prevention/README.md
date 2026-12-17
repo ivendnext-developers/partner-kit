@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/loss_prevention.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets, in this order:**
 
 1. The role **PP LPC Investigator** for the loss-prevention team and for store managers (the install makes it with no user). With it they may also change the rules. If the retailer already limits a store manager to their store with a user permission, that manager sees the store's cases and events, and those with no store.

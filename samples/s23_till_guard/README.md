@@ -36,6 +36,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/till_guard.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the managers who set it up.
+
 **The customer sets:**
 
 - the rules they want, in the `Default` record of *Till guard settings* (`PP TGR Settings`); 0 or blank is off. Among them is the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.* Once every till runs POS build 2.1.0.749 or later, the question can have its two buttons, *Pay as walk-in* and *Add club number*;

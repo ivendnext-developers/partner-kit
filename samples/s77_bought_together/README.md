@@ -42,6 +42,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/bought_together.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets, in this order:**
 
 1. On **Item Group**, tick **Suggest companions for its items** on the groups of considered buys (barbecues, phones, drills, wine). A group under a ticked group is ticked with it. Tick them before the first count: a group ticked later counts from that night on. Never tick everyday staples: the till offers an item's companions on **every** scan of it, and rings each scan of it as a line of its own.

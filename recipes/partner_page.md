@@ -75,6 +75,21 @@ Anyone signed in who holds one of the page's roles: no one needs a Desk login on
 
 Most apps need none: a connector, a check or a discount rule at the till, a receipt layout, a report or an approval in Desk. Nobody opens those outside the Desk, a till or a handheld. Shoppers need none either.
 
+**Which licence each person needs.** Where a person works decides it, not what they do: looking counts, as it does in the Desk.
+
+| The person | Where they work | Licence |
+|---|---|---|
+| A cashier, a server | At the till | The till's licence: any number of cashiers sign in by name, none needs a seat of their own |
+| Anyone who scans on iVendNext Handheld | On the handheld | The handheld's licence: its operator takes no seat |
+| A manager, a buyer, the finance team, head office, an administrator | In Desk | A Desk user |
+| A driver, or anyone else who works for the retailer and opens an app's page on their own phone or computer, with no Desk, till or handheld login | At the page's short address | A Limited user (from release 27.1.0) |
+| Whoever uses a screen that opens by its link: a kitchen screen, a *Now serving* board, a price-checker kiosk | Nobody signs in | None |
+| A shopper, a guest, a patient, a customer | Never signs in on the retailer's site | None |
+| A supplier | Never signs in; gets a statement or a feed outside iVendNext (an app page is not open to a supplier yet, so give one a statement or a feed, not a page) | None |
+| The app's own user | The app's machine work | None: it never takes a seat |
+
+A person counts **once**, however many apps and kinds of work they use: a Desk, till or handheld login opens any app page its roles allow, at no extra charge, and a Limited user is never also a Desk user. Contractors who work for the retailer count as staff. Each App library listing and each sample's README says who needs which licence in one line, *Who needs a licence*. Write the same line for your own app.
+
 ### Where each person opens it
 
 | The person | Where they open it |

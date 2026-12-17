@@ -38,6 +38,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/till_monitor.md).
 
+**Who needs a licence:** a Desk user for head office and managers. The tills it lists need nothing extra.
+
 **The customer sets, in this order:**
 
 1. The role **PP TEM IT** for the head-office people who watch the tills. Each receives every e-mail.

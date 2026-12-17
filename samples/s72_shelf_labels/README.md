@@ -35,6 +35,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/shelf_labels.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets, in this order:**
 
 1. Give the role **PP SLP Labels** (*Shelf label printing*) to the people who print labels. Each needs a Desk login (*Is Desk User*), and a user permission on their own store: without it they see every store's lists. Head office gets the role with no store permission, to see every store's lists.

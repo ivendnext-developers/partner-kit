@@ -25,6 +25,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/third_party_payer.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:**
 
 - where a payer needs each line's dose and frequency, a line detail named *Frequency* (a Transaction Item Attribute, active) beside the counter-rules app's *Dose*. Staff type both on the till's line, and the claims read them;

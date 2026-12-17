@@ -26,6 +26,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/optical_prescriptions.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:** **Hours from UTC** in the settings record **Default** (the retailer's local day decides whether a prescription is in date), the mark on their lens item groups, the stores whose check is on, and the roles **PP OPT Optometrist** and **Sales User** for staff. Whoever chooses a lab needs a role that can see suppliers. To link the till sale on a lab order (its **Sale**), give **PP OPT Optometrist** *Select* on **POS Invoice** in Role Permissions Manager: without it, *Sale* offers no sale and the order saves without one. Never enter a prescription on a walk-in customer: every walk-in sale would pass. A prescription is health-related personal data.
 
 ## Run it

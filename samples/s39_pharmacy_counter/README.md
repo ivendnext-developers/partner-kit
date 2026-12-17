@@ -40,6 +40,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/pharmacy_counter.md).
 
+**Who needs a licence:** a Desk user for the pharmacist in charge and any pharmacist who works in Desk; at the till, no licence beyond the till. Patients: none.
+
 **The customer sets:**
 
 - their drug schedules, one for each class, each with its rules;

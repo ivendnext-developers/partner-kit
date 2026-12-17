@@ -27,6 +27,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/payment_method_rules.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:** the rules in *Payment method rule* (`PP PMR Rule`), one per customer group that needs one, each with its *Mode of Payment* records. The role **PP PMR Integration** gets its read on Customer Group from the manifest (`role_rights`). Loyalty Points must be one of the till's payment methods for a minimum sale to apply to it.
 
 ## Run it

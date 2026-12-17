@@ -37,6 +37,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/expiry_recall.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:**
 
 - the *Expiry and recall settings* (`PP RCL Settings`) record **Default**: the quarantine stores (each with *Is Rejected Warehouse* ticked on its Warehouse), the users that the ERP connector signs in as, the minimum shelf life and the clocks;

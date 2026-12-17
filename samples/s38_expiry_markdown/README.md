@@ -8,6 +8,8 @@ A grocery, bakery or pharmacy marks down stock whose expiry date is near, so tha
 
 **When to use it:** the retailer's rule decides a value on many records at once, a person decides when to apply it, and iVendNext already reads the value where it matters (here: the Item Price for a lot, which the till uses).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 ## Start from it
 
 ```bash

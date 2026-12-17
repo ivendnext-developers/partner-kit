@@ -22,6 +22,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/unit_codes.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
+
 **The customer sets:** the units (one record per unit in Desk, or written by your service), and, if the sale's line should keep the unit's code, **Record the code as** on the scan source, set to one of the retailer's active line attributes.
 
 ## Run it

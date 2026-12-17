@@ -31,6 +31,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/duty_free_allowance.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others. Customers: none.
+
 **The customer sets:**
 
 - their airports, and whether they sell to departing or arriving passengers;

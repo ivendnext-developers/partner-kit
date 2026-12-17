@@ -8,6 +8,8 @@ A Desk action is a button in iVendNext Desk that sends a record to your service.
 
 **When to use it:** you want a button on a Desk record that sends the record to your service and shows the answer.
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 ## Start from it
 
 ```bash

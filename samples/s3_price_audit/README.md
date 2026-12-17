@@ -27,6 +27,8 @@ What a partner usually changes:
 
 More: the [event feed recipe](../../recipes/event_feed.md).
 
+**Who needs a licence:** a Desk user for each person who uses it.
+
 **The customer sets:** the threshold, as the *Price-deviation audit settings* (`PP PDO Settings`) record titled **Default** (a System Manager makes it). The role `PP PDO Integration` needs no read from the retailer's administrator: the install gives it read on POS Invoice and Sales Invoice, the two record types the feed follows. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`).
 
 ## Run it

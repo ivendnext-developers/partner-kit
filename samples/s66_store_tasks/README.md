@@ -27,6 +27,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/store_tasks.md).
 
+**Who needs a licence:** a Desk user for store colleagues; from release 27.1.0 their handheld works too, no seat of their own. A Limited user cannot open it. A Desk user for supervisors and managers.
+
 **The customer sets, in this order:**
 
 1. The role **PP TSK Supervisor** for the people who certify and the store managers who fix findings (the install makes it with no user). Anyone who answers needs a Handheld login or a Desk login, and nothing more: every Handheld user may open *Checklists* under *Apps*, and every Desk user in Desk. To keep a page from someone, name roles on its subscription under *Who may open the page*. Each handheld signed in uses one handheld licence.

@@ -10,6 +10,8 @@ S2 records only **where** stock sits inside a store, and answers the cashier's *
 
 **When to use it:** your product keeps its data beside the retailer's data (here, bins), and staff should see it in Desk and at the till.
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the managers who set it up.
+
 ## Start from it
 
 ```bash

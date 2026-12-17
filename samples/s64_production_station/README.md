@@ -34,6 +34,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/production_station.md).
 
+**Who needs a licence:** none for the station screens, which open by a link; a Desk user for the lead and the section head.
+
 **The customer sets, in this order:**
 
 1. The role **PP PST Manager** for the production lead (the install makes it with no user; a System Manager can do everything it does). The lead keeps the settings, the stations, the carts' *Pounds* and the production reports, and picks the company on the settings (the install gives the role *Select* on Company, Warehouse and Item Group).

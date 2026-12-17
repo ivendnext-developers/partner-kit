@@ -29,6 +29,8 @@ What a partner usually changes:
 
 More: the [recipe](../../recipes/coupon_rules.md).
 
+**Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the managers who set it up.
+
 **The customer sets:** a *Coupon rule* (`PP CPN Rule`) for each coupon to restrict, and the customer group a coupon is for.
 
 The app's feed (the Registered Application *PP CPN Rules*, shown as *Coupon rules feed*) is the app's door to the site. It gives the app its user and key. The app reads no events from the feed (its manifest marks the feed `"reads_events": false`), so a connection test that shows *Last read: never* is expected.
