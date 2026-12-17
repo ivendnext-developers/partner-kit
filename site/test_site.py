@@ -2076,7 +2076,7 @@ class MapTests(unittest.TestCase):
 
 class KitSnapshotTests(unittest.TestCase):
     """KITPINFOLLOW: the snapshot My apps follows (site/kit_snapshot.py) is the same bytes on every run, names its own
-    SHA-256, and carries tools/ and samples/ only, with no screenshot."""
+    SHA-256, and carries tools/, samples/ and contracts/ only (the check reads answer files against contracts/), with no screenshot."""
     import kit_snapshot                                                     # noqa: E402
 
     def test_snapshot(self):
@@ -2094,7 +2094,8 @@ class KitSnapshotTests(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(gzip.decompress(data))) as t:
             names = t.getnames()
         self.assertIn("tools/manifest/combine.py", names)
-        self.assertTrue(all(n.split("/")[0] in ("tools", "samples") for n in names))
+        self.assertIn("contracts/extension_contract_check.py", names)          # a till key's answer files are checked on our side too
+        self.assertTrue(all(n.split("/")[0] in ("tools", "samples", "contracts") for n in names))
         self.assertFalse([n for n in names if "/screenshots/" in n or "/__pycache__/" in n])
 
 if __name__ == "__main__":

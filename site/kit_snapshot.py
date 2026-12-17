@@ -1,10 +1,11 @@
-"""The kit's `tools/` and `samples/` at the commit the site is built from, published beside the site, so *My apps*
+"""The kit's `tools/`, `samples/` and `contracts/` at the commit the site is built from, published beside the site, so *My apps*
 (developer.ivendnext.com/apps.html) makes and changes apps with the kit as it stands after every merge, with no person
 moving a pin.
 
     python3 site/kit_snapshot.py site/_out            # writes _out/kit/<commit>.tar.gz and _out/kit/snapshot.json
 
-The snapshot is every file of `tools/` and `samples/` except a sample's screenshots and any `__pycache__`, each with
+The snapshot is every file of `tools/`, `samples/` and `contracts/` (the kit's check reads a till key's answer files
+against them) except a sample's screenshots and any `__pycache__`, each with
 time 0 and no owner, gzipped with time 0: the same bytes for the same commit on every run. `snapshot.json` names the
 commit (twelve characters) and the file's SHA-256; My apps reads it, fetches the file, checks the SHA-256 and unpacks it.
 """
@@ -28,7 +29,7 @@ def build(ref: str = "HEAD") -> tuple[str, bytes]:
     """(the commit's twelve characters, the snapshot's bytes)."""
     commit = subprocess.run(["git", "-C", str(KIT), "rev-parse", "--short=12", ref], capture_output=True, text=True,
                             check=True).stdout.strip()
-    raw = subprocess.run(["git", "-C", str(KIT), "archive", "--format=tar", commit, "tools", "samples"],
+    raw = subprocess.run(["git", "-C", str(KIT), "archive", "--format=tar", commit, "tools", "samples", "contracts"],
                          capture_output=True, check=True).stdout
     out = io.BytesIO()
     with tarfile.open(fileobj=io.BytesIO(raw)) as src, gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as gz, \
