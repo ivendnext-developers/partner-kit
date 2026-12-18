@@ -14,6 +14,8 @@ The page is the contract; this recipe is the order to build it in.
 
 **When to use it.** Use it when a third party pays part of a sale and the retailer must claim it. Use it also when someone must write one payer's link (an insurer's claims platform) for a market. For a payer that pays the whole sale on account, use the till's *On Account* tender instead: there is nothing to split.
 
+**Who needs a licence** for *Third-party payer*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the store sees
 
 | Who | Where | What |

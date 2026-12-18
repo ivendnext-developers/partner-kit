@@ -8,6 +8,8 @@ A resale or consignment store sells pieces that it does not own, and pays each c
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One service, a function paid per call, answers three Desk buttons. It reads and writes through the record API as the app's user. It reads the retailer's sales and items and never prices anything: the money comes from the sale lines. It moves no money: the retailer decides how to pay the consignor, and records it on the payout.
 
+**Who needs a licence** for *Consignment payouts*: the app itself needs none. Its people: a Desk user for finance, buyers and sales staff. Consignors and suppliers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the store sees
 
 1. **At intake.** Store staff open **PP CSG Consignor**, **+ Add**: the consignor's name, phone, e-mail, **Consigned since** (today) and **Consignor's share** (50% unless changed). Then, on each item taken in, the **Consignor** field (under the item group), and **Consignor's share for this item** where this piece pays differently.

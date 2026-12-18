@@ -13,6 +13,8 @@ between tills: a refill that two tills must not both spend, or a cap per patient
 applies the rule at the till. A document check applies it on the Desk. Your records in the retailer's iVendNext keep
 the state, so the service that answers presses keeps nothing.
 
+**Who needs a licence** for *Pharmacy counter rules*: the app itself needs none. Its people: a Desk user for the pharmacist in charge and any pharmacist who works in Desk; at the till, no licence beyond the till. Patients: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare, in your manifest** (`samples/s39_pharmacy_counter/manifest.json`):

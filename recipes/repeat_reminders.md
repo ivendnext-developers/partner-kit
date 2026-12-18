@@ -4,6 +4,8 @@ Remind customers when an item they buy on a cycle is due again, and give each st
 
 Nothing in the till or in iVendNext knows that an item is bought again: a sale is a sale. This app adds one number on Item, how many days one unit lasts, and follows the till's sales from outside, keeping one record of its own per customer and item and a reminder per customer a day.
 
+**Who needs a licence** for *Repeat purchase and refill reminders*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. Add a field on Item, *Lasts (days per unit)* (a number: 0.5 for a tablet taken twice a day). On a template it covers the variants that leave it blank: read the marked templates' variants (`variant_of`) once a pass.

@@ -8,6 +8,8 @@ A store's cash office keeps the safe, receives the tills' pick-ups, issues their
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One service, a function paid per call, answers three Desk buttons. It reads and writes through the record API as the app's user. It reads the tills' days and closes and never changes them. It books nothing: the banking reaches the ledger from the bank statement, as it does today.
 
+**Who needs a licence** for *Cash office*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the store sees
 
 1. **At the till.** Nothing new. A pick-up is the till's *Cash out* with a reason the store manager ticked *Cash to or from the safe*; change given to a till from the safe is a *Cash in* with such a reason.

@@ -4,6 +4,8 @@ Tell a store when the item a customer ordered at the iVendNext POS is in stock, 
 
 An order taken at the till in Order mode is a Sales Order the till makes, with its deposit; the till order (a POS Invoice in Order mode) names it in `custom_sale_order_reference_number`. Each order line's warehouse is the store that hands it over. Nothing in the till or in iVendNext tells that store when the goods come in, so this app follows the orders from outside and keeps a line of its own for each.
 
+**Who needs a licence** for *Customer orders waiting for stock*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. Make a record type of your own, one record per order line followed: the order line's name (unique), the order, the till order, the customer, the item, what is still to hand over, the store that hands it over and the store that took the order. Fetch the customer's name and phone onto it from the customer (`fetch_from`), so your service never reads them.

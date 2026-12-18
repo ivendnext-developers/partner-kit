@@ -12,10 +12,12 @@ It changes no iVendNext Handheld screen: *Checklists* is the app's own page, fra
 
 **Who uses it:** the store's colleagues answer on the Handheld, and its Desk users (supervisors, section heads, managers) in Desk, every day, in every store; a supervisor certifies; the store's manager fixes what was found; head office keeps the templates and reads the scores.
 
+**Who needs a licence** for *Store tasks and audits*: the app itself needs none. Its people: a Desk user for store colleagues; from release 27.1.0 their handheld works too, no seat of their own. A Limited user cannot open it. A Desk user for supervisors and managers. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP TSK Supervisor*, a separate user for the app, the two Desk pages, *Checklists* and *Certify checklists*, and *Checklists* on the Handheld, and hands the service their secrets.
-2. **Give *PP TSK Supervisor*** to the people who certify and the store managers who fix findings. Anyone who answers needs a Handheld login or a Desk login and nothing more (*Checklists* is for every Handheld user and every Desk user). To keep it from someone, name roles under *Who may open the page*. Each handheld signed in uses one handheld licence.
+2. **Give *PP TSK Supervisor*** to the people who certify and the store managers who fix findings. Anyone who answers needs a Desk login, or from release 27.1.0 a Handheld login, and nothing more (*Checklists* is for every Handheld user and every Desk user). To keep it from someone, name roles under *Who may open the page*. Each handheld signed in uses one handheld licence.
 3. **On each store's warehouse**, set *Checklist findings go to*: the person who fixes that store's findings, usually its manager.
 4. **Write the templates** (below), tick *Opens every day*, and name the stores.
 5. **On each handheld**, nothing (iVendNext release 27.1.0 or later): **Apps** on the Handheld's home lists *Checklists*, and a tap opens it at the store the person chose there. In Desk, *Answer this checklist* on a run opens the page at that run.

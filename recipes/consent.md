@@ -15,6 +15,8 @@ This recipe gives the retailer that record in iVendNext Desk, and gives every se
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The app calls no address: it is a manifest of two record types, three save rules, a report, a role and a section on the customer. A sender asks by **reading** the consent records with its key; nothing answers on the app's behalf. It moves no money and no stock.
 
+**Who needs a licence** for *Consent*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the care team sees
 
 - **On the customer:** the customer's form lists their consents under **Consent**. Press **+** there to add one: the customer is filled in; choose the purpose and the channel, the source, and attach the evidence. A sign-up form that covers several channels is one consent each: save the first, then **Duplicate** it and change the channel.

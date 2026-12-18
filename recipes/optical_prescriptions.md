@@ -8,6 +8,8 @@ An optical store keeps each customer's eye prescription, sells lenses against it
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when the cashier presses Pay. The service reads two fields of a prescription (its kind and *Valid until*), never a lens value, and writes nothing. It never changes the money: it allows the sale or refuses it in the cashier's words.
 
+**Who needs a licence** for *Optical prescriptions and lab orders*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the optometrist, the staff and the cashier see
 
 1. The optometrist opens **Prescription**, picks the customer, chooses *Spectacles* or *Contact lenses*, and fills the test date, **Valid until** and each eye's values.

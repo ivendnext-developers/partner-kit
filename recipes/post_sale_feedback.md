@@ -19,6 +19,8 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
 **When to use it.** Use it when the retailer wants their customers' view of each store inside iVendNext, sent through the retailer's messaging. A survey tool's link in the receipt message keeps the answers outside iVendNext, with no sale or store.
 
+**Who needs a licence** for *Post-sale feedback*: the app itself needs none. Its people: none for customers; a Desk user for the managers who send the requests. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the retailer and the customer see
 
 - The manager, on a rule: *Send feedback requests*; the answer says how many were made and why the others were not (*already asked*, *asked us to stop*, *with no mobile number or e-mail*).

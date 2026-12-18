@@ -6,6 +6,8 @@ A payment method's *Allowed in Returns* setting applies to every refund in the s
 
 **When to use it.** A refund must follow the sale it refunds. If no refund may ever use a method, that is configuration: untick its *Allowed in Returns*. If each store may refund only the sales it made, that is configuration too, for a return against a sale: leave *Use inter-store transactions* off in Retail Setting (the default).
 
+**Who needs a licence** for *Refund rules*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the cashier sees
 
 - A return against a card sale: the card method and the store credit method offered, the others dimmed with *"Not for this sale: Refunded only by the methods your rules keep for this sale."*

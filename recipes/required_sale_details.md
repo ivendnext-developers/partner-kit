@@ -6,6 +6,8 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 
 **When to use it.** A detail matters for some customers or some tills only. If every sale needs a detail, that is configuration: tick *Required* on its Sale Attribute.
 
+**Who needs a licence** for *Required sale details*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the cashier sees
 
 - A sale whose customer's group needs a detail left empty: *"This sale can't be paid"* and the retailer's sentence, or *"Customers in ⟨group⟩ need ⟨details⟩. Fill in the sale's details, then Pay."*

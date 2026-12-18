@@ -4,6 +4,8 @@ Let each store decide what to do with its old stock, have head office approve it
 
 iVendNext's *Stock Ageing* report shows how old each store's stock is, but nothing records what the store will do about it, who approved it, or whether it was done. This app reads the report for each store, keeps the store's decision on a record of its own, and follows it.
 
+**Who needs a licence** for *Aged stock decisions by store*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. Add a field on Item Group for the days after which stock counts as aged (a group below takes the nearest figure above it: read the groups' `lft` and `rgt`), and one on Warehouse for the store's reviewer.

@@ -108,6 +108,8 @@ The outside service reads the sale from the feed and records the one line priced
 
 ![one deviation](../samples/s3_price_audit/screenshots/03_the_deviation.png)
 
+**Who needs a licence** for *Price-deviation audit*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## 7. Two patterns built on the feed
 
 ### A value judged only when it changes

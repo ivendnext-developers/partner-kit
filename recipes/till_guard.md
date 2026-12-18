@@ -16,6 +16,8 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
 **When to use it.** Your rules need numbers or choices that differ from retailer to retailer, and one service answers many retailers. For one rule with fixed settings, the check alone is enough ([recipe](rule_guard.md)); for a value captured at the scan, the capture ([recipe](capture.md)).
 
+**Who needs a licence** for *Till guard rules*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare the services and settings** in your manifest (`samples/s23_till_guard/manifest.json`):

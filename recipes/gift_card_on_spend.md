@@ -6,6 +6,8 @@ A retailer wants a sale over a set amount to earn the customer a gift card. The 
 
 **When to use it.** Use it for any reward of stored value that the retailer's gift cards can carry: a card for a spend over a threshold, or one card for each full threshold, that the customer can spend after a wait. The card is **not on that sale's receipt**: it is made after the sale books. If the retailer wants the card in the sale itself (a promotion that gives a gift card), that is the retailer's promotion; today iVendNext POS shows such a reward as *earned, complete at the register* rather than issuing it.
 
+**Who needs a licence** for *Gift card on spend*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Read the sales from the feed** ([recipe](event_feed.md)): iVendNext's feed registration follows **POS Invoice**; your service acts on `sale.booked`, `return.booked` and `sale.cancelled`, reads each sale over the API, and marks the event done. Every other event is marked done unread.

@@ -8,6 +8,8 @@ A production station is a screen where a worker prices and tags donated goods. A
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The two Desk buttons and each station's page call one address, your service. The service reads and writes as the app's user, through the record API, the engine's label encoder and barcode reader, the till's partner API (`get_count`, `bulk_update`, `run_report`) and nothing else. It moves no money and states no value: the stock is received at no value, and the price is in the tag.
 
+**Who needs a licence** for *Production station*: the app itself needs none. Its people: none for the station screens, which open by a link; a Desk user for the lead and the section head. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 <a id="settings"></a>

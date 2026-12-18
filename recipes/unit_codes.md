@@ -10,6 +10,8 @@ A scan source lets the till's scan read the retailer's unit codes: a code for ea
 
 **The four rules, here.** Nothing is called and nothing leaves the retailer's iVendNext. The source names an item, a batch, a serial and a status: **the price stays the retailer's**. Your service (if you have one) writes a unit's status; the till only reads it.
 
+**Who needs a licence** for *Unit codes at the scan*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare the table and the source** in your manifest (`recipes/manifest.md`):

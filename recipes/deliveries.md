@@ -4,6 +4,8 @@ Put each driver's stops on their phone and keep proof of every delivery: who too
 
 iVendNext plans a delivery run on its own *Delivery Trip*: a vehicle, a driver and the day's delivery notes as stops, in order. Nothing in it takes a signature at the door or records what came back. This app adds a page for the driver, opened on their own phone at `/delivery`, and a proof record for each stop.
 
+**Who needs a licence** for *Store deliveries*: the app itself needs none. Its people: a Limited user for a driver with no Desk, till or handheld login (from release 27.1.0; before it, a Desk user); a Desk user for the planner and the manager. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. Make a *Proof* record type: the stop (unique, so each stop has one proof), the trip, the delivery note, the customer, the store (the note's warehouse, so a planner's User Permission on a store limits what they see), the driver, the outcome, who took the goods, why, the signature and the photo (*Attach Image*), and a child table of the lines that came back. Give only the planner's role a read on it; the driver records through the page.

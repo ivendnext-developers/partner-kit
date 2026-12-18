@@ -13,6 +13,8 @@ It adds nothing to the till and no record type of its own.
 
 **Who meets it:** whoever prints labels in each store (a few taps each morning); head office, who taps the *Price changes* mark to see the app's lists and opens one to see its store.
 
+**Who needs a licence** for *Shelf labels for price changes*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the field *Price changes up to* on Item Label Printing, the field *Shelf label format* on Warehouse, the roles *PP SLP Labels* and *PP SLP Integration*, and a separate user for the app.

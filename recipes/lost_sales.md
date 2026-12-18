@@ -13,6 +13,8 @@ It adds nothing to the till: the till already saves every tap.
 
 **Who meets it:** a buyer, once a week (four taps); a store manager, who opens the report filtered by their store.
 
+**Who needs a licence** for *Lost sales report*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP LSR Integration*, a separate user for the app, and the button, and gives the app's role its reads.
