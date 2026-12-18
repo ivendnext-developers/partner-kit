@@ -172,7 +172,9 @@ class ReturnsAtTheTill(Base):
 
     def test_a_refund_without_its_sale_never_goes_on_a_room(self):
         c = ctx(stage="return", offered=("Cash", MODE), return_of={"invoice": "", "channel": "none", "paid_by": []})
-        self.assertEqual(self.ask(c)["exclude_tenders"], [MODE])
+        out = self.ask(c)
+        self.assertEqual(out["exclude_tenders"], [MODE])
+        self.assertIn("find its sale in Returns", out["reason"])
 
     def test_a_return_with_the_room_not_offered_is_left_alone(self):
         self.assertEqual(self.ask(self.r(["Credit Card"], offered=("Cash", "Credit Card"))), {"verdict": "allow"})
