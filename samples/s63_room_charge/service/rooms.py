@@ -79,10 +79,14 @@ def _dim(mode: str, reason: str) -> dict:
 
 
 def check_return(ctx: dict, mode: str) -> dict:
-    """A room charge goes back to the room, and a split's card gets its share: every other offered tender is dimmed. Store
-    credit is dimmed with them, which is what refuses an exchange of such a sale."""
+    """A refund goes on a room only when the room paid the sale. A room charge goes back to the room, and a split's card gets its
+    share: every other offered tender is dimmed. Store credit is dimmed with them, which is what refuses an exchange of
+    such a sale. A sale the room did not pay (or a refund without its sale) never goes back on a room: Room Charge alone
+    is dimmed, and only when the till offers it (naming a tender it did not offer gets the whole answer refused)."""
     paid_by = set((ctx.get("return_of") or {}).get("paid_by") or [])
     if mode not in paid_by:
+        if mode in (ctx.get("offered_tenders") or []):
+            return _dim(mode, f"{mode} is only for a sale that went on a room. Pay it back another way.")
         return {"verdict": "allow"}
     off = [t for t in ctx.get("offered_tenders") or [] if t not in paid_by][:20]
     if not off:
