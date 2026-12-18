@@ -4,6 +4,8 @@ Work out companion items from what customers buy together at the iVendNext POS, 
 
 The till offers an item's companions when it is scanned: rows in the item's *Cross Selling Product Details* (`custom_cross_selling_product_details`: `item_code`, `qty`, `price_type`, `discount_type`, `discount`, `auto_add_to_transaction`). A merchandiser types them by hand. This app counts the till's sales and suggests them; the rows it writes are the same rows, so the till changes nothing.
 
+**Who needs a licence** for *Bought-together suggestions*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. Add a field on Item Group, a tick, that makes its items (and those of the groups under it) **main items**: only they get suggestions. A main item rings each scan as a line of its own and offers its companions on every scan, so the retailer ticks considered buys, never staples.

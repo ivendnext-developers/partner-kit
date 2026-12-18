@@ -8,6 +8,8 @@ A room charge lets a hotel guest charge a meal or a drink to their room. The gue
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The tile is a *Custom* mode of payment that the retailer makes. Your service answers the check at Pay, and reads the event feed after the sale. It writes only to the app's record type. It never changes a price, a total or a payment.
 
+**Who needs a licence** for *Room charge*: the app itself needs none. Its people: a Desk user for the night auditor; servers need no licence beyond their till. Hotel guests: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## How it works
 
 1. The server types **Room** and **Guest** (the surname) on the check's *Sale details*. A tip goes on the till's tip chip at Pay, or, on a POS build before `2.1.0.697`, in the **Tip** detail.

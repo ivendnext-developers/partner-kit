@@ -14,6 +14,8 @@ This recipe uses a **campaign** record that the app adds, and two buttons on it.
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when someone presses a button. The service reads the retailer's sales and writes only the app's campaign record: it changes no sale, price or customer, and never an edit someone saved after it read the campaign. It moves no money: the prize is the retailer's to hand over.
 
+**Who needs a licence** for *Lucky draw*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the manager sees
 
 1. The manager makes a campaign: its company, its first and last days, the spend for one entry, the most entries a sale may give, the tills and the customer groups that take part (none listed: all), the winners, the reserves, and the prize in the retailer's words. A walk-in sale is never an entry. On a site at POS build 2.1.0.782 or later, once the app's `earn` row is added (S44's README, *Say it at the till*), the service answers the extension point `earn` ([the earn page](../contracts/pages/earn.md)) and the till says after Pay and on the receipt how many entries the sale earned, or *No entries: no customer on this sale.*; keep the footer line on a register that prints at once or sells offline. On an older site the manager adds a line with the rule to each register's *Receipt Footer* on its POS Profile (*One entry in this month's draw for every 2,000 spent on your name.*).

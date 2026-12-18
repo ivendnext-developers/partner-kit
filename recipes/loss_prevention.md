@@ -15,6 +15,8 @@ This recipe reads them after the sale and scores them by rules that the team wri
 
 **Who meets it:** the loss-prevention team, every day (rules, cases, findings); store managers for the cases of their store; a security system writing events.
 
+**Who needs a licence** for *Loss-prevention cases*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the roles *PP LPC Investigator* and *PP LPC Outside System*, a separate user for the app, and the button *Open a case*, and hands the service the button's secret. The nine example rules come switched off.

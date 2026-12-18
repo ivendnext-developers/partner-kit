@@ -12,6 +12,8 @@ It adds nothing to the till.
 
 **Who meets it:** head office IT every day (it reads the list and gets the e-mails); store managers when one of their tills has sales at risk.
 
+**Who needs a licence** for *Till estate monitor*: the app itself needs none. Its people: a Desk user for head office and managers. The tills it lists need nothing extra. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record type, the roles *PP TEM IT* and *PP TEM Store*, a separate user for the app, and the field *Till alerts go to* on Warehouse.

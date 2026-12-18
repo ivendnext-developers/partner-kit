@@ -10,6 +10,8 @@ Field rules let a retailer decide which fields the till shows, for each till the
 
 **The four rules, here.** Nothing is called and nothing leaves the retailer's iVendNext. A rule changes what the till **shows and asks for**, never what it charges: from POS build 2.0.0.654 a money column may be shown or called by the retailer's word (step 3b), and no rule moves, rounds, hides or replaces a figure.
 
+**Who needs a licence** for *Field rules for one till theme*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare the rules in your manifest**, each naming the retailer's till theme:

@@ -8,6 +8,8 @@ This recipe sends each phone order to the store that serves the customer's distr
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when someone presses the button. The service changes only the warehouses on a draft order: it sets no price, never touches a submitted order, and never writes over an edit someone saved after it read the order. iVendNext's save may work out the order's prices again at the new warehouse (a store's tax), and the service tells the agent.
 
+**Who needs a licence** for *Call-centre orders by district*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the agent and the store see
 
 1. The agent enters the order as today. Its **Territory** comes from the customer and can be changed for this order (a gift, a second address). The agent saves it.

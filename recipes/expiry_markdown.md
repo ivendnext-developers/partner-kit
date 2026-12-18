@@ -8,6 +8,8 @@ A grocery, bakery or pharmacy marks down stock whose expiry date is near, so it 
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when someone presses the button. The service writes only the lot prices that carry its note. It never changes a price the retailer typed for a lot. It never overwrites an edit that someone saved after the service read the price. It never changes a price after the cashier has seen it: a lot's price is set before the sale, the way the retailer sets any price.
 
+**Who needs a licence** for *Expiry markdown*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the manager and the cashier see
 
 1. The manager filters the **Batch** list on *Expiry Date* (this week), ticks the lots and presses **Mark down**, then confirms: *"Lower the price of each lot you chose by its item group's first markdown, or its last one nearer expiry, until the lot expires?"*

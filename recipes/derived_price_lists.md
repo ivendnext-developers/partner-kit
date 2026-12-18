@@ -6,6 +6,8 @@ A retailer wants one price list to follow another: the selling list is one and a
 
 **When to use it.** A list that is a fixed multiple of another, plus an optional amount, rounded the way the retailer prices. Not for a price that depends on the customer, the quantity or the day: those are promotions and pricing rules.
 
+**Who needs a licence** for *Derived price lists*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. Keep the formula in the retailer's iVendNext. The record type that your manifest adds keeps one rule for each derived list (below). The retailer edits it in Desk; your service reads every rule at each pass.

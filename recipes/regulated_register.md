@@ -13,6 +13,8 @@ Pharmacies, liquor stores and duty-free stores must keep a legal register of reg
 
 Its `build.py` writes every key below from a data set. For a smaller book to start from, use the contract's sample, `contracts/extension_contracts/samples/register_book/accepted/01_ledger_by_item_group.json`. It is a liquor stock book over the retailer's item groups, with a running balance for each item.
 
+**Who needs a licence** for *Regulated stock register*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the store sees
 
 | Who | Where | What |

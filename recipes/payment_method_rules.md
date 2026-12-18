@@ -12,6 +12,8 @@ This recipe adds such rules from outside, through the check before payment. The 
 
 **When to use it.** Who the customer is decides how they may pay. A rule about the till alone (this till takes no cheques) is configuration: list the till's methods on its POS Profile.
 
+**Who needs a licence** for *Payment method rules*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the cashier sees
 
 - A sale whose customer's rule leaves methods out: the payment screen, those methods dimmed with *"Not for this sale: ⟨your reason⟩"*.

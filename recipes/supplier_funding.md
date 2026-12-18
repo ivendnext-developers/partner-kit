@@ -12,6 +12,8 @@ It adds nothing to the till.
 
 **Who uses it:** the promotions team, weekly (they record the funding and press *Work out*); the buyer, at each supplier review (they send the claim and mark it *Agreed*).
 
+**Who needs a licence** for *Supplier-funded promotions*: the app itself needs none. Its people: a Desk user for buyers and marketing. Suppliers: none, they get the statement outside iVendNext. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *PP SPF Promotions*, a separate user for the app, and the button, and gives the app's roles their reads and look-ups.

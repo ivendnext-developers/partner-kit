@@ -14,6 +14,8 @@ A restaurant's host takes bookings on the phone, keeps walk-ins waiting in order
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when the host presses one of the buttons. The service opens a check only through the till's door (`check_open`), as the app's user, with the two rights front of house asks for: *open a check* and *see the checks*. A guest's name, phone, customer and notes are fields only the host role reads, so they never reach your service: the app's user can neither read them nor search on them.
 
+**Who needs a licence** for *Front of house*: the app itself needs none. Its people: a Desk user for hosts; cashiers need no licence beyond their till. Guests: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the host and the server see
 
 | | |

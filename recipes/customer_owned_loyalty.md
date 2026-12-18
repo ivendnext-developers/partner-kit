@@ -16,6 +16,8 @@ Many retailers run a loyalty program with their tiers, their cash back and their
 
 **How the data travels, hop by hop:** [guide chapter 1c](../guide/01c_how_the_data_travels.md), example 1, follows this recipe's sample from the till to the chain's loyalty system and back (S22's opt-in adapter), with two chains in the same second.
 
+**Who needs a licence** for *Customer-owned loyalty*: the app itself needs none. Its people: cashiers need only their till; a Desk user for managers; members none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## If you would have built an app inside the retailer's iVendNext, do this instead
 
 | Inside the retailer's iVendNext, the old way | Here |

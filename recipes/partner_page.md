@@ -73,7 +73,7 @@ Anyone signed in who holds one of the page's roles: no one needs a Desk login on
 
 **An app never needs a licence. A person who works for the retailer does, if they use an app on their own phone or computer, to view or to record, and have no Desk, till or handheld login.** That person is a **Limited user**: one named person, whatever number of apps they use.
 
-Most apps need none: a connector, a check or a discount rule at the till, a receipt layout, a report or an approval in Desk. Nobody opens those outside the Desk, a till or a handheld. Shoppers need none either.
+Most apps need no Limited user: a connector, a check or a discount rule at the till, a receipt layout, a report or an approval in Desk. Nobody opens those outside the Desk, a till or a handheld. Shoppers need none either.
 
 **Which licence each person needs.** Where a person works decides it, not what they do: looking counts, as it does in the Desk.
 

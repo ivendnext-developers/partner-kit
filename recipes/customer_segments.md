@@ -4,6 +4,8 @@ Keep lists of a retailer's customers by when they last came in, how often they c
 
 A customer group in iVendNext is a static list, and it carries prices, tax and credit: never write a segment into one. This app keeps its own records instead: one activity row per named customer, worked out each night from the till's sales, and segments that are rules over those rows.
 
+**Who needs a licence** for *Customer segments*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. Make a record type of your own for **customer activity**: the customer (fetch their name), the customer group, the home store, the last visit, and visits and net spend for each period you count (S79: 90 and 365 days). Make every field read only: your service writes them.

@@ -14,6 +14,8 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
 **When to use it.** Use it when someone who only knows a customer's name or number must not use the customer's account, and iVendNext sends text messages through the retailer's SMS gateway. A partner wallet that asks for a separate code (`wallet/1`, `otp_required`) covers only that wallet's balance; this recipe covers the customer, whatever they pay with.
 
+**Who needs a licence** for *Customer code check*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the cashier sees
 
 - A customer whose group asks: a code field with *"Ask the customer for the 6-digit code we sent to their phone ending 47."*; the right code keeps them on the sale.

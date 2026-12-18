@@ -10,6 +10,8 @@ A check before payment is the last decision on a sale before the till takes mone
 
 **The four rules, here.** Your answer **never moves money**: no price, no line, no payment. It changes nothing in the retailer's iVendNext. It is **safe to ask twice**: the same sale gets the same answer. It never decides after the till takes money: once a card is charged, nothing is refused.
 
+**Who needs a licence** for *Members-only rule guard*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare it in your manifest** (`recipes/manifest.md`, `guide/07_manifests.md`):

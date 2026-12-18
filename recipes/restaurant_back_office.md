@@ -14,6 +14,8 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The app calls one address, your service, and only when someone presses one of the buttons. The service books stock only through a Material Issue in the retailer's name. iVendNext checks it as it checks any issue (stock, units, periods, accounts). The app takes up each sale once: the app's issue names the sale before any stock moves. The allergen check only reads.
 
+**Who needs a licence** for *Restaurant back office*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the manager and the cashier see
 
 1. The cashier rings the dishes as today. If the retailer has added the field rules, each line shows its allergens (*Allergens: Cereals containing gluten, Milk, Eggs*) and the receipt prints them under the item.

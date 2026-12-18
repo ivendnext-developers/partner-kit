@@ -16,6 +16,8 @@ This recipe extends [Approvals by workflow](approvals.md) (S11) for a chain. Eac
 
 **v16 sets the price; v15 does not.** The task runs on a v16 site. A v15 site installs the workflow without it: approving moves the request to *Approved* and sets no price, so someone allowed to change prices (the customer's pricing role) sets it on the price list.
 
+**Who needs a licence** for *Price-change approvals across stores*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Three roles.** The install makes each role the manifest names that iVendNext does not have, empty, for the customer to give to staff: *PP APS Requester*, *PP APS Store Manager* and *PP APS Head Office* in the sample (Desk shows them as *Store price requester*, *Store price approver* and *Head office price approver*). In a real roll-out, use the chain's roles, which the install leaves as they are.

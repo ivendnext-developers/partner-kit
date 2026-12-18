@@ -16,6 +16,8 @@ It is for an iVendNext Partner, or the CitiXsys Consulting Team. The sample to c
 
 A receipt prints money; it never decides money. This recipe does not print the tax authority's QR code or seal. The [fiscal reader](../contracts/pages/fiscal_reader.md) records them, and the shipped `mPOS Receipt` prints them (no kit sample yet). Your format prints them on paper only if its template calls `receipt_fiscal_marks(doc)` (the fiscal reader page, *What the receipt prints*). This recipe's template does not call it.
 
+**Who needs a licence** for *The receipt pack for a UAE tax invoice*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Keep the facts in iVendNext.** Do not put them in the layout. In iVendNext Desk, put the company's **tax ID** on the Company, link an **Address** to the Company, and set the **Company Address** on the till's **POS Profile**. When the till saves a sale, iVendNext puts the company's address on it: the profile's address, or else the Company's address. A field on the sale copies the tax ID. The template prints what the sale has and reads no other record, so one layout serves every company.

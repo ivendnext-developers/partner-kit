@@ -6,6 +6,8 @@ A price checker is a screen in the store where a customer scans an item and read
 
 **When to use it.** Use it for a screen on the shop floor that nobody signs in to, that only **reads**, and that shows only what anyone standing in the store could see: a price checker, or an *is it in stock* screen. ⛔ **Not** for a member's balance, a customer's order, a staff clock-in or anything that writes: whoever has the address can use it, so those need a sign-in ([recipe](sign_in.md)). For a screen the cashier opens on the till, use a partner page ([recipe](partner_page.md)): the till opens it and hands it the sale.
 
+**Who needs a licence** for *Price-checker kiosk*: the app itself needs none. Its people: none for the kiosk and its shoppers; a Desk user for whoever adds a kiosk. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare one record per screen** in your manifest (`samples/s24_price_checker/manifest.json`). Add a record type `<PREFIX> Kiosk` named by the framework's random name (`"autoname": "hash"`), so each record's name is a code nobody can guess. Give it a link to the store's till profile, and read-only fields that fetch what you need from it (`fetch_from`: company, price list, currency, walk-in customer, store). Give **System Manager** the rights to edit it and your integration role **read only**. The install makes a role the manifest names that the site lacks, with no one in it (the sample's is `PP PRC Integration`). Add a feed registration naming the record type. The install makes a separate user for the app, which has that role, names it there and gives it read on the record type. The reads the service makes beyond the feed go in `role_rights` (Item and Item Price in the sample).

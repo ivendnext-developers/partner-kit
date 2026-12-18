@@ -6,6 +6,8 @@ Alcohol, tobacco, vapes, knives and some medicines may be sold only to customers
 
 **When to use it.** Use it for a rule that the cashier must see at the scan and that must still apply when the sale is paid. A capture on scan guides the cashier, but it cannot stop the till from booking the sale. From POS build `2.1.0.714`, the till also asks about an item that the cashier picks at the sell screen, but only while the till is online. An older till never asks about a picked item, and no till asks about an item on a return. The check before payment is what stops the sale. The scan's answer puts a value on the sale (a sale detail), and that value tells the check what the cashier confirmed.
 
+**Who needs a licence** for *Age-restricted sale check*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare, in your manifest** (`samples/s37_age_check/manifest.json`):

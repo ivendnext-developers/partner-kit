@@ -6,6 +6,8 @@ An airport store sells only to passengers, and only up to what customs lets each
 
 **When to use it.** A sale needs a document the customer shows (a boarding pass, a ticket, a permit), and what it allows depends on what that customer bought before. If you only need the value recorded on the sale, a sale detail alone does it (a manifest's `sale_attributes`), with no service.
 
+**Who needs a licence** for *Duty-free allowance and boarding pass*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare, in your manifest** (`samples/s36_duty_free/manifest.json`):

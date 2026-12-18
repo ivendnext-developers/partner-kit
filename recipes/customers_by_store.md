@@ -12,6 +12,8 @@ Your service adds that rule from outside iVendNext, through the capture on custo
 
 **When to use it.** Use it when who the customer is decides where they may buy. A rule about the till alone (this till sells to trade only) still needs a customer to judge, so it uses this recipe too: the place is the till's POS Profile.
 
+**Who needs a licence** for *Customers by store*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the cashier sees
 
 - A customer the rule lets buy here: on the sale, nothing shown.

@@ -8,6 +8,8 @@ An electronics or phone store repairs and services the units it sells, and each 
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The app calls no outside address: it is a manifest of records, a workflow, a lock, a print format, a report and one field on Stock Entry. It reads and writes no money and no stock. Its only message to a customer is a Notification that the retailer sets up, which sends through the retailer's SMS or mail settings.
 
+**Who needs a licence** for *Repairs by serial number*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the store sees
 
 1. **At the repair counter.** Store staff open **PP RPR Repair** in Desk and press **+ Add**. They choose the **Serial number**: its **Item**, **Item name** and **Warranty until** show, read only. They choose the **Customer** (blank for a unit from the store's stock): its **Customer name** and **Customer's phone** show, read only (a customer made in Desk, with a Mobile No and no Phone Number, shows **Customer's mobile** instead). **Kind of job** (*Repair*, *Service*, *Test only*, *Recall work*), **Taken in at** (the store), **Received on** (today), **Ready by** (the date promised), the **Fault reported** and the unit's **Condition and accessories**. Saved, it is numbered `RPR-00001` and is **Received**; its slip prints for the customer, with a tag for the unit.

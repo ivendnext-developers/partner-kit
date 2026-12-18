@@ -8,6 +8,8 @@ A charity or thrift store takes donated goods in at its door, and the donor ofte
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. No address is called: the app is a manifest of records, a workflow, a lock, a print format, a report and one field on Stock Entry. It reads and writes no money and no stock, and its receipt states no value. Its only message to a donor is the retailer's Notification, which sends through the retailer's mail server.
 
+**Who needs a licence** for *Donation intake with a donor receipt*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the store sees
 
 1. **At the donation door.** Store staff open the **Donations** page in Desk (sample version 0.2.0: the donations, *No receipt yet* and the report), open **Donations** and press **+ Add**. The **Donor** comes first: staff type the name, with the phone and e-mail if the donor gives them, or leave it blank for a donor who gives no name. When the donor is one of the retailer's customers, staff choose them as the **Customer** (the list then shows the customer's name). Staff fill **Donor's address** if the donor wants it on the receipt, then the **Door** (the store) and the **Day** (today), and **Receipt** (*Wanted*, or *Not wanted* when the donor takes none). Under **The goods**, staff add one row for each kind of goods, with these fields:

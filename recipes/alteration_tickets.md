@@ -15,6 +15,8 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, who wan
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. No address is called: the app is a manifest of records, a workflow, a print format and a report. It reads and writes no money. Its only message to a customer is the retailer's Notification, which sends through the retailer's mail server or SMS gateway.
 
+**Who needs a licence** for *Alterations and made-to-measure tickets*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the store sees
 
 1. **At the counter.** The cashier rings the alteration at the till as before. Store staff open **PP ALT Ticket** in Desk and press **+ Add**: the **Customer** by name and number, never the store's walk-in (its phone and e-mail come from the customer), **Collect at** (the store), **Ready by**, and one row per garment under **Garments and the work** (the garment, its item if it was sold here, **What to do**). A made-to-measure piece is **Made to measure**, with its **Measurements** (a measure, a value, cm or in, a note). **Sale** and **Order** name what it was paid on. When staff save it, the ticket gets the number `ALT-00001` and the state **Taken**.

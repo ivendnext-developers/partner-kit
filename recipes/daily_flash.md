@@ -14,6 +14,8 @@ It adds nothing to the till.
 
 **Who meets it:** finance every morning (it reads, and approves); management every morning (it receives the mail); whoever sets the targets, once a month or a year.
 
+**Who needs a licence** for *Daily flash report*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *PP FLS Reader*, a separate user for the app, and the button, and gives the app's role the Tender Collection Report and its reads.

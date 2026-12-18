@@ -6,6 +6,8 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
 
 **The four rules, here.** Your service's code never runs inside the retailer's iVendNext: Desk calls it when a button is pressed, and iVendNext asks it before a document is submitted. Your service writes only the app's records and one field of the retailer's (a lot's `disabled`), with its key and its rights. It never touches money.
 
+**Who needs a licence** for *Expiry and recall*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the officer, the store and the clerk see
 
 | Who | Where | What |

@@ -15,6 +15,8 @@ This recipe adds the one thing that nothing keeps: **the builder's project**, as
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The app calls no address: it is a manifest of records, fields, a print format and one Connection. It reads and writes no money and no stock. It sends no message.
 
+**Who needs a licence** for *Project quotes and deliveries by stage*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the store sees
 
 1. **The project.** The trade desk opens **PP PQT Project** in Desk and presses **+ Add**: the **Project** as the builder names it, the **Builder** (a customer; its name shows, read only), the **Store**, **Started on**, **Finish by**, the **Site address**, **Site contact** and **Site phone**, and a row per stage in **Stages planned** (the stage, the date it is **Wanted on site by**, **What goes**). When it is saved, Desk numbers it `PQT-00001` and sets its status to **Open**.

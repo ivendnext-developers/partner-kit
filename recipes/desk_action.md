@@ -12,6 +12,8 @@ A Desk action is a button on a record in iVendNext Desk. When a user presses it,
 
 **The four rules, here.** Your answer **never writes**: your service writes before it answers, with its key and its rights. It never changes a submitted record, except through a field the record allows after submit, or through a record of your app that is linked to it. It is **safe to run twice** (the press carries a key for that). It never touches money.
 
+**Who needs a licence** for *A Desk action that assigns a pick route*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Declare it in your manifest** (`recipes/manifest.md`, `guide/07_manifests.md` § *The extension points' kinds*). It has three parts: your service, the button and, usually, a record type of your app with a Connections link, so that what you make shows under the retailer's record:

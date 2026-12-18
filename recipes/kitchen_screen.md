@@ -8,6 +8,8 @@ A kitchen screen shows the tickets a station must make, and a cook taps each one
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service: by the *Make link* button, and by each screen's page. The service reads and moves tickets only through the till's station-ticket door (`station_tickets`, `station_ticket_move`), as the app's user, with one right: *May Work a Kitchen Screen*. Sold out goes through the till's item availability (`item_availability`, `set_item_availability`), at the screen's store only. The service never voids, comps or changes a line, and never sends a price.
 
+**Who needs a licence** for *Kitchen screen*: the app itself needs none. Its people: none for the screens, which open by a link; a Desk user for the manager who makes the links; servers need no licence beyond their till. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## What the kitchen and the counter see
 
 | | |

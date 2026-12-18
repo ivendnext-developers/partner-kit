@@ -4,6 +4,8 @@ A workflow is a set of states and steps that a document moves through, with a ro
 
 **An app may not be needed.** If the customer wants only that an order over an amount needs a particular person or role, they need no app: it is one record in iVendNext Desk. Open **Authorization Rule**, set **Transaction** to *Purchase Order*, **Based On** to *Grand Total*, **Authorized Value** to the amount, and **Approving Role** or **Approving User** to who may submit above it. iVendNext refuses anyone else who tries to submit an order over that value. An app is worth building when the customer wants named steps, a *Reject*, mail, or the same workflow installed on many sites.
 
+**Who needs a licence** for *Purchase Order approval*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Draw it, then capture it
 
 The fastest way to a workflow is to draw it on a sandbox, signed in as your user. Capture takes only what a person made, not what Administrator made. Search Desk for **Workflow Builder**, pick **Create New**, the record type and a name, and press **Create** (on v16 also the record type's list → **⋯** → **Settings** → **Workflow** → **+ New**, then **Workflow Builder** on the new workflow). Add the states, join them with the steps, and set each step's role. Two things the Builder does not do for you: tick **Is Active** in the details panel (a workflow that is off is not captured), and untick **Allow Self Approval** on every step that must stay two-person (each new step starts with it ticked). Save, then, in your app's folder:

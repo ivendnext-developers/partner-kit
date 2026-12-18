@@ -8,6 +8,8 @@ This recipe gives every store two lists of web orders in iVendNext Desk. A store
 
 **The four rules, here.** The app calls nothing, and nothing leaves the retailer's iVendNext. The fields record a hand-over; they change no money, no stock and no order.
 
+**Who needs a licence** for *Click and collect*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 ## Steps
 
 1. **Add the two fields to Delivery Note**, both settable after someone submits the note (`allow_on_submit`), with no default (the checker refuses a default on a record the till's booking writes, Delivery Note included):

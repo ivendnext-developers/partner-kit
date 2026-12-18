@@ -8,6 +8,8 @@ Guests in quick service and full service expect to order from their phone at the
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service: by the *Make code* button, and by the guest's phone. The service writes to a check only through the till's door (`check_open`, `check_add_lines`), as the app's user, with the three rights guest ordering asks for: *open a check*, *add to a check* and *see the checks*. ⛔ Never *send to the kitchen*: a guest's lines wait for a person. The page asks no name, phone or e-mail.
 
+**Who needs a licence** for *Guest ordering*: the app itself needs none. Its people: none for guests; servers need no licence beyond their till; a Desk user for the manager who makes the codes. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 
 ## What the guest and the store see
 

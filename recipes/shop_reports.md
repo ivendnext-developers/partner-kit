@@ -18,6 +18,8 @@
 
 The worked sample of this recipe is [S54](../samples/s54_sell_through/README.md) ([what the buyer sees](../samples/s54_sell_through/screenshots/02_run.png)). A fashion buyer names a range (an item group, or one style), a start date and the stores, and presses *Work out sell-through* in Desk. The service reads two of the retailer's reports for each store: *POS Sale Report* for the units the till sold since the date, and *Stock Projected Quantity* for the stock still there. It reads the items' size and color. It writes one row for each style, color, size and store: sold, in stock, the sell-through and *None left*.
 
+**Who needs a licence** for *Sell-through by size*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+
 What it shows a builder:
 - **A report can count one thing twice.** *POS Sale Report* counts a till order and, again, each delivery made against it, so S54 also reads the deliveries (*POS Invoice* with its lines, paged) and takes their units off.
 - **Read the retailer's figure.** Both numbers come from the retailer's reports, so they match what the retailer's staff see in Desk.
