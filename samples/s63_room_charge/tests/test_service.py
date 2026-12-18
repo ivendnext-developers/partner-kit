@@ -162,8 +162,33 @@ class ReturnsAtTheTill(Base):
     def test_a_splits_card_keeps_its_share(self):
         self.assertEqual(self.ask(self.r([MODE, "Credit Card"]))["exclude_tenders"], ["Cash", "Store Credit"])
 
-    def test_a_sale_not_on_a_room_is_left_alone(self):
-        self.assertEqual(self.ask(self.r(["Cash"])), {"verdict": "allow"})
+    def test_a_card_sale_goes_back_to_the_card_not_a_room(self):
+        out = self.ask(self.r(["Credit Card"]))
+        self.assertEqual(out["exclude_tenders"], [MODE])         # Store Credit stays live: an exchange of a card sale goes on
+        self.assertIn("only for a sale that went on a room", out["reason"])
+
+    def test_a_cash_sale_goes_back_without_the_room(self):
+        self.assertEqual(self.ask(self.r(["Cash"]))["exclude_tenders"], [MODE])
+
+    def test_a_refund_without_its_sale_never_goes_on_a_room(self):
+        c = ctx(stage="return", offered=("Cash", MODE), return_of={"invoice": "", "channel": "none", "paid_by": []})
+        out = self.ask(c)
+        self.assertEqual(out["exclude_tenders"], [MODE])
+        self.assertIn("find its sale in Returns", out["reason"])
+
+    def test_a_return_with_the_room_not_offered_is_left_alone(self):
+        self.assertEqual(self.ask(self.r(["Credit Card"], offered=("Cash", "Credit Card"))), {"verdict": "allow"})
+
+    def test_a_store_s_own_tile_name_is_the_one_dimmed(self):
+        self.t.db[SET][SET]["stores"][0]["mode_of_payment"] = "Hotel Room"
+        out = self.ask(self.r(["Credit Card"], offered=("Cash", "Credit Card", "Hotel Room")))
+        self.assertEqual(out["exclude_tenders"], ["Hotel Room"])
+        self.assertTrue(out["reason"].startswith("Hotel Room is only"))
+
+    def test_a_store_with_no_row_still_keeps_a_card_refund_off_the_room(self):
+        c = self.r(["Credit Card"])
+        c["store"] = "Other Store"
+        self.assertEqual(self.ask(c)["exclude_tenders"], [MODE])
 
     def test_nothing_to_dim_sends_no_list(self):
         self.assertEqual(self.ask(self.r([MODE], offered=(MODE,))), {"verdict": "allow"})

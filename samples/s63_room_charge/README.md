@@ -54,6 +54,10 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 
 ## Versions
 
+### 0.1.7
+
+- A refund goes on a room only when the room paid the sale. On the return of a sale the room did not pay (by card or in cash), and on a refund without its sale, the **Room Charge** tile is dimmed: *Room Charge is only for a sale that went on a room. Pay it back another way.* (without its sale: *To put a Room Charge back on the room, find its sale in Returns.*) The cashier pays it back on another tender the store allows in returns, the card or cash that took it as a rule. A room-charged sale's return is unchanged: Room Charge stays live, and the other tenders are dimmed. Only the hosted service changes: the services stay switched on, with no consent asked again.
+
 ### 0.1.6
 
 - A tip with no **Tip code** on the store's row goes on the folio with the charge code, as a round-up with no round-up code does. A chip tip, which the till books from the clearing account, so always reaches the folio, and the folio equals the **Clearing** column to the cent unless a tip is typed in the *Tip* detail (never in iVendNext's books). A typed tip on such a store now reaches the folio too, on the charge code: up to 0.1.5 neither did. The hosted service changes before a site takes the update: from then, stop posting these tips by hand; a charge posted earlier that shows a **Tip** and no tip reference is still yours to post. Only the field's help changed in the manifest: the services stay switched on, with no consent asked again.

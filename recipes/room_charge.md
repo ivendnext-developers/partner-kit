@@ -38,6 +38,8 @@ A **return** posts its Room Charge row as a negative line, on the sale's folio, 
 
 An **exchange** of a Room Charge sale is refused at the till: the check dims every tender that did not pay the sale, Store Credit with them. Return it and ring it again.
 
+A **return of a sale the room did not pay** (by card or in cash), and a refund without its sale, never goes on a room: the check dims Room Charge alone, and the other tenders the store allows in returns stay live. It names Room Charge only when the till offers it on that refund.
+
 ## Steps
 
 1. Make the tile, its account and the till's payment row: the [restaurant docs](https://docs.ivendnext.com/docs/hospitality/charge-a-meal-to-a-room) walk the hotel's accounts person through it.
