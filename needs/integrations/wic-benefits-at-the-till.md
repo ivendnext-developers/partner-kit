@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: none
 sample: none
 request: -
-verified: written 2026-11-22 from the product's payments records · not run
+verified: read 2026-12-18 · release 26.12.0 (its release notes; the POS engine at v3.0.0.1732, the till at v3.0.0.791): not in it; not run on a site
 ---
 ## What you build
 Nothing a partner can build today. WIC is taken through a processor that each state certifies, with each state's own product list: the partner's and the processor's work. It also needs the till work of the card *snap-ebt-at-the-till*, which is ours: an eligible-item flag and a tender held to the eligible items.

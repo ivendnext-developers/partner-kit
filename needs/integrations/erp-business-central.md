@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: guide/10_integrations.md
 sample: none
 request: -
-verified: read 2026-12-13 · the help site's *Which systems connect today* (*Coming soon*); not in the App library; not run on a site
+verified: read 2026-12-18 · the help site's *Which systems connect today* (*Coming soon*, page checked 13 Dec, unchanged at 18 Dec); not in the App library; not run on a site
 ---
 ## What you build
 Nothing yet: our Business Central connector is *Coming soon* on the help site's *Which systems connect today*, with no date, and is not in the App library. It is being built to bring items, prices and customers from Business Central and to send the stores' sales, returns, payments and stock moves back to it.

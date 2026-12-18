@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/coupon_rules.md
 sample: samples/s32_coupon_rules
 request: -
-verified: 2026-10-18 · bench
+verified: 2026-10-18 · bench · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
 related: coupon-sale-needed-per-use
 ---
 ## What you build
@@ -19,7 +19,7 @@ Your service answers the check before payment. iVendNext keeps one rule per coup
 ## Limits
 - Answered when the cashier presses Pay, not when the coupon is entered.
 - Offline, the till does not ask the service: the coupon applies and the sale is flagged when it syncs.
-- The check does not run on a park to a till, a layaway deposit, an account collection or the Desk's own POS screen: a restricted coupon there is neither refused nor flagged.
+- The check does not run on a park to a till, a layaway deposit, or an account collection: a restricted coupon there is neither refused nor flagged.
 - The count is taken at the check: a sale for the same customer booked after the check and before the money is not seen.
 - A customer group matches exactly: a group under it is not the same group.
 - The app's user needs a plain read on the retailer's sales and no User Permissions, or a returning customer can pass as new.

@@ -11,7 +11,7 @@ recipe: recipes/wallet.md
 sample: samples/s22_customer_loyalty
 request: -
 app: none
-verified: read 2026-12-13 · the till's and the engine's code in the December release (the wallet payment method and store credit); not run on a site
+verified: read 2026-12-13 · the till's and the engine's code in the December release (the wallet payment method and store credit); not run on a site · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
 popular: yes
 ---
 ## What you build
@@ -19,7 +19,7 @@ Your service keeps the balance; the till asks it what this sale may use, takes i
 
 ## Limits
 - Online only: neither a wallet nor store credit is offered on an offline till.
-- The wallet payment method needs our payments app at 2.1.0.50 or later on the site (not run).
+- The wallet payment method needs our Payments Core app on the site, in every release from 26.12.0 (not run).
 - When your service is down, the till says it did not answer and the cashier takes another payment.
 - Cash back earned by our Customer-owned loyalty app is not spent at the till yet.
 

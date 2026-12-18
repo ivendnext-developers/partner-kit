@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: none
 sample: none
 request: -
-verified: carried 2026-10-16 · not re-run
+verified: read 2026-12-18 · release 26.12.0's notes (the till's steps stay the product's; no setting orders them); not run on a site
 ---
 ## What you build
 Nothing a builder can do: the till's steps are the product's.

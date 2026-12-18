@@ -11,7 +11,7 @@ recipe: guide/10_integrations.md
 sample: none
 request: -
 related: country-tax-rules
-verified: read 2026-12-13 · the help site's *Which systems connect today* (*Coming soon*) and the App library's Avalara AvaTax card; not run on a site
+verified: read 2026-12-18 · the help site's *Which systems connect today* (*Coming soon*, page checked 13 Dec, unchanged at 18 Dec) and the App library's Avalara AvaTax card; not run on a site
 ---
 ## What you build
 Nothing yet: our Avalara AvaTax connector is *Coming soon* on the help site's *Which systems connect today*, with no date, and cannot be added to a site until that page marks it *Available*. As built today, it asks Avalara for the tax on each till sale, sales order and sales invoice, by the store's or the customer's address, records each sale in Avalara within five minutes of its submission and voids it within five minutes of its cancellation, and in Canada books GST/HST, PST and QST to their own accounts. Two reports compare the customer's records with Avalara's.

@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: none
 sample: none
 request: -
-verified: read 2026-12-14 · the help site (no store server) and the till's offline pages; not run on a site
+verified: read 2026-12-18 · release 26.12.0's notes and the help site (no store server; offline stays on each till); not run on a site
 ---
 ## What you build
 Nothing: there is no store server; the tills work offline on their own.

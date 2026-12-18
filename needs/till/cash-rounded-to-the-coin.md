@@ -10,17 +10,17 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-verified: read 2026-12-14 · the till's code at POS build 2.1.0.801 (the store's coin decided in one place) and in the December release, and *What's new* for build 2.1.0.796; not run on a site
+verified: read 2026-12-14 · the till's code at POS build 2.1.0.801 (the store's coin decided in one place) and in the December release, and *What's new* for build 2.1.0.796; not run on a site · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
 ---
 ## What you build
-Settings only. In iVendNext Desk, give the currency its smallest coin (*Smallest Currency Fraction Value*, such as 0.05), leave rounded totals switched on, and give the company its *Round Off Account*. The till then pays a sale paid wholly in cash at the coin figure, shows a *Cash rounding* line, and the day's close books the difference to the Round Off account, as the Desk does; refunds and change in cash round the same way.
+Settings only. On 26.12.0 the cash payment method's own *Rounding Method* rounds the cash tendered. From release 27.1.0: in iVendNext Desk, give the currency its smallest coin (*Smallest Currency Fraction Value*, such as 0.05), leave rounded totals switched on, and give the company its *Round Off Account*. The till then pays a sale paid wholly in cash at the coin figure, shows a *Cash rounding* line, and the day's close books the difference to the Round Off account, as the Desk does; refunds and change in cash round the same way.
 
 ## Limits
-- From POS build 2.1.0.796, in the release after 26.12.0. On the December release the till rounds a cash amount only by the cash payment method's own *Rounding Method*; not run.
+- Not run, on either release.
 - Card, store credit, gift card and split payments stay exact; only cash rounds.
 - A layaway deposit keeps its own cash step for now.
 - With a partner's check before payment in scope, the check sees the total before rounding, and the amount paid can differ from it by up to half a coin.
 - Not run on a site.
 
 ## Tell the customer
-From the release after December's, cash sales at the till are rounded to your smallest coin and the difference is booked to your rounding account, while cards and other payments are charged the exact amount; until then the cash payment method rounds the cash tendered.
+From release 27.1.0, cash sales at the till are rounded to your smallest coin and the difference is booked to your rounding account, while cards and other payments are charged the exact amount; until then the cash payment method rounds the cash tendered.

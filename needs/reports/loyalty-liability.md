@@ -11,7 +11,7 @@ recipe: none
 sample: none
 request: -
 related: head-office-bi
-verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
+verified: read 2026-12-18 · release 26.12.0 (its notes; iVend Loyalty at v3.0.0.163 carries one report, customers by level): not in it; not run on a site
 ---
 ## What you build
 Nothing a builder adds for the report: iVendNext Loyalty has no report of what loyalty points are worth in this release.

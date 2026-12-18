@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/bi_feed.md
 sample: samples/s9_bi_feed
 request: -
-verified: carried 2026-10-16 · not re-run; the busy-tills line added 2026-12-13, not run
+verified: read 2026-12-18 · the recipe and S9, which reads a day close's sales in both the version 16 and version 15 shapes (kit #466, release 26.12.0); not run on a site
 ---
 ## What you build
 An outside app on the feed and bulk reads fills the BI tool.

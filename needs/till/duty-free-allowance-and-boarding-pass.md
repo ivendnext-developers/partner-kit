@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/duty_free_allowance.md
 sample: samples/s36_duty_free
 request: -
-verified: 2026-10-22 · bench; the camera button read 2026-12-14 in the till's Sale details code in the December release, not run
+verified: 2026-10-22 · bench; the camera button read 2026-12-14 in the till's Sale details code in the December release, not run · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
 ---
 ## What you build
 A sale detail for the boarding pass, which the cashier scans in, and a service that answers the check before payment at the airport stores' tills. It reads IATA's bar-coded pass: the flight must leave from (or arrive at) the retailer's airport, dated the airport's today or tomorrow (arriving: today or the two days before). It adds up each item group with a duty-free allowance, this sale and the passenger's earlier sales on the same pass, in the group's own measure (litres, cigarettes).
@@ -24,7 +24,7 @@ A sale detail for the boarding pass, which the cashier scans in, and a service t
 - Earlier sales are counted at the check: two sales on one pass checked at the same moment at two tills each miss the other. Sales at another retailer are not seen.
 - The app's user needs a plain read on the retailer's sales and no User Permissions, or earlier sales are only partly seen and a passenger can buy past the allowance.
 - Passenger categories (transit, crew, airport staff) and their tax are not judged.
-- The check does not run on a park to a till, a layaway deposit, an account collection or the Desk's own POS screen.
+- The check does not run on a park to a till, a layaway deposit, or an account collection.
 
 ## Tell the customer
 Each airport sale carries the passenger's boarding pass, and a sale over a passenger's allowance is refused at Pay with the reason.

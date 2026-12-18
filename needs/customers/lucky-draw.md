@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/lucky_draw.md
 sample: samples/s44_lucky_draw
 request: -
-verified: run on our test bench 2026-10-23 · the retailer's own till sales and a return counted, drawn once, the draw refused before the last day and not repeated, walked in a browser as the campaign's manager
+verified: run on our test bench 2026-10-23 · the retailer's own till sales and a return counted, drawn once, the draw refused before the last day and not repeated, walked in a browser as the campaign's manager · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
 ---
 ## What you build
 A campaign record and two buttons on it: *Count entries* and *Draw winners*. Your service reads the campaign's till sales, counts each sale's entries net of its returns, draws the winners and reserves, and writes the results on the campaign.
@@ -23,7 +23,7 @@ A campaign record and two buttons on it: *Count entries* and *Draw winners*. You
 - A credit note made in Desk after the day closed takes no entries off; the till's own returns do.
 - The app never draws a campaign twice, but someone with write on campaigns can still remove a result row or change a drawn one; its history shows it.
 - A draw may need a permit where you sell, and some countries require a free way to enter: both are the retailer's.
-- On a site at POS build 2.1.0.782 or later the sample's service says at the till and on the receipt how many entries a sale earned, once its `earn` row is added (card *what-a-sale-earned*); before that build the receipt footer carries the rule.
+- From release 27.1.0 the sample's service says at the till and on the receipt how many entries a sale earned, once its `earn` row is added (card *what-a-sale-earned*); on 26.12.0 the receipt footer carries the rule.
 
 ## Tell the customer
 Every 200 you spend during the campaign is one entry; after the last day the winners are drawn, each entry with the same chance, and each winner wins once.
