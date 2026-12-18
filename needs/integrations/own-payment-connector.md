@@ -11,7 +11,7 @@ recipe: recipes/payment_connector.md
 sample: none
 request: -
 app: ivendnext_pay_remote = Partner payment gateways
-verified: carried 2026-10-16 · not re-run; its app named from the App library 2026-12-13
+verified: read 2026-12-18 · the recipe, and release 26.12.0's notes (Payments Core 3.0.0: a provider's app goes live only after our conformance kit, with its signed certificate); not run on a site
 ---
 ## What you build
 Your payment connector on the gateway contract `paygw/1`.

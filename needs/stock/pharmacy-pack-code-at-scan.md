@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/unit_codes.md
 sample: samples/s19_unit_codes
 request: -
-verified: carried 2026-10-16 · not re-run
+verified: read 2026-12-18 · S19 and the till's GS1 reader in release 26.12.0 (item, batch, expiry and serial, read at the scan); not run on a site
 ---
 ## What you build
 The till reads the pack's GS1 code (item, batch, expiry, serial) at the scan. It is data: no code runs.

@@ -10,15 +10,17 @@ blocked-by: -
 recipe: recipes/restaurant_back_office.md
 sample: samples/s45_restaurant_back_office
 request: -
-verified: 2026-10-23 · bench
+verified: read 2026-12-18 · the App library's Restaurant back office card (1.2.5) and sample S45's README; not run on a site
 related: recipes-off-stock, food-cost-by-recipe
 ---
 ## What you build
-Your service keeps each sale's lines on its own records as it takes the sales up (the item, quantity, amount net of tax, the user who rang it, the time and the retailer's name for that part of the day), and your manifest's report lists them with totals, to filter and group in Desk.
+The App library's Restaurant back office answers it as listed; S45 is the same app to copy. *Sales by item* names each line's item, amount, till user, the check's server and the day part. *Covers, turns and tips* gives one row per store's day, with its sales, covers, table turns, tips and sales net of tax, and a Totals row. Each check's table, server, covers and tip stay on that day's issue, where tips by server are read.
 
 ## Limits
-- A sale shows in the report once it has been taken up by a press.
-- *Who sold it* is the till user who rang the sale.
+- A sale shows once *Issue ingredients* has taken it up, pressed once a day.
+- Covers, turns and servers come from table checks; counter sales show 0.
+- Tips by server are listed per check on each issue, not as a report of their own.
+- Only till sales; *Sales by item* shows at most 2,500 lines at a time.
 
 ## Tell the customer
-One report of sales by item, by who rang them and by breakfast, lunch or dinner, across your stores.
+One report of sales by item, by who rang them and by breakfast, lunch or dinner, across your stores, up to the last day your *Issue ingredients* was pressed.

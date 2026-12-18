@@ -11,13 +11,13 @@ recipe: guide/04_configure_first.md
 sample: none
 request: -
 related: invoices-on-payment-terms, finance-stays-in-your-erp
-verified: read 2026-12-13 · the help site's *What iVendNext offers a distributor* and *Bank Reconciliation*, and Desk's and the engine's code in the December release; the record types seen on a sandbox; not run: an import or a match
+verified: read 2026-12-18 · release 26.12.0's notes (the banking page, a bank and a statement added by an accounts manager); not run on a site
 ---
 ## What you build
-In iVendNext Desk: a bank account for each of the company's accounts, the bank's statement imported from a CSV or Excel file with *Bank Statement Import*, which makes a bank transaction for each line, and the *Bank Reconciliation Tool*, which suggests the payment entries and journal entries that match each line and can match by reference number on its own.
+In iVendNext Desk: a bank account for each of the company's accounts, the bank's statement uploaded from a CSV or Excel file, which makes a bank transaction for each line, and the *Banking* page, which matches each line to its payments and journal entries, by hand or by rules that run every hour.
 
 ## Limits
-- Accounts staff work on the *Banking* page; the *Bank Statement Import* screen is a System Manager's, and adding a bank is an Accounts Manager's (read from the code).
+- Accounts staff work on the *Banking* page; an accounts manager adds a bank and uploads a statement (release 26.12.0).
 - Statements are imported as files: a live bank feed is not offered, and none was run.
 - A company that keeps its accounts in its own ERP matches its bank there (the card *finance-stays-in-your-erp*).
 - Not run on a site: an import, a match.

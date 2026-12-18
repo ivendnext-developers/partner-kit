@@ -10,10 +10,10 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-verified: read 2026-12-13 · the help site's *What iVendNext offers a beauty chain* and *What iVendNext offers a fashion chain* and the till's code in the December release; not run on a site
+verified: read 2026-12-18 · release 26.12.0's notes and the till's changelog at its tag; not run on a site
 ---
 ## What you build
-A setting in iVendNext Desk: each advisor is a Sales Person with a commission rate. The cashier names the advisor on the sale, and the Sales Person Commission Summary report, with Sales Invoice as its document type, shows each advisor's sales and commission.
+A setting in iVendNext Desk: each advisor is a Sales Person with a commission rate. The cashier names the advisor on the sale, or on each line (release 26.12.0), and commission follows each line to the cent; the Sales Person Commission Summary report, with Sales Invoice as its document type, shows each advisor's sales and commission.
 
 ## Limits
 - The report works out the commission; paying it is payroll's.

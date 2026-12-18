@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/connected_app.md
 sample: none
 request: -
-verified: carried 2026-10-16 · not re-run
+verified: read 2026-12-18 · the recipe at the kit's main (an outside app on a schedule over the record API, unchanged in 26.12.0); not run on a site
 ---
 ## What you build
 An outside app on a schedule, over the record API.

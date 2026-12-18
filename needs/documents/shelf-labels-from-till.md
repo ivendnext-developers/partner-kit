@@ -10,10 +10,10 @@ blocked-by: -
 recipe: contracts/pages/label_layout.md
 sample: none
 request: -
-verified: read 2026-12-14 · the label layout page at POS build 2.1.0.801 and guide chapter 12; not run on a site
+verified: read 2026-12-14 · the label layout page at POS build 2.1.0.801 and guide chapter 12; not run on a site · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
 ---
 ## What you build
-A label layout the retailer declares or your manifest installs (HTML, or Zebra printer commands); the till prints it from an item's card or a basket line, on any printer the device reaches, or on a network label printer its till names. From POS build 2.1.0.791, in the release after 26.12.0, a layout can be a shelf talker: the promotion's price, the regular price, its end date and its words. From POS version 2.1.0 it may print up to three of the item's own fields, `{item.<fieldname>}` (a strength, a route, an allergen list), and one detail typed on the basket line, `{detail.<attribute>}` (a dispensing label's dose): the label layout page.
+A label layout the retailer declares or your manifest installs (HTML, or Zebra printer commands); the till prints it from an item's card or a basket line, on any printer the device reaches, or on a network label printer its till names. From release 27.1.0 a layout can be a shelf talker: the promotion's price, the regular price, its end date and its words. From POS version 2.1.0 it may print up to three of the item's own fields, `{item.<fieldname>}` (a strength, a route, an allergen list), and one detail typed on the basket line, `{detail.<attribute>}` (a dispensing label's dose): the label layout page.
 
 ## Limits
 - Labels from the back office and from Handheld print through a desktop utility.

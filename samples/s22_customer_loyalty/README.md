@@ -1,6 +1,6 @@
 # S22: Customer-owned loyalty (`pp_lyl`)
 
-This sample is for a retailer who runs a loyalty program and sets its tiers, cash back and rules. Your service keeps the rules, outside iVendNext. iVendNext keeps the members, tiers and cash back. Staff see them on iVendNext's screens, and the till shows a member's status on a **Member** key. A member can also spend the cash back at the till as *Member cash*.
+This sample is for a retailer who runs a loyalty program and sets its tiers, cash back and rules. Your service keeps the rules, outside iVendNext. iVendNext keeps the members, tiers and cash back. Staff see them on iVendNext's screens, and the till shows a member's status on a **Member** key. The sample also carries *Member cash*, for spending the cash back at the till, which has not yet been run on a till (below).
 
 **What is in it:** members, cash back, a till key, a wallet.
 

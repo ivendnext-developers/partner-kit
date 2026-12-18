@@ -10,7 +10,7 @@ blocked-by: -
 recipe: contracts/pages/save_rules.md
 sample: none
 request: -
-verified: carried 2026-10-16 · not re-run
+verified: read 2026-12-18 · the save rules contract and the till's save rules code in release 26.12.0 (iVendNext POS v3.0.0.791: the kind, and a till sale or day close only flagged); not run on a site
 ---
 ## What you build
 A save rule of kind *unique in rows*, held on every save.

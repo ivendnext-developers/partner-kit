@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/connected_app.md
 sample: none
 request: -
-verified: carried 2026-10-16 · not re-run; the outside app is not built or run
+verified: read 2026-12-18 · the recipe, and the till's field rules in release 26.12.0 (three more item fields); not run on a site
 ---
 ## What you build
 A check field of your own on the item, kept current by an outside app that reads the active promotions; the Desk list filters on it, and a saved view or a report shows it.

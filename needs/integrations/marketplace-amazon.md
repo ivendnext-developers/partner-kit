@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: guide/10_integrations.md
 sample: none
 request: -
-verified: read 2026-12-13 · the help site's *Which systems connect today* (*Coming soon*) and the App library's Amazon card; not run on a site
+verified: read 2026-12-18 · the help site's *Which systems connect today* (*Coming soon*, page checked 13 Dec, unchanged at 18 Dec) and the App library's Amazon card; not run on a site
 ---
 ## What you build
 Nothing yet: our Amazon connector is *Coming soon* on the help site's *Which systems connect today*, with no date, and cannot be added to a site until that page marks it *Available*. As built today, every five minutes it brings each new Amazon order in as a sales order with Amazon's own prices and tax, for the store to pick, pack and deliver, or with its delivery note and invoice when Amazon ships it. It sends the free stock of the chosen warehouses, less a buffer, and the prices to the customer's listings, and checks each Amazon settlement against the invoices.

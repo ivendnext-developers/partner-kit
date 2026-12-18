@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: guide/10_integrations.md
 sample: none
 request: -
-verified: read 2026-12-13 · the help site's *Which systems connect today* (*Coming soon*) and the App library's Sage X3 card; not run on a site
+verified: read 2026-12-18 · the help site's *Which systems connect today* (*Coming soon*, page checked 13 Dec, unchanged at 18 Dec) and the App library's Sage X3 card; not run on a site
 ---
 ## What you build
 Nothing yet: our Sage X3 connector is *Coming soon* on the help site's *Which systems connect today*, with no date, and cannot be added to a site until that page marks it *Available*. As built today, it brings items, units, product groups, prices, customers with their addresses and groups, suppliers, sites as warehouses, currencies, exchange rates and payment methods from Sage X3, checking on a timer and applying only what changed. With outbound customer sync on, customers made in iVendNext go to Sage X3 under the customer's own code prefix.

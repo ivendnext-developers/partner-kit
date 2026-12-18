@@ -10,7 +10,7 @@ blocked-by: product-work
 recipe: guide/10_integrations.md
 sample: none
 request: -
-verified: read 2026-12-13 · the help site's *Which systems connect today* (*Coming soon*) and the App library's NetSuite card; not run on a site
+verified: read 2026-12-18 · the help site's *Which systems connect today* (*Coming soon*, page checked 13 Dec, unchanged at 18 Dec) and the App library's NetSuite card; not run on a site
 ---
 ## What you build
 Nothing yet: our NetSuite connector is *Coming soon* on the help site's *Which systems connect today*, with no date, and cannot be added to a site until that page marks it *Available*. As built today, it brings items, prices by price level and customers from NetSuite, and sends each sale as an invoice, each tender as a customer payment, each return as a credit memo, each till close's over or short, cash in and out and store expenses as journal entries, and transfers and counts as inventory moves.

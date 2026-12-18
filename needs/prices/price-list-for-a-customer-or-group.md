@@ -11,7 +11,7 @@ recipe: none
 sample: none
 request: -
 related: member-price-by-tier, derived-price-list
-verified: read 2026-12-13 · the help site's *Price Lists* and *What iVendNext offers a distributor* and the till's code in the December release; not run on a site
+verified: read 2026-12-18 · release 26.12.0's notes and the till's changelog at its tag; not run on a site
 ---
 ## What you build
 A setting in iVendNext Desk: a price list as the *Default Price List* of the customer, or of its customer group. With the customer on the sale, the till charges the customer's list, then the group's, then the store's.
@@ -19,7 +19,7 @@ A setting in iVendNext Desk: a price list as the *Default Price List* of the cus
 ## Limits
 - An item missing from the customer's list takes its price from Selling Settings' *Default Price List* only where *Use prices from Default Price List as fallback* is ticked; otherwise put every item they buy on their list.
 - The customer must be on the sale before the lines are priced.
-- Offline: not run.
+- Offline, from release 26.12.0, the till rings the customer's own price once the customer is on the sale, as it does online, and, with the fallback on, an item missing from the store's list rings at the default list's price offline too (read, not run).
 - Not run on a site.
 
 ## Tell the customer
