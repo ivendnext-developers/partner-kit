@@ -15,12 +15,16 @@ A resale or consignment store sells pieces that it does not own, and pays each c
 1. **At intake.** Store staff open **PP CSG Consignor**, **+ Add**: the consignor's name, phone, e-mail, **Consigned since** (today) and **Consignor's share** (50% unless changed). Then, on each item taken in, the **Consignor** field (under the item group), and **Consignor's share for this item** where this piece pays differently.
 2. **At the till.** Nothing new: the piece is sold, returned or exchanged as any other.
 3. **A payout.** The back office opens **PP CSG Payout**, **+ Add**: the consignor, the company and **Sales up to** (today). When saved, it is a draft numbered `CSG-P-00001`. Press **Work out the payout**: the lines appear, each sold line with its date, item, *Sold for*, share and *Consignor's part*, returns negative, and the summary.
-4. **Paying.** **Print**, format *PP CSG Payout statement*, for the consignor. The back office pays them your way and fills **Paid with**, **Paid on** and the **Payment reference** (a draft is the Accounts User's to edit), and an Accounts Manager checks it and takes **Pay** under *Actions*. The payout reads **Paying** while the app checks it against what is owed now, then **Paid**, locked; or **Draft** again, with *Why it was not paid* saying what to do. (*Pay this payout* does the same in one press, on a draft or on a payout left *Paying*: if it still reads *Paying* after a reload a minute later, press it, or take **Back to draft**.)
+4. **Paying.** **Print**, format *PP CSG Payout statement*, for the consignor. The back office pays them your way and fills **Paid with**, **Paid on** and the **Payment reference** (a draft is the Accounts User's to edit), and an Accounts Manager checks it and takes **Pay** under *Actions*. The payout reads **Paying** while the app checks it against what is owed now, then **Paid**, locked; or **Draft** again, with *Why it was not paid* saying what to do. (*Pay this payout* does the same in one press, on a draft or on a payout left *Paying*: if it still reads *Paying* after a reload a minute later, press it, or take **Back to draft**.) Choose **Pay**, never **PP CSG Paid**: anyone who holds the app's role, such as the Administrator, is offered it from *Draft*, and it skips the check.
 5. **A mistake.** A draft that is not wanted: **Drop** (Accounts User). A paid payout that was never really paid: **Cancel** (Accounts Manager); its lines come onto the next payout.
 
-![A consignor on a demo site](../samples/s61_consignment_payouts/screenshots/02_consignor.png)
+![A consignor on a demo site: her share, the day her consignment began, and her payouts](../samples/s61_consignment_payouts/screenshots/02_consignor.png)
 
-![A payout worked out on a demo site: three pieces, each at its share](../samples/s61_consignment_payouts/screenshots/04_payout.png)
+![A payout worked out on a demo site: two pieces at the consignor's share, and Pay under Actions](../samples/s61_consignment_payouts/screenshots/04_payout.png)
+
+![The payout Paid: the manager under Marked paid by](../samples/s61_consignment_payouts/screenshots/07_paid.png)
+
+![A payout sent back to Draft after a sale was canceled, with Why it was not paid](../samples/s61_consignment_payouts/screenshots/08_not_paid.png)
 
 ![The payout statement](../samples/s61_consignment_payouts/screenshots/05_statement.png)
 
