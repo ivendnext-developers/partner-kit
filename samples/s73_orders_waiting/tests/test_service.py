@@ -4,8 +4,10 @@ announce the waiting line, a walk-in sale puts it back, the order delivered clos
     python3 -m unittest discover -s samples/s73_orders_waiting/tests -p 'test_*.py'
 """
 
+import json
 import os
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,6 +18,23 @@ import wfs  # noqa: E402
 
 NOW = 1765880000.0          # 2025-12-16, a fixed clock
 
+with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as _f:
+    STEPS = {(t["state"], t["next_state"]): t for t in json.load(_f)["workflows"][0]["transitions"]}
+
+
+class Doc(dict):
+    """A record as a step's condition reads it: ``doc.field``, None for a field it lacks."""
+    __getattr__ = dict.get
+
+
+def step_allowed(rec: dict, state: str, listed: bool = False) -> bool:
+    """The site's own check of a state move: a step from the state the line was in to the new one, its condition read
+    on the line as it was before the save. The listed 0.1.0 has no conditions."""
+    t = STEPS.get((rec["workflow_state"], state))
+    if t is None:
+        return False
+    return listed or not t.get("condition") or bool(eval(t["condition"], {"__builtins__": {}}, {"doc": Doc(rec)}))
+
 
 class Shop:
     """The retailer's records as the record API answers them, the app's user's rights aside."""
@@ -24,6 +43,10 @@ class Shop:
         self.invoices, self.so, self.items, self.bins, self.unbooked = [], [], {"PHONE", "CASE"}, {}, {}
         self.reserved, self.later = {}, {}
         self.lines, self.n, self.tells, self.calls, self.refuse = {}, 0, {"Store A": "mgr@a"}, [], set()
+        # who saves (the app's own user, as the site names it), the line writes made, a write to fail once, and a site
+        # still on the listed 0.1.0 (no checked_move field, no conditions on the steps)
+        self.user, self.writes, self.fail_write, self.listed, self.inserting = "pp_wfs@integration.example", [], None, \
+            False, []
 
     def order(self, so, row, item, qty, store="Store A", day="2026-12-10", inv=None, delivered=0, status="To Deliver"):
         self.so.append({"name": so, "status": status, "docstatus": 1, "customer": "C1", "transaction_date": day,
@@ -42,8 +65,10 @@ class Shop:
             names = [f for f in filters if f[0] == "sales_order"][0][2]
             return [{"order_line": ln["order_line"]} for ln in self.lines.values() if ln["sales_order"] in names]
         if doctype == wfs.LINE:
+            if self.listed and wfs.MARK in fields:
+                raise app.TenantError("GET -> HTTP 417", 417, "DataError")      # a field the site lacks
             states = [f for f in filters if f[0] == "workflow_state"][0][2]
-            return [{k: ln.get(k) for k in wfs.LINE_FIELDS} for ln in self.lines.values() if ln["workflow_state"] in states]
+            return [{k: ln.get(k) for k in fields} for ln in self.lines.values() if ln["workflow_state"] in states]
         if doctype == "Warehouse":
             return [{"name": k, wfs.field("tell"): v} for k, v in self.tells.items()]
         if doctype == "POS Invoice" and group_by:
@@ -67,14 +92,31 @@ class Shop:
     def insert(self, doctype, body):
         if body["order_line"] in self.refuse:
             raise app.TenantError("POST -> HTTP 417", 417)
+        self.inserting.append(("start", body["order_line"]))
+        if getattr(self, "slow", 0):
+            time.sleep(self.slow)                                     # inserts side by side overlap
         self.n += 1
         name = f"WFS-{self.n:05d}"
-        self.lines[name] = dict(body, name=name, creation=f"2026-12-16 10:00:{self.n:02d}")
+        self.lines[name] = dict(body, name=name, creation=f"2026-12-16 10:00:{self.n:02d}", modified_by=self.user)
+        self.inserting.append(("end", body["order_line"]))
         return self.lines[name]
 
     def update(self, doctype, name, body):
-        self.lines[name].update(body)
-        return self.lines[name]
+        """A line's save as the site makes it: a state move checked against the workflow's steps on the line before
+        the save, a field the record type lacks dropped, the saver recorded."""
+        self.writes.append((name, dict(body)))
+        if self.fail_write and self.fail_write[0](body):
+            err, self.fail_write = self.fail_write[1], None
+            raise err
+        rec, body = self.lines[name], dict(body)
+        if self.listed:
+            body.pop(wfs.MARK, None)
+        if "workflow_state" in body and body["workflow_state"] != rec["workflow_state"] and \
+                not step_allowed(rec, body["workflow_state"], self.listed):
+            raise app.TenantError("PUT -> HTTP 417", 417, "WorkflowTransitionError")
+        rec.update(body)
+        rec["modified_by"] = self.user
+        return dict(rec)
 
     def doc(self, doctype, name):
         raise AssertionError("no single reads")
@@ -162,6 +204,121 @@ class PassTest(unittest.TestCase):
             self.assertIn(f, unbooked[0][1])
         self.assertIn(["POS Invoice Item", "custom_is_fulfillment_delivered", "=", 0], unbooked[1][1])
         self.assertIn(["transaction_mode", "not in", ["Delivery", "Order"]], unbooked[2][1])
+
+
+class ServiceStepsTest(unittest.TestCase):
+    """0.2.0: every step but Customer told is the service's alone (the walk of 19 Dec on a 26.12.0 site)."""
+
+    ADMIN = "admin@shop.example"
+
+    def setUp(self):
+        self.shop = Shop()
+        self.svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=self.shop,
+                               now=lambda: NOW)
+
+    def line(self, row="r1"):
+        return [ln for ln in self.shop.lines.values() if ln["order_line"] == row][0]
+
+    def waiting(self):
+        self.shop.order("SO1", "r1", "PHONE", 1, inv="PI1")
+        self.svc.pass_site(self.shop)
+        return self.line()
+
+    def test_a_step_is_two_writes_the_mark_then_the_step(self):
+        ln = self.waiting()
+        self.shop.writes.clear()
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.assertEqual(self.svc.pass_site(self.shop)["in_stock"], 1)
+        self.assertEqual([b for _, b in self.shop.writes],
+                         [{wfs.MARK: "Came in"}, {"workflow_state": wfs.IN_STOCK, wfs.MARK: None}])
+        self.assertEqual((ln["workflow_state"], ln[wfs.MARK]), (wfs.IN_STOCK, None))
+
+    def test_close_writes_its_reason_with_the_step_never_before(self):
+        ln = self.waiting()
+        self.shop.writes.clear()
+        self.shop.so[0]["status"] = "Closed"
+        self.svc.pass_site(self.shop)
+        first, second = [b for _, b in self.shop.writes]
+        self.assertEqual(first, {wfs.MARK: "Close"})
+        self.assertEqual(second, {"workflow_state": wfs.CLOSED, "closed_why": wfs.ORDER_CLOSED, wfs.MARK: None})
+        self.assertEqual(ln["workflow_state"], wfs.CLOSED)
+
+    def test_every_service_step_has_its_condition_and_customer_told_none(self):
+        for (frm, to), t in STEPS.items():
+            if t["allowed"].endswith("Integration"):
+                self.assertTrue(t.get("condition"), t["action"])
+                self.assertIn(f'doc.checked_move == "{wfs.STEPS[to]}"', t["condition"])
+            else:
+                self.assertEqual((t["action"], t.get("condition")), ("PP WFS Customer told", None))
+
+    def test_no_person_takes_a_service_step(self):
+        """The Administrator holds every role: offered no service step, with a mark of their own or without."""
+        ln = self.waiting()
+        moves = [(s, n) for (s, n), t in STEPS.items() if t["allowed"].endswith("Integration")]
+        self.shop.user = self.ADMIN
+        for frm, to in moves:
+            for mark in (None, wfs.STEPS[to]):
+                rec = dict(ln, workflow_state=frm, **{wfs.MARK: mark})
+                rec["modified_by"] = self.ADMIN                          # a person's own save of the mark
+                self.assertFalse(step_allowed(rec, to), (frm, to, mark))
+        for to in (wfs.IN_STOCK, wfs.HAD, wfs.CLOSED):                     # by the record API, as Desk's Actions save
+            with self.assertRaises(app.TenantError):
+                self.shop.update(wfs.LINE, ln["name"], {"workflow_state": to})
+        self.shop.update(wfs.LINE, ln["name"], {wfs.MARK: "Close"})
+        with self.assertRaises(app.TenantError):
+            self.shop.update(wfs.LINE, ln["name"], {"workflow_state": wfs.CLOSED})
+        self.assertEqual(ln["workflow_state"], wfs.WAITING)
+
+    def test_the_staff_still_take_customer_told(self):
+        ln = self.waiting()
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.svc.pass_site(self.shop)
+        self.shop.user = "staff@shop.example"
+        self.shop.update(wfs.LINE, ln["name"], {"workflow_state": wfs.TOLD})
+        self.assertEqual(ln["workflow_state"], wfs.TOLD)
+
+    def test_the_older_app_user_address_meets_the_condition(self):
+        self.shop.user = "pp_wfs@integration.invalid"
+        ln = self.waiting()
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.svc.pass_site(self.shop)
+        self.assertEqual(ln["workflow_state"], wfs.IN_STOCK)
+
+    def test_a_step_lost_after_its_mark_is_taken_by_the_next_pass(self):
+        ln = self.waiting()
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.shop.fail_write = (lambda b: "workflow_state" in b, app.TenantError("PUT -> HTTP 502", 502))
+        self.assertEqual(self.svc.pass_site(self.shop)["failed"], 1)
+        self.assertEqual((ln["workflow_state"], ln[wfs.MARK]), (wfs.WAITING, "Came in"))
+        self.assertEqual(self.svc.pass_site(self.shop)["in_stock"], 1)
+        self.assertEqual((ln["workflow_state"], ln[wfs.MARK]), (wfs.IN_STOCK, None))
+
+    def test_a_mark_left_whose_step_is_no_longer_due_is_cleared(self):
+        ln = self.waiting()
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.shop.fail_write = (lambda b: "workflow_state" in b, app.TenantError("PUT -> HTTP 502", 502))
+        self.svc.pass_site(self.shop)
+        self.shop.bins[("PHONE", "Store A")] = 0                 # sold to a walk-in before the next pass
+        self.svc.pass_site(self.shop)
+        self.assertEqual((ln["workflow_state"], ln[wfs.MARK]), (wfs.WAITING, None))
+        self.shop.user = self.ADMIN
+        self.assertFalse(step_allowed(ln, wfs.IN_STOCK))
+
+    def test_a_site_still_on_the_listed_version_is_moved_in_one_write(self):
+        self.shop.listed = True
+        ln = self.waiting()
+        self.shop.writes.clear()
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.assertEqual(self.svc.pass_site(self.shop)["in_stock"], 1)
+        self.assertEqual([b for _, b in self.shop.writes], [{"workflow_state": wfs.IN_STOCK}])
+        self.assertNotIn(wfs.MARK, ln)
+
+    def test_the_first_new_line_is_made_alone(self):
+        self.shop.slow = 0.02
+        for i in range(4):
+            self.shop.order(f"SO{i}", f"r{i}", "PHONE", 1, inv=f"PI{i}")
+        self.assertEqual(self.svc.pass_site(self.shop)["made"], 4)
+        self.assertEqual(self.shop.inserting[:2], [("start", self.shop.inserting[0][1]), ("end", self.shop.inserting[0][1])])
 
 
 class SettingsTest(unittest.TestCase):

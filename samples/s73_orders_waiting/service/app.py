@@ -6,7 +6,8 @@
                         lines and their orders, each store's person to tell, and the stock of the items they wait for;
                         makes a line for each undelivered stock line not yet followed, and moves each open line
                         (``wfs.plan``): In stock when the units have come in, Waiting when they are gone again, Closed
-                        when the order line is delivered, cancelled or its order closed. Only what changed is written.
+                        when the order line is delivered, cancelled or its order closed. Only what changed is written;
+                        a step is two writes (``wfs.mark``: the mark its condition reads, then the step).
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -178,6 +179,12 @@ class Service:
             return list(pool.map(lambda f: f(), calls))
 
     @staticmethod
+    def first_alone(calls: list) -> list:
+        """New records: the first made alone, then the rest side by side. A site's naming series has no counter row before
+        its first record, and two first inserts at once collide on making it (S78's, after a walk met an HTTP 500)."""
+        return [calls[0]()] + Service.together(calls[1:], WRITERS) if calls else []
+
+    @staticmethod
     def batched(read, names) -> list:
         """One read per BATCH names (a filter's list stays short), the rows together."""
         names = sorted(n for n in set(names) if n)
@@ -228,8 +235,18 @@ class Service:
     def pass_site(self, door) -> dict:
         """One retailer: new till orders followed, and every open line moved by its order and its store's stock."""
         tell = wfs.field("tell")
+        marks = [True]                    # False on a site still on 0.1.0: its lines have no mark, its steps no condition
+
+        def open_lines():
+            try:
+                return door.rows(wfs.LINE, wfs.LINE_FIELDS + [wfs.MARK], [["workflow_state", "in", list(wfs.OPEN)]])
+            except TenantError as e:
+                if e.code != 417:         # a read naming a field the site lacks answers 417
+                    raise
+                marks[0] = False
+                return door.rows(wfs.LINE, wfs.LINE_FIELDS, [["workflow_state", "in", list(wfs.OPEN)]])
         lines, newest, stores = self.together([
-            lambda: door.rows(wfs.LINE, wfs.LINE_FIELDS, [["workflow_state", "in", list(wfs.OPEN)]]),
+            open_lines,
             lambda: door.rows(wfs.LINE, ["ordered_on"], [], order_by="ordered_on desc", limit=1),
             lambda: door.rows("Warehouse", ["name", tell], [[tell, "is", "set"]]),
         ])
@@ -260,7 +277,7 @@ class Service:
             return run
 
         bodies = wfs.new_lines(invoices, so, kept, stock_items, tells)
-        for made in (self.together([make(b) for b in bodies], WRITERS) if bodies else []):
+        for made in self.first_alone([make(b) for b in bodies]):
             if not made:
                 out["failed"] += 1
                 continue
@@ -272,7 +289,8 @@ class Service:
         def step(name, change):
             def run():
                 try:
-                    door.update(wfs.LINE, name, change)
+                    for write in (wfs.mark(change) if marks[0] else [change]):
+                        door.update(wfs.LINE, name, write)
                 except TenantError as e:
                     print(json.dumps({"line_failed": "written", "error": str(e)}), flush=True)
                     return "failed"

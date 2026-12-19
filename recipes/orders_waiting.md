@@ -10,17 +10,17 @@ An order taken at the till in Order mode is a Sales Order the till makes, with i
 
 1. Make a record type of your own, one record per order line followed: the order line's name (unique), the order, the till order, the customer, the item, what is still to hand over, the store that hands it over and the store that took the order. Fetch the customer's name and phone onto it from the customer (`fetch_from`), so your service never reads them.
 2. Give the store that took the order `ignore_user_permissions`: a user fenced on the store that hands it over can still open a line taken at another store.
-3. Put a workflow on it, with a step for each move your service makes (held by your app's own role) and one for the staff (*Customer told*).
+3. Put a workflow on it, with a step for each move your service makes (held by your app's own role) and one for the staff (*Customer told*). Give each service step a condition only your service's save meets: S73 gives *Came in* `doc.checked_move == "Came in"` (and so on for each step) and the line last saved by an installed app's own user (`doc.modified_by` ending `@integration.example` or `@integration.invalid`). A condition is read on the line as it was before the save, so the service writes the mark first, then takes the step in a second write that clears it.
 4. Add a field on Warehouse naming the store's person, and a notification on your record type when the workflow state turns *In stock*, to that person (`receiver_by_document_field`). Your service copies the store's person onto each line, as the notification needs the field on the record it fires on.
-5. A hosted function on a 15-minute schedule: read the till's orders since the newest line you made, their Sales Orders' lines (one read with the child table's fields), the stock of the items they wait for, and move each open line.
+5. A hosted function on a 15-minute schedule: read the till's orders since the newest line you made, their Sales Orders' lines (one read with the child table's fields), the stock of the items they wait for, and move each open line. Make the first new line alone, then the rest side by side: a site's numbering has no counter before its first record, and two first records at once collide.
 
 ## The list
 
-The record type's list, in Desk, is the list: one row per line, its state shown by the workflow. Staff open a line and take **Actions** → **Customer told** once they have called.
+The record type's list, in Desk, holds every line, closed ones included; a Report Builder report filtered on the state (*Open customer orders* in S73), on a workspace of the app's, shows only the lines still open. Staff open a line and take **Actions** → **Customer told** once they have called.
 
 ![A line In stock on a demo site (release 26.12.0): the customer, the phone the till keeps for them, the order and the store](../samples/s73_orders_waiting/screenshots/02_line.png)
 
-A user who holds every role, such as the retailer's administrator, is also offered your service's own steps under **Actions**. Taken by hand, *Came in* sends the e-mail with no stock there, and *Close* stops the service following that line for good. Tell the retailer to leave them, or give each of them a condition only your service's write meets ([approvals](approvals.md)).
+A user who holds every role, such as the retailer's administrator, holds your app's own role too, so a service step with no condition is offered to them under **Actions**. Taken by hand, *Came in* sends the e-mail with no stock there, and *Close* stops the service following that line for good. The condition in step 3 keeps those steps your service's alone.
 
 ## Stock
 

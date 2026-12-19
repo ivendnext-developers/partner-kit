@@ -12,6 +12,8 @@ Every quarter of an hour the app's service follows the orders taken at the till 
 | **Stock was there** | the store had the units when the order was first seen: nobody is told (the customer knew) |
 | **Closed** | the order line was delivered, cancelled or its order closed (*Closed because* says which) |
 
+Only the service moves a line between *Waiting*, *In stock*, *Stock was there* and *Closed*. Staff take one step, *Customer told*. The workspace **Customer orders waiting** opens **Open customer orders**, every line not yet closed, oldest order first.
+
 ![The list on a demo site (release 26.12.0): a line In stock for a customer, 2 units still to hand over at the store](screenshots/01_list.png)
 
 ![A line In stock: the customer, the phone the till keeps for them, the order, where it was taken and the store that hands it over](screenshots/02_line.png)
@@ -49,11 +51,11 @@ More: the [recipe](../../recipes/orders_waiting.md).
 
 2. The role **PP WFS Staff** for the people who read the list and take *Customer told*. A user permission on their own store shows them only their store's lines.
 3. For orders a customer collects: a **Fulfillment Plan** whose **Delivery Mode** is *Store Pickup* (the cashier picks it under **Change plan** on the order screen), and the store's address on each store's warehouse, added with **New Address** under *Address and Contact* (with none, the till asks for the customer's address before it takes the deposit). The e-mail goes out through the site's outgoing e-mail account; with none, it waits in the Email Queue.
-4. Open **Customer order waiting** (*PP WFS Waiting Line*) in Desk. The first pass runs within 15 minutes of install and follows every order still open from the last 90 days: one that has its stock already reads *Stock was there*, and nobody is e-mailed for it. On that first day, check the *Stock was there* lines once: some customers' goods may have come in since they ordered, and they are still to be called.
+4. Open the workspace **Customer orders waiting**, then **Open customer orders** (or **Customer order waiting**, *PP WFS Waiting Line*, for every line, closed ones included). The first pass runs within 15 minutes of install and follows every order still open from the last 90 days: one that has its stock already reads *Stock was there*, and nobody is e-mailed for it. On that first day, check the *Stock was there* lines once: some customers' goods may have come in since they ordered, and they are still to be called.
 
 What the app's role may do, and no more:
 
-- on the record type the app adds, read, write and create the lines (`permissions` in `manifest.json`), and move them through the workflow's service steps;
+- on the record type the app adds, read, write and create the lines (`permissions` in `manifest.json`), and move them through the workflow's service steps (*Came in*, *Had stock*, *Gone again*, *Close*). Each step needs the mark the service writes just before it (*Checked move*, hidden) and the line last saved by the app's own user, so no person, the Administrator included, is offered them under **Actions**;
 - from `role_rights`, read POS Invoice (the till's orders and its sales not yet booked), Sales Order (their lines), Item, Bin (stock on hand and what orders hold) and Warehouse (each store's person to tell).
 
 It changes no order, no stock and no money, and reads no phone number or amount: the line's customer name and phone are fetched by the retailer's site. *PP WFS Staff* reads the lines, takes *Customer told*, and may pick a store, an item or a customer in the list's filters.
@@ -91,6 +93,15 @@ The tests: `python3 -m unittest discover -s samples/s73_orders_waiting/tests -p 
 The app's prefix is a setting (`WFS_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The service makes each line from the order again, so a copy moves no records: its first pass follows every order still open from the last 90 days.
 
 ## Versions
+
+### 0.2.0
+
+- *Came in*, *Had stock*, *Gone again* and *Close* are the service's alone. The Administrator holds every role, so 0.1.0 offered them under **Actions** on every open line: a hand *Close* stopped the app following an open order for good, with no reason, and a hand *Came in* e-mailed the store about stock that was not there. Each step now needs the service's mark and its own save; the service moves a line in two writes (the mark, then the step), and clears a mark a lost answer left behind.
+- The first pass makes its first new line alone, then the rest side by side: two first lines at once on a new site collided, and one came a pass late.
+- The e-mail writes the quantity, the date and the store as the site shows them (*2 Nos*, the site's date format, the store's own name).
+- The line hides the order line's row id; the list leaves out the item code (the item's name is the first column); a report, **Open customer orders**, on the workspace **Customer orders waiting**, lists the lines not yet closed.
+- Deploy the 0.2.0 service before a site takes the new manifest: the new conditions refuse the 0.1.0 service's one-write move (a line waits where it is until the new service's pass). The 0.2.0 service moves lines on a site still on 0.1.0 in one write, as before.
+- An update brings the conditions with the workflow. On release 26.12.0 it writes the workflow again, so a change made in the Workflow Builder is replaced; from 27.1.0 a workflow you changed is left as it is and **What changes** names the steps: give each service step the condition the recipe shows. An update adds the new fields last and keeps the form's order; the hidden row id and the list's columns reach existing sites too.
 
 ### 0.1.0
 
