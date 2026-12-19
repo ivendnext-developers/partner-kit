@@ -33,7 +33,20 @@ In the App library now, 83 apps, free or with a key:
 
 ## Next
 
-Nothing is waiting on this list today.
+- Trade-in
+- Gold-rate pricing
+- Loyalty card in Apple / Google Wallet
+- Covers and table turns
+- Item data health
+- Stock balancing between stores
+- Stock loss report
+- Delivery slots booked at the sale
+- Digital codes sold at the till
+- Cycle count planner
+- Promotion store groups
+- Tip pool and tip-out
+- Side-by-side compare at the till
+- Tool and equipment hire
 
 ## Starters
 
