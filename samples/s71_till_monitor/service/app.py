@@ -195,7 +195,8 @@ class Service:
             lambda: door.rows("Retail Device Trust", tem.DEVICE_FIELDS, [["status", "=", "Enrolled"]]),
             lambda: door.rows("POS Terminal", ["name", "store", "hardware_id"], []),
             lambda: door.rows("POS Profile", ["name", "warehouse"], []),
-            lambda: door.rows("Warehouse", ["name", alerts], [[alerts, "is", "set"]]),
+            # every store, not only those with someone named: a row may name only a store the site still has (0.3)
+            lambda: door.rows("Warehouse", ["name", alerts], []),
             lambda: door.rows("POS Opening Entry", tem.OPENING_FIELDS, [["docstatus", "=", 1], ["status", "=", "Open"]]),
             # every closing still Queued or Failed, whatever its day: its till day stays Open until it is merged
             lambda: door.rows("POS Closing Entry", tem.CLOSING_FIELDS, [["status", "in", ["Queued", "Failed"]]]),
@@ -237,6 +238,7 @@ class Service:
         else:                           # 0.1's site: no kind to write, no Handheld row
             for r in rows.values():
                 r.pop(tem.SINCE_0_2, None)
+        tem.drop_gone_stores(rows, {w["name"] for w in got["stores"] if w.get("name")})
         make, write, gone = tem.plan(got["kept"], rows)
         out = {"made": 0, "written": 0, "deleted": 0, "failed": 0, **tem.summary(rows)}
 

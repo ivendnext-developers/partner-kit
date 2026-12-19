@@ -18,21 +18,22 @@ It adds nothing to the till.
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record type, the roles *PP TEM IT* and *PP TEM Store*, a separate user for the app, and the field *Till alerts go to* on Warehouse.
 2. **Give *PP TEM IT*** to the people who watch the tills: each needs a user on the site, with an e-mail address.
-3. **On each store**, set *Till alerts go to* to its manager, and give store managers *PP TEM Store* with a user permission on their store.
+3. **On each store**, set *Till alerts go to* to its manager (it takes a role that may change a warehouse, often *Item Manager*; *System Manager* alone meets *Page warehouse not found*), and give store managers *PP TEM Store* with a user permission on their store.
 4. **Open *PP TEM Till status*.** The first pass runs within 15 minutes.
 
 ## The list
 
 Each *PP TEM Till status* row is one device the till enrolled (the till's own *Retail Device Trust*), named by that device. Every 15 minutes the service reads, side by side, every enrolled device, the tills and their stores, the POS Profiles, the stores' *Till alerts go to*, the POS days still open, the closings still *Queued* or *Failed*, and the site's time zone. It works out each row and writes only the rows that changed:
 
-- **its store:** the store of the till the device is using (while that till still names the device), else the store of the POS Profile it was enrolled at;
+- **its till:** the till the device holds now (while that till still names the device). Blank when it holds none: the till was freed (*Free up a till* on the till, or *Release Terminal* in Desk) or another device took it;
+- **its store:** the store of the till the device holds, else the store of the POS Profile it was enrolled at. Blank when that store is no longer on the site (since 0.3: a device record from another site, or a store since deleted): the row stays, and every store manager sees it until the device is revoked in Desk;
 - **its attention**, worst first: *Unsent sales, no contact*; *Day not closed*; *Unsent sales*; *No contact*; *Off*; *OK*. A till checks in every minute while a cashier is signed in and it has a connection; locked (after 15 minutes with no touch), signed out, switched off or with no connection, it does not. So *No contact* (over an hour) never means *down*. Only *Unsent sales, no contact* needs someone now: those sales reach iVendNext when the cashier who took them signs in on that till and presses **Send now** on the till's bar (reconnecting never sends them by itself). A device with no contact for over three days and nothing unsent is *Off* (the till's own stale line);
 - **quiet since**, while it has no contact: when it last reached iVendNext. Blank while it is in touch, so a till that keeps checking in is never written again;
 - **unsent sales**, whose they are and when they were reported;
 - **the day**, when one is open on its till: when it opened, its cashier, and why it is not closed;
 - **alerts to:** the store's *Till alerts go to*.
 
-The list is sorted worst first, and a coloured mark labels each row that needs attention. A device revoked in the till's own device list loses its row on the next pass.
+The list is sorted worst first, and its *Status* column names each row's state, blank for *OK* (since 0.3; *Attention* is a filter and on the row's form, so the list keeps room for *Unsent*). A device revoked in the till's own device list loses its row on the next pass.
 
 ## Handheld devices
 
@@ -42,7 +43,7 @@ iVendNext Handheld keeps its own device record, *Handheld Device Trust*: the sto
 
 ## The e-mail
 
-The notification *PP TEM Unsent sales* fires when a row's *Unsent sales at risk* tick turns on: one e-mail to everyone with *PP TEM IT* and to the row's *Alerts to*, with the till, the store, how many sales are unsent and whose, and since when no one has been signed in. None while it stays at risk, none when the sales are sent. The fix is at the store: the cashier who took the sales signs in on the device, with a connection, and presses **Send now**.
+The notification *PP TEM Unsent sales* fires when a row's *Unsent at risk* tick turns on: one e-mail to everyone with *PP TEM IT* and to the row's *Alerts to*, with the till, the store, how many sales are unsent and whose, and since when no one has been signed in. None while it stays at risk, none when the sales are sent. The fix is at the store: the cashier who took the sales signs in on the device, with a connection, and presses **Send now**.
 
 ## Limits
 

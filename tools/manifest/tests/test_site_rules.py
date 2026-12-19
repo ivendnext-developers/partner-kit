@@ -137,5 +137,17 @@ class TheSubjectLength(unittest.TestCase):
         self.assertEqual(site(m), [])
 
 
+
+class FiveMarks(unittest.TestCase):
+    def test_a_sixth_mark_on_one_record_type_is_refused_and_five_pass(self):
+        m = copy.deepcopy(BASE)
+        mark = lambda dt, n: {"record_type": dt, "label": f"M{n}", "colour": "gray", "sequence": n,  # noqa: E731
+                              "conditions": [{"field": "name", "operator": "=", "value": str(n)}]}
+        m["list_marks"] = [mark("Item", n) for n in range(5)] + [mark("Customer", n) for n in range(5)]
+        self.assertEqual([r for r in site(m) if r["where"].startswith("list_marks")], [])
+        m["list_marks"].append(mark("Item", 5))
+        self.assertEqual([r["where"] for r in site(m) if r["where"].startswith("list_marks")], ["list_marks[10]"])
+
+
 if __name__ == "__main__":
     unittest.main()

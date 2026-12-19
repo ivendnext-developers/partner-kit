@@ -226,6 +226,19 @@ def assess_handhelds(devices: list, alerts_to: dict, now: datetime.datetime) -> 
     return out
 
 
+def drop_gone_stores(rows: dict, stores: set) -> list:
+    """0.3: a row names a store only while the site still has it. A device last used at a store the site no longer has
+    (a device record that came from another site, or a store since deleted) keeps its row, with Store and Alerts to
+    blank: the site refuses a row whose Store names no store (HTTP 417), on every pass. Under user permissions a row with
+    no store is seen by every store manager. Returns the devices whose store was dropped."""
+    dropped = []
+    for r in rows.values():
+        if r.get("store") and r["store"] not in stores:
+            dropped.append(r["device"])
+            r["store"] = r["alerts_to"] = None
+    return dropped
+
+
 def _same(a, b) -> bool:
     """Two values of one field, as the record API returns them: a blank is a blank, a number is a number, a time to the
     second."""
