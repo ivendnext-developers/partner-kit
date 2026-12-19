@@ -38,7 +38,7 @@ OWN = "Nothing (our own promotion)"     # 0.2: no supplier pays; the press works
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
 EVERY_STORE = "Every store"
 RESULTS = ("sales", "transactions", "units", "discount", "funding", "net_cost", "cost", "margin", "units_before",
-           "lift", "forecast_units", "forecast_funding", "summary", "currency", "start_date", "end_date",
+           "lift", "lift_words", "forecast_units", "forecast_funding", "summary", "currency", "start_date", "end_date",
            "promotion_title")
 CLAIM_FIGURES = ("units", "discount", "returned_units", "amount_before_cap", "claim_amount", "capped", "currency",
                  "period_from", "period_to", "basis", "rate", "cap", "summary")
@@ -260,6 +260,15 @@ def _pct(now: float, before: float) -> float | None:
     return round((now - before) / before * 100, 1) if before else None
 
 
+NOTHING_BEFORE = "No sales before"      # 0.3: the lift in words; a Percent field cannot be blank (it reads 0%)
+
+
+def lift_words(lift: float | None) -> str:
+    """The lift as the list and the form show it: ``+12.5%``, or *No sales before* when nothing sold in the days
+    before, so there is nothing to compare (the number field would read 0%)."""
+    return NOTHING_BEFORE if lift is None else f"{lift:+g}%"
+
+
 def costs_of(bins: list, items: list) -> dict:
     """{(item, store): the unit cost}: the store's own valuation rate (Bin ``item_code``, ``warehouse``,
     ``valuation_rate``), and {(item, ""): the item's own} (Item ``name``, ``valuation_rate``) where a store has none."""
@@ -299,6 +308,7 @@ def results_of(during: list, before: list, transactions: int, costs: dict, claim
             "cost": _r(cost) if priced and rows else None,
             "margin": _r(sales - cost + funding) if priced and rows else None,
             "units_before": _r(units_before), "lift": _pct(units, units_before),
+            "lift_words": lift_words(_pct(units, units_before)),
             "forecast_units": _r(_num((like or {}).get("units"))) if like else None,
             "forecast_funding": _r(_num((like or {}).get("funding"))) if like and claim["basis"] != OWN else None}
 
@@ -390,9 +400,17 @@ def _same(a, b) -> bool:
     return (a or "") == (b or "")
 
 
+# 0.3: fields a site still on an earlier version lacks. The record API leaves a blank field out, so such a field has a
+# default (never blank once the site has it) and is compared only when the record carries it: a site not yet updated
+# keeps its answers (an unchanged press still writes nothing).
+NEWER = ("lift_words",)
+
+
 def changed(doc: dict, new: dict, fields, tables) -> bool:
     """Whether the new figures differ from the record's (so an unchanged press writes nothing)."""
     for k in fields:
+        if k in NEWER and k not in doc:
+            continue
         if k in new and not _same(doc.get(k), new.get(k)):
             return True
     for k in tables:

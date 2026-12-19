@@ -20,7 +20,7 @@ What a partner usually changes:
 
 - **How a supplier pays:** `spf.claim_of` (per unit sold, a share of the discount, or a fixed sum, with a cap on the whole claim; or nothing, `spf.OWN`, for the retailer's own promotion). Tiered rates, a minimum before funding starts, or a claim per month of a long promotion are a partner's version.
 - **What counts as sold on the promotion:** the units and discount the till recorded on each sale for the promotion (the promotion's rows on the sale), with returns taken off by the part of the line returned (`spf.returned`).
-- **The results:** `spf.results_of` (units, sales before tax, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast).
+- **The results:** `spf.results_of` (units, sales before tax, discount, funding, net cost, margin with funding, lift against as many days before, in words by `spf.lift_words`, the last like promotion as the forecast).
 - **The clash list:** `spf.clashes_of` (another active promotion on a funded item, at a shared store, on a shared day).
 - **Who sends and accepts the claim:** the workflow in `manifest.json` (Purchase Manager sends, presses **Agree** and reopens). The retailer can change it in Desk, because the workflow is a record on their site.
 - **The statement:** the print *PP SPF Supplier claim* in `manifest.json`.
@@ -90,6 +90,14 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
 
 ## Versions
+
+### 0.3.0
+
+From the walk of 19 Dec on a 26.12.0 site; no figure changes.
+- **The lift in words:** a new field, *Lift in units*, reads *+12.5%*, or *No sales before* when nothing sold in the days before (a new item): the number field cannot be blank on the site, so it read 0%. The number stays as *Lift in units (number)*, hidden, for a partner's report or a sort. On a site that updated, the new field sits at the foot of the form, after the clashes (an update adds a new field last and never moves the ones it has); a new install has it in *Results*. Until the next **Work out** it reads *Press Work out*.
+- **Our own promotion is marked so:** the form's header and the list show *Our own promotion* (a list mark), never the hidden status's *Proposed*.
+- **The money first in *Promotion results*:** units, sales, discount, funding, net cost, margin and lift come right after the promotion and the supplier; how the supplier pays, the status, the dates and the number of sales follow. An update writes the new order.
+- The Desk button's service and the feed registration are unchanged, so an update keeps the service on and consented. Until a site updates, the service answers it as before: it writes the words only on a site that has the field (`spf.NEWER`).
 
 ### 0.2.0
 

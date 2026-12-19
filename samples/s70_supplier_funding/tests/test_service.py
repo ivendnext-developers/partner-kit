@@ -205,6 +205,7 @@ class ServiceTest(unittest.TestCase):
         f = self.shop.fundings["SPF-1"]
         self.assertEqual((f["status"], c["funding"], f["units"], f["sales"], f["funding"]), (spf.ENDED, "SPF-1", 16.0, 1440.0, 30.0))
         self.assertEqual((f["lift"], f["cost"], f["margin"], f["transactions"]), (60.0, 910.0, 560.0, 13))   # online in the results
+        self.assertEqual(f["lift_words"], "+60%")       # 0.3: the lift in words, beside the number
         self.assertEqual([x["promotion"] for x in f["clashes"]], ["P-DAIRY"])
         self.assertTrue(self.words(a).startswith(f"Claim {name} made: 30.00 KES, in Draft. Worked out."), self.words(a))
 
