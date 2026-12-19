@@ -13,7 +13,7 @@ This app makes a daily flash report: yesterday's sales against target, approved 
 
 Finance reads it, presses **Work out again** if a till has closed since, and **approves** it. iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash that finance reopens and works out again becomes its next version; the earlier figures stay in its history.
 
-![A daily flash's stores against their targets, its tills, and its takings by store and tender, on a demo site](screenshots/02_stores.png)
+![By store, tills not closed and by till on a demo site: two airport stores against target and last year, one till still open](screenshots/02_stores.png)
 
 **Industries:** every industry
 
@@ -45,7 +45,7 @@ More: the [recipe](../../recipes/daily_flash.md).
 
 1. The role **PP FLS Reader** for the people who receive the approved flash (the install makes it with no user). Each needs a user on the site, with an e-mail address.
 2. The day targets: in *PP FLS Target*, **Data Import** a spreadsheet of store, day and target sales before tax, one row a store and day. In the first year on iVendNext, add *Last year's sales before tax* from the old system in the same row: the flash uses it where iVendNext has no sales for that store and weekday. The app names a target by its store and day, so the site refuses a second row for the same store and day. To change targets, export them (Data Import's *Export*, with the *ID* column), edit the amounts and import the file with *Update existing records*.
-3. Each morning, yesterday's flash is ready in *PP FLS Report*: an Accounts Manager reads it and approves it.
+3. Each morning, yesterday's flash is ready in *PP FLS Report*: an Accounts Manager reads it and approves it. Give that person **Accounts User** as well: with Accounts Manager alone, Desk cannot show them the stores (warehouses) and answers *Insufficient Permission for Warehouse* on a target. Someone who only prepares the flash needs Accounts User: it gives them **Work out again**.
 
 What the app's role may do, and no more:
 
