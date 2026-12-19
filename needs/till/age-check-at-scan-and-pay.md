@@ -24,7 +24,7 @@ An age on each restricted item group (or item), and a service that answers two e
 - One age per item group for the whole site; selling hours by store and day (the card *restricted-items-selling-hours*), each store on its own time zone.
 - No manager's override, no counter ID scanner (the till's camera reads a licence's age: the card *id-scanner-reader-at-the-counter*).
 - A group under a restricted group cannot be made free of age; an age set on a template reaches its variants at Pay, but the scan asks about a variant by its own age or its group.
-- The check does not run on a park to a till, a layaway deposit, or an account collection.
+- The check runs on every sale the till takes payment for, a layaway's deposit and a parked sale included; an account collection has no items, so nothing is checked.
 
 ## Tell the customer
 The cashier sees the date of birth to check at the scan of a restricted item, and while the app's service answers, a restricted item is not paid without a recorded ID check; otherwise the sale is flagged for review.
