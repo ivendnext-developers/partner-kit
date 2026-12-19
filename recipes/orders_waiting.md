@@ -38,7 +38,7 @@ Read each grouped by item and store in one call (`group_by`). Then take away wha
 - Orders taken in Desk or on a web store are not followed; the units they hold are not offered.
 - A set (a product bundle) has no stock of its own and is not followed.
 - A store with no person named gets no e-mail; its lines still show on the list.
-- A customer who collects needs a *Store Pickup* delivery plan at the till, and an address on the store's warehouse or on the customer.
+- A customer who collects needs a *Store Pickup* delivery plan at the till and an address on their own record: on release 26.12.0 the order is refused for a customer with none, even when the store has an address.
 
 ## Make it your own
 
