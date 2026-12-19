@@ -6,6 +6,7 @@ item (or not, and why), what is old deleted, and a failed count.
 """
 
 import datetime
+import json
 import os
 import sys
 import unittest
@@ -18,6 +19,25 @@ import btg  # noqa: E402
 
 ZONE = "Asia/Kolkata"
 NOW = datetime.datetime(2026, 12, 16, 1, 5, tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+
+
+with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as _f:
+    STEPS = {(t["state"], t["next_state"]): t for t in json.load(_f)["workflows"][0]["transitions"]}
+
+
+class Doc(dict):
+    """A record as a step's condition reads it: ``doc.field``, None for a field it lacks."""
+    __getattr__ = dict.get
+
+
+def step_allowed(rec: dict, state: str, listed: bool = False) -> bool:
+    """The site's own check of a state move (its names in the sample's prefix): a step from the state the record was
+    in to the new one, its condition read on the record as it was before the save. The listed 0.1.0 has no
+    conditions."""
+    t = STEPS.get((rec["workflow_state"].replace(btg.PREFIX, "PP BTG"), state.replace(btg.PREFIX, "PP BTG")))
+    if t is None:
+        return False
+    return listed or not t.get("condition") or bool(eval(t["condition"], {"__builtins__": {}}, {"doc": Doc(rec)}))
 
 
 def _match(row: dict, f: list) -> bool:
@@ -50,6 +70,9 @@ class Shop:
         self.items["GRILL"]["modified"] = "2026-12-01 09:00:00.000000"
         self.sales, self.tallies, self.sugg, self.runs = [], {}, {}, {}
         self.n, self.calls, self.deleted, self.refuse_item, self.fail_read = 0, [], [], None, None
+        # who saves (the app's own user, as the site names it), the suggestion writes made, a write to fail once, and a
+        # site still on the listed 0.1.0 (no checked_move field, no conditions on the steps)
+        self.user, self.writes, self.fail_write, self.listed = "pp_btg@integration.example", [], None, False
 
     def sell(self, items, made: str, mode="Sale", is_return=0):
         self.n += 1
@@ -145,8 +168,31 @@ class Shop:
             self.items[name]["rows"] = body[btg.ROWS]
             self.items[name]["modified"] = "2026-12-16 01:06:00.000000"
             return {}
-        {btg.TALLY: self.tallies, btg.SUGGESTION: self.sugg}[doctype][name].update(body)
+        if doctype == btg.SUGGESTION:
+            return self.save_suggestion(name, body)
+        self.tallies[name].update(body)
         return {}
+
+    def save_suggestion(self, name, body):
+        """A suggestion's save as the site makes it: a stale ``modified`` refused, a state move checked against the
+        workflow's steps on the record before the save, a field the record type lacks dropped."""
+        self.writes.append((name, dict(body)))
+        if self.fail_write and self.fail_write[0](body):
+            err, self.fail_write = self.fail_write[1], None
+            raise err
+        rec, body = self.sugg[name], dict(body)
+        sent = body.pop("modified", None)
+        if sent and sent != rec.get("modified"):
+            raise app.TenantError("PUT -> HTTP 417", 417, "TimestampMismatchError", "Document has been modified after you have opened it")
+        if self.listed:
+            body.pop("checked_move", None)
+        if "workflow_state" in body and body["workflow_state"] != rec["workflow_state"] and \
+                not step_allowed(rec, body["workflow_state"], self.listed):
+            raise app.TenantError("PUT -> HTTP 417", 417, "WorkflowTransitionError", "Workflow State transition not allowed")
+        rec.update(body)
+        self.n += 1
+        rec["modified"], rec["modified_by"] = f"2026-12-16 01:{self.n % 60:02d}:00.{self.n:06d}", self.user
+        return dict(rec)
 
     def delete(self, doctype, name):
         self.deleted.append(name)
@@ -388,6 +434,73 @@ class AcceptTest(unittest.TestCase):
         self.shop.refuse_item = AssertionError("no save")
         service(self.shop, self.later).pass_all(900)
         self.assertEqual({s["workflow_state"] for s in self.shop.sugg.values()}, {btg.OFFERED})
+
+    # ── 0.2.0: the two steps out of Accepted are the service's alone ──
+
+    def test_a_move_is_two_writes_the_mark_then_the_step(self):
+        self.shop.sugg["BTG-1"]["modified"] = "2026-12-15 09:00:00.000000"
+        service(self.shop, self.later).pass_all(900)
+        first, second = [b for n, b in self.shop.writes if n == "BTG-1"]
+        self.assertEqual(first, {"checked_move": "Added", "why_not": "", "modified": "2026-12-15 09:00:00.000000"})
+        self.assertNotEqual(second["modified"], first["modified"])          # the mark's own save, carried
+        self.assertEqual((self.shop.sugg["BTG-1"]["workflow_state"], self.shop.sugg["BTG-1"]["checked_move"]),
+                         (btg.OFFERED, None))
+
+    def test_a_refusal_carries_its_reason_in_the_mark(self):
+        self.shop.items["COVER"]["disabled"] = 1
+        service(self.shop, self.later).pass_all(900)
+        first = [b for n, b in self.shop.writes if n == "BTG-2"][0]
+        self.assertEqual((first["checked_move"], first["why_not"]),
+                         ("Refused", "The till does not offer it as a companion: it is disabled."))
+        self.assertEqual(self.shop.sugg["BTG-2"]["workflow_state"], btg.NOT_ADDED)
+
+    def test_no_person_takes_added_or_refused(self):
+        """The Administrator holds the app's role: a hand step is refused, with a mark of their own or without."""
+        self.shop.sugg["BTG-1"]["modified_by"] = "pp_btg@integration.example"   # last saved by the app, no mark
+        self.shop.user = "admin@shop.example"
+        for state in (btg.OFFERED, btg.NOT_ADDED):
+            self.assertFalse(step_allowed(self.shop.sugg["BTG-1"], state))          # not offered under Actions
+            with self.assertRaises(app.TenantError):
+                self.shop.save_suggestion("BTG-1", {"workflow_state": state})
+        self.shop.save_suggestion("BTG-1", {"checked_move": "Added"})           # a mark typed by a person
+        with self.assertRaises(app.TenantError):
+            self.shop.save_suggestion("BTG-1", {"workflow_state": btg.OFFERED})
+        self.assertFalse(step_allowed(self.shop.sugg["BTG-1"], btg.OFFERED))   # nor offered under Actions
+        self.assertEqual(self.shop.sugg["BTG-1"]["workflow_state"], btg.ACCEPTED)
+
+    def test_the_older_app_user_address_meets_the_condition(self):
+        self.shop.user = "pp_btg@integration.invalid"
+        service(self.shop, self.later).pass_all(900)
+        self.assertEqual({s["workflow_state"] for s in self.shop.sugg.values()}, {btg.OFFERED})
+
+    def test_a_step_lost_after_its_mark_is_moved_by_the_next_pass_with_the_row_on_the_item(self):
+        self.shop.fail_write = (lambda b: "workflow_state" in b, app.TenantError("PUT -> HTTP 502", 502))
+        out = service(self.shop, self.later).pass_all(900)["shop.example"]
+        self.assertEqual(out["added"]["later"], 2)
+        coal = self.shop.sugg["BTG-1"]
+        self.assertEqual((coal["workflow_state"], coal["checked_move"]), (btg.ACCEPTED, "Added"))
+        self.assertIn("COAL", [r["item_code"] for r in self.shop.items["GRILL"]["rows"]])   # the mark says what is true
+        rows = list(self.shop.items["GRILL"]["rows"])
+        service(self.shop, self.later).pass_all(900)
+        self.assertEqual({s["workflow_state"] for s in self.shop.sugg.values()}, {btg.OFFERED})
+        self.assertEqual(self.shop.items["GRILL"]["rows"], rows)                          # no row twice
+
+    def test_a_site_still_on_the_listed_version_is_moved_in_the_same_pass(self):
+        self.shop.listed = True
+        self.shop.items["COVER"]["disabled"] = 1
+        service(self.shop, self.later).pass_all(900)
+        self.assertEqual((self.shop.sugg["BTG-1"]["workflow_state"], self.shop.sugg["BTG-2"]["workflow_state"]),
+                         (btg.OFFERED, btg.NOT_ADDED))
+        self.assertNotIn("checked_move", self.shop.sugg["BTG-1"])
+        self.assertTrue(self.shop.sugg["BTG-2"]["why_not"])
+
+    def test_a_save_made_on_the_suggestion_meanwhile_waits_for_the_next_pass(self):
+        self.shop.sugg["BTG-1"]["modified"] = "2026-12-15 09:00:00.000000"
+        self.shop.fail_write = (lambda b: "checked_move" in b and b.get("checked_move"),
+                                app.TenantError("PUT -> HTTP 417", 417, "TimestampMismatchError", "modified after"))
+        out = service(self.shop, self.later).pass_all(900)["shop.example"]
+        self.assertEqual(out["added"]["later"], 2)
+        self.assertEqual(self.shop.sugg["BTG-1"]["workflow_state"], btg.ACCEPTED)
 
 
 class SettingsTest(unittest.TestCase):

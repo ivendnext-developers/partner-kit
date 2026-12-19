@@ -54,6 +54,20 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(self.wf["workflow_data"] and all(t.get("workflow_builder_id") for t in self.wf["transitions"]))
         self.assertEqual(self.wf["states"][0]["allow_edit"], btg.MERCHANDISER)
 
+    def test_the_services_two_steps_need_its_mark_and_its_own_save(self):
+        """0.2.0: the Administrator holds every role, so a step allowed to the app's role with no condition is offered
+        to them; each of the service's steps needs the mark it writes and the suggestion last saved by an installed
+        app's own user (a person who saves it becomes its last saver). The merchandiser's steps take none."""
+        app_user = '(doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))'
+        conds = {t["action"]: t.get("condition") for t in self.wf["transitions"]}
+        self.assertEqual(conds, {f"{btg.PREFIX} Accept": None, f"{btg.PREFIX} Reject": None,
+                                 f"{btg.PREFIX} Suggest again": None,
+                                 f"{btg.PREFIX} Added": f'doc.checked_move == "Added" and {app_user}',
+                                 f"{btg.PREFIX} Refused": f'doc.checked_move == "Refused" and {app_user}'})
+        f = self.fields[btg.SUGGESTION]["checked_move"]
+        self.assertEqual((f["fieldtype"], f.get("hidden"), f.get("read_only"), f.get("no_copy")), ("Data", 1, 1, 1))
+        self.assertEqual(list(self.fields[btg.SUGGESTION])[-1], "checked_move")    # last, where an update adds it
+
     def test_no_two_steps_leave_one_state_by_one_action(self):
         seen = [(t["state"], t["action"]) for t in self.wf["transitions"]]
         self.assertEqual(len(seen), len(set(seen)))
@@ -64,6 +78,8 @@ class ManifestTest(unittest.TestCase):
                          (btg.RUN, "New", 'doc.status == "Done" and doc.suggested > 0',
                           [{"receiver_by_role": btg.MERCHANDISER}]))
         self.assertLessEqual(len(n["subject"]), 140)
+        self.assertIn("the list's Status column", n["message"])              # the column's own name on the list
+        self.assertNotIn("Workflow State", n["message"])
 
     def test_the_field_on_item_group_is_the_services(self):
         self.assertEqual([(c["dt"], c["fieldname"], c["fieldtype"]) for c in self.m["custom_fields"]],

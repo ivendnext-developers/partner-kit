@@ -3,7 +3,7 @@
 companions, the three bars, the open suggestions per item, one suggested or on the item never again, the till's
 refusals, the rows sent back with the item's save, its ``modified``, a save made meanwhile, where a count reads from,
 the count's hour and catching up, what a basket is, what is old deleted, the ten minutes' margin, the time left, the
-merchandisers' e-mail, a retry's suggestions, one day read with no time left, baskets not lines, a save with no answer, a refusal of only the new rows, a failed clock read, a disabled main item, a basket's week and the library copy's prefix, must go RED when that check is removed. For each mutation this
+merchandisers' e-mail, a retry's suggestions, one day read with no time left, baskets not lines, a save with no answer, a refusal of only the new rows, a failed clock read, a disabled main item, a basket's week, the library copy's prefix, and the service's two steps taken by no person, its mark before its move, the mark's save carried and a refusal's reason in the mark, must go RED when that check is removed. For each mutation this
 copies the sample (and the kit folders it uses) to a temporary folder, runs the one test named on the unmutated copy (it
 must pass, else BROKEN), applies ONE change (the anchor must match exactly once, and a Python mutant must compile), runs
 the test again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S73's (S71's): a defect here
@@ -95,6 +95,16 @@ CANARIES = [
      T + "CountTest.test_a_sale_made_after_the_mark_counts_in_the_week_of_its_posting_date"),
     ("the merchandisers are e-mailed", "manifest.json", '"receiver_by_role": "PP BTG Merchandiser"',
      '"receiver_by_role": "PP BTG Integration"', M + "ManifestTest.test_the_merchandisers_hear_once_when_a_count_made_suggestions"),
+    ("no person takes Added", "manifest.json", '"condition": "doc.checked_move == \\"Added\\" and ',
+     '"condition": "doc.checked_move == \\"Added\\" or ', T + "AcceptTest.test_no_person_takes_added_or_refused"),
+    ("no person takes Refused", "manifest.json", '"condition": "doc.checked_move == \\"Refused\\" and ',
+     '"condition": "doc.checked_move == \\"Refused\\" or ', T + "AcceptTest.test_no_person_takes_added_or_refused"),
+    ("the service marks before it moves", S, '{"checked_move": STEP[state], "why_not": why,', '{"why_not": why,',
+     T + "AcceptTest.test_an_accepted_companion_is_added_after_the_rows_there_and_offered"),
+    ("the step carries the mark's own save", S, '"modified": (marked or {}).get("modified") or s.get("modified")})',
+     '"modified": s.get("modified")})', T + "AcceptTest.test_a_move_is_two_writes_the_mark_then_the_step"),
+    ("a refusal's reason rides the mark", S, '{"checked_move": STEP[state], "why_not": why,', '{"checked_move": STEP[state], "why_not": "",',
+     T + "AcceptTest.test_a_refusal_carries_its_reason_in_the_mark"),
 ]
 
 def run(name, path, anchor, mutant, test) -> tuple[str, str]:

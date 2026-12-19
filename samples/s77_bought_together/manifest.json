@@ -3,7 +3,7 @@
  "app": "pp_btg",
  "prefix": "PP BTG",
  "title": "Bought-together suggestions",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
  "description": "Companion items worked out from the retailer's own till sales, suggested to its merchandisers and offered at the iVendNext POS once they accept. Tick Suggest companions for its items on the item groups of considered buys (barbecues, phones, drills), never everyday staples: the till offers companions on every scan of the item. The service's pass, every 15 minutes, counts once a day (01:00 on the site's clock) the till sales made since its last count that hold such an item, each sale once, into weekly tallies on the retailer's site (PP BTG Tally, the 100 most bought companions per item and week, 13 weeks kept), and suggests up to three companions per item bought with it in at least 5 baskets, 5% of its baskets and twice as often as in all baskets (PP BTG Suggestion). A merchandiser takes Accept or Reject (a workflow the administrator may change in the Workflow Builder); the next pass adds an accepted companion to the item's companion rows at the till's own price, never added by itself, and moves it to Offered, or to Not added with the reason. Each count leaves a PP BTG Run saying what it read; the merchandisers get one e-mail when a count made suggestions. The service reads till sales and their items' codes (never a customer, price or amount), item groups and items, and the site's time zone, and writes only its own records and the items' companion rows.",
  "doctypes": [
@@ -92,6 +92,15 @@
      "label": "Why it was not added",
      "read_only": 1,
      "description": "Set when the item refused the companion. Fix the item or the companion, then take Accept again."
+    },
+    {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "Checked move",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by the app's service just before it moves an accepted suggestion: Added once the companion row is on the item, Refused with the reason. The app's two steps need it, so no person is offered them."
     }
    ],
    "permissions": [
@@ -419,6 +428,7 @@
      "next_state": "PP BTG Offered",
      "allowed": "PP BTG Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Added\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-4"
     },
     {
@@ -427,6 +437,7 @@
      "next_state": "PP BTG Not added",
      "allowed": "PP BTG Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Refused\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-5"
     },
     {
@@ -562,7 +573,7 @@
    "channel": "Email",
    "condition": "doc.status == \"Done\" and doc.suggested > 0",
    "subject": "{{ doc.suggested }} new bought-together suggestions",
-   "message": "<p>The latest count of the till's sales suggested {{ doc.suggested }} new companions.</p><p>Open Bought-together suggestion in iVendNext Desk and click Suggested in the list (its Workflow State), tick the ones to keep and take Accept (or Reject) from Actions. An accepted companion is offered at the till within 15 minutes; one that cannot be shows Not added with the reason.</p>",
+   "message": "<p>The latest count of the till's sales suggested {{ doc.suggested }} new companions.</p><p>Open Bought-together suggestion in iVendNext Desk and click Suggested in the list's Status column, tick the ones to keep and take Accept (or Reject) from Actions. An accepted companion is offered at the till within 15 minutes; one that cannot be shows Not added with the reason.</p>",
    "recipients": [
     {
      "receiver_by_role": "PP BTG Merchandiser"
