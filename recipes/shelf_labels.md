@@ -11,7 +11,7 @@ When a price changes, each store has to reprint the shelf labels that now show t
 
 It adds nothing to the till and no record type of its own.
 
-**Who meets it:** whoever prints labels in each store (a few taps each morning); head office, who taps the *Price changes* mark to see the app's lists and opens one to see its store.
+**Who meets it:** whoever prints labels in each store (a few taps each morning); head office, who taps the *Price changes* mark to see the app's lists and filters them by *Store*.
 
 **Who needs a licence** for *Shelf labels for price changes*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
@@ -19,8 +19,14 @@ It adds nothing to the till and no record type of its own.
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the field *Price changes up to* on Item Label Printing, the field *Shelf label format* on Warehouse, the roles *PP SLP Labels* and *PP SLP Integration*, and a separate user for the app.
 2. **Give *PP SLP Labels*** to the people who print labels: each needs a Desk login and a user permission on their own store (without it they see every store's lists).
-3. **Give each store a label format.** Set *Shelf label format* on the store. If it is blank, the app uses iVendNext Handheld's *Default Label Format*, else the site's only label format.
-4. **Each morning,** search Desk for *Item Label Printing*, open each list marked *Price changes* since you last printed, oldest first, and press **Print Labels** on each.
+3. **Give each store a label format.** Set *Shelf label format* on the store, as a user who may change a warehouse (*Item Manager*; with *System Manager* alone, opening the warehouse shows *Page warehouse not found*). If it is blank, the app uses iVendNext Handheld's *Default Label Format*, else the site's only label format.
+
+   ![A store's warehouse with its Shelf label format set](../samples/s72_shelf_labels/screenshots/01_store_format.png)
+4. **Each morning,** open *Item Label Printing* (the **Retail** side menu), open each list marked *Price changes* since you last printed, oldest first, and press **Print Labels** on each. It sends the list to the **iVendNext Label Printing Utility** on that computer and shows nothing on screen: if no labels come out, start that program and press again.
+
+   ![A store's label list with the Price changes mark and Price changes up to, for a user with that store's permission](../samples/s72_shelf_labels/screenshots/02_store_lists.png)
+
+   ![A list made by the app: the store, its label format, Price changes up to, and each item at its new price](../samples/s72_shelf_labels/screenshots/03_list.png)
 
 ## The pass
 
@@ -49,7 +55,7 @@ An item with no price today is left out.
 - one row per item and unit, with quantity 1, the price and the barcode;
 - *Price changes up to*, set to the moment the pass took before it read the price rows. The next pass reads changes from two minutes before that mark, so a save stamped just before a pass and kept just after it is not lost; an item the last list already holds at the same price is not listed again.
 
-A list is never changed after it is made.
+The app never changes a list after it makes it.
 
 ## Limits
 
