@@ -28,7 +28,7 @@ Withdrawn later, the consent's **Activity** keeps what it was:
 
 ![The consent withdrawn, with its history: Status from Given to Withdrawn, and the date](screenshots/02_history.png)
 
-A data request, as the App library's copy shows it on release 26.12.0: store staff record it from the customer's form (its **Connections** tab, **+** beside *Data request* under *Consent*), and a Sales Manager moves it under **Actions**, each step refused until its note is written, with what to do next (*Write how the identity was checked, then save. If you pressed Check identity, choose it again under Actions.*). A customer already erased can still ask: the request is added from their own form, keeps their ID only, and is answered with the erasure's date.
+A data request, as the App library's copy shows it on release 26.12.0: store staff record it from the customer's form (its **Connections** tab, **+** beside *Data request* under *Consent*), and a Sales Manager moves it under **Actions**, each step refused until its note is written, with what to do next (*Write how the identity was checked, then save. If you pressed Check identity, choose it again under Actions.*). A customer already erased can still ask: the request is added from their own form, found by its ID (on their kept sales), keeps their ID only, and is answered with the erasure's date.
 
 ![A new data request: the customer, the request, how it arrived, the date received and the date to answer by](screenshots/03_data_request.png)
 

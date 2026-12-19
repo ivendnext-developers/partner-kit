@@ -99,7 +99,7 @@ To be reminded, add a **Notification** in Desk (the engine's own): document type
 
 A request names the customer by ID only, as their kept sales do (on a site that names customers by their name, that ID is the name), and the senders' *Consent reader* cannot read requests at all.
 
-A customer already erased may ask again (a returning customer who asks to be erased, or what you hold now). Open their record from the **Customer** list (it reads *Erased* and *Disabled*; the *Customer* field of a new request does not offer a disabled customer) and add the request from its **Connections** tab: it keeps the customer's ID only, as the kept sales do, and brings none of the erased data back. Answer it with the date of the erasure, which the customer's **Activity** shows (*Personal data erased by …*).
+A customer already erased may ask again (a returning customer who asks to be erased, or what you hold now). Open their record by its ID, from one of their kept sales or the **Customer** list (it reads *Erased* and *Disabled*; the *Customer* field of a new request does not offer a disabled customer) and add the request from its **Connections** tab: it keeps the customer's ID only, as the kept sales do, and brings none of the erased data back. Answer it with the date of the erasure, which the customer's **Activity** shows (*Personal data erased by …*).
 
 ## Erasing a customer's consents
 
