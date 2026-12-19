@@ -8,6 +8,8 @@ Demo packs are for the sandboxes we give out. **My sites** does not offer a pack
 
 ## Load, reset, refresh, remove
 
+![Demo data on a sandbox: Multi-category retail loaded, with Reset, Refresh, Remove and Show its logins, and the next pack below it](demo_data_packs.png)
+
 On **My sites**, press **Demo data** on your sandbox. In a terminal, use `ivn demo`. A partner's owner finds the same packs under **Demo data** on the partner portal home's **Your sandbox**, with **Load**, **Reset**, **Remove** and **Show its logins** (**Refresh** is for a developer's vertical apps, on **My sites**). So an owner or a developer can reset a pack before a demo, remove it or load another (Electronics and phones or Pharmacy only after you remove the others).
 
 | You want to | On My sites · in a terminal |
@@ -22,6 +24,10 @@ On **My sites**, press **Demo data** on your sandbox. In a terminal, use `ivn de
 `ivn demo` acts on your default site; `--site` names another by its address or its label.
 
 **Load** takes a few minutes (about four for Multi-category retail) and runs on our side. You can leave the page and come back, and `ivn demo` follows a load that is still running. The screen shows the stage it has reached (*Stores*, *Catalogue*, *Stock*, *People*, *Past sales*, *Checking*), with the pack's notes under **Details**. It then shows the pack's logins: each person's till ID and password.
+
+![A load running: the stages Stores, Catalogue, Stock and People listed while the pack loads, and the line that says you can leave the page and come back](demo_data_load_running.png)
+
+![The finished load: the stages from Stores to Checking, the line saying everything the pack promises is in place, and the logins with each person's till ID, role and user. The picture hides the passwords; the screen shows them](demo_data_logins.png)
 
 **Then sell.** Open the till: your sandbox's address followed by `/pos`. The till asks for an *Associate ID* and an *Associate PIN*, and a pack's people have no PIN. So tap **Use your password instead** and sign in as `cashier1` with that password. Open a day (`Till-1` asks for a counted float) and ring a sale. If a load stops part-way, the pack reads **Partly loaded** and says what to do: **Load** finishes it and makes only what is missing, and **Remove** takes it off.
 
