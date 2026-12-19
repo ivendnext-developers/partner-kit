@@ -46,7 +46,7 @@ More: the [recipe](../../recipes/supplier_returns.md).
 
 What the app's own user may do, and no more: make a follow-up when a return is submitted. The install shows it: read and write on Purchase Receipt (the install gives a flow's user write on the record type that starts it; this flow reads the return and changes nothing on it) and create, read and write on the follow-up. It makes no key. *PP SRT Store* reads Purchase Receipt, so a store's person opens the return from its follow-up; *PP SRT Buyer* reads Purchase Receipt too, and picks a Supplier, a store or a debit note in a filter or a field (Select only).
 
-The app books nothing. The return posts the stock as before, and your accounts book the supplier's credit as before (a debit note made from the return, in iVendNext Desk or in your accounting system); the follow-up's *Credit amount* is a note for the buyer. A supplier returns no money through it. It needs iVendNext on version 16: a version 15 site refuses the whole app.
+The app books nothing. The return posts the stock as before, and your accounts book the supplier's credit as before (a debit note made from the return, in iVendNext Desk or in your accounting system); the follow-up's *Credit amount* is a note for the buyer. A supplier returns no money through it. It needs iVendNext on version 16: a version 15 site refuses the whole app. The customers' release 26.12.0 has no automation flows: there the install warns *'automation_flows' is not a kind this product installs* and installs the rest, so no follow-up is made by itself, and the buyer adds one for each return with **+ Add Return follow-up**.
 
 ## Run it
 

@@ -17,7 +17,7 @@ verified: 2026-12-19 · laptop (11 tests, every canary RED) · our test bench, v
 A follow-up record of your manifest's own, made by an automation flow when a return to a supplier is submitted, that fetches the return's supplier, store, date and value, moved by a workflow (*Raised*, *Collected*, *Disputed*, *Credited*, *Closed*) whose steps each need the field they record; a report of those still open and a bell 14 days after the return.
 
 ## Limits
-- Version 16 only.
+- Version 16 only. On the customers' release 26.12.0, which has no automation flows, the install leaves the flow out: the buyer adds each follow-up by hand.
 - It books nothing: the accounts book the supplier's credit as before (a debit note made from the return), and the buyer picks it on the follow-up.
 - A return made before the install gets its follow-up by hand.
 
