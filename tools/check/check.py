@@ -186,8 +186,12 @@ def _left_out(folder: pathlib.Path, m: dict) -> list[str]:
     pkg = [x for x in m.get("package") or [] if isinstance(x, str)]
     if m.get("runs") != "function" or not pkg or not all((folder / x).exists() for x in pkg):
         return []
+    def mine(f):    # what the hosting zips and what the app holds: never a hidden folder (`.samples/`, ivn's base copies)
+        parts = f.relative_to(folder).parts
+        return not SKIP.intersection(parts) and not any(x.startswith(".") for x in parts)
+
     shipped = sorted({f for x in pkg for f in ([folder / x] if (folder / x).is_file() else (folder / x).rglob("*.py"))
-                      if f.suffix == ".py" and not SKIP.intersection(f.relative_to(folder).parts)})
+                      if f.suffix == ".py" and mine(f)})
     home = next((x.rstrip("/") for x in pkg if (folder / x).is_dir()), pathlib.PurePosixPath(pkg[0]).parent.as_posix())
     carried = {f.stem for f in shipped} | {d for f in shipped for d in f.relative_to(folder).parts[:-1]}
     bad = []
@@ -200,8 +204,7 @@ def _left_out(folder: pathlib.Path, m: dict) -> list[str]:
         names |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module and not n.level}
         for name in sorted(names - carried - set(getattr(sys, "stdlib_module_names", ()))):
             found = [p for p in (folder / f"{name}.py", folder / name / "__init__.py") if p.is_file()]
-            found += [p for p in sorted(folder.rglob(f"{name}.py")) if p not in found
-                      and not SKIP.intersection(p.relative_to(folder).parts)]
+            found += [p for p in sorted(folder.rglob(f"{name}.py")) if p not in found and mine(p)]
             if found:
                 where = found[0].relative_to(folder).as_posix()
                 fix = f"add {where} to \"package\"" if where.startswith(home + "/") else f"move {where} under {home}/"
