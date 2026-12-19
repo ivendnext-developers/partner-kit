@@ -2,7 +2,7 @@
 
 This app works out each consignor's share of what sold, and pays each sold line once. A resale or consignment store sells pieces it does not own. Each piece belongs to a consignor, who is owed a set share of what it sold for. The app keeps the consignors, names the consignor on each item, and works each payout out from the retailer's till sales and Desk invoices: what sold, less what came back, at the share. **Each sold line is paid once:** the app never puts a line on a second payout, and marks a payout paid only after its service has checked every line again. The app locks a paid payout, which prints as the consignor's statement.
 
-![A payout worked out: three pieces sold at the tills, each at its share](screenshots/04_payout.png)
+![A payout worked out on a v16 demo site: two pieces at the consignor's share, Paid with and Paid on filled, and Pay under Actions](screenshots/04_payout.png)
 
 **Industries:** Grocery, Thrift and resale
 
@@ -57,7 +57,12 @@ ivn try
 ### 1.3.0
 
 - **Paying is the workflow's own step**, so the retailer sees and can change who pays in the Workflow Builder (give *Pay this payout* the same roles, under Retail Desk Action, so the button follows the step). An Accounts Manager takes **Pay** under *Actions* once the payout is worked out and *Paid with* and *Paid on* are filled: the payout reads **Paying**. The step's webhook (v16) has the service check it exactly as *Pay this payout* did, against what is owed now, and move it to **Paid**, or back to **Draft** with *Why it was not paid* saying what to do (*Work the payout out again*). Nothing is paid twice: a second delivery, two at once, or a payout already moved changes nothing.
-- *Pay this payout* stays, on a draft or a payout left *Paying* (a v15 site installs the step without its webhook). A payout that still reads *Paying* after a reload a minute later: press *Pay this payout*, or take **Back to draft**.
+- *Pay this payout* stays, on a draft or a payout left *Paying* (a site whose installer writes the step without its task never calls the webhook: every v15 site, and v16 release 26.12.0, walked 19 Dec). A payout that still reads *Paying* after a reload a minute later: press *Pay this payout*, or take **Back to draft**.
+- Choose **Pay**, never the app's own **PP CSG Paid**: anyone who holds the app's role (the Administrator holds every role) is offered it from *Draft* beside **Pay**, and **PP CSG Paid** marks the payout paid without the check. Give the app's role to no person.
+
+![The payout Paid, the manager under Marked paid by and its lines counted](screenshots/07_paid.png)
+
+![A payout sent back to Draft by the step after a sale was canceled: Why it was not paid says to work it out again](screenshots/08_not_paid.png)
 - A retailer whose administrator changed the 1.2 workflow keeps theirs: *Pay this payout* pays as before. To take the step, add it whole (the *Paying* state, the Pay step with its webhook task, and the moves out of *Paying*), or not at all.
 - One retailer: the service says at its start when `PP_PAYING_SECRET` is not set.
 - An update from 1.2 keeps the three services on and consented; the new webhook's secret reaches the hosted service at the connect. One retailer: set `PP_PAYING_SECRET`.
