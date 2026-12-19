@@ -22,15 +22,23 @@ A charity or thrift store takes donated goods in at its door, and the donor ofte
 
 The table is **What they dropped off**: **Give receipt** shows only once a row names its kind or what it is, so no receipt is given for nothing.
 
-When staff save it, the donation gets the number `DON-00001` and the state **Received**.
+When staff save it, the donation gets the number `DON-00001` and the state **Received**. (On release 26.12.0, right after typing in the goods table, the first click on **Save** can do nothing: a second click saves, and Ctrl+S saves at the first press. The **Donations** page is opened from Desk search: it is not added to the menu.)
 2. **The receipt.** Add the goods first, then press **Give receipt**: the donation moves to **Receipt given**. **Print** opens the donor receipt (the donation's default print format): the receipt under the Letter Head chosen in the print window. From now on the donor, the store, the day and the goods cannot change.
 3. **A mistake.** **Cancel**: by store staff while the donation is **Received**, by a store manager once its receipt was given. A canceled donation keeps its number and prints as no receipt. The store never deletes one.
 4. **Into stock.** The Material Receipt that takes the sorted goods into the store names the donation in its **Donation** field.
 5. **What came in.** The report **PP DON Donations** lists every donation that is not canceled, newest first.
 
-![A donation on a demo site](../samples/s57_donation_intake/screenshots/02_donation.png)
+![The Donations page on release 26.12.0: today's count, the donations, No receipt yet and the report](../samples/s57_donation_intake/screenshots/05_donations_page.png)
 
-![The donor receipt under the store's letter head](../samples/s57_donation_intake/screenshots/03_receipt.png)
+![A new donation on a fresh install: the donor first, then the door, the day and Receipt](../samples/s57_donation_intake/screenshots/06_new_donation.png)
+
+![The goods dropped off: one row, 1 Box of children's winter coats in good condition](../samples/s57_donation_intake/screenshots/07_goods.png)
+
+![The Donation list: each donation's donor, step, customer's name, door and day](../samples/s57_donation_intake/screenshots/02_donation.png)
+
+![The donor receipt: the door and the day, the donor, the goods, and no value stated](../samples/s57_donation_intake/screenshots/03_receipt.png)
+
+![No receipt yet: the donations still Received whose Receipt is Wanted, oldest first](../samples/s57_donation_intake/screenshots/08_no_receipt_yet.png)
 
 ![A Material Receipt naming the donation](../samples/s57_donation_intake/screenshots/04_stock_entry.png)
 
