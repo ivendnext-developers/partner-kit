@@ -57,6 +57,9 @@ ivn try
 ### 1.4.0
 
 - **No person can take a payout to Paid without the check** (the walk of 19 Dec). The app's own steps, **PP CSG Paid** and **PP CSG Not paid**, were offered to anyone holding the app's role, the Administrator too, and **PP CSG Paid** skipped the check. Now each needs the mark the service writes after its check (a hidden *Checked move*) and the payout last saved by the app's own user, so **Actions** shows a person only **Pay** and **Drop** on a draft, **Back to draft** on a payout being paid. The service moves a payout in two writes, the mark, then the step.
+
+![The Administrator's Actions on a draft payout, on release 26.12.0: Pay and Drop, no Paid](screenshots/09_actions.png)
+
 - **What a payout being paid says.** Desk shows no state's message, so the Pay step writes it into **Being paid**, under the summary while the payout reads *Paying*: reload in a moment; if it still reads *Paying*, press *Pay this payout* (release 26.12.0 installs the step without its task, so there it always stays *Paying* until you do). *Why it was not paid* sits under the summary on an updated site too (the record type's field order).
 - An update from 1.3 keeps every payout as it is and the three services on and consented. On release 26.12.0 the update replaces a workflow the retailer's administrator changed with this one: they make their change again. From 27.1.0 an update keeps theirs: then add in the Workflow Builder, on both **PP CSG Paid** steps, the condition `doc.checked_move == "Paid" and (doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))` (on **PP CSG Not paid**, the same with `"Not paid"`).
 - Deploy the 1.4.0 service before any site updates: the 1.3 service writes the step in one save, which the new conditions refuse.
@@ -69,7 +72,7 @@ ivn try
 
 ![The payout Paid, the manager under Marked paid by and its lines counted](screenshots/07_paid.png)
 
-![A payout sent back to Draft by the step after a sale was canceled: Why it was not paid says to work it out again](screenshots/08_not_paid.png)
+![A payout sent back to Draft after a sale was canceled: Why it was not paid, under the summary, says to work it out again](screenshots/08_not_paid.png)
 - A retailer whose administrator changed the 1.2 workflow keeps theirs: *Pay this payout* pays as before. To take the step, add it whole (the *Paying* state, the Pay step with its webhook task, and the moves out of *Paying*), or not at all.
 - One retailer: the service says at its start when `PP_PAYING_SECRET` is not set.
 - An update from 1.2 keeps the three services on and consented; the new webhook's secret reaches the hosted service at the connect. One retailer: set `PP_PAYING_SECRET`.

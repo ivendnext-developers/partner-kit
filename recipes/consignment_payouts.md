@@ -24,7 +24,7 @@ A resale or consignment store sells pieces that it does not own, and pays each c
 
 ![The payout Paid: the manager under Marked paid by](../samples/s61_consignment_payouts/screenshots/07_paid.png)
 
-![A payout sent back to Draft after a sale was canceled, with Why it was not paid](../samples/s61_consignment_payouts/screenshots/08_not_paid.png)
+![A payout sent back to Draft after a sale was canceled, with Why it was not paid under the summary](../samples/s61_consignment_payouts/screenshots/08_not_paid.png)
 
 ![The payout statement](../samples/s61_consignment_payouts/screenshots/05_statement.png)
 
