@@ -220,20 +220,23 @@ class Applier:
         return None
 
     def other_stores(self, req: dict) -> str | None:
-        """Why a store's yes is not enough (store app only): the request's price list is also sold from at another store
-        (an enabled POS Profile with another warehouse), so the price would change there too. A price list has no store."""
+        """Why a store's yes is not enough (store app only), a price list having no store: the request's list is not the one
+        its store sells from (its POS Profile's), or another store also sells from it (an enabled POS Profile with another
+        warehouse; another counter of the same store is the store), so the price would change elsewhere too."""
         if not self.shape.stores:
             return None
         plist, own = req.get("price_list"), req.get("store") or ""
+        mine = (self.door.doc("POS Profile", own) or {}) if own else {}
+        why = [] if mine.get("selling_price_list") == plist else [f"{own or 'the store'} does not sell from {plist}"]
         rows = self.door.rows("POS Profile", ["name", "selling_price_list", "warehouse", "disabled"],
                               [["selling_price_list", "=", plist]])
-        here = (self.door.doc("POS Profile", own) or {}).get("warehouse") if own else None
+        here = mine.get("warehouse")
         others = sorted(r["name"] for r in rows if r["name"] != own and not r.get("disabled")
-                        and not (here and r.get("warehouse") == here))      # another counter of the same store is the store
-        if not others:
-            return None
-        shown = ", ".join(others[:3]) + (f" and {len(others) - 3} more" if len(others) > 3 else "")
-        return f"{plist} is also the price at {len(others)} other {'store' if len(others) == 1 else 'stores'} ({shown})"
+                        and not (here and r.get("warehouse") == here))
+        if others:
+            shown = ", ".join(others[:3]) + (f" and {len(others) - 3} more" if len(others) > 3 else "")
+            why.append(f"{plist} is also the price at {len(others)} other {'store' if len(others) == 1 else 'stores'} ({shown})")
+        return "; ".join(why) or None
 
     def over_limit(self, req: dict, figures: dict) -> str | None:
         """The approver's own limit (the Approval Rule of the person who approved for the store)."""
@@ -259,11 +262,12 @@ class Applier:
             why = "; ".join(w for w in (self.below_floor(req, item, figs), self.other_stores(req)) if w)
             change = change_pct(D(req.get("new_rate")), D(figs.get("price_now")))
             moves = f" A change of {change}% from {figs['price_now']}." if change is not None else ""
-            note = (f"{GOES}: {why}." if why else "") + moves
+            note = (f"{GOES}: {why}. Head office approves it." if why else "") + moves
             return self._write(req, dict(figs, service_note=note.strip()), "worked out")
         if self.shape.apply_from[state] == "store":
-            if (req.get("service_note") or "").startswith(WAIT):
-                return "waiting"                            # held for head office: a later save by anyone changes nothing
+            if (req.get("service_note") or "").startswith(WAIT):   # held for head office: a later save by anyone sets
+                self._write(req, figs, "waiting")                   # nothing; head office reads the figures as they are
+                return "waiting"
             why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs)
             if why:
                 return self._write(req, dict(figs, service_note=f"{WAIT}: {why}. Head office approves it."), "held")

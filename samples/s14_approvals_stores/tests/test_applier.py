@@ -27,7 +27,8 @@ class FakeDoor:
                                     (("Milk", "Dairy"), ("Dairy", "Food"), ("Food", ""))},
                      "Price List": {"SELL": {"name": "SELL", "currency": "KES"}, "BUY": {"name": "BUY", "currency": "KES"}},
                      "Item Price": {}, shape.request: {}, shape.floor: {}, shape.rule: {},
-                     "Retail Device Trust": {}, "POS Profile": {}}
+                     "Retail Device Trust": {},
+                     "POS Profile": {"Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"}}}
 
     @staticmethod
     def _ok(row, filters):
@@ -187,7 +188,7 @@ class Stores(Base):
         r = self.door.request("Requested", 110.0)
         self.app.handle(r)
         self.assertEqual(self.door.req(r)["service_note"], "Goes to head office: the margin 36.36% is below the 40% floor for "
-                                                           "Dairy. A change of 10.00% from 100.00.")
+                                                           "Dairy. Head office approves it. A change of 10.00% from 100.00.")
         self.door.req(r).update(workflow_state="IVENDNEXT APS Store Approved", modified_by="manager@x")
         self.assertEqual(self.app.handle(r), "held")
         self.assertTrue(self.door.req(r)["service_note"].startswith(A.WAIT))
@@ -251,7 +252,28 @@ class Stores(Base):
         r = self.door.request("Requested", 110.0)
         self.app.handle(r)
         self.assertEqual(self.door.req(r)["service_note"], "Goes to head office: SELL is also the price at 2 other stores "
-                                                           "(Store B, Store C). A change of 10.00% from 100.00.")
+                                                           "(Store B, Store C). Head office approves it. A change of 10.00% "
+                                                           "from 100.00.")
+
+    def test_a_list_the_store_does_not_sell_from_goes_to_head_office(self):
+        self.door.data["Price List"]["WEB"] = {"name": "WEB", "currency": "KES"}       # no till sells from it
+        self.door.price("WEB", 100.0)
+        r = self.door.request("Requested", 110.0, price_list="WEB")
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["service_note"], "Goes to head office: Store A does not sell from WEB. Head office "
+                                                           "approves it. A change of 10.00% from 100.00.")
+        r2 = self.door.request("Store Approved", 110.0, price_list="WEB")
+        self.assertEqual(self.app.handle(r2), "held")
+        self.assertEqual(len(self.door.rows_of("WEB")), 1)
+
+    def test_a_held_request_whose_price_is_changed_shows_the_new_figures(self):
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5}
+        r = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r), "held")
+        self.door.req(r).update(new_rate=104.0, modified_by="manager@x")          # the manager corrects the price
+        self.assertEqual(self.app.handle(r), "waiting")
+        self.assertEqual((self.door.req(r)["margin_pct"], self.door.req(r)["service_note"][:23]), ("32.69", A.WAIT))
+        self.assertEqual(len(self.door.rows_of("SELL")), 1)
 
     def test_a_list_only_this_store_sells_from_stays_the_stores_to_approve(self):
         self.shared()
