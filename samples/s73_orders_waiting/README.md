@@ -14,7 +14,7 @@ Every quarter of an hour the app's service follows the orders taken at the till 
 
 Only the service moves a line between *Waiting*, *In stock*, *Stock was there* and *Closed*. Staff take one step, *Customer told*. The workspace **Customer orders waiting** opens **Open customer orders**, every line not yet closed, oldest order first.
 
-![The list on a demo site (release 26.12.0): a line In stock for a customer, 2 units still to hand over at the store](screenshots/01_list.png)
+![Open customer orders on a demo site (release 26.12.0, 0.2.0): a line In stock for a customer, 2 units still to hand over at the store](screenshots/01_list.png)
 
 ![A line In stock: the customer, the phone the till keeps for them, the order, where it was taken and the store that hands it over](screenshots/02_line.png)
 
