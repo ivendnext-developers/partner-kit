@@ -8,12 +8,14 @@ also run on sites where that task does not (v15), and which date a price and cou
 For one request, read through ``door`` (``app.Door``, or a test's fake), in its state:
 
   REQUESTED                  the figures: price now, cost from a buying list, margin at the new price, units sold in the
-                             last four weeks and the margin change at those units; in the store app, a price below its
-                             item group's margin floor says it goes to head office.
+                             last four weeks and the margin change at those units, and the change in percent; in the
+                             store app, a price below its item group's margin floor, or on a price list another store
+                             also sells from, says it goes to head office.
   APPROVED (company app),    the price written on its list from the day it takes effect (a new Item Price row; the row
   HEAD OFFICE APPROVED,      in force before ends the day before; a row already dated that day is updated), then the
-  STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, or a change beyond the
-                             approver's limit, waits for head office instead, and says why.
+  STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, on a list another store
+                             sells from, or a change beyond the approver's limit, waits for head office instead, and says
+                             why; once waiting, it waits for head office whoever saves it.
 
 ``rollout`` counts, for each request set in the last 30 days, the tills selling from its price list (in either app: a price
 list has no store) that have been in touch with the site since the price was written (``Retail Device Trust.last_contact``:
@@ -53,6 +55,11 @@ def money(v: Decimal | None, places: int = 2) -> str | None:
 
 def day(v) -> str:
     return str(v or "")[:10]
+
+
+def pct(v: Decimal) -> str:
+    """A percent as a person writes it: 15, 12.5 (never 15.0)."""
+    return f"{v.normalize():f}"
 
 
 class Shape:
@@ -208,17 +215,36 @@ class Applier:
         got = floor_for(item.get("item_group") or "", self.parents(), self.floors())
         m = D(figures.get("margin_pct"))
         if got and (m is None or m < got[1]):
-            return (f"the margin {m}% is below the {got[1]}% floor for {got[0]}" if m is not None
-                    else f"{got[0]} has a {got[1]}% floor and the item has no cost on a buying price list")
+            return (f"the margin {m}% is below the {pct(got[1])}% floor for {got[0]}" if m is not None
+                    else f"{got[0]} has a {pct(got[1])}% floor and the item has no cost on a buying price list")
         return None
+
+    def other_stores(self, req: dict) -> str | None:
+        """Why a store's yes is not enough (store app only), a price list having no store: the request's list is not the one
+        its store sells from (its POS Profile's), or another store also sells from it (an enabled POS Profile with another
+        warehouse; another counter of the same store is the store), so the price would change elsewhere too."""
+        if not self.shape.stores:
+            return None
+        plist, own = req.get("price_list"), req.get("store") or ""
+        mine = (self.door.doc("POS Profile", own) or {}) if own else {}
+        why = [] if mine.get("selling_price_list") == plist else [f"{own or 'the store'} does not sell from {plist}"]
+        rows = self.door.rows("POS Profile", ["name", "selling_price_list", "warehouse", "disabled"],
+                              [["selling_price_list", "=", plist]])
+        here = mine.get("warehouse")
+        others = sorted({r.get("warehouse") or r["name"] for r in rows if r["name"] != own and not r.get("disabled")
+                         and not (here and r.get("warehouse") == here)})   # a store is its warehouse: two tills, one store
+        if others:
+            shown = ", ".join(others[:3]) + (f" and {len(others) - 3} more" if len(others) > 3 else "")
+            why.append(f"{plist} is also the price at {len(others)} other {'store' if len(others) == 1 else 'stores'} ({shown})")
+        return "; ".join(why) or None
 
     def over_limit(self, req: dict, figures: dict) -> str | None:
         """The approver's own limit (the Approval Rule of the person who approved for the store)."""
         rules = self.door.rows(self.shape.rule, ["user", "level", "limit_pct"], [["user", "=", req.get("modified_by") or ""]])
         lim = D(rules[0].get("limit_pct")) if rules and rules[0].get("level") == "Store" else None
-        pct = change_pct(D(req.get("new_rate")), D(figures.get("price_now")))
-        if lim and pct is not None and pct > lim:
-            return f"a change of {pct}% is above {req['modified_by']}'s limit of {lim}%"
+        change = change_pct(D(req.get("new_rate")), D(figures.get("price_now")))
+        if lim and change is not None and change > lim:
+            return f"a change of {change}% is above {req['modified_by']}'s limit of {pct(lim)}%"
         return None
 
     def handle(self, name: str) -> str:
@@ -233,12 +259,16 @@ class Applier:
         item = self.door.doc("Item", req["item"]) or {}
         figs = self.figures(req, item, today)
         if state == self.shape.requested:
-            why = self.below_floor(req, item, figs)
-            return self._write(req, dict(figs, service_note=f"{GOES}: {why}." if why else ""), "worked out")
+            why = "; ".join(w for w in (self.below_floor(req, item, figs), self.other_stores(req)) if w)
+            change = change_pct(D(req.get("new_rate")), D(figs.get("price_now")))
+            moves = f" A change of {change}% from {figs['price_now']}." if change is not None else ""
+            note = (f"{GOES}: {why}. Head office approves it." if why else "") + moves
+            return self._write(req, dict(figs, service_note=note.strip()), "worked out")
         if self.shape.apply_from[state] == "store":
-            if (req.get("service_note") or "").startswith(WAIT) and req.get("modified_by") == self.me:
-                return "waiting"                            # held already, and nobody has touched it since
-            why = self.below_floor(req, item, figs) or self.over_limit(req, figs)
+            if (req.get("service_note") or "").startswith(WAIT):   # held for head office: a later save by anyone sets
+                self._write(req, figs, "waiting")                   # nothing; head office reads the figures as they are
+                return "waiting"
+            why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs)
             if why:
                 return self._write(req, dict(figs, service_note=f"{WAIT}: {why}. Head office approves it."), "held")
         eff = max(day(req.get("effective_from")) or today, today)
