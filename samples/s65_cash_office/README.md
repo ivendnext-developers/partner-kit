@@ -2,7 +2,9 @@
 
 This app runs the cash office in iVendNext Desk: the safe, the banking, cash audits and till differences, everything between the till drawer and the bank. The cash-office clerk opens the day's **safe day**, counts the safe and presses **Work out the safe**. The app adds up the day from the retailer's till days and closes: the floats issued, the pick-ups to the safe (cash taken out of a till during the day) and the change given out of it, the cash each cashier counted at the close, and the banking handed over. It adds the clerk's petty cash lines and shows the difference. It also adds up the store expenses the tills paid out that day against the store's limit. The same press makes a **variance review** for each till close that is over or short; one above the store's limit is treasury's to accept. The clerk closes the day, and later hands the banking over, with the workflow's own steps, which the retailer's administrator can change. The clerk then prepares the **banking** by notes and coins, prints the **Cash collection receipt** and hands it to the cash-in-transit crew, who sign it. A **cash audit** reads the managers' spot counts of the tills and checks the safe. The app books nothing to the ledger.
 
-![A safe day worked out on a demo site: the floats issued and the till closes of one store's day](screenshots/01_safe_day.png)
+![A safe day worked out on a demo site (release 26.12.0): the floats issued, a pick-up and the till closes of one store's day](screenshots/01_safe_day.png)
+
+![The same safe day's till expenses against the store's limit, over by 5.00, with its reason](screenshots/04_till_expenses.png)
 
 **Industries:** every industry
 
@@ -31,8 +33,9 @@ More: the [recipe](../../recipes/cash_office.md).
 **The customer sets:**
 
 - which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master);
-- each store's *Treasury above* and *Till expenses above* (on the Warehouse);
+- each store's *Treasury above* and *Till expenses above* (on the Warehouse; whoever sets them needs the role that may change a warehouse, often *Item Manager*: *System Manager* alone meets *Page warehouse not found*);
 - the cash method's notes and coins (on its Mode of Payment, *Currency Denomination*);
+- how far a cashier's count may be off at the close (the cashier's *POS Shift Profile*, *Variance Allowed*): at 0 the till refuses any close whose count differs, so no review is made;
 - the roles: Accounts Users keep the safe and the banking; Retail Managers accept the reviews and run the audits; Accounts Managers accept the reviews sent to treasury and reopen a closed safe day.
 
 Whoever chooses a store on a safe day or an audit needs *Select* on Warehouse: give it to Retail Manager and Accounts Manager in Role Permissions Manager where your site has not.
