@@ -28,6 +28,14 @@ Withdrawn later, the consent's **Activity** keeps what it was:
 
 ![The consent withdrawn, with its history: Status from Given to Withdrawn, and the date](screenshots/02_history.png)
 
+A data request, as the App library's copy shows it on release 26.12.0: store staff record it from the customer's form (its **Connections** tab, **+** beside *Data request* under *Consent*), and a Sales Manager moves it under **Actions**, each step refused until its note is written (*How the identity was checked is required.*):
+
+![A new data request: the customer, the request, how it arrived, the date received and the date to answer by](screenshots/03_data_request.png)
+
+![An answered request to see the data: how the identity was checked, what was done, Closed ticked](screenshots/04_answered.png)
+
+![Open data requests: the open requests, the soonest date to answer by first](screenshots/05_open_requests.png)
+
 ## Ask before you send
 
 `ask.py` is the sender's whole check, standard library only: copy it unchanged.
