@@ -43,7 +43,7 @@ Its *Status* is *Proposed* until the supplier accepts, then *Agreed*. The press 
 
 An unchanged result is not written again.
 
-![A promotion funding's results after Work out, on a demo site: units, sales, discount, the funding with its cap, net cost, margin and lift](../samples/s70_supplier_funding/screenshots/01_results.png)
+![A promotion funding's results after Work out, on a demo site: units, sales, discount, funding, net cost, margin, and Lift in units reading No sales before for a new item](../samples/s70_supplier_funding/screenshots/01_results.png)
 
 ![The other promotions on the same item and store in the same days](../samples/s70_supplier_funding/screenshots/02_clashes.png)
 
@@ -68,7 +68,7 @@ A promotion that no supplier pays for gets its results the same way. Make a *Pro
 
 The *Promotion results* list then shows the retailer's own promotions beside the funded ones, so the team compares them in one place.
 
-![The Promotion results list: two promotions of the retailer's own, with no supplier, beside two funded ones, each with its dates and units sold](../samples/s70_supplier_funding/screenshots/05_results_list.png)
+![The Promotion results list at 1440 pixels: a funding of the retailer's own promotion and a funded one, each with its units sold, sales before tax, discount, funding, net cost, margin and Lift in units](../samples/s70_supplier_funding/screenshots/05_results_list.png)
 
 On a promotion suppliers fund in part, a funding of your own with no items gives the whole promotion's units, sales and lift; its net cost and margin leave out what the suppliers pay, so read them beside their fundings.
 

@@ -2,7 +2,7 @@
 
 This app works out supplier-funded promotions: who pays, the claim, and the results. In a grocery chain, suppliers pay for a large share of promotions. A supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion, the retailer claims that money from the supplier. With this app, the funding is a record, **Promotion funding**, beside the promotion the retailer already made in iVendNext Desk. One press works out the promotion's results. Once the promotion has ended, the press also works out the **Supplier claim** that the buyer sends: by store and item, from what each sale gave on the promotion, with units returned taken off and the cap applied. A promotion of the retailer's own, which no supplier pays for, gets the same results with *The supplier pays* set to *Nothing (our own promotion)*, and never a claim.
 
-![A promotion funding's results after Work out, on a demo site: 8 units sold, sales before tax, the discount given, the funding capped at 150.00 (175.00 before the cap), net cost, margin with funding and lift](screenshots/01_results.png)
+![A promotion funding's results after Work out, on a demo site: 2 units sold, 6.30 before tax, 0.70 discount given, funding 0.50, net cost 0.20, cost and margin with funding, and Lift in units reading No sales before for a new item](screenshots/01_results.png)
 
 **Industries:** Grocery
 
