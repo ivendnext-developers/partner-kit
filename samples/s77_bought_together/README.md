@@ -44,12 +44,16 @@ More: the [recipe](../../recipes/bought_together.md).
 
 **Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
 
+![Three suggestions for a charcoal grill on a demo site (release 26.12.0): charcoal, cabbage and firelighters, each with its sales, share and times](screenshots/01_suggested.png)
+
+![The till after the grill is scanned, once the charcoal was accepted: Goes well with, Add or No thanks](screenshots/02_till_offer.png)
+
 **The customer sets, in this order:**
 
-1. On **Item Group**, tick **Suggest companions for its items** on the groups of considered buys (barbecues, phones, drills, wine). A group under a ticked group is ticked with it. Tick them before the first count: a group ticked later counts from that night on. Never tick everyday staples: the till offers an item's companions on **every** scan of it, and rings each scan of it as a line of its own.
+1. On **Item Group**, tick **Suggest companions for its items** on the groups of considered buys (barbecues, phones, drills, wine). A group under a ticked group is ticked with it. Tick them all at one sitting: the first count starts within 15 minutes of the first tick, and a group ticked after it counts from that night on. Never tick everyday staples: the till offers an item's companions on **every** scan of it, and rings each scan of it as a line of its own. This needs a role that may change an item group, such as *Item Manager*: with *System Manager* alone, Desk answers *Page item-group not found*.
 2. Give the role **PP BTG Merchandiser** to whoever keeps your items' companions. They read and decide the suggestions and the counts; *Select* on Item comes with the role, for the list's filter.
-3. The first count reads the last 13 weeks of till sales, a day at a time over the next passes; after that, one count a night. A count that made suggestions sends each merchandiser one e-mail.
-4. Open **Bought-together suggestion** (*PP BTG Suggestion*) in Desk and click *Suggested* in the list (its **Workflow State**), tick the rows to keep and take **Actions** → **Accept** (or **Reject**). Within 15 minutes the till offers an accepted one; click *Not added* afterwards to see any the item refused, and why.
+3. Within 15 minutes of the first tick, the first count reads the last 13 weeks of till sales, a day at a time (a very large site's over a few 15-minute passes); after that, one count a night. A count reads the sales made up to ten minutes before it starts; later ones wait for the next count. A count that made suggestions sends each merchandiser one e-mail, through the site's outgoing e-mail account (with none, the suggestions are still made).
+4. Open **Bought-together suggestion** (*PP BTG Suggestion*) in Desk (type *Bought-together* in Desk's search bar) and click *Suggested* in the list's **Status** column, tick the rows to keep and take **Actions** → **Accept** (or **Reject**). Within 15 minutes the till offers an accepted one; click *Not added* afterwards to see any the item refused, and why.
 
 What the app's role may do, and no more:
 

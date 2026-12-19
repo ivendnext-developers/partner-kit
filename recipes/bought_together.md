@@ -8,9 +8,11 @@ The till offers an item's companions when it is scanned: rows in the item's *Cro
 
 ## Steps
 
-1. Add a field on Item Group, a tick, that makes its items (and those of the groups under it) **main items**: only they get suggestions. A main item rings each scan as a line of its own and offers its companions on every scan, so the retailer ticks considered buys, never staples.
+1. Add a field on Item Group, a tick, that makes its items (and those of the groups under it) **main items**: only they get suggestions. A main item rings each scan as a line of its own and offers its companions on every scan, so the retailer ticks considered buys, never staples. The retailer ticks it with a role that may change an item group, such as *Item Manager* (*System Manager* alone meets *Page item-group not found*).
+
+   ![An item group of barbecues on a demo site (release 26.12.0), Suggest companions for its items ticked](../samples/s77_bought_together/screenshots/04_group_tick.png)
 2. Make three record types of your own: a *Tally* per main item and week (its baskets, when it was last counted up to, and a child table of the most bought companions), a *Suggestion* per main item and companion (its figures), and a *Run* per count (what it read and whether it is *Done*).
-3. Put a workflow on the suggestion: the merchandiser's *Accept* and *Reject* (and *Suggest again*), and two steps your app's own role takes: *Added* and *Refused*.
+3. Put a workflow on the suggestion: the merchandiser's *Accept* and *Reject* (and *Suggest again*), and two steps your app's own role takes: *Added* and *Refused*. The Administrator holds every role, so Desk offers them those two steps under **Actions** too: give each a condition only your service's save meets (S77 0.1.0's have none yet), or a hand *Added* marks a suggestion *Offered* with no companion row on the item.
 4. A hosted function on a 15-minute schedule (below).
 
 ## The count
@@ -23,16 +25,21 @@ Once a day, at an hour on the site's own clock (System Settings' time zone), or 
 4. For each main item counted, add up its tallies over 13 weeks and measure each companion: baskets with both, its share of the main item's baskets, and how many times as often as in all baskets (its baskets over the 13 weeks, `count(distinct …)` of the sales grouped by item, against all the baskets). Suggest those that pass the three bars, at most three open, the most bought first; never one on the item, one suggested before, or one the till will not offer.
 5. Delete the tallies and runs older than 13 weeks, and write the run.
 
+![A run on a demo site: read from 13 weeks back to ten minutes before it started, 6 sales read, 3 suggestions made](../samples/s77_bought_together/screenshots/03_run.png)
+
 ## The suggestions
 
-The suggestion's list in Desk is the merchandiser's screen: filter *Suggested*, tick, **Actions** → **Accept**. Each pass reads the *Accepted* ones, reads each item, appends a companion row after the rows already there (sent back as they were, the till's option rows included), and saves the item with the `modified` it read: a save someone made meanwhile is refused (`TimestampMismatchError`) and the suggestion waits for the next pass. A companion the till would not offer, or one the item refuses, goes to *Not added* with the reason; the merchandiser fixes it and takes *Accept* again.
+The suggestion's list in Desk is the merchandiser's screen: filter *Suggested*, tick, **Actions** → **Accept**.
+
+![The merchandiser's list on a demo site: three suggestions for a grill, with their sales, share and times](../samples/s77_bought_together/screenshots/01_suggested.png)
+ Each pass reads the *Accepted* ones, reads each item, appends a companion row after the rows already there (sent back as they were, the till's option rows included), and saves the item with the `modified` it read: a save someone made meanwhile is refused (`TimestampMismatchError`) and the suggestion waits for the next pass. A companion the till would not offer, or one the item refuses, goes to *Not added* with the reason; the merchandiser fixes it and takes *Accept* again.
 
 ## Limits
 
 - Companion rows have no store column: an accepted companion is offered at every store.
 - The till offers companions on every scan of a main item.
 - Only POS Invoices are baskets: the till's sales and the Desk's own POS screen.
-- A group ticked after the first count counts from that night on.
+- The first count starts at the first pass after the first tick; a group ticked after it counts from that night on.
 
 ## Make it your own
 
