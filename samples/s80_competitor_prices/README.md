@@ -30,7 +30,7 @@ More: the [recipe](../../recipes/competitor_prices.md).
 
 **The customer sets, in this order:**
 
-1. The role **PP CPC Pricing** for the pricing team and the store managers who read the index (the install makes it with no user). A store manager limited to their store by a User Permission on Warehouse sees only their store's checks and index rows, and the whole chain's. Anyone who checks prices needs a Handheld login or a Desk login and nothing more. Each handheld signed in uses one handheld licence.
+1. The role **PP CPC Pricing** for the pricing team and the store managers who read the index (the install makes it with no user). A store manager limited to their store by a User Permission on Warehouse sees only their store's checks and index rows, and the whole chain's. Anyone who checks prices needs a Handheld login, or a Desk login with any role the site already gives store staff (such as *Stock User*): the page needs no role of its own, but the site lets a user with no role at all into neither Desk nor the page (*Not Permitted*). Each handheld signed in uses one handheld licence.
 2. **Competitor** (iVendNext's own list of competitors): add each competitor once, by the name staff call it. The page offers every competitor on the list; each competitor's checks are listed under it.
 3. Nothing on each handheld (iVendNext release 27.1.0 or later): once the app is installed, **Apps** on iVendNext Handheld's home lists **Competitor prices**. A partner running the service for one retailer sets `IVN_HANDHELD_SECRET` and `IVN_DESK_SECRET`, handed back at install as `pp_cpc:sub:handheld` and `pp_cpc:sub:desk`.
 4. Open the page with a signal before leaving for a competitor's store: checks made without one are kept on the device and sent with **Send again**.
@@ -53,10 +53,16 @@ The tests: `python3 -m unittest discover -s samples/s80_competitor_prices/tests 
 
 ## Try it
 
-- In Desk, add a competitor (*Competitor*, *FreshMart*).
-- On iVendNext Handheld, tap **Apps**, then **Competitor prices**; or in Desk open *Partner pages*, then *Competitor prices*, and pick the store. Pick *FreshMart*, scan an item with a price on the store's till, type a lower price and save: the list under the scan box says *we are … dearer*.
+- In Desk, add a competitor (search *Competitor*, **Add Competitor**, *FreshMart*).
+- On iVendNext Handheld, tap **Apps**, then **Competitor prices**; or in Desk type *Partner page* in the search box at the top, open it, tap *Competitor prices* and pick the store (typing *Competitor prices* in the search box finds nothing). Pick *FreshMart*, scan an item with a price on the store's till, type a lower price and save: the list under the scan box says *we are … dearer*.
 - Scan the same item again and type another price: only the newest check of the week counts.
-- Within the hour, *Price index by week* has a row for the store and one for the whole chain.
+- Within the hour, *Price index by week* has a row for the store and one for the whole chain (its **Store** is blank).
+
+![The page in Desk on a phone, on a demo site (release 26.12.0): an item found, ours 3.20 a Each, their price typed, Their promotion, Not stocked there and Save](screenshots/01_phone_check.png)
+
+![The checks under the scan box on the phone: theirs, ours and how much dearer or cheaper](screenshots/02_phone_list.png)
+
+![Price index by week after the hourly pass: a whole-chain row and a row per store for each competitor](screenshots/03_index.png)
 
 ## How it knows who is checking
 

@@ -17,7 +17,7 @@ It changes no iVendNext Handheld screen: *Competitor prices* is the app's own pa
 ## Steps
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP CPC Pricing*, a separate user for the app, and the page in both places, and hands the service their secrets.
-2. **Give *PP CPC Pricing*** to the pricing team and the store managers who read the index. Anyone who checks needs a Handheld login or a Desk login and nothing more. Each handheld signed in uses one handheld licence.
+2. **Give *PP CPC Pricing*** to the pricing team and the store managers who read the index. Anyone who checks needs a Handheld login, or a Desk login with any role the site already gives store staff (such as *Stock User*): the page needs no role of its own, but a user with no role at all is not let into Desk (*Not Permitted*). Each handheld signed in uses one handheld licence.
 3. **Add the competitors** once, for the whole chain, in *Competitor*.
 4. **On each handheld**, nothing (iVendNext release 27.1.0 or later): **Apps** on the Handheld's home lists *Competitor prices*.
 
@@ -35,6 +35,10 @@ The service works the check out at once:
 - **Our cost:** the store's Bin `valuation_rate` for the item, else the item's, times the unit's conversion factor.
 - The gap, the item index (ours ÷ theirs × 100) and both margins; and the ticks the index sums (*counted*, *dearer here*, *cheaper here*, *same price*, *no price of ours*), so a week's index is one grouped read.
 
+![The page on a phone, on a demo site (release 26.12.0): the item found with our price for the unit, their price typed](../samples/s80_competitor_prices/screenshots/01_phone_check.png)
+
+The service works a check out once, when it arrives. A price a person changes by hand on a check in Desk is not worked out again: the check's gap and the index keep the price the page sent (a System Manager may change a check; the walk of 1.0.1 met it). Tell people to correct a check by making it again, or mark the figures read only in your copy.
+
 Of one week's checks of an item at a store against a competitor, keep only the newest (by when it was made) *In the index*: each save reads them all and keeps the newest, so two checkers saving at once settle on the same one.
 
 A check made with no signal keeps the device's time (sent in UTC, read on the site's clock) when it is a real time within the last week and not ahead of the site's clock, so it counts in its own week. Our price is still the one of the day it arrived: say so on the check.
@@ -42,6 +46,8 @@ A check made with no signal keeps the device's time (sent in UTC, read on the si
 ## The index
 
 Every hour, for each week with a check changed in the last 26 hours, read the week's checks in the index with the record API's own sums (`sum(counted) as n_counted`, `sum(our_counted) as n_our_counted` …, grouped by `store, competitor, currency`), work out one row per store and competitor, add the stores' rows of one currency for the whole chain, and write only the rows whose figures changed. Name each row by its key (week, store and competitor; or week, *Whole chain*, competitor and currency), so two passes make one row. A row whose checks are all gone is set to nothing.
+
+![Price index by week on a demo site: a whole-chain row (Store blank) and a row per store for each competitor](../samples/s80_competitor_prices/screenshots/03_index.png)
 
 The pass also works out checks someone else wrote (*Worked out* unticked): a partner's data service that collects competitors' published prices online writes them as checks with *Where it was seen* set to *Online*, each under the store whose price it is compared with, and one index covers both. The pass works out up to 2,000 such checks an hour (200 at a time).
 
