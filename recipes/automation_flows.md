@@ -1,6 +1,6 @@
 # Automation flows: your app keeps its own records in step, with no service
 
-A customer wants your app's own count, status or follow-up record to change when one of their records changes: an order submitted, a request approved, a record cancelled. Until now that took a service of yours, hosted somewhere, reading the event feed and writing back with a key. On a version 16 site your manifest can carry the rule instead, as an **automation flow**: the site runs it a moment after the save, as your app's own user, and nothing of yours is hosted.
+A customer wants your app's own count, status or follow-up record to change when one of their records changes: an order submitted, a request approved, a record cancelled. Until now that took a service of yours, hosted somewhere, reading the event feed and writing back with a key. On a version 16 site at release 27.1.0 or later your manifest can carry the rule instead, as an **automation flow**: the site runs it a moment after the save, as your app's own user, and nothing of yours is hosted.
 
 The worked example is the POS app's own sample [`22_a_flow_that_keeps_the_apps_own_count.json`](../contracts/extension_contracts/samples/package_manifest/accepted/22_a_flow_that_keeps_the_apps_own_count.json): when a Purchase Order is submitted, add one to the app's *Orders placed* on the order's supplier, make one of the app's follow-up records, and tell the order's owner.
 
@@ -83,9 +83,9 @@ At install, the consent names each flow in words: what starts it, what each step
 - **Your next version** rewrites a flow in place and keeps the administrator's *Enabled* as they left it. A flow you change or add is shown for consent again; a flow you drop is switched off. A flow the administrator deleted stays deleted.
 - A flow belongs to the administrator who agreed to it, who gets a note if the site switches it off after ten failed runs in a row.
 
-## Version 16 only
+## Release 27.1.0 or later, version 16 only
 
-A flow runs on version 16 sites. A version 15 site refuses the whole package with one line: *automation_flows needs iVendNext on version 16: this site's version has no automation flows*. `ivn check` reads a flow anywhere. If your app must also install on version 15, keep the service until those customers move.
+A flow in a package runs on version 16 sites from release 27.1.0; release 26.12.0 installs the rest of the package without its flows, and warns *'automation_flows' is not a kind this product installs*. A version 15 site refuses the whole package with one line: *automation_flows needs iVendNext on version 16: this site's version has no automation flows*. `ivn check` reads a flow anywhere. If your app must also install on version 15, keep the service until those customers move.
 
 ## What it may not do
 
@@ -106,7 +106,7 @@ A customer's administrator, or your implementer, can build a flow in Desk on the
 
 If all they want is a note when a store's day closes, that is a plain **Notification** (*Send Alert On*: *Submit*, on *POS Closing Entry*), on version 15 too. A flow earns its place when it does more: for example, on *POS Closing Entry*, *Doc Submitted*, one step *Assign to User*, with **Assign To** the area manager and **Description** *Review the day's close*. When a store closes its day, the close lands on the area manager's to-do list, with a bell note that it was assigned to them.
 
-On a site with the iVendNext POS app the administrator's step list also offers **Apply the approved price**: it sets an item's selling price from a record's `item`, `price_list` and `new_rate`, the same task an approval step runs ([A step that acts](approvals.md#a-step-that-acts)). A package's flow may not name it.
+From release 27.1.0, on a site with the iVendNext POS app the administrator's step list also offers **Apply the approved price**: it sets an item's selling price from a record's `item`, `price_list` and `new_rate`, the same task an approval step runs ([A step that acts](approvals.md#a-step-that-acts)). A package's flow may not name it.
 
 Keep an administrator's flow to the close or a goods receipt, never on every sale: a flow on the till's own records is matched inside the till's save. If the match meets an error, it is logged and the close still saves.
 
@@ -119,8 +119,8 @@ ivn check
 ivn try
 ```
 
-On your version 16 sandbox, read the flow in the install's consent, then submit a Purchase Order. Within a minute the supplier shows *Orders placed* 1, one follow-up record is made, and the order's owner has the bell note. Untick **Enabled** on the flow, submit another order: nothing more is counted.
+On your version 16 sandbox at release 27.1.0 or later, read the flow in the install's consent, then submit a Purchase Order. Within a minute the supplier shows *Orders placed* 1, one follow-up record is made, and the order's owner has the bell note. Untick **Enabled** on the flow, submit another order: nothing more is counted.
 
 ## What to tell the customer
 
-When an order is submitted, the app counts it on the supplier, makes a follow-up record and tells the person who placed the order, inside your iVendNext, with nothing hosted outside. It runs as the app's own user with only the rights the install shows; it may change purchase orders because it reads them to make the follow-up, and it changes nothing on them. Your administrator can switch it off on the flow's record, and the app's next version keeps that choice. It needs your site on version 16.
+When an order is submitted, the app counts it on the supplier, makes a follow-up record and tells the person who placed the order, inside your iVendNext, with nothing hosted outside. It runs as the app's own user with only the rights the install shows; it may change purchase orders because it reads them to make the follow-up, and it changes nothing on them. Your administrator can switch it off on the flow's record, and the app's next version keeps that choice. It needs iVendNext's January 2027 release (27.1.0) or later.

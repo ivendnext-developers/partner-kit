@@ -103,7 +103,7 @@ A customer asks you for four things. Do you build four apps in four containers, 
 
 - **The install creates your records.** The chain's administrator installs your manifest, and iVendNext creates each record type, field, role and button that it lists. A new version is an update, not a schema migration that you run.
 - **The install makes a user for your app.** The install makes this user if your manifest has an event feed, or lists in `app_user_rights` the till rights that its user needs.
-  - The user is `<app>@integration.example` (or `@integration.invalid`, where an install before POS build 2.1.0.769 made it). It works through the API only, and it has one role, `<PREFIX> Integration`.
+  - The user is `<app>@integration.example` (or `@integration.invalid`, where an install before release 27.1.0 made it). It works through the API only, and it has one role, `<PREFIX> Integration`.
   - The install gives that role read on every record type that your app's feed follows (POS build `2.1.0.691` or later). Any right beyond a read is a `role_rights` entry in your manifest: the chain grants none.
   - With `app_user_rights`, the install also gives that user a Retail Permission with only those rights, *Is Device User* (called *Is POS User* before iVendNext release 27.1.0), a row for every store and a Shift Profile (POS build `2.1.0.682` or later).
   - Nobody makes or chooses this user, and nobody can sign in with it. The hosting decides whether the chain's user license counts it, and has not yet confirmed it. A site at its user limit refuses the install, and names the license ([the event feed recipe](../recipes/event_feed.md)).

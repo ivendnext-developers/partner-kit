@@ -4,6 +4,8 @@ This page has one entry for each iVendNext POS release train, newest first. Each
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
+Customers get builds in releases. Release 26.12.0 (17 December) carries builds up to 2.1.0.767; builds 2.1.0.769 and later, and every *v16* line in their entries below, come with release 27.1.0 (21 January). A site on 26.12.0 shows its till app as *V3.0.0.791*, a number of the release line that does not compare with these builds: go by the release.
+
 ## Build 2.1.0.810 · 16 December
 
 - **A page for people who never open the Desk.** A page your app places in Desk may name a short address of its own (`page_route`, such as `/delivery`). A person who holds the page's role signs in on the retailer's site on their own phone and lands on it; with several pages they get a list. The Desk stays closed to them. Such a person is a **Limited user**: the retailer ticks *Is Limited User* on their login, which comes with iVendNext release 27.1.0 (January 2027). The install makes a role that you name only there without Desk access, and refuses an address the site already uses. Start with [who may open your page](../../recipes/partner_page.md#who-may-open-your-page); [S76, Store deliveries](../../samples/s76_deliveries/README.md) is the example.
@@ -22,7 +24,7 @@ A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.7
 
 - A partner check at a store whose cash rounds to a coin holds for the sale it saw. A cash sale with a check in scope now books at the coin on the first press; a basket changed after the check is still refused. The refusal the build 2.1.0.796 entry describes is gone.
 - `totals.grand_minor` in a check's call and in an `earn` call is the sale's total before rounding, at any store whose sales are rounded (it was the rounded total), so the same basket paid by card or in cash is one sale. The amount paid or refunded can differ from it by up to half a coin, on a return too, so a service that matched `grand_minor` to the amount paid should allow that half coin ([the partner check page](../../contracts/pages/partner_check.md), [the earn page](../../contracts/pages/earn.md)).
-- `run_report`'s `user` argument reads as that user on the v15 release customers run; a v16 site ignores it (the API page and the shop reports recipe now say so).
+- `run_report`'s `user` argument reads as that user on a v15 site; a v16 site, as every customer runs from release 26.12.0, ignores it (the API page and the shop reports recipe now say so).
 - Nothing else new for developers: the rest of this build changes only the till (each card part's figure from the server, the receipt's payment-discount lines, End of day, a basket set aside offline).
 
 ## Build 2.1.0.800 · 14 December

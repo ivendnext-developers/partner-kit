@@ -39,7 +39,7 @@ The service refuses and reports three kinds of rule: a rule whose lists are in t
 ## What iVendNext needs from you
 
 - **The role's rights:** read on Price List; read, create and write on Item Price ([the integration user recipe](integration_user.md)). Say what they reach: the key can change **any** item price in the retailer's iVendNext.
-- **A separate user for the app** on the feed registration (from POS version 2.1.0.667 the install makes it, `<app>@integration.example` (or `@integration.invalid` where an install before POS build 2.1.0.769 made it), and names it; the manifest's `role_rights` give its role the rights above from 2.1.0.691, so the administrator gives none). A key registered to two applications is refused.
+- **A separate user for the app** on the feed registration (from POS version 2.1.0.667 the install makes it, `<app>@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it), and names it; the manifest's `role_rights` give its role the rights above from 2.1.0.691, so the administrator gives none). A key registered to two applications is refused.
 - **The rule filled in and enabled**, after the service runs: its first pass writes every target price no person has set. A target list that already has prices keeps them (each is a person's price): to hand a list to the rule, end those prices first, or derive into a new list.
 
 ## Limits to tell the customer

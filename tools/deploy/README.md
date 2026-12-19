@@ -30,7 +30,7 @@ seconds (default 900). Python 3 standard library only.
 - **The site needs the install screen:** the POS app from commit `87812e14`. On a site without it, `deploy`
   stops at the check with *the site answered HTTP 417 to /api/method/ivendnext_mpos.api.extension_package.check: … Failed
   to get method …*. A manifest that carries label layouts or field rules on the receipt needs that app from commit
-  `7be4333b` (2026-10-10) or later: an older install screen refuses them, although the kit's checker passes them. A label layout that uses `{weight}` or `{unit_price}` needs `88512583` (2026-10-11) or later. A shelf talker's `{promo_price}`, `{regular_price}`, `{promo_end}` or `{promo_text}` needs POS build 2.1.0.791 or later.
+  `7be4333b` (2026-10-10) or later: an older install screen refuses them, although the kit's checker passes them. A label layout that uses `{weight}` or `{unit_price}` needs `88512583` (2026-10-11) or later. A shelf talker's `{promo_price}`, `{regular_price}`, `{promo_end}` or `{promo_text}` needs release 27.1.0 or later.
 - **Tests:** `python3 -m unittest discover -s tools/deploy/tests` — the whole tool over HTTP against a local stand-in
   site: no install request without `--consent`, the fingerprint echoed exactly, a refusal (yours or the site's) stops
   the run, the wait ends on every final status.

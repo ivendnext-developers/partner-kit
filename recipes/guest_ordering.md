@@ -24,7 +24,7 @@ Guests in quick service and full service expect to order from their phone at the
 
 ### Settings
 
-1. Install the manifest. It adds the settings (one per company, with a row per store), the code record, the print format *Table card*, the roles **PP GOR Manager** and **PP GOR Integration**, the button *Make code* and its service, and the feed registration that makes a separate user for the app (`pp_gor@integration.example` (or `pp_gor@integration.invalid` where an install before POS build 2.1.0.769 made it)).
+1. Install the manifest. It adds the settings (one per company, with a row per store), the code record, the print format *Table card*, the roles **PP GOR Manager** and **PP GOR Integration**, the button *Make code* and its service, and the feed registration that makes a separate user for the app (`pp_gor@integration.example` (or `pp_gor@integration.invalid` where an install before release 27.1.0 made it)).
 2. You set up nothing for the app's user. The manifest's `app_user_rights` set it up under the one consent:
    - a Retail Permission for the app, **PP GOR Integration**, with **open a check**, **add to a check** and **see the checks** only;
    - **Is Device User** beside *Is Desk User*;

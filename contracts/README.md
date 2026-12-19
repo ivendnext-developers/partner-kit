@@ -51,6 +51,8 @@ errors("desk_action", "answer", {"message": "Route assigned"})                  
 
 ## Where these files come from
 
+**The pages describe the development line, not a customer's release.** The commit they are copied at is a development build; a feature a page marks *v16* or a build from 2.1.0.769 on reaches customers with release 27.1.0, not with release 26.12.0 ([What is new](../site/pages/whats_new.md) says which release carries which builds).
+
 They are **copies** of files in the product's repository (`ivendnext/iVendNext_PWA`), taken at one commit (the payment connector's two files come from the payments app's repository, `ivendnext/iVendNext_Payments`, at one commit of its own); the commit
 and every file's source path are in [EXPORT_SOURCES.md](../EXPORT_SOURCES.md). Each page and the checker carries a
 header naming its source; the schemas and samples are JSON and cannot, so they are listed there. Only the links inside

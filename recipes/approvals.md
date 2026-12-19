@@ -14,7 +14,7 @@ The fastest way to a workflow is to draw it on a sandbox, signed in as your user
 ivn capture --site <your sandbox>
 ```
 
-Capture writes the workflow into `manifest.json` with its picture: `workflow_data`, the Builder's list of boxes, and each state's and step's `workflow_builder_id`, the box it is drawn as. The customer's administrator then opens it laid out, not as one row of boxes, on v15 and v16 alike. Capture does not bring a step's tasks (v16): name them on the step manually ([A step that acts](#a-step-that-acts)). A later capture keeps them.
+Capture writes the workflow into `manifest.json` with its picture: `workflow_data`, the Builder's list of boxes, and each state's and step's `workflow_builder_id`, the box it is drawn as. From release 27.1.0 the customer's administrator then opens it laid out, not as one row of boxes, on v15 and v16 alike; on 26.12.0 it opens as one row. Capture does not bring a step's tasks (v16): name them on the step manually ([A step that acts](#a-step-that-acts)). A later capture keeps them.
 
 ![A workflow laid out in the Workflow Builder](../samples/s14_approvals_stores/screenshots/01_the_flow_in_the_builder.png)
 
@@ -52,7 +52,7 @@ In `manifest.json`, under `workflows`:
 - **`condition_words`:** the condition in your words, for the administrator who reads the package before installing: the install screen reads *Approve is offered only when the order total, in the company's currency, is over 50,000* (the step's action name, then your words) instead of *its condition is met*, and the code stays under *Show details*. Optional; plain text of 1 to 140 characters, with no `<`, `>`, `"` or `&` (`ivn check` and the shop's *Check* refuse any other). From release 27.1.0; on release 26.12.0, or older, the site installs the step and does not show the words.
 - **`send_email_alert`:** 1 mails whoever may act next.
 - `workflow_data` and `workflow_builder_id`: the picture, as captured. Leave them out and the Builder draws the flow in one row.
-- **v16's three switches:** `enable_action_confirmation: 1` asks for a confirmation before a step; a state's `send_email: 0` mails nobody when a document reaches it (1 is the default); a step's `send_email_to_creator: 1` also mails the person who raised the document when they may take that step themselves. A site without one ignores it.
+- **Three switches from release 27.1.0:** `enable_action_confirmation: 1` asks for a confirmation before a step; a state's `send_email: 0` mails nobody when a document reaches it (1 is the default); a step's `send_email_to_creator: 1` also mails the person who raised the document when they may take that step themselves. A site without one ignores it.
 
 A role the site does not have is made at install, empty, for the customer to give to staff.
 

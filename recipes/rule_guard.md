@@ -80,7 +80,7 @@ A check before payment is the last decision on a sale before the till takes mone
 
 ## When more than one app checks the sale
 
-A store may have several apps that check one Pay. From the development line's build 2.1.0.798 the till asks every check at an address in scope **at once** and reads the answers in each check's `sequence`; before it, they were asked one after the other and their times added up.
+A store may have several apps that check one Pay. From release 27.1.0 (build 2.1.0.798) the till asks every check at an address in scope **at once** and reads the answers in each check's `sequence`; before it, they were asked one after the other and their times added up.
 
 - **Pay waits for the slowest check, not the sum.** With two checks of a second each, the check at Pay took 2.1 seconds in turn and 1.1 seconds together (in our test, with two stand-in checks).
 - **The first refusal in `sequence` is the one the cashier reads**, whichever check answered first.

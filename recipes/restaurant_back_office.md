@@ -102,7 +102,7 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
 - **Adds each hold to the settings.** Each choice that leaves something out (*No Onion*) gets a row under *Holds* naming the ingredient.
 - Gives the role allowed to book back-dated stock if Stock Settings limits it. The app's rights are in the sample's manifest (`role_rights`).
 - Sets the ingredients' expense account (their Item Defaults or their Item Group) to their cost of goods sold account, if that is where they want the ingredients booked; the app sends no account.
-- For a service they run (not hosted), presses **Generate Keys** on the app's user (`pp_rbo@integration.example`, or `pp_rbo@integration.invalid` where an install before POS build 2.1.0.769 made it) and gives the service that key. The site hands a hosted service its key.
+- For a service they run (not hosted), presses **Generate Keys** on the app's user (`pp_rbo@integration.example`, or `pp_rbo@integration.invalid` where an install before release 27.1.0 made it) and gives the service that key. The site hands a hosted service its key.
 - Presses *Issue ingredients* each day after the close, and counts their stock before working out a period's food cost.
 
 ## Limits

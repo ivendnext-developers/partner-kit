@@ -29,7 +29,7 @@ On **My sites**, press **Demo data** on your sandbox. In a terminal, use `ivn de
 
 ![The finished load: the stages from Stores to Checking, the line saying everything the pack promises is in place, and the logins with each person's till ID, role and user. The picture hides the passwords; the screen shows them](demo_data_logins.png)
 
-**Then sell.** Open the till: your sandbox's address followed by `/pos`. The till asks for an *Associate ID* and an *Associate PIN*, and a pack's people have no PIN. So tap **Use your password instead** and sign in as `cashier1` with that password. Open a day (`Till-1` asks for a counted float) and ring a sale. If a load stops part-way, the pack reads **Partly loaded** and says what to do: **Load** finishes it and makes only what is missing, and **Remove** takes it off.
+**Then sell.** Open the till: your sandbox's address followed by `/pos`. The till asks for an *Associate ID* and an *Associate PIN*, and a pack's people have no PIN. So tap **Use your password instead** and sign in as `cashier1` with that password. Open a day (`Till-1` asks for a counted float) and ring a sale. If a load stops, the pack says so in red with what to do next: **Load** carries on where it stopped and makes only what is missing. A pack that stopped after making its company reads **Partly loaded**, and **Remove** takes it off.
 
 **Reset** closes any till day left open on the pack's tills, tops its stock up, and puts its prices and card balances back. The sales you rang stay in the books.
 
