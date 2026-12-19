@@ -7,19 +7,20 @@ asks: Staff capture competitors' prices by scanning in the aisle, and we see a p
 status: ready-with-limits
 door: partner-page
 blocked-by: -
-recipe: recipes/store_tasks.md
-sample: none
+recipe: recipes/competitor_prices.md
+sample: samples/s80_competitor_prices
 request: -
 related: store-checklists
-verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
+verified: run 2026-12-19 · on our version 16 bench (S80)
 ---
 ## What you build
-A page of yours opened under **Apps** on iVendNext Handheld (release 27.1.0), as the card *store-checklists* does: staff pick the competitor, scan or search the item and type the price, kept as your own records; your report builds the index.
+A page of yours opened under **Apps** on iVendNext Handheld (release 27.1.0) and in Desk: staff pick the competitor, scan or search the item, see your store's own price (the till's `item_prices`) and type theirs, kept as one record per item checked; an hourly pass of your service keeps a weekly index by store and competitor, and for the whole chain. The sample does all of it.
 
 ## Limits
-- The page needs a connection, and a person who signs in to iVendNext Handheld or iVendNext Desk.
-- Scanning a barcode inside the page is your page's own: not run.
+- The page needs a connection to open, and a person who signs in to iVendNext Handheld or iVendNext Desk; checks made without a signal wait on the device.
+- A phone's camera is not read: the handheld's scanner, a code typed or a name searched.
 - No Handheld screen changes: the page is yours, framed under **Apps** (the card *extend-handheld*).
+- Prices on competitors' websites are a partner's data service, written as checks.
 
 ## Tell the customer
-Staff record competitor prices on the handheld in the aisle, and the price index is built from them.
+Staff record competitor prices on the handheld in the aisle, beside your own price, and a weekly price index by store and for the whole chain is kept for you.

@@ -359,5 +359,11 @@
    "app": "ivendnext_seg",
    "title": "Customer segments"
   }
+ ],
+ "s80_competitor_prices": [
+  {
+   "app": "ivendnext_cpc",
+   "title": "Competitor price checks"
+  }
  ]
 }

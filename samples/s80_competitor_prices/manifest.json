@@ -1,0 +1,671 @@
+{
+ "manifest_version": 2,
+ "app": "pp_cpc",
+ "prefix": "PP CPC",
+ "title": "Competitor price checks",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Competitors' shelf prices checked by scanning, beside your own store's price, and a weekly price index. A page, Competitor prices, opens under Apps on iVendNext Handheld (sent the signed-in user and the store chosen there, open to every Handheld user) and as a Desk page for every Desk user: the checker picks the competitor, scans or searches the item, types their price and saves. The service, outside your site, reads the till's own list price for the item at the store's till profile (item_prices: no pricing rule, no price row written), the store's stock valuation and the item, and writes one PP CPC Check per item checked: both prices, the gap, the item index, both margins. Its hourly pass works out checks written by someone else (a partner's online prices) and keeps one PP CPC Index per week, store and competitor, and one per week, competitor and currency for the whole chain: our total over theirs times 100, their promotions counted beside it. The competitors are the site's own Competitor list (CRM), which the pricing team keeps. The install makes the roles PP CPC Pricing and PP CPC Integration and the app's own user, named on the feed registration; role_rights give PP CPC Integration read on Competitor, Item, POS Profile, Bin and System Settings, and PP CPC Pricing read, write and create on Competitor. It writes no price, posts nothing and reads no customer. allowed_urls is the programme bench's address; a partner writes its own.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/cpc/hh/",
+  "https://host.docker.internal:8125/cpc/desk/"
+ ],
+ "doctypes": [
+  {
+   "name": "PP CPC Check",
+   "autoname": "CPC-.#######",
+   "title_field": "item_name",
+   "show_title_field_in_link": 1,
+   "sort_field": "checked_at",
+   "sort_order": "DESC",
+   "search_fields": "item_name,competitor,store",
+   "description": "One competitor's shelf price for one item, seen by a price checker (or written online by a partner's data service), beside your own store's price. The service fills the figures when the check reaches iVendNext.",
+   "fields": [
+    {
+     "fieldname": "section_check",
+     "fieldtype": "Section Break",
+     "label": "The check"
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Your store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "The store whose price list the check compares with."
+    },
+    {
+     "fieldname": "competitor",
+     "fieldtype": "Link",
+     "label": "Competitor",
+     "options": "Competitor",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_standard_filter": 1,
+     "description": "Blank when the code scanned names no item in iVendNext: the code is kept in Scanned."
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "length": 140,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "scanned",
+     "fieldtype": "Data",
+     "label": "Scanned",
+     "length": 64,
+     "description": "The code the checker scanned or typed."
+    },
+    {
+     "fieldname": "unit",
+     "fieldtype": "Data",
+     "label": "Unit",
+     "length": 40,
+     "read_only": 1,
+     "description": "The unit a tap on the item rings at the till: both prices are for one of it."
+    },
+    {
+     "fieldname": "column_their",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "their_price",
+     "fieldtype": "Currency",
+     "label": "Their price",
+     "in_list_view": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "their_promotion",
+     "fieldtype": "Check",
+     "label": "Their promotion",
+     "default": "0",
+     "description": "Their price was a promotion: counted beside the index, not in it."
+    },
+    {
+     "fieldname": "not_stocked",
+     "fieldtype": "Check",
+     "label": "Not stocked there",
+     "default": "0"
+    },
+    {
+     "fieldname": "source",
+     "fieldtype": "Select",
+     "label": "Where it was seen",
+     "options": "In store\nOnline",
+     "default": "In store"
+    },
+    {
+     "fieldname": "checked_by",
+     "fieldtype": "Link",
+     "label": "Checked by",
+     "options": "User",
+     "read_only": 1
+    },
+    {
+     "fieldname": "checked_at",
+     "fieldtype": "Datetime",
+     "label": "Checked at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "week",
+     "fieldtype": "Date",
+     "label": "Week of",
+     "read_only": 1,
+     "description": "The Monday of the week the check was made: the index's week."
+    },
+    {
+     "fieldname": "section_ours",
+     "fieldtype": "Section Break",
+     "label": "Ours, worked out when the check reached iVendNext"
+    },
+    {
+     "fieldname": "our_price",
+     "fieldtype": "Currency",
+     "label": "Our price",
+     "in_list_view": 1,
+     "read_only": 1,
+     "options": "currency",
+     "description": "The till's own list price at the store for the unit, before promotions; blank: the store has no price for it."
+    },
+    {
+     "fieldname": "gap",
+     "fieldtype": "Currency",
+     "label": "Their price less ours",
+     "in_list_view": 1,
+     "read_only": 1,
+     "options": "currency",
+     "description": "Below 0: we are dearer by this much."
+    },
+    {
+     "fieldname": "item_index",
+     "fieldtype": "Float",
+     "label": "Item index",
+     "read_only": 1,
+     "description": "Our price ÷ theirs × 100: above 100, we are dearer."
+    },
+    {
+     "fieldname": "price_list",
+     "fieldtype": "Link",
+     "label": "Price list",
+     "options": "Price List",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_margin",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "cost",
+     "fieldtype": "Currency",
+     "label": "Our cost",
+     "read_only": 1,
+     "options": "currency",
+     "description": "The store's stock valuation of the item for the unit (else the item's); blank when there is none."
+    },
+    {
+     "fieldname": "our_margin",
+     "fieldtype": "Percent",
+     "label": "Our margin",
+     "depends_on": "cost",
+     "read_only": 1,
+     "description": "(Our price − our cost) ÷ our price. Shown only when there is a cost: with none, a report reads 0."
+    },
+    {
+     "fieldname": "margin_at_theirs",
+     "fieldtype": "Percent",
+     "label": "Margin at their price",
+     "depends_on": "cost",
+     "read_only": 1,
+     "description": "What our margin would be at their price."
+    },
+    {
+     "fieldname": "in_index",
+     "fieldtype": "Check",
+     "label": "In the index",
+     "default": "0",
+     "read_only": 1,
+     "description": "The newest check of this item at this store against this competitor this week: the one the index counts."
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_service",
+     "fieldtype": "Section Break",
+     "label": "Kept by the service",
+     "collapsible": 1
+    },
+    {
+     "fieldname": "worked_out",
+     "fieldtype": "Check",
+     "label": "Worked out",
+     "default": "0",
+     "read_only": 1,
+     "description": "Unticked on a check written by someone else (a partner's online prices): the hourly pass works it out."
+    },
+    {
+     "fieldname": "client_key",
+     "fieldtype": "Data",
+     "label": "Device key",
+     "length": 64,
+     "unique": 1,
+     "read_only": 1,
+     "description": "The page's own key for this check, so a check sent twice is kept once."
+    },
+    {
+     "fieldname": "counted",
+     "fieldtype": "Check",
+     "label": "Counted",
+     "default": "0",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "dearer_here",
+     "fieldtype": "Check",
+     "label": "Dearer here",
+     "default": "0",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "cheaper_here",
+     "fieldtype": "Check",
+     "label": "Cheaper here",
+     "default": "0",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "same_price",
+     "fieldtype": "Check",
+     "label": "Same price",
+     "default": "0",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "no_price",
+     "fieldtype": "Check",
+     "label": "No price of ours",
+     "default": "0",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "our_counted",
+     "fieldtype": "Currency",
+     "label": "Our price counted",
+     "hidden": 1,
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "their_counted",
+     "fieldtype": "Currency",
+     "label": "Their price counted",
+     "hidden": 1,
+     "read_only": 1,
+     "options": "currency"
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP CPC Pricing",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP CPC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP CPC Index",
+   "autoname": "field:index_key",
+   "title_field": "index_key",
+   "sort_field": "week",
+   "sort_order": "DESC",
+   "search_fields": "competitor,store",
+   "description": "One week's price index for a store and a competitor, and for the whole chain, kept by the service every hour from the week's checks. Above 100, we are dearer.",
+   "fields": [
+    {
+     "fieldname": "index_key",
+     "fieldtype": "Data",
+     "label": "Index",
+     "length": 180,
+     "unique": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "week",
+     "fieldtype": "Date",
+     "label": "Week of",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1,
+     "description": "Blank on the whole chain's row."
+    },
+    {
+     "fieldname": "competitor",
+     "fieldtype": "Link",
+     "label": "Competitor",
+     "options": "Competitor",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "whole_chain",
+     "fieldtype": "Check",
+     "label": "Whole chain",
+     "default": "0",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "price_index",
+     "fieldtype": "Float",
+     "label": "Price index",
+     "in_list_view": 1,
+     "read_only": 1,
+     "description": "Our total ÷ their total × 100, over the items both sell at a normal price: above 100, we are dearer. 0 when no item was compared (Items compared 0)."
+    },
+    {
+     "fieldname": "items_compared",
+     "fieldtype": "Int",
+     "label": "Items compared",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "our_total",
+     "fieldtype": "Currency",
+     "label": "Our total",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "their_total",
+     "fieldtype": "Currency",
+     "label": "Their total",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "column_counts",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "dearer_here",
+     "fieldtype": "Int",
+     "label": "Dearer here",
+     "read_only": 1
+    },
+    {
+     "fieldname": "cheaper_here",
+     "fieldtype": "Int",
+     "label": "Cheaper here",
+     "read_only": 1
+    },
+    {
+     "fieldname": "same_price",
+     "fieldtype": "Int",
+     "label": "Same price",
+     "read_only": 1
+    },
+    {
+     "fieldname": "promotions",
+     "fieldtype": "Int",
+     "label": "Their promotions",
+     "read_only": 1,
+     "description": "Left out of the index."
+    },
+    {
+     "fieldname": "not_stocked",
+     "fieldtype": "Int",
+     "label": "Not stocked there",
+     "read_only": 1
+    },
+    {
+     "fieldname": "no_price",
+     "fieldtype": "Int",
+     "label": "No price of ours",
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP CPC Pricing",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP CPC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "Competitor",
+   "link_doctype": "PP CPC Check",
+   "link_fieldname": "competitor",
+   "group": "Checks"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP CPC Check",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/competitor_prices.html#checks"
+  },
+  {
+   "doc_type": "PP CPC Index",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/competitor_prices.html#the-index"
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP CPC Price index by week",
+   "ref_doctype": "PP CPC Index",
+   "report_type": "Report Builder",
+   "columns": [
+    "week",
+    "store",
+    "competitor",
+    "price_index",
+    "items_compared",
+    "dearer_here",
+    "cheaper_here",
+    "promotions",
+    "not_stocked",
+    "no_price",
+    "currency"
+   ],
+   "filters": [],
+   "order_by": "week desc"
+  },
+  {
+   "name": "PP CPC Competitor price checks",
+   "ref_doctype": "PP CPC Check",
+   "report_type": "Report Builder",
+   "columns": [
+    "checked_at",
+    "store",
+    "competitor",
+    "item_name",
+    "unit",
+    "their_price",
+    "our_price",
+    "gap",
+    "item_index",
+    "our_margin",
+    "margin_at_theirs",
+    "their_promotion",
+    "not_stocked",
+    "in_index",
+    "checked_by"
+   ],
+   "filters": [],
+   "order_by": "checked_at desc"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP CPC Competitor prices feed",
+   "description": "the competitor prices service reads the competitor list, items and stores and writes the checks and index as this user",
+   "events": [
+    "Competitor"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "handheld",
+   "point": "page",
+   "label": "Competitor prices",
+   "endpoint_url": "https://host.docker.internal:8125/cpc/hh/",
+   "page_placement": "Handheld page",
+   "page_roles": [],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  },
+  {
+   "key": "desk",
+   "point": "page",
+   "label": "Competitor prices",
+   "endpoint_url": "https://host.docker.internal:8125/cpc/desk/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "Desk User"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Competitor",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Competitor",
+   "role": "PP CPC Pricing",
+   "rights": [
+    "read",
+    "write",
+    "create"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP CPC Check": "Competitor price check",
+    "PP CPC Index": "Competitor price index",
+    "PP CPC Price index by week": "Price index by week",
+    "PP CPC Competitor price checks": "Competitor price checks",
+    "PP CPC Competitor prices feed": "Competitor prices feed"
+   }
+  }
+ ]
+}

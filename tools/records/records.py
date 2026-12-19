@@ -296,6 +296,8 @@ A_LABEL = "the word here is a field's, a view's or a header's label, not the rec
 SKIP = {
     "DocType": "a record type's definition, which this tool reads; not a business record",
     "Error Log": "the site's own error log, which the sign-in tool reads for a failed sign-in",
+    "Competitor": "the engine's list of competitors (CRM), which S80 reads for its page and the retailer keeps in Desk; a "
+                  "master with a name and a website, not a business record",
     "Deleted Document": "a housekeeping step for the retailer's administrator in a sample's walk; no app reads or writes it",
     "Data Export": "a Desk tool named as one more way a register's columns are read",
     "Retail Drawer Spot Count": "the till's own record of a manager's count of a drawer during its day (S65 reads it for a cash "
