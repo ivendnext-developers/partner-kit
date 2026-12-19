@@ -1,5 +1,6 @@
 """The price-change applier against an in-memory site, no network: the figures, the price written from its day, the
-store's yes held for head office below the floor or beyond the limit, and the tills counted.
+store's yes held for head office below the floor, on a price list another store sells from, or beyond the limit, and the
+tills counted.
 
     python3 -m unittest discover -s samples/s14_approvals_stores/tests -p 'test_*.py'
 """
@@ -185,7 +186,8 @@ class Stores(Base):
         self.floor("Dairy", 40)                  # the item is in Milk, under Dairy: the nearest floor counts
         r = self.door.request("Requested", 110.0)
         self.app.handle(r)
-        self.assertEqual(self.door.req(r)["service_note"], "Goes to head office: the margin 36.36% is below the 40% floor for Dairy.")
+        self.assertEqual(self.door.req(r)["service_note"], "Goes to head office: the margin 36.36% is below the 40% floor for "
+                                                           "Dairy. A change of 10.00% from 100.00.")
         self.door.req(r).update(workflow_state="IVENDNEXT APS Store Approved", modified_by="manager@x")
         self.assertEqual(self.app.handle(r), "held")
         self.assertTrue(self.door.req(r)["service_note"].startswith(A.WAIT))
@@ -219,9 +221,9 @@ class Stores(Base):
         self.assertIn("a change of 10.00% is above manager@x's limit of 5%", self.door.req(r)["service_note"])
 
     def test_every_till_selling_from_the_list_is_counted_not_only_the_stores(self):
-        self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL"},
-                                         "Store B": {"name": "Store B", "selling_price_list": "OTHER"},
-                                         "Store A2": {"name": "Store A2", "selling_price_list": "SELL"}}
+        self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
+                                         "Store B": {"name": "Store B", "selling_price_list": "OTHER", "warehouse": "WB"},
+                                         "Store A2": {"name": "Store A2", "selling_price_list": "SELL", "warehouse": "WA"}}
         for n, c, store in (("t1", f"{TODAY} 10:05:00", "Store A"), ("t2", f"{TODAY} 08:00:00", "Store A2"),
                             ("t3", f"{TODAY} 11:00:00", "Store B")):
             self.door.data["Retail Device Trust"][n] = {"name": n, "device_label": f"Till {n[1]}", "status": "Enrolled",
@@ -234,7 +236,76 @@ class Stores(Base):
         self.assertEqual(self.app.rollout("2026-11-01"), {"requests": 1, "written": 0})
 
 
+    # item 16h (the walk of 19 Dec on a box whose stores all sell from one list): a store's yes is that store's price only
+    def shared(self):
+        self.door.data["POS Profile"] = {
+            "Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
+            "Store A fresh": {"name": "Store A fresh", "selling_price_list": "SELL", "warehouse": "WA"},  # the same store
+            "Store B": {"name": "Store B", "selling_price_list": "SELL", "warehouse": "WB"},
+            "Store C": {"name": "Store C", "selling_price_list": "SELL", "warehouse": "WC"},
+            "Store D": {"name": "Store D", "selling_price_list": "SELL", "warehouse": "WD", "disabled": 1},
+            "Store E": {"name": "Store E", "selling_price_list": "OWN-E", "warehouse": "WE"}}
+
+    def test_a_list_another_store_sells_from_goes_to_head_office_naming_them(self):
+        self.shared()
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["service_note"], "Goes to head office: SELL is also the price at 2 other stores "
+                                                           "(Store B, Store C). A change of 10.00% from 100.00.")
+
+    def test_a_list_only_this_store_sells_from_stays_the_stores_to_approve(self):
+        self.shared()
+        for n in ("Store B", "Store C"):
+            self.door.data["POS Profile"][n]["selling_price_list"] = "OTHER"
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["service_note"], "A change of 10.00% from 100.00.")   # another counter, a closed store
+        self.door.req(r).update(workflow_state="IVENDNEXT APS Store Approved", modified_by="manager@x")
+        self.assertEqual(self.app.handle(r), "set")
+
+    def test_a_stores_yes_on_a_shared_list_before_the_pass_is_held(self):
+        self.shared()
+        r = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertEqual(self.door.req(r)["service_note"], "Waiting for head office: SELL is also the price at 2 other stores "
+                                                           "(Store B, Store C). Head office approves it.")
+        self.assertEqual(len(self.door.rows_of("SELL")), 1)               # no price written
+
+    def test_a_held_request_saved_again_by_anyone_still_waits(self):
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5}
+        r = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r), "held")
+        self.door.req(r).update(modified_by="other.manager@x")             # a manager with no limit, or the Administrator
+        self.assertEqual(self.app.handle(r), "waiting")
+        self.assertEqual(len(self.door.rows_of("SELL")), 1)
+        self.door.req(r).update(workflow_state="IVENDNEXT APS Head Office Approved", modified_by="ho@x")
+        self.assertEqual(self.app.handle(r), "set")
+
+    def test_percents_read_as_a_person_writes_them(self):
+        self.floor("Dairy", 40.0)
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5.0}
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertIn("below the 40% floor", self.door.req(r)["service_note"])
+        self.floor("Dairy", 30)
+        self.app._floors = None                                            # a new pass reads the floors again
+        r2 = self.door.request("Store Approved", 110.0)
+        self.app.handle(r2)
+        self.assertIn("manager@x's limit of 5%.", self.door.req(r2)["service_note"])
+        self.assertEqual(A.pct(A.D("12.50")), "12.5")
+        self.assertEqual(A.pct(A.D("10")), "10")
+
+
 class CompanyRollout(Base):
+    def test_the_company_app_sends_nothing_to_head_office_for_a_shared_list(self):
+        self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
+                                         "Store B": {"name": "Store B", "selling_price_list": "SELL", "warehouse": "WB"}}
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["service_note"], "A change of 10.00% from 100.00.")
+        self.door.req(r).update(workflow_state="IVENDNEXT APR Approved", modified_by="ho@x")
+        self.assertEqual(self.app.handle(r), "set")
+
     def test_every_till_selling_from_the_list_is_counted(self):
         self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL"},
                                          "Store B": {"name": "Store B", "selling_price_list": "OTHER"}}
