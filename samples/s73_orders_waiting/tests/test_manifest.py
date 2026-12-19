@@ -88,13 +88,16 @@ class ManifestTest(unittest.TestCase):
                          "take Customer told from its Actions"):
                 self.assertIn(part, n["message"])
             self.assertNotIn("<b>", n["message"])                           # plain text showed two spaces around it
+            self.assertNotIn("{{ doc.selling_store }}", n["message"])           # a record name, never the store's own
 
     def test_0_2_0_open_orders_leaves_out_the_closed_lines(self):
         r, = self.m["reports"]
         self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]),
                          (wfs.LINE, [["workflow_state", "!=", wfs.CLOSED]], "ordered_on asc"))
         w, = self.m["workspaces"]
-        self.assertEqual([(s["type"], s["link_to"]) for s in w["shortcuts"]], [("Report", r["name"]), ("DocType", wfs.LINE)])
+        self.assertEqual([(s["type"], s["link_to"], s["label"]) for s in w["shortcuts"]],
+                         [("Report", r["name"], "Open customer orders"), ("DocType", wfs.LINE, "Every line")])
+        self.assertEqual(self.m["translations"][0]["words"][r["name"]], "Open customer orders")
 
     def test_the_field_on_warehouse_is_the_services(self):
         self.assertEqual([(c["dt"], c["fieldname"], c["options"]) for c in self.m["custom_fields"]],

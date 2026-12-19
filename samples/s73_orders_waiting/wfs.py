@@ -203,11 +203,14 @@ def plan(lines: list, so: dict, stock: dict, tells: dict, fresh: set) -> list:
 
 
 def mark(change: dict) -> list:
-    """A planned change as the writes that make it: a state change is two (the mark with every other field, then the
-    step with ``closed_why``, clearing the mark); anything else is one."""
+    """A planned change as the writes that make it: a state change is two (the mark, then the step, clearing the mark);
+    anything else is one. The other changed fields ride the step, except into *In stock*: there they go first, so the
+    store's person named in the same pass gets the one *Order in stock* e-mail on the step. A field changed on a line
+    still *In stock* would send *newly named* about stock that is leaving, so a step out of it carries them."""
     state = change.get("workflow_state")
     if not state:
         return [change]
-    first = {k: v for k, v in change.items() if k not in ("workflow_state", "closed_why")}
-    step = {k: v for k, v in change.items() if k in ("workflow_state", "closed_why")}
+    lead = ("workflow_state", "closed_why") if state == IN_STOCK else tuple(change)
+    first = {k: v for k, v in change.items() if k not in lead}
+    step = {k: v for k, v in change.items() if k in lead}
     return [dict(first, **{MARK: STEPS[state]}), dict(step, **{MARK: None})]

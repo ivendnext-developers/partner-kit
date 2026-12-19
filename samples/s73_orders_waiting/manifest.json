@@ -502,7 +502,7 @@
    "channel": "Email",
    "condition": "doc.workflow_state == \"PP WFS In stock\"",
    "subject": "In stock: {{ doc.item_name or doc.item }} for {{ doc.customer_name or doc.customer }}",
-   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.get_formatted(\"qty\") }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.get_formatted(\"ordered_on\") }} is in stock at {{ doc.store_name or doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at another store ({{ doc.selling_store }}){% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take Customer told from its Actions.</p>",
+   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.get_formatted(\"qty\") }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.get_formatted(\"ordered_on\") }} is in stock at {{ doc.store_name or doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at another store{% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take Customer told from its Actions.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "tell"
@@ -517,7 +517,7 @@
    "channel": "Email",
    "condition": "doc.workflow_state == \"PP WFS In stock\" and doc.tell",
    "subject": "In stock: {{ doc.item_name or doc.item }} for {{ doc.customer_name or doc.customer }}",
-   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.get_formatted(\"qty\") }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.get_formatted(\"ordered_on\") }} is in stock at {{ doc.store_name or doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at another store ({{ doc.selling_store }}){% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take Customer told from its Actions.</p>",
+   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.get_formatted(\"qty\") }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.get_formatted(\"ordered_on\") }} is in stock at {{ doc.store_name or doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at another store{% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take Customer told from its Actions.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "tell"
@@ -569,14 +569,14 @@
     {
      "type": "paragraph",
      "data": {
-      "text": "Each item a customer ordered at the till and is still to collect, until it is handed over. Open orders leaves out the closed ones, oldest order first.",
+      "text": "Each item a customer ordered at the till and is still to collect, until it is handed over. Open customer orders leaves out the closed ones, oldest order first.",
       "col": 12
      }
     },
     {
      "type": "shortcut",
      "data": {
-      "shortcut_name": "Open orders",
+      "shortcut_name": "Open customer orders",
       "col": 4
      }
     },
@@ -592,7 +592,7 @@
     {
      "type": "Report",
      "link_to": "PP WFS Open orders",
-     "label": "Open orders"
+     "label": "Open customer orders"
     },
     {
      "type": "DocType",

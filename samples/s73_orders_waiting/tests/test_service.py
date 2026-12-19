@@ -233,6 +233,22 @@ class ServiceStepsTest(unittest.TestCase):
                          [{wfs.MARK: "Came in"}, {"workflow_state": wfs.IN_STOCK, wfs.MARK: None}])
         self.assertEqual((ln["workflow_state"], ln[wfs.MARK]), (wfs.IN_STOCK, None))
 
+    def test_a_new_person_to_tell_goes_first_into_in_stock_and_with_the_step_out_of_it(self):
+        ln = self.waiting()
+        self.shop.tells["Store A"] = "new@a"
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.shop.writes.clear()
+        self.svc.pass_site(self.shop)                              # into In stock: one e-mail, to the new person
+        self.assertEqual([b for _, b in self.shop.writes],
+                         [{"tell": "new@a", wfs.MARK: "Came in"}, {"workflow_state": wfs.IN_STOCK, wfs.MARK: None}])
+        self.shop.tells["Store A"] = "newer@a"
+        self.shop.bins[("PHONE", "Store A")] = 0                   # sold to a walk-in in the same pass
+        self.shop.writes.clear()
+        self.svc.pass_site(self.shop)                              # out of In stock: never "newly named" on the way
+        self.assertEqual([b for _, b in self.shop.writes],
+                         [{wfs.MARK: "Gone again"}, {"tell": "newer@a", "workflow_state": wfs.WAITING, wfs.MARK: None}])
+        self.assertEqual((ln["workflow_state"], ln["tell"]), (wfs.WAITING, "newer@a"))
+
     def test_close_writes_its_reason_with_the_step_never_before(self):
         ln = self.waiting()
         self.shop.writes.clear()
