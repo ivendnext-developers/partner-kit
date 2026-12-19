@@ -48,6 +48,8 @@ class ManifestTest(unittest.TestCase):
         self.assertNotIn("attention", listed)
         self.assertIn("held_sales", listed)
         self.assertTrue(self.fields["attention"].get("in_standard_filter"))
+        # said, not left out: an update keeps a property the new manifest omits, so an updated list kept the column
+        self.assertEqual(self.fields["attention"]["in_list_view"], 0)
 
     def test_the_words_fit_a_handheld_row_too(self):
         """0.3: the help a Handheld's row shows is not the till's alone."""

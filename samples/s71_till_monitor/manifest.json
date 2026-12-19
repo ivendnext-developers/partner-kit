@@ -64,6 +64,7 @@
      "label": "Attention",
      "read_only": 1,
      "options": "Unsent sales, no contact\nDay not closed\nUnsent sales\nNo contact\nOff\nOK",
+     "in_list_view": 0,
      "in_standard_filter": 1,
      "description": "Worst first: Unsent sales, no contact; Day not closed; Unsent sales; No contact; Off; OK."
     },
