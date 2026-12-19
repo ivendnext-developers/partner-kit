@@ -27,7 +27,8 @@ the payout as *Pay this payout* does and move it to Paid, or back to Draft with 
 *Pay this payout* (on a draft, or on a payout left *Paying*: a v15 site, which installs the step without its webhook)
 writes nothing but the payout's step: it reads the same again and the payout lock's state, checks the payout's lines are exactly what is owed now
 and on no other payout (``consign.check_to_pay``), and only then moves the payout to Paid, which only the app's own role
-may do (the workflow's transition). Every write carries the payout's ``modified`` as read, so a press never writes over
+may do (the workflow's transition), and since 1.4.0 only right after its check: the mark first, then the step
+(``Service.move``), so no person holding the role is offered the step. Every write carries the payout's ``modified`` as read, so a press never writes over
 someone's edit. A press reads for at most ``BUDGET_S`` seconds; past it, it writes nothing and the site says the press
 did not answer in time.
 
@@ -404,7 +405,8 @@ class Service:
                                                 "payout_total": float(part), "summary": words, "worked_out_by": user,
                                                 "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
                                                 "tax_total": float(tax), "modified": p.get("modified"),
-                                                **({"pay_refused": None} if "pay_refused" in p else {})})
+                                                **({"pay_refused": None} if "pay_refused" in p else {}),
+                                                **({"checked_move": None} if p.get("checked_move") else {})})
         self.fill_shares(door, t0)
         return consign.message(words, "success" if kept else "info", refresh=True)
 
@@ -418,26 +420,46 @@ class Service:
             if p.get("workflow_state") == consign.PAYING:   # the Pay step was taken: back to Draft, saying what to do
                 self.left(t0)
                 # only a 1.3 payout is ever Paying, so its Why it was not paid is there (a read leaves an empty field out)
-                door.update(consign.PAYOUT, p["name"], {"workflow_state": consign.DRAFT, "modified": p.get("modified"),
-                                                        "pay_refused": why})
+                self.move(door, p, consign.NOT_PAID, {"workflow_state": consign.DRAFT, "pay_refused": why})
                 return _warning(why, refresh=True)
             return _warning(why)
         self.left(t0)
         held = {consign._key(r) for r in p.get("lines") or [] if isinstance(r, dict)}
         complete = all(r["sale_line"] in held for r in rows)     # nothing owed is left off: the next reads start later
         up_to = consign.date_of(p.get("up_to")) or datetime.date.today()
-        door.update(consign.PAYOUT, p["name"], {"workflow_state": consign.PAID, "paid_by": user,
-                                                **({"pay_refused": None} if p.get("pay_refused") else {}),
-                                                "lines_paid": len(p.get("lines") or []), "modified": p.get("modified"),
-                                                "settled_to": min(up_to, datetime.date.today()
-                                                                  - datetime.timedelta(days=1)).isoformat()
-                                                if complete else None})
+        self.move(door, p, consign.PAID_MOVE, {"workflow_state": consign.PAID, "paid_by": user,
+                                               **({"pay_refused": None} if p.get("pay_refused") else {}),
+                                               "lines_paid": len(p.get("lines") or []),
+                                               "settled_to": min(up_to, datetime.date.today()
+                                                                 - datetime.timedelta(days=1)).isoformat()
+                                               if complete else None})
         try:                            # the consignor's owed figures were this payout's: now paid (CSGOWEDDOOR)
             door.update(consign.CONSIGNOR, p["consignor"], {"owed": 0, "owed_sales": 0, "owed_payout": "",
                                                            "owed_on": datetime.date.today().isoformat()})
         except TenantError:             # a site still on 1.2.0 has no such fields: the payout is paid all the same
             pass
         return consign.paid_answer(p.get("payout_total") or 0, p.get("currency") or "")
+
+    def move(self, door, p: dict, move: str, body: dict) -> dict:
+        """1.4.0: the app's own steps (to Paid, and Not paid back to Draft) are offered to no person. Each step's
+        condition asks that ``checked_move`` names it and that the payout was last saved by an installed app's own user,
+        and the site reads it on the payout as it was before the save. So a checked move is two writes: the mark, then
+        the step, each carrying the payout's ``modified`` as read, so a press never writes over someone's edit. A person
+        who saves the payout is its last saver from then on, so no person ever meets the condition. On a site still on
+        1.2.0 the payout has no such field and its steps no condition: the mark changes nothing and the step moves it.
+        If the step's write fails, the mark is cleared when it can be."""
+        marked = door.update(consign.PAYOUT, p["name"], {"checked_move": move, "modified": p.get("modified")})
+        try:
+            return door.update(consign.PAYOUT, p["name"], {**body, "checked_move": None,
+                                                           **({"paying_note": None} if p.get("paying_note") else {}),
+                                                           "modified": marked.get("modified")})
+        except TenantError as e:
+            if e.kind != STALE:         # a save meanwhile is someone's: they are the last saver, the mark reads nowhere
+                try:
+                    door.update(consign.PAYOUT, p["name"], {"checked_move": None, "modified": marked.get("modified")})
+                except TenantError:
+                    pass
+            raise
 
     def fill_shares(self, door, t0: float) -> int:
         """Consignors saved before 1.2.1 have no *Share (%)* in the list (a rule copies it on save): any press fills up to

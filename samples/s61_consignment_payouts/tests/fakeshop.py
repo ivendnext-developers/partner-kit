@@ -7,8 +7,17 @@ from __future__ import annotations
 
 import copy
 import datetime
+import json
+import os
 
 import consign
+
+# 1.4.0: the payout's workflow as the manifest ships it, so a write that moves a payout's state is checked as the site
+# checks it (``validate_workflow``): a step from the state before the save to the new one, allowed to a role the writer
+# holds, whose condition holds on the payout AS IT WAS BEFORE the save
+with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json")) as _f:
+    _WORKFLOW = json.load(_f)["workflows"][0]
+APP_USER = "pp_csg@integration.example"          # the app's own user, as the install names it
 
 
 TODAY = datetime.date.today().isoformat()     # a sale line is made when the test rings it
@@ -51,6 +60,8 @@ class FakeShop:
         self.reads: list[tuple] = []
         self.refuse = None            # (status, kind) to raise on every call, as the site refusing the app's user
         self.default_company = "Shop Co"   # the site's default company, which a new payout takes when it names none
+        self.user, self.roles = APP_USER, {"PP CSG Integration"}     # who writes: the app's own user, by default
+        self.workflow = True               # False: a site whose steps have no condition (the listed 1.2.0)
         self._t = 0
 
     # the records a test makes
@@ -155,10 +166,33 @@ class FakeShop:
             from app import TenantError
             raise TenantError("stale", 417, "TimestampMismatchError")
         body = {k: v for k, v in body.items() if k != "modified"}
+        if "workflow_state" in body and body["workflow_state"] != p.get("workflow_state"):
+            if not self.steps(p, self.roles, to=body["workflow_state"]):
+                from app import TenantError
+                raise TenantError("Workflow State transition not allowed", 417, "WorkflowPermissionError")
         self.writes.append((doctype, name, copy.deepcopy(body)))
         if "lines" in body:
             body["lines"] = [dict(r, parent=name) for r in body["lines"]]
         p.update(body)
         self._t += 1
-        p["modified"] = f"m-{name}-{self._t}"
+        p["modified"], p["modified_by"] = f"m-{name}-{self._t}", self.user
         return copy.deepcopy(p)
+
+    def steps(self, p: dict, roles, to: str | None = None) -> list[str]:
+        """The workflow's steps from the payout's state that ``roles`` may take, as the site lists them (Desk's
+        Actions, ``get_transitions``): allowed to one of the roles, and the condition true on the payout as it is."""
+        here = p.get("workflow_state") or consign.DRAFT
+
+        class Doc(dict):
+            __getattr__ = dict.get
+
+        out = []
+        for t in _WORKFLOW["transitions"]:
+            n = {k: (v.replace("PP CSG", consign.PREFIX) if isinstance(v, str) else v) for k, v in t.items()}
+            if n["state"] != here or n["allowed"] not in roles or (to and n["next_state"] != to):
+                continue
+            if self.workflow and n.get("condition") and not eval(n["condition"], {"__builtins__": {}},  # noqa: S307
+                                                                {"doc": Doc(copy.deepcopy(p))}):
+                continue
+            out.append(n["action"])
+        return out

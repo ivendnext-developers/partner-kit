@@ -1,5 +1,5 @@
 """S61's manifest: the consignor, the payout and its lines; the two Item fields; a workflow whose move to Paid only the
-app's own role takes; a lock on a paid or cancelled payout covering every field the payout's money rests on; two buttons
+app's own service takes, after its check (1.4.0: offered to no person, the Administrator included); a lock on a paid or cancelled payout covering every field the payout's money rests on; two buttons
 on a draft payout sending only its name; nobody but a System Manager deletes a payout; the addresses the service's.
 
     python3 -m unittest discover -s samples/s61_consignment_payouts/tests -p 'test_*.py'
@@ -52,6 +52,39 @@ class ManifestTest(unittest.TestCase):
                           (f"{P} Paid", f"{P} Cancelled", "Accounts Manager"),
                           (f"{P} Paying", f"{P} Draft", "Accounts Manager"), (f"{P} Paying", f"{P} Draft", INT),
                           (f"{P} Paying", f"{P} Paid", INT)]))     # sorted: another prefix sorts its role elsewhere
+
+    def test_the_apps_own_steps_are_offered_to_no_person(self):
+        """1.4.0 (the walk of 19 Dec): a step allowed to the app's role is offered to every person holding it, the
+        Administrator included. Each of the app's steps needs the service's checked mark and the payout last saved by an
+        installed app's own user (the product's two address marks), read on the payout as it was before the save."""
+        wf = self.m["workflows"][0]
+        mine = [t for t in wf["transitions"] if t["allowed"] == INT]
+        self.assertEqual(len(mine), 3)
+        app_user = '(doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))'
+        for t in mine:
+            move = "Paid" if t["next_state"] == f"{P} Paid" else "Not paid"
+            self.assertEqual(t["condition"], f'doc.checked_move == "{move}" and {app_user}', t["action"])
+        f = self.pay["checked_move"]
+        self.assertEqual((f["fieldtype"], f.get("hidden"), f.get("read_only"), f.get("no_copy")), ("Data", 1, 1, 1))
+        for t in wf["transitions"]:                 # no other step reaches Paid
+            if t["next_state"] == f"{P} Paid":
+                self.assertEqual(t["allowed"], INT)
+
+    def test_paying_says_what_to_do_where_desk_shows_it_and_the_reason_sits_by_the_summary(self):
+        """Desk shows no state's message: the Pay step writes the words into Being paid, shown only while Paying; an
+        update adds a field at the bottom, so the record type's field order puts both beside the summary."""
+        (paying,) = [s for s in self.m["workflows"][0]["states"] if s["state"] == f"{P} Paying"]
+        self.assertEqual(paying["update_field"], "paying_note")
+        self.assertLessEqual(len(paying["update_value"]), 140)            # the step's value is a 140-character field
+        self.assertIn("Pay this payout", paying["update_value"])
+        note = self.pay["paying_note"]
+        self.assertEqual((note.get("read_only"), note["depends_on"]), (1, f'eval:doc.workflow_state=="{P} Paying"'))
+        (order,) = [p for p in self.m["property_setters"] if p["property"] == "field_order"]
+        names = json.loads(order["value"])
+        fields = [f["fieldname"] for f in self.types[f"{P} Payout"]["fields"]]
+        self.assertEqual(names, ["consignor", "summary", "paying_note", "pay_refused", "lines"])
+        self.assertEqual([n for n in fields if n in names], names)        # a fresh install's order is the same
+        self.assertEqual(fields[fields.index("summary") + 1:fields.index("summary") + 3], ["paying_note", "pay_refused"])
 
     def test_no_two_steps_leave_one_state_by_one_action(self):
         """A user holding both roles would land on the last one (the step's own lookup): never the app's own Pay."""
