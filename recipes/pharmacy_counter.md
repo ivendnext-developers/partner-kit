@@ -163,7 +163,9 @@ the state, so the service that answers presses keeps nothing.
    route and storage (`{item.<field>}`: at most three, each Data, Select, Int or Check); the lot and its expiry; the
    store; and the dose, `{detail.Dose}`. No barcode: a part pack's unit has none, which refuses the label.
    - `{detail.…}` must name an **active Transaction Item Attribute** when the layout is saved. The install saves
-     the layout, so the install stops without it. No manifest kind makes one: the customer makes *Dose* before installing.
+     the layout, so the install stops without it. The install makes its default `records` before it saves the
+     layout, so a `records` entry for the Transaction Item Attribute *Dose* (`attribute_name`, `sequence`, `active`; a sequence no other active line detail on the site holds, or the save is refused)
+     makes it where the site has none. A *Dose* the site already has is kept as it is: switched off, the install stops.
    - **The dose at the scan**, from the prescription (a `capture` subscription, event `scan`,
      [partner capture](../contracts/pages/partner_capture.md)). The scan sends the sale's customer and the item, never
      its sale details, so the prescription number typed later cannot pick the prescription: the service reads the
@@ -175,7 +177,7 @@ the state, so the service that answers presses keeps nothing.
      active pharmacist on your list: the directions are the patient's, and a counter assistant's scan gets `allow`.
    - Filter on the item field the label prints first (`<prefix>_strength`), so only medicines are asked. The drug
      schedule cannot be the filter: on Item it is a table, and the filter takes a field that has one value. Before POS
-     build 2.1.0.749 an item field set on more than 2,000 enabled items stops the install (ship a copy naming the
+     build 2.1.0.749 (every release from 26.12.0 has it) an item field set on more than 2,000 enabled items stops the install (ship a copy naming the
      chain's item groups); from it the field may name any number, and offline the till carries the first 2,000 by item
      code (one past those goes on offline unasked and unflagged). The retailer limits the service to the dispensary's POS Profiles after the install.
    - `notice` needs POS build 2.0.0.654 or later; an older build applies the down answer (`allow_and_flag`: the item
@@ -185,7 +187,7 @@ the state, so the service that answers presses keeps nothing.
      would replace a typed dose. Directions longer than 140 characters are never cut short on a label: say so and add
      nothing.
    - **The doses when the patient comes last**, after the medicines (a second `capture` subscription, event
-     `customer_select`; POS build 2.1.0.749 and later). The select sends the customer and the operator, never the
+     `customer_select`; POS build 2.1.0.749 and later, in every release from 26.12.0). The select sends the customer and the operator, never the
      lines, so answer `allow` with `line_attributes` rows `{item_code, name: "Dose", value}` for every medicine on the
      customer's active prescriptions (the newest prescription that lists each; at most ten rows); the till fills only
      the rung lines of those items whose *Dose* is empty, after the pharmacist presses *Add with these details*. Only
@@ -245,7 +247,7 @@ erases after its retention period.
 - **The label's contents.** The dispensing label has no patient name and no dispensing date: the label door's list has
   neither. It needs a connection, and prints the dose only from a line of the sale.
 - **When the dose fills itself.** The dose fills itself when the customer is on the sale before the medicine is rung,
-  from their newest active prescription that lists it. From POS build 2.1.0.749, it also fills when the customer is put on after (one press for the rung
+  from their newest active prescription that lists it. From POS build 2.1.0.749 (every release from 26.12.0), it also fills when the customer is put on after (one press for the rung
   lines; where a customer-add service is on, a customer the cashier just created there is not asked). Otherwise, the pharmacist types it on the line. Train the dispensary's staff to put the
   customer on the sale first, then the medicines, and to press ＋ for more packs rather than scan again (a line with a
   dose is never merged).

@@ -326,6 +326,20 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sorted(n for n in names if n.startswith(m["prefix"]) and n not in en), [])
         self.assertTrue(all(w and not w.startswith(m["prefix"]) for w in en.values()))
 
+    def test_the_prescriptions_quantity_shows_the_items_stock_unit_beside_it(self):   # 1.3.2
+        names = [f["fieldname"] for f in DT[f"{P} Prescription Item"]["fields"]]
+        self.assertEqual(names[names.index("qty") + 1], "stock_uom")
+        f = next(f for f in DT[f"{P} Prescription Item"]["fields"] if f["fieldname"] == "stock_uom")
+        self.assertEqual((f["fieldtype"], f["options"], f["fetch_from"], f["read_only"], f["in_list_view"]),
+                         ("Link", "UOM", "item_code.stock_uom", 1, 1))
+
+    def test_the_install_makes_the_line_detail_the_label_prints(self):   # 1.3.2
+        details = set(re.findall(r"\{detail\.([^}]+)\}", json.dumps(MANIFEST["label_layouts"])))
+        made = {r["values"]["attribute_name"] for r in MANIFEST["records"]
+                if r["doctype"] == "Transaction Item Attribute" and r["values"].get("active")}
+        self.assertIn("Dose", details)
+        self.assertEqual(details - made, set(), "each line detail the label prints is made by the install")
+
 
 if __name__ == "__main__":
     unittest.main()

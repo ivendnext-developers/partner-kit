@@ -14,7 +14,7 @@ This recipe extends [Approvals by workflow](approvals.md) (S11) for a chain. Eac
 
 **When to use it.** Use it when the person who may approve depends on the store and on the size of the change, and the retailer has more than one store.
 
-**v16 sets the price; v15 does not.** The task runs on a v16 site. A v15 site installs the workflow without it: approving moves the request to *Approved* and sets no price, so someone allowed to change prices (the customer's pricing role) sets it on the price list.
+**Release 27.1.0 sets the price; 26.12.0 does not.** The task is the iVendNext POS app's, from release 27.1.0. On release 26.12.0, or on v15, the workflow installs without it, with no message (approving shows no new price): approving moves the request to *Approved* and sets no price, so someone allowed to change prices (the customer's pricing role) sets it on the price list.
 
 **Who needs a licence** for *Price-change approvals across stores*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 

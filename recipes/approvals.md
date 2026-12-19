@@ -49,7 +49,7 @@ In `manifest.json`, under `workflows`:
 - **`allowed`:** the role that may press the action. **`allow_edit`:** the role that may edit the document in that state.
 - **`allow_self_approval`:** 0 stops the person who raised the document from taking this step, so nobody approves an order they raised. 1 lets them take it, and a step that the buyer takes needs 1. A step that says nothing lets the person who raised the document take it (Desk's setting, 1), so name `0` on every step that must stay two-person.
 - **`condition`:** when the action is offered, written with the document's fields (`doc.base_grand_total`, the total in the company's currency, or `doc.company`). Keep every state reachable: above, *Submit* takes what *Approve* does not.
-- **`condition_words`:** the condition in your words, for the administrator who reads the package before installing: the install screen reads *Approve is offered only when the order total, in the company's currency, is over 50,000* (the step's action name, then your words) instead of *its condition is met*, and the code stays under *Show details*. Optional; plain text of 1 to 140 characters, with no `<`, `>`, `"` or `&` (`ivn check` and the shop's *Check* refuse any other). From POS build 2.1.0.785; an older site installs the step and does not show the words.
+- **`condition_words`:** the condition in your words, for the administrator who reads the package before installing: the install screen reads *Approve is offered only when the order total, in the company's currency, is over 50,000* (the step's action name, then your words) instead of *its condition is met*, and the code stays under *Show details*. Optional; plain text of 1 to 140 characters, with no `<`, `>`, `"` or `&` (`ivn check` and the shop's *Check* refuse any other). From release 27.1.0; on release 26.12.0, or older, the site installs the step and does not show the words.
 - **`send_email_alert`:** 1 mails whoever may act next.
 - `workflow_data` and `workflow_builder_id`: the picture, as captured. Leave them out and the Builder draws the flow in one row.
 - **v16's three switches:** `enable_action_confirmation: 1` asks for a confirmation before a step; a state's `send_email: 0` mails nobody when a document reaches it (1 is the default); a step's `send_email_to_creator: 1` also mails the person who raised the document when they may take that step themselves. A site without one ignores it.
@@ -58,7 +58,7 @@ A role the site does not have is made at install, empty, for the customer to giv
 
 ## A step that acts
 
-On a v16 site a step can do something when it is taken, named under its `tasks`:
+From iVendNext release 27.1.0 a step can do something when it is taken, named under its `tasks`:
 
 - `{"task": "Apply the approved price"}`, a task that iVendNext provides. It reads the record's `item`, `price_list` and `new_rate`. Inside the step, it sets the item's selling price on the row that prices a sale today, or makes the first row. If the price list refuses the price, the step fails. Give `new_rate` `"options": "currency"` and a `currency` field fetched from `price_list.currency`, so the price is read in the price list's currency. [S14](../samples/s14_approvals_stores/README.md) is the worked example.
 - `{"webhook": "<one of your app's webhooks>"}`: iVendNext tells your service about that step alone. The webhook's `event` is `workflow_transition` and its `doctype` the workflow's record type, with no `condition` (filter in your service, or put a condition on the step). iVendNext sends it after it saves the step, so a service that is down never stops an approval.
@@ -68,7 +68,7 @@ On a v16 site a step can do something when it is taken, named under its `tasks`:
  "allow_self_approval": 0, "tasks": [{"task": "Apply the approved price"}, {"webhook": "ACME PRICES Told"}]}
 ```
 
-The step's roles decide who approves, never the task. Two steps that leave one state by one action (one for each approving role) carry the same tasks. On a v15 site, the workflow **installs without its tasks**, and the install makes no `workflow_transition` webhook. The install screen says so. `ivn check` names any other rule that a step's tasks break, in the words of the retailer's site.
+The step's roles decide who approves, never the task. Two steps that leave one state by one action (one for each approving role) carry the same tasks. On release 26.12.0, or on v15, the workflow **installs without its tasks**, with no message: the install still makes the `workflow_transition` webhook, but nothing sends it, so *Approve* sets no price and your service is not told. `ivn check` names any other rule that a step's tasks break, in the words of the retailer's site.
 
 ## When the customer's administrator changes it
 
