@@ -21,7 +21,7 @@ It adds nothing to the till.
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *PP FLS Reader*, a separate user for the app, and the button, and gives the app's role the Tender Collection Report and its reads.
 2. **Give *PP FLS Reader*** to the people who receive the approved flash: each needs a user on the site, with an e-mail address.
 3. **Import the targets** (below).
-4. **Each morning**, open yesterday's flash and approve it.
+4. **Each morning**, open yesterday's flash and approve it, as an Accounts Manager who also has Accounts User: with Accounts Manager alone, Desk cannot show the stores (warehouses) and answers *Insufficient Permission for Warehouse* on a target.
 
 ## The flash
 
@@ -37,6 +37,12 @@ Each *PP FLS Report* covers one company and one day, and is named by them. Every
 - **till use by hour:** each store's sales and refunds in each quarter of each hour, with how many tills rang them, for planning the checkouts' staff;
 - **by till** (each POS Terminal, else its POS Profile), and **by store and tender** (with the change given shown as a separate tender, taken off);
 - a **summary** in one paragraph, which the mail carries.
+
+![By store, tills not closed and by till on a demo site: two airport stores against target and last year, one till still open](../samples/s68_daily_flash/screenshots/02_stores.png)
+
+![Customers named by store and cashier: sales rung, sales with a customer, and the share](../samples/s68_daily_flash/screenshots/04_customers.png)
+
+![Till use by hour: each store's sales and refunds in each quarter of the hour, and how many tills rang them](../samples/s68_daily_flash/screenshots/05_till_use.png)
 
 The service does not write a flash again when nothing has changed. When an Accounts Manager clicks **Approve**, a save rule locks the figures. The notification then mails the summary and the print, as a PDF, to everyone who has *PP FLS Reader*. An Accounts Manager can click **Reopen**, and the workflow state marks the flash reopened. The next work-out raises its *Version* by one, and **Approve** sends that version. The earlier figures stay in the record's history, because the record type tracks its changes. The earlier mail and its PDF stay on the record.
 
