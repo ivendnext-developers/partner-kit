@@ -18,6 +18,10 @@ An order taken at the till in Order mode is a Sales Order the till makes, with i
 
 The record type's list, in Desk, is the list: one row per line, its state shown by the workflow. Staff open a line and take **Actions** → **Customer told** once they have called.
 
+![A line In stock on a demo site (release 26.12.0): the customer, the phone the till keeps for them, the order and the store](../samples/s73_orders_waiting/screenshots/02_line.png)
+
+A user who holds every role, such as the retailer's administrator, is also offered your service's own steps under **Actions**. Taken by hand, *Came in* sends the e-mail with no stock there, and *Close* stops the service following that line for good. Tell the retailer to leave them, or give each of them a condition only your service's write meets ([approvals](approvals.md)).
+
 ## Stock
 
 A store's stock for an item is what its tills may still sell, less what other orders hold there. Start from the stock on hand (Bin `actual_qty`) and take away, as iVendNext does for a till:
@@ -34,6 +38,7 @@ Read each grouped by item and store in one call (`group_by`). Then take away wha
 - Orders taken in Desk or on a web store are not followed; the units they hold are not offered.
 - A set (a product bundle) has no stock of its own and is not followed.
 - A store with no person named gets no e-mail; its lines still show on the list.
+- A customer who collects needs a *Store Pickup* delivery plan at the till, and an address on the store's warehouse or on the customer.
 
 ## Make it your own
 
