@@ -1111,6 +1111,12 @@ def _place(files: dict, into: pathlib.Path, app: str, target: pathlib.Path, test
     return verdict, total
 
 
+# The blank app's one setting, in the samples' words: our hosting fills it in (never shown), and a service that serves
+# many retailers reads it, so code added under service/ starts there with no line to add.
+LIBRARY_APP = {"name": "IVN_LIBRARY_APP", "about": "Your app's id in the App library, in lower case with underscores: for the "
+               "prefix ACME PTS, acme_pts. Each shop that installs your app connects with a key that names this id.",
+               "purpose": "Your app's id in the App library, like acme_pts for the prefix ACME PTS", "required": True,
+               "together": []}
 BLANK_CHECKER = ("validate.py", "site_rules.py")     # the kit's checker, copied into a blank app's tests/_kit/
 
 
@@ -1122,6 +1128,7 @@ def make_blank(prefix: str, into, test: bool = False, out=None) -> pathlib.Path:
     manifest = blank.manifest(prefix, app)
     check_manifest(manifest)
     app_json, _, _ = build_app_json([], app)
+    app_json["env"].append(dict(LIBRARY_APP))   # the code a person adds under service/ reads it on our hosting, which fills it in
     dispatch = {"app": app, "prefix": prefix, "mounts": {}, "schedules": {}}
     files = {k: v for k, v in kit_files(commit).items() if k != "tests/test_app.py"}   # its one test is the checker's
     for name in BLANK_CHECKER:

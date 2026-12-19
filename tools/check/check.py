@@ -35,6 +35,7 @@ Standard library only. Read-only: it never runs your code and never touches a sh
 """
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
@@ -178,9 +179,45 @@ def _is_settings(path, rel, out) -> bool:
     return isinstance(m, dict) and any(k in m for k in ("env", "port", "health", "runs"))
 
 
+def _left_out(folder: pathlib.Path, m: dict) -> list[str]:
+    """A function's code that imports a module of the app's own that its ``package`` leaves out: our hosting zips only the
+    ``package`` paths, so the import that works on the laptop fails there (No module named ...). Package paths that do not
+    start from this folder (the kit's own samples name theirs from the kit's root) are left to tools/deploy_app/."""
+    pkg = [x for x in m.get("package") or [] if isinstance(x, str)]
+    if m.get("runs") != "function" or not pkg or not all((folder / x).exists() for x in pkg):
+        return []
+    def mine(f):    # what the hosting zips and what the app holds: never a hidden folder (`.samples/`, ivn's base copies)
+        parts = f.relative_to(folder).parts
+        return not SKIP.intersection(parts) and not any(x.startswith(".") for x in parts)
+
+    shipped = sorted({f for x in pkg for f in ([folder / x] if (folder / x).is_file() else (folder / x).rglob("*.py"))
+                      if f.suffix == ".py" and mine(f)})
+    home = next((x.rstrip("/") for x in pkg if (folder / x).is_dir()), pathlib.PurePosixPath(pkg[0]).parent.as_posix())
+    carried = {f.stem for f in shipped} | {d for f in shipped for d in f.relative_to(folder).parts[:-1]}
+    bad = []
+    for f in shipped:
+        try:
+            tree = ast.parse(f.read_text("utf-8"))
+        except (SyntaxError, ValueError, OSError):
+            continue                                    # the app's own tests say so; this reads imports only
+        names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        names |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module and not n.level}
+        for name in sorted(names - carried - set(getattr(sys, "stdlib_module_names", ()))):
+            found = [p for p in (folder / f"{name}.py", folder / name / "__init__.py") if p.is_file()]
+            found += [p for p in sorted(folder.rglob(f"{name}.py")) if p not in found and mine(p)]
+            if found:
+                where = found[0].relative_to(folder).as_posix()
+                fix = f"add {where} to \"package\"" if where.startswith(home + "/") else f"move {where} under {home}/"
+                bad.append(f"{f.relative_to(folder).as_posix()} imports {name}, but {where} is outside the package our hosting "
+                           f"zips (app.json \"package\": {json.dumps(pkg)}), so the hosted service stops with No module "
+                           f"named '{name}': {fix}")
+    return bad
+
+
 def _settings(path, rel, out):
     validate_app = _load("kit_validate_app", KIT / "tools" / "app_template" / "validate_app.py")
-    bad = validate_app.check_settings(json.loads(path.read_text("utf-8")))     # read once already by _is_settings
+    m = json.loads(path.read_text("utf-8"))     # read once already by _is_settings
+    bad = validate_app.check_settings(m) + (_left_out(path.parent, m) if isinstance(m, dict) else [])
     for b in bad:
         out.append(("REFUSED", f"{rel}: {b}"))
     if not bad:

@@ -7,7 +7,7 @@
 **Samples to copy.** [samples/s1_warranty/](../samples/s1_warranty/) (`core.py` and the remote binding in `remote/`) · [samples/s2_bins/](../samples/s2_bins/) (`service/`) · [samples/s6_ai_till_key/](../samples/s6_ai_till_key/) (a hint from the customer's own AI model).
 
 **Steps.**
-1. Write the logic as a pure core: `answer(context, your reference data) → result`. It imports nothing from iVendNext and returns a message (title up to 60 characters, body up to 280) or sale details. **One bad part refuses the whole answer.**
+1. Write the logic as a pure core: `answer(context, your reference data) → result`. It imports nothing from iVendNext and returns a message (title up to 60 characters, body up to 280) or sale details. **One bad part refuses the whole answer.** On our hosting, keep it inside `service/` (for example `service/core.py`): only what `app.json`'s `package` names goes up, and the check refuses an import of a module that `package` leaves out.
 2. Write the binding around it: verify the signature against the **raw body** first, then call the core, then answer a small JSON object well inside the time to answer (design for 3 seconds). The recipe has the headers and the signature.
 3. Declare the key as a remote key in a manifest (way 4), as `samples/s2_bins/manifest.json` does. The retailer's administrator gives one consent at install, and the key is on every store's till.
 4. Test with recorded contexts and with the stand-in caller [tools/standin_caller/](../tools/standin_caller/), which calls your endpoint the way the till does.
