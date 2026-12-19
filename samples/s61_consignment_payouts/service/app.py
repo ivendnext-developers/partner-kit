@@ -70,6 +70,7 @@ import testcall  # noqa: E402
 ROUTES = {"/csg/work": "work", "/csg/pay": "pay", "/csg/owe": "owe"}   # the manifest's extension_subscriptions[].key
 HOOK_PATH = "/csg/paying"            # 1.3.0: the Pay step's webhook (manifest ``webhooks``, event workflow_transition)
 HOOK_HEADER, HOOK_SUFFIX = "X-iVendNext-Webhook-Signature", "-webhook-signature"
+APP_USERS = ("@integration.example", "@integration.invalid")   # an installed app's own user: never a person
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
 RIGHTS_KINDS = ("PermissionError", "WorkflowPermissionError")   # a 417 that is a rights problem;
                                      # any other 417 (a value the site refused) takes the site's own did-not-answer words
@@ -391,6 +392,8 @@ class Service:
     def work(self, door, p: dict, user: str, t0: float) -> dict:
         rows, why, _ = self.owed(door, p, t0)
         if why:
+            if p.get("checked_move"):           # a mark left behind by a failed write: cleared, so no person is offered Paid
+                self.unmark(door, p, p.get("modified"))
             return _warning(why)
         n = consign.MOST_LINES
         while n < len(rows) and consign.totals(rows[:n])[1] < 0:   # a kept part below 0 would stick: take the next
@@ -406,7 +409,7 @@ class Service:
                                                 "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
                                                 "tax_total": float(tax), "modified": p.get("modified"),
                                                 **({"pay_refused": None} if "pay_refused" in p else {}),
-                                                **({"checked_move": None} if p.get("checked_move") else {})})
+                                                **({"checked_move": None, "paid_by": None} if p.get("checked_move") else {})})
         self.fill_shares(door, t0)
         return consign.message(words, "success" if kept else "info", refresh=True)
 
@@ -422,6 +425,8 @@ class Service:
                 # only a 1.3 payout is ever Paying, so its Why it was not paid is there (a read leaves an empty field out)
                 self.move(door, p, consign.NOT_PAID, {"workflow_state": consign.DRAFT, "pay_refused": why})
                 return _warning(why, refresh=True)
+            if p.get("checked_move"):           # a mark left behind by a failed write: cleared, so no person is offered Paid
+                self.unmark(door, p, p.get("modified"))
             return _warning(why)
         self.left(t0)
         held = {consign._key(r) for r in p.get("lines") or [] if isinstance(r, dict)}
@@ -447,19 +452,33 @@ class Service:
         the step, each carrying the payout's ``modified`` as read, so a press never writes over someone's edit. A person
         who saves the payout is its last saver from then on, so no person ever meets the condition. On a site still on
         1.2.0 the payout has no such field and its steps no condition: the mark changes nothing and the step moves it.
-        If the step's write fails, the mark is cleared when it can be."""
-        marked = door.update(consign.PAYOUT, p["name"], {"checked_move": move, "modified": p.get("modified")})
+        A mark left behind (a write whose answer was lost) would let a person holding the app's role take the step, so
+        whenever a write fails the mark is cleared (best effort), and the next press or work-out clears one it finds. The
+        Paid mark carries who pays, so a second delivery that finds the mark still pays as that person."""
+        mark = {"checked_move": move, **({"paid_by": body["paid_by"]} if body.get("paid_by") else {})}
+        try:
+            marked = door.update(consign.PAYOUT, p["name"], {**mark, "modified": p.get("modified")})
+        except TenantError as e:
+            if e.kind != STALE:         # the mark may have landed with its answer lost
+                self.unmark(door, p, None)
+            raise
         try:
             return door.update(consign.PAYOUT, p["name"], {**body, "checked_move": None,
                                                            **({"paying_note": None} if p.get("paying_note") else {}),
                                                            "modified": marked.get("modified")})
         except TenantError as e:
             if e.kind != STALE:         # a save meanwhile is someone's: they are the last saver, the mark reads nowhere
-                try:
-                    door.update(consign.PAYOUT, p["name"], {"checked_move": None, "modified": marked.get("modified")})
-                except TenantError:
-                    pass
+                self.unmark(door, p, marked.get("modified"))
             raise
+
+    def unmark(self, door, p: dict, modified: str | None) -> None:
+        """Clear a mark (and the payer it carries) on a payout that is not Paid; best effort. Without ``modified`` it
+        writes only those two fields, so no one's edit is written over; a Paid payout's lock refuses it."""
+        try:
+            door.update(consign.PAYOUT, p["name"], {"checked_move": None, "paid_by": None,
+                                                    **({"modified": modified} if modified else {})})
+        except TenantError:
+            pass
 
     def fill_shares(self, door, t0: float) -> int:
         """Consignors saved before 1.2.1 have no *Share (%)* in the list (a rule copies it on save): any press fills up to
@@ -630,7 +649,10 @@ class Service:
             if p.get("workflow_state") != consign.PAYING:
                 return {"done": "nothing to do"}          # already moved on: a second delivery, or Pay this payout
             try:
-                return self.pay(door, p, p.get("modified_by") or "", t0)
+                who = p.get("modified_by") or ""        # who took the step; a second delivery after the mark: its payer
+                if who.lower().endswith(APP_USERS):
+                    who = p.get("paid_by") or ""
+                return self.pay(door, p, who, t0)
             except TenantError as e:
                 if e.kind == STALE:                       # another call moved it meanwhile: that one's move stands
                     return {"done": "moved meanwhile"}
