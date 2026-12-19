@@ -204,9 +204,10 @@ def _left_out(folder: pathlib.Path, m: dict) -> list[str]:
                       and not SKIP.intersection(p.relative_to(folder).parts)]
             if found:
                 where = found[0].relative_to(folder).as_posix()
+                fix = f"add {where} to \"package\"" if where.startswith(home + "/") else f"move {where} under {home}/"
                 bad.append(f"{f.relative_to(folder).as_posix()} imports {name}, but {where} is outside the package our hosting "
                            f"zips (app.json \"package\": {json.dumps(pkg)}), so the hosted service stops with No module "
-                           f"named '{name}': move {where} under {home}/")
+                           f"named '{name}': {fix}")
     return bad
 
 

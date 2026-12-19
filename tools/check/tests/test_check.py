@@ -261,6 +261,17 @@ class CheckTest(unittest.TestCase):
         self.assertNotIn("mobile/app.json", out)
         self.assertNotIn("library/app.json", out)
 
+    def test_a_package_that_lists_files_is_told_to_add_the_one_it_leaves_out(self):  # DW4-CORE
+        p = self.project()
+        p.write("app.json", {"app": "acme-key", "version": "1.0.0", "runs": "function", "handler": "service/key.handle",
+                             "package": ["service/key.py"], "shops": True, "env": []})
+        p.write("service/key.py", "import core\n\n\ndef handle(event, context):\n    return core.answer()\n")
+        p.write("service/core.py", "def answer():\n    return {}\n")
+        code, out = p.run()
+        self.assertEqual(code, 1, out)
+        self.assertIn("service/key.py imports core, but service/core.py is outside the package our hosting zips", out)
+        self.assertIn('add service/core.py to "package"', out)
+
     def test_the_kits_own_samples_pass(self):
         for name in ("s1_warranty", "s2_bins", "s5_config_pack", "s11_approvals"):
             r = subprocess.run([sys.executable, str(CHECK), str(ROOT / "samples" / name)], capture_output=True, text=True)
