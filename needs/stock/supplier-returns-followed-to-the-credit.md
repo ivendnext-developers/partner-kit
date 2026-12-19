@@ -1,0 +1,25 @@
+---
+id: supplier-returns-followed-to-the-credit
+title: Each return to a supplier followed until its credit arrives
+area: stock
+topic: moves-and-orders
+asks: We record what happens after goods go back to a supplier (who collected them, what the supplier said, any dispute, the credit note) so no return is forgotten and every credit is chased
+status: ready-with-limits
+door: manifest
+blocked-by: -
+recipe: recipes/supplier_returns.md
+sample: samples/s81_supplier_returns
+request: -
+related: return-to-supplier-on-handheld
+verified: 2026-12-19 · laptop (11 tests, every canary RED) · our test bench, v16 (returns made with Purchase Return at two stores, a handheld-shaped one and one made over the API: the flow made one follow-up each as the app's user; store staff fenced to their store took Collected; the buyer took Dispute, Credited with a credit note number and with the debit note, and Close without credit; the bell on the 14th day for the open one only; the flow switched off made none; uninstalled clean)
+---
+## What you build
+A follow-up record of your manifest's own, made by an automation flow when a return to a supplier is submitted, that fetches the return's supplier, store, date and value, moved by a workflow (*Raised*, *Collected*, *Disputed*, *Credited*, *Closed*) whose steps each need the field they record; a report of those still open and a bell 14 days after the return.
+
+## Limits
+- Version 16 only.
+- It books nothing: the accounts book the supplier's credit as before (a debit note made from the return), and the buyer picks it on the follow-up.
+- A return made before the install gets its follow-up by hand.
+
+## Tell the customer
+Every return to a supplier stays on the buyer's list until its credit arrives, with who collected it and what the supplier said, and the buyer is reminded after two weeks.

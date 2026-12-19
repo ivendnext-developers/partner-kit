@@ -1,0 +1,794 @@
+{
+ "manifest_version": 2,
+ "app": "pp_srt",
+ "prefix": "PP SRT",
+ "title": "Supplier returns followed to the credit",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Follows each return to a supplier until its credit arrives, in Desk, with nothing outside the site. When a return to a supplier (a Purchase Receipt marked as a return, made on the handheld or with Purchase Return in Desk) is submitted, the app's flow makes one PP SRT Return Follow Up, with its own number, which shows the return's supplier, the store of the goods receipt the goods came on, the date, the value and the return's remarks. A workflow a person moves with Actions, each step once its field is typed and saved: Raised; Collected (Collected by, store staff or the buyer); Disputed (the dispute); Credited (the supplier's credit note number, or the debit note your accounts made); Closed, without credit (why). The report PP SRT Waiting for credit lists the returns still open, oldest first, and the buyer gets one bell in Desk on the 14th day after a return if it is still open. The app books nothing: the return posts the stock as before, and your accounts book the credit. It needs iVendNext on version 16.",
+ "allowed_urls": [],
+ "doctypes": [
+  {
+   "name": "PP SRT Return Follow Up",
+   "autoname": "SRT-.#####",
+   "title_field": "supplier_name",
+   "sort_field": "returned_on",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "search_fields": "supplier_name,supplier_reference,credit_note_no",
+   "fields": [
+    {
+     "fieldname": "return_receipt",
+     "fieldtype": "Link",
+     "label": "Return",
+     "options": "Purchase Receipt",
+     "reqd": 1,
+     "link_filters": "[[\"Purchase Receipt\", \"is_return\", \"=\", 1], [\"Purchase Receipt\", \"docstatus\", \"=\", 1]]",
+     "unique": 1,
+     "set_only_once": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "bold": 1,
+     "description": "The submitted return to the supplier: a Purchase Receipt marked as a return. The app fills it for every return submitted after the install; for an older one, pick a receipt marked as a return. One return has one follow-up."
+    },
+    {
+     "fieldname": "against_receipt",
+     "fieldtype": "Link",
+     "label": "Returned from receipt",
+     "options": "Purchase Receipt",
+     "fetch_from": "return_receipt.return_against",
+     "description": "The goods receipt the goods came on.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "supplier",
+     "fieldtype": "Link",
+     "label": "Supplier",
+     "options": "Supplier",
+     "fetch_from": "return_receipt.supplier",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "supplier_name",
+     "fieldtype": "Data",
+     "label": "Supplier name",
+     "fetch_from": "return_receipt.supplier_name",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "fetch_from": "against_receipt.set_warehouse",
+     "fetch_if_empty": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2,
+     "description": "The store of the goods receipt the goods came on, which they left. If that receipt names its store on its lines only, this is blank: pick the store the goods left, and save."
+    },
+    {
+     "fieldname": "column_return",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "returned_on",
+     "fieldtype": "Date",
+     "label": "Returned on",
+     "fetch_from": "return_receipt.posting_date",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "return_value",
+     "fieldtype": "Currency",
+     "label": "Return value",
+     "options": "currency",
+     "fetch_from": "return_receipt.grand_total",
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "As on the return, where a return's value is negative.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "fetch_from": "return_receipt.currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "fetch_from": "return_receipt.company",
+     "read_only": 1
+    },
+    {
+     "fieldname": "return_note",
+     "fieldtype": "Small Text",
+     "label": "Remarks on the return",
+     "fetch_from": "return_receipt.remarks",
+     "description": "What was typed in Remarks on the return in Desk. A note typed on the handheld is a comment on the return itself: open the return to read it.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_collection",
+     "fieldtype": "Section Break",
+     "label": "Collection"
+    },
+    {
+     "fieldname": "collected_by",
+     "fieldtype": "Data",
+     "label": "Collected by",
+     "description": "The supplier's driver or carrier who took the goods. Type it and save: Actions then offers Collected."
+    },
+    {
+     "fieldname": "collected_on",
+     "fieldtype": "Date",
+     "label": "Collected on"
+    },
+    {
+     "fieldname": "column_collection",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "collection_note",
+     "fieldtype": "Small Text",
+     "label": "Collection note",
+     "description": "The collection note's number, or what the driver signed. Attach a photo of it with the paperclip."
+    },
+    {
+     "fieldname": "section_supplier",
+     "fieldtype": "Section Break",
+     "label": "The supplier's answer"
+    },
+    {
+     "fieldname": "supplier_reference",
+     "fieldtype": "Data",
+     "label": "Supplier's reference",
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "The supplier's number for this return, such as their return authorisation."
+    },
+    {
+     "fieldname": "dispute_note",
+     "fieldtype": "Small Text",
+     "label": "Dispute",
+     "description": "What the supplier disputes, and what was agreed. Type it and save: Actions then offers Dispute."
+    },
+    {
+     "fieldname": "closing_note",
+     "fieldtype": "Small Text",
+     "label": "Why it closes without credit",
+     "description": "Type it and save: Actions then offers Close without credit."
+    },
+    {
+     "fieldname": "column_credit",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "credit_note_no",
+     "fieldtype": "Data",
+     "label": "Credit note number",
+     "description": "The number on the supplier's credit note. Type it (or pick the debit note) and save: Actions then offers Credited."
+    },
+    {
+     "fieldname": "credit_note_date",
+     "fieldtype": "Date",
+     "label": "Credit note date"
+    },
+    {
+     "fieldname": "credit_amount",
+     "fieldtype": "Currency",
+     "label": "Credit amount",
+     "options": "currency",
+     "description": "What the supplier credited, for the buyer's records: it books nothing."
+    },
+    {
+     "fieldname": "debit_note",
+     "fieldtype": "Link",
+     "label": "Debit note",
+     "options": "Purchase Invoice",
+     "link_filters": "[[\"Purchase Invoice\", \"is_return\", \"=\", 1]]",
+     "description": "Where your accounts book the supplier's credit in iVendNext Desk: the debit note made from this return."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SRT Buyer",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SRT Store",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SRT Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP SRT Return Follow Up",
+   "document_type": "PP SRT Return Follow Up",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP SRT Raised",
+     "allow_edit": "Desk User",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP SRT Collected",
+     "allow_edit": "Desk User",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP SRT Disputed",
+     "allow_edit": "Desk User",
+     "workflow_builder_id": "3"
+    },
+    {
+     "state": "PP SRT Credited",
+     "allow_edit": "PP SRT Buyer",
+     "workflow_builder_id": "4"
+    },
+    {
+     "state": "PP SRT Closed",
+     "allow_edit": "PP SRT Buyer",
+     "workflow_builder_id": "5"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP SRT Raised",
+     "action": "PP SRT Collected",
+     "next_state": "PP SRT Collected",
+     "allowed": "Desk User",
+     "allow_self_approval": 1,
+     "condition": "doc.collected_by",
+     "condition_words": "Collected by is filled in",
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP SRT Disputed",
+     "action": "PP SRT Collected",
+     "next_state": "PP SRT Collected",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.collected_by",
+     "condition_words": "Collected by is filled in",
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP SRT Raised",
+     "action": "PP SRT Dispute",
+     "next_state": "PP SRT Disputed",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.dispute_note",
+     "condition_words": "the dispute is filled in",
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP SRT Collected",
+     "action": "PP SRT Dispute",
+     "next_state": "PP SRT Disputed",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.dispute_note",
+     "condition_words": "the dispute is filled in",
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP SRT Raised",
+     "action": "PP SRT Credited",
+     "next_state": "PP SRT Credited",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.credit_note_no or doc.debit_note",
+     "condition_words": "the credit note's number, or the debit note, is filled in",
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP SRT Collected",
+     "action": "PP SRT Credited",
+     "next_state": "PP SRT Credited",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.credit_note_no or doc.debit_note",
+     "condition_words": "the credit note's number, or the debit note, is filled in",
+     "workflow_builder_id": "action-6"
+    },
+    {
+     "state": "PP SRT Disputed",
+     "action": "PP SRT Credited",
+     "next_state": "PP SRT Credited",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.credit_note_no or doc.debit_note",
+     "condition_words": "the credit note's number, or the debit note, is filled in",
+     "workflow_builder_id": "action-7"
+    },
+    {
+     "state": "PP SRT Collected",
+     "action": "PP SRT Close without credit",
+     "next_state": "PP SRT Closed",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.closing_note",
+     "condition_words": "why it closes without credit is filled in",
+     "workflow_builder_id": "action-8"
+    },
+    {
+     "state": "PP SRT Disputed",
+     "action": "PP SRT Close without credit",
+     "next_state": "PP SRT Closed",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.closing_note",
+     "condition_words": "why it closes without credit is filled in",
+     "workflow_builder_id": "action-9"
+    },
+    {
+     "state": "PP SRT Raised",
+     "action": "PP SRT Close without credit",
+     "next_state": "PP SRT Closed",
+     "allowed": "PP SRT Buyer",
+     "allow_self_approval": 1,
+     "condition": "doc.closing_note",
+     "condition_words": "why it closes without credit is filled in",
+     "workflow_builder_id": "action-10"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 60,
+      "y": 400
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 720,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 720,
+      "y": 720
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 1500,
+      "y": 80
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 1500,
+      "y": 720
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 380,
+      "y": 180
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 600,
+      "y": 400
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 380,
+      "y": 620
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 860,
+      "y": 400
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 1100,
+      "y": -120
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 1100,
+      "y": 40
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 1100,
+      "y": 220
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "action-8",
+     "type": "action",
+     "position": {
+      "x": 1100,
+      "y": 540
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "action-9",
+     "type": "action",
+     "position": {
+      "x": 1100,
+      "y": 700
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "action-10",
+     "type": "action",
+     "position": {
+      "x": 1100,
+      "y": 880
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "5"
+     }
+    }
+   ]
+  }
+ ],
+ "automation_flows": [
+  {
+   "name": "PP SRT Follow a return to a supplier",
+   "document_type": "Purchase Receipt",
+   "trigger_type": "Doc Submitted",
+   "filters": [
+    [
+     "is_return",
+     "=",
+     1
+    ]
+   ],
+   "actions": [
+    {
+     "action_type": "Create Document",
+     "doctype": "PP SRT Return Follow Up",
+     "values": {
+      "return_receipt": "{{ doc.name }}"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "Purchase Receipt",
+   "link_doctype": "PP SRT Return Follow Up",
+   "link_fieldname": "return_receipt",
+   "group": "Follow-up"
+  },
+  {
+   "doctype": "Supplier",
+   "link_doctype": "PP SRT Return Follow Up",
+   "link_fieldname": "supplier",
+   "group": "Returns followed"
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP SRT Return still open",
+   "document_type": "PP SRT Return Follow Up",
+   "event": "Days After",
+   "date_changed": "returned_on",
+   "days_in_advance": 14,
+   "channel": "System Notification",
+   "condition": "doc.workflow_state != \"PP SRT Credited\" and doc.workflow_state != \"PP SRT Closed\"",
+   "subject": "Still no credit: return {{ doc.return_receipt }} to {{ doc.supplier_name }}",
+   "message": "<p>The return {{ doc.return_receipt }} to {{ doc.supplier_name }} from {{ doc.store }} was made on {{ doc.returned_on }} and has no credit yet.</p><p>Chase the supplier, then open it and use the step that fits: Credited, Dispute or Close without credit.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP SRT Buyer"
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP SRT Waiting for credit",
+   "ref_doctype": "PP SRT Return Follow Up",
+   "report_type": "Report Builder",
+   "columns": [
+    "name",
+    "return_receipt",
+    "returned_on",
+    "supplier_name",
+    "store",
+    "return_value",
+    "currency",
+    "supplier_reference",
+    "collected_by"
+   ],
+   "filters": [
+    [
+     "workflow_state",
+     "!=",
+     "PP SRT Credited"
+    ],
+    [
+     "workflow_state",
+     "!=",
+     "PP SRT Closed"
+    ]
+   ],
+   "order_by": "returned_on asc"
+  }
+ ],
+ "number_cards": [
+  {
+   "name": "PP SRT Returns waiting for credit",
+   "document_type": "PP SRT Return Follow Up",
+   "function": "Count",
+   "filters": [
+    [
+     "workflow_state",
+     "!=",
+     "PP SRT Credited"
+    ],
+    [
+     "workflow_state",
+     "!=",
+     "PP SRT Closed"
+    ]
+   ],
+   "color": "#b26a00"
+  }
+ ],
+ "workspaces": [
+  {
+   "name": "PP SRT Supplier returns",
+   "blocks": [
+    {
+     "type": "header",
+     "data": {
+      "text": "<span class=\"h4\">Supplier returns</span>",
+      "col": 12
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "Each return to a supplier is followed here until its credit arrives. Waiting for credit lists the open ones, oldest first.",
+      "col": 12
+     }
+    },
+    {
+     "type": "number_card",
+     "data": {
+      "number_card_name": "PP SRT Returns waiting for credit",
+      "col": 4
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Waiting for credit",
+      "col": 4
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Return follow-ups",
+      "col": 4
+     }
+    }
+   ],
+   "shortcuts": [
+    {
+     "type": "Report",
+     "link_to": "PP SRT Waiting for credit",
+     "label": "Waiting for credit"
+    },
+    {
+     "type": "DocType",
+     "link_to": "PP SRT Return Follow Up",
+     "label": "Return follow-ups"
+    }
+   ],
+   "number_cards": [
+    {
+     "number_card_name": "PP SRT Returns waiting for credit"
+    }
+   ]
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Purchase Receipt",
+   "role": "PP SRT Store",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Purchase Receipt",
+   "role": "PP SRT Buyer",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP SRT Store",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP SRT Buyer",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Supplier",
+   "role": "PP SRT Buyer",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Purchase Invoice",
+   "role": "PP SRT Buyer",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP SRT Return Follow Up",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/supplier_returns.html#the-follow-up"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP SRT Return Follow Up": "Return follow-up",
+    "PP SRT Raised": "Raised",
+    "PP SRT Collected": "Collected",
+    "PP SRT Disputed": "Disputed",
+    "PP SRT Credited": "Credited",
+    "PP SRT Closed": "Closed",
+    "PP SRT Dispute": "Dispute",
+    "PP SRT Close without credit": "Close without credit",
+    "PP SRT Store": "Supplier returns store",
+    "PP SRT Buyer": "Supplier returns buyer",
+    "PP SRT Integration": "Supplier returns flow",
+    "PP SRT Waiting for credit": "Waiting for credit",
+    "PP SRT Returns waiting for credit": "Returns waiting for credit",
+    "PP SRT Supplier returns": "Supplier returns",
+    "PP SRT Return still open": "Supplier return still open",
+    "PP SRT Follow a return to a supplier": "Follow a return to a supplier"
+   }
+  }
+ ]
+}
