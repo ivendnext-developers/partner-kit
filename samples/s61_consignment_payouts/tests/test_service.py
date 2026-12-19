@@ -202,7 +202,8 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("Paid: 64.00 USD", out["message"]["body"])
         self.assertEqual(self.s.writes[n:n + 2], [(consign.PAYOUT, "CSG-P-00001", {"checked_move": "Paid",
-                                                                             "paid_by": "boss@shop.example"}),
+                                                                             "paid_by": "boss@shop.example", "lines_paid": 4,
+                                                                             "settled_to": "2026-10-31"}),
                                                   (consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID,
                                                                              "paid_by": "boss@shop.example", "lines_paid": 4,
                                                                              "settled_to": "2026-10-31",

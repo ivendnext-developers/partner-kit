@@ -409,7 +409,8 @@ class Service:
                                                 "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
                                                 "tax_total": float(tax), "modified": p.get("modified"),
                                                 **({"pay_refused": None} if "pay_refused" in p else {}),
-                                                **({"checked_move": None, "paid_by": None} if p.get("checked_move") else {})})
+                                                **({"checked_move": None, "paid_by": None, "lines_paid": 0, "settled_to": None}
+                                                   if p.get("checked_move") else {})})
         self.fill_shares(door, t0)
         return consign.message(words, "success" if kept else "info", refresh=True)
 
@@ -455,7 +456,9 @@ class Service:
         A mark left behind (a write whose answer was lost) would let a person holding the app's role take the step, so
         whenever a write fails the mark is cleared (best effort), and the next press or work-out clears one it finds. The
         Paid mark carries who pays, so a second delivery that finds the mark still pays as that person."""
-        mark = {"checked_move": move, **({"paid_by": body["paid_by"]} if body.get("paid_by") else {})}
+        # the Paid mark carries the paid figures, so even a mark left behind books who paid and what (a person who then
+        # took the step would still record the payout as the check left it)
+        mark = {"checked_move": move, **{k: body[k] for k in ("paid_by", "lines_paid", "settled_to") if body.get(k)}}
         try:
             marked = door.update(consign.PAYOUT, p["name"], {**mark, "modified": p.get("modified")})
         except TenantError as e:
@@ -473,7 +476,7 @@ class Service:
         """Clear a mark (and the payer it carries) on a payout that is not Paid; best effort. Without ``modified`` it
         writes only those two fields, so no one's edit is written over; a Paid payout's lock refuses it."""
         try:
-            door.update(consign.PAYOUT, p["name"], {"checked_move": None, "paid_by": None,
+            door.update(consign.PAYOUT, p["name"], {"checked_move": None, "paid_by": None, "lines_paid": 0, "settled_to": None,
                                                     **({"modified": modified} if modified else {})})
         except TenantError:
             pass
