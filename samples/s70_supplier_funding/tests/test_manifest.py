@@ -152,10 +152,11 @@ class ManifestTest(unittest.TestCase):
             "conditions": [{"field": "basis", "operator": "=", "value": spf.OWN}]}])
 
     def test_the_results_list_shows_the_money_first(self):
-        # 0.3 (V5): at 1440 px the list showed up to Units sold; the money comes before the terms and the dates
+        # 0.3 (V5): at 1440 px the list showed up to Units sold. Measured on a 26.12.0 site: after Desk's own ID
+        # column there is room for seven columns, so the promotion and the six figures come first
         (results,) = [r for r in self.m["reports"] if r["ref_doctype"] == spf.FUNDING]
-        self.assertEqual(results["columns"][:9], ["promotion", "supplier", "units", "sales", "discount", "funding",
-                                                  "net_cost", "margin", "lift_words"])
+        self.assertEqual(results["columns"][:8], ["promotion", "units", "sales", "discount", "funding", "net_cost",
+                                                  "margin", "lift_words"])
         self.assertNotIn("lift", results["columns"])
 
 

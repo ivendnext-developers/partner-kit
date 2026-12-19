@@ -264,9 +264,13 @@ NOTHING_BEFORE = "No sales before"      # 0.3: the lift in words; a Percent fiel
 
 
 def lift_words(lift: float | None) -> str:
-    """The lift as the list and the form show it: ``+12.5%``, or *No sales before* when nothing sold in the days
-    before, so there is nothing to compare (the number field would read 0%)."""
-    return NOTHING_BEFORE if lift is None else f"{lift:+g}%"
+    """The lift as the list and the form show it: ``+12.5%``, ``+1,999,900%``, or *No sales before* when nothing sold
+    in the days before, so there is nothing to compare (the number field would read 0%). A drop under 0.05% reads
+    ``+0%``, never ``-0%``."""
+    if lift is None:
+        return NOTHING_BEFORE
+    s = f"{round(lift, 1) + 0.0:+,.1f}"
+    return (s[:-2] if s.endswith(".0") else s) + "%"
 
 
 def costs_of(bins: list, items: list) -> dict:
@@ -363,7 +367,7 @@ def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency:
     s = (f"{_money(res['units'])} units sold, {_money(res['sales'])}{cur} before tax, "
          f"{_money(res['discount'])}{cur} discount given")
     if res["lift"] is not None:
-        s += f", {res['lift']:+g}% units on the " + ("day before" if days_before == 1 else f"{days_before} days before")
+        s += f", {lift_words(res['lift'])} units on the " + ("day before" if days_before == 1 else f"{days_before} days before")
     if claim["basis"] == OWN:           # no supplier pays: the promotion's cost is the discount it gave
         s += f". No supplier funds it: net cost {_money(res['net_cost'])}{cur}"
         if res["margin"] is not None:
@@ -400,9 +404,10 @@ def _same(a, b) -> bool:
     return (a or "") == (b or "")
 
 
-# 0.3: fields a site still on an earlier version lacks. The record API leaves a blank field out, so such a field has a
-# default (never blank once the site has it) and is compared only when the record carries it: a site not yet updated
-# keeps its answers (an unchanged press still writes nothing).
+# 0.3: fields a site still on an earlier version lacks. The service always sends them, and such a site drops them from
+# the save. The record API leaves a blank field out of a read, so such a field has a default (never blank once the site
+# has it) and is compared only when the record carries it: a site not yet updated keeps its answers (an unchanged press
+# still writes nothing).
 NEWER = ("lift_words",)
 
 

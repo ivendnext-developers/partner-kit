@@ -170,8 +170,9 @@ class Results(unittest.TestCase):
         self.assertTrue(spf.changed(doc, {"units": 7.0, "lift_words": "No sales before"}, spf.RESULTS, ()))
 
     def test_the_lift_in_words(self):
-        self.assertEqual([spf.lift_words(x) for x in (12.5, -20.0, 0.0, None)],
-                         ["+12.5%", "-20%", "+0%", "No sales before"])
+        self.assertEqual([spf.lift_words(x) for x in (12.5, -20.0, 0.0, None, -0.0, -0.04, 1999900.0)],
+                         ["+12.5%", "-20%", "+0%", "No sales before", "+0%", "+0%", "+1,999,900%"])
+        self.assertIn("lift_words", spf.RESULTS)       # the press writes them
 
     def test_as_many_days_before(self):
         self.assertEqual(spf.window_before(D(2026, 12, 1), D(2026, 12, 7)), (D(2026, 11, 24), D(2026, 11, 30)))

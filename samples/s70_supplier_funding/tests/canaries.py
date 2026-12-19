@@ -114,8 +114,9 @@ CANARIES = [
     ("an update takes the supplier's requirement off", MJ, '"options": "Supplier",\n     "reqd": 0,\n', '"options": "Supplier",\n',
      MF + "test_our_own_promotion_needs_no_supplier"),
     # 0.3 (the walk of 19 Dec): the lift in words, the own-promotion mark, the money first in the results list
-    ("nothing sold before says so", D, 'return NOTHING_BEFORE if lift is None else f"{lift:+g}%"',
-     'return f"{lift or 0:+g}%"', C + "Results.test_the_lift_in_words"),
+    ("nothing sold before says so", D, "        return NOTHING_BEFORE\n", '        return "+0%"\n',
+     C + "Results.test_the_lift_in_words"),
+    ("a drop under 0.05% reads +0%", D, "round(lift, 1) + 0.0:", "lift:", C + "Results.test_the_lift_in_words"),
     ("the press writes the lift in words", D, '            "lift_words": lift_words(_pct(units, units_before)),\n', "",
      T + "test_s3_an_ended_promotion_on_agreed_terms_makes_its_claim_in_draft_and_the_funding_ends"),
     ("the lift's number stays hidden", MJ, '"description": "The lift as a number, for a partner\'s report or a sort: 0 when nothing sold in the days before. Lift in units says it in words.",\n     "hidden": 1',
@@ -123,10 +124,18 @@ CANARIES = [
      MF + "test_the_lift_reads_in_words"),
     ("our own promotion is marked", MJ, '"label": "Our own promotion"', '"label": "Proposed"',
      MF + "test_our_own_promotion_is_marked_so_not_proposed"),
-    ("the money comes first", MJ, '"supplier",\n    "units",\n    "sales",', '"supplier",\n    "sales",\n    "units",',
+    ("the money comes first", MJ, '"promotion",\n    "units",\n    "sales",', '"promotion",\n    "sales",\n    "units",',
      MF + "test_the_results_list_shows_the_money_first"),
     ("a site not yet updated keeps its answers", D, "        if k in NEWER and k not in doc:\n            continue\n", "",
      C + "Results.test_a_site_not_yet_updated_keeps_its_answers"),
+    ("the words field is never blank on a site that has it", MJ, ',\n     "default": "Press Work out"', '',
+     MF + "test_the_lift_reads_in_words"),
+    ("the press writes the words", D, '"lift", "lift_words", "forecast_units",', '"lift", "forecast_units",',
+     C + "Results.test_the_lift_in_words"),
+    ("the lift's number is not a results column", MJ, '"margin",\n    "lift_words",\n    "supplier",',
+     '"margin",\n    "lift_words",\n    "lift",\n    "supplier",', MF + "test_the_results_list_shows_the_money_first"),
+    ("a site not yet updated says No change", D, "        if k in NEWER and k not in doc:\n            continue\n", "",
+     T + "test_s4b_a_site_not_yet_updated_still_says_no_change"),
 ]
 
 

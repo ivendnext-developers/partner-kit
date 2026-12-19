@@ -894,7 +894,6 @@
    "report_type": "Report Builder",
    "columns": [
     "promotion",
-    "supplier",
     "units",
     "sales",
     "discount",
@@ -902,6 +901,7 @@
     "net_cost",
     "margin",
     "lift_words",
+    "supplier",
     "basis",
     "status",
     "start_date",
