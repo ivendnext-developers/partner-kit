@@ -2,7 +2,7 @@
 
 This app works out supplier-funded promotions: who pays, the claim, and the results. In a grocery chain, suppliers pay for a large share of promotions. A supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion, the retailer claims that money from the supplier. With this app, the funding is a record, **Promotion funding**, beside the promotion the retailer already made in iVendNext Desk. One press works out the promotion's results. Once the promotion has ended, the press also works out the **Supplier claim** that the buyer sends: by store and item, from what each sale gave on the promotion, with units returned taken off and the cap applied. A promotion of the retailer's own, which no supplier pays for, gets the same results with *The supplier pays* set to *Nothing (our own promotion)*, and never a claim.
 
-![A promotion funding's results after Work out, on a demo site: units, sales, discount, funding, net cost, margin with funding and lift](screenshots/01_results.png)
+![A promotion funding's results after Work out, on a demo site: 8 units sold, sales before tax, the discount given, the funding capped at 150.00 (175.00 before the cap), net cost, margin with funding and lift](screenshots/01_results.png)
 
 **Industries:** Grocery
 
@@ -32,9 +32,14 @@ More: the [recipe](../../recipes/supplier_funding.md).
 
 **The customer sets, in this order:**
 
-1. The role **PP SPF Promotions** for the promotions team (the install makes it with no user, and gives it the look-ups it needs: promotions, suppliers and items). Buyers keep the *Purchase Manager* role they have.
-2. On each promotion a supplier pays for, a **Promotion funding**: the promotion (with its start and end dates), the supplier, how the supplier pays and the rate, the cap if there is one, and the items the supplier funds (empty: every item on the promotion). Set **Status** to *Agreed* once the supplier has accepted the terms. On a promotion of your own that you want the results of, a Promotion funding with *The supplier pays* set to *Nothing (our own promotion)*: no supplier, status or cap.
-3. Press **Work out** whenever you want the results. After the promotion's last day, press it again: it makes the claim in *Draft*. The buyer opens it (under *Connections* on the funding, or the *Supplier claims* list), presses **Send**, and presses **Agree** once the supplier accepts it. When the accounts team books the supplier's credit note, the buyer types its number on the claim.
+1. If the app is already on the site at an earlier version, **Update** on its card under *Your apps* in the App library: the update has nothing new to accept and shows no window, so the button and its service stay on and the fundings and claims are kept.
+2. The role **PP SPF Promotions** for the promotions team (the install makes it with no user, and gives it the look-ups it needs: promotions, suppliers and items). Buyers keep the *Purchase Manager* role they have. Both open the app by typing *Promotion funding* in Desk's search bar.
+3. On each promotion a supplier pays for, a **Promotion funding**: the promotion (with its start and end dates), the supplier, how the supplier pays and the rate, the cap if there is one, and the items the supplier funds (empty: every item on the promotion). Set **Status** to *Agreed* once the supplier has accepted the terms. On a promotion of your own that you want the results of, a Promotion funding with *The supplier pays* set to *Nothing (our own promotion)*: no supplier, status or cap.
+
+   ![The supplier pays set to Nothing (our own promotion), with its help text](screenshots/03_own_promotion.png)
+4. Press **Work out** whenever you want the results. After the promotion's last day, press it again: it makes the claim in *Draft*. The buyer opens it (under *Connections* on the funding, or the *Supplier claims* list), presses **Send**, and presses **Agree** once the supplier accepts it. When the accounts team books the supplier's credit note, the buyer types its number on the claim.
+
+   ![A Supplier claim: 25.00 a unit on 7 units, one returned unit taken off, 150.00 with the cap applied, and the credit note number](screenshots/04_claim.png)
 
 What the app's role may do, and no more:
 
