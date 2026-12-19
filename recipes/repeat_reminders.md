@@ -18,9 +18,9 @@ Nothing in the till or in iVendNext knows that an item is bought again: a sale i
 
 The due record type's list, in Desk, is the list: one row per customer and item, its state shown by the workflow, sorted by the date. Staff open a record and take **Actions** → **Done** once they have put stock aside or spoken to the customer. A user permission on a store's warehouse shows a store only its records.
 
-![A record Due on a demo site (release 26.12.0), Actions open on Done](../samples/s78_repeat_reminders/screenshots/02_record.png)
+![A record Due, Actions open on Done](../samples/s78_repeat_reminders/screenshots/02_record.png)
 
-A user who holds every role, such as the retailer's administrator, is also offered your service's own steps under **Actions**. Taken by hand, *Due soon* puts a record on the list and on the next reminder whatever its date, and *Close* takes it off the list with no reason. Tell the retailer to leave them, or give each of them a condition only your service's write meets ([approvals](approvals.md)).
+A user who holds every role, such as the retailer's administrator, is also offered your service's own steps under **Actions**. Taken by hand, *Due soon* puts a record on the list and on the next reminder however far ahead its date, and *Close* takes it off the list with no reason. Tell the retailer to leave them, or give each of them a condition on a field only your service writes (see [approvals](approvals.md) for conditions).
 
 ## The dates
 
