@@ -22,13 +22,17 @@ Read the till's sales with the record API's own sums, one grouped read per perio
 
 The year of sales is read once a night, from a fixed hour on the site's own clock (System Settings *Time Zone*), never every hour. Keep the night's mark on a settings record of your own and set it only when nothing is left to write: a night that runs out of time carries on at the next pass. A customer disabled by the till's erase loses their activity row and every membership that night; a merge of two customers leaves two rows for one customer, so keep one.
 
+![The Customer activity list (release 26.12.0): each named customer's home store, last visit, visits and net spend in the year](../samples/s79_customer_segments/screenshots/01_activity.png)
+
 ## A segment
 
 Turn each ticked condition into a list filter on the activity rows, so the site does the filtering: the last visit between two dates worked out from today, a period's visits and spend at least and at most, the home store and customer group `in` a list. Count is one filtered `count(name)` read, answered within the press's 10 seconds. Offer no personal attribute (a birth date, a gender) as a condition.
 
 ## The members
 
-Every pass, for each *Active* segment, read the customers who fit and its members, and add and delete the difference. Where the segment names a Consent purpose, read Consent as its own sender does ([S69's `ask.py`](../samples/s69_consent/ask.py)): the newest consent per customer on the segment's channel decides, *Given* is yes. Make the channel required once a purpose is named: a list exported for e-mail must not hold a customer who gave consent by SMS only. Your app's own user keeps the one role its install gave it, so the retailer gives that role Read on Consent's two record types; a read Consent refuses leaves the members as they were and says so on the segment. A *Paused* segment keeps its members; one back in *Draft* loses them, so it can be deleted. Each night, save again a member whose customer changed after it: the site fetches the new phone.
+Every pass, for each *Active* segment, read the customers who fit and its members, and add and delete the difference. Where the segment names a Consent purpose, read Consent as its own sender does ([S69's `ask.py`](../samples/s69_consent/ask.py)): the newest consent per customer on the segment's channel decides, *Given* is yes. Make the channel required once a purpose is named: a list exported for e-mail must not hold a customer who gave consent by SMS only. Your app's own user keeps the one role its install gave it, so the retailer gives that role Read on Consent's two record types; a read Consent refuses leaves the members as they were and says so on the segment. A *Paused* segment keeps its members; one back in *Draft* loses them, so it can be deleted. Each night, save again a member whose customer changed after it: the site fetches the new phone. Fetch the contact's mobile and e-mail too, for customers the till kept none for, and show them as columns in the members' list.
+
+![A member (release 26.12.0): the customer's name, and the mobile from their contact where the till kept no phone](../samples/s79_customer_segments/screenshots/02_member.png)
 
 ## Limits
 

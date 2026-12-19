@@ -23,7 +23,7 @@ No birth date, gender or other personal attribute can be chosen. **Count** on th
 | **Active** | every hour, keeps one *Segment member* per customer who fits: customers join and leave by themselves |
 | **Paused** | keeps the members as they are: a list that no longer changes |
 
-**Back to draft** takes the members away at the next pass, within the hour; then the segment can be deleted. A member carries the customer's name, phone and e-mail, fetched by the retailer's own site. One segment ships ready-made, in Draft: **Lapsing regulars** (at least 6 visits in the last year, the last one 60 to 180 days ago).
+**Back to draft** takes the members away at the next pass, within the hour; then the segment can be deleted. A member carries the customer's name, phone and e-mail, and the mobile and e-mail of the customer's contact, fetched by the retailer's own site. One segment ships ready-made, in Draft: **Lapsing regulars** (at least 6 visits in the last year, the last one 60 to 180 days ago). Where the tills began selling only a few months ago, no one may fit it yet: change its figures.
 
 **Industries:** Grocery, Thrift and resale, Electronics and phones, Fashion and footwear
 
@@ -77,9 +77,9 @@ The tests: `python3 -m unittest discover -s samples/s79_customer_segments/tests 
 
 - Install the app on a site whose tills have sold to named customers: within the hour the first pass works out every customer's *Customer activity* (visits, spend, home store). After that a new sale shows after the night's work, from 02:00 on the site's clock.
 - Make a segment with **By last visit**, at least 0 and at most 30 days ago, save it and press **Count**: the customers seen in the last 30 days are counted.
-- **Actions** → **Activate**: within the hour the segment's **Members** lists them, with their phone.
+- **Actions** → **Activate** (a new segment shows **Count** and **Actions** once saved): within the hour **Segment member** under the segment's **Members** lists them. Where the till kept no phone, the number is the member's **Mobile**.
 - Once **Still to come** reads 0, **Actions** → **Pause**, then change the figures: the list stays as it was. **Resume**: it follows the new figures.
-- Open **Members**, then **Menu** → **Export** for the list.
+- On the members' list, tick any member, **Actions** → **Export**, **Export Type** *Filtered Records*, **Select All** fields (only *ID* is ticked at first).
 
 ## What it does not do
 
