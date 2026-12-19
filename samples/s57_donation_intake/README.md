@@ -48,7 +48,7 @@ ivn try
 Walked on two demo sites on iVendNext release 26.12.0 (19 Dec 2026): an update from an earlier version, and a fresh install.
 
 - The **Donations** page is not added to the Desk menu: staff open it from Desk search (*Donations*).
-- An update keeps every donation and gives each one **Receipt** *Wanted*. If Desk still shows the earlier version's words after the update (*Donation intakes*, or a code such as *PP DON No receipt yet*), save one of the app's **Translation** rows unchanged and choose **Reload** in the user menu.
+- An update keeps every donation and gives each one **Receipt** *Wanted*. If Desk still shows the earlier version's words after the update (*Donation intakes*, or a code such as *PP DON No receipt yet*), a System Manager opens the **Translation** row whose **Source Text** is *PP DON Donations* and saves it unchanged; anyone who still sees the old words then chooses **Reload** in the user menu.
 - Right after typing in the goods table, the first click on **Save** can do nothing: a second click saves, and Ctrl+S (⌘S on a Mac) saves at the first press.
 - *No receipt yet* shows no name in **Donor** for a donor who is one of the store's customers.
 
