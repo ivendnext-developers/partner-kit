@@ -53,7 +53,8 @@
       "s75_aged_stock",
       "s76_deliveries",
       "s77_bought_together",
-      "s79_customer_segments"
+      "s79_customer_segments",
+      "s80_competitor_prices"
     ],
     "Hardware and DIY": [
       "s1_warranty",

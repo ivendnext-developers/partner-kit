@@ -1,0 +1,383 @@
+"""S80's service against a stand-in for the retailer's iVendNext (``fakeshop.py``): the page opens from either placement
+with its own session; a scan finds the item and the till's own price; a save keeps both prices, the gap and both margins
+under the checker's name, once per key; only the week's newest check of an item counts; the hourly pass works out a
+partner's rows and keeps the index, writing only what changed. Nothing writes a price.
+
+    python3 -m unittest discover -s samples/s80_competitor_prices/tests -p 'test_*.py'
+"""
+
+import datetime
+import json
+import os
+import sys
+import unittest
+import zoneinfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fakeshop as fs  # noqa: E402
+from fakeshop import app, cpc  # noqa: E402
+
+ZONE = zoneinfo.ZoneInfo("Africa/Nairobi")
+MONDAY = datetime.datetime(2026, 12, 14, 10, 0, tzinfo=ZONE)      # a Monday, 10:00 at the store
+
+
+class Clock:
+    def __init__(self, at=MONDAY):
+        self.t = at.timestamp()
+
+    def __call__(self):
+        return self.t
+
+    def move(self, **delta):
+        self.t += datetime.timedelta(**delta).total_seconds()
+
+
+def service(clock=None):
+    clock = clock or Clock()
+    shop = fs.Shop(clock)
+    svc = app.Service({"IVN_SHOP_URL": f"https://{fs.SITE}", "IVN_SHOP_KEY": "k:s",
+                       "IVN_HANDHELD_SECRET": fs.HANDHELD_SECRET, "IVN_DESK_SECRET": fs.DESK_SECRET},
+                      tenant=shop, now=clock, clock=clock)
+    return svc, shop, clock
+
+
+def call(svc, verb, body):
+    code, raw, _ = svc.handle("POST", f"/cpc/api/{verb}", {}, json.dumps(body).encode())
+    return code, json.loads(raw)
+
+
+def opened(svc, clock, mode="handheld", user=fs.CLERK, **more):
+    secret = fs.HANDHELD_SECRET if mode == "handheld" else fs.DESK_SECRET
+    if mode == "handheld":
+        more.setdefault("store", fs.STORE)
+    code, a = call(svc, "open", {"ctx": fs.context(secret, user, clock(), **more)})
+    assert code == 200 and a["state"] == "open", a
+    return a
+
+
+def save(svc, t, key, store=None, **check):
+    body = dict({"t": t, "key": key, "competitor": "FreshMart"}, **check)
+    if store:
+        body["store"] = store
+    return call(svc, "save", body)
+
+
+class OpenTest(unittest.TestCase):
+    def test_the_handheld_opens_at_the_store_chosen_there_with_the_competitors_still_checked(self):
+        svc, shop, clock = service()
+        a = opened(svc, clock)
+        self.assertEqual((a["mode"], a["store"], a["stores"], a["user"]), ("handheld", fs.STORE, [fs.STORE], fs.CLERK))
+        self.assertEqual(a["competitors"], ["FreshMart", "ValueStore"])           # the site's own Competitor list
+        self.assertEqual(a["today"], "2026-12-14")
+
+    def test_desk_lists_the_stores_an_enabled_till_profile_sells_from(self):
+        svc, shop, clock = service()
+        a = opened(svc, clock, mode="desk", store="ignored on a Desk page")
+        self.assertNotIn("store", a)
+        self.assertEqual(a["stores"], [fs.STORE, fs.STORE2])                      # Store 3's only till is disabled
+
+    def test_a_context_signed_otherwise_or_run_out_opens_nothing(self):
+        svc, shop, clock = service()
+        self.assertEqual(call(svc, "open", {"ctx": fs.context("another secret", fs.CLERK, clock(), store=fs.STORE)})[1],
+                         {"state": "unknown"})
+        late = fs.context(fs.HANDHELD_SECRET, fs.CLERK, clock() - 2000, store=fs.STORE)
+        self.assertEqual(call(svc, "open", {"ctx": late})[1], {"state": "late"})
+        self.assertEqual(call(svc, "open", {"ctx": fs.context(fs.DESK_SECRET, None, clock())})[1], {"state": "no_user"})
+
+    def test_the_session_lasts_a_shift_and_no_longer(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        clock.move(hours=11)
+        self.assertEqual(call(svc, "find", {"t": t, "code": "5012345678900"})[1]["state"], "ok")
+        clock.move(hours=2)
+        self.assertEqual(call(svc, "find", {"t": t, "code": "5012345678900"})[1]["state"], "late")
+
+    def test_a_session_whose_body_was_edited_is_refused(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        body, sig = t.split(".")
+        claims = json.loads(app._unb64(body))
+        claims["u"] = fs.CLERK2                                   # someone else's name on the same signature
+        forged = app._b64(json.dumps(claims, separators=(",", ":")).encode()) + "." + sig
+        self.assertEqual(call(svc, "find", {"t": forged, "code": "6001"})[1]["state"], "late")
+
+    def test_a_handheld_session_keeps_its_store_whatever_the_page_sends(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        code, a = save(svc, t, "k-store-0001", store=fs.STORE2, item="MILK-1L", price="110")
+        self.assertEqual(a["state"], "saved")
+        self.assertEqual(shop.checks()[0]["store"], fs.STORE)
+
+    def test_a_desk_page_may_name_only_a_store_with_a_till(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock, mode="desk")["t"]
+        self.assertEqual(call(svc, "find", {"t": t, "store": fs.STORE3, "code": "6001"})[1]["why"], app.NO_STORE)
+        self.assertEqual(call(svc, "find", {"t": t, "code": "6001"})[1]["why"], app.NO_STORE)
+
+
+class FindTest(unittest.TestCase):
+    def test_a_scan_finds_the_item_and_the_tills_own_price_for_the_unit_a_tap_rings(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        a = call(svc, "find", {"t": t, "code": "6001"})[1]
+        self.assertEqual(a["item"], {"item": "TEA-100", "item_name": "Tea 100 bags", "unit": "Pack", "our_price": 480.0,
+                                     "currency": "KES", "note": ""})
+        prices = [c for c in shop.calls if c[:2] == ("method", "item_prices")]
+        self.assertEqual(json.loads(prices[0][2]), {"pos_profile": "Till 1", "items": ["TEA-100"]})   # never a rate
+
+    def test_an_item_code_picked_from_a_search_is_found_too(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        self.assertEqual(call(svc, "find", {"t": t, "code": "BREAD"})[1]["item"]["our_price"], 60.0)
+
+    def test_a_code_of_another_unit_says_which_unit_to_price(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        a = call(svc, "find", {"t": t, "code": "6001-NOS"})[1]["item"]
+        self.assertEqual((a["unit"], a["scanned_unit"]), ("Pack", "Nos"))
+        self.assertNotIn("scanned_unit", call(svc, "find", {"t": t, "code": "6001"})[1]["item"])
+
+    def test_a_code_with_no_item_says_so_and_keeps_the_code(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        a = call(svc, "find", {"t": t, "code": "999"})[1]
+        self.assertEqual((a["state"], a["scanned"], a["why"]), ("not_found", "999", app.NOT_FOUND))
+
+    def test_a_name_finds_the_items_sold(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        a = call(svc, "find", {"t": t, "text": "milk"})[1]
+        self.assertEqual(a["items"], [{"item": "MILK-1L", "item_name": "Milk 1 l"}])
+
+    def test_an_item_with_no_price_on_the_list_is_never_shown_as_free(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        a = call(svc, "find", {"t": t, "code": "6002"})[1]["item"]
+        self.assertEqual((a["our_price"], a["note"]), (0.0, cpc.NO_PRICE))
+
+    def test_a_lost_read_tells_the_page_to_send_again(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        shop.fail[("method", "scan_barcode")] = "lose"
+        self.assertEqual(call(svc, "find", {"t": t, "code": "6001"}), (503, {"state": "unavailable", "why": app.UNREACHABLE}))
+        shop.fail[("method", "scan_barcode")] = "refuse"
+        self.assertEqual(call(svc, "find", {"t": t, "code": "6001"})[1], {"state": "not_set_up", "why": app.REFUSED})
+
+
+class SaveTest(unittest.TestCase):
+    def test_a_check_keeps_both_prices_the_gap_and_both_margins_under_the_checkers_name(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        code, a = save(svc, t, "k-0000000001", item="MILK-1L", price="110.00", at="2026-12-14T09:58:00")
+        self.assertEqual((code, a["state"]), (200, "saved"))
+        (c,) = shop.checks()
+        want = {"store": fs.STORE, "competitor": "FreshMart", "item": "MILK-1L", "item_name": "Milk 1 l", "unit": "Nos",
+                "their_price": 110.0, "our_price": 120.0, "gap": -10.0, "item_index": 109.1, "cost": 95.0,
+                "our_margin": 20.83, "margin_at_theirs": 13.64, "price_list": "Standard Selling", "currency": "KES",
+                "checked_by": fs.CLERK, "checked_at": "2026-12-14 09:58:00", "week": "2026-12-14", "in_index": 1,
+                "worked_out": 1, "counted": 1, "dearer_here": 1, "cheaper_here": 0, "source": "In store", "note": ""}
+        self.assertEqual({k: c.get(k) for k in want}, want)
+        self.assertEqual(a["check"]["gap"], -10.0)
+
+    def test_a_pack_is_costed_in_its_own_unit(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000002", scanned="6001", price="500")
+        (c,) = shop.checks()
+        self.assertEqual((c["unit"], c["our_price"], c["cost"], c["our_margin"]), ("Pack", 480.0, 400.0, 16.67))
+
+    def test_a_check_sent_twice_is_kept_once(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        first = save(svc, t, "k-0000000003", item="MILK-1L", price="110")[1]
+        again = save(svc, t, "k-0000000003", item="MILK-1L", price="110")[1]
+        self.assertEqual(len(shop.checks()), 1)
+        self.assertEqual((again["state"], again["check"]["name"]), ("saved", first["check"]["name"]))
+
+    def test_a_resend_after_a_lost_answer_still_keeps_only_the_newest_in_the_index(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000020", item="MILK-1L", price="110", at="2026-12-14T09:00:00")
+        # the first save of the next check was written, but its answer (and its settling) was lost
+        shop.put(cpc.CHECK, "CPC-0000050", client_key="k-0000000021", item="MILK-1L", store=fs.STORE, competitor="FreshMart",
+                 week="2026-12-14", checked_at="2026-12-14 09:30:00", in_index=1, their_price=112)
+        a = save(svc, t, "k-0000000021", item="MILK-1L", price="112", at="2026-12-14T09:30:00")[1]
+        self.assertEqual((a["check"]["name"], a["check"]["in_index"]), ("CPC-0000050", 1))
+        self.assertEqual([(c["name"], c["in_index"]) for c in shop.checks()], [("CPC-0000001", 0), ("CPC-0000050", 1)])
+
+    def test_the_page_sends_utc_and_the_check_counts_on_the_sites_clock(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000022", item="MILK-1L", price="110", at="2026-12-14T06:58:00Z")    # 09:58 in Nairobi
+        self.assertEqual(shop.checks()[0]["checked_at"], "2026-12-14 09:58:00")
+
+    def test_the_same_key_at_the_same_moment_is_kept_once(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        shop.hooks[("insert", cpc.CHECK)] = lambda: shop.put(cpc.CHECK, "CPC-0000099", client_key="k-0000000004",
+                                                             item="MILK-1L", their_price=110)
+        a = save(svc, t, "k-0000000004", item="MILK-1L", price="110")[1]
+        self.assertEqual((a["state"], a["check"]["name"], len(shop.checks())), ("saved", "CPC-0000099", 1))
+
+    def test_only_the_weeks_newest_check_of_an_item_counts(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000005", item="MILK-1L", price="110", at="2026-12-14T09:00:00")
+        save(svc, t, "k-0000000006", item="MILK-1L", price="115", at="2026-12-14T09:30:00")
+        save(svc, t, "k-0000000007", item="MILK-1L", price="100", at="2026-12-14T09:10:00")   # sent late, made earlier
+        self.assertEqual([(c["their_price"], c["in_index"]) for c in shop.checks()], [(110, 0), (115, 1), (100, 0)])
+        save(svc, t, "k-0000000008", item="MILK-1L", price="112", competitor="ValueStore")    # another competitor
+        self.assertEqual(shop.checks()[-1]["in_index"], 1)
+
+    def test_a_check_made_offline_keeps_its_own_day_and_says_whose_price(self):
+        svc, shop, clock = service()
+        clock.move(days=1)                                   # Tuesday
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000009", item="MILK-1L", price="110", at="2026-12-13T18:00:00")     # Sunday: last week
+        (c,) = shop.checks()
+        self.assertEqual((c["week"], c["checked_at"], c["note"]), ("2026-12-07", "2026-12-13 18:00:00", cpc.LATE_PRICE))
+
+    def test_a_stamp_from_the_future_or_long_ago_takes_the_sites_clock(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000010", item="MILK-1L", price="110", at="2027-01-30T08:00:00")
+        save(svc, t, "k-0000000011", item="BREAD", price="55", at="2026-11-01T08:00:00")
+        self.assertEqual({c["checked_at"] for c in shop.checks()}, {"2026-12-14 10:00:00"})
+
+    def test_not_stocked_there_needs_no_price_and_counts_beside_the_index(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        self.assertEqual(save(svc, t, "k-0000000012", item="MILK-1L", not_stocked=1)[1]["state"], "saved")
+        (c,) = shop.checks()
+        self.assertEqual((c["their_price"], c["not_stocked"], c["counted"], c["gap"], c["no_price"]), (0.0, 1, 0, 0, 0))
+
+    def test_a_code_with_no_item_is_kept_with_the_code_and_out_of_the_index(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000013", scanned="777", price="10")
+        (c,) = shop.checks()
+        self.assertEqual((c.get("item"), c["scanned"], c["in_index"], c["note"], c["no_price"]),
+                         (None, "777", 0, app.NOT_FOUND_KEPT, 0))
+
+    def test_a_store_with_no_price_counts_as_no_price_of_ours_never_free(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000014", item="SALT-1K", price="30")
+        (c,) = shop.checks()
+        self.assertEqual((c["our_price"], c["gap"], c["item_index"], c["counted"], c["no_price"], c["note"]),
+                         (0.0, 0, 0, 0, 1, cpc.NO_PRICE))
+
+    def test_a_price_that_is_not_one_or_a_missing_competitor_is_refused_in_words(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        self.assertEqual(save(svc, t, "k-0000000015", item="MILK-1L", price="abc")[1]["why"],
+                         "Type their price, for example 19.99.")
+        self.assertEqual(save(svc, t, "k-0000000016", item="MILK-1L", price="1", competitor="Nobody")[1]["why"],
+                         app.GONE_COMPETITOR)
+        self.assertEqual(save(svc, t, "bad", item="MILK-1L", price="1")[1]["state"], "refused")
+        self.assertEqual(shop.checks(), [])
+
+    def test_nothing_writes_a_price(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-0000000017", item="MILK-1L", price="110")
+        svc.pass_all()
+        written = {c[1] for c in shop.calls if c[0] in ("insert", "update")}
+        self.assertEqual(written, {cpc.CHECK, cpc.INDEX})
+
+
+class PassTest(unittest.TestCase):
+    def week(self):
+        svc, shop, clock = service()
+        t = opened(svc, clock)["t"]
+        t2 = opened(svc, clock, store=fs.STORE2)["t"]
+        save(svc, t, "k-p000000001", item="MILK-1L", price="110")       # ours 120: dearer
+        save(svc, t, "k-p000000002", item="BREAD", price="66")          # ours 60: cheaper
+        save(svc, t, "k-p000000003", item="TEA-100", price="400", promotion=1)
+        save(svc, t, "k-p000000004", item="SALT-1K", price="25")        # no price of ours
+        save(svc, t2, "k-p000000005", item="MILK-1L", price="125")      # ours 125 at store 2: the same
+        return svc, shop, clock
+
+    def test_the_week_index_by_store_and_for_the_whole_chain(self):
+        svc, shop, clock = self.week()
+        out = svc.pass_all()
+        s1 = shop.index(cpc.index_key("2026-12-14", "FreshMart", fs.STORE))
+        self.assertEqual({k: s1[k] for k in cpc.FIGURES},
+                         {"items_compared": 2, "our_total": 180.0, "their_total": 176.0, "price_index": 102.3,
+                          "dearer_here": 1, "cheaper_here": 1, "same_price": 0, "promotions": 1, "not_stocked": 0,
+                          "no_price": 1})
+        chain = shop.index(cpc.index_key("2026-12-14", "FreshMart", "", "KES"))
+        self.assertEqual((chain["store"], chain["whole_chain"], chain["items_compared"], chain["our_total"],
+                          chain["their_total"], chain["price_index"], chain["same_price"]),
+                         (None, 1, 3, 305.0, 301.0, 101.3, 1))
+        self.assertEqual(out[fs.SITE]["index_rows"], 3)
+
+    def test_a_second_pass_writes_nothing_and_a_new_check_rewrites_only_its_rows(self):
+        svc, shop, clock = self.week()
+        svc.pass_all()
+        clock.move(hours=1)
+        self.assertEqual(svc.pass_all()[fs.SITE]["index_rows"], 0)
+        t = opened(svc, clock)["t"]
+        save(svc, t, "k-p000000006", item="MILK-1L", price="118")       # the newest milk now
+        self.assertEqual(svc.pass_all()[fs.SITE]["index_rows"], 2)      # store 1's row and the chain's
+        s1 = shop.index(cpc.index_key("2026-12-14", "FreshMart", fs.STORE))
+        self.assertEqual((s1["their_total"], s1["price_index"]), (184.0, 97.8))
+
+    def test_a_week_with_no_check_changed_for_a_day_is_left_alone(self):
+        svc, shop, clock = self.week()
+        svc.pass_all()
+        clock.move(hours=27)
+        calls = len(shop.calls)
+        self.assertEqual(svc.pass_all()[fs.SITE]["weeks"], 0)
+        self.assertFalse([c for c in shop.calls[calls:] if c[:2] == ("rows", cpc.INDEX)])
+
+    def test_a_partners_online_price_is_worked_out_by_the_pass(self):
+        svc, shop, clock = service()
+        shop.put(cpc.CHECK, "CPC-0000001", store=fs.STORE, competitor="ValueStore", item="MILK-1L", their_price=99,
+                 source="Online", checked_at="2026-12-14 07:00:00", worked_out=0, their_promotion=0, not_stocked=0)
+        out = svc.pass_all()
+        (c,) = shop.checks()
+        self.assertEqual((c["our_price"], c["gap"], c["in_index"], c["week"], c["worked_out"], c.get("checked_by")),
+                         (120.0, -21.0, 1, "2026-12-14", 1, None))
+        self.assertEqual(out[fs.SITE]["worked_out"], 1)
+        self.assertIsNotNone(shop.index(cpc.index_key("2026-12-14", "ValueStore", fs.STORE)))
+
+    def test_a_partners_whole_catalogue_is_worked_out_in_one_pass(self):
+        svc, shop, clock = service()
+        for n in range(1, 251):
+            shop.put(cpc.CHECK, f"CPC-{n:07d}", store=fs.STORE, competitor="ValueStore", item="BREAD", their_price=50 + n,
+                     source="Online", checked_at="2026-12-14 07:00:00", worked_out=0, their_promotion=0, not_stocked=0)
+        self.assertEqual(svc.pass_all()[fs.SITE]["worked_out"], 250)
+        self.assertEqual(sum(c["in_index"] for c in shop.checks()), 1)
+
+    def test_a_row_whose_checks_are_gone_is_set_to_nothing(self):
+        svc, shop, clock = self.week()
+        svc.pass_all()
+        for c in shop.checks():
+            if c["store"] == fs.STORE2:
+                c["in_index"], c["modified"] = 0, shop.stamp()
+        svc.pass_all()
+        s2 = shop.index(cpc.index_key("2026-12-14", "FreshMart", fs.STORE2))
+        self.assertEqual((s2["items_compared"], s2["price_index"]), (0, 0))
+
+    def test_a_lost_read_leaves_that_retailer_for_the_next_pass(self):
+        svc, shop, clock = self.week()
+        shop.fail[("rows", cpc.CHECK)] = "lose"
+        self.assertIn("error", svc.pass_all()[fs.SITE])
+        self.assertEqual(svc.pass_all()[fs.SITE]["index_rows"], 3)
+
+
+class PageServedTest(unittest.TestCase):
+    def test_both_placements_serve_the_page_with_its_own_policy(self):
+        svc, shop, clock = service()
+        for p in ("/cpc/hh/", "/cpc/desk/", "/cpc/hh/page.js"):
+            code, body, hdrs = svc.handle("GET", p, {}, b"")
+            self.assertEqual(code, 200)
+            self.assertIn("frame-ancestors https:", hdrs["Content-Security-Policy"])
+        self.assertEqual(svc.handle("GET", "/cpc/hh/app.py", {}, b"")[0], 404)
+        self.assertEqual(svc.handle("GET", "/health", {}, b"")[0], 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,94 @@
+# S80: Competitor price checks (`pp_cpc`)
+
+This app records competitors' shelf prices, scanned in the aisle, beside the retailer's own store price, and keeps a weekly price index. A price checker opens **Competitor prices** under **Apps** on iVendNext Handheld, signed in as themselves, with no Desk login: the page opens at the store they chose on the Handheld. Anyone with a Desk login opens the same page in Desk on a phone and picks their store once. They pick the competitor, scan the item (or type its code, or search it by name), see the store's own price, type the competitor's price and save: **the scan, the digits and one tap**. *Their promotion* and *Not stocked there* are one more tap. Each check keeps both prices, the gap, the item index and the margin at both prices. Every hour, the index for each week is worked out by store and competitor, and for the whole chain: our total over theirs, times 100. Above 100, the store is dearer.
+
+**Industries:** Grocery
+
+**When to use it:** a chain's pricing team checks its competitors every week and wants to see, store by store, where it is dearer or cheaper and what that does to its margin, without a clipboard and a spreadsheet.
+
+## Start from it
+
+```bash
+ivn new acme_prices --from s80
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **What counts in the index:** `cpc.work_out` (both prices, stocked there, not their promotion) and `cpc.index_rows` (an unweighted basket). An index weighted by units sold is a partner's version.
+- **Our price:** the till's own list price for the unit a tap rings, read with `ivendnext_mpos.api.v1.item_prices` (`Service.our`). A promotion price of ours is a partner's version.
+- **The one question before a save:** `cpc.warning` (under half or over double ours) and its copy in `service/page.js`.
+- **Online prices:** a partner's data service writes *PP CPC Check* rows with *Where it was seen* set to *Online* over the record API, with *Worked out* unticked, each under the store whose price it is compared with (*Your store*); the hourly pass works them out like the page's own, up to 2,000 an hour.
+- **The week:** it starts on Monday (`cpc.week_of`). A chain whose promotion week starts on another day changes that one function.
+- **The page:** `service/page.js` and `service/page.css`, drawn with the kit's design files.
+- **The names:** the record types in `manifest.json`; `CPC_PREFIX` names them for the service.
+
+More: the [recipe](../../recipes/competitor_prices.md).
+
+**Who needs a licence:** a Desk user for price checkers; from release 27.1.0 their handheld works too, no seat of their own. A Limited user cannot open it. A Desk user for the pricing team and store managers.
+
+**The customer sets, in this order:**
+
+1. The role **PP CPC Pricing** for the pricing team and the store managers who read the index (the install makes it with no user). A store manager limited to their store by a User Permission on Warehouse sees only their store's checks and index rows, and the whole chain's. Anyone who checks prices needs a Handheld login or a Desk login and nothing more. Each handheld signed in uses one handheld licence.
+2. **Competitor** (iVendNext's own list of competitors): add each competitor once, by the name staff call it. The page offers every competitor on the list; each competitor's checks are listed under it.
+3. Nothing on each handheld (iVendNext release 27.1.0 or later): once the app is installed, **Apps** on iVendNext Handheld's home lists **Competitor prices**. A partner running the service for one retailer sets `IVN_HANDHELD_SECRET` and `IVN_DESK_SECRET`, handed back at install as `pp_cpc:sub:handheld` and `pp_cpc:sub:desk`.
+4. Open the page with a signal before leaving for a competitor's store: checks made without one are kept on the device and sent with **Send again**.
+
+What the app's role may do, and no more:
+
+- on the record types the app adds, read, write and create the checks and the index (`permissions` in `manifest.json`);
+- from `role_rights`, read Competitor (the page's list), Item (the scanned item, its units and cost, and the till's price read, which asks for it), POS Profile (each store's till profile: a store is a warehouse an enabled till profile sells from), Bin (the store's stock valuation of the item, for the margin) and System Settings (the site's time zone).
+
+*PP CPC Pricing* reads and exports the checks and the index, and keeps the competitor list (read, write and create on Competitor). The app writes no price, posts nothing and reads no customer.
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+The tests: `python3 -m unittest discover -s samples/s80_competitor_prices/tests -p 'test_*.py'` (laptop tests, against a stand-in site; the page's under node) and `python3 samples/s80_competitor_prices/tests/canaries.py` (each check that can fail, removed one at a time).
+
+## Try it
+
+- In Desk, add a competitor (*Competitor*, *FreshMart*).
+- On iVendNext Handheld, tap **Apps**, then **Competitor prices**; or in Desk open *Partner pages*, then *Competitor prices*, and pick the store. Pick *FreshMart*, scan an item with a price on the store's till, type a lower price and save: the list under the scan box says *we are … dearer*.
+- Scan the same item again and type another price: only the newest check of the week counts.
+- Within the hour, *Price index by week* has a row for the store and one for the whole chain.
+
+## How it knows who is checking
+
+The site opens the page with a context it signs with the page's secret, and puts the signed-in user in it (`page_send_user`); on iVendNext Handheld the context also names the store the person chose there, and every check is made at that store. The service checks the signature before it reads anything. It then gives the page a session of its own (twelve hours, signed with the same secret), so a shift's checks still go. Every check is written under that person's name (*Checked by*). The page has no secret.
+
+## Our price, and the figures
+
+- **Our price** is the till's own list price at the store's till profile, for the unit a tap rings (an item's Default Sales UoM, else its stock unit; a barcode of another unit, such as a single's code on a pack-sold item, says which unit to price), for the store's walk-in customer, with no pricing rule and no price row written: what a cashier's tap would ring before promotions. It is read when the check reaches iVendNext and kept on the check: a later price change never rewrites a past check.
+- **Our cost** is the store's stock valuation of the item, else the item's own, for that unit; with none, the margins are blank.
+- **The gap** is their price less ours: below 0, we are dearer. **The item index** is ours ÷ theirs × 100.
+- **The week's index**, for a store and a competitor: of each item's checks that week, the newest; of those, the ones with both prices, stocked there and not their promotion; our total ÷ their total × 100. Their promotions, items not stocked there and items with no price of ours are counted beside it; a week with no item compared reads 0 (*Items compared* 0). The whole chain's row adds the stores' of one currency.
+
+## When something is down, and offline
+
+- A check is kept on the device before it is sent, and taken off only once iVendNext kept it or said why not. With no signal, the page says how many checks are not sent yet, and **Send again** sends them. A check sent twice (its answer lost) is kept once.
+- A check made with no signal keeps the time it was made (the page sends it in UTC, read on the site's clock), so it counts in its own week; its note says our price is that of the day it reached iVendNext. A call with no answer in ten seconds is taken as no signal, so the next scan is never held up.
+- The page needs a connection to open, and to show our price at the scan.
+- The device keeps unsent checks under the person who made them: on a shared handheld, the next person never sends them as theirs.
+
+## What it does not do
+
+- It changes no iVendNext Handheld screen: *Competitor prices* is the app's own page, framed under **Apps**.
+- It writes no price: changing a price stays *Price change approvals* or the retailer's own Item Price.
+- It does not collect prices from competitors' websites: a partner's data service writes those as checks.
+- It does not read a phone's camera: a handheld's scanner, a code typed, or a name searched.
+
+## Make it your own
+
+The app's prefix is a setting (`CPC_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The competitors are the site's own list; the checks and the index belong to the site they were made on.
+
+## Versions
+
+### 0.1.0
+
+- First version in the kit: *Competitor prices* under Apps on iVendNext Handheld and in Desk; a check per item with both prices, the gap, the item index and both margins; only the week's newest check of an item counted; the hourly index by week, store and competitor, and for the whole chain; online prices from a partner's service worked out the same way.

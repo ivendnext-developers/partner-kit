@@ -1,0 +1,206 @@
+"""S80 — *Competitor price checks*: the pure core (no network), shared by the service and its tests.
+
+A **check** is one item's shelf price at a competitor, seen by a person in the competitor's store (or online, written
+by a partner's data service over the record API). When it reaches iVendNext the service works it out: our own price
+for the same item at the person's store (the till's own list price, read with ``item_prices``), our cost there, the
+gap and both margins (``work_out``). Of one week's checks of an item at a store against a competitor, only the newest
+is **in the index** (``newest``). Each week's **index** (``index_rows``) is, for a store and a competitor, our total ÷
+their total × 100 over the checks in the index that have both prices, are stocked there and are not their promotion;
+the chain's row adds every store's of one currency. Above 100, we are dearer.
+
+The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP CPC``; the App library's app is
+``IVENDNEXT CPC``.
+"""
+
+from __future__ import annotations
+
+import datetime
+import re
+
+IN_STORE, ONLINE = "In store", "Online"
+SOURCES = (IN_STORE, ONLINE)
+NO_PRICE = "No price of ours: the store's till has no price for this item."
+NO_TILL = "No price of ours: the store has no till profile."
+LATE_PRICE = "Our price is the one of the day this check reached iVendNext."
+PRICE_RE = re.compile(r"^\s*(\d{1,9}([.,]\d{1,4})?)\s*$")
+SCAN_MAX = 64
+WARN_LOW, WARN_HIGH = 0.5, 2.0       # the page asks once when theirs is under half or over double ours
+LATE_DAYS = 7                        # a check stamped up to this many days ago keeps its own date; older: today
+
+PREFIX = "PP CPC"
+COMPETITOR = "Competitor"            # the engine's own list of competitors (CRM), which the pricing team keeps
+CHECK = INDEX = PRICING = INTEGRATION = APP_ID = ""
+
+
+def use_prefix(prefix: str) -> None:
+    """Name the app's record types and roles from its prefix (``PP CPC``, or ``IVENDNEXT CPC``)."""
+    global PREFIX, CHECK, INDEX, PRICING, INTEGRATION, APP_ID
+    PREFIX = prefix.strip() or "PP CPC"
+    CHECK, INDEX = f"{PREFIX} Check", f"{PREFIX} Index"
+    PRICING, INTEGRATION = f"{PREFIX} Pricing", f"{PREFIX} Integration"
+    APP_ID = PREFIX.lower().replace(" ", "_")
+
+
+use_prefix(PREFIX)
+
+
+class Refusal(Exception):
+    """A check the service will not keep, in words the checker reads."""
+
+
+def num(value) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def their_price(value) -> float:
+    """Their price as typed (``19.99`` or ``19,99``); refused when it is not a price."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        p = float(value)
+    else:
+        m = PRICE_RE.match(value) if isinstance(value, str) else None
+        if not m:
+            raise Refusal("Type their price, for example 19.99.")
+        p = float(m.group(1).replace(",", "."))
+    if not 0 < p < 1e9:
+        raise Refusal("Type their price, for example 19.99.")
+    return round(p, 4)
+
+
+def scan_text(value) -> str | None:
+    s = value.strip() if isinstance(value, str) else ""
+    return s if 0 < len(s) <= SCAN_MAX and s.isprintable() else None
+
+
+def week_of(day: datetime.date) -> datetime.date:
+    """The week's Monday: the index's week."""
+    return day - datetime.timedelta(days=day.weekday())
+
+
+def checked_at(stamp, now: datetime.datetime) -> tuple[datetime.datetime, bool]:
+    """(when the check was made on the site's clock, whether it is the device's own stamp). The page sends UTC
+    (``…Z``), read on the site's clock (``now``'s zone), so a store in another zone counts its checks in their own week;
+    a stamp with no zone (a partner's row) is the site's time. Taken when it is a real time up to ``LATE_DAYS`` ago and
+    not ahead of the site's clock by more than ten minutes; else the site's now."""
+    try:
+        if isinstance(stamp, str) and len(stamp) >= 16:
+            t = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00") if stamp.endswith("Z") else stamp[:19])
+            if t.tzinfo is not None:
+                t = t.astimezone(now.tzinfo or datetime.timezone.utc).replace(tzinfo=None)
+        else:
+            t = None
+    except ValueError:
+        t = None
+    here = now.replace(tzinfo=None)
+    if t and here - datetime.timedelta(days=LATE_DAYS) <= t <= here + datetime.timedelta(minutes=10):
+        return min(t, here), True
+    return here, False
+
+
+def unit_of(item: dict) -> tuple[str, float]:
+    """(the unit a tap on the item rings at the till, its conversion factor to the stock unit): the item's Default
+    Sales UoM when the till rings it (not weighed, not serial-numbered, in the item's own unit table), else the stock
+    unit. The till's rule (``_default_line_uom``); a sales unit its line fence refuses otherwise is left to the stock
+    unit too, so the cost is then the stock unit's."""
+    stock = item.get("stock_uom") or ""
+    sales = (item.get("sales_uom") or "").strip()
+    if not sales or sales == stock or int(item.get("has_serial_no") or 0) or int(item.get("custom_is_weighted_item") or 0):
+        return stock, 1.0
+    for row in item.get("uoms") or []:
+        if row.get("uom") == sales and num(row.get("conversion_factor")) > 0:
+            return sales, num(row.get("conversion_factor"))
+    return stock, 1.0
+
+
+def _pct(price: float, cost: float):
+    return round((price - cost) / price * 100, 2) if price > 0 and cost > 0 else None
+
+
+def work_out(theirs: float, ours: float, cost_per_stock_unit: float, factor: float, *, promotion: bool,
+             not_stocked: bool) -> dict:
+    """The figures a check keeps: ours and theirs for one unit, the gap (theirs − ours), the item index (ours ÷ theirs
+    × 100), both margins, and the counts the week's index sums. Nothing is a price of ours: ``ours`` is the till's."""
+    ours = round(num(ours), 4)
+    theirs = 0.0 if not_stocked else round(num(theirs), 4)
+    cost = round(num(cost_per_stock_unit) * (factor or 1.0), 4)
+    both = ours > 0 and theirs > 0
+    counted = both and not promotion and not not_stocked
+    return {
+        "our_price": ours, "their_price": theirs, "cost": cost if cost > 0 else 0,
+        "gap": round(theirs - ours, 4) if both else 0,
+        "item_index": round(ours / theirs * 100, 1) if both else 0,
+        "our_margin": _pct(ours, cost), "margin_at_theirs": _pct(theirs, cost) if theirs > 0 else None,
+        "counted": int(counted), "dearer_here": int(counted and ours > theirs),
+        "cheaper_here": int(counted and ours < theirs), "same_price": int(counted and ours == theirs),
+        "no_price": int(ours <= 0 and not not_stocked),
+        "our_counted": ours if counted else 0, "their_counted": theirs if counted else 0,
+    }
+
+
+def newest(rows: list[dict]) -> str | None:
+    """Of one week's checks of one item at one store against one competitor, the one in the index: the newest by
+    ``checked_at``, then by name (a later check made in the same second)."""
+    rows = [r for r in rows if r.get("name")]
+    if not rows:
+        return None
+    return max(rows, key=lambda r: (str(r.get("checked_at") or ""), str(r.get("name"))))["name"]
+
+
+SUMS = ("counted", "our_counted", "their_counted", "dearer_here", "cheaper_here", "same_price", "their_promotion",
+        "not_stocked", "no_price")
+FIGURES = ("items_compared", "our_total", "their_total", "price_index", "dearer_here", "cheaper_here", "same_price",
+           "promotions", "not_stocked", "no_price")
+
+
+def index_key(week: str, competitor: str, store: str = "", currency: str = "") -> str:
+    """An index row's name: one per week, store and competitor, and one per week, competitor and currency for the
+    whole chain."""
+    if store:
+        return f"{week} · {store} · {competitor}"
+    return f"{week} · Whole chain · {competitor}" + (f" · {currency}" if currency else "")
+
+
+def _figures(s: dict) -> dict:
+    ours, theirs = round(num(s.get("our_counted")), 2), round(num(s.get("their_counted")), 2)
+    return {"items_compared": int(num(s.get("counted"))), "our_total": ours, "their_total": theirs,
+            "price_index": round(ours / theirs * 100, 1) if theirs > 0 else 0,
+            "dearer_here": int(num(s.get("dearer_here"))), "cheaper_here": int(num(s.get("cheaper_here"))),
+            "same_price": int(num(s.get("same_price"))), "promotions": int(num(s.get("their_promotion"))),
+            "not_stocked": int(num(s.get("not_stocked"))), "no_price": int(num(s.get("no_price")))}
+
+
+def index_rows(week: str, grouped: list[dict]) -> dict:
+    """{key: index row} for one week, from the week's checks in the index summed by store, competitor and currency
+    (``grouped``: one row each, the sums named as ``SUMS``). The chain's rows add the stores' of one currency."""
+    out, chain = {}, {}
+    for g in grouped:
+        store, comp, cur = g.get("store") or "", g.get("competitor") or "", g.get("currency") or ""
+        if not store or not comp:
+            continue
+        out[index_key(week, comp, store)] = dict(_figures(g), week=week, store=store, competitor=comp, currency=cur,
+                                                  whole_chain=0, index_key=index_key(week, comp, store))
+        c = chain.setdefault((comp, cur), {k: 0.0 for k in SUMS})
+        for k in SUMS:
+            c[k] += num(g.get(k))
+    for (comp, cur), s in chain.items():
+        key = index_key(week, comp, "", cur)
+        out[key] = dict(_figures(s), week=week, store=None, competitor=comp, currency=cur, whole_chain=1, index_key=key)
+    return out
+
+
+def changed(kept: dict, new: dict) -> bool:
+    """Whether an index row's figures differ from what is kept (a figure compared as a number, 0.01 apart)."""
+    return any(abs(num(kept.get(k)) - num(new.get(k))) > 0.005 for k in FIGURES)
+
+
+def warning(theirs: float, ours: float) -> str:
+    """The one question the page asks before a save: their price looks mistyped against ours. Empty when it does not."""
+    if ours <= 0 or theirs <= 0:
+        return ""
+    if theirs < ours * WARN_LOW:
+        return f"Check the price: {theirs:,.2f} is less than half ours ({ours:,.2f}). Save anyway?"
+    if theirs > ours * WARN_HIGH:
+        return f"Check the price: {theirs:,.2f} is more than double ours ({ours:,.2f}). Save anyway?"
+    return ""
