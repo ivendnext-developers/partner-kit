@@ -64,6 +64,8 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual((r["record_type"], r["mode"]), (CONSENT, "refuse"))
             self.assertEqual(r["conditions"], [{"field": "status", "operator": "=", "value": status}])
             self.assertIn(f'doc.status == "{status}"', fields(CONSENT)[field]["mandatory_depends_on"])  # Desk asks first
+            label = fields(CONSENT)[field]["label"]
+            self.assertEqual(r["message"], f"Fill in {label}, the date the customer {'gave' if status == 'Given' else 'withdrew'} this consent.")
 
     def test_the_status_is_a_choice_never_a_tick_box_and_no_record_is_not_given(self):
         f = fields(CONSENT)
