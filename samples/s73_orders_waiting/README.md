@@ -14,7 +14,7 @@ Every quarter of an hour the app's service follows the orders taken at the till 
 
 ![The list on a demo site (release 26.12.0): a line In stock for a customer, 2 units still to hand over at the store](screenshots/01_list.png)
 
-![A line In stock: the customer, the phone the till keeps for them, the order and the store](screenshots/02_line.png)
+![A line In stock: the customer, the phone the till keeps for them, the order, where it was taken and the store that hands it over](screenshots/02_line.png)
 
 Older orders take the units first. A line *In stock* goes back to *Waiting* if the units are sold before the call, and is announced again when they come in. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked in a day's close, its sales for later delivery not yet delivered and the parts of sets sold), less what other orders, from the web or Desk, hold there. The line shows the customer's name and the phone the till keeps (else their mobile): the retailer's site fetches them, and the service never reads them.
 
@@ -48,7 +48,7 @@ More: the [recipe](../../recipes/orders_waiting.md).
    ![A store's warehouse with Customer orders: tell set](screenshots/03_tell.png)
 
 2. The role **PP WFS Staff** for the people who read the list and take *Customer told*. A user permission on their own store shows them only their store's lines.
-3. For orders a customer collects: a **Fulfillment Plan** whose **Delivery Mode** is *Store Pickup*, and an address on each store's warehouse (with none, the till asks for the customer's address before it takes the deposit). The e-mail goes out through the site's outgoing e-mail account; with none, it waits in the Email Queue.
+3. For orders a customer collects: a **Fulfillment Plan** whose **Delivery Mode** is *Store Pickup* (the cashier picks it under **Change plan** on the order screen), and the store's address on each store's warehouse, added with **New Address** under *Address and Contact* (with none, the till asks for the customer's address before it takes the deposit). The e-mail goes out through the site's outgoing e-mail account; with none, it waits in the Email Queue.
 4. Open **Customer order waiting** (*PP WFS Waiting Line*) in Desk. The first pass runs within 15 minutes of install and follows every order still open from the last 90 days: one that has its stock already reads *Stock was there*, and nobody is e-mailed for it. On that first day, check the *Stock was there* lines once: some customers' goods may have come in since they ordered, and they are still to be called.
 
 What the app's role may do, and no more:
