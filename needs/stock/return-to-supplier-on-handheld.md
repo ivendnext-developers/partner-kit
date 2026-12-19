@@ -11,7 +11,7 @@ recipe: guide/12_handheld_and_other_apps.md
 sample: none
 request: -
 app: ivendnext_handheld = iVendNext Handheld
-related: receiving-and-counts-on-handheld
+related: receiving-and-counts-on-handheld, supplier-returns-followed-to-the-credit
 verified: read 2026-12-13 · Handheld's code in the December release; not run on a site
 ---
 ## What you build

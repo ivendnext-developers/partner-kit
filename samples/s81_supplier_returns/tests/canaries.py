@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""S81's canaries: each manifest test must go RED when the rule it guards is broken. For each mutation this copies the
+sample (and the kit's checker it imports) to a temporary folder, runs the one test named on that unmutated copy (it must
+pass, else BROKEN), applies ONE change to the manifest (the anchor must match exactly once, and the mutant must still
+be JSON), runs the test again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S57's
+(`samples/s57_donation_intake/tests/canaries.py`, itself S33's; a defect there is a defect here).
+
+    python3 samples/s81_supplier_returns/tests/canaries.py      # exit 0 only when every canary is RED
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+M = "manifest.json"
+T = "test_manifest.ManifestTest."
+
+CANARIES = [
+    ("the retailer's install refuses nothing (a hidden field required with no default)", M,
+     '"label": "Collected on"', '"label": "Collected on",\n     "hidden": 1,\n     "reqd": 1',
+     T + "test_the_manifest_passes_the_kits_checker_with_no_warning"),
+    ("the app calls no outside address", M, '"allowed_urls": [],', '"allowed_urls": ["https://partner.example/srt"],',
+     T + "test_nothing_outside_nothing_on_a_retailers_record_and_the_credit_is_a_note"),
+    ("the flow follows returns only", M, '"filters": [\n    [\n     "is_return",\n     "=",\n     1\n    ]\n   ],', '',
+     T + "test_the_flow_makes_the_follow_up_from_a_submitted_return_alone"),
+    ("the flow starts on the submit, never on a draft", M, '"trigger_type": "Doc Submitted",', '"trigger_type": "Doc Created",',
+     T + "test_the_flow_makes_the_follow_up_from_a_submitted_return_alone"),
+    ("the flow sets the return alone (a NULL store would fail its run)", M, '"return_receipt": "{{ doc.name }}"',
+     '"return_receipt": "{{ doc.name }}",\n      "store": "{{ doc.set_warehouse }}"',
+     T + "test_the_flow_makes_the_follow_up_from_a_submitted_return_alone"),
+    ("the store is the goods receipt's (a Desk return blanks its own)", M,
+     '"fetch_from": "against_receipt.set_warehouse",', '"fetch_from": "return_receipt.set_warehouse",',
+     T + "test_the_rest_is_fetched_and_read_only_and_the_store_is_the_receipts"),
+    ("one return has one follow-up", M, '"unique": 1,', '',
+     T + "test_one_return_has_one_follow_up_and_its_link_stays_on_the_form"),
+    ("the follow-up keeps its own number, so its Return stays a link on the form", M,
+     '"autoname": "SRT-.#####",', '"autoname": "field:return_receipt",',
+     T + "test_one_return_has_one_follow_up_and_its_link_stays_on_the_form"),
+    ("Collected needs who collected", M,
+     '"allowed": "Desk User",\n     "allow_self_approval": 1,\n     "condition": "doc.collected_by",\n     "condition_words": "Collected by is filled in",\n     "workflow_builder_id": "action-1"',
+     '"allowed": "Desk User",\n     "allow_self_approval": 1,\n     "condition": "doc.name",\n     "condition_words": "Collected by is filled in",\n     "workflow_builder_id": "action-1"',
+     T + "test_every_step_names_the_field_it_needs"),
+    ("Credited needs the credit note or the debit note", M,
+     '"condition": "doc.credit_note_no or doc.debit_note",\n     "condition_words": "the credit note\'s number, or the debit note, is filled in",\n     "workflow_builder_id": "action-5"',
+     '"condition": "doc.name",\n     "condition_words": "the credit note\'s number, or the debit note, is filled in",\n     "workflow_builder_id": "action-5"',
+     T + "test_every_step_names_the_field_it_needs"),
+    ("a credited follow-up is the buyer's to edit", M,
+     '"state": "PP SRT Credited",\n     "allow_edit": "PP SRT Buyer",', '"state": "PP SRT Credited",\n     "allow_edit": "Desk User",',
+     T + "test_store_staff_take_collected_only_the_buyer_the_rest_nothing_leaves_credited_or_closed"),
+    ("store staff never create or delete a follow-up", M,
+     '"role": "PP SRT Store",\n     "read": 1,\n     "write": 1,\n     "create": 0,\n     "delete": 0,',
+     '"role": "PP SRT Store",\n     "read": 1,\n     "write": 1,\n     "create": 0,\n     "delete": 1,',
+     T + "test_store_staff_take_collected_only_the_buyer_the_rest_nothing_leaves_credited_or_closed"),
+    ("out of a dispute is the buyer's call", M,
+     '"state": "PP SRT Disputed",\n     "action": "PP SRT Collected",\n     "next_state": "PP SRT Collected",\n     "allowed": "PP SRT Buyer",',
+     '"state": "PP SRT Disputed",\n     "action": "PP SRT Collected",\n     "next_state": "PP SRT Collected",\n     "allowed": "Desk User",',
+     T + "test_store_staff_take_collected_only_the_buyer_the_rest_nothing_leaves_credited_or_closed"),
+    ("the bell waits 14 days", M, '"days_in_advance": 14,', '"days_in_advance": 1,',
+     T + "test_the_bell_the_report_and_the_card_read_the_open_follow_ups"),
+    ("the bell goes to the buyer", M, '"receiver_by_role": "PP SRT Buyer"', '"receiver_by_role": "PP SRT Store"',
+     T + "test_the_bell_the_report_and_the_card_read_the_open_follow_ups"),
+    ("the report lists the oldest first", M, '"order_by": "returned_on asc"', '"order_by": "returned_on desc"',
+     T + "test_the_bell_the_report_and_the_card_read_the_open_follow_ups"),
+    ("Close without credit lands in Closed", M,
+     '"action": "PP SRT Close without credit",\n     "next_state": "PP SRT Closed",\n     "allowed": "PP SRT Buyer",\n     "allow_self_approval": 1,\n     "condition": "doc.closing_note",\n     "condition_words": "why it closes without credit is filled in",\n     "workflow_builder_id": "action-8"',
+     '"action": "PP SRT Close without credit",\n     "next_state": "PP SRT Credited",\n     "allowed": "PP SRT Buyer",\n     "allow_self_approval": 1,\n     "condition": "doc.closing_note",\n     "condition_words": "why it closes without credit is filled in",\n     "workflow_builder_id": "action-8"',
+     T + "test_the_moves_are_exactly_the_readmes"),
+    ("the report leaves out the closed ones", M,
+     '"PP SRT Credited"\n    ],\n    [\n     "workflow_state",\n     "!=",\n     "PP SRT Closed"\n    ]\n   ],\n   "order_by"',
+     '"PP SRT Credited"\n    ]\n   ],\n   "order_by"',
+     T + "test_the_bell_the_report_and_the_card_read_the_open_follow_ups"),
+    ("the store's person only reads the return", M,
+     '"doctype": "Purchase Receipt",\n   "role": "PP SRT Store",\n   "rights": [\n    "read"\n   ]',
+     '"doctype": "Purchase Receipt",\n   "role": "PP SRT Store",\n   "rights": [\n    "read",\n    "write"\n   ]',
+     T + "test_rights_on_the_retailers_records_read_and_select_only"),
+    ("the follow-up opens its help", M, "supplier_returns.html#the-follow-up", "supplier_returns.html",
+     T + "test_the_follow_up_is_listed_under_its_return_and_its_supplier_and_opens_its_help"),
+]
+
+
+def run(name, path, anchor, mutant, test) -> tuple[str, str]:
+    tmp = tempfile.mkdtemp(prefix="s81-canary-")
+    try:
+        kit = os.path.dirname(os.path.dirname(ROOT))
+        dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
+        shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(os.path.join(kit, "tools", "manifest"), os.path.join(tmp, "r", "tools", "manifest"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                              capture_output=True, text=True, timeout=120)
+        if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing
+            return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
+        f = os.path.join(dest, path)
+        src = open(f).read()
+        if src.count(anchor) != 1:
+            return "BROKEN", f"anchor found {src.count(anchor)} times"
+        open(f, "w").write(src.replace(anchor, mutant))
+        json.loads(open(f).read())       # the mutant is still a manifest the test can read
+        p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                           capture_output=True, text=True, timeout=120)
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        return ("RED" if p.returncode else "GREEN"), last
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    bad = 0
+    for c in CANARIES:
+        verdict, last = run(*c)
+        bad += verdict != "RED"
+        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    sys.exit(1 if bad else 0)

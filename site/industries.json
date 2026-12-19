@@ -54,7 +54,8 @@
       "s76_deliveries",
       "s77_bought_together",
       "s79_customer_segments",
-      "s80_competitor_prices"
+      "s80_competitor_prices",
+      "s81_supplier_returns"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -63,7 +64,8 @@
       "s60_project_quotes",
       "s75_aged_stock",
       "s76_deliveries",
-      "s77_bought_together"
+      "s77_bought_together",
+      "s81_supplier_returns"
     ],
     "Hospitality": [
       "s22_customer_loyalty",
