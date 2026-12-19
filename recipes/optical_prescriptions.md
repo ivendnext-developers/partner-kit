@@ -108,7 +108,7 @@ Add a settings record type. Its record *Default* has the retailer's **hours from
 
 ## Limits
 
-- **Answered at Pay**, not when the line is entered; a sale made in Desk, on the Desk POS screen or through the API is not checked.
+- **Answered at Pay**, not when the line is entered. A sale booked on the Desk POS screen or through the API is refused while the check is on: *"This sale needs a partner's check before it is paid. Ring it up on a till."* A Sales Invoice made in Desk is not checked.
 - **One check on a POS Profile**, 10 seconds together with the profile's others.
 - **When the service is down,** the sale is paid and flagged for review (`allow_and_flag`); offline, the same.
 - **A lab order's copied values** are its prescription's at the order's last save.

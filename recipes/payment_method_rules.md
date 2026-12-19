@@ -53,7 +53,8 @@ This recipe adds such rules from outside, through the check before payment. The 
 - Methods within one sale together are not judged: the check answers before a method is picked.
 - The check judges a minimum sale at Pay on the sale's whole total (rounded, after discounts, tax included, before a payment method's discount), in the sale's currency. Once a card on the bank's machine, a wallet or an earlier part of a split payment has taken money, a redemption below the amount books and is flagged, never refused.
 - One rule per customer group. To give one customer a rule, put that customer in a group alone.
-- Offline, the till does not call your service: the down answer applies and the sale is flagged when it syncs. The check does not run on a parked sale, a layaway deposit, an account collection or the Desk's POS screen.
+- Offline, the till does not call your service: the down answer applies and the sale is flagged when it syncs.
+- **Where the check runs:** online, every sale the till takes payment for: a parked sale when a till pays it, and a layaway plan or an order at placement, before its deposit, and again when an order's change is saved. An account collection and a gift card's balance paid out in cash are not checked. With the check on, a sale booked anywhere but the till (the POS screen of iVendNext Desk, the API) is refused (the check page, section 7); a Sales Invoice made in Desk is not checked.
 - Ten seconds is the most one pass of a POS Profile's checks makes a cashier wait.
 
 ## See also

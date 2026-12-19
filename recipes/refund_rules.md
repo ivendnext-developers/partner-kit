@@ -46,16 +46,12 @@ A payment method's *Allowed in Returns* setting applies to every refund in the s
 - Methods, never amounts: the cashier chooses how much goes to each method kept.
 - A manager's approval for a refund outside the rules is your version: an `approve` carries no methods taken off.
 - Whole sales only (every line returned) is your version: read the sale's lines with the integration user.
-- Offline, the till does not call your service. The check does not run on:
-  - a parked sale;
-  - a layaway deposit;
-  - an account collection;
-  - a gift card's balance paid out in cash;
-  - the POS screen inside Desk.
+- Offline, the till does not call your service.
+- **Where the check runs:** online, every refund the till pays, a layaway plan's and an order's included. A refund parked to a till never reaches your service: that till does not pay it out while the check is on, and the cashier refunds the sale from Returns, where the check runs (the check page, section 7). A return booked anywhere but the till (the POS screen of iVendNext Desk, the API) is refused. An account collection and a gift card's balance paid out in cash are not checked.
 - At a till with a cash drawer, an exchange whose replacement costs less pays its difference in cash: refused at its credit note when your rule leaves cash out. Say so in your guide: return the items, then ring the new ones.
 - A layaway plan's refund is payable at any store of the company, whatever *Use inter-store transactions* says.
 - The till asks every check at each Pay too: answer a sale at once, but it is still a call, and it carries the sale's details.
-- The check does not cover a return sent to Desk for its refund, or a refund made in Desk.
+- The check does not cover a credit note made in Desk.
 - Ten seconds is the most one pass of a POS Profile's checks makes a cashier wait.
 
 ## See also

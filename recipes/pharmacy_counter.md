@@ -256,8 +256,8 @@ erases after its retention period.
 - **The patient's identity.** The till cannot take or show it: enter it on the patient's record on the Desk. A clerk is
   refused that record whole, but an assignment on it, the customer's Connections count and one engine export still
   tell a clerk something.
-- **Desk POS and API sales.** The service does not check a POS Invoice made on the Desk POS screen or through the API:
-  a POS Invoice cannot be a document check's target.
+- **Desk POS and API sales.** A POS Invoice made on the Desk POS screen or through the API is refused while the app's
+  check before payment is on: *"This sale needs a partner's check before it is paid. Ring it up on a till."* A document check never sees a POS Invoice.
 - **The sentence shows at Pay,** not when the line is added.
 - **A day left open keeps its reservations.**
 - **The item's *Returnable* tick** refuses a till return before any check runs. This app adds the schedule's rule
