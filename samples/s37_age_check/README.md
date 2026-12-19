@@ -2,7 +2,7 @@
 
 This sample is a capture on scan and a check before payment. A retailer who sells alcohol, tobacco, vapes, knives or some medicines must see the customer's ID before they sell them. Each restricted item group (or item) gets a minimum age. When the cashier scans a restricted item, the till shows the latest date of birth that is allowed, and one tap records the check on the sale. At **Pay**, the till refuses a restricted line that the sale's check does not cover, with words that say what to do. The app does not ask for or keep a date of birth or an ID number: the sale records the age band that the cashier confirmed. Since 1.2 it also keeps **selling hours**: a restricted group may be sold only at the hours the retailer sets, by store and by day (a store without the licence: no hours), counted on the store's own clock; outside them the scan refuses the item and Pay refuses the line. The app never judges a refund.
 
-![What the install will change, read before consent](screenshots/01_install.png)
+![What an update changes, read before consent: version 1.0.5 to 1.1.0, the new Selling hours list and the role's read on Warehouse](screenshots/01_install.png)
 
 **Industries:** Grocery, Hospitality, Liquor and wine, Pharmacy, Travel retail
 
@@ -39,11 +39,17 @@ ivn try
 
 ## Try it at the till
 
-- First, in iVendNext Desk, make the *Age check settings* record `Default` with *Hours from UTC at your store* (-5 for New York), so the till counts the store's day, not UTC's.
+- First, in iVendNext Desk, make the *Age check settings* record `Default` with *Hours from UTC at your store* (-5 for New York), so the till counts the store's day, not UTC's. A store with its own *Time Zone* on its Warehouse counts on that instead.
 - Then set *Customers must be at least this old* on the wine's item group (21, say), and name that group for the scan: in Desk, *Retail Extension Subscription*, the *Age check* row whose *Partner* is your app, box *Settings for this extension point*. Make it read `{"event": "scan", "item_field": "<prefix>_age_min_age", "item_groups": ["<your group>"]}`, keep the `item_field` that it already has, and save.
 - Scan a bottle of wine; the till shows the date of birth to check. Press Add with these details.
 - To see the check at *Checkout*, type 19 in *ID checked* under *Sale details* and press *Checkout*: the till refuses the sale and names the wine.
-- To see the selling hours, add a row to *Selling hours* on the settings record: the wine's group, no store, no day, *Sell until* an hour before now. Scan the wine: the till refuses it and says when it is sold. Delete the row after.
+- To see the selling hours, add a row to *Selling hours* on the settings record: the wine's group, no store, no day, *Sell until* an hour before now. Scan the wine: the till refuses it and says when it is sold. A wine that went on before the row was saved is refused at *Checkout* (the service reads the settings again within a minute). Delete the row after.
+
+  ![Selling hours on a demo site: the wine group at one store on Saturday, 08:00 to 22:00](screenshots/03_selling_hours.png)
+
+  ![Outside the hours the scan is refused: "EHW Wine: not sold now. Sold 08:00 to 22:00 today."](screenshots/08_till_not_sold_now.png)
+
+  ![Checkout refused for a line out of hours: "Line 2: Cabernet Sauvignon, 750 ml is not sold now (EHW Wine: 08:00 to 22:00 today). Take it off."](screenshots/09_till_pay_refused_hours.png)
 - Close the till day when you are done.
 
 ## Versions
