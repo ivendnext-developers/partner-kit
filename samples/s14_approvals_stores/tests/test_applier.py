@@ -244,6 +244,7 @@ class Stores(Base):
             "Store A fresh": {"name": "Store A fresh", "selling_price_list": "SELL", "warehouse": "WA"},  # the same store
             "Store B": {"name": "Store B", "selling_price_list": "SELL", "warehouse": "WB"},
             "Store C": {"name": "Store C", "selling_price_list": "SELL", "warehouse": "WC"},
+            "Store C fresh": {"name": "Store C fresh", "selling_price_list": "SELL", "warehouse": "WC"},  # one store, two tills
             "Store D": {"name": "Store D", "selling_price_list": "SELL", "warehouse": "WD", "disabled": 1},
             "Store E": {"name": "Store E", "selling_price_list": "OWN-E", "warehouse": "WE"}}
 
@@ -252,7 +253,7 @@ class Stores(Base):
         r = self.door.request("Requested", 110.0)
         self.app.handle(r)
         self.assertEqual(self.door.req(r)["service_note"], "Goes to head office: SELL is also the price at 2 other stores "
-                                                           "(Store B, Store C). Head office approves it. A change of 10.00% "
+                                                           "(WB, WC). Head office approves it. A change of 10.00% "
                                                            "from 100.00.")
 
     def test_a_list_the_store_does_not_sell_from_goes_to_head_office(self):
@@ -277,7 +278,7 @@ class Stores(Base):
 
     def test_a_list_only_this_store_sells_from_stays_the_stores_to_approve(self):
         self.shared()
-        for n in ("Store B", "Store C"):
+        for n in ("Store B", "Store C", "Store C fresh"):
             self.door.data["POS Profile"][n]["selling_price_list"] = "OTHER"
         r = self.door.request("Requested", 110.0)
         self.app.handle(r)
@@ -290,7 +291,7 @@ class Stores(Base):
         r = self.door.request("Store Approved", 110.0)
         self.assertEqual(self.app.handle(r), "held")
         self.assertEqual(self.door.req(r)["service_note"], "Waiting for head office: SELL is also the price at 2 other stores "
-                                                           "(Store B, Store C). Head office approves it.")
+                                                           "(WB, WC). Head office approves it.")
         self.assertEqual(len(self.door.rows_of("SELL")), 1)               # no price written
 
     def test_a_held_request_saved_again_by_anyone_still_waits(self):

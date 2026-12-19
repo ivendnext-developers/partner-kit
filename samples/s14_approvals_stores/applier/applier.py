@@ -231,8 +231,8 @@ class Applier:
         rows = self.door.rows("POS Profile", ["name", "selling_price_list", "warehouse", "disabled"],
                               [["selling_price_list", "=", plist]])
         here = mine.get("warehouse")
-        others = sorted(r["name"] for r in rows if r["name"] != own and not r.get("disabled")
-                        and not (here and r.get("warehouse") == here))
+        others = sorted({r.get("warehouse") or r["name"] for r in rows if r["name"] != own and not r.get("disabled")
+                         and not (here and r.get("warehouse") == here)})   # a store is its warehouse: two tills, one store
         if others:
             shown = ", ".join(others[:3]) + (f" and {len(others) - 3} more" if len(others) > 3 else "")
             why.append(f"{plist} is also the price at {len(others)} other {'store' if len(others) == 1 else 'stores'} ({shown})")
