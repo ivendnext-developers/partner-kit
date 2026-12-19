@@ -8,7 +8,7 @@ This sample makes a price change wait for a yes. A store manager approves a smal
 
 **When to use it:** an approval whose approver depends on the store and on the size of the change. For one retailer with one approver, S11 is enough.
 
-**Needs a v16 site to set the price.** On a v15 site, the workflow installs without its task. Approving moves the request to *Approved* but sets no price, so a person who may change prices sets it on the price list.
+**Needs iVendNext release 27.1.0 or later to set the price.** The task is the iVendNext POS app's, and release 26.12.0 does not have it. On release 26.12.0, or on v15, the workflow installs without its task, with no message: approving shows no new price. Approving moves the request to *Approved* but sets no price, so a person who may change prices sets it on the price list.
 
 ## Start from it
 
@@ -37,7 +37,7 @@ ivn check
 ivn try
 ```
 
-Then try it on your v16 sandbox, the test site you use with the kit. As a requester, raise a request with *Price now* 500 and *New price* 525. As that store's manager, open it, then press **Actions** → **Approve**. The request shows *Approved*, the message gives the item's new price, and the price list shows it. Raise a request at 750: the store manager's **Actions** menu offers only **Reject**, and head office approves it.
+Then try it on a test site at release 27.1.0 or later. (A v16 sandbox at release 26.12.0 installs it with no task: there *Approve* sets no price, and the message below does not appear.) As a requester, raise a request with *Price now* 500 and *New price* 525. As that store's manager, open it, then press **Actions** → **Approve**. The request shows *Approved*, the message gives the item's new price, and the price list shows it. Raise a request at 750: the store manager's **Actions** menu offers only **Reject**, and head office approves it.
 
 ![The store manager approves; the new price is set and said](screenshots/02_approved_price_set.png)
 
@@ -50,17 +50,17 @@ The App library's *Price change approvals* (`ivendnext_apr`) and *Price change a
 - in the store app, sends a request on to head office after the store manager's yes when the margin is below the item group's minimum (*Margin floor*; the value of the nearest group counts), or when the change is above that manager's limit (the approval rule's `limit_pct`). It says why on the request;
 - for each price set in the last 30 days, counts the tills that sell from its price list and have been in touch since (`Retail Device Trust.last_contact`: any contact, not the price itself). It names the other tills, the ones still to take the price, by store. A price list has no store, so the store app counts in the same way. A device's label, such as *Mac (BYOD)*, can repeat at every store.
 
-It runs on v15 sites, where iVendNext's *Apply the approved price* task does not run. It also dates a price, which that task does not do. Settings: `IVN_LIBRARY_APP`, `APR_PREFIX` (`IVENDNEXT APR` or `IVENDNEXT APS`), `APR_STORES=1` for the store app, `PP_STATE`. Its tests are `tests/test_applier.py`.
+It runs on sites whose release has no *Apply the approved price* task (26.12.0, and v15). It also dates a price, which that task does not do. Settings: `IVN_LIBRARY_APP`, `APR_PREFIX` (`IVENDNEXT APR` or `IVENDNEXT APS`), `APR_STORES=1` for the store app, `PP_STATE`. Its tests are `tests/test_applier.py`.
 
 ## Versions
 
 ### 0.4.1
 
-- The store manager's *Approve* step says its condition in words (`condition_words`): the install screen reads *PP APS Approve is offered only when the price now is set and the new price is within 10% of it* (POS build 2.1.0.785 or later; an older site installs it as 0.4.0 did).
+- The store manager's *Approve* step says its condition in words (`condition_words`): the install screen reads *PP APS Approve is offered only when the price now is set and the new price is within 10% of it* (release 27.1.0 or later; on release 26.12.0, or older, it installs as 0.4.0 did).
 
 ### 0.4.0
 
-- **No service.** Approving runs iVendNext's task *Apply the approved price* (v16). The task sets the new price on the price list in the same step and tells the approver. This version removes `approvals_stores.py`, its *Apply* step (*Mark price set*) and the *Store price applier* role. iVendNext chooses the price row: the same row that prices a sale today.
+- **No service.** Approving runs iVendNext's task *Apply the approved price* (release 27.1.0 or later). The task sets the new price on the price list in the same step and tells the approver. This version removes `approvals_stores.py`, its *Apply* step (*Mark price set*) and the *Store price applier* role. iVendNext chooses the price row: the same row that prices a sale today.
 - The store manager's limit is now the step's condition: a change of up to 10% from the request's *Price now* (a new field). Above the limit, or for a first price, Desk offers only head office's *Approve*.
 - Three states, *Requested*, *Approved* and *Rejected*; nobody approves a request they raised (`allow_self_approval: 0` on both approve steps); iVendNext mails the approvers when a request waits (`send_email_alert`).
 - The workflow opens already laid out in the Workflow Builder (`workflow_data`).

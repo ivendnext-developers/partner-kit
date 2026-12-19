@@ -55,7 +55,7 @@ The app's role gets its read rights from the manifest (`role_rights`), so the ad
 
 The dispensing label carries what Abu Dhabi, Dubai and Saudi Arabia ask for on a part pack: the lot, the expiry date and the storage. The label needs these:
 
-- Before you install, make the line detail **Dose** (an active Transaction Item Attribute), or the install stops.
+- The line detail **Dose** (an active Transaction Item Attribute): the install makes it when the site has none. A *Dose* the site already has is kept as it is, so switch it on if it is off, or the install stops.
 - The install gives *PP RXC Pharmacist* and *PP RXC Pharmacist in Charge* the *Print* right on Retail Label Layout (`role_rights`), as the label contract asks. The retailer gives that right to any other role that prints the label.
 - Each medicine needs its *Strength*, *Route* and *Storage*.
 
@@ -64,8 +64,6 @@ The dose service asks about every medicine with a *Strength* when someone scans 
 For the erasure, set *Keep a patient's records for (years)* in *PP RXC Settings* to the longest period that the pharmacy law sets for a prescription or a register. Also set who gets **PP RXC Records Officer**. After an erasure, a System Manager deletes the copies that Desk keeps in *Deleted Documents*.
 
 ## Run it
-
-Make the line detail **Dose** first, or the install stops.
 
 ```bash
 ivn check
@@ -76,11 +74,17 @@ ivn try
 
 - Sell a prescription medicine with no prescription number; the till stops it at Pay.
 - Add the prescription number in Sale details and press Pay again: the prescription's date, the prescriber, the prescriber's license and (where the prescription has one) the prescriber's address fill themselves.
-- As a pharmacist, put the customer on the sale first, then scan the medicine once: the till shows *Directions from prescription ⟨number⟩ of ⟨date⟩, ⟨prescriber⟩* and the line's *Dose*. Check that number against the prescription in your hand, then press *Add with these details*. For more packs, press ＋ on that line: the till never merges a line that has a dose, so a second scan makes a second line. Press Print label on the line: the dispensing label prints the dose, in the line's unit. To give another dose, add the line and type over its *Dose*. A medicine on none of their prescriptions gets no dose: type it on the line. From POS build 2.1.0.749, you can also ring the medicine first and put the customer on after. The till then lists *⟨medicine⟩ · Dose: ⟨directions⟩*, and *Add with these details* fills the dose on each rung line of that medicine that has no dose. Before that build, a medicine rung before the customer gets no dose.
+- As a pharmacist, put the customer on the sale first, then scan the medicine once: the till shows *Directions from prescription ⟨number⟩ of ⟨date⟩, ⟨prescriber⟩* and the line's *Dose*. Check that number against the prescription in your hand, then press *Add with these details*. For more packs, press ＋ on that line: the till never merges a line that has a dose, so a second scan makes a second line. Press Print label on the line: the dispensing label prints the dose, in the line's unit. To give another dose, add the line and type over its *Dose*. A medicine on none of their prescriptions gets no dose: type it on the line. You can also ring the medicine first and put the customer on after. The till then lists *⟨medicine⟩ · Dose: ⟨directions⟩*, and *Add with these details* fills the dose on each rung line of that medicine that has no dose.
 - As the pharmacist, press Pay and send the sale to the cash till; sign in there as a cashier who is not a pharmacist, ring it up from Held sales and pay it.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.2
+
+- **The stock unit beside the quantity.** A prescription's medicine row shows the item's *Stock unit* (read only, from the item) next to *Quantity per fill (stock unit)*. A pharmacist copying *21 capsules* off the paper, for a medicine sold by the pack, sees *Pack* there and types the number of packs. A row saved before this version shows its unit once its prescription is saved again.
+- **The install makes the line detail *Dose*** (`records`: the Transaction Item Attribute *Dose*, active, sequence 9010, a number a site rarely holds already: two active line details may not share one) when the site has none, so the install no longer stops on a site without it. A *Dose* the site already has is kept as it is.
+- Its manifest is now 0.3.2; the service is unchanged. **Updating to 0.3.2:** the update adds the field and, where it is missing, *Dose*, and asks your consent again for the default record.
 
 ### 1.3.1
 
@@ -91,7 +95,7 @@ ivn try
 - Doses when the patient is put on the sale after the medicines (POS build 2.1.0.749 and later). A new till service, *Doses when the customer is added*, works like this. A pharmacist on the app's list puts the customer on a sale whose medicines are already rung. The service then answers the dose of every medicine on the customer's active prescriptions, named by item. It reads the newest prescription that lists each medicine, for at most ten medicines, newest prescriptions first. A medicine past the first ten gets no dose, and neither does one whose directions do not fit a line's *Dose* (over 140 characters, or with `<` or `>`). Nothing says so: type the dose on the line. The till lists the doses that would go on a rung line. On *Add with these details*, it fills each rung line of that medicine whose *Dose* is still empty; a dose that the pharmacist typed stays. Where a customer-add service is on for the till, a customer that the cashier created there in the last ten minutes goes on without a call to this service. So that new patient's medicines take no dose this way: type the dose, or put the patient on first and then scan.
 - Its manifest is now 0.3.0: one new subscription (`doses`, extension point `capture`, event `customer_select`, at `/rxc/doses`, down answer `allow_and_flag`), and the service's optional secret `IVN_SECRET_DOSES`.
 - **Limit it to the dispensary's tills** (*Only for these POS Profiles* on the service, as for the scan service). A select service keeps Pay waiting until the till records its answer for the customer. A POS Profile takes one select service. So where a loyalty app's select service (S47, S48) already answers a profile, this one installs switched off, with a To-do, and the other way round.
-- **The POS build it needs:** 2.1.0.749. An older till refuses all the doses in the answer and applies the down answer: the customer goes on with no dose, and the till flags the sale. Switch the service off on a till older than 749.
+- **The POS build it needs:** 2.1.0.749, which every iVendNext release from 26.12.0 carries. A till runs the new build once it reloads: by itself when it opens with no sale on screen, or when the cashier presses **Reload** on *A new version is ready*. To read the site's build in Desk, open the menu at the top of the sidebar, then **Help**, then **About**: *Installed Apps* reads *iVendNext POS app: V3.0.0.791* on release 26.12.0. A 3.0.0 build number does not compare with a 2.1.0 one (V3.0.0.791 has 2.1.0.749 but not 2.1.0.785): go by the release, which your release notes name. An older till refuses all the doses in the answer and applies the down answer: the customer goes on with no dose, and the till flags the sale.
 - **Updating to 0.3.0:** move the service first (an old service answers the new address with 404, so the customer goes on with a flag), then update the app: the update names the new service and asks its consent.
 
 ### 1.2.5

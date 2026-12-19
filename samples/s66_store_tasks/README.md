@@ -53,6 +53,8 @@ ivn check
 ivn try
 ```
 
+On a site before release 27.1.0 (your sandbox runs 26.12.0 until then), delete the `handheld` subscription and its `/tsk/hh/` address from `manifest.json` first, or the install stops at *Choose where the page opens*.
+
 The tests: `python3 -m unittest discover -s samples/s66_store_tasks/tests -p 'test_*.py'` (laptop tests, against a stand-in site) and `python3 samples/s66_store_tasks/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it
@@ -94,7 +96,7 @@ The page, from the walk of *Checklists* on iVendNext Handheld by a store colleag
 The manifest is unchanged but for its version, so an update keeps every page, the Desk action and the feed on.
 
 ### 0.3.0
-*Checklists* is also placed on iVendNext Handheld (`page_placement` *Handheld page*, its own subscription `handheld`, the same page at its own address `/tsk/hh/`): from iVendNext release 27.1.0, a store colleague opens it under **Apps** on the Handheld, signed in as themselves, with no Desk login and without leaving the Handheld, and the page opens at the store chosen there. The Desk pages, the Desk action and the certification are unchanged. One retailer: set `IVN_HANDHELD_SECRET` (handed back at install as `pp_tsk:sub:handheld`); unset, the Handheld's page says to open it from iVendNext.
+*Checklists* is also placed on iVendNext Handheld (`page_placement` *Handheld page*, its own subscription `handheld`, the same page at its own address `/tsk/hh/`): from iVendNext release 27.1.0, a store colleague opens it under **Apps** on the Handheld, signed in as themselves, with no Desk login and without leaving the Handheld, and the page opens at the store chosen there. The Desk pages, the Desk action and the certification are unchanged. One retailer: set `IVN_HANDHELD_SECRET` (handed back at install as `pp_tsk:sub:handheld`); unset, the Handheld's page says to open it from iVendNext. **Before release 27.1.0** (26.12.0 included) the site does not know the Handheld placement, so the whole install stops at *Choose where the page opens*, the Desk pages included: for such a site, ship the manifest without the `handheld` subscription and its `/tsk/hh/` address, as the App library's *Store tasks and audits* 1.2.1 does.
 
 ### 0.2.0
 Certifying is the run's own workflow step: **Certify** on the run in Desk, for *PP TSK Supervisor*, offered only once every required item has an answer (its condition reads the run's rows: the same rule as before). *Certify checklists* lists the runs, names the missing items, and names each run to open in Desk. A finding is resolved or cancelled with its own workflow's **Resolve** and **Cancel**; closing its to-do still resolves it at the next pass. The typed *Status* follows each step, so the Desk action, the reports and the overdue e-mail are unchanged. The next pass fills a certified run's *Certified by* and *Certified at* from the step. The services, the feed and the Desk action are unchanged, so an update keeps them on.

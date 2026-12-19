@@ -40,7 +40,7 @@ More: the [recipe](../../recipes/till_guard.md).
 
 **The customer sets:**
 
-- the rules they want, in the `Default` record of *Till guard settings* (`PP TGR Settings`); 0 or blank is off. Among them is the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.* Once every till runs POS build 2.1.0.749 or later, the question can have its two buttons, *Pay as walk-in* and *Add club number*;
+- the rules they want, in the `Default` record of *Till guard settings* (`PP TGR Settings`); 0 or blank is off. Among them is the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.* Once every till runs POS build 2.1.0.749 or later (every release from 26.12.0 has it), the question can have its two buttons, *Pay as walk-in* and *Add club number*;
 - the items to confirm at the scan;
 - a price list of lowest prices;
 - for a manager's approval, who may approve.
@@ -62,7 +62,7 @@ ivn try
 
 ### 1.6.0
 
-- The walk-in question can now name its two buttons (POS build 2.1.0.749 and later). Two new settings are next to the question: *Yes button for the walk-in question* and *No button for the walk-in question*, each up to 30 characters, for example *Pay as walk-in* and *Add club number*. With both set, the till shows them in place of *Yes* and *No*. So the question does not need to spell out its answers, and it can tell the cashier where to add the member (*Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.*). The first button goes on to payment, and the second goes back to the sale, as before. With either one blank, the till shows *Yes* / *No*. Leave both blank while any till runs an older build. An older till refuses an answer with buttons, so it skips the question and flags the sale. Manifest 0.7.0.
+- The walk-in question can now name its two buttons (POS build 2.1.0.749 and later). Two new settings are next to the question: *Yes button for the walk-in question* and *No button for the walk-in question*, each up to 30 characters, for example *Pay as walk-in* and *Add club number*. With both set, the till shows them in place of *Yes* and *No*. So the question does not need to spell out its answers, and it can tell the cashier where to add the member (*Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.*). The first button goes on to payment, and the second goes back to the sale, as before. With either one blank, the till shows *Yes* / *No*. Leave both blank while any till runs an older build. An older till refuses an answer with buttons, so it skips the question and flags the sale. Every iVendNext release from 26.12.0 carries that build, and a till runs it once it reloads: by itself when it opens with no sale on screen, or when the cashier presses **Reload** on *A new version is ready*. To read the site's build in Desk, open the menu at the top of the sidebar, then **Help**, then **About**: *Installed Apps* reads *iVendNext POS app: V3.0.0.791* on release 26.12.0. A 3.0.0 build number does not compare with a 2.1.0 one (V3.0.0.791 has 2.1.0.749 but not 2.1.0.785): go by the release, which your release notes name. Manifest 0.7.0.
 
 ### 1.5.0
 
