@@ -1,6 +1,6 @@
 # Production station for donated goods
 
-A production station is a screen where a worker prices and tags donated goods. A thrift chain's processing room sorts donated goods, prices each piece from a short list of price points, tags it and puts it on a cart for a store. The tag carries the price inside its barcode, so the till charges it. Its color says which week it was made, so a store can mark down a color that has stayed too long. A worker learns the station's screen in one shift: they tap their name once, then a category and a price, and each tap prints one tag. *Cart full* puts the cart into stock at no value and moves it to the store. A Desk report counts who tagged how much, by day and hour, and what each color week sold.
+A production station is a screen where a worker prices and tags donated goods. A thrift chain's processing room sorts donated goods, prices each piece from a short list of price points, tags it and puts it on a cart for a store. The tag carries the price inside its barcode, so the till charges it. Its color says which week it was made, so a store can mark down a color that has stayed too long. A worker learns the station's screen in one shift: they tap their name once, then a category and a price, and each tap prints one tag. *Send cart* puts the cart into stock at no value and moves it to the store. A Desk report counts who tagged how much, by day and hour, and what each color week sold.
 
 **Reference implementation:** `samples/s64_production_station/`.
 
@@ -25,7 +25,7 @@ A production station is a screen where a worker prices and tags donated goods. A
 <a id="stations"></a>
 ### Stations
 
-4. The lead (**PP PST Manager**, which the install makes with no user, or a System Manager) makes a **PP PST Station** for each station and presses **Make link**: the station's number goes up by one and its signed link is written on it. A station open with an earlier link stops within 15 seconds.
+4. The lead (**PP PST Manager**, which the install makes with no user, or a System Manager) makes a **PP PST Station** for each station and presses **Make link**, then **Yes** (the question names an old link; a new station has none yet): the station's number goes up by one and its signed link is written on it. A station open with an earlier link stops within 15 seconds.
 5. **The station's browser.** In the shortcut that opens the browser on the station, add `--kiosk-printing` after the program's name in the shortcut's *Target* box (`"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing`; the same after `msedge.exe` for Edge), make the label printer the default printer, and open the link with that shortcut. Each tap then prints with no window. A tablet opens its print sheet on each tag: one more tap.
 6. **The label printer.** The tag is sized in millimeters from the settings, and the page prints it on a page of that size with no margin: set the same width and height in the printer's driver, and print one tag on your printer and tag stock before the first shift.
 
@@ -39,6 +39,8 @@ A production station is a screen where a worker prices and tags donated goods. A
    Beside the worker's name, *Tagged today: 14* counts her tags today at every station, without the ones taken back.
 8. **Undo last tag** takes back the last tag printed at this station, before its cart is sent. A wrong tag further back: tap *In this cart*, which lists the cart's tags (the last 100), newest first, each with its own **Take back**. A tag taken back is never received; one already in a sent cart is refused. If the answer to a tap or an undo does not come back, the worker taps again: the same tap counts once.
 
+   ![The cart's tags, newest first, each with its own Take back](../samples/s64_production_station/screenshots/07_cart_tags.png)
+
 <a id="carts"></a>
 
 ![A tag: the price, the category and the color's name, and the barcode with the price inside](../samples/s64_production_station/screenshots/03_tag.png)
@@ -46,6 +48,8 @@ A production station is a screen where a worker prices and tags donated goods. A
 ### Carts
 
 9. **Send cart** shows the places; a tap sends the cart. On an empty cart it says *Nothing in this cart yet* and asks nothing; a cart received but not sent yet (a place refused, an answer lost) is still continued. The service gathers the station's tags since the last cart, makes a **PP PST Cart** and posts, as the app's user, a **Material Receipt** of the tags into the processing room, one line per item at rate 0 with *Allow Zero Valuation Rate*, then a **Material Transfer** of the same lines to the place chosen. Both name the cart in *Production cart*. A cart kept in the processing room gets the receipt only, and moves later with the engine's transfer or on the Handheld. A sent cart's **slip** prints on the station's label printer: where it goes in large, the cart's number and its pieces, for whoever pushes it.
+
+   ![What a cart's slip prints, here on a 50 by 30 mm label: where the cart goes, the cart and its pieces, and its number](../samples/s64_production_station/screenshots/08_slip.png)
 10. **Each cart posts once.** Before each entry the service looks for a submitted one that names the cart and takes it instead. A second tap of a cart just sent answers the same cart; a tap after a lost answer, or after a failure between the two entries, continues the same cart and finishes it (within a minute of the first it says the cart is being sent). A place that cannot take the cart says so, and another place tapped sends the same cart there; its receipt is never posted again. A station has one open cart at a time, and a cart kept in the processing room stays where it was received whatever the settings later say.
 11. The lead may type the cart's **Pounds** in Desk. After a cart is sent, the lead corrects it with a stock entry.
 
@@ -55,7 +59,9 @@ A production station is a screen where a worker prices and tags donated goods. A
 
 ### Reports
 
-12. The lead makes a **PP PST Report**, names two dates (and the settings, if the site has more than one company's) and presses **Work out**. It writes a row per day, station and worker (pieces, the clock hours in which the worker tagged, pieces per active hour) and a row per color week that overlaps the dates: *tagged* (the week's non-void pieces), *sold* (that color's units in the retailer's *POS Sale Report* at the places that are stores, from the week's first day until the color's next change, or today) and *sell-through* (sold ÷ tagged; blank when nothing was tagged). Each press replaces the rows.
+12. The lead makes a **PP PST Report**, names two dates (and the settings, if the site has more than one company's) and presses **Work out**. It writes a row per day, station and worker (pieces, the clock hours in which the worker tagged, pieces per active hour) and a row per color week that overlaps the dates: *tagged* (the week's non-void pieces), *sold* (that color's units in the retailer's *POS Sale Report* at the places that are stores, from the week's first day until the color's next change, or today) and *sell-through* (sold ÷ tagged; blank when nothing was tagged). Each press replaces the rows. A row names its station by the station's title, as every Desk link to a station does.
+
+   ![A production report worked out for one day: the worker row counts that day at Station 2, and the color week row counts the whole week](../samples/s64_production_station/screenshots/09_report.png)
 13. Four reports list them: **Production by worker**, **Sell-through by colour**, **Carts** and **Tags** (every tag; Desk groups them by category, hour or price).
 
 <a id="fresh-counters"></a>

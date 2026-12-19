@@ -1,8 +1,10 @@
 # S64: Production station (`pp_pst`)
 
-This app runs a production station: a screen where workers tag donated goods, or record what a fresh counter makes. A thrift chain's processing room sorts and prices donated goods all day. At a station's screen, a worker taps their name once, then a category and a price point. One tag prints, with the price inside its barcode, in this week's color. The category stays chosen, so the next piece of the same kind takes one tap. **Cart full** puts the cart's pieces into stock at no value in the processing room, and moves them to the store, the outlet or wherever the cart goes, in one tap. The production lead reads who tagged how much, by station, day and hour; the head of retail reads sell-through by tag color.
+This app runs a production station: a screen where workers tag donated goods, or record what a fresh counter makes. A thrift chain's processing room sorts and prices donated goods all day. At a station's screen, a worker taps their name once, then a category and a price point. One tag prints, with the price inside its barcode, in this week's color. The category stays chosen, so the next piece of the same kind takes one tap. **Send cart** puts the cart's pieces into stock at no value in the processing room, and moves them to the store, the outlet or wherever the cart goes, in one tap. The production lead reads who tagged how much, by station, day and hour; the head of retail reads sell-through by tag color.
 
-![A station's screen: the categories, the chosen category's price points and the tag just printed](screenshots/01_station.png)
+![A station's screen: Tagged today beside the worker's name, the Printed line, the categories and the chosen category's price points](screenshots/01_station.png)
+
+![The cart's tags, newest first, each with its own Take back](screenshots/07_cart_tags.png)
 
 **A fresh counter (0.2.0).** A supermarket's bakery, deli and butchery use the same station. The worker taps their name, then one of three buttons:
 
@@ -96,7 +98,7 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 ### 0.3.0
 
 - From the thrift walk: the worker's own tags today beside her name (*Tagged today: 14*), at every station; the cart's count lists its tags, newest first, each with its own *Take back*; *Send cart* (it was *Cart full*) on an empty cart says *Nothing in this cart yet* and asks nothing; a sent cart prints its slip (where it goes, the cart's number and its pieces) on a tag-sized label; a cart received but not sent (a place refused, an answer lost) is still continued by *Send cart*; a cart kept in the processing room reads *kept*; the *Printed* line keeps its own strip, so it never pushes the tiles under the next tap.
-- A production station's title, not its number, in every Desk link to it: the reports' rows and a stock entry's *Production station*.
+- A production station's title, not its number, in every Desk link to it: the reports' rows, a cart's *Station* and a fresh counter's stock entry's *Production station* (a cart's two entries name the cart).
 - *Tagged on* is indexed: the worker's count today reads it.
 - An update from 0.2.x keeps every service on and consented; the station's page changes with the service: reload each station's page after the update.
 
