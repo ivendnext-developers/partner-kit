@@ -501,6 +501,8 @@ class AcceptTest(unittest.TestCase):
         out = service(self.shop, self.later).pass_all(900)["shop.example"]
         self.assertEqual(out["added"]["later"], 2)
         self.assertEqual(self.shop.sugg["BTG-1"]["workflow_state"], btg.ACCEPTED)
+        service(self.shop, self.later).pass_all(900)                          # the next pass moves both
+        self.assertEqual({s["workflow_state"] for s in self.shop.sugg.values()}, {btg.OFFERED})
 
 
 class SettingsTest(unittest.TestCase):

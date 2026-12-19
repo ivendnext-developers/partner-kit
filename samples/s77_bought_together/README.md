@@ -100,7 +100,7 @@ The app's prefix is a setting (`BTG_PREFIX`); `tools/manifest/rename.py` makes y
 - *Added* and *Refused* are the service's alone. The Administrator holds every role, so 0.1.0 offered them both under **Actions** on an accepted suggestion: a hand *Added* left it *Offered* with no companion row on the item, so the till never offered it and it was never suggested again. Each step now needs the service's mark and its own save; the service moves a suggestion in two writes (the mark, then the step).
 - The merchandisers' e-mail names the list's **Status** column.
 - Deploy the 0.2.0 service before you update a site's manifest: the 0.1.0 service moves a suggestion in one write, which the new conditions refuse (it stays *Accepted* until the new service's pass). The 0.2.0 service moves suggestions on a site still on 0.1.0 as before.
-- An update writes the workflow again with the two conditions. If you changed the workflow, check after the update that *Added* and *Refused* still carry them.
+- An update brings the two conditions with the workflow. On release 26.12.0 it writes the workflow again, so a change you made in the Workflow Builder is replaced; from 27.1.0 a workflow you changed is left as it is and **What changes** names the two steps: give *Added* and *Refused* their conditions yourself, as the recipe shows.
 
 ### 0.1.0
 
