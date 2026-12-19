@@ -24,7 +24,7 @@ A sale detail for the boarding pass, which the cashier scans in, and a service t
 - Earlier sales are counted at the check: two sales on one pass checked at the same moment at two tills each miss the other. Sales at another retailer are not seen.
 - The app's user needs a plain read on the retailer's sales and no User Permissions, or earlier sales are only partly seen and a passenger can buy past the allowance.
 - Passenger categories (transit, crew, airport staff) and their tax are not judged.
-- The check does not run on a park to a till, a layaway deposit, or an account collection.
+- The check runs on every sale the till takes payment for: a parked sale when a till pays it, and a layaway plan or an order at placement, before its deposit. An account collection is not checked; a sale booked outside the till is refused.
 
 ## Tell the customer
 Each airport sale carries the passenger's boarding pass, and a sale over a passenger's allowance is refused at Pay with the reason.

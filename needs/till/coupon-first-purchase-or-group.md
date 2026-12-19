@@ -19,7 +19,7 @@ Your service answers the check before payment. iVendNext keeps one rule per coup
 ## Limits
 - Answered when the cashier presses Pay, not when the coupon is entered.
 - Offline, the till does not ask the service: the coupon applies and the sale is flagged when it syncs.
-- The check does not run on a park to a till, a layaway deposit, or an account collection: a restricted coupon there is neither refused nor flagged.
+- The check runs on every sale the till takes payment for: a parked sale when a till pays it, and a layaway plan or an order at placement, before its deposit. An account collection is not checked; a sale booked outside the till is refused.
 - The count is taken at the check: a sale for the same customer booked after the check and before the money is not seen.
 - A customer group matches exactly: a group under it is not the same group.
 - The app's user needs a plain read on the retailer's sales and no User Permissions, or a returning customer can pass as new.

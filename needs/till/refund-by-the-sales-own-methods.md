@@ -21,7 +21,8 @@ A settings record and a service that answers the check on every refund the till 
 - The store credit method is never taken off, or every exchange is refused.
 - At a till with a cash drawer, an exchange whose replacement costs less pays its difference in cash: refused when the rule leaves cash out.
 - A sale's Pay is never judged.
-- Offline the check is not called. A return sent to a register, or a refund made in Desk, is not checked.
+- Offline the check is not called.
+- A refund parked to a till is not paid out there while the check is on: the cashier refunds the sale from Returns, where the check runs. A return booked outside the till is refused; a Sales Invoice return made in Desk is not checked.
 - The methods kept must be Allowed in Returns on the POS Profile.
 
 ## Tell the customer

@@ -52,7 +52,8 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 - The sale's details, not a line's (`line_attributes`): a line rule is your version.
 - The rule checks that a value is present, not that it is right. The Sale Attribute's *Regex Pattern* checks the value's shape.
 - One rule for each customer group. To give one customer a rule, put that customer in a separate group.
-- Offline, the till does not call your service: iVendNext flags the sale when it syncs, and never refuses it. The check does not run on a parked sale, a layaway deposit, an account collection or the POS screen inside Desk.
+- Offline, the till does not call your service: iVendNext flags the sale when it syncs, and never refuses it.
+- **Where the check runs:** online, every sale the till takes payment for: a parked sale when a till pays it, and a layaway plan or an order at placement, before its deposit, and again when an order's change is saved. An account collection and a gift card's balance paid out in cash are not checked. With the check on, a sale booked anywhere but the till (the POS screen of iVendNext Desk, the API) is refused (the check page, section 7); a Sales Invoice made in Desk is not checked.
 - Ten seconds is the most one pass of a POS Profile's checks makes a cashier wait.
 
 ## See also

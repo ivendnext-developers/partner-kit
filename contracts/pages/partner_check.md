@@ -385,8 +385,11 @@ there in this version. A deposit sent as cash to another till is checked here, b
 that takes the cash does not ask again. A card already charged when your answer no longer holds books the
 order or plan and flags it on the *Sales to review* report, as a sale's does.
 
-**Not in this version:** a sale parked to a till, account collections and a gift card's balance paid
-out in cash are not checked. Two finishes move no money at the till, so nothing is checked: a cancelled layaway plan whose
+**A park.** A sale parked to a till is not checked when it is parked: the till that rings it up asks you when
+its cashier presses Pay, like any sale. A refund parked to a till is not paid out there while your check is in
+scope: *"⟨park⟩ needs a partner's check before it is paid out. Void it and refund the sale from Returns."*
+
+**Not checked:** account collections and a gift card's balance paid out in cash. Two finishes move no money at the till, so nothing is checked: a cancelled layaway plan whose
 refund was already paid back in iVendNext Desk, and an order cancel that pays nothing back (what stays on
 the order covers what was paid).
 
