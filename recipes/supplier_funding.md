@@ -43,7 +43,7 @@ Its *Status* is *Proposed* until the supplier accepts, then *Agreed*. The press 
 
 An unchanged result is not written again.
 
-![A promotion funding's results after Work out, on a demo site](../samples/s70_supplier_funding/screenshots/01_results.png)
+![A promotion funding's results after Work out, on a demo site: units, sales, discount, the funding with its cap, net cost, margin and lift](../samples/s70_supplier_funding/screenshots/01_results.png)
 
 ![The other promotions on the same item and store in the same days](../samples/s70_supplier_funding/screenshots/02_clashes.png)
 
@@ -56,11 +56,21 @@ There is one *PP SPF Claim* for each funding. The press makes it in *Draft* once
 
 **Send** and **Agree** (Purchase Manager) move it on. Once it is sent, a save rule locks its figures, and a press leaves it as sent. **Reopen** (Purchase Manager, while *Sent*) puts it back in *Draft*. When the accounts team books the credit note, they type its number on the claim. Its print, *PP SPF Supplier claim*, is the statement the buyer sends.
 
+![A Supplier claim with the cap applied and the credit note number](../samples/s70_supplier_funding/screenshots/04_claim.png)
+
 ## Your own promotions
 
-A promotion that no supplier pays for gets its results the same way. Make a *Promotion funding* on it with *The supplier pays* set to **Nothing (our own promotion)**: the form then asks for no supplier, status or cap. *Work out* writes the same results and clashes; the funding is 0, the net cost is the discount the promotion gave, and the margin is sales less cost. It never makes a claim, however often you press. Its supplier and status are not used: in the lists they show blank and *Proposed* (or what they were, on a funding switched to our own).
+A promotion that no supplier pays for gets its results the same way. Make a *Promotion funding* on it with *The supplier pays* set to **Nothing (our own promotion)**: the form then asks for no supplier, status or cap.
 
-The *Promotion results* list then shows the retailer's own promotions beside the funded ones, so the team compares them in one place. On a promotion suppliers fund in part, a funding of your own with no items gives the whole promotion's units, sales and lift; its net cost and margin leave out what the suppliers pay, so read them beside their fundings.
+![The supplier pays set to Nothing (our own promotion), with its help text](../samples/s70_supplier_funding/screenshots/03_own_promotion.png)
+
+*Work out* writes the same results and clashes; the funding is 0, the net cost is the discount the promotion gave, and the margin is sales less cost. It never makes a claim, however often you press. Its supplier and status are not used: in the lists they show blank and *Proposed* (or what they were, on a funding switched to our own).
+
+The *Promotion results* list then shows the retailer's own promotions beside the funded ones, so the team compares them in one place.
+
+![The Promotion results list: two promotions of the retailer's own, with no supplier, beside two funded ones, each with its dates and units sold](../samples/s70_supplier_funding/screenshots/05_results_list.png)
+
+On a promotion suppliers fund in part, a funding of your own with no items gives the whole promotion's units, sales and lift; its net cost and margin leave out what the suppliers pay, so read them beside their fundings.
 
 ## The calendar
 
@@ -72,7 +82,7 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **The promotion needs its dates** (*Has Valid Date*): a promotion with none has no period to claim.
 - **A late return.** A return after the claim is sent does not come off the sent claim. The press says what the sales give now, and the buyer may reopen a claim that is still in the *Sent* step.
 - **Two suppliers on one promotion:** each funding lists only its supplier's items, or each supplier is claimed for every unit.
-- **Units on the promotion** are what the till recorded the promotion gave on each line. On a buy-one-get-one, the bought units and the free one are each a row of the promotion.
+- **Units on the promotion** are what the till recorded the promotion gave on each line: one row a line, its units counting the bought unit and the discounted one together (two on a line of a buy-one-get-one, read on release 26.12.0).
 - **Margin** is at today's cost: each store's valuation rate when someone presses *Work out* (the till's lines carry no cost), else the item's. With no cost for a unit sold, the margin stays blank.
 - **One currency:** the press does not add up a promotion whose stores keep two currencies, and says so. Give the stores of each currency a separate promotion.
 - **What the till recorded:** an online order's promotion is in the results, not in the claim. On a buy-one-get-another deal, a return of the bought item that takes back the free item's discount is not seen, so the claim keeps that discount.
