@@ -16,7 +16,7 @@ A driver is a **Limited user**: a named person who opens app pages on their own 
 
 With no signal at the door, the proof is kept on the phone. It goes when the signal is back, or with **Send again**. Tapping the address opens the phone's own maps app.
 
-Each stop gets one **PP DLV Proof**, the app's own record. It holds the outcome, the person who took the goods, the store the delivery note goes out from, the driver, the time, and the signature and photo as private files. Only the planner role reads it, and a planner limited to their store by a User Permission sees only that store's proofs; a driver records through the page and never opens the records. When goods came back, the store books the return from the delivery note in Desk the usual way and the planner takes **Booked back** on the proof.
+Each stop gets one **PP DLV Proof**, the app's own record. It holds the outcome, the person who took the goods, the store the delivery note goes out from, the driver, the time, and the signature and photo as private files. Only the planner role and System Manager read it, and a planner limited to their store by a User Permission sees only that store's proofs; a driver records through the page and never opens the records. When goods came back, the store books the return from the delivery note in Desk the usual way and the planner takes **Booked back** on the proof.
 
 ![A proof To book back in Desk, with Actions open on Booked back (the library copy's names)](screenshots/03_booked_back.png) The proofs show under each delivery note and each trip (*Connections*), and two reports list them: *Refused and not delivered* (the proofs to book back) and *Deliveries by day*.
 
