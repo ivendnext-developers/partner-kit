@@ -19,7 +19,7 @@ A row clears itself on the next pass. There is nothing to press. The list's **St
 
 **iVendNext Handheld's devices** are on the list too (since 0.2), as rows of *Kind* **Handheld**, once the retailer gives the app's role Read on Handheld's own device record. A Handheld reports when it starts and when it reconnects, not while it is used, so it is *No contact* only after Handheld's own 14 days with none. Its unsent drafts and packs count once it has reported a count: *Unsent sales* while in touch, *Unsent sales, no contact* (the e-mail goes) past the 14 days. A Handheld has no POS day and is never *Off*.
 
-![A store manager's Till status list on a demo site: the store's till devices worst first, with its Handheld as a row of Kind Handheld](screenshots/02_store_list.png)
+![A store manager's Till status list on a demo site, worst first: Status, Unsent, Quiet since, Store, Till and Kind, its Handhelds beside its tills and one device holding a till](screenshots/02_store_list.png)
 
 **Industries:** every industry
 
@@ -98,7 +98,7 @@ The app's prefix is a setting (`TEM_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.3.1
 
-- **The list's columns in the order a person reads them:** *Status*, *Unsent*, *Quiet since*, *Store*, *Till*, then *Kind*. Desk adds an *ID* column last and its right-hand area covers the last columns at 1440 pixels: on 0.3.0 *Unsent* was still cut there (the walk of the update on a 26.12.0 site). *Kind* stays a filter.
+- **The list's columns in the order a person reads them:** *Status*, *Unsent*, *Quiet since*, *Store*, *Till*, then *Kind*. Desk adds an *ID* column last and its right-hand area covers the last columns at 1440 pixels: on 0.3.0 *Unsent* was still cut there (the walk of the update on a 26.12.0 site). *Kind* stays a filter. The order reaches a new install: an update keeps a site's earlier column order (it does not reorder an app's own fields).
 
 ### 0.3.0
 

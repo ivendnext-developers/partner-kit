@@ -39,7 +39,7 @@ The list is sorted worst first, and its *Status* column names each row's state, 
 
 iVendNext Handheld keeps its own device record, *Handheld Device Trust*: the store it was last used at, when it last reached iVendNext, and the drafts and packs it last reported as not yet sent, with when. Once the retailer gives the app's role *Read* on it (Role Permissions Manager: **Add A New Rule** on *Handheld Device Trust*, its row's *Read* ticked and *Only If Creator* unticked), each pass lists every enrolled Handheld as a row of *Kind* **Handheld**, named `HH-` and its device id. A Handheld reports when it starts and when it reconnects, not while it is used, so it is *No contact* only after Handheld's own 14 days. Its unsent work counts once it has reported a count: *Unsent sales* while in touch, *Unsent sales, no contact* past the 14 days, with the e-mail in its own words. It has no POS day and is never *Off*. Without the grant, or on a site without Handheld, the read is refused and the list shows tills only.
 
-![A store manager's Till status list on a demo site: the store's till devices worst first, with its Handheld as a row of Kind Handheld](../samples/s71_till_monitor/screenshots/02_store_list.png)
+![A store manager's Till status list on a demo site, worst first: Status, Unsent, Quiet since, Store, Till and Kind, its Handhelds beside its tills and one device holding a till](../samples/s71_till_monitor/screenshots/02_store_list.png)
 
 ## The e-mail
 
