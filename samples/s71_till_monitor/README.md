@@ -15,7 +15,7 @@ The till already records, for each device it enrolled, when the device last reac
 
 A row clears itself on the next pass. There is nothing to press. The list's **Status** column names each row's state, blank for *OK* (a record type takes at most five marks); *Attention* is a filter and on the row's form.
 
-**Till** names the till the device holds now. It is blank when the device holds none: the till was freed (*Free up a till* on the till, or *Release Terminal* in Desk) or another device took it. **Store** is blank when the device was last used at a store the site no longer has (a device record that came from another site, or a store since deleted): the row stays, and every store manager with *PP TEM Store* sees it too, until IT revokes the device.
+**Till** names the till the device holds now. It is blank when the device holds none: the till was freed (*Free up a till* on the till, or *Release Terminal* in Desk) or another device took it. **Store** is blank when the device was last used at a store the site no longer has (a device record that came from another site, or a store since deleted): the row stays, and every store manager with *PP TEM Store* sees it too, until the device is revoked in Desk.
 
 **iVendNext Handheld's devices** are on the list too (since 0.2), as rows of *Kind* **Handheld**, once the retailer gives the app's role Read on Handheld's own device record. A Handheld reports when it starts and when it reconnects, not while it is used, so it is *No contact* only after Handheld's own 14 days with none. Its unsent drafts and packs count once it has reported a count: *Unsent sales* while in touch, *Unsent sales, no contact* (the e-mail goes) past the 14 days. A Handheld has no POS day and is never *Off*.
 
