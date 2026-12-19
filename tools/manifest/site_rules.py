@@ -1,7 +1,7 @@
 """What the shop's INSTALL stops on that its checker (``validate.py``, a byte-equal copy of the shop's own) passes.
 
 The install screen runs ``validate.py`` first; then the installer saves each record, and iVendNext's own save rules stop the
-install, which takes back what it had made. Four of those stops are worth knowing before you send the app, so ``ivn check`` says
+install, which takes back what it had made. The stops below are worth knowing before you send the app, so ``ivn check`` says
 them first, in the words the install would use:
 
 1. **A feed registration's description holds at most 140 characters.** The shop's Registered Application keeps its description
@@ -16,6 +16,8 @@ them first, in the words the install would use:
 5. **A list mark never goes on a record type with a workflow** (or one that is submitted): the workflow already shows each
    row's state. *"A submitted record's label says what can be done with it; a mark goes on a record type without one."*
    (the POS app's ``list_mark.py`` ``validate_mark``; APPF item 10, 16 Dec).
+6. **A record type takes at most five list marks:** *"⟨record type⟩ already has 5 marks."* (the POS app's ``list_mark.py``
+   ``MARKS_MAX``, release 26.12.0; APPF item 16c, 19 Dec: a sixth mark stops an install and an update).
 
     python3 tools/manifest/site_rules.py samples/s33_click_and_collect/manifest.json    # exit 0 = none; 1 = refused
 
@@ -34,6 +36,7 @@ import sys
 DESCRIPTION_MAX = 140    # Registered Application's description field
 NAME_MAX = 61            # a record type's name
 SUBJECT_MAX = 140        # Notification's subject field
+MARKS_MAX = 5            # list marks on one record type
 
 
 def _rows(m, kind):
@@ -74,6 +77,13 @@ def refusals(m: dict) -> list[dict]:
             out.append({"where": f"list_marks[{i}]", "name": mk.get("label"),
                         "reason": "A submitted record's label says what can be done with it; a mark goes on a record type "
                                   "without one: this record type has a workflow, which shows each row's state already"})
+    seen: dict = {}
+    for i, mk in enumerate(_rows(m, "list_marks")):
+        seen[mk.get("record_type")] = seen.get(mk.get("record_type"), 0) + 1
+        if seen[mk.get("record_type")] == MARKS_MAX + 1:
+            out.append({"where": f"list_marks[{i}]", "name": mk.get("label"),
+                        "reason": f"{mk.get('record_type')} already has {MARKS_MAX} marks: a record type takes at most "
+                                  f"{MARKS_MAX}, so leave one state without a mark"})
     return out
 
 

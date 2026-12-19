@@ -33,7 +33,7 @@ Each *PP TEM Till status* row is one device the till enrolled (the till's own *R
 - **the day**, when one is open on its till: when it opened, its cashier, and why it is not closed;
 - **alerts to:** the store's *Till alerts go to*.
 
-The list is sorted worst first, and its *Status* column names each row's state, *OK* included (since 0.3; *Attention* is a filter and on the row's form, so the list keeps room for *Unsent*). A device revoked in the till's own device list loses its row on the next pass.
+The list is sorted worst first, and its *Status* column names each row's state, blank for *OK* (since 0.3; *Attention* is a filter and on the row's form, so the list keeps room for *Unsent*). A device revoked in the till's own device list loses its row on the next pass.
 
 ## Handheld devices
 

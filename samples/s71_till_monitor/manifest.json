@@ -305,19 +305,6 @@
      "value": "5"
     }
    ]
-  },
-  {
-   "record_type": "PP TEM Till status",
-   "label": "OK",
-   "colour": "green",
-   "sequence": 60,
-   "conditions": [
-    {
-     "field": "severity",
-     "operator": "=",
-     "value": "6"
-    }
-   ]
   }
  ],
  "notifications": [

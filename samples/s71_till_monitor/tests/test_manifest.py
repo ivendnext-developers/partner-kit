@@ -38,10 +38,12 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_list_marks_follow_the_severity(self):
         marks = {m["label"]: m["conditions"][0]["value"] for m in self.m["list_marks"]}
-        self.assertEqual(marks, {a: str(i + 1) for i, a in enumerate(tem.ATTENTION)})        # 0.3: OK too
+        # five, the most a record type takes on the customers' release; an OK row's Status is blank
+        self.assertEqual(marks, {a: str(i + 1) for i, a in enumerate(tem.ATTENTION[:5])})
 
     def test_the_list_keeps_room_for_unsent(self):
-        """0.3: the Status column's mark names every state, so Attention is a filter and a form field, not a column."""
+        """0.3: the Status column's mark names every state but OK (blank), so Attention is a filter and a form field,
+        not a column."""
         listed = [n for n, f in self.fields.items() if f.get("in_list_view")]
         self.assertNotIn("attention", listed)
         self.assertIn("held_sales", listed)

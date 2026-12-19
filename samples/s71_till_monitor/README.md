@@ -13,7 +13,7 @@ The till already records, for each device it enrolled, when the device last reac
 | **Off** | no contact for over three days (the till's own stale line) and nothing unsent: a device no one uses any more (revoke it in the till's own device list) |
 | **OK** | in touch |
 
-A row clears itself on the next pass. There is nothing to press. The list's **Status** column names each row's state; *Attention* is a filter and on the row's form.
+A row clears itself on the next pass. There is nothing to press. The list's **Status** column names each row's state, blank for *OK* (a record type takes at most five marks); *Attention* is a filter and on the row's form.
 
 **Till** names the till the device holds now. It is blank when the device holds none: the till was freed (*Free up a till* on the till, or *Release Terminal* in Desk) or another device took it. **Store** is blank when the device was last used at a store the site no longer has (a device record that came from another site, or a store since deleted): the row stays, and every store manager with *PP TEM Store* sees it too, until IT revokes the device.
 
@@ -99,7 +99,7 @@ The app's prefix is a setting (`TEM_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.3.0
 
 - **A device at a store the site no longer has** is listed with *Store* blank, seen by every store manager: the site refused its row on every pass (each pass now reads every store, not only those with someone named). The e-mail's subject leaves the store out when there is none.
-- **The list:** the *Status* column's mark names every state, *OK* (green) included, and *Attention* left the columns (it stays a filter), so *Unsent* and the device's name have room at 1440 pixels.
+- **The list:** *Attention* left the columns (it stays a filter and on the row's form): the *Status* column's mark already names every state but *OK*, whose *Status* is blank, so *Unsent* and the device's name have room at 1440 pixels.
 - **Words:** *Till* says why it may be blank (the till was freed); the row's *Unsent at risk* and *Till alerts go to* on Warehouse name a Handheld's unsent work too.
 
 ### 0.2.0
