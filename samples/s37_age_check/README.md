@@ -57,8 +57,9 @@ ivn try
 ### 1.2.0
 
 - **Selling hours.** The settings record gains a table, *Selling hours*: an item group (it covers the groups below it), a store (blank: every store), a day (blank: every day), *Sell from* and *Sell until*. Outside them the scan refuses the item and Pay refuses every line out of hours at once, before any age. For each day the most specific rows win, the nearest group first (a store's or a group's own Sunday row leaves the chain's hours on the other days). A row with no times is not sold that day (a store without the licence); a window past midnight counts on the next day. The scan asks about an item with an age or in a group named on the scan service: give a group with hours and no age a place in `item_groups` too. Manifest 0.3.0.
-- **The store's own clock.** The hours and the date of birth count on the store's time zone (the till's, on the Warehouse), else the settings' hours from UTC as before. The role gains read on Warehouse (`role_rights`); a retailer still on 0.2 is answered on the hours from UTC.
+- **The store's own clock.** The hours and the date of birth count on the store's time zone (the **Time Zone** field on its Warehouse), else the settings' hours from UTC as before. The role gains read on Warehouse (`role_rights`); a retailer still on 0.2 is answered on the hours from UTC.
 - The two services and the feed registration are unchanged, so an update keeps both services on and consented (a test freezes them).
+- Manifest 0.3.1, words only: *Hours from UTC at your store* and *Selling hours* name the **Time Zone** field on the store's Warehouse, and the description says an item added from the till's catalog is asked at the scan like a scanned one (as from POS build 2.1.0.714; the check at Pay still catches a line nobody was asked about). The services, the feed registration and the package are unchanged.
 
 ### 1.1.9
 
