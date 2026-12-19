@@ -10,9 +10,15 @@ A driver is a **Limited user**: a named person who opens app pages on their own 
 | **Refused in part** | who took the rest, a signature or a photo, how many of each line came back, and why | *To book back* |
 | **Not delivered** | why (nobody home, wrong address and others) | *To book back*, every line |
 
+![The driver's page on a demo site (release 26.12.0, the library copy): two stops in the van's order, each with its address and items](screenshots/01_list.png)
+
+![Refused in part: who took the goods, the signature, one soundbar came back, why and a note](screenshots/02_refused.png)
+
 With no signal at the door, the proof is kept on the phone. It goes when the signal is back, or with **Send again**. Tapping the address opens the phone's own maps app.
 
-Each stop gets one **PP DLV Proof**, the app's own record. It holds the outcome, the person who took the goods, the store the delivery note goes out from, the driver, the time, and the signature and photo as private files. Only the planner role reads it, and a planner limited to their store by a User Permission sees only that store's proofs; a driver records through the page and never opens the records. When goods came back, the store books the return from the delivery note in Desk the usual way and the planner takes **Booked back** on the proof. The proofs show under each delivery note and each trip (*Connections*), and two reports list them: *Refused and not delivered* (the proofs to book back) and *Deliveries by day*.
+Each stop gets one **PP DLV Proof**, the app's own record. It holds the outcome, the person who took the goods, the store the delivery note goes out from, the driver, the time, and the signature and photo as private files. Only the planner role reads it, and a planner limited to their store by a User Permission sees only that store's proofs; a driver records through the page and never opens the records. When goods came back, the store books the return from the delivery note in Desk the usual way and the planner takes **Booked back** on the proof.
+
+![A proof To book back in Desk, with Actions open on Booked back (the library copy's names)](screenshots/03_booked_back.png) The proofs show under each delivery note and each trip (*Connections*), and two reports list them: *Refused and not delivered* (the proofs to book back) and *Deliveries by day*.
 
 **Industries:** Electronics and phones, Hardware and DIY, Grocery, Distribution and warehousing
 
@@ -42,14 +48,14 @@ More: the [recipe](../../recipes/deliveries.md).
 **The customer sets, in this order:**
 
 1. Install the app, then on its page **Today's deliveries** (*Retail Extension Subscription*) tick the consent and **Enabled**: the kit's install leaves it switched off. (The App library's install records the consent and switches it on.)
-2. A **Vehicle** for each van: its plate, make and model, and the other details Desk asks for.
+2. A **Vehicle** for each van: its plate, make and model, and the other details Desk asks for. A Vehicle is made by a **Fleet Manager**; with System Manager alone, a new Vehicle answers *Page vehicle not found*.
 3. A login for each driver: a **User** with **Is Limited User** ticked and the role **PP DLV Driver** and nothing else, so they never reach the Desk. Then a **Driver** record with **User** set to that login. One login a driver: a second phone signing in ends the first one's session.
-4. The role **PP DLV Planner** for whoever plans the runs and books back returns, with Stock User to make delivery trips, and a User Permission on their store if they plan for one store only.
+4. The role **PP DLV Planner** for whoever plans the runs and books back returns, with **Stock User** and **Delivery User**: Delivery User reads the driver and the vehicle on a trip (with Stock User alone, picking the driver answers *Cannot Fetch Values*), Stock User books the return. If they plan for one store only, a User Permission on their store with **Applicable For** *PP DLV Proof* (left on every document type, it also bars them from the company record, and a return answers *Not permitted*).
 5. Each day, a **Delivery Trip** per van: its driver, its vehicle, today's departure time and the delivery notes as stops (**Get stops from** fills them), then submit it. Drivers open `/delivery` on the retailer's site, on their own phone: signing in takes them there. A Desk user with the role opens it there too, or from `/app/partner-page` in Desk.
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read, write and create the proofs (`permissions` in `manifest.json`), and take the *Delivered* and *To book back* steps;
+- on the record types the app adds, read, write and create the proofs (`permissions` in `manifest.json`), and take the *Delivered* and *To book back* steps. Those steps carry no condition, so a user who holds every role (the site's Administrator) is offered them under **Actions** too; tell the customer to leave them;
 - from `role_rights`, read Driver, Delivery Trip, Delivery Note and System Settings (the site's time zone).
 
 It never changes a delivery note or a trip and moves no stock. It reads each stop's customer, address and phone to show the driver, and keeps on the proof only the customer, the name of the person who took the goods, the signature and the photo.
