@@ -11,6 +11,8 @@ When an item is out of stock, the cashier taps **Not today** on the till's out-o
 
 It adds nothing to the till: the till already saves every tap.
 
+![The till's out-of-stock sheet: Keep it for a quote or a plan, and Not today](../samples/s74_lost_sales/screenshots/01_not_today.png)
+
 **Who meets it:** a buyer, once a week (four taps); a store manager, who opens the report filtered by their store.
 
 **Who needs a licence** for *Lost sales report*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
@@ -20,7 +22,11 @@ It adds nothing to the till: the till already saves every tap.
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP LSR Integration*, a separate user for the app, and the button, and gives the app's role its reads.
 2. **Switch the service and the button on** on the app's card.
 3. **Give Stock Manager or Stock User** to the buyers and store managers. A store manager who should see only their store's lines gets a user permission on that store (Warehouse).
-4. **Make a run** (*Lost sales*, *New*, *Save*) and press **Work out lost sales**.
+4. **Make a run** (*Lost sales*, *Add Lost sales*, *Save*) and press **Work out lost sales**.
+
+![A run that is Done: To named as today, From filled in by the first press, two stores worked out](../samples/s74_lost_sales/screenshots/03_run.png)
+
+The pictures come from the published app, which installs under its own prefix (*IVENDNEXT LSR*); the sample installs as *PP LSR*.
 
 ## The run
 
@@ -28,10 +34,10 @@ A *PP LSR Run* (*Lost sales* in Desk) has *From* and *To*, and the *Stores*. All
 
 - **A store** is a warehouse marked a retail store, or one an enabled POS Profile sells from (the mark is not set on every site). Disabled warehouses and groups are not stores.
 - **The week** starts on the site's *First Day of the Week* (System Settings), Sunday when it is not set. The last four whole weeks end on the last day before this week's first day.
-- **Status** is the service's: *Draft* until the first press, *Working* while stores are left, *Done* when every store is worked out. No workflow moves it, and no one sets it by hand.
+- **Status** is the service's: *Draft* until the first press, *Working* while stores are left, *Done* when every store is worked out. No workflow moves it, and the form never lets anyone set it.
 - **Stores worked out** is the run's place. A press works out one store after another while its time lasts, then says how many are left. A pass every 15 minutes carries on every run still *Working*. A press holds its run for its own few seconds and the pass holds a run while it works, so neither works a run the other holds. A pass that cannot read what it needs says why on the run's *What happened*.
 - **A run that is Done** is not worked out again: a press says to make a new run. The report keeps each store and week's latest count, whatever run made it.
-- **Whole weeks:** a *From* or *To* in mid-week is taken to its week's first or last day, so a run never writes part of a week over another run's whole week. Once a run is *Working*, its dates and stores are read-only (`read_only_depends_on`).
+- **Whole weeks:** a *From* or *To* in mid-week is taken to its week's first or last day, so a run never writes part of a week over another run's whole week. Once a run leaves *Draft*, the form shows its dates and stores read-only (`read_only_depends_on`); Desk's report view of the runs and the record API do not lock them, and every press reads the run's dates again.
 - **Each retailer its share:** the pass gives every connected retailer an equal share of the time left, so one large run never leaves another retailer's runs waiting a whole pass.
 
 The run's store table sets *Ignore User Permissions* on its store, so a run that names several stores opens for anyone allowed to read runs.
@@ -41,6 +47,8 @@ The run's store table sets *Ignore User Permissions* on its store, so a run that
 Each *PP LSR Line* is its own record, one per store, week and item: the run, the store, the week (its first day), the item with its name and group, **Times asked**, **Of which, no sale open**, **On hand now**, **On order**, **Requested** and **None here** (on hand 0 or less). Its store link does not ignore user permissions, so the list and the report *Lost sales by store and week* show a store-fenced user only their store's lines. Lines in a child table of the run would show every store to anyone who opens the run.
 
 Before a store is worked out, every line of that store in the run's weeks is deleted, whatever run made it. Each store, week and item is therefore read once, with the latest run's count: the store manager's report, filtered by their store, reads each week once, and its *Run* column says which run counted it. A press cut short in the middle of a store never counts it twice: the next press or pass works the store out again from its start. A Stock Manager may delete a wrong run and its lines.
+
+![The report filtered to one item: asked for twice at a store with none, once at a store with 24 on hand](../samples/s74_lost_sales/screenshots/05_by_item.png)
 
 ## Limits
 

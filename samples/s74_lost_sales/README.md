@@ -56,10 +56,18 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 
 ## Try it
 
-- At the till, add an item that is out of stock and tap **Not today**; finish the sale. Tap **Not today** again on an empty basket.
+- At the till, add an item the till sells and the store has none of, and tap **Not today**; finish the sale. Tap **Not today** again on an empty basket. (An item the till does not sell answers *not sold at this till*, with no sheet.)
+
+  ![The till's out-of-stock sheet: Keep it for a quote or a plan, and Not today](screenshots/01_not_today.png)
+
+  ![A sale with two lost sales noted under the basket, kept with the sale](screenshots/02_noted.png)
 - Do the same at a second store, and close both POS days.
-- In Desk, open **Lost sales**, press **New**, **Save**, then **Work out lost sales**. Name today in *To*: a blank run covers the last four whole weeks, not this one; a *To* this week counts this whole week so far.
-- Open the report **Lost sales by store and week** and filter it by your store.
+- In Desk, open **Lost sales**, press **Add Lost sales**, **Save**, then **Work out lost sales**. Name today in *To*: a blank run covers the last four whole weeks, not this one; a *To* this week counts this whole week so far, and a blank *From* then counts the four whole weeks that end with it.
+
+  ![A run that is Done: To named as today, From filled in by the first press, two stores worked out](screenshots/03_run.png)
+- Open the report **Lost sales by store and week** and filter it by your store, or by an item's name to read it across stores.
+
+  ![The report filtered to one store: two wines asked for, none on hand, None here ticked](screenshots/04_by_store.png)
 - Press again: a run that is done says to make a new run.
 
 ## How the figures are made
