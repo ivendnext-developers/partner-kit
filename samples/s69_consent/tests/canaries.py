@@ -26,6 +26,16 @@ K = "test_ask.AskTest."
 R = "test_data_requests.DataRequestTest."
 
 CANARIES = [
+    # 0.3.0: each refusal says what to do next
+    ("a checked request's refusal says what to do next", M,
+     '"message": "Write how the identity was checked, then save. If you pressed Check identity, choose it again under Actions."\n',
+     '"message": "How the identity was checked is required."\n', R + "test_each_step_says_what_it_needs"),
+    ("a refused request's refusal names its field", M, 'Write why it was refused, then save.', 'Write a reason, then save.',
+     R + "test_each_step_says_what_it_needs"),
+    ("a given consent's refusal says what to do next", M, '"message": "Fill in Given on, the date the customer gave this consent."\n',
+     '"message": "Given on is required."\n', T + "test_each_status_has_its_date"),
+    ("a refusal stays true after a plain save", M, 'If you pressed Answer, choose it again under Actions.',
+     'then choose Answer under Actions again.', R + "test_each_step_says_what_it_needs"),
     # 0.2.0: the data requests register
     ("a request keeps the customer's ID alone (a copied name)", M, '"label": "Why it was refused"\n',
      '"label": "Why it was refused",\n     "fetch_from": "customer.customer_name"\n', R + "test_the_request_keeps_the_customers_id_alone"),

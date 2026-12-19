@@ -1,4 +1,4 @@
-"""S69 0.2.0's laptop tests: the data requests register. A customer's request to see, correct or erase their data, or
+"""S69's laptop tests (0.2.0, 0.3.0): the data requests register. A customer's request to see, correct or erase their data, or
 to stop all messages, is recorded with the customer's ID alone (no copied name, a name with no personal data), moved by
 a Sales Manager through Received, Identity checked, Answered or Refused, each step saying what it needs; the senders'
 reader role never reads it; what was sent stays private; the open requests are listed by the date to answer by. That an
@@ -64,6 +64,18 @@ class DataRequestTest(unittest.TestCase):
             if r["record_type"] == REQ:
                 self.assertEqual((r["mode"], r["conditions"][0]["field"], r["conditions"][0]["operator"]), ("refuse", "workflow_state", "="))
                 self.assertNotIn("enabled", r)                     # on from the install
+        # 0.3.0: each refusal says what to fill in and what to choose next, never a bare "... is required."
+        said = {r["field"]: r.get("message") for r in MANIFEST["save_rules"] if r["record_type"] == REQ}
+        self.assertEqual(said, {
+            "identity_note": "Write how the identity was checked, then save. If you pressed Check identity, choose it again under Actions.",
+            "answer": "Write what was done, then save. If you pressed Answer, choose it again under Actions.",
+            "refused_reason": "Write why it was refused, then save. If you pressed Refuse, choose it again under Actions.",
+        })
+        steps = {"identity_note": "Check identity", "answer": "Answer", "refused_reason": "Refuse"}
+        for field, words in said.items():
+            self.assertLessEqual(len(words), 140)                  # the site's longest rule message
+            self.assertIn(F[field]["label"].lower(), words.lower())
+            self.assertIn(f"If you pressed {steps[field]}, choose it again under Actions.", words)   # true after a plain save too
 
     def test_open_requests_by_the_date_to_answer_by_and_under_the_customer(self):
         rep = next(r for r in MANIFEST["reports"] if r["ref_doctype"] == REQ)

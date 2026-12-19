@@ -18,7 +18,7 @@ ivn new acme_consent --from s69
 
 - **`PP CNS Consent`**: customer (with the customer's name, read only), purpose, channel (Email, SMS, WhatsApp, Phone call, Post, App notification, Data sharing), status (Given or Withdrawn), given on, withdrawn on, source, evidence (an attachment, private) and what the customer saw and did. Each consent is named like `CNS-0000001`, never after the customer, and keeps its history.
 - **`PP CNS Purpose`**: its name, *Needs no consent*, and what the customer is told. Four to start: *Offers and news*, *Feedback requests*, *Sharing with partners*, and *Service messages* (needs no consent).
-- **Three save rules**, on from the install: one consent per customer, purpose and channel (*Open it and change its status instead*); a given consent has its date; a withdrawn consent has its date.
+- **Three save rules**, on from the install: one consent per customer, purpose and channel (*Open it and change its status instead*); a given consent has its date (*Fill in Given on, the date the customer gave this consent.*); a withdrawn consent has its date.
 - **The report** *Consent given*, the customer's consents under the customer (*Consent*), and Data Import on consents.
 - **The role `PP CNS Reader`** (*Consent reader*): reads consents and purposes, never writes, for a system that sends on the retailer's behalf.
 - **`PP CNS Data Request`** (*Data request*, 0.2.0): a customer's request to see, correct or erase their data, or to stop all messages, with the date it arrived and the date to answer by. A Sales Manager moves it through the workflow *Received* → *Identity checked* → *Answered*, or *Refused*, and each step asks for what it needs: how the identity was checked, what was done, or why it was refused. The report *Open data requests* lists the open ones by the date to answer by, and the requests show under the customer. A request keeps the customer's ID only (as the kept sales do), never a copy of the name, and what was sent is attached as private. *Consent reader* never reads requests.
@@ -28,7 +28,7 @@ Withdrawn later, the consent's **Activity** keeps what it was:
 
 ![The consent withdrawn, with its history: Status from Given to Withdrawn, and the date](screenshots/02_history.png)
 
-A data request, as the App library's copy shows it on release 26.12.0: store staff record it from the customer's form (its **Connections** tab, **+** beside *Data request* under *Consent*), and a Sales Manager moves it under **Actions**, each step refused until its note is written (*How the identity was checked is required.*):
+A data request, as the App library's copy shows it on release 26.12.0: store staff record it from the customer's form (its **Connections** tab, **+** beside *Data request* under *Consent*), and a Sales Manager moves it under **Actions**, each step refused until its note is written, with what to do next (*Write how the identity was checked, then save. If you pressed Check identity, choose it again under Actions.*). A customer already erased can still ask: the request is added from their own form, keeps their ID only, and is answered with the erasure's date.
 
 ![A new data request: the customer, the request, how it arrived, the date received and the date to answer by](screenshots/03_data_request.png)
 
@@ -83,6 +83,9 @@ python3 tests/canaries.py
 ```
 
 ## Versions
+
+### 0.3.0
+Words only. Each of the five save rules that ask for a field now says what to fill in and, for a request, which step to choose again under **Actions**, never a bare *… is required.* An update writes the words on a site that has 0.2.0, each rule kept on or off as the retailer set it; no field changes, nothing is asked again. The recipe says how to answer a customer already erased who asks again.
 
 ### 0.2.0
 The data requests register: *Data request*, its workflow (*Received*, *Identity checked*, *Answered*, *Refused*), three save rules, the report *Open data requests* and the requests under the customer. An update keeps every consent, purpose and rule as it was. For an erasure, the recipe's steps end with the till's own *Erase personal data* on the customer (version 16 sites), which keeps the sales.

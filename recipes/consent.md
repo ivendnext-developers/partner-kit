@@ -68,7 +68,7 @@ The chain's app writes the customer's choices over the record API, with its user
 
 - **Given:** read the customer's consent for that purpose and channel first. None: `POST /api/resource/PP CNS Consent` with `customer`, `purpose`, `channel`, `status: "Given"`, `source: "App"` and what the customer did (*Given on* is today unless sent). One already there (the customer gives it again): `PUT` it with `status: "Given"`, `given_on` and `withdrawn_on: null`; a second `POST` is refused.
 - **The evidence:** `POST /api/resource/File` with the file's `content` (base64, `decode: 1`), `is_private: 1`, `attached_to_doctype: "PP CNS Consent"`, `attached_to_name` and `attached_to_field: "evidence"`; then `PUT` the consent's `evidence` with the returned `file_url`. iVendNext refuses a private file to a caller with no key.
-- **Withdrawn:** `PUT /api/resource/PP CNS Consent/<name>` with `status: "Withdrawn"` and `withdrawn_on`. Without the date the site answers 417 *Withdrawn on is required.*
+- **Withdrawn:** `PUT /api/resource/PP CNS Consent/<name>` with `status: "Withdrawn"` and `withdrawn_on`. Without the date the site answers 417 *Fill in Withdrawn on, the date the customer withdrew this consent.*
 
 ## Steps
 
@@ -80,13 +80,13 @@ The chain's app writes the customer's choices over the record API, with its user
 
 ## Data requests
 
-A customer may ask to see the data you hold about them, to correct it, to erase it, or to stop every message. *Data request* (sample version 0.2.0) follows each request to its close:
+A customer may ask to see the data you hold about them, to correct it, to erase it, or to stop every message. *Data request* (sample version 0.2.0; its refusals' words 0.3.0) follows each request to its close:
 
 1. **Store staff or care** (Sales User) record the request when it arrives, from the customer's form (its **Connections** tab, **+** beside *Data request* under *Consent*, the customer filled in): what they asked, how it arrived, the date, and *Answer by* (the date the law you work under gives you, counted from that day). Store staff are offered no step.
 
    ![A new data request: the customer, the request, how it arrived, the date received and the date to answer by](../samples/s69_consent/screenshots/03_data_request.png)
-2. **A Sales Manager** (who also holds Sales User: a request is edited by store staff until its identity is checked) checks who is asking, writes how (an ID card in store, a code sent to the phone on the customer's record; never the document's number), **saves**, then under **Actions** presses **Check identity**. The site refuses the step without the note (*How the identity was checked is required.*).
-3. The manager does what was asked, writes what was done (no personal data in it), **saves**, then presses **Answer** (refused without it: *What was done is required.*). For *See my data*, collect the customer's record, sales and consents in Desk, send them, and attach the copy you sent under *What was sent*, leaving *Private* ticked; name the file by the request's number, never the customer's name, as the request's history keeps the file's name after the file is deleted. For *Correct my data*, correct the customer's record and write which fields. For *Stop all messages*, set each of the customer's consents to *Withdrawn* (a purpose marked *Needs no consent*, such as *Service messages*, still reaches them: receipts and order notices). For *Erase my data*, follow *Erasing a customer's consents* below (it ends with the erase), then press **Answer**.
+2. **A Sales Manager** (who also holds Sales User: a request is edited by store staff until its identity is checked) checks who is asking, writes how (an ID card in store, a code sent to the phone on the customer's record; never the document's number), **saves**, then under **Actions** presses **Check identity**. The site refuses the step without the note: *Write how the identity was checked, then save. If you pressed Check identity, choose it again under Actions.*
+3. The manager does what was asked, writes what was done (no personal data in it), **saves**, then presses **Answer** (refused without it: *Write what was done, then save. If you pressed Answer, choose it again under Actions.*). For *See my data*, collect the customer's record, sales and consents in Desk, send them, and attach the copy you sent under *What was sent*, leaving *Private* ticked; name the file by the request's number, never the customer's name, as the request's history keeps the file's name after the file is deleted. For *Correct my data*, correct the customer's record and write which fields. For *Stop all messages*, set each of the customer's consents to *Withdrawn* (a purpose marked *Needs no consent*, such as *Service messages*, still reaches them: receipts and order notices). For *Erase my data*, follow *Erasing a customer's consents* below (it ends with the erase), then press **Answer**.
 4. A request the manager cannot answer (the identity not proven, for example) is **Refused**, with the reason; **Reopen** takes it back to *Received* when the customer returns.
 
 ![An answered request to see the data: how the identity was checked, what was done, Closed ticked](../samples/s69_consent/screenshots/04_answered.png)
@@ -98,6 +98,8 @@ To be reminded, add a **Notification** in Desk (the engine's own): document type
 ![Open data requests: the open requests, the soonest date to answer by first](../samples/s69_consent/screenshots/05_open_requests.png)
 
 A request names the customer by ID only, as their kept sales do (on a site that names customers by their name, that ID is the name), and the senders' *Consent reader* cannot read requests at all.
+
+A customer already erased may ask again (a returning customer who asks to be erased, or what you hold now). Open their record from the **Customer** list (it reads *Erased* and *Disabled*; the *Customer* field of a new request does not offer a disabled customer) and add the request from its **Connections** tab: it keeps the customer's ID only, as the kept sales do, and brings none of the erased data back. Answer it with the date of the erasure, which the customer's **Activity** shows (*Personal data erased by …*).
 
 ## Erasing a customer's consents
 
