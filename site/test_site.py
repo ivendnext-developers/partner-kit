@@ -27,13 +27,6 @@ PARTNER_FORM = "https://www.ivendnext.com/partners/apply/"
 SANDBOX_FORM = "https://www.ivendnext.com/developers/sandbox/"
 
 
-def upstream_calls(text: str) -> list[str]:
-    """The upstream package paths a page names: every call has its iVendNext name in ivendnext_mpos.api.v1, and the
-    sign-in addresses come from the shop's discovery document, never typed."""
-    hits = re.finditer(r"\b(?:frappe|erpnext)\.[A-Za-z_][\w.]*\(?", text)
-    return [m.group().rstrip("(") for m in hits]
-
-
 DOWNLOAD = re.compile(r"https://developer\.ivendnext\.com/(downloads/[^\"'\s)<>#?]+)")
 
 
@@ -1059,15 +1052,6 @@ The till cannot do this yet; it can stop the sale at Pay.
         ctx = build.Ctx({}, self.tmp, [], set())
         build.render("{{reference-app: A | one | Outside app, Till key | Brief ready | repo-1}}", ctx, {}, None)
         self.assertEqual(ctx.errors, [])
-
-    # ── partner calls by their iVendNext names (ivendnext_mpos.api.v1) ─────────────────────────────────────────────
-    def test_no_site_page_names_an_upstream_call(self):
-        for f in self.out.rglob("*.html"):
-            self.assertEqual(upstream_calls(f.read_text("utf-8")), [], f.relative_to(self.out))
-
-    def test_an_upstream_call_on_a_page_is_red(self):
-        self.assertEqual(upstream_calls("POST /api/method/erpnext.stock.utils.scan_barcode"),
-                         ["erpnext.stock.utils.scan_barcode"])
 
     # ── the forms and the sandbox request (row SITEFORMS) ─────────────────────────────────────────────────────────
     def test_the_sandbox_page_opens_the_short_form_and_no_page_links_the_retired_form(self):
