@@ -132,6 +132,33 @@ class ManifestTest(unittest.TestCase):
         (results,) = [r for r in self.m["reports"] if r["ref_doctype"] == spf.FUNDING]
         self.assertIn("basis", results["columns"])
 
+    def test_the_lift_reads_in_words(self):
+        # 0.3 (the walk of 19 Dec, V1): a Percent field is never blank on the site, so a new item's lift read 0%
+        words, number = self.funding["lift_words"], self.funding["lift"]
+        self.assertEqual((words["fieldtype"], words["label"], words["read_only"]), ("Data", "Lift in units", 1))
+        self.assertIn("No sales before", words["description"])
+        # never blank on a site that has it: the service tells it from a site still on an earlier version
+        self.assertEqual(words["default"], "Press Work out")
+        self.assertEqual(spf.NEWER, ("lift_words",))
+        # 1, never left out: an update keeps a property the new manifest leaves out
+        self.assertEqual((number["fieldtype"], number["hidden"]), ("Percent", 1))
+        names = list(self.funding)
+        self.assertEqual(names.index("lift_words"), names.index("lift") + 1)
+
+    def test_our_own_promotion_is_marked_so_not_proposed(self):
+        # 0.3 (V2): the form's header and the list read the mark, never the hidden Status's Proposed
+        self.assertEqual(self.m["list_marks"], [{
+            "record_type": spf.FUNDING, "label": "Our own promotion", "colour": "gray", "sequence": 10,
+            "conditions": [{"field": "basis", "operator": "=", "value": spf.OWN}]}])
+
+    def test_the_results_list_shows_the_money_first(self):
+        # 0.3 (V5): at 1440 px the list showed up to Units sold. Measured on a 26.12.0 site: after Desk's own ID
+        # column there is room for seven columns, so the promotion and the six figures come first
+        (results,) = [r for r in self.m["reports"] if r["ref_doctype"] == spf.FUNDING]
+        self.assertEqual(results["columns"][:8], ["promotion", "units", "sales", "discount", "funding", "net_cost",
+                                                  "margin", "lift_words"])
+        self.assertNotIn("lift", results["columns"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,7 +37,7 @@ Its *Status* is *Proposed* until the supplier accepts, then *Agreed*. The press 
 **Work out** writes, in one save (its answer starts with what happened to the claim):
 
 - the promotion's description and dates;
-- the **results** for the funded items at the promotion's stores in its dates: units, sales before tax, sales, the discount the promotion gave, the funding, the net cost (discount less funding), and the cost and the margin with funding. They also include the units in the same number of days just before, the **lift** on them, and the last similar promotion's units and funding as the **forecast**;
+- the **results** for the funded items at the promotion's stores in its dates: units, sales before tax, sales, the discount the promotion gave, the funding, the net cost (discount less funding), and the cost and the margin with funding. They also include the units in the same number of days just before, the **lift** on them (*+12.5%*, or *No sales before* when nothing sold in those days, as on a new item: there is nothing to compare), and the last similar promotion's units and funding as the **forecast**;
 - the **clashes:** every other active promotion on a funded item, at a shared store, on a shared day;
 - a **summary** in one paragraph.
 
@@ -64,7 +64,7 @@ A promotion that no supplier pays for gets its results the same way. Make a *Pro
 
 ![The supplier pays set to Nothing (our own promotion), with its help text](../samples/s70_supplier_funding/screenshots/03_own_promotion.png)
 
-*Work out* writes the same results and clashes; the funding is 0, the net cost is the discount the promotion gave, and the margin is sales less cost. It never makes a claim, however often you press. Its supplier and status are not used: in the lists they show blank and *Proposed* (or what they were, on a funding switched to our own).
+*Work out* writes the same results and clashes; the funding is 0, the net cost is the discount the promotion gave, and the margin is sales less cost. It never makes a claim, however often you press. Its supplier and status are not used: the form's header and the funding list mark it **Our own promotion**, and the *Promotion results* list shows the supplier blank and the status *Proposed* (or what they were, on a funding switched to our own).
 
 The *Promotion results* list then shows the retailer's own promotions beside the funded ones, so the team compares them in one place.
 

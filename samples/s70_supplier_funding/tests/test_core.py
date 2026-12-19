@@ -142,6 +142,7 @@ class Results(unittest.TestCase):
         self.assertEqual((r["units"], r["sales"], r["discount"], r["funding"], r["net_cost"]), (15.0, 1200.0, 60.0, 22.5, 37.5))
         self.assertEqual((r["cost"], r["margin"], r["transactions"]), (850.0, 372.5, 12))       # A at 60, B at the item's 50
         self.assertEqual((r["lift"], r["forecast_units"], r["forecast_funding"]), (50.0, 12.0, 18.0))
+        self.assertEqual(r["lift_words"], "+50%")
 
     def test_our_own_promotion_costs_its_discount_and_claims_nothing(self):
         c = spf.claim_of(terms(basis=spf.OWN), SUMS, {(A, MILK): [1.0, 4.0]}, [MILK])
@@ -157,6 +158,21 @@ class Results(unittest.TestCase):
         c = spf.claim_of(terms(), SUMS, {}, [MILK])
         r = spf.results_of(self.DURING, [], 12, {(MILK, A): 60}, c, None)
         self.assertEqual((r["cost"], r["margin"], r["lift"], r["forecast_units"]), (None, None, None, None))
+        # 0.3 (the walk of 19 Dec, V1): the number field would read 0%, so the words say there is nothing to compare
+        self.assertEqual(r["lift_words"], "No sales before")
+
+    def test_a_site_not_yet_updated_keeps_its_answers(self):
+        # the record API leaves out a field the site lacks: the lift's words are never compared there, so an unchanged
+        # press still says No change; on an updated site they are (the field's default is never blank)
+        doc = {"units": 7.0, "lift": 0}
+        self.assertFalse(spf.changed(doc, {"units": 7.0, "lift_words": "No sales before"}, spf.RESULTS, ()))
+        doc["lift_words"] = "Press Work out"
+        self.assertTrue(spf.changed(doc, {"units": 7.0, "lift_words": "No sales before"}, spf.RESULTS, ()))
+
+    def test_the_lift_in_words(self):
+        self.assertEqual([spf.lift_words(x) for x in (12.5, -20.0, 0.0, None, -0.0, -0.04, 1999900.0)],
+                         ["+12.5%", "-20%", "+0%", "No sales before", "+0%", "+0%", "+1,999,900%"])
+        self.assertIn("lift_words", spf.RESULTS)       # the press writes them
 
     def test_as_many_days_before(self):
         self.assertEqual(spf.window_before(D(2026, 12, 1), D(2026, 12, 7)), (D(2026, 11, 24), D(2026, 11, 30)))
