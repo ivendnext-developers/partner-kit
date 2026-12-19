@@ -218,7 +218,8 @@ def work_safe(doc: dict, opening, worked: list[dict], methods: list[dict]) -> di
     difference = counted - expected if counted_in else ZERO
     to_bank = max(counted - money(doc.get("float_kept")), ZERO) if counted_in else ZERO
     return {"opening": first, "lines": lines, "methods": methods, "total_in": t_in, "total_out": t_out,
-            "expected": expected, "difference": difference, "to_bank": to_bank, "counted_in": counted_in}
+            "expected": expected, "difference": difference, "to_bank": to_bank, "counted_in": counted_in,
+            "first": opening is None}
 
 
 def close_refusal(doc: dict, out: dict) -> str:
@@ -233,7 +234,8 @@ def close_refusal(doc: dict, out: dict) -> str:
 
 def expenses_of(rows: list[dict], limit, currency: str = "") -> dict:
     """The till's store expenses of the till days whose closes the safe day counts for the first time (0.2): one line each (``name``, ``posting_date``,
-    ``expense_type``, ``amount`` in the company's currency, ``owner`` who paid it out), their total, the store's limit
+    ``expense_type``, ``amount`` in the company's currency, ``owner`` who paid it out: since 0.3 also as ``paid_by_user``,
+    whose name the line shows), their total, the store's limit
     (its *Till expenses above*; 0: none) and how far the total is over it."""
     lines, total = [], ZERO
     for r in sorted(rows, key=lambda x: (str(x.get("posting_date") or ""), x.get("name") or "")):
@@ -241,7 +243,8 @@ def expenses_of(rows: list[dict], limit, currency: str = "") -> dict:
         if not amount:
             continue
         lines.append({"expense": r.get("name") or "", "posting_date": str(r.get("posting_date") or "")[:10],
-                      "expense_type": r.get("expense_type") or "", "cashier": r.get("owner") or "", "amount": amount,
+                      "expense_type": r.get("expense_type") or "", "cashier": r.get("owner") or "",
+                      "paid_by_user": r.get("owner") or "", "amount": amount,
                       "currency": currency})
         total += amount
     cap = money(limit)
@@ -306,17 +309,41 @@ def work_banking(to_bank, others: list[dict], notes: list[dict]) -> dict:
     return {"expected": expected, "notes": notes, "prepared": prepared, "difference": prepared - expected}
 
 
+def _crew_missing(doc: dict) -> list[str]:
+    return [label for field, label in (("crew_name", "the crew member's name"), ("crew_id", "their ID"),
+                                       ("handed_over_on", "the date"), ("handed_over_at", "the time"),
+                                       ("receipt", "the signed receipt"))
+            if not str(doc.get(field) or "").strip()]
+
+
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def handover_missing(doc: dict) -> str:
+    """What the hand-over still needs from the crew, in words ("" when it is all in)."""
+    missing = _crew_missing(doc)
+    return _and(missing) if missing else ""
+
+
+def banking_next(doc: dict, out: dict) -> str:
+    """The next step after *Work out the banking* once counted (0.2, W-of-19-Dec V4): every item Hand over still waits
+    for, and only those."""
+    need = _crew_missing(doc)
+    if out["difference"] and not str(doc.get("difference_reason") or "").strip():
+        need.append("the Reason for the difference")
+    if need:
+        return f"Fill in {_and(need)}, save, then choose Hand over from Actions."
+    return "Choose Hand over from Actions."
+
+
 def handover_refusal(doc: dict, out: dict) -> str:
     """Why *Hand over* hands nothing over ("" when it may): counted, the crew's name, ID, date, time and signed receipt,
     and a difference with a reason (a missing receipt is a normal-day dispute with the crew)."""
     if not out["prepared"]:
         return "Type the count of each note and coin, save, then press Hand over."
-    missing = [label for field, label in (("crew_name", "the crew member's name"), ("crew_id", "their ID"),
-                                          ("handed_over_on", "the date"), ("handed_over_at", "the time"),
-                                          ("receipt", "the signed receipt"))
-               if not str(doc.get(field) or "").strip()]
-    if missing:
-        words = missing[0] if len(missing) == 1 else ", ".join(missing[:-1]) + " and " + missing[-1]
+    words = handover_missing(doc)
+    if words:
         return (f"Before the crew takes it, fill in {words} and save, then press Hand over. Print the Cash collection "
                 f"receipt for them to sign.")
     if out["difference"] and not str(doc.get("difference_reason") or "").strip():
@@ -387,8 +414,8 @@ def safe_summary(out: dict, reviews: int, treasury: int, currency: str = "") -> 
         text += f" The count is {'over' if d > 0 else 'short'} by {_amt(abs(d), currency)}."
     text += " " + (", ".join(kinds) + "." if kinds else "No till day or banking in this store on this date.")
     if out.get("expenses_over"):
-        text += (f" Till expenses {_amt(out['till_expenses'])}, over the store limit by {_amt(out['expenses_over'])}:"
-                 " say why in Reason for the expenses.")
+        # a fact only: the summary stays on a closed day, so the next step is said in the answer (W-of-19-Dec V7)
+        text += f" Till expenses {_amt(out['till_expenses'])}, over the store limit by {_amt(out['expenses_over'])}."
     if reviews:
         text += " " + _n(reviews, "new variance review", "new variance reviews")
         text += f", {treasury} for treasury." if treasury else "."
@@ -405,6 +432,12 @@ def worked_words(out: dict, counted, close: bool = False, doc: dict | None = Non
             return _fit(f"Closed: counted {_amt(counted)}, {state}. Nothing to bank.")
         return _fit(f"Closed: counted {_amt(counted)}, {state}. To bank {_amt(out['to_bank'])}: press + beside Banking at "
                     "the top of this form.")
+    if (doc is not None and d and out.get("first") and not money(doc.get("opening"))
+            and not str(doc.get("difference_reason") or "").strip()):
+        # the store's first safe day with no Opening typed: the difference is the missing opening (W-of-19-Dec V3)
+        return _fit(f"Worked out: expected {_amt(out['expected'])}, counted {_amt(counted)}. This store's first safe day: "
+                    "type the Opening (what the safe held before these till days), save, then press Work out the safe "
+                    "again. If the safe was empty, give the Reason for the difference instead.")
     if doc is not None and SINCE_0_2 in doc:     # 0.2: Close is the workflow's step; say what it still needs
         need = []
         if d and not str(doc.get("difference_reason") or "").strip():

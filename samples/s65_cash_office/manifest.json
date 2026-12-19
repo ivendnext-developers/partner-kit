@@ -3,9 +3,9 @@
  "app": "pp_cof",
  "prefix": "PP COF",
  "title": "Cash office",
- "version": "0.2.0",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out after its count and a difference, or expenses over the limit, has its reason. The same press makes a Variance review (PP COF Variance Review) for each close with a difference; one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out after its count and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review (PP COF Variance Review) for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cof/safe",
   "https://host.docker.internal:8125/cof/banking",
@@ -175,10 +175,25 @@
     {
      "fieldname": "cashier",
      "fieldtype": "Data",
+     "label": "Paid by (login)",
+     "read_only": 1
+    },
+    {
+     "fieldname": "paid_by_user",
+     "fieldtype": "Link",
+     "label": "Paid by (user)",
+     "options": "User",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "paid_by_name",
+     "fieldtype": "Data",
      "label": "Paid by",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 3
+     "columns": 3,
+     "fetch_from": "paid_by_user.full_name"
     },
     {
      "fieldname": "amount",
@@ -683,7 +698,7 @@
      "fieldtype": "Table",
      "label": "Notes and coins",
      "options": "PP COF Banking Note",
-     "description": "Press Work out the banking for the notes and coins, type each count, then press it again. Changed a count after Work out the banking? Press it again before you hand it over."
+     "description": "Press Work out the banking for the notes and coins, type each count, then press it again. Changed a count after that? Work out the banking again: Hand over waits for it."
     },
     {
      "fieldname": "sb_totals",
@@ -726,7 +741,7 @@
      "fieldname": "sb_crew",
      "fieldtype": "Section Break",
      "label": "Hand-over to the cash-in-transit crew",
-     "description": "Fill in the crew member's name and ID, the date and time, attach the signed receipt and save: Hand over is then in Actions."
+     "description": "Fill in the crew member's name and ID, the date and time, attach the signed receipt and save: Hand over is then in Actions, once the banking is worked out since its last count."
     },
     {
      "fieldname": "crew_company",
@@ -782,6 +797,13 @@
      "fieldtype": "Data",
      "label": "Worked out by",
      "read_only": 1
+    },
+    {
+     "fieldname": "notes_worked",
+     "fieldtype": "Int",
+     "label": "Notes and coins worked out",
+     "read_only": 1,
+     "hidden": 1
     }
    ]
   },
@@ -1060,8 +1082,8 @@
    "name": "PP COF Variance Review",
    "autoname": "format:COF-VAR-{#####}",
    "track_changes": 1,
-   "title_field": "till",
-   "search_fields": "close,store,cashier",
+   "title_field": "terminal",
+   "search_fields": "close,terminal,store,cashier",
    "sort_field": "close_date",
    "sort_order": "DESC",
    "permissions": [
@@ -1147,15 +1169,16 @@
     {
      "fieldname": "till",
      "fieldtype": "Link",
-     "label": "Till",
+     "label": "POS Profile",
      "options": "POS Profile",
      "read_only": 1
     },
     {
      "fieldname": "terminal",
      "fieldtype": "Data",
-     "label": "Terminal",
-     "read_only": 1
+     "label": "Till",
+     "read_only": 1,
+     "in_list_view": 1
     },
     {
      "fieldname": "cb_1",
@@ -1164,10 +1187,17 @@
     {
      "fieldname": "cashier",
      "fieldtype": "Link",
-     "label": "Cashier",
+     "label": "Cashier (login)",
      "options": "User",
      "read_only": 1,
      "in_standard_filter": 1
+    },
+    {
+     "fieldname": "cashier_name",
+     "fieldtype": "Data",
+     "label": "Cashier's name",
+     "read_only": 1,
+     "fetch_from": "cashier.full_name"
     },
     {
      "fieldname": "close_date",
@@ -1494,8 +1524,8 @@
      "next_state": "PP COF Handed over",
      "allowed": "Accounts User",
      "allow_self_approval": 1,
-     "condition": "doc.worked_out_by and doc.prepared and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
-     "condition_words": "the banking is worked out and counted, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
+     "condition": "doc.worked_out_by and doc.prepared and not [n for n in (doc.notes or []) if round((n.count or 0) * (n.value or 0), 2) != round(n.amount or 0, 2)] and (not doc.notes_worked or [1 for n in (doc.notes or [])] == [1] * int(doc.notes_worked)) and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
+     "condition_words": "worked out since its last count, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
      "workflow_builder_id": "action-1"
     },
     {
@@ -1504,8 +1534,8 @@
      "next_state": "PP COF Handed over",
      "allowed": "Retail Manager",
      "allow_self_approval": 1,
-     "condition": "doc.worked_out_by and doc.prepared and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
-     "condition_words": "the banking is worked out and counted, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
+     "condition": "doc.worked_out_by and doc.prepared and not [n for n in (doc.notes or []) if round((n.count or 0) * (n.value or 0), 2) != round(n.amount or 0, 2)] and (not doc.notes_worked or [1 for n in (doc.notes or [])] == [1] * int(doc.notes_worked)) and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
+     "condition_words": "worked out since its last count, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
      "workflow_builder_id": "action-5"
     },
     {
@@ -1514,8 +1544,8 @@
      "next_state": "PP COF Handed over",
      "allowed": "Accounts Manager",
      "allow_self_approval": 1,
-     "condition": "doc.worked_out_by and doc.prepared and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
-     "condition_words": "the banking is worked out and counted, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
+     "condition": "doc.worked_out_by and doc.prepared and not [n for n in (doc.notes or []) if round((n.count or 0) * (n.value or 0), 2) != round(n.amount or 0, 2)] and (not doc.notes_worked or [1 for n in (doc.notes or [])] == [1] * int(doc.notes_worked)) and doc.crew_name and doc.crew_id and doc.handed_over_on and doc.handed_over_at and doc.receipt and (not doc.difference or doc.difference_reason)",
+     "condition_words": "worked out since its last count, the crew name, ID, date, time and signed receipt are in, and a difference has its reason",
      "workflow_builder_id": "action-6"
     },
     {
@@ -2034,7 +2064,8 @@
     "handed_over_at",
     "receipt",
     "summary",
-    "worked_out_by"
+    "worked_out_by",
+    "notes_worked"
    ],
    "message": "This banking was handed over or cancelled: it stays as it was. Treasury (Accounts Manager) can reopen a handed-over banking to correct it."
   },
@@ -2358,13 +2389,12 @@
    "columns": [
     "close",
     "store",
-    "till",
-    "cashier",
+    "terminal",
+    "cashier_name",
     "close_date",
     "difference",
     "size",
-    "explanation",
-    "workflow_state"
+    "explanation"
    ],
    "filters": [
     [
