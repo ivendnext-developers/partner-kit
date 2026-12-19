@@ -50,6 +50,9 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(self.fields["attention"].get("in_standard_filter"))
         # said, not left out: an update keeps a property the new manifest omits, so an updated list kept the column
         self.assertEqual(self.fields["attention"]["in_list_view"], 0)
+        # 0.3.1: Desk adds an ID column last and the list's right-hand area covers the last columns at 1440 pixels, so
+        # what a person needs comes first and Kind (also a filter) last
+        self.assertEqual(listed, ["device_label", "held_sales", "quiet_since", "store", "till", "kind"])
 
     def test_the_words_fit_a_handheld_row_too(self):
         """0.3: the help a Handheld's row shows is not the till's alone."""
