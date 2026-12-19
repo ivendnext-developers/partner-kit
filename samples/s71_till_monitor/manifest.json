@@ -3,7 +3,7 @@
  "app": "pp_tem",
  "prefix": "PP TEM",
  "title": "Till estate monitor",
- "version": "0.3.0",
+ "version": "0.3.1",
  "publisher": "Partner Programme sample",
  "description": "Every iVendNext POS till device in every store on one Desk list, worst first. The service's pass, every 15 minutes, reads each enrolled device's last contact and the sales it last reported as not yet sent (the till's own Retail Device Trust), the till it is using and its store, and the till's POS day, and writes one PP TEM Till status row per device. Since 0.2 it also reads iVendNext Handheld's enrolled devices (Handheld Device Trust: last contact, the drafts and packs last reported, the store last used) where the retailer gives PP TEM Integration Read on it, each a row of Kind Handheld, quiet only after Handheld's own 14 days. The states: Unsent sales, no contact; Day not closed; Unsent sales; No contact (locked, signed out, switched off or with no connection, for over an hour); Off (over three days); OK. A device last used at a store the site no longer has keeps its row with Store blank, seen by every PP TEM Store user (0.3). A field on Warehouse, Till alerts go to, names a store's person. A Notification e-mails PP TEM IT and that person once when a device with work it has not sent has had no contact (a till for an hour, a Handheld for 14 days). The install makes the roles and the app's own user; role_rights give PP TEM Integration read on Retail Device Trust, POS Terminal, POS Profile, Warehouse, POS Opening Entry, POS Closing Entry and System Settings, and PP TEM IT and PP TEM Store select on Warehouse and POS Terminal. It reads no customer, no sale and no amount, and posts nothing. allowed_urls is empty here; a partner writes its own.",
  "allowed_urls": [],
@@ -27,14 +27,22 @@
      "description": "The device's name as it was enrolled."
     },
     {
-     "fieldname": "kind",
-     "fieldtype": "Select",
-     "label": "Kind",
-     "options": "Till\nHandheld",
+     "fieldname": "held_sales",
+     "fieldtype": "Int",
+     "label": "Unsent",
      "read_only": 1,
      "in_list_view": 1,
-     "in_standard_filter": 1,
-     "description": "Till: an iVendNext POS till device. Handheld: an iVendNext Handheld device."
+     "columns": 1,
+     "description": "On a till, the sales the device last reported as not yet sent (at least this many on a device two cashiers share); on a Handheld, the drafts and packs it last reported, once it has reported a count."
+    },
+    {
+     "fieldname": "quiet_since",
+     "fieldtype": "Datetime",
+     "label": "Quiet since",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "When the device last reached iVendNext, while it has had no contact for over an hour. A till checks in every minute while a cashier is signed in and it has a connection; locked (after 15 minutes with no touch), signed out, switched off or with no connection, it does not. Blank while it is in touch. A Handheld reports when it starts and when it reconnects, so it shows here only after 14 days with no contact (Handheld's own line)."
     },
     {
      "fieldname": "store",
@@ -59,6 +67,16 @@
      "description": "The till this device holds now (the till still names it). Blank when it holds none: the till was freed (Free up a till on the till, or Release Terminal in Desk) or another device took it."
     },
     {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Kind",
+     "options": "Till\nHandheld",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "Till: an iVendNext POS till device. Handheld: an iVendNext Handheld device."
+    },
+    {
      "fieldname": "attention",
      "fieldtype": "Select",
      "label": "Attention",
@@ -67,24 +85,6 @@
      "in_list_view": 0,
      "in_standard_filter": 1,
      "description": "Worst first: Unsent sales, no contact; Day not closed; Unsent sales; No contact; Off; OK."
-    },
-    {
-     "fieldname": "quiet_since",
-     "fieldtype": "Datetime",
-     "label": "Quiet since",
-     "read_only": 1,
-     "in_list_view": 1,
-     "columns": 2,
-     "description": "When the device last reached iVendNext, while it has had no contact for over an hour. A till checks in every minute while a cashier is signed in and it has a connection; locked (after 15 minutes with no touch), signed out, switched off or with no connection, it does not. Blank while it is in touch. A Handheld reports when it starts and when it reconnects, so it shows here only after 14 days with no contact (Handheld's own line)."
-    },
-    {
-     "fieldname": "held_sales",
-     "fieldtype": "Int",
-     "label": "Unsent",
-     "read_only": 1,
-     "in_list_view": 1,
-     "columns": 1,
-     "description": "On a till, the sales the device last reported as not yet sent (at least this many on a device two cashiers share); on a Handheld, the drafts and packs it last reported, once it has reported a count."
     },
     {
      "fieldname": "column_break_contact",

@@ -96,6 +96,10 @@ The app's prefix is a setting (`TEM_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.3.1
+
+- **The list's columns in the order a person reads them:** *Status*, *Unsent*, *Quiet since*, *Store*, *Till*, then *Kind*. Desk adds an *ID* column last and its right-hand area covers the last columns at 1440 pixels: on 0.3.0 *Unsent* was still cut there (the walk of the update on a 26.12.0 site). *Kind* stays a filter.
+
 ### 0.3.0
 
 - **A device at a store the site no longer has** is listed with *Store* blank, seen by every store manager: the site refused its row on every pass (each pass now reads every store, not only those with someone named). The e-mail's subject leaves the store out when there is none.
