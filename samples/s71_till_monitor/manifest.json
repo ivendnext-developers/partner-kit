@@ -3,9 +3,9 @@
  "app": "pp_tem",
  "prefix": "PP TEM",
  "title": "Till estate monitor",
- "version": "0.2.0",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Every iVendNext POS till device in every store on one Desk list, worst first. The service's pass, every 15 minutes, reads each enrolled device's last contact and the sales it last reported as not yet sent (the till's own Retail Device Trust), the till it is using and its store, and the till's POS day, and writes one PP TEM Till status row per device. Since 0.2 it also reads iVendNext Handheld's enrolled devices (Handheld Device Trust: last contact, the drafts and packs last reported, the store last used) where the retailer gives PP TEM Integration Read on it, each a row of Kind Handheld, quiet only after Handheld's own 14 days. The states: Unsent sales, no contact; Day not closed; Unsent sales; No contact (locked, signed out, switched off or with no connection, for over an hour); Off (over three days); OK. A field on Warehouse, Till alerts go to, names a store's person. A Notification e-mails PP TEM IT and that person once when a device with sales it has not sent has had no contact for an hour. The install makes the roles and the app's own user; role_rights give PP TEM Integration read on Retail Device Trust, POS Terminal, POS Profile, Warehouse, POS Opening Entry, POS Closing Entry and System Settings, and PP TEM IT and PP TEM Store select on Warehouse and POS Terminal. It reads no customer, no sale and no amount, and posts nothing. allowed_urls is empty here; a partner writes its own.",
+ "description": "Every iVendNext POS till device in every store on one Desk list, worst first. The service's pass, every 15 minutes, reads each enrolled device's last contact and the sales it last reported as not yet sent (the till's own Retail Device Trust), the till it is using and its store, and the till's POS day, and writes one PP TEM Till status row per device. Since 0.2 it also reads iVendNext Handheld's enrolled devices (Handheld Device Trust: last contact, the drafts and packs last reported, the store last used) where the retailer gives PP TEM Integration Read on it, each a row of Kind Handheld, quiet only after Handheld's own 14 days. The states: Unsent sales, no contact; Day not closed; Unsent sales; No contact (locked, signed out, switched off or with no connection, for over an hour); Off (over three days); OK. A device last used at a store the site no longer has keeps its row with Store blank (0.3). A field on Warehouse, Till alerts go to, names a store's person. A Notification e-mails PP TEM IT and that person once when a device with work it has not sent has had no contact (a till for an hour, a Handheld for 14 days). The install makes the roles and the app's own user; role_rights give PP TEM Integration read on Retail Device Trust, POS Terminal, POS Profile, Warehouse, POS Opening Entry, POS Closing Entry and System Settings, and PP TEM IT and PP TEM Store select on Warehouse and POS Terminal. It reads no customer, no sale and no amount, and posts nothing. allowed_urls is empty here; a partner writes its own.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -45,7 +45,7 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "columns": 2,
-     "description": "The store of the till the device is using, else the store it was enrolled at; a Handheld's, the store it was last used at."
+     "description": "The store of the till the device holds, else the store it was enrolled at; a Handheld's, the store it was last used at. Blank when that store is no longer on this site."
     },
     {
      "fieldname": "till",
@@ -56,7 +56,7 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "columns": 1,
-     "description": "The till the device is using (the till still names this device)."
+     "description": "The till this device holds now (the till still names it). Blank when it holds none: the till was freed (Free up a till on the till, or Release Terminal in Desk) or another device took it. At its next sign-in the device takes a free till of its store."
     },
     {
      "fieldname": "attention",
@@ -64,9 +64,7 @@
      "label": "Attention",
      "read_only": 1,
      "options": "Unsent sales, no contact\nDay not closed\nUnsent sales\nNo contact\nOff\nOK",
-     "in_list_view": 1,
      "in_standard_filter": 1,
-     "columns": 2,
      "description": "Worst first: Unsent sales, no contact; Day not closed; Unsent sales; No contact; Off; OK."
     },
     {
@@ -94,14 +92,14 @@
     {
      "fieldname": "at_risk",
      "fieldtype": "Check",
-     "label": "Unsent sales at risk",
+     "label": "Unsent at risk",
      "read_only": 1,
-     "description": "Ticked while the device has sales it has not sent and no contact for over an hour: they reach iVendNext only when the cashier who took them signs in on it and presses Send now on the till's bar."
+     "description": "Ticked while the device has work it has not sent and no contact: a till for over an hour, a Handheld for over 14 days. A till's sales reach iVendNext only when the cashier who took them signs in on it and presses Send now on the till's bar; a Handheld's drafts and packs, when the person who saved them signs in on it with a connection and posts them."
     },
     {
      "fieldname": "held_reported_at",
      "fieldtype": "Datetime",
-     "label": "Unsent sales reported at",
+     "label": "Unsent reported at",
      "read_only": 1,
      "depends_on": "held_sales"
     },
@@ -239,7 +237,7 @@
    "options": "User",
    "label": "Till alerts go to",
    "insert_after": "company",
-   "description": "Who gets an e-mail when one of this store's tills goes silent (usually its manager). Blank: head office IT only."
+   "description": "Who gets an e-mail when a till or Handheld of this store has work it has not sent and no contact (usually its manager). Blank: head office IT only."
   }
  ],
  "list_marks": [
@@ -305,6 +303,19 @@
      "field": "severity",
      "operator": "=",
      "value": "5"
+    }
+   ]
+  },
+  {
+   "record_type": "PP TEM Till status",
+   "label": "OK",
+   "colour": "green",
+   "sequence": 60,
+   "conditions": [
+    {
+     "field": "severity",
+     "operator": "=",
+     "value": "6"
     }
    ]
   }

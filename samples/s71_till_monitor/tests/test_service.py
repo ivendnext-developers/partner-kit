@@ -92,6 +92,8 @@ class Shop:
         self.calls.append(("insert", doctype))
         self._fail("insert", doctype)
         assert doctype == "PP TEM Till status", doctype
+        if body.get("store") and body["store"] not in self.db.get("Warehouse", {}):   # the Store link names no store
+            raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "LinkValidationError")
         self.put(doctype, body["device"], **body)       # named by its device (autoname field:device)
         return self.db[doctype][body["device"]]
 
@@ -259,6 +261,20 @@ class HandheldPassTest(unittest.TestCase):
         self.shop.calls.clear()
         out = self.svc.pass_all()["chain.example.com"]
         self.assertEqual((out["made"], out["written"], out["deleted"]), (0, 0, 0))      # nothing moved: nothing written
+
+    def test_a_handheld_at_a_store_the_site_no_longer_has_is_listed_with_store_blank(self):
+        """0.3: the site refuses a row whose Store names no store (417), on every pass; the row is written with Store
+        and Alerts to blank instead, and a later pass writes nothing more."""
+        self.shop.put("Handheld Device Trust", "scan-gone", device_label="Scanner gone", warehouse="Closed store",
+                      status="Enrolled", last_contact=self.shop.local(5), held_count=0, held_count_at=None)
+        out = self.svc.pass_all()["chain.example.com"]
+        self.assertEqual(out["failed"], 0)
+        r = self.rows()["HH-scan-gone"]
+        self.assertEqual((r["store"], r["alerts_to"], r["kind"], r["attention"]), (None, None, "Handheld", "OK"))
+        self.assertEqual(self.rows()["HH-scan-1"]["store"], "Store 1")      # a store the site has stays,
+        self.assertEqual(self.rows()["HH-scan-2"]["store"], "Store 2")      # with no one named for it too
+        out = self.svc.pass_all()["chain.example.com"]
+        self.assertEqual((out["made"], out["written"], out["failed"]), (0, 0, 0))
 
     def test_a_refused_handheld_read_is_no_handheld_and_the_tills_go_on(self):
         for code in (403, 404, 417):                 # no grant; no Handheld on the site; a refused field

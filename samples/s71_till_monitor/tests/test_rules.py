@@ -192,5 +192,15 @@ class PlanTest(unittest.TestCase):
             tem.use_prefix("PP TEM")
 
 
+class GoneStoreTest(unittest.TestCase):
+    def test_a_store_the_site_no_longer_has_is_dropped_with_its_person(self):
+        rows = {"a": {"device": "a", "store": "Store 1", "alerts_to": "m@x"},
+                "b": {"device": "b", "store": "Closed", "alerts_to": "n@x"},
+                "c": {"device": "c", "store": None, "alerts_to": None}}
+        self.assertEqual(tem.drop_gone_stores(rows, {"Store 1"}), ["b"])
+        self.assertEqual([(r["store"], r["alerts_to"]) for r in rows.values()],
+                         [("Store 1", "m@x"), (None, None), (None, None)])
+
+
 if __name__ == "__main__":
     unittest.main()

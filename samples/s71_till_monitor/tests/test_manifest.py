@@ -38,7 +38,22 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_list_marks_follow_the_severity(self):
         marks = {m["label"]: m["conditions"][0]["value"] for m in self.m["list_marks"]}
-        self.assertEqual(marks, {a: str(i + 1) for i, a in enumerate(tem.ATTENTION[:5])})
+        self.assertEqual(marks, {a: str(i + 1) for i, a in enumerate(tem.ATTENTION)})        # 0.3: OK too
+
+    def test_the_list_keeps_room_for_unsent(self):
+        """0.3: the Status column's mark names every state, so Attention is a filter and a form field, not a column."""
+        listed = [n for n, f in self.fields.items() if f.get("in_list_view")]
+        self.assertNotIn("attention", listed)
+        self.assertIn("held_sales", listed)
+        self.assertTrue(self.fields["attention"].get("in_standard_filter"))
+
+    def test_the_words_fit_a_handheld_row_too(self):
+        """0.3: the help a Handheld's row shows is not the till's alone."""
+        self.assertIn("Handheld", self.fields["at_risk"]["description"])
+        self.assertNotIn("sales", self.fields["at_risk"]["label"].lower())
+        self.assertIn("Handheld", self.m["custom_fields"][0]["description"])
+        self.assertNotIn("goes silent", self.m["custom_fields"][0]["description"])
+        self.assertIn("freed", self.fields["till"]["description"])
 
     def test_the_notice_fires_when_a_row_turns_at_risk_to_it_and_the_stores_person(self):
         n = self.m["notifications"][0]
