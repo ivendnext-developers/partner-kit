@@ -201,10 +201,14 @@ class ServiceTest(unittest.TestCase):
         code, out = self.press("pay", user="boss@shop.example")
         self.assertEqual(code, 200)
         self.assertIn("Paid: 64.00 USD", out["message"]["body"])
-        self.assertEqual(self.s.writes[n:n + 1], [(consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID,
+        self.assertEqual(self.s.writes[n:n + 2], [(consign.PAYOUT, "CSG-P-00001", {"checked_move": "Paid",
                                                                              "paid_by": "boss@shop.example", "lines_paid": 4,
-                                                                             "settled_to": "2026-10-31"})])
-        self.assertEqual([w[:2] for w in self.s.writes[n + 1:]], [(consign.CONSIGNOR, "C1")])    # its owed figures cleared
+                                                                             "settled_to": "2026-10-31"}),
+                                                  (consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID,
+                                                                             "paid_by": "boss@shop.example", "lines_paid": 4,
+                                                                             "settled_to": "2026-10-31",
+                                                                             "checked_move": None})])   # the mark, then the step
+        self.assertEqual([w[:2] for w in self.s.writes[n + 2:]], [(consign.CONSIGNOR, "C1")])    # its owed figures cleared
         self.s.payout("CSG-P-00002")
         self.press(name="CSG-P-00002")
         self.assertEqual(self.lines("CSG-P-00002"), {})                       # nothing is ever paid twice
@@ -552,7 +556,7 @@ class PayStepTest(unittest.TestCase):
         real = self.s.update
 
         def meanwhile(doctype, name, body):     # Pay this payout (read before the cancel) paid it a moment earlier
-            if doctype == consign.PAYOUT and body.get("workflow_state") == consign.DRAFT:
+            if doctype == consign.PAYOUT:       # 1.4.0: before the first of the move's two writes
                 self.s.update = real
                 p = self.s.payouts[name]
                 p.update(workflow_state=consign.PAID, paid_by="boss@shop.example")
@@ -562,6 +566,7 @@ class PayStepTest(unittest.TestCase):
         self.assertEqual(self.hook(), (200, {"done": "moved meanwhile"}))
         self.s.update = real
         self.assertEqual(self.s.payouts["CSG-P-00001"]["workflow_state"], consign.PAID)   # never pulled back to Draft
+        self.assertIsNone(self.s.payouts["CSG-P-00001"].get("checked_move"))             # and no mark written on it
 
     def test_h10_a_second_payout_while_one_is_paying_is_refused_and_no_sale_is_lost(self):
         """reviewer-deep: B worked out and paid while A was Paying moved the window past A's sales, and A, worked out
@@ -634,6 +639,161 @@ class PayStepTest(unittest.TestCase):
         raw = json.dumps({"doctype": consign.PAYOUT, "name": "CSG-P-00001"}).encode()
         self.assertEqual(svc.handle("POST", "/csg/paying", hooked(raw), raw)[0], 401)
         self.assertEqual(self.s.payouts["CSG-P-00001"]["workflow_state"], consign.PAYING)
+
+
+def app_user():
+    from fakeshop import APP_USER
+    return APP_USER
+
+
+class NoUncheckedPaidTest(unittest.TestCase):
+    """1.4.0 (the walk of 19 Dec): a person holding the app's role, the Administrator included, is offered no Paid and
+    no Not paid, on a draft or on a payout left Paying; only the service's checked two writes move a payout to Paid."""
+
+    PEOPLE = {"the Administrator": ("Administrator", {"PP CSG Integration", "Accounts Manager", "Accounts User",
+                                                      "System Manager"}),
+              "an accounts manager who holds the app's role": ("acc@shop.example", {"PP CSG Integration",
+                                                                                     "Accounts Manager", "Accounts User"})}
+
+    def setUp(self):
+        self.s = shop()
+        self.svc = app.Service(CONF, self.s)
+        raw = body()
+        self.svc.handle("POST", "/csg/work", signed(raw, "w-secret"), raw)
+        self.p = self.s.payouts["CSG-P-00001"]
+        self.p.update(paid_with="Cash", paid_on="2026-10-31", modified_by="back@shop.example")   # the back office's save
+
+    def tearDown(self):
+        consign.use_prefix("PP CSG")
+
+    def as_person(self, who):
+        self.s.user, self.s.roles = self.PEOPLE[who]
+
+    def test_n1_no_person_is_offered_paid_or_not_paid_on_a_draft_or_a_paying_payout(self):
+        for who, (user, roles) in self.PEOPLE.items():
+            for state in (consign.DRAFT, consign.PAYING):
+                self.p["workflow_state"] = state
+                offered = self.s.steps(self.p, roles)
+                self.assertNotIn(f"{consign.PREFIX} Paid", offered, (who, state))
+                self.assertNotIn(f"{consign.PREFIX} Not paid", offered, (who, state))
+        self.p["workflow_state"] = consign.DRAFT
+        self.assertEqual(self.s.steps(self.p, self.PEOPLE["the Administrator"][1]),
+                         [f"{consign.PREFIX} Pay", f"{consign.PREFIX} Drop"])
+        self.p["workflow_state"] = consign.PAYING
+        self.assertEqual(self.s.steps(self.p, self.PEOPLE["the Administrator"][1]), [f"{consign.PREFIX} Back to draft"])
+
+    def test_n2_a_person_who_writes_paid_or_the_mark_and_then_paid_is_refused(self):
+        for who in self.PEOPLE:
+            self.as_person(who)
+            for state in (consign.DRAFT, consign.PAYING):
+                self.p["workflow_state"] = state
+                with self.assertRaises(app.TenantError):           # one write: the step is no person's
+                    self.s.update(consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID})
+                self.s.update(consign.PAYOUT, "CSG-P-00001", {"checked_move": "Paid"})   # the mark, as a person
+                with self.assertRaises(app.TenantError):           # they are now its last saver: still refused
+                    self.s.update(consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID})
+                self.assertNotIn(f"{consign.PREFIX} Paid", self.s.steps(self.p, self.s.roles))
+                self.assertEqual(self.p["workflow_state"], state)
+
+    def test_n3_the_apps_own_write_needs_the_mark_first(self):
+        with self.assertRaises(app.TenantError):                  # the step in one write, even by the app's own user
+            self.s.update(consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID})
+        self.s.update(consign.PAYOUT, "CSG-P-00001", {"checked_move": "Not paid"})
+        with self.assertRaises(app.TenantError):                  # the mark names another step
+            self.s.update(consign.PAYOUT, "CSG-P-00001", {"workflow_state": consign.PAID})
+
+    def test_n4_pay_this_payout_on_a_draft_pays_through_the_check_as_the_presser(self):
+        code, out = self.svc.handle("POST", "/csg/pay", signed(body(user="boss@shop.example"), "p-secret"),
+                                    body(user="boss@shop.example"))
+        self.assertEqual((code, self.p["workflow_state"], self.p["paid_by"], self.p.get("checked_move")),
+                         (200, consign.PAID, "boss@shop.example", None))
+        self.assertIn("Paid: 64.00 USD", out["message"]["body"])
+
+    def test_n4b_an_app_user_made_before_december_pays_the_same(self):
+        self.s.user = "pp_csg@integration.invalid"           # every install before 2026-12, the walked boxes' included
+        code, _ = self.svc.handle("POST", "/csg/pay", signed(body(), "p-secret"), body())
+        self.assertEqual((code, self.p["workflow_state"], self.p["lines_paid"]), (200, consign.PAID, 4))
+
+    def test_n5_a_cancelled_sale_writes_no_paid_mark_and_a_paying_payout_goes_back_to_draft(self):
+        next(h for h in self.s.heads["POS Invoice"] if h["name"] == "PSI-2")["docstatus"] = 2   # cancelled since
+        n = len(self.s.writes)
+        _, out = self.svc.handle("POST", "/csg/pay", signed(body(), "p-secret"), body())
+        self.assertIn("no longer owed", out["message"]["body"])
+        self.assertEqual((self.p["workflow_state"], self.s.writes[n:]), (consign.DRAFT, []))     # refused: nothing written
+        self.p["workflow_state"] = consign.PAYING                             # the same, after the Pay step
+        self.p["modified_by"] = "boss@shop.example"
+        _, out = self.svc.handle("POST", "/csg/pay", signed(body(), "p-secret"), body())
+        self.assertEqual([w[2] for w in self.s.writes[n:]][0], {"checked_move": "Not paid"})
+        self.assertEqual((self.p["workflow_state"], self.p.get("checked_move")), (consign.DRAFT, None))
+        self.assertIn("no longer owed", self.p["pay_refused"])
+        self.assertNotIn(f"{consign.PREFIX} Paid", self.s.steps(self.p, self.PEOPLE["the Administrator"][1]))
+
+    def test_n6_the_step_failing_after_the_mark_clears_the_mark(self):
+        real = self.s.update
+        calls = []
+
+        def flaky(doctype, name, b):
+            calls.append(dict(b))
+            if b.get("workflow_state"):
+                raise app.TenantError("the site did not answer", 502)
+            return real(doctype, name, b)
+
+        self.s.update = flaky
+        code, _ = self.svc.handle("POST", "/csg/pay", signed(body(), "p-secret"), body())
+        self.assertEqual((code, self.p["workflow_state"], self.p.get("checked_move")), (502, consign.DRAFT, None))
+        self.assertEqual([c.get("checked_move", "-") for c in calls], ["Paid", None, None])
+
+    def test_n7_a_site_still_on_1_2_0_pays_the_same(self):
+        """The hosted service serves every retailer: on 1.2.0 the steps have no condition and the payout no mark."""
+        self.s.workflow = False
+        code, out = self.svc.handle("POST", "/csg/pay", signed(body(), "p-secret"), body())
+        self.assertEqual((code, self.p["workflow_state"], self.p["lines_paid"]), (200, consign.PAID, 4))
+
+
+    def leave_a_mark(self):
+        """A mark the app's own write left behind (its answer lost, and the clean-up failed too): the app's user its last
+        saver. Then, and only then, the Administrator would be offered Paid: every later press or work-out clears it."""
+        self.p.update(checked_move="Paid", paid_by="boss@shop.example", modified_by=app_user())
+        self.assertIn(f"{consign.PREFIX} Paid", self.s.steps(self.p, self.PEOPLE["the Administrator"][1]))
+
+    def test_n8_a_work_out_clears_a_mark_left_behind(self):
+        self.leave_a_mark()
+        self.svc.handle("POST", "/csg/work", signed(body(), "w-secret"), body())
+        self.assertEqual((self.p.get("checked_move"), self.p.get("paid_by")), (None, None))
+        self.assertNotIn(f"{consign.PREFIX} Paid", self.s.steps(self.p, self.PEOPLE["the Administrator"][1]))
+
+    def test_n9_a_mark_whose_answer_was_lost_is_cleared_at_once(self):
+        real = self.s.update
+
+        def lost(doctype, name, b):
+            out = real(doctype, name, b)
+            if b.get("checked_move"):
+                raise app.TenantError("the site did not answer in time", 504)    # it landed; its answer did not
+            return out
+
+        self.s.update = lost
+        code, _ = self.svc.handle("POST", "/csg/pay", signed(body(), "p-secret"), body())
+        self.s.update = real
+        self.assertEqual((code, self.p["workflow_state"], self.p.get("checked_move"), self.p.get("paid_by")),
+                         (502, consign.DRAFT, None, None))
+        self.assertNotIn(f"{consign.PREFIX} Paid", self.s.steps(self.p, self.PEOPLE["the Administrator"][1]))
+
+    def test_n10_a_refused_press_clears_a_mark_left_behind(self):
+        self.leave_a_mark()
+        next(h for h in self.s.heads["POS Invoice"] if h["name"] == "PSI-2")["docstatus"] = 2   # cancelled since
+        _, out = self.svc.handle("POST", "/csg/pay", signed(body(), "p-secret"), body())
+        self.assertIn("no longer owed", out["message"]["body"])
+        self.assertEqual((self.p["workflow_state"], self.p.get("checked_move"), self.p.get("paid_by")),
+                         (consign.DRAFT, None, None))
+        self.assertNotIn(f"{consign.PREFIX} Paid", self.s.steps(self.p, self.PEOPLE["the Administrator"][1]))
+
+    def test_n11_a_second_delivery_after_the_mark_pays_as_the_person_who_took_pay(self):
+        self.p.update(workflow_state=consign.PAYING, modified_by="boss@shop.example")
+        self.p["modified"] += "-step"
+        self.p.update(checked_move="Paid", paid_by="boss@shop.example", modified_by=app_user())   # the first's mark
+        raw = json.dumps({"doctype": consign.PAYOUT, "name": "CSG-P-00001", "event": "workflow_transition"}).encode()
+        code, out = self.svc.handle("POST", "/csg/paying", hooked(raw), raw)
+        self.assertEqual((code, self.p["workflow_state"], self.p["paid_by"]), (200, consign.PAID, "boss@shop.example"))
 
 
 class TestCall(unittest.TestCase):

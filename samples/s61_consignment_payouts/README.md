@@ -49,16 +49,23 @@ ivn try
 ## Try it at the till
 
 - Sell an item that names a consignor.
-- In Desk, open that consignor and press *Work out a payout*: it says what they are owed and fills their draft payout. Open the payout under *Payouts*, fill *Paid with* and *Paid on*, and take **Pay** under *Actions*: the app checks it and marks it Paid (reload after a moment; if it still reads *Paying*, press *Pay this payout*).
+- In Desk, open that consignor and press *Work out a payout*: it says what they are owed and fills their draft payout. Open the payout under *Payouts*, fill *Paid with* and *Paid on*, and take **Pay** under *Actions*: the app checks it and marks it Paid (reload after a moment; if it still reads *Paying*, as *Being paid* says, press *Pay this payout*).
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.4.0
+
+- **No person can take a payout to Paid without the check** (the walk of 19 Dec). The app's own steps, **PP CSG Paid** and **PP CSG Not paid**, were offered to anyone holding the app's role, the Administrator too, and **PP CSG Paid** skipped the check. Now each needs the mark the service writes after its check (a hidden *Checked move*) and the payout last saved by the app's own user, so **Actions** shows a person only **Pay** and **Drop** on a draft, **Back to draft** on a payout being paid. The service moves a payout in two writes, the mark, then the step.
+- **What a payout being paid says.** Desk shows no state's message, so the Pay step writes it into **Being paid**, under the summary while the payout reads *Paying*: reload in a moment; if it still reads *Paying*, press *Pay this payout* (release 26.12.0 installs the step without its task, so there it always stays *Paying* until you do). *Why it was not paid* sits under the summary on an updated site too (the record type's field order).
+- An update from 1.3 keeps every payout as it is and the three services on and consented. On release 26.12.0 the update replaces a workflow the retailer's administrator changed with this one: they make their change again. From 27.1.0 an update keeps theirs: then add in the Workflow Builder, on both **PP CSG Paid** steps, the condition `doc.checked_move == "Paid" and (doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))` (on **PP CSG Not paid**, the same with `"Not paid"`).
+- Deploy the 1.4.0 service before any site updates: the 1.3 service writes the step in one save, which the new conditions refuse.
 
 ### 1.3.0
 
 - **Paying is the workflow's own step**, so the retailer sees and can change who pays in the Workflow Builder (give *Pay this payout* the same roles, under Retail Desk Action, so the button follows the step). An Accounts Manager takes **Pay** under *Actions* once the payout is worked out and *Paid with* and *Paid on* are filled: the payout reads **Paying**. The step's webhook (v16) has the service check it exactly as *Pay this payout* did, against what is owed now, and move it to **Paid**, or back to **Draft** with *Why it was not paid* saying what to do (*Work the payout out again*). Nothing is paid twice: a second delivery, two at once, or a payout already moved changes nothing.
 - *Pay this payout* stays, on a draft or a payout left *Paying* (a site whose installer writes the step without its task never calls the webhook: every v15 site, and v16 release 26.12.0, walked 19 Dec). A payout that still reads *Paying* after a reload a minute later: press *Pay this payout*, or take **Back to draft**.
-- Choose **Pay**, never the app's own **PP CSG Paid**: anyone who holds the app's role (the Administrator holds every role) is offered it from *Draft* beside **Pay**, and **PP CSG Paid** marks the payout paid without the check. Give the app's role to no person.
+- (Until 1.4.0: anyone holding the app's role, the Administrator too, was offered **PP CSG Paid** beside **Pay**, and it skipped the check.)
 
 ![The payout Paid, the manager under Marked paid by and its lines counted](screenshots/07_paid.png)
 

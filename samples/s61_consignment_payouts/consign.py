@@ -45,6 +45,7 @@ CONSIGNOR, PAYOUT, LINE = "PP CSG Consignor", "PP CSG Payout", "PP CSG Payout Li
 FIELD = "pp_csg_"                       # the prefix of the two fields on Item: <FIELD>consignor, <FIELD>share
 DRAFT, PAID, CANCELLED = "PP CSG Draft", "PP CSG Paid", "PP CSG Cancelled"
 PAYING = "PP CSG Paying"             # 1.3.0: an accounts role's Pay step; the service's check then moves it on
+PAID_MOVE, NOT_PAID = "Paid", "Not paid"   # 1.4.0: the checked_move the service writes before its own step
 HOOK = "PP CSG Pay check"            # the step's webhook: its name is its secret's name at connect
 LOCK_RULE = "PP CSG payout locked once paid"
 SALE_TYPES = ("POS Invoice", "Sales Invoice")
