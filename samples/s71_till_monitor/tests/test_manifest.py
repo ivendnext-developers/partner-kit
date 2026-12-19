@@ -61,6 +61,7 @@ class ManifestTest(unittest.TestCase):
                          (tem.STATUS, "Value Change", "at_risk", "doc.at_risk == 1"))
         for part in ("{% if doc.till %}", "{% if doc.store %}", "{% if doc.day %}"):      # a blank never prints None
             self.assertIn(part, n["message"])
+        self.assertIn("{% if doc.store %} at {{ doc.store }}{% endif %}", n["subject"])     # 0.3: a row may have no store
         self.assertEqual(n["recipients"], [{"receiver_by_role": tem.IT}, {"receiver_by_document_field": "alerts_to"}])
 
     def test_the_field_on_warehouse_is_the_services(self):

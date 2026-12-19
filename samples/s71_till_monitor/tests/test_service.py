@@ -276,6 +276,16 @@ class HandheldPassTest(unittest.TestCase):
         out = self.svc.pass_all()["chain.example.com"]
         self.assertEqual((out["made"], out["written"], out["failed"]), (0, 0, 0))
 
+    def test_a_kept_row_whose_store_goes_is_written_blank(self):
+        """0.3: a Handheld already listed whose store the site no longer has: its row is written with Store and Alerts
+        to blank, never refused."""
+        self.svc.pass_all()
+        self.assertEqual(self.rows()["HH-scan-1"]["store"], "Store 1")
+        self.shop.db["Handheld Device Trust"]["scan-1"]["warehouse"] = "Store gone"
+        out = self.svc.pass_all()["chain.example.com"]
+        self.assertEqual((out["written"], out["failed"]), (1, 0))
+        self.assertEqual((self.rows()["HH-scan-1"]["store"], self.rows()["HH-scan-1"]["alerts_to"]), (None, None))
+
     def test_a_refused_handheld_read_is_no_handheld_and_the_tills_go_on(self):
         for code in (403, 404, 417):                 # no grant; no Handheld on the site; a refused field
             self.shop.db.pop("PP TEM Till status", None)
