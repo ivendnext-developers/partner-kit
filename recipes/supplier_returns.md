@@ -40,7 +40,7 @@ The store's people get a user permission on their store's warehouse, so they see
 - A return cancelled later keeps its follow-up: close it without credit, with why.
 - The debit note does not move the follow-up by itself: the buyer picks it and takes *Credited*. (The debit note names the return on its lines, and a flow reads only a record's own fields.)
 - A *Days After* notification fires once, on that day: a follow-up added by hand later gets no bell.
-- Version 16 only: a version 15 site refuses the whole package for its flow.
+- Version 16 only: a version 15 site refuses the whole package for its flow. The customers' release 26.12.0 has no automation flows either: its install only warns (*'automation_flows' is not a kind this product installs*) and installs the rest, so say in your card and guide that the buyer adds each follow-up by hand there. Read your target release's installer for every door you use, not only the bench's heads.
 
 ## Make it your own
 
