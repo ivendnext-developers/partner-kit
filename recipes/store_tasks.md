@@ -18,12 +18,12 @@ It changes no iVendNext Handheld screen: *Checklists* is the app's own page, fra
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP TSK Supervisor*, a separate user for the app, the two Desk pages, *Checklists* and *Certify checklists*, and *Checklists* on the Handheld, and hands the service their secrets.
 2. **Give *PP TSK Supervisor*** to the people who certify and the store managers who fix findings. Anyone who answers needs a Desk login, or from release 27.1.0 a Handheld login, and nothing more (*Checklists* is for every Handheld user and every Desk user). To keep it from someone, name roles under *Who may open the page*. Each handheld signed in uses one handheld licence.
-3. **On each store's warehouse**, set *Checklist findings go to*: the person who fixes that store's findings, usually its manager.
+3. **On each store's warehouse**, set *Checklist findings go to*: the person who fixes that store's findings, usually its manager. If the warehouse shows *Page warehouse not found*, the person lacks the role that may change warehouses on that site, often *Item Manager*: *System Manager* alone does not open one.
 4. **Write the templates** (below), tick *Opens every day*, and name the stores.
-5. **On each handheld**, nothing (iVendNext release 27.1.0 or later): **Apps** on the Handheld's home lists *Checklists*, and a tap opens it at the store the person chose there. In Desk, *Answer this checklist* on a run opens the page at that run.
+5. **On each handheld**, nothing (iVendNext release 27.1.0 or later): **Apps** on the Handheld's home lists *Checklists*, and a tap opens it at the store the person chose there. In Desk, a person types *Partner page* in the search, opens it, then *Checklists* (a store colleague's Desk has no other link to it), and *Answer this checklist* on a run opens the page at that run.
 6. **Make a workspace of the shop's own, *Checklists*,** with a link to *Checklist run* (a Workspace Manager: *+ New Workspace*, its **Module** the app's own): an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
 
-![Checklists in iVendNext Desk on a phone: the store opened by itself and today's checklist](../samples/s66_store_tasks/screenshots/01_checklists.png)
+![Checklists in iVendNext Desk on a phone: the store opened by itself and today's checklist, 3 of 7 done with 1 not in order](../samples/s66_store_tasks/screenshots/01_checklists.png)
 
 *Checklists, framed by Desk on a phone-sized screen.*
 
@@ -53,9 +53,9 @@ A run (*PP TSK Run*) is one store's checklist for one day. The service copies it
 - **The score** is the share of the run's items in order: of its required items and the optional ones answered (an optional item left blank counts neither way).
 - **Certify** (sample version 0.2.0: the run's own workflow step in Desk, for *PP TSK Supervisor*): offered only once every required item has an answer; its condition reads the run's rows, `doc.answers and not [a for a in doc.answers if a.required and not a.result]` (a run nobody has opened has no rows yet, and is never certified empty), the same rule *Certify checklists* names in words: *Not yet: 2 required items have no answer: Chiller temperature, Fresh counters stocked and labelled.* That page names the run; open **Checklist run** in Desk, pick it, type a note if you like, save, then **Actions**, **Certify**. The next pass fills *Certified by* and *Certified at* from the step. A step's webhook runs after the step is saved and could not refuse, so the rule is the step's condition, not a service. Open findings do not stop it. A certified run takes no more answers. For a hand-over, the person taking over certifies: that is the acknowledgement.
 
-![Certify checklists, refused while two required items have no answer; the No on Alarm armed already a finding](../samples/s66_store_tasks/screenshots/03_certify.png)
+![A checklist run in Desk with Actions open on Certify, offered once every required item has an answer](../samples/s66_store_tasks/screenshots/03_certify.png)
 
-*Certify checklists before version 0.2.0, which certified on the page; since 0.2.0 it names the missing items and the run, and **Certify** is the run's own step in Desk.*
+*A run in Desk with every required item answered: **Actions**, **Certify**. While one is missing, the run has no **Actions**, and *Certify checklists* names what is left.*
 
 ### Findings
 
@@ -73,9 +73,9 @@ The owner needs *PP TSK Supervisor* to open a finding in Desk: give the role to 
 
 *PP TSK Checklist runs* lists the runs by day and store with their score; group it by store for a score per store.
 
-![A finding in Desk: its status, owner, fix-by date, store, checklist and run, and what was found](../samples/s66_store_tasks/screenshots/04_finding.png)
+![A finding in Desk with Actions open on Resolve and Cancel: its owner, fix-by date, what was done, and what was found](../samples/s66_store_tasks/screenshots/04_finding.png)
 
-*A finding in Desk, with its owner and fix-by date.*
+*A finding in Desk: **Actions**, **Resolve** when it is fixed, or **Cancel**.*
 
 ## How the page knows who is answering
 
