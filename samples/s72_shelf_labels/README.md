@@ -10,9 +10,11 @@ Every hour this app's service reads each store's price list and makes one new **
 - **Which items:** only items the store has a stock record for (even one now at zero).
 - **The price:** what that store's till charges today. For an item sold in one unit, the price comes from the till's own pricer. For any other unit, it is the newest row in force today for that unit, else a row with no unit, else the unit price times the unit's size; a variant with no row takes its template's.
 - **Each row:** quantity 1, the item's barcode for that unit (else its barcode with no unit), and the item's name.
-- **The list:** the store's label format, and **Price changes up to**, the moment the list covers changes up to. A list is never changed after it is made, so a printed list never grows.
+- **The list:** the store's label format, and **Price changes up to**, the moment the list covers changes up to. The app never changes a list after it makes it, so a printed list never grows.
 
-A blue **Price changes** mark labels the app's lists on the label list. Tapping the mark shows only the app's lists; open a list to see its store.
+A blue **Price changes** mark labels the app's lists on the label list. Tapping the mark shows only the app's lists, and **Filter** with **Store** shows one store's; or open a list to see its store.
+
+![A list made by the app: the store, its label format, Price changes up to, and one label for each item at its new price](screenshots/03_list.png)
 
 **Industries:** Electronics and phones, Grocery, Pharmacy
 
@@ -40,8 +42,8 @@ More: the [recipe](../../recipes/shelf_labels.md).
 **The customer sets, in this order:**
 
 1. Give the role **PP SLP Labels** (*Shelf label printing*) to the people who print labels. Each needs a Desk login (*Is Desk User*), and a user permission on their own store: without it they see every store's lists. Head office gets the role with no store permission, to see every store's lists.
-2. Give each store a label format. Set **Shelf label format** on the store (its warehouse): the label stock in that store's printer. If it is left blank, the app uses iVendNext Handheld's **Default Label Format** on the store; if that is blank too, it uses the site's only label format. A store with none of these gets no list: if a store gets no list, check its format first.
-3. Each morning, the store searches Desk for **Item Label Printing**, opens each list marked **Price changes** since it last printed, oldest first (*Price changes up to* says when), and presses **Print Labels** on each. Each list holds the prices of its own hour, so printing an older list after a newer one would put an old price back.
+2. Give each store a label format. Set **Shelf label format** on the store (its warehouse): the label stock in that store's printer. If it is left blank, the app uses iVendNext Handheld's **Default Label Format** on the store; if that is blank too, it uses the site's only label format. A store with none of these gets no list: if a store gets no list, check its format first. Setting it needs a role that may change a warehouse, such as *Item Manager*: with *System Manager* alone, opening the warehouse shows *Page warehouse not found*.
+3. Each morning, the store opens **Item Label Printing** (in the **Retail** side menu, or by a Desk search), opens each list marked **Price changes** since it last printed, oldest first (*Price changes up to* says when), and presses **Print Labels** on each. Each list holds the prices of its own hour, so printing an older list after a newer one would put an old price back. **Print Labels** sends the list to the **iVendNext Label Printing Utility** on that computer and shows nothing on screen: if no labels come out, start that program and press again. The [recipe](../../recipes/shelf_labels.md) shows each screen.
 
 A store is a warehouse that an enabled POS Profile sells from, or one marked a retail store. Its price list is the one its POS Profiles sell from; where they sell from two, the warehouse's own *Selling Price List*, else the first profile's by name.
 
