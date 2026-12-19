@@ -421,6 +421,7 @@ class Service:
         body = cof.as_written({"store": out["store"], "company": out["company"], "currency": cur,
                                "notes": out["notes"], "expected": out["expected"], "prepared": out["prepared"],
                                "difference": out["difference"], "summary": words, "worked_out_by": user,
+                               "notes_worked": len(out["notes"]),     # 1.2: Hand over waits if a row goes or comes
                                "modified": b.get("modified")})
         if hand_over and not refused:
             body["workflow_state"] = cof.B_HANDED
@@ -430,9 +431,8 @@ class Service:
             return _warning(refused, refresh=True)
         if hand_over:
             return cof.message(f"Handed over: {cof._amt(out['prepared'], cur)}. The banking is locked.", refresh=True)
-        if counted and out["new"]:         # 0.2: Hand over is the workflow's step, so say the next step
-            return cof.message(words + " Fill in the crew's name, ID, date, time and the signed receipt, save, then "
-                               "choose Hand over from Actions.", "success", refresh=True)
+        if counted and out["new"]:         # 0.2: Hand over is the workflow's step: the next step, only what is missing
+            return cof.message(words + " " + cof.banking_next(b, out), "success", refresh=True)
         if counted:                        # the banking's figures and summary are on its form
             return {"refresh": True}
         return cof.message(words, "info", refresh=True)
@@ -597,15 +597,23 @@ def env(path: str) -> dict:
     return out
 
 
+ONE = ("PP_BASE", "PP_KEY", "PP_SECRET", "PP_SAFE_SECRET", "PP_BANKING_SECRET", "PP_AUDIT_SECRET")
+
+
+def one_retailer(conf: dict) -> bool:
+    """One retailer's service starts with the three secrets a 1.1 install hands back (1.2, the bench of 19 Dec: it asked
+    for 1.0's five); a 1.0 install's close and handover secrets are kept when given."""
+    return all(oneshop.value(conf, k) for k in ONE)
+
+
 def main():
     conf = dict(os.environ, **(env(sys.argv[1]) if len(sys.argv) > 1 else {}))
-    one = ("PP_BASE", "PP_KEY", "PP_SECRET") + tuple(f"PP_{k.upper()}_SECRET" for k in KEYS)
     if oneshop.many(conf):
         svc = Service(conf)
-    elif all(oneshop.value(conf, k) for k in one):
+    elif one_retailer(conf):
         svc = Service(conf, Tenant(conf["PP_BASE"], conf["PP_KEY"], conf["PP_SECRET"]))
     else:
-        raise SystemExit("set " + ", ".join(one) + " (one retailer), or IVN_LIBRARY_APP with a store (many "
+        raise SystemExit("set " + ", ".join(ONE) + " (one retailer), or IVN_LIBRARY_APP with a store (many "
                          "retailers): the app does not start without a way to check a press")
     srv = ThreadingHTTPServer(("0.0.0.0", int(conf.get("PP_PORT") or conf.get("PORT") or 8165)), make_handler(svc))
     print(f"s65 cash office on :{srv.server_port} ({'many retailers, ' + svc.app if svc.app else 'one retailer'}, "

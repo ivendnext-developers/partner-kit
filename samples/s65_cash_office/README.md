@@ -57,6 +57,15 @@ ivn try
 
 ## Versions
 
+### 1.2.0
+
+From the walk of 19 Dec on a release 26.12.0 demo site:
+- **Hand over waits for a recount to be worked out:** its condition (each role's copy) also needs each note's count times its value to be the amount *Work out the banking* wrote, and the banking to have the rows it wrote, so a count changed, or a row deleted or added, after the work-out takes **Hand over** out of **Actions** until the banking is worked out again; a banking whose notes add up hands over as before. The banking's help says so.
+- **Words:** on a store's first safe day with no *Opening*, the answer says to type the Opening (it asked for a reason for the whole count); *Work out the banking* asks only for the crew's details and the receipt not yet in; a safe day's *Summary* states the expenses over the limit without a step, since it stays on the closed day; the description says *Work out the safe* makes the reviews.
+- **Screens:** a variance review is titled by its till (the lane; *POS Profile* is its own field) and shows the cashier's name; an expense line shows who paid it by name; *Reviews for treasury* shows the state once.
+- **One retailer's service** (not the hosted one) starts with the three secrets a 1.1 install hands back; it asked for 1.0's five.
+- The three services stay as they were: an update keeps them on and consented. A banking or a review made before the update keeps its figures; a review shows the cashier's name from its next save, and an expense line written before it shows the login under *Paid by (login)*; its *Paid by* fills only on a safe day still open and worked out again.
+
 ### 1.1.0
 
 - **Till expenses against a limit:** *Work out the safe* adds up the store expenses the tills paid out in the day's till days, one line each, against the store's new *Till expenses above* (Warehouse; 0: no limit). Over it, the day says by how much and *Close the day* waits for a *Reason for the expenses*; the report *Safe days over the expense limit* lists them. The app's role reads Store Expense.

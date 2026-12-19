@@ -80,7 +80,9 @@ class ManifestTest(unittest.TestCase):
         for k, needs in ((close, ("doc.worked_out_by", "doc.difference_reason", "doc.expense_reason",
                                   "(doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0)")),
                          (hand, ("doc.worked_out_by", "doc.prepared", "doc.crew_name", "doc.crew_id", "doc.handed_over_on",
-                                 "doc.handed_over_at", "doc.receipt", "doc.difference_reason"))):
+                                 "doc.handed_over_at", "doc.receipt", "doc.difference_reason",
+                                 "round((n.count or 0) * (n.value or 0), 2) != round(n.amount or 0, 2)",
+                                 "[1 for n in (doc.notes or [])] == [1] * int(doc.notes_worked)"))):
             for t in steps[k]:
                 for n in needs:
                     self.assertIn(n, t["condition"], (k, n))
@@ -107,7 +109,10 @@ class ManifestTest(unittest.TestCase):
         def offered(dt, action, **doc):
             (cond,) = {t["condition"] for w in self.m["workflows"] if w["document_type"] == f"{P} {dt}"
                        for t in w["transitions"] if t["action"] == f"{P} {action}"}     # the three roles' alike
-            return bool(eval(cond, {"__builtins__": {}}, {"doc": Doc(doc)}))
+            # the site's safe_eval: no builtins but round (and int, float), rows as dicts read by attribute
+            rows = [Doc(n) for n in doc.pop("notes", [])]
+            return bool(eval(cond, {"__builtins__": {}, "round": round, "int": int, "float": float},
+                             {"doc": Doc(doc, notes=rows)}))
         day = dict(worked_out_by="clerk", expected=1000.0, counted=1000.0, difference=0.0, float_kept=200.0,
                    to_bank=800.0, expenses_over=0.0)
         self.assertTrue(offered("Safe Day", "Close", **day))
@@ -122,9 +127,33 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(offered("Safe Day", "Close", **dict(short, difference_reason="a note in the bag")))
         self.assertFalse(offered("Safe Day", "Close", **dict(day, expenses_over=50.0)))           # over, no reason
         self.assertTrue(offered("Safe Day", "Close", **dict(day, expenses_over=50.0, expense_reason="a spill")))
-        bank = dict(worked_out_by="clerk", prepared=800.0, expected=800.0, difference=0.0, crew_name="J", crew_id="1",
-                    handed_over_on="2026-12-15", handed_over_at="17:30:00", receipt="/private/files/r.pdf")
+        notes = [dict(value=500.0, count=1, amount=500.0), dict(value=100.0, count=3, amount=300.0),
+                 dict(value=0.05, count=3, amount=0.15), dict(value=1.0, count=0, amount=0.0)]
+        bank = dict(worked_out_by="clerk", prepared=800.15, expected=800.15, difference=0.0, crew_name="J", crew_id="1",
+                    handed_over_on="2026-12-15", handed_over_at="17:30:00", receipt="/private/files/r.pdf", notes=notes)
         self.assertTrue(offered("Banking", "Hand over", **bank))
+        self.assertTrue(offered("Banking", "Hand over", **dict(bank, notes=[])))      # a 1.0 banking with no rows
+        # 1.2 (the walk of 19 Dec, V1): a count changed after the work-out holds Hand over until it is worked out again
+        changed = [dict(n) for n in notes]
+        changed[1]["count"] = 4
+        self.assertFalse(offered("Banking", "Hand over", **dict(bank, notes=changed)))
+        changed[3]["count"] = 2                                                       # a count typed on an empty row
+        self.assertFalse(offered("Banking", "Hand over", **dict(bank, notes=[dict(n) for n in notes[:3]] + [changed[3]])))
+        # the rows exactly as the service writes them (its Decimal cents, sent as floats) always pass
+        sys.path.insert(0, ROOT)
+        import cof
+        from decimal import Decimal
+        rows = cof.as_written(cof.notes_of([{"value": v} for v in (100, 50, 20, 10, 5, 1, 0.5, 0.25, 0.1, 0.05, 0.01)],
+                                           [{"value": Decimal(str(v)), "count": c} for v, c in
+                                            ((0.05, 7), (0.1, 3), (0.01, 9), (0.25, 3), (0.5, 1), (20, 2))]))
+        self.assertTrue(offered("Banking", "Hand over", **dict(bank, notes=rows)))
+        # a row deleted or duplicated after the work-out (every row still consistent): the count of rows it wrote
+        bank12 = dict(bank, notes_worked=4)
+        self.assertTrue(offered("Banking", "Hand over", **bank12))
+        self.assertFalse(offered("Banking", "Hand over", **dict(bank12, notes=[dict(n) for n in notes[1:]])))
+        self.assertFalse(offered("Banking", "Hand over", **dict(bank12, notes=[dict(n) for n in notes + notes[:1]])))
+        worked = [dict(n, amount=round(n["count"] * n["value"], 2)) for n in changed]  # worked out again
+        self.assertTrue(offered("Banking", "Hand over", **dict(bank, notes=worked, prepared=902.15, expected=902.15)))
         for missing in ("worked_out_by", "prepared", "crew_name", "crew_id", "handed_over_on", "handed_over_at", "receipt"):
             self.assertFalse(offered("Banking", "Hand over", **dict(bank, **{missing: None})), missing)
         self.assertFalse(offered("Banking", "Hand over", **dict(bank, prepared=750.0, difference=-50.0)))
@@ -174,6 +203,22 @@ class ManifestTest(unittest.TestCase):
                                                          "Reason Code Master", "Mode of Payment",
                                                          "Retail Drawer Spot Count", "Warehouse", "Store Expense")))
         self.assertEqual({r["role"] for r in self.m["role_rights"]}, {INT})
+
+    def test_1_2_the_walks_screens(self):
+        """The walk of 19 Dec: a review is titled by its till (V8) and names its cashier (V6); an expense line names
+        who paid it (V6); treasury's list shows the state once (V5); the description says Work out the safe makes the
+        reviews (V2) and Hand over waits for a count changed since (V1)."""
+        rev = self.types[f"{P} Variance Review"]
+        self.assertEqual(rev["title_field"], "terminal")
+        f = self.fields("Variance Review")
+        self.assertEqual((f["terminal"]["label"], f["cashier_name"]["fetch_from"]), ("Till", "cashier.full_name"))
+        e = self.fields("Expense Line")
+        self.assertEqual((e["paid_by_name"]["fetch_from"], e["paid_by_user"]["options"]), ("paid_by_user.full_name", "User"))
+        self.assertEqual(sum(x.get("columns", 0) for x in e.values() if x.get("in_list_view")), 10)
+        (r,) = [r for r in self.m["reports"] if r["ref_doctype"] == f"{P} Variance Review"]
+        self.assertNotIn("workflow_state", r["columns"])
+        self.assertIn("Work out the safe also makes a Variance review", self.m["description"])
+        self.assertNotIn("The same press makes", self.m["description"])
 
     def test_the_three_services_kept_are_the_listed_ones(self):
         # an update compares each entry whole: a changed one is switched off and its consent cleared on every site

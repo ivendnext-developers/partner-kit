@@ -173,6 +173,71 @@ class SafeTest02(Base):
         code, out = self.press("banking", "BANK-9")
         self.assertIn("choose Hand over from Actions", out["message"]["body"])
 
+    def test_e7_1_2_the_banking_asks_only_for_what_is_not_in(self):
+        """The walk of 19 Dec (V4): the crew and the receipt typed before the work-out are not asked for again."""
+        self.safe()["counted"] = 54350.0
+        self.safe()["workflow_state"] = cof.S_CLOSED
+        self.press()
+        self.s.record(cof.BANK, "BANK-9", safe_day="SAFE-1", workflow_state=cof.B_PREP, notes=[], crew_name="R. Okafor",
+                      crew_id="LSA-20417", handed_over_on=DAY, handed_over_at="16:45:00")
+        self.press("banking", "BANK-9")
+        for r in self.s.own[cof.BANK]["BANK-9"]["notes"]:
+            r["count"] = 1 if r["value"] == 1000.0 else 0
+        code, out = self.press("banking", "BANK-9")
+        words = out["message"]["body"]
+        self.assertIn("Fill in the signed receipt", words)
+        self.assertTrue(words.endswith(", save, then choose Hand over from Actions."), words)
+        self.assertNotIn("crew member's name", words)
+        b = self.s.own[cof.BANK]["BANK-9"]
+        self.assertEqual(b["notes_worked"], len(b["notes"]))           # Hand over's row count (1.2)
+        self.s.own[cof.BANK]["BANK-9"]["receipt"] = "/private/files/r.pdf"
+        code, out = self.press("banking", "BANK-9")
+        words = out["message"]["body"]
+        b = self.s.own[cof.BANK]["BANK-9"]
+        if b["difference"]:            # one list: the reason is named with whatever else Hand over waits for
+            self.assertTrue(words.endswith("Fill in the Reason for the difference, save, then choose Hand over from "
+                                           "Actions."), words)
+            b["difference_reason"] = "coins kept for change"
+            code, out = self.press("banking", "BANK-9")
+            words = out["message"]["body"]
+        self.assertTrue(words.endswith("Choose Hand over from Actions."), words)
+        b.update(receipt="", difference_reason="")
+        code, out = self.press("banking", "BANK-9")
+        if b["difference"]:
+            self.assertIn("Fill in the signed receipt and the Reason for the difference, save", out["message"]["body"])
+
+    def test_e10_1_2_one_retailer_starts_with_the_three_secrets_a_1_1_install_hands_back(self):
+        conf = {"PP_BASE": "http://x", "PP_KEY": "k", "PP_SECRET": "s", "PP_SAFE_SECRET": "1", "PP_BANKING_SECRET": "2",
+                "PP_AUDIT_SECRET": "3"}
+        self.assertTrue(app.one_retailer(conf))
+        self.assertFalse(app.one_retailer(dict(conf, PP_BANKING_SECRET="")))
+
+    def test_e8_1_2_the_summary_states_the_over_and_the_line_names_who_paid(self):
+        """V7: the summary stays on a closed day, so it says the over and no step; V6: each line keeps the cashier's
+        user for its name."""
+        self.press()
+        self.assertIn("over the store limit by 150.00.", self.safe()["summary"])
+        self.assertNotIn("say why", self.safe()["summary"])
+        self.assertEqual([(x["cashier"], x["paid_by_user"]) for x in self.safe()["expense_lines"]],
+                         [("cashier-0@shop.example",) * 2, ("cashier-1@shop.example",) * 2])
+
+    def test_e9_1_2_the_first_safe_day_with_no_opening_asks_for_the_opening(self):
+        """V3: on the store's first safe day a count with no Opening is told to type the Opening, not to explain the
+        whole count; once typed, the words are the usual ones."""
+        for n in ("SAFE-0", "SAFE-00"):
+            self.s.own[cof.SAFE].pop(n)
+        self.safe()["counted"] = 485.0
+        code, out = self.press()
+        words = out["message"]["body"]
+        self.assertIn("This store's first safe day: type the Opening", words)
+        self.assertNotIn("Fill in Reason for the difference", words)
+        self.safe().update(difference_reason="the safe was empty before today")   # a truly empty safe: no loop
+        code, out = self.press()
+        self.assertNotIn("first safe day", out["message"]["body"])
+        self.safe().update(opening=1234.0, difference_reason="")
+        code, out = self.press()
+        self.assertNotIn("first safe day", out["message"]["body"])
+
 
 class SafeTest(Base):
     def test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line(self):
