@@ -41,16 +41,16 @@ ivn try
 ## Try it at the till
 
 - In Desk, make a campaign that runs today.
-- Tell the customer about the rule at every till: on each till's POS Profile, in *Receipt Footer*, add a line with the rule, such as *One entry in this month's draw for every 2,000 spent on your name.* A walk-in sale is never an entry, and the till does not say how many entries a sale earned. On a site at POS build 2.1.0.782 or later, see *Say it at the till* instead.
+- Tell the customer about the rule at every till: on each till's POS Profile, in *Receipt Footer*, add a line with the rule, such as *One entry in this month's draw for every 2,000 spent on your name.* A walk-in sale is never an entry, and the till does not say how many entries a sale earned. On a site at release 27.1.0 or later, see *Say it at the till* instead.
 - Sell more than the spend for one entry to a customer in the campaign's group.
 - In Desk, press Count entries on the campaign; the sale is counted, and while the campaign runs the answer says from which day to draw.
 - Close the till day when you are done.
 
-## Say it at the till (POS build 2.1.0.782 or later)
+## Say it at the till (release 27.1.0 or later)
 
 The service already answers the extension point `earn` ([the earn page](../../contracts/pages/earn.md)): after a sale is booked, the till asks it once and shows on the screen after Pay, under the change due, and in the receipt's footer, how many entries the sale earned in each running campaign (*Prize draw: 3 entries in Summer draw 2026.*, one line a campaign, at most three), or *Prize draw: Spend AED 50.00 more for an entry.*, or, for a walk-in sale on a till a running campaign takes, *Prize draw: No entries: no customer on this sale.* It counts as *Count entries* does, for this one sale, and writes nothing; a walk-in is the till's own anonymous customer. A named customer's sale outside a campaign's tills, groups or days prints nothing for that campaign.
 
-The manifest does not ask for it yet, because a site below POS build 2.1.0.782 refuses the whole install of a manifest that names `earn`. On a site at 2.1.0.782 or later, append this row to `extension_subscriptions`, add its address to `allowed_urls`, change the description's last sentence to say the till now says it, and raise the manifest's version:
+The manifest does not ask for it yet, because a site before release 27.1.0 refuses the whole install of a manifest that names `earn`. On a site at release 27.1.0 or later, append this row to `extension_subscriptions`, add its address to `allowed_urls`, change the description's last sentence to say the till now says it, and raise the manifest's version:
 
 ```json
 {"key": "earn", "point": "earn", "label": "Prize draw", "endpoint_url": "https://host.docker.internal:8125/ivendnext/earn", "timeout_seconds": 5}
@@ -62,7 +62,7 @@ If you run the service yourself, it checks the call with the secret the install 
 
 ### 1.1.5
 
-- Answers the extension point `earn` at `/ivendnext/earn` (*Say it at the till*). Manifest unchanged (0.2.4): add the `earn` row on a site at POS build 2.1.0.782 or later.
+- Answers the extension point `earn` at `/ivendnext/earn` (*Say it at the till*). Manifest unchanged (0.2.4): add the `earn` row on a site at release 27.1.0 or later.
 
 ### 1.1.4
 

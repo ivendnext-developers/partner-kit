@@ -36,7 +36,7 @@ A price checker is a screen in the store where a customer scans an item and read
 
 What the retailer does after install, in words you can give them:
 
-- **After install:** the install makes a separate user for the app, `pp_prc@integration.example` (or `pp_prc@integration.invalid` where an install before POS build 2.1.0.769 made it), and names it on your feed registration. Nothing is left for the retailer to switch on.
+- **After install:** the install makes a separate user for the app, `pp_prc@integration.example` (or `pp_prc@integration.invalid` where an install before release 27.1.0 made it), and names it on your feed registration. Nothing is left for the retailer to switch on.
 - Make one Kiosk record per screen: where it stands, and the store's till profile. The record's name is the screen's code. If you change the profile's price list later, save the Kiosk again: it fetches its fields when it is saved.
 - On the tablet, open your app's address with `#shop=` and the site's **key address** (the App library shows it at its top: *This site's key address: …*, with **Copy**) and `&kiosk=` and the record's name, in full screen. Another domain of the retailer's that points at the site is not the key address: a kiosk given another address answers that it is not set up. A barcode scanner connected to the tablet as a keyboard (USB or Bluetooth) scans into the page.
 - To stop a screen, switch its record off or delete it.

@@ -30,7 +30,7 @@ A restaurant's host takes bookings on the phone, keeps walk-ins waiting in order
 
 ### Settings
 
-1. Install the manifest. It adds the settings (one per company, with a row per store), the reservation, the waiting-list entry, the roles **PP FOH Host** and **PP FOH Integration**, six buttons and their five services, and the feed registration that makes a separate user for the app (`pp_foh@integration.example` (or `pp_foh@integration.invalid` where an install before POS build 2.1.0.769 made it)).
+1. Install the manifest. It adds the settings (one per company, with a row per store), the reservation, the waiting-list entry, the roles **PP FOH Host** and **PP FOH Integration**, six buttons and their five services, and the feed registration that makes a separate user for the app (`pp_foh@integration.example` (or `pp_foh@integration.invalid` where an install before release 27.1.0 made it)).
 2. You set up nothing for the app's user. The manifest's `app_user_rights` set it up under the one consent:
    - a Retail Permission for the app, **PP FOH Integration**, with **open a check** and **see the checks** only;
    - **Is Device User** beside *Is Desk User*;

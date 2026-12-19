@@ -15,7 +15,7 @@ iVendNext keeps a queue of events for each registered application. Your service 
 ## 1. Register your application (the install does this)
 A manifest (a file of data, not code, that adds your app's records and settings to the retailer's iVendNext) installs your **Registered Application** (`registered_applications`, manifest v2). It is on from the install, with **one feed per app**.
 
-From POS version 2.1.0.667 the install also makes a separate user for your app, `<app>@integration.example` (or `@integration.invalid` where an install before POS build 2.1.0.769 made it). The install names it on the registration as the **user your service reads as**. A site that installed your app on an earlier release keeps the user it made then: read it from `application_user`, and never build the address. That user has one role, `<PREFIX> Integration`, and works through the API only.
+From POS version 2.1.0.667 the install also makes a separate user for your app, `<app>@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it). The install names it on the registration as the **user your service reads as**. A site that installed your app on an earlier release keeps the user it made then: read it from `application_user`, and never build the address. That user has one role, `<PREFIX> Integration`, and works through the API only.
 
 The record types you follow (POS Invoice, Sales Invoice, Customer, Item, Stock Entry …) are on from the install. The install also **gives the role read** on each of them (the consent says *Reads: Batch, POS Invoice, …*), so the retailer's administrator grants nothing. A read beyond those, such as the Item that a sale line names, goes in your manifest's `role_rights` ([the manifest recipe](manifest.md)).
 

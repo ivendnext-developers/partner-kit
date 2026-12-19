@@ -39,15 +39,15 @@ ivn try
 ## Try it at the till
 
 - In Desk, open *Gift card on spend settings*, make the record `Default`, tick *Enabled (sales earn cards)*, and set the currency, *Spend that earns a card*, *Value of each card* and *Gift card item*.
-- Tell the customer at every till: on the till's POS Profile, in *Receipt Footer*, add a line with the rule, such as *Spend 5,000 or more in one sale, on your name: a 250 gift card, usable the next day.* The till does not say whether a sale earned a card, because the app makes the card from the sale after the sale is booked. So the receipt carries the rule. On a site at POS build 2.1.0.782 or later, see *Say it at the till* instead.
+- Tell the customer at every till: on the till's POS Profile, in *Receipt Footer*, add a line with the rule, such as *Spend 5,000 or more in one sale, on your name: a 250 gift card, usable the next day.* The till does not say whether a sale earned a card, because the app makes the card from the sale after the sale is booked. So the receipt carries the rule. On a site at release 27.1.0 or later, see *Say it at the till* instead.
 - Ring a sale over that spend for a named customer, not the walk-in. Within about a minute the card shows under the sale's *Gift cards* in Desk.
 - Close the till day when you are done.
 
-## Say it at the till (POS build 2.1.0.782 or later)
+## Say it at the till (release 27.1.0 or later)
 
 The service already answers the extension point `earn` ([the earn page](../../contracts/pages/earn.md)): after a sale is booked, the till asks it once and shows the answer on the screen after Pay, under the change due, and in the receipt's footer: *Gift card: You earned 1 gift card, KES 500.00.* and *Gift card: Usable after 24 hours.*, or *Gift card: Spend KES 1,200.00 more for one.*, or, for a sale with no customer, the till's anonymous customer or one of the *Walk-in customers*, *Gift card: No gift card: no customer on this sale.* It judges the sale by the rule the card is made by, read from the retailer's site, and makes nothing: the card still comes from the feed. If the app is switched off, or the sale is in another currency or an excluded customer group, no line prints. List the till's anonymous customer in *Walk-in customers*: the till already says such a sale earns nothing, but the feed makes a card to that customer until it is listed.
 
-The manifest does not ask for it yet, because a site below POS build 2.1.0.782 refuses the whole install of a manifest that names `earn`. On a site at 2.1.0.782 or later, add an `extension_subscriptions` list holding this row, add `https://gcs.partner.example/ivendnext/earn` to `allowed_urls`, change the description's last sentence to say the till now says it, and raise the manifest's version:
+The manifest does not ask for it yet, because a site before release 27.1.0 refuses the whole install of a manifest that names `earn`. On a site at release 27.1.0 or later, add an `extension_subscriptions` list holding this row, add `https://gcs.partner.example/ivendnext/earn` to `allowed_urls`, change the description's last sentence to say the till now says it, and raise the manifest's version:
 
 ```json
 {"key": "earn", "point": "earn", "label": "Gift card", "endpoint_url": "https://gcs.partner.example/ivendnext/earn", "timeout_seconds": 5}
@@ -59,7 +59,7 @@ If you run the service yourself, it checks the call with the secret the install 
 
 ### 1.2.6
 
-- Answers the extension point `earn` at `/ivendnext/earn` (*Say it at the till*). Manifest unchanged (0.2.3): add the `earn` row on a site at POS build 2.1.0.782 or later.
+- Answers the extension point `earn` at `/ivendnext/earn` (*Say it at the till*). Manifest unchanged (0.2.3): add the `earn` row on a site at release 27.1.0 or later.
 
 ### 1.2.5
 
