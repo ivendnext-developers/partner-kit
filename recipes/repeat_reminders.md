@@ -18,6 +18,10 @@ Nothing in the till or in iVendNext knows that an item is bought again: a sale i
 
 The due record type's list, in Desk, is the list: one row per customer and item, its state shown by the workflow, sorted by the date. Staff open a record and take **Actions** → **Done** once they have put stock aside or spoken to the customer. A user permission on a store's warehouse shows a store only its records.
 
+![A record Due, Actions open on Done](../samples/s78_repeat_reminders/screenshots/02_record.png)
+
+A user who holds every role, such as the retailer's administrator, is also offered your service's own steps under **Actions**. Taken by hand, *Due soon* puts a record on the list and on the next reminder however far ahead its date, and *Close* takes it off the list with no reason. Tell the retailer to leave them, or give each of them a condition on a field only your service writes (see [approvals](approvals.md) for conditions).
+
 ## The dates
 
 - A record is due on its last sale's date plus the units bought (in the stock unit, less any returned) times the days one unit lasts.
@@ -30,7 +34,7 @@ The due record type's list, in Desk, is the list: one row per customer and item,
 
 Consent decides who hears. Read the retailer's Consent app as its own sender does ([S69's `ask.py`](../samples/s69_consent/ask.py); S78 copies its rule, so a copy of the sample runs on its own). Your app's own user keeps the one role its install gave it, so the retailer gives that role Read on Consent's two record types in Role Permissions Manager: a grant in your manifest would be refused on a site without Consent. Read the purpose first (one marked *Needs no consent* reaches everyone), then the customers' consents for it by channel, newest first: *Given* is yes, *Withdrawn* or no record is no. A read Consent refuses is no answer: make no reminder. Put on the reminder only the channels that say yes and have an address: the till's phone (`custom_phone_no`) else the contact's mobile (`mobile_no`) for SMS and WhatsApp, the till's e-mail (`custom_email`) else the contact's (`email_id`).
 
-A manifest's notifications reach the retailer's own users only, so the retailer makes its own Notification on the reminder, on *New*, one per channel, each with its channel's condition (`"SMS" in doc.channels`): the reminder carries the mobile for SMS and WhatsApp alike. Make reminders only in the store's hours on the site's clock, one per customer a day.
+A manifest's notifications reach the retailer's own users only, so the retailer makes its own Notification on the reminder, on *New*, one per channel, each with its channel's condition (`"SMS" in (doc.channels or "")`: the site tries a condition on an empty record when the Notification is saved, and refuses one that fails on a blank field): the reminder carries the mobile for SMS and WhatsApp alike. Make reminders only in the store's hours on the site's clock, one per customer a day.
 
 ## Limits
 

@@ -35,14 +35,23 @@ More: the [recipe](../../recipes/repeat_reminders.md).
 
 **Who needs a licence:** a Desk user for each person who uses it. Customers: none.
 
+![One store's list: a customer Due, with the phone, the item, the store and the date it is due](screenshots/01_list.png)
+
+![A record Due: two units at 1.5 days each, due three days after the sale, on a reminder, with Actions open on Done](screenshots/02_record.png)
+
 **The customer sets, in this order:**
 
-1. On each item bought on a cycle, **Lasts (days per unit)**: how many days one unit of its stock unit lasts (30 for a monthly pack, 90 for a three-month box, 0.5 for a tablet taken twice a day). On a template, it covers the variants that leave it blank. For many items at once, use Data Import on Item.
-2. In the Consent app, add a purpose named exactly **Repeat purchase reminders** (*Needs no consent* off; Consent does not ship it), and record each customer's consent to it by channel (SMS, WhatsApp, Email).
-3. In **Role Permissions Manager**, give the app's role **PP RPT Integration** (*Repeat reminders service*) **Read** on **Consent** and on **Consent purpose**. The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, or without the purpose, no reminder is made: the stores' lists still work.
+1. On each item bought on a cycle, **Lasts (days per unit)**: how many days one unit of its stock unit lasts (30 for a monthly pack, 90 for a three-month box, 0.5 for a tablet taken twice a day). On a template, it covers the variants that leave it blank. For many items at once, use Data Import on Item. Do it as a user who may change items (on most sites the **Item Manager** role): a System Manager alone gets *Page item not found*.
+
+   ![An item with Lasts (days per unit) set to 1.5](screenshots/04_lasts.png)
+
+2. In the Consent app, add a purpose named exactly **Repeat purchase reminders** (*Needs no consent* off; Consent does not ship it), and record each customer's consent to it by channel (SMS, WhatsApp, Email), as a user who may see customers (a **Sales User**): a System Manager alone cannot pick the customer.
+3. In **Role Permissions Manager**, give the app's role **PP RPT Integration** (*Repeat reminders service*) **Read** on **Consent** and on **Consent purpose**: pick the record type, press **Add A New Rule**, pick the role by the name the list shows, *Repeat reminders service*, and **Add** (the rule comes with **Read** ticked). The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, or without the purpose, no reminder is made: the stores' lists still work.
 4. The role **PP RPT Staff** (*Repeat reminders staff*) for the people who read the list and take *Done*. A user permission on their own store's warehouse shows them only their store's records; head office gets the role with none.
-5. A Notification on **Repeat reminder** for each channel you send, on *New*, each with its channel's condition: an SMS to *Mobile* with `"SMS" in doc.channels`, an e-mail to *E-mail* with `"Email" in doc.channels`, or a WhatsApp Notification with an approved template and `"WhatsApp" in doc.channels`. Without the condition, a customer who agreed to WhatsApp alone would also get an SMS. Write words that name no item, for example *"It may be time to restock your regular items at {{ doc.store_name }}."* (*Store name* is the store's own name; *Store* is its warehouse ID.)
-6. Test with your own customer record and number: set **Lasts (days per unit)** to 1 on a test item and sell it to yourself; the next day, between 09:00 and 18:00, your reminder is made.
+5. A Notification on **Repeat reminder** for each channel you send, on *New*, each with its channel's condition: an SMS to *Mobile* with `"SMS" in (doc.channels or "")`, an e-mail to *E-mail* with `"Email" in (doc.channels or "")`, or a WhatsApp Notification with an approved template and `"WhatsApp" in (doc.channels or "")`. Write the `or ""`: the site tries a condition on an empty reminder when you save, and refuses `"SMS" in doc.channels` as invalid. Without the condition, a customer who agreed to WhatsApp alone would also get an SMS. Write words that name no item, for example *"It may be time to restock your regular items at {{ doc.store_name }}."* (*Store name* is the store's own name; *Store* is its warehouse ID.) An e-mail Notification also needs a **Subject** that names no item. An e-mail goes out through the site's outgoing e-mail account (with none, it waits in the Email Queue); an SMS needs the site's gateway in **SMS Settings** (with none, nothing is sent and nothing says so).
+
+   ![A reminder: the customer, the date, the store and its name, the channel SMS and the mobile, and no item](screenshots/03_reminder.png)
+6. Test with your own customer record and number: set **Lasts (days per unit)** to 1 on a test item and sell it to yourself at the till, with your consent *Given* and your mobile or e-mail on your customer; the next day, between 09:00 and 18:00, your reminder is made.
 
 The first pass reads 180 days of sales of the marked items: a customer whose item is already overdue is on the list as *Due* with no reminder; reminders go only to customers whose date is still ahead (within 3 days) or today. The list sorts by date, so filter it by *Due* once: Desk remembers the filter.
 
