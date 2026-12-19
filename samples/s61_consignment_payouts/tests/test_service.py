@@ -708,6 +708,11 @@ class NoUncheckedPaidTest(unittest.TestCase):
                          (200, consign.PAID, "boss@shop.example", None))
         self.assertIn("Paid: 64.00 USD", out["message"]["body"])
 
+    def test_n4b_an_app_user_made_before_december_pays_the_same(self):
+        self.s.user = "pp_csg@integration.invalid"           # every install before 2026-12, the walked boxes' included
+        code, _ = self.svc.handle("POST", "/csg/pay", signed(body(), "p-secret"), body())
+        self.assertEqual((code, self.p["workflow_state"], self.p["lines_paid"]), (200, consign.PAID, 4))
+
     def test_n5_a_cancelled_sale_writes_no_paid_mark_and_a_paying_payout_goes_back_to_draft(self):
         next(h for h in self.s.heads["POS Invoice"] if h["name"] == "PSI-2")["docstatus"] = 2   # cancelled since
         n = len(self.s.writes)

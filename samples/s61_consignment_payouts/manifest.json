@@ -497,7 +497,7 @@
      "read_only": 1,
      "no_copy": 1,
      "depends_on": "eval:doc.workflow_state==\"PP CSG Paying\"",
-     "description": "Written by the Pay step. If the payout still reads Paying after a reload, press Pay this payout: it checks the payout and pays it, or sends it back to Draft saying why."
+     "description": "Shown while the payout is being paid."
     },
     {
      "fieldname": "pay_refused",

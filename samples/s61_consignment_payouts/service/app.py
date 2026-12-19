@@ -463,9 +463,7 @@ class Service:
                 self.unmark(door, p, None)
             raise
         try:
-            return door.update(consign.PAYOUT, p["name"], {**body, "checked_move": None,
-                                                           **({"paying_note": None} if p.get("paying_note") else {}),
-                                                           "modified": marked.get("modified")})
+            return door.update(consign.PAYOUT, p["name"], {**body, "checked_move": None, "modified": marked.get("modified")})
         except TenantError as e:
             if e.kind != STALE:         # a save meanwhile is someone's: they are the last saver, the mark reads nowhere
                 self.unmark(door, p, marked.get("modified"))

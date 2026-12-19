@@ -60,7 +60,7 @@ class FakeShop:
         self.reads: list[tuple] = []
         self.refuse = None            # (status, kind) to raise on every call, as the site refusing the app's user
         self.default_company = "Shop Co"   # the site's default company, which a new payout takes when it names none
-        self.user, self.roles = APP_USER, {"PP CSG Integration"}     # who writes: the app's own user, by default
+        self.user, self.roles = APP_USER, None     # who writes: the app's own user (its role, under any prefix), by default
         self.workflow = True               # False: a site whose steps have no condition (the listed 1.2.0)
         self._t = 0
 
@@ -167,7 +167,7 @@ class FakeShop:
             raise TenantError("stale", 417, "TimestampMismatchError")
         body = {k: v for k, v in body.items() if k != "modified"}
         if "workflow_state" in body and body["workflow_state"] != p.get("workflow_state"):
-            if not self.steps(p, self.roles, to=body["workflow_state"]):
+            if not self.steps(p, self.roles or {consign.PREFIX + " Integration"}, to=body["workflow_state"]):
                 from app import TenantError
                 raise TenantError("Workflow State transition not allowed", 417, "WorkflowPermissionError")
         self.writes.append((doctype, name, copy.deepcopy(body)))
