@@ -17,6 +17,8 @@ A row clears itself on the next pass. There is nothing to press.
 
 **iVendNext Handheld's devices** are on the list too (since 0.2), as rows of *Kind* **Handheld**, once the retailer gives the app's role Read on Handheld's own device record. A Handheld reports when it starts and when it reconnects, not while it is used, so it is *No contact* only after Handheld's own 14 days with none. Its unsent drafts and packs count once it has reported a count: *Unsent sales* while in touch, *Unsent sales, no contact* (the e-mail goes) past the 14 days. A Handheld has no POS day and is never *Off*.
 
+![A store manager's Till status list on a demo site: the store's till devices worst first, with its Handheld as a row of Kind Handheld](screenshots/02_store_list.png)
+
 **Industries:** every industry
 
 **When to use it:** a retailer with more than a few stores wants head office to see every till at once, and to follow up sales a till has not sent before they are lost.
@@ -43,9 +45,11 @@ More: the [recipe](../../recipes/till_monitor.md).
 **The customer sets, in this order:**
 
 1. The role **PP TEM IT** for the head-office people who watch the tills. Each receives every e-mail.
-2. On each store's warehouse, **Till alerts go to**: the store's manager. Blank: the store's e-mails go to IT only.
+2. On each store's warehouse, **Till alerts go to**: the store's manager. Blank: the store's e-mails go to IT only. If a warehouse shows *Page warehouse not found* or opens read-only, it takes the role that may change warehouses on the site, often **Item Manager**: **System Manager** alone does not open one.
 3. The role **PP TEM Store** for store managers, with a user permission on their own store, so the list shows them only their store's tills.
-4. If you use iVendNext Handheld: in **Role Permissions Manager**, give **PP TEM Integration** *Read* on **Handheld Device Trust** (no *If Owner*). Without it the list shows tills only.
+4. If you use iVendNext Handheld: in **Role Permissions Manager**, choose **Handheld Device Trust**, press **Add A New Rule**, pick **PP TEM Integration** and press **Add**. The new row comes with *Read* and *Export* ticked: leave them, and leave *Only If Creator* unticked. Without it the list shows tills only.
+
+   ![Role Permissions Manager on a demo site: Handheld Device Trust's rule for the app's integration role, Read ticked, Only If Creator unticked](screenshots/01_handheld_grant.png)
 5. Open **PP TEM Till status** in Desk. The first pass runs within 15 minutes of install, then every 15 minutes.
 
 What the app's role may do, and no more:
