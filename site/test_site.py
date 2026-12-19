@@ -25,15 +25,13 @@ issue_forms = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(issue_forms)
 PARTNER_FORM = "https://www.ivendnext.com/partners/apply/"
 SANDBOX_FORM = "https://www.ivendnext.com/developers/sandbox/"
-# Calls with no iVendNext name yet: server-side code that runs inside the shop. Every other call has one in
-# ivendnext_mpos.api.v1; the sign-in addresses come from the shop's discovery document, never typed.
-UPSTREAM_KEPT = ("frappe.get_doc(",)
 
 
 def upstream_calls(text: str) -> list[str]:
-    """The upstream package paths a page names, less the kept ones."""
+    """The upstream package paths a page names: every call has its iVendNext name in ivendnext_mpos.api.v1, and the
+    sign-in addresses come from the shop's discovery document, never typed."""
     hits = re.finditer(r"\b(?:frappe|erpnext)\.[A-Za-z_][\w.]*\(?", text)
-    return [m.group().rstrip("(") for m in hits if not m.group().startswith(UPSTREAM_KEPT)]
+    return [m.group().rstrip("(") for m in hits]
 
 
 DOWNLOAD = re.compile(r"https://developer\.ivendnext\.com/(downloads/[^\"'\s)<>#?]+)")

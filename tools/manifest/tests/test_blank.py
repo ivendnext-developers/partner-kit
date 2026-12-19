@@ -49,6 +49,24 @@ class TheBlankApp(unittest.TestCase):
         self.assertIn("README.md", aj["blank"]["files"])
         self.assertIn("tests/test_manifest.py", aj["blank"]["files"])
 
+    def test_its_app_json_declares_the_library_id_our_hosting_fills_in(self):  # DW4-ENV
+        aj = json.loads((self.folder / "app.json").read_text("utf-8"))
+        self.assertEqual([e["name"] for e in aj["env"]], ["IVN_LIBRARY_APP"])
+        self.assertTrue(aj["env"][0]["purpose"])
+
+    def test_service_code_that_imports_a_module_outside_the_package_is_check_red_until_moved(self):  # DW4-CORE
+        with tempfile.TemporaryDirectory() as d:
+            f = combine.combine([], PREFIX, d)
+            (f / "core.py").write_text("def answer(context):\n    return {}\n", "utf-8")       # at the app root, as in film DW4
+            (f / "service" / "key.py").write_text("import json\nimport core\n\n\ndef handle(body):\n"
+                                                  "    return core.answer(json.loads(body))\n", "utf-8")
+            rc, verdict = combine.kit_check(f)
+            self.assertEqual(rc, 1, verdict)
+            self.assertIn("service/key.py imports core, but core.py is outside the package our hosting zips", verdict)
+            self.assertIn("move core.py under service/", verdict)
+            (f / "core.py").rename(f / "service" / "core.py")
+            self.assertEqual(combine.kit_check(f)[0], 0)
+
     def test_its_one_test_runs_the_kits_checker_and_passes(self):
         self.assertEqual(sorted(p.name for p in (self.folder / "tests").glob("test_*.py")), ["test_manifest.py"])
         ok, n, log = combine.run_tests(self.folder)
