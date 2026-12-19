@@ -19,11 +19,15 @@ iVendNext plans a delivery run on its own *Delivery Trip*: a vehicle, a driver a
 
 The driver taps a stop, then **Delivered**, **Refused in part** or **Not delivered**. Delivered and Refused in part need the name of the person who took the goods and a signature or a photo; Refused in part also needs how many of each line came back; both refusals need a reason. With no signal, the page keeps the proof on the phone; it goes when the signal is back, or with **Send again**. Tapping the address opens the phone's own maps app.
 
+![The driver's page on a demo site (release 26.12.0): two stops in the van's order](../samples/s76_deliveries/screenshots/01_list.png)
+
 ## Limits
 
 - The app moves no stock: the store books the return from the delivery note.
 - The page lists only today's trips; plan tomorrow's run tomorrow, or open it after midnight.
 - A photo is shrunk on the phone to send in one call.
+- The steps your app's role takes carry no condition here, so a user who holds every role is offered them under **Actions**; give each a condition only your service's write meets if that matters to the customer.
+- A planner kept to one store needs a User Permission on it with **Applicable For** your proof record type; on every document type it also bars them from the company record and the returns they book.
 
 ## Make it your own
 
