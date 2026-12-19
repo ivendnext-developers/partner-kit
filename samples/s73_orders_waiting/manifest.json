@@ -3,9 +3,9 @@
  "app": "pp_wfs",
  "prefix": "PP WFS",
  "title": "Customer orders waiting for stock",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Know when the item a customer ordered at the iVendNext POS is in stock, so the store can call them. The service's pass, every 15 minutes, follows every order taken at the till in Order mode and keeps one PP WFS Waiting Line per undelivered line, at the store that hands it over. The lines move by a workflow: Waiting while the store lacks the units; In stock once they come in, by any door (a receipt, a transfer, a count), oldest order first; Stock was there when the store had them when the line was first seen (on the install day, check those once: their stock may have come in since the order); Customer told, the staff's own step once they have called; Closed when the order line is delivered, cancelled or its order closed. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked, its sales for later delivery not yet delivered and a set's parts), less what other orders, from the web or Desk, hold there. A field on Warehouse, Customer orders: tell, names the store's person, who gets an e-mail when a line comes in stock (or, for a line already in stock, when they are named). The service reads till orders, Sales Orders, items, stock and stores with the app's own user, never a phone number or an amount (the site fetches the customer's phone onto the line), and writes only its own lines.",
+ "description": "Know when the item a customer ordered at the iVendNext POS is in stock, so the store can call them. The service's pass, every 15 minutes, follows every order taken at the till in Order mode and keeps one PP WFS Waiting Line per undelivered line, at the store that hands it over. The lines move by a workflow: Waiting while the store lacks the units; In stock once they come in, by any door (a receipt, a transfer, a count), oldest order first; Stock was there when the store had them when the line was first seen (on the install day, check those once: their stock may have come in since the order); Customer told, the staff's own step once they have called; Closed when the order line is delivered, cancelled or its order closed. Only the service moves a line between Waiting, Stock was there, In stock and Closed (each of those steps needs the mark it writes); the staff take Customer told. The workspace Customer orders waiting opens Open customer orders, the lines not yet closed. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked, its sales for later delivery not yet delivered and a set's parts), less what other orders, from the web or Desk, hold there. A field on Warehouse, Customer orders: tell, names the store's person, who gets an e-mail when a line comes in stock (or, for a line already in stock, when they are named). The service reads till orders, Sales Orders, items, stock and stores with the app's own user, never a phone number or an amount (the site fetches the customer's phone onto the line), and writes only its own lines.",
  "doctypes": [
   {
    "name": "PP WFS Waiting Line",
@@ -96,7 +96,7 @@
      "label": "Item",
      "read_only": 1,
      "options": "Item",
-     "in_list_view": 1,
+     "in_list_view": 0,
      "in_standard_filter": 1,
      "columns": 2
     },
@@ -176,7 +176,8 @@
      "read_only": 1,
      "unique": 1,
      "set_only_once": 1,
-     "description": "The order's line this follows."
+     "description": "The order's line this follows.",
+     "hidden": 1
     },
     {
      "fieldname": "tell",
@@ -192,6 +193,24 @@
      "label": "Closed because",
      "read_only": 1,
      "options": "\nDelivered\nCancelled\nOrder closed"
+    },
+    {
+     "fieldname": "store_name",
+     "fieldtype": "Data",
+     "label": "Store name",
+     "read_only": 1,
+     "hidden": 1,
+     "fetch_from": "store.warehouse_name",
+     "description": "The store's own name, for the e-mail."
+    },
+    {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "Checked move",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by the app's service just before it moves a line: Came in, Had stock, Gone again or Close. The app's own steps need it, so no person is offered them."
     }
    ]
   }
@@ -247,6 +266,7 @@
      "next_state": "PP WFS In stock",
      "allowed": "PP WFS Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Came in\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-1"
     },
     {
@@ -255,6 +275,7 @@
      "next_state": "PP WFS Stock was there",
      "allowed": "PP WFS Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Had stock\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-2"
     },
     {
@@ -263,6 +284,7 @@
      "next_state": "PP WFS Waiting",
      "allowed": "PP WFS Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Gone again\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-3"
     },
     {
@@ -271,6 +293,7 @@
      "next_state": "PP WFS Waiting",
      "allowed": "PP WFS Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Gone again\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-4"
     },
     {
@@ -287,6 +310,7 @@
      "next_state": "PP WFS Closed",
      "allowed": "PP WFS Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Close\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-6"
     },
     {
@@ -295,6 +319,7 @@
      "next_state": "PP WFS Closed",
      "allowed": "PP WFS Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Close\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-7"
     },
     {
@@ -303,6 +328,7 @@
      "next_state": "PP WFS Closed",
      "allowed": "PP WFS Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Close\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-8"
     },
     {
@@ -311,6 +337,7 @@
      "next_state": "PP WFS Closed",
      "allowed": "PP WFS Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Close\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-9"
     }
    ],
@@ -475,7 +502,7 @@
    "channel": "Email",
    "condition": "doc.workflow_state == \"PP WFS In stock\"",
    "subject": "In stock: {{ doc.item_name or doc.item }} for {{ doc.customer_name or doc.customer }}",
-   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.qty }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.ordered_on }} is in stock at {{ doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at {{ doc.selling_store }}{% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take <b>Customer told</b> from its Actions.</p>",
+   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.get_formatted(\"qty\") }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.get_formatted(\"ordered_on\") }} is in stock at {{ doc.store_name or doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at another store{% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take Customer told from its Actions.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "tell"
@@ -490,7 +517,7 @@
    "channel": "Email",
    "condition": "doc.workflow_state == \"PP WFS In stock\" and doc.tell",
    "subject": "In stock: {{ doc.item_name or doc.item }} for {{ doc.customer_name or doc.customer }}",
-   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.qty }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.ordered_on }} is in stock at {{ doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at {{ doc.selling_store }}{% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take <b>Customer told</b> from its Actions.</p>",
+   "message": "<p>{{ doc.item_name or doc.item }} ({{ doc.get_formatted(\"qty\") }} {{ doc.uom or \"\" }}) ordered by {{ doc.customer_name or doc.customer }} on {{ doc.get_formatted(\"ordered_on\") }} is in stock at {{ doc.store_name or doc.store }}. Order {{ doc.sales_order }}{% if doc.selling_store and doc.selling_store != doc.store %}, taken at another store{% endif %}.</p><p>Call them{% if doc.phone %} on {{ doc.phone }}{% elif doc.mobile %} on {{ doc.mobile }}{% else %}: no phone is kept for this customer, so look them up from the order{% endif %}, and put the item aside. Then open the line and take Customer told from its Actions.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "tell"
@@ -504,6 +531,76 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/orders_waiting.html#the-list"
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP WFS Open orders",
+   "ref_doctype": "PP WFS Waiting Line",
+   "report_type": "Report Builder",
+   "columns": [
+    "item_name",
+    "customer_name",
+    "qty",
+    "uom",
+    "store",
+    "ordered_on"
+   ],
+   "filters": [
+    [
+     "workflow_state",
+     "!=",
+     "PP WFS Closed"
+    ]
+   ],
+   "order_by": "ordered_on asc"
+  }
+ ],
+ "workspaces": [
+  {
+   "name": "PP WFS Customer orders waiting",
+   "blocks": [
+    {
+     "type": "header",
+     "data": {
+      "text": "<span class=\"h4\">Customer orders waiting</span>",
+      "col": 12
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "Each item a customer ordered at the till and is still to collect, until it is handed over. Open customer orders leaves out the closed ones, oldest order first.",
+      "col": 12
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Open customer orders",
+      "col": 4
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Every line",
+      "col": 4
+     }
+    }
+   ],
+   "shortcuts": [
+    {
+     "type": "Report",
+     "link_to": "PP WFS Open orders",
+     "label": "Open customer orders"
+    },
+    {
+     "type": "DocType",
+     "link_to": "PP WFS Waiting Line",
+     "label": "Every line"
+    }
+   ]
   }
  ],
  "registered_applications": [
@@ -589,7 +686,9 @@
     "PP WFS Close": "Close",
     "PP WFS In stock": "In stock",
     "PP WFS Order in stock": "Customer order in stock",
-    "PP WFS Order in stock, newly named": "Customer order in stock (to a newly named person)"
+    "PP WFS Order in stock, newly named": "Customer order in stock (to a newly named person)",
+    "PP WFS Customer orders waiting": "Customer orders waiting",
+    "PP WFS Open orders": "Open customer orders"
    }
   }
  ],

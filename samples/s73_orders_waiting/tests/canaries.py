@@ -70,6 +70,23 @@ CANARIES = [
      T + "SettingsTest.test_the_library_copy_needs_its_prefix"),
     ("a store-fenced user opens a line taken elsewhere", "manifest.json", '"ignore_user_permissions": 1', '"ignore_user_permissions": 0',
      M + "ManifestTest.test_a_store_fenced_user_opens_a_line_taken_at_another_store"),
+    # 0.2.0: the service's steps are its own
+    ("a step is the mark, then the step", R, '    return [dict(first, **{MARK: STEPS[state]}), dict(step, **{MARK: None})]',
+     '    return [change]', T + "ServiceStepsTest.test_a_step_is_two_writes_the_mark_then_the_step"),
+    ("close's reason goes with the step", R, '    first = {k: v for k, v in change.items() if k not in lead}',
+     '    first = {k: v for k, v in change.items() if k != "workflow_state"}',
+     T + "ServiceStepsTest.test_close_writes_its_reason_with_the_step_never_before"),
+    ("a mark left behind is cleared", R, "            change[MARK] = None\n", "            pass\n",
+     T + "ServiceStepsTest.test_a_mark_left_whose_step_is_no_longer_due_is_cleared"),
+    ("other fields ride the step out of In stock", R, '    lead = ("workflow_state", "closed_why") if state == IN_STOCK else tuple(change)',
+     '    lead = ("workflow_state", "closed_why")', T + "ServiceStepsTest.test_a_new_person_to_tell_goes_first_into_in_stock_and_with_the_step_out_of_it"),
+    ("a site on 0.1.0 is read without the mark", S, "                if e.code != 417:", "                if True:",
+     T + "ServiceStepsTest.test_a_site_still_on_the_listed_version_is_moved_in_one_write"),
+    ("the first new line is made alone", S, "        for made in self.first_alone([make(b) for b in bodies]):",
+     "        for made in self.together([make(b) for b in bodies], WRITERS) if bodies else []:",
+     T + "ServiceStepsTest.test_the_first_new_line_is_made_alone"),
+    ("Came in needs the service's mark", "manifest.json", '"condition": "doc.checked_move == \\"Came in\\" and',
+     '"condition": "True or doc.checked_move == \\"Came in\\" and', T + "ServiceStepsTest.test_no_person_takes_a_service_step"),
 ]
 
 def run(name, path, anchor, mutant, test) -> tuple[str, str]:

@@ -72,6 +72,33 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((late["value_changed"], late["condition"], late["recipients"]),
                          ("tell", f'doc.workflow_state == "{wfs.IN_STOCK}" and doc.tell', n["recipients"]))
 
+    def test_0_2_0_the_mark_is_hidden_and_the_row_id_and_item_code_are_off_screen(self):
+        mark = self.fields[wfs.MARK]
+        self.assertEqual([mark.get(k) for k in ("fieldtype", "hidden", "read_only", "no_copy")], ["Data", 1, 1, 1])
+        self.assertEqual(self.fields["order_line"].get("hidden"), 1)
+        self.assertEqual(self.fields["item"].get("in_list_view"), 0)       # said, so an update takes it off the list
+        self.assertEqual((self.fields["store_name"]["fetch_from"], self.fields["store_name"]["hidden"]),
+                         ("store.warehouse_name", 1))
+        names = [f["fieldname"] for f in self.line["fields"]]
+        self.assertEqual(names[-2:], ["store_name", wfs.MARK])             # an update adds them last: new installs too
+
+    def test_0_2_0_the_email_reads_as_the_site_writes_figures_and_names_the_store(self):
+        for n in self.m["notifications"]:
+            for part in ('doc.get_formatted("qty")', 'doc.get_formatted("ordered_on")', "doc.store_name or doc.store",
+                         "take Customer told from its Actions"):
+                self.assertIn(part, n["message"])
+            self.assertNotIn("<b>", n["message"])                           # plain text showed two spaces around it
+            self.assertNotIn("{{ doc.selling_store }}", n["message"])           # a record name, never the store's own
+
+    def test_0_2_0_open_orders_leaves_out_the_closed_lines(self):
+        r, = self.m["reports"]
+        self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]),
+                         (wfs.LINE, [["workflow_state", "!=", wfs.CLOSED]], "ordered_on asc"))
+        w, = self.m["workspaces"]
+        self.assertEqual([(s["type"], s["link_to"], s["label"]) for s in w["shortcuts"]],
+                         [("Report", r["name"], "Open customer orders"), ("DocType", wfs.LINE, "Every line")])
+        self.assertEqual(self.m["translations"][0]["words"][r["name"]], "Open customer orders")
+
     def test_the_field_on_warehouse_is_the_services(self):
         self.assertEqual([(c["dt"], c["fieldname"], c["options"]) for c in self.m["custom_fields"]],
                          [("Warehouse", wfs.field("tell"), "User")])

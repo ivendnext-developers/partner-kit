@@ -11,6 +11,11 @@ filled by another store, that store), and moves it through the app's workflow:
   Customer told        the store has called the customer (the staff's own step, in Desk).
   Closed               the order line was delivered, cancelled or its order closed (why: ``closed_why``).
 
+Every step but *Customer told* is the service's alone (0.2.0). The Administrator holds every role, so a step with no
+condition is offered to them under **Actions**: each needs ``checked_move`` naming it and the line last saved by an
+installed app's own user. The site reads a condition on the line as it was before the save, so the service moves a line
+in two writes (``mark``): the mark (with any other change), then the step, which clears it.
+
 *Waiting* moves to *In stock* only when it was *Waiting* before, and *In stock* or *Stock was there* goes back to
 *Waiting* when the units no longer cover it (sold to a walk-in before the call): a line is announced again when they
 do. *Customer told* stays until the order is collected.
@@ -40,10 +45,13 @@ INVOICE_FIELDS = ["name", "set_warehouse", "custom_sale_order_reference_number",
 FIRST_DAYS = 90                    # a first pass looks this far back for orders still open
 OVERLAP_DAYS = 1                   # each later pass reads orders from a day before the newest order it follows
 
+MARK = "checked_move"               # 0.2.0: the hidden field each service step's condition reads
+
 PREFIX = "PP WFS"
 LINE = STAFF = INTEGRATION = APP_ID = ""
 WAITING = HAD = IN_STOCK = TOLD = CLOSED = ""
 OPEN: tuple = ()
+STEPS: dict = {}                   # the next state: the mark its step's condition names (the action less the prefix)
 
 
 def use_prefix(prefix: str) -> None:
@@ -55,6 +63,8 @@ def use_prefix(prefix: str) -> None:
     WAITING, HAD, IN_STOCK = f"{PREFIX} Waiting", f"{PREFIX} Stock was there", f"{PREFIX} In stock"
     TOLD, CLOSED = f"{PREFIX} Customer told", f"{PREFIX} Closed"
     OPEN = (WAITING, HAD, IN_STOCK, TOLD)
+    STEPS.clear()
+    STEPS.update({IN_STOCK: "Came in", HAD: "Had stock", WAITING: "Gone again", CLOSED: "Close"})
 
 
 use_prefix(PREFIX)
@@ -185,6 +195,22 @@ def plan(lines: list, so: dict, stock: dict, tells: dict, fresh: set) -> list:
         nxt = next_state(ln["workflow_state"], cover[ln["name"]], ln["name"] in fresh)
         if nxt:
             change["workflow_state"] = nxt
+        if not nxt and before.get(MARK):   # a mark a lost answer left behind, its step no longer due: cleared
+            change[MARK] = None
         if change:
             out.append((ln["name"], change))
     return out
+
+
+def mark(change: dict) -> list:
+    """A planned change as the writes that make it: a state change is two (the mark, then the step, clearing the mark);
+    anything else is one. The other changed fields ride the step, except into *In stock*: there they go first, so the
+    store's person named in the same pass gets the one *Order in stock* e-mail on the step. A field changed on a line
+    still *In stock* would send *newly named* about stock that is leaving, so a step out of it carries them."""
+    state = change.get("workflow_state")
+    if not state:
+        return [change]
+    lead = ("workflow_state", "closed_why") if state == IN_STOCK else tuple(change)
+    first = {k: v for k, v in change.items() if k not in lead}
+    step = {k: v for k, v in change.items() if k in lead}
+    return [dict(first, **{MARK: STEPS[state]}), dict(step, **{MARK: None})]
