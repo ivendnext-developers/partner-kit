@@ -5,7 +5,7 @@ a merchandiser accepts (standard library only).
     a schedule ``pass`` (every 15 minutes): for each connected retailer,
         1. each *Accepted* suggestion is added to its main item's companion rows (the item saved with the ``modified`` it
            was read at, so a save someone made meanwhile refuses and the next pass tries again), and moves to *Offered*,
-           or to *Not added* with the reason;
+           or to *Not added* with the reason, in two writes (the mark the step's condition needs, then the step);
         2. once a day at 01:00 on the site's own clock, or at any pass while the last count read up to more than two
            days ago (the first install reads 13 weeks back, a day at a time, over several passes): the till's sales
            holding a main item, made since the last *Done* run, are read once with all their lines and counted into the
@@ -225,9 +225,10 @@ class Service:
     # ── 1. the accepted suggestions, added to their items ─────────────────────────────────────────────────────────
 
     def add_accepted(self, door) -> dict:
-        accepted = door.rows(btg.SUGGESTION, ["name", "main_item", "companion"],
+        accepted = door.rows(btg.SUGGESTION, ["name", "main_item", "companion", "modified"],
                              [["workflow_state", "=", btg.ACCEPTED]])
         out = {"offered": 0, "not_added": 0, "later": 0}
+        STEP = {btg.OFFERED: "Added", btg.NOT_ADDED: "Refused"}      # the mark each step's condition names
         if not accepted:
             return out
         items = {r["name"]: r for r in self.batched(
@@ -237,7 +238,18 @@ class Service:
             by_main.setdefault(s["main_item"], []).append(s)
 
         def move(s, state, why=""):
-            door.update(btg.SUGGESTION, s["name"], {"workflow_state": state, "why_not": why})
+            """0.2.0: the two steps out of *Accepted* are offered to no person. Each step's condition asks that
+            ``checked_move`` names it and that the suggestion was last saved by an installed app's own user, and the site
+            reads it on the suggestion as it was before the save. So a move is two writes: the mark (with the reason),
+            then the step, each carrying the ``modified`` read, so a save someone made meanwhile refuses and the next pass
+            tries again. A person who saves the suggestion is its last saver, so no person meets the condition. The mark is
+            written only once the companion row is on the item (or the reason known), so a mark left by a lost answer
+            says what is true, and the next pass, which reads every *Accepted* suggestion again, moves it. On a site still
+            on 0.1.0 the suggestion has no such field and its steps no condition: the mark changes nothing."""
+            marked = door.update(btg.SUGGESTION, s["name"], {"checked_move": STEP[state], "why_not": why,
+                                                            "modified": s.get("modified")})
+            door.update(btg.SUGGESTION, s["name"], {"workflow_state": state, "checked_move": None,
+                                                    "modified": (marked or {}).get("modified") or s.get("modified")})
 
         def one(main, mine):
             def run():

@@ -57,7 +57,7 @@ More: the [recipe](../../recipes/bought_together.md).
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read and write its suggestions, tallies and runs, and move a suggestion through the workflow's two service steps (*Added*, *Refused*);
+- on the record types the app adds, read and write its suggestions, tallies and runs, and move a suggestion through the workflow's two service steps (*Added*, *Refused*). Each step needs the mark the service writes once the companion row is on the item or the reason is known (*Checked move*, hidden) and the suggestion last saved by the app's own user, so no person, the Administrator included, is offered them under **Actions**;
 - from `role_rights`, read POS Invoice (the till's sales and their items' codes; never a customer, a price or an amount), Item Group, System Settings (the site's time zone), and read and write Item (to add a companion row: the item is saved with the `modified` it was read at, so a save someone made meanwhile refuses and the next pass tries again).
 
 ## Run it
@@ -94,6 +94,13 @@ The tests: `python3 -m unittest discover -s samples/s77_bought_together/tests -p
 The app's prefix is a setting (`BTG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. A copy moves no records: its first count reads the last 13 weeks of till sales again.
 
 ## Versions
+
+### 0.2.0
+
+- *Added* and *Refused* are the service's alone. The Administrator holds every role, so 0.1.0 offered them both under **Actions** on an accepted suggestion: a hand *Added* left it *Offered* with no companion row on the item, so the till never offered it and it was never suggested again. Each step now needs the service's mark and its own save; the service moves a suggestion in two writes (the mark, then the step).
+- The merchandisers' e-mail names the list's **Status** column.
+- Deploy the 0.2.0 service before you update a site's manifest: the 0.1.0 service moves a suggestion in one write, which the new conditions refuse (it stays *Accepted* until the new service's pass). The 0.2.0 service moves suggestions on a site still on 0.1.0 as before.
+- An update brings the two conditions with the workflow. On release 26.12.0 it writes the workflow again, so a change you made in the Workflow Builder is replaced; from 27.1.0 a workflow you changed is left as it is and **What changes** names the two steps: give *Added* and *Refused* their conditions yourself, as the recipe shows.
 
 ### 0.1.0
 
