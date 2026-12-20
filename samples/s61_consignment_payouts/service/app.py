@@ -14,8 +14,8 @@ answers presses.
 
 For the pressed payout it reads, with the app's own integration user's key (that user's rights, never the pressing
 user's): the payout, its consignor's share and *Consigned since*, the consignor's payouts (one draft a consignor), the consignor's items
-(each one's own share), every till sale line and Desk invoice line of those items, those sales' headers, the lines other
-payouts already hold, and the lines of the consignor's paid payouts with their sales' state (``consign.work_out``).
+(each one's own share), every till sale line and Desk invoice line of those items, those sales' headers (a till order and
+its hand-over are no sale: 1.5.0), the lines other payouts already hold, and the lines of the consignor's paid payouts with their sales' state (``consign.work_out``).
 Since 1.2.0 a consignor may be a Supplier on *Cost per unit sold* terms: the press then also reads the supplier's buying
 Item Prices for those items. Every press reads each line's tax (v16: the invoice's Item Wise Tax Detail rows; the
 customers' release: each tax row's ``item_wise_tax_detail``), shown on the statement and never owed. The reads start at
@@ -44,6 +44,7 @@ CSG_PREFIX (default PP CSG; IVENDNEXT CSG for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import concurrent.futures
 import datetime
 import http.client
 import json
@@ -74,13 +75,17 @@ APP_USERS = ("@integration.example", "@integration.invalid")   # an installed ap
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
 RIGHTS_KINDS = ("PermissionError", "WorkflowPermissionError")   # a 417 that is a rights problem;
                                      # any other 417 (a value the site refused) takes the site's own did-not-answer words
-CHUNK = 200                          # names a read: fewer reads in the press's time, the address still short
+CHUNK_BYTES = 2400                   # a long "in" list is cut by its bytes in the address: a retailer's site refuses a
+                                     # request line over 4,094 bytes, and every press would then fail
+READERS = 4                          # a long list's reads at once, so a busy supplier's press stays inside its time
 READ_S = 6                           # one read may take this long, within BUDGET_S; the site waits 10 seconds at most,
                                      # and a hosted function's cold start (about 2.5 s, APPF run 9) comes first
 SHARES_A_PRESS = 50                  # consignors given their list share by one press (fill_shares)
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
 LINE_READ = ["name", "parent", "item_code", "item_name", "qty", "stock_qty", "base_net_amount"]
-HEAD_READ = {"POS Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "return_against"],
+OF_LINE = "pos_invoice_item"         # on a till return's line and on a hand-over's: the sale's or the order's line it is of
+HEAD_READ = {"POS Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "return_against",
+                             "transaction_mode"],
              "Sales Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "return_against",
                                "is_consolidated"]}
 CONSIGNOR_READ = ["name", "share", "since"]
@@ -186,6 +191,19 @@ class Tenant:
         return self._data("POST", doctype, body)
 
 
+def chunks(names, size: int = CHUNK_BYTES) -> list[list]:
+    """``names`` cut into lists that each take at most ``size`` bytes in an address."""
+    out, cur, n = [], [], 0
+    for v in names:
+        w = len(urllib.parse.quote(json.dumps(v))) + 4          # the comma and the space after it
+        if cur and n + w > size:
+            out.append(cur)
+            cur, n = [], 0
+        cur.append(v)
+        n += w
+    return out + [cur] if cur else out
+
+
 def tenant_of(url: str, key: str) -> Tenant:
     """A retailer's door from the key the retailer's site handed over ("<api key>:<api secret>")."""
     api_key, _, api_secret = key.partition(":")
@@ -234,13 +252,30 @@ class Service:
             raise TenantError("the press ran out of time")
         return min(READ_S, rest)
 
-    def _in(self, door, doctype, fields, field, names, t0, filters=(), parent=None) -> list:
-        """``rows`` for a long list of names, ``CHUNK`` a read."""
-        names, out = sorted(set(names)), []
-        for i in range(0, len(names), CHUNK):
-            out += door.rows(doctype, fields, list(filters) + [[field, "in", names[i:i + CHUNK]]], parent=parent,
+    def _in(self, door, doctype, fields, field, names, t0, filters=(), parent=None, table=None) -> list:
+        """``rows`` for a long list of names, cut so each address is short (``chunks``), ``READERS`` reads at once.
+        ``table``: the field is on this table of the record's, not on the record."""
+        def read(some):
+            return door.rows(doctype, fields, list(filters) + [([table] if table else []) + [field, "in", some]], parent=parent,
                              timeout=self.left(t0))
-        return out
+        parts = chunks(sorted(set(names)))
+        if len(parts) < 2:
+            return read(parts[0]) if parts else []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(parts))) as pool:
+            return [r for got in pool.map(read, parts) for r in got]
+
+    def orders_paid(self, door, recent: list[dict], t0: float) -> set:
+        """The till orders and deliveries among the sales these paid lines name: a version before 1.5.0 paid them beside
+        the invoice. Read by the lines' items, so a consignor's months of payouts take a read or two, not one a sale."""
+        mine = [r for r in recent if r.get("sale_type") == "POS Invoice" and r.get("kind") in (consign.SALE, consign.RETURN)
+                and r.get("sale") and r.get("item_code")]
+        if not mine:
+            return set()
+        first = min(str(r.get("posting_date") or "")[:10] for r in mine)
+        got = self._in(door, "POS Invoice", ["name"], "item_code", {r["item_code"] for r in mine}, t0, table="POS Invoice Item",
+                       filters=[["docstatus", "!=", 0], ["transaction_mode", "in", list(consign.NOT_SOLD)]]
+                       + ([["posting_date", ">=", first]] if first else []))
+        return {r.get("name") for r in got} & {r["sale"] for r in mine}
 
     def taxes(self, door, typ: str, lines: list[dict], heads: dict, t0: float) -> dict:
         """``{sale line: its tax in the company's currency}`` for these lines. v16 keeps it in the invoice's Item Wise Tax
@@ -341,9 +376,12 @@ class Service:
         for typ in consign.SALE_TYPES:
             cancelled[typ] = {r.get("name") for r in door.rows(typ, ["name"], [["docstatus", "=", 2]] + since_cancel,
                                                                  timeout=self.left(t0)) if r.get("name")}
-        names = sorted(set().union(*cancelled.values()))
+        # 1.5.0: and a till order or its delivery that an earlier version paid: never a sale, so its balance is settled too
+        orders = self.orders_paid(door, recent_lines, t0)
+        names = sorted(set().union(orders, *cancelled.values()))
         settled = [r for r in self._in(door, consign.LINE, PAID_READ, "sale", names, t0, parent=consign.PAYOUT)
-                   if r.get("parent") in all_paid and r.get("sale") in cancelled.get(r.get("sale_type"), ())] \
+                   if r.get("parent") in all_paid and (r.get("sale") in cancelled.get(r.get("sale_type"), ())
+                                                       or (r.get("sale_type") == "POS Invoice" and r.get("sale") in orders))] \
             if names and all_paid else []
         lines, heads, taxes = [], {}, {}
         # a line is read once it is submitted or changed after the window began: ``modified``, which a submit rewrites
@@ -353,9 +391,10 @@ class Service:
             got = []
             if items:
                 rest = sorted(set(items) - late)
-                got = self._in(door, typ + " Item", LINE_READ, "item_code", rest, t0,
+                asked = LINE_READ + ([OF_LINE] if typ == "POS Invoice" and cost else [])
+                got = self._in(door, typ + " Item", asked, "item_code", rest, t0,
                                filters=[["docstatus", "!=", 0]] + window, parent=typ) if rest else []
-                got += self._in(door, typ + " Item", LINE_READ, "item_code", sorted(late), t0,
+                got += self._in(door, typ + " Item", asked, "item_code", sorted(late), t0,
                                 filters=[["docstatus", "!=", 0]] + from_since, parent=typ) if late else []
             lines += [dict(r, sale_type=typ) for r in got]
             parents = {r.get("parent") for r in got if r.get("parent")}
@@ -365,12 +404,21 @@ class Service:
                 heads[(typ, h.get("name"))] = h
             origins = {h.get("return_against") for (t, _), h in heads.items()
                        if t == typ and h.get("is_return") and h.get("return_against")}
-            if origins and consign.is_cost(con.get("terms")):     # a return is priced on its sale's day
-                day_of = {o.get("name"): o.get("posting_date")
-                          for o in self._in(door, typ, ["name", "posting_date"], "name", origins, t0)}
+            if origins and cost:        # a return is priced on its sale's day
+                sold = {o.get("name"): o for o in self._in(
+                    door, typ, ["name", "posting_date"] + (["transaction_mode"] if typ == "POS Invoice" else []), "name",
+                    origins, t0)}
                 for (t, _), h in heads.items():
-                    if t == typ and h.get("return_against") in day_of:
-                        h["origin_date"] = day_of[h["return_against"]]
+                    if t == typ and h.get("return_against") in sold:
+                        h["origin_date"] = sold[h["return_against"]].get("posting_date")
+                # the till's return of an order names the order: its units were sold the day they were handed over
+                back = [r for r in lines if r["sale_type"] == typ and (sold.get((heads.get((typ, r.get("parent"))) or {})
+                        .get("return_against")) or {}).get("transaction_mode") == consign.ORDER]
+                days = self._in(door, typ, ["posting_date as day", f"`tab{typ} Item`.{OF_LINE} as line"], "item_code",
+                                {r["item_code"] for r in back}, t0, table=typ + " Item",
+                                filters=[["docstatus", "=", 1], ["transaction_mode", "=", consign.DELIVERY]]) if back else []
+                for r in back:
+                    r["origin_date"] = consign.handed_over(r, days, heads[(typ, r["parent"])].get("posting_date"))
         keys = [str(r["name"]) for r in lines if r.get("name")]
         held = self._in(door, consign.LINE, HOLD_READ, "sale_row", keys, t0, parent=consign.PAYOUT) if keys else []
         states = {r.get("name"): r.get("workflow_state") or consign.DRAFT
@@ -548,6 +596,8 @@ class Service:
             words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on "
                      f"{consign.owed_words(p.get('sales_total'), cur)} sold since the last payout, up to {upto}. "
                      f"Payout {name} is a draft: whoever pays consignors finds it under Payouts on this form.")
+            if consign.EARLY in str(p.get("summary") or ""):
+                words += " It takes back what earlier payouts paid twice."
         self.fill_shares(door, t0)
         # the figures, and the consignor refreshed with them: never open_record, which the site refuses for a presser who
         # may not read payouts (the walk of 14 Dec: a shop's Role Permissions Manager copy had replaced the app's rights)

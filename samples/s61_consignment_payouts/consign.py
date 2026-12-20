@@ -23,8 +23,14 @@ A **sold line** is a line of a submitted till sale (POS Invoice) or of a submitt
 day's combined invoice (Sales Invoice, ``is_consolidated`` 0: the combined invoice repeats the till's lines), in the
 payout's company, dated from the consignor's *Consigned since* to the payout's *Up to*. Its amount is ``base_net_amount``: after discounts, before tax, in the
 company's currency. A return's line is negative. A sale's line (its ``sale_row``) on any payout that is not Cancelled is never put on another.
+**An order is paid once, when its goods are handed over** (1.5.0). The till books an order as a POS Invoice in mode *Order*, a
+change of it as another, and the hand-over as a third in mode *Delivery*; none of them is the sale (``NOT_SOLD``). The
+hand-over also books a Sales Invoice of its own (``is_consolidated`` 0): that is the sale, and its line is the one paid. A
+sale paid in full at the till and handed over later has no such invoice: the sale's own line is paid, on its own day. The
+product's own rule: its till day's closing and its *Total POS Sales* count the same lines.
 **Settled by balance:** for each sale line this consignor was paid on (lines of their PAID payouts in the company), the
-parts add up to what they were paid on it. When the sale is cancelled and that balance is not 0, one line settles it:
+parts add up to what they were paid on it. When the sale is cancelled, or the line was never a sale (a till order or its
+delivery, which the versions before 1.5.0 paid beside the invoice), and that balance is not 0, one line settles it:
 *Taken back* (the balance, negative) or *Correction* (positive: a take-back was paid and the payout that paid the sale
 was cancelled since, or a paid return's own invoice was cancelled). Its key (``sale_line``) is the sale line's with ``/``
 and the count of paid lines after it: unique within a payout (two payouts may reuse one; nothing keys on it across
@@ -49,6 +55,9 @@ PAID_MOVE, NOT_PAID = "Paid", "Not paid"   # 1.4.0: the checked_move the service
 HOOK = "PP CSG Pay check"            # the step's webhook: its name is its secret's name at connect
 LOCK_RULE = "PP CSG payout locked once paid"
 SALE_TYPES = ("POS Invoice", "Sales Invoice")
+ORDER, DELIVERY = "Order", "Delivery"
+NOT_SOLD = (ORDER, DELIVERY, "Quotation")  # a POS Invoice's transaction_mode: an order (and its changes and its cancel), its
+                                         # hand-over, a quotation. What the hand-over sold is on its own Sales Invoice
 SALE, RETURN, TAKEN_BACK, CORRECTION = "Sale", "Return", "Taken back", "Correction"
 SHARE_TERMS, COST_TERMS = "Share of the sale", "Cost per unit sold"
 SETTLE_DAYS = 120                        # a paid payout's counted lines are checked for this many days after its pay
@@ -122,6 +131,9 @@ def consignor_of(body: dict) -> tuple[str, str]:
         raise ValueError("not a consignor")
     user = ctx.get("user")
     return rec["name"], user if isinstance(user, str) else ""
+
+
+EARLY = "Earlier payouts paid"         # how the summary begins what it says of till orders paid too early or twice
 
 
 def owed_words(v, currency: str = "") -> str:
@@ -223,8 +235,8 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
 
     ``items``: ``{item code: {"item_name", "share"}}`` (the consignor's items, their own share as the site holds it);
     ``lines``: sale lines, each ``{"sale_type", "name", "parent", "item_code", "item_name", "qty", "base_net_amount"}``;
-    ``heads``: ``{(sale type, sale): {"docstatus", "company", "posting_date", "is_return", "is_consolidated"}}``, for these
-    lines' sales and the settled lines' sales; ``holds``: ``holds_of`` for these lines (any consignor's payouts);
+    ``heads``: ``{(sale type, sale): {"docstatus", "company", "posting_date", "is_return", "is_consolidated",
+    "transaction_mode"}}`` (the mode on a POS Invoice only), for these lines' sales and the settled lines' sales; ``holds``: ``holds_of`` for these lines (any consignor's payouts);
     ``settled``: the lines of THIS consignor's PAID payouts in the company; ``since``: the consignor's *Consigned since*,
     before which no sale is theirs (an item named to them later keeps its earlier sales off their payouts).
     ``terms``: the consignor's terms; at *Cost per unit sold*, ``prices`` is ``{item code: [the supplier's buying Item
@@ -257,7 +269,7 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
         if code not in shares or typ not in SALE_TYPES or not head or not ln.get("name") or not day:
             continue
         if head.get("docstatus") != 1 or head.get("company") != company or day > up_to or (since and day < since) \
-                or (typ == "Sales Invoice" and head.get("is_consolidated")):
+                or (typ == "Sales Invoice" and head.get("is_consolidated")) or head.get("transaction_mode") in NOT_SOLD:
             continue
         key = str(ln["name"])
         amount = money(ln.get("base_net_amount"))
@@ -267,7 +279,7 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
         if cost:                     # a return is priced on the day its units were sold (its sale's date)
             units = money(ln.get("stock_qty") if ln.get("stock_qty") not in (None, "") else ln.get("qty"))
             uom = (items.get(code) or {}).get("stock_uom") or ""
-            priced = date_of(head.get("origin_date")) or day
+            priced = date_of(ln.get("origin_date")) or date_of(head.get("origin_date")) or day
             unit_cost, why = cost_on(prices.get(code) or [], priced, uom, currency)
             if units is None or unit_cost is None:
                 missing.append((code, priced, uom, why))
@@ -287,10 +299,11 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
     for r in settled:                # what this consignor was paid, sale line by sale line
         if _row(r):
             paid.setdefault(_row(r), []).append(r)
-    for key, got in paid.items():    # a cancelled sale's balance settled once, whatever the item or window now
-        first = got[0]
+    for key, got in paid.items():    # the balance of a cancelled sale, or of a line that never was one, settled once,
+        first = got[0]               # whatever the item or window now
         head = heads.get((first.get("sale_type"), first.get("sale")))
-        if not head or head.get("docstatus") != 2:
+        ordered = (head or {}).get("transaction_mode") in NOT_SOLD
+        if not head or (head.get("docstatus") != 2 and not ordered):
             continue
         part = sum((money(r.get("payout")) or Decimal(0) for r in got), Decimal(0))
         if part == 0:
@@ -301,7 +314,7 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
                     "posting_date": str(first.get("posting_date") or "")[:10], "item_code": first.get("item_code"),
                     "item_name": first.get("item_name") or "", "qty": 0, "sale_amount": -sold,
                     "share": money(first.get("share")) or Decimal(0), "payout": -part,
-                    "unit_cost": money(first.get("unit_cost")) or None, "tax_amount": None})
+                    "unit_cost": money(first.get("unit_cost")) or None, "tax_amount": None, "ordered": ordered})
     out.sort(key=lambda r: (r["posting_date"], r["sale_type"], r["sale"], r["sale_line"]))
     return out, ""
 
@@ -329,6 +342,16 @@ def _no_cost(missing: list[tuple], supplier: str, currency: str) -> str:
     return (f"Item {code} sold on {day.isoformat()} has no buying price from {supplier}{unit} that day: the agreed cost. "
             f"Add it (Item Price, Buying, supplier {supplier}, valid from on or before that day), then work the payout "
             f"out again.")
+
+
+def handed_over(line: dict, days: list, returned) -> str | None:
+    """The day a till order's returned line was handed over: the day its units were sold, so the day its agreed cost is of.
+    ``days``: ``{"line": the order's line, "day"}`` of every hand-over; the latest on or before the return wins (an order
+    handed over in visits)."""
+    end = date_of(returned)
+    mine = sorted(str(d["day"])[:10] for d in days if d.get("line") and d.get("line") == line.get("pos_invoice_item")
+                  and date_of(d.get("day")) and (not end or date_of(d["day"]) <= end))
+    return mine[-1] if mine else None
 
 
 def window_from(mine: list[dict], cancelled_lines: list[dict]) -> datetime.date | None:
@@ -441,6 +464,10 @@ def summary_of(rows: list[dict], left: int, currency: str = "", cost: bool = Fal
     owed = (f"owed to {supplier} at the agreed cost {part:,.2f}{cur}" if cost
             else f"the consignor's share {part:,.2f}{cur}")
     body = f"{_n(len(rows), 'line', 'lines')}: {', '.join(kinds)}. Sold for {sales:,.2f}{cur}; {owed}."
+    early = [r for r in rows if r.get("ordered")]
+    if early:                        # what a version before 1.5.0 paid on till orders and their deliveries
+        body += (f" {EARLY} {_n(len(early), 'line', 'lines')} of till orders too early or twice: this puts that "
+                 f"right ({totals(early)[1]:,.2f}{cur}). An order is paid once, when it is handed over.")
     tax = sum((r["tax_amount"] for r in rows if r.get("tax_amount") is not None), Decimal(0))
     if supplier and tax:
         body += f" Tax on these sales {tax:,.2f}{cur}, not part of the payout."

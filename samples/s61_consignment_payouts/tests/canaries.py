@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, R, S, C = "test_service.ServiceTest.", "test_many_shops.ManyShops.", "test_rules.", "service/app.py", "consign.py"
 U, V, W = "test_supplier.SupplierService.", "test_supplier.", "test_supplier.ThriftUnchanged."
 F = "test_supplier.SupplierFolds."
+O, P, A = "test_orders.AnOrderIsPaidOnce.", "test_orders.WhatAnEarlierVersionPaid.", "test_orders.EveryAddress."
 
 CANARIES = [
     ("the signature is checked", S, "        if not secrets or all(consign.verify(ts, sig, raw, s) for s in secrets):",
@@ -50,7 +51,7 @@ CANARIES = [
     ("never before Consigned since", C, " or (since and day < since)", "", R + "WorkOut.test_a_sale_before_consigned_since_is_never_theirs"),
     ("the service passes Consigned since", S, 'consign.date_of(con.get("since")), terms=', 'None, terms=',
      T + "test_s1_work_out_writes_the_owed_lines_and_totals"),
-    ("never the till day's combined invoice", C, ' \\\n                or (typ == "Sales Invoice" and head.get("is_consolidated")):', ":",
+    ("never the till day's combined invoice", C, ' \\\n                or (typ == "Sales Invoice" and head.get("is_consolidated")) or ', " or ",
      T + "test_s1_work_out_writes_the_owed_lines_and_totals"),
     ("a held line is never taken again", C, "        if key in holds or amount is None:", "        if amount is None:",
      T + "test_s3_a_line_another_payout_holds_is_left_and_a_cancelled_payouts_is_taken"),
@@ -58,7 +59,7 @@ CANARIES = [
     ("a payout is no hold on itself", C, " or p == this or", " or", T + "test_s4_pay_marks_it_paid_once_every_line_is_checked"),
     ("a paid hold wins over a draft's", C, "        if k not in out or st == PAID:", "        if k not in out:",
      R + "Holds.test_a_paid_payout_wins_over_a_draft_holding_the_same_line"),
-    ("only a cancelled sale's balance is settled", C, '        if not head or head.get("docstatus") != 2:', "        if not head:",
+    ("only a cancelled sale's balance is settled", C, '        if not head or (head.get("docstatus") != 2 and not ordered):', "        if not head:",
      R + "WorkOut.test_a_held_line_is_left_and_a_cancelled_sale_settles_its_paid_balance_once"),
     ("a balance of 0 is settled", C, "        if part == 0:\n            continue\n", "",
      R + "WorkOut.test_a_held_line_is_left_and_a_cancelled_sale_settles_its_paid_balance_once"),
@@ -129,14 +130,14 @@ CANARIES = [
      "            part = cost_amount(units, unit_cost)", F + "test_a_case_of_24_is_paid_and_printed_as_24_units"),
     ("a cost to the cent, half away from zero", C, "    return (qty * unit_cost).quantize(CENT, rounding=ROUND_HALF_UP)",
      "    return (qty * unit_cost).quantize(CENT, rounding=ROUND_HALF_EVEN)", V + "CostOn.test_cost_amount_to_the_cent_half_away_from_zero"),
-    ("a return priced on its sale's day", C, '            priced = date_of(head.get("origin_date")) or day', "            priced = day",
+    ("a return priced on its sale's day", C, 'priced = date_of(ln.get("origin_date")) or date_of(head.get("origin_date")) or day', "priced = day",
      F + "test_a_return_is_priced_on_its_sales_day_not_its_own"),
     ("the window is on modified, which a submit rewrites", S, '        window = [["modified", ">=", floor.isoformat()]] if floor else []',
      '        window = [["creation", ">=", floor.isoformat()]] if floor else []', F + "test_a_draft_invoice_submitted_after_the_pay_is_owed_next_time"),
     ("an item named late is read in full", S, "                and str(r.get(\"modified\") or \"\")[:10] >= start.isoformat()}", "                and False}",
      F + "test_an_item_named_after_the_pay_brings_its_earlier_sales"),
-    ("an old take-back still settles", S, "                   if r.get(\"parent\") in all_paid and r.get(\"sale\")",
-     "                   if r.get(\"parent\") in paid and r.get(\"sale\")", F + "test_a_take_back_whose_paying_payout_is_old_never_flips"),
+    ("an old take-back still settles", S, "                   if r.get(\"parent\") in all_paid and (r.get(\"sale\")",
+     "                   if r.get(\"parent\") in paid and (r.get(\"sale\")", F + "test_a_take_back_whose_paying_payout_is_old_never_flips"),
     ("every missing price named", C, "    if len(rows) > 1:", "    if False:", F + "test_the_refusals_name_what_to_add"),
     ("the latest valid from wins", C, "    top = max(s for s, _ in valid)", "    top = min(s for s, _ in valid)",
      V + "CostOn.test_the_latest_valid_from_on_the_day_wins"),
@@ -255,6 +256,27 @@ CANARIES += [   # 1.4.0: no person takes a payout to Paid unchecked (the walk of
      "            return _warning(why)\n        self.left(t0)", "test_service.NoUncheckedPaidTest.test_n10_a_refused_press_clears_a_mark_left_behind"),
     ("a second delivery pays as the mark's payer", S, '                    who = p.get("paid_by") or ""\n', "                    pass\n",
      "test_service.NoUncheckedPaidTest.test_n11_a_second_delivery_after_the_mark_pays_as_the_person_who_took_pay"),
+    ("an order is not a sale", C, 'NOT_SOLD = (ORDER, DELIVERY, "Quotation")', 'NOT_SOLD = (DELIVERY, "Quotation")',
+     O + "test_o1_an_order_not_handed_over_owes_nothing"),
+    ("a hand-over is not a second sale", C, 'NOT_SOLD = (ORDER, DELIVERY, "Quotation")', 'NOT_SOLD = (ORDER, "Quotation")',
+     O + "test_o2_handed_over_it_is_paid_once_on_the_hand_overs_own_invoice"),
+    ("a quotation is not a sale", C, 'NOT_SOLD = (ORDER, DELIVERY, "Quotation")', "NOT_SOLD = (ORDER, DELIVERY)",
+     O + "test_o7_a_quotation_sells_nothing_and_a_till_sale_with_no_mode_does"),
+    ("the till sale's mode is read", S, '"return_against",\n                             "transaction_mode"],', '"return_against"],',
+     O + "test_o1_an_order_not_handed_over_owes_nothing"),
+    ("a return of an order is priced at its hand-over", S, 'r["origin_date"] = consign.handed_over(', 'r["x"] = consign.handed_over(',
+     O + "test_o8_a_return_of_an_order_is_priced_on_the_day_it_was_handed_over"),
+    ("the visit before the return prices it", C, '(not end or date_of(d["day"]) <= end)', "True",
+     O + "test_o9_handed_over_in_visits_the_latest_before_the_return_prices_it"),
+    ("what was paid on an order is taken back", C, 'head.get("docstatus") != 2 and not ordered)', 'head.get("docstatus") != 2)',
+     P + "test_p1_paid_three_times_the_next_payout_takes_two_back_once"),
+    ("the paid orders are looked for", S, "orders = self.orders_paid(door, recent_lines, t0)", "orders = set()",
+     P + "test_p3_a_supplier_paid_per_unit_the_same"),
+    ("an ordinary sale already paid is never taken back", S, '["transaction_mode", "in", list(consign.NOT_SOLD)]]', '["docstatus", "!=", 0]]',
+     P + "test_p5b_only_orders_and_hand_overs_are_read"),
+    ("the summary says why", C, "    if early:                        #", "    if False:                        #",
+     P + "test_p1_paid_three_times_the_next_payout_takes_two_back_once"),
+    ("a long list is cut by its bytes", S, "CHUNK_BYTES = 2400 ", "CHUNK_BYTES = 6000 ", A + "test_a1_every_address_stays_under_the_sites_limit"),
 ]
 
 

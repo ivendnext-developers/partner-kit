@@ -250,7 +250,7 @@ class SupplierService(unittest.TestCase):
         self.s.payout("SUP-P-2", consignor="S1")
         self.press(name="SUP-P-2")
         flt = [r for r in self.s.reads if r[1] == "POS Invoice" and r[2] == ("name",)]
-        self.assertEqual(len(flt), 1)
+        self.assertEqual(len(flt), 2)                # the cancelled sales, and (1.5.0) the paid lines' till orders
         self.assertEqual(self.lines("SUP-P-2"), {"m2/1": ("Taken back", 0, None, -0.9, None)})
 
 class SupplierFolds(unittest.TestCase):
