@@ -97,10 +97,7 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 
 ## Versions
 
-### 0.1.1
-
-- Manifest 0.1.1, words only: *From*'s help says what a named *To* does. Blank, it is the first day of the four whole weeks that end with *To*'s week; it named the weeks before this one, whatever *To* said. An update writes the words; the service and its package are unchanged.
-
 ### 0.1.0
 
 - First version in the kit: the *Not today* taps on sales (Sale or Order mode, not returns) and on POS days, by store, week and item, beside the store's stock today, one line record each; worked out store after store by a press and a pass every 15 minutes; the report *Lost sales by store and week*.
+- Manifest 0.1.1, words only: *From*'s help says what a named *To* does. Blank, it is the first day of the four whole weeks that end with *To*'s week; it named the weeks before this one, whatever *To* said. An update writes the words; the service and its package are unchanged.
