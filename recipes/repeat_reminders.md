@@ -9,8 +9,8 @@ Nothing in the till or in iVendNext knows that an item is bought again: a sale i
 ## Steps
 
 1. Add a field on Item, *Lasts (days per unit)* (a number: 0.5 for a tablet taken twice a day). On a template it covers the variants that leave it blank: read the marked templates' variants (`variant_of`) once a pass.
-2. Make a record type of your own, one record per customer and item: the customer, the item, the store of the last sale, the last sale, when, the units bought and returned, the days per unit and the date it is due. Fetch the customer's name and phones onto it (`fetch_from`), so a store can call.
-3. Put a workflow on it, with a step for each move your service makes (held by your app's own role) and one for the staff (*Done*).
+2. Make a record type of your own, one record per customer and item: the customer, the item, the store of the last sale, the last sale, when, the units bought and returned, the days per unit and the date it is due. Fetch the customer's name and phones onto it (`fetch_from`), so a store can call. Add a hidden, read-only text field for the mark your service writes before each step (S78's `checked_move`).
+3. Put a workflow on it, with a step for each move your service makes (held by your app's own role) and one for the staff (*Done*). Give each service step a condition only your service's save meets. S78's *Due soon* reads `doc.checked_move == "Due soon" and (doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))`: the mark, and the record last saved by an installed app's own user. *Bought again* and *Close* read the same with their own name. A condition is read on the record as it was before the save, so the service writes the mark first, then takes the step in a second write that clears it; any other write the service makes to a record clears a mark a lost answer left behind.
 4. Make a second record type for the reminder: the customer, the store, the date, the mobile and e-mail, and the channels allowed. **Give it no item field**: the retailer's message is written from its fields, so it can never name a medicine.
 5. A hosted function on an hourly schedule: read the marked items, the tills' walk-in customers (each POS Profile's *Customer*) and the site's clock (System Settings *Time Zone*); read the till's sales and returns of those items (one read with the child table's fields, filtered on the line's item); move the records; make the day's reminders in the store's hours.
 
@@ -20,11 +20,11 @@ The due record type's list, in Desk, is the list: one row per customer and item,
 
 ![A record Due, Actions open on Done](../samples/s78_repeat_reminders/screenshots/02_record.png)
 
-A user who holds every role, such as the retailer's administrator, is also offered your service's own steps under **Actions**. Taken by hand, *Due soon* puts a record on the list and on the next reminder however far ahead its date, and *Close* takes it off the list with no reason. Tell the retailer to leave them, or give each of them a condition on a field only your service writes (see [approvals](approvals.md) for conditions).
+A user who holds every role, such as the retailer's administrator, holds your app's own role too, so a service step with no condition is offered to them under **Actions**. Taken by hand, *Due soon* puts a record on the list and on the next reminder however far ahead its date, and *Close* takes it off the list with no reason. The condition in step 3 keeps those steps your service's alone (see [approvals](approvals.md) for conditions).
 
 ## The dates
 
-- A record is due on its last sale's date plus the units bought (in the stock unit, less any returned) times the days one unit lasts.
+- A record is due on its last sale's date plus the units bought (in the stock unit, less any returned) times the days one unit lasts, to the nearest day: say how a half day counts (S78 counts it as a day, so 5 tablets taken twice a day are due in 3 days, never in 2).
 - Read sales from a week before the newest sale you follow (a till offline for days sends its sales with their own dates), and an item you follow for nobody yet from further back (S78: 180 days), so a newly marked item finds its customers.
 - The newest sale wins: compare the sale's date and time, never its name. A sale read twice moves nothing.
 - A return against the record's last sale takes its units off: read all the returns of that sale afresh each time, so a return read twice is counted once.

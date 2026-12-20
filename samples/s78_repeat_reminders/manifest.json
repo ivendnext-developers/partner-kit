@@ -3,9 +3,9 @@
  "app": "pp_rpt",
  "prefix": "PP RPT",
  "title": "Repeat purchase and refill reminders",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. On each item bought again (a monthly medicine, a box of daily lenses) the retailer sets Lasts (days per unit), a field the app adds on Item; on a variant's template it covers the variants. The service's hourly pass reads the till's sales of those items (never the walk-in customer) and keeps one PP RPT Item Due per customer and item, due on the sale's date plus units times days. The records move by a workflow: Waiting; Due within 3 days of the date; Done, the staff's own step once they have put stock aside or spoken to the customer; Closed when 30 days pass with no new sale (Lapsed) or every unit of the sale is returned (Returned). A newer sale moves a record back to Waiting. Between 09:00 and 18:00 on the site's clock it makes one PP RPT Reminder a day for each customer with an item due who agreed to Repeat purchase reminders in the Consent app, on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store, never the item: the retailer's own Notification on it sends the message. The service reads the repeat items, the till's sales and returns of them, the tills' walk-in customers, customers' phone and e-mail, and their consents, with the app's own user, keeps nothing, and writes only its own records.",
+ "description": "Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. On each item bought again (a monthly medicine, a box of daily lenses) the retailer sets Lasts (days per unit), a field the app adds on Item; on a variant's template it covers the variants. The service's hourly pass reads the till's sales of those items (never the walk-in customer) and keeps one PP RPT Item Due per customer and item, due on the sale's date plus units times days. The records move by a workflow: Waiting; Due within 3 days of the date; Done, the staff's own step once they have put stock aside or spoken to the customer; Closed when 30 days pass with no new sale (Lapsed) or every unit of the sale is returned (Returned). A newer sale moves a record back to Waiting. Only the service moves a record to Due, back to Waiting or to Closed: no person, the Administrator included, is offered those steps. Between 09:00 and 18:00 on the site's clock it makes one PP RPT Reminder a day for each customer with an item due who agreed to Repeat purchase reminders in the Consent app, on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store, never the item: the retailer's own Notification on it sends the message. The service reads the repeat items, the till's sales and returns of them, the tills' walk-in customers, customers' phone and e-mail, and their consents, with the app's own user, keeps nothing, and writes only its own records.",
  "doctypes": [
   {
    "name": "PP RPT Item Due",
@@ -60,7 +60,7 @@
      "label": "Customer",
      "read_only": 1,
      "options": "Customer",
-     "in_list_view": 1,
+     "in_list_view": 0,
      "columns": 2,
      "description": "The customer who bought the item at the till."
     },
@@ -97,7 +97,7 @@
      "label": "Item",
      "read_only": 1,
      "options": "Item",
-     "in_list_view": 1,
+     "in_list_view": 0,
      "in_standard_filter": 1,
      "columns": 2
     },
@@ -106,7 +106,9 @@
      "fieldtype": "Data",
      "label": "Item name",
      "read_only": 1,
-     "fetch_from": "item.item_name"
+     "fetch_from": "item.item_name",
+     "in_list_view": 1,
+     "columns": 2
     },
     {
      "fieldname": "store",
@@ -126,7 +128,7 @@
      "read_only": 1,
      "in_list_view": 1,
      "columns": 1,
-     "description": "The last sale's date, plus the units bought (less any returned) times the days one unit lasts."
+     "description": "The last sale's date, plus the units bought (less any returned) times the days one unit lasts, to the nearest day (a half day counts as a day)."
     },
     {
      "fieldname": "column_sale",
@@ -187,6 +189,15 @@
      "label": "Closed because",
      "read_only": 1,
      "options": "\nLapsed\nReturned"
+    },
+    {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "Checked move",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by the app's service just before it moves a record: Due soon, Bought again or Close. The app's own steps need it, so no person is offered them."
     }
    ]
   },
@@ -320,7 +331,7 @@
    "label": "Lasts (days per unit)",
    "insert_after": "stock_uom",
    "non_negative": 1,
-   "description": "For an item customers buy again on a cycle: how many days one unit of its stock unit lasts (30 for a monthly pack; 0.5 for a tablet taken twice a day). Blank or 0: not a repeat item. On a template, it covers the variants that leave it blank."
+   "description": "For an item customers buy again on a cycle: how many days one unit of its stock unit lasts (30 for a monthly pack; 0.5 for a tablet taken twice a day: the due date is rounded to the nearest day, a half day up). Blank or 0: not a repeat item. On a template, it covers the variants that leave it blank."
   }
  ],
  "workflows": [
@@ -358,6 +369,7 @@
      "next_state": "PP RPT Due",
      "allowed": "PP RPT Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Due soon\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-1"
     },
     {
@@ -374,6 +386,7 @@
      "next_state": "PP RPT Waiting",
      "allowed": "PP RPT Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Bought again\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-3"
     },
     {
@@ -382,6 +395,7 @@
      "next_state": "PP RPT Waiting",
      "allowed": "PP RPT Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Bought again\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-4"
     },
     {
@@ -390,6 +404,7 @@
      "next_state": "PP RPT Waiting",
      "allowed": "PP RPT Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Bought again\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-5"
     },
     {
@@ -398,6 +413,7 @@
      "next_state": "PP RPT Closed",
      "allowed": "PP RPT Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Close\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-6"
     },
     {
@@ -406,6 +422,7 @@
      "next_state": "PP RPT Closed",
      "allowed": "PP RPT Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Close\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-7"
     },
     {
@@ -414,6 +431,7 @@
      "next_state": "PP RPT Closed",
      "allowed": "PP RPT Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Close\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-8"
     }
    ],
