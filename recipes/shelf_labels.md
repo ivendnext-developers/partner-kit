@@ -24,7 +24,7 @@ It adds nothing to the till and no record type of its own.
    ![A store's warehouse with its Shelf label format set](../samples/s72_shelf_labels/screenshots/01_store_format.png)
 4. **Each morning,** open *Item Label Printing* (the **Retail** side menu), open each list marked *Price changes* since you last printed, oldest first, and press **Print Labels** on each. It sends the list to the **iVendNext Label Printing Utility** on that computer and shows nothing on screen: if no labels come out, start that program and press again.
 
-   ![A store's label list with the Price changes mark and Price changes up to, for a user with that store's permission](../samples/s72_shelf_labels/screenshots/02_store_lists.png)
+   ![A store's label list with the Price changes mark, its format, its store and Price changes up to, for a user with that store's permission](../samples/s72_shelf_labels/screenshots/02_store_lists.png)
 
    ![A list made by the app: the store, its label format, Price changes up to, and each item at its new price](../samples/s72_shelf_labels/screenshots/03_list.png)
 
