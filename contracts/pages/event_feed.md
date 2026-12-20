@@ -109,10 +109,36 @@ One event:
 | anything else | `<record type in lower case, spaces as _>.<raw event>` |
 | a record deleted since the event was written | `<record type in lower case, spaces as _>.deleted` (`pos_invoice.deleted`); a virtual record type's reads by its raw event |
 
-⚠ **Two things that book sales twice if missed.** The day's roll-up Sales Invoices (`is_consolidated = 1`)
-produce events too and read `invoice.booked`: if you follow both POS Invoice and Sales Invoice, skip the
-roll-ups. And `at` is when the change committed: an offline sale's events appear when the till drains it,
-which can be hours after the customer left.
+⚠ **What books a sale twice if missed.**
+
+- **The day's roll-up.** The Sales Invoices that combine the till's sales (`is_consolidated = 1`) produce events too and
+  read `invoice.booked`. If you follow both POS Invoice and Sales Invoice, skip them.
+- **A till order (a layaway too).** One order can be three submitted documents or more, each with the same goods on it and each with
+  `docstatus` 1: the order (a POS Invoice whose `transaction_mode` is `Order`), its hand-over (a POS Invoice in mode
+  `Delivery`) and the hand-over's own Sales Invoice (`is_consolidated` 0). An order the customer changed stays
+  submitted too: the new order names it in `custom_pos_recall_reference`. Each of these till documents reads
+  `sale.booked`, and a cancelled order reads `return.booked`: the event carries no payload, so read the document's
+  `transaction_mode` before you count it.
+- **A sale paid in full and handed over later.** The hand-over is a POS Invoice in mode `Delivery` here too, with the
+  sale's goods on it again and no Sales Invoice of its own.
+
+To count what sold, each line once, on the day it sold: take the POS Invoices whose `transaction_mode` is **not**
+`Order`, `Delivery` or `Quotation`, and the Sales Invoices with `is_consolidated` 0. An order then counts when it is
+handed over, as it was last changed; an order still waiting, or cancelled, does not count. In a list read:
+
+```
+/api/resource/POS Invoice?filters=[["docstatus","=",1],["transaction_mode","not in",["Order","Delivery","Quotation"]]]
+/api/resource/Sales Invoice?filters=[["docstatus","=",1],["is_consolidated","=",0]]
+```
+
+Reading the POS Invoices alone? Then an order has to count on one of its own documents: count the order, leaving out
+every order that a later order (`transaction_mode` `Order`, `is_return` 0) names in `custom_pos_recall_reference`, and
+skip `Delivery` (the sample `samples/s70_supplier_funding/` does this). An order's hand-over and its return name the
+order in that field too: never leave it out for those. A return is a document of its own with `is_return` 1 and its amounts below
+zero, and a cancelled order is such a return in mode `Order`.
+
+**`at` is when the change committed:** an offline sale's events appear when the till drains it, which can be hours after
+the customer left.
 
 ## 4. Every refusal, in the product's words
 

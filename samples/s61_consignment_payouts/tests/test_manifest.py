@@ -79,12 +79,17 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("Pay this payout", paying["update_value"])
         note = self.pay["paying_note"]
         self.assertEqual((note.get("read_only"), note["depends_on"]), (1, f'eval:doc.workflow_state=="{P} Paying"'))
-        (order,) = [p for p in self.m["property_setters"] if p["property"] == "field_order"]
-        names = json.loads(order["value"])
+        order = {p["doc_type"]: json.loads(p["value"]) for p in self.m["property_setters"] if p["property"] == "field_order"}
         fields = [f["fieldname"] for f in self.types[f"{P} Payout"]["fields"]]
-        self.assertEqual(names, ["consignor", "summary", "paying_note", "pay_refused", "lines"])
-        self.assertEqual([n for n in fields if n in names], names)        # a fresh install's order is the same
+        self.assertEqual(order[f"{P} Payout"], fields)      # 1.5.0: an updated site shows a fresh install's order, every field
         self.assertEqual(fields[fields.index("summary") + 1:fields.index("summary") + 3], ["paying_note", "pay_refused"])
+
+    def test_a_line_shows_its_sale_in_the_list_after_the_date(self):
+        order = {p["doc_type"]: json.loads(p["value"]) for p in self.m["property_setters"] if p["property"] == "field_order"}
+        fields = {f["fieldname"]: f for f in self.types[f"{P} Payout Line"]["fields"]}
+        self.assertEqual(sorted(order[f"{P} Payout Line"]), sorted(fields))
+        self.assertEqual(order[f"{P} Payout Line"][:4], ["posting_date", "kind", "sale", "item_code"])
+        self.assertEqual(fields["sale"].get("in_list_view"), 1)
 
     def test_no_two_steps_leave_one_state_by_one_action(self):
         """A user holding both roles would land on the last one (the step's own lookup): never the app's own Pay."""
