@@ -59,10 +59,11 @@ ivn try
 Manifest 0.4.0. From 1.0.0 to 1.2.6 an order's ingredients came off stock twice.
 
 - **An order's ingredients come off once, on the day it is handed over.** The till books an order and its hand-over as two sales, and a change as a third; all of them were issued, and the food sales and the food cost were doubled with them. An order waiting or cancelled now takes nothing, a changed order takes what was handed over, and a sale paid in full and collected later takes its food on the day it is collected.
-- A paid sale given back before it is collected counts nothing. A *No Onion* on an order holds at its hand-over (the onion came off).
+- A paid sale given back before it is collected counts nothing. A *No Onion* on an order now holds at its hand-over; before, the onion still came off.
 - An order that an earlier version issued when it was placed is not issued again at its hand-over: only what a change added is. Its issue's note says *taken off stock when it was ordered*.
-- What earlier versions took twice stays taken: count those ingredients, and the count puts the stock right.
-- A long menu or a busy week no longer asks for an address longer than a site accepts.
+- An order the back office delivers in Desk, with a Delivery Note and no hand-over at a till, takes nothing: book its ingredients by hand. (Until 1.2.6 they came off when it was placed.)
+- What earlier versions took twice stays taken: count those ingredients, and the count puts the stock right. The food sales, the food cost and *Sales by item* of those days stay as they were.
+- **Work out food cost** works for a kitchen of any size. A site refuses a request line over 4,094 bytes, so more than about a hundred ingredients in the period got no answer; a long *Short* issue and a company of many tills met the same limit.
 
 ### 1.2.6
 

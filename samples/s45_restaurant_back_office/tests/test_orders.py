@@ -185,6 +185,36 @@ class Orders(unittest.TestCase):
         self.issue(shop)
         self.assertEqual((self.buns(shop), self.food(shop)), (0, 0))
 
+    def test_p9_a_hand_over_on_an_old_issue_still_short_counts_what_was_taken_at_the_order(self):
+        for status in ("Short", "Refused", "Pending"):
+            with self.subTest(status):
+                shop = self.shop(order("O1", 10, day="2026-10-20"), handed("D1", "O1", 10, day="2026-10-21"),
+                                 sale("S1", [line("S1-1", 3)], day="2026-10-21"), stock={"BUN": 0, "PATTY": 0})
+                self.old(shop, "RBO-O", [self.was("O1", 10)])
+                self.old(shop, "RBO-D", [self.was("D1", 10), self.was("S1", 3)], status)
+                self.issue(shop)                                    # the store is still out of stock
+                self.issue(shop)
+                shop.stock.update(BUN=20, PATTY=20)
+                self.issue(shop)
+                self.issue(shop)
+                self.assertEqual((self.buns(shop), self.food(shop)), (3, 1040))         # 10 at the order, 3 now
+
+    def test_p10_an_order_on_an_issue_left_out_is_issued_at_its_hand_over(self):
+        shop = self.shop(order("O1", 2), handed("D1", "O1", 2))
+        self.old(shop, "RBO-OLD", [self.was("O1", 2)], "Left out")
+        self.issue(shop)
+        self.assertEqual(self.buns(shop), 2)                        # the manager's *Left out* took nothing off stock
+
+    def test_p11_a_site_whose_records_are_older_than_1_2_0_still_books(self):
+        back = sale("R1", [line("R1-1", -2, "Sale Return", custom_original_transaction_mode="FulFillment", pos_invoice_item="S1-1")],
+                    "Sale Return", is_return=1)
+        shop = self.shop(order("O1", 2), handed("D1", "O1", 3), sale("S1", [line("S1-1", 2, "FulFillment")]), back, old_records=True)
+        was = self.was("O1", 2)
+        was.pop("row")
+        self.old(shop, "RBO-OLD", [was])
+        code, out = self.issue(shop)
+        self.assertEqual((code, self.buns(shop), self.food(shop)), (200, 1, 240), out)
+
     def test_q1_an_ordinary_day_costs_no_new_reads(self):
         shop = fs.FakeTenant()
         self.issue(shop)
@@ -193,7 +223,23 @@ class Orders(unittest.TestCase):
 
 
 class Addresses(unittest.TestCase):
-    """A site refuses a request line over 4,094 bytes: every long read is cut to fit, whatever the names' length."""
+    """A site refuses a request line over 4,094 bytes: every long read is cut to fit, whatever the names' length (the
+    stand-in shop refuses a longer one too)."""
+
+    def test_u2_a_kitchen_of_three_hundred_ingredients_is_short_and_works_out_its_food_cost(self):
+        parts = [f"INGREDIENT WITH A LONG NAME {i:03d}" for i in range(300)]
+        shop = fs.FakeTenant(sales=[sale(f"ACC-PSINV-2026-{i:05d}", [line(f"row-{i}", 1, item="FEAST")], pos_profile=f"Till number {i}")
+                                    for i in range(150)], stock={})
+        shop.items.update({p: {"is_stock_item": 1, "stock_uom": "Kg"} for p in parts}, FEAST={"is_stock_item": 0, "default_bom": "BOM-FEAST"})
+        shop.boms["BOM-FEAST"] = {"docstatus": 1, "is_active": 1, "quantity": 1, "items": [{"item_code": p, "stock_qty": 1} for p in parts]}
+        svc = Orders.svc(self, shop)
+        self.assertIn("short of stock", Orders.press(self, svc, "/press/issue", "PP RBO Settings", [fs.CO])[1]["message"]["body"])
+        shop.ledger = [{"item_code": p, "actual_qty": -1, "stock_value_difference": -1, "voucher_type": "Sales Invoice", "voucher_no": "x"}
+                       for p in parts]
+        shop.recos = {f"MAT-RECO-2026-{i:05d}": [] for i in range(200)}
+        shop.foodcosts = {"FC": {"name": "FC", "company": fs.CO, "store": fs.STORE, "from_date": TODAY, "to_date": TODAY}}
+        code, out = Orders.press(self, svc, "/press/foodcost", "PP RBO Food Cost", ["FC"])
+        self.assertEqual((code, len(shop.foodcosts["FC"]["lines"])), (200, 300), out)
 
     def test_u1_every_part_of_a_long_read_fits_and_none_is_lost(self):
         for name in ("ACC-PSINV-2026-{:05d}", "CAFÉ CRÈME & BRÛLÉE, LARGE — {:05d}", "x" * 130 + "{:05d}"):

@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/restaurant_back_office.md
 sample: samples/s45_restaurant_back_office
 request: -
-verified: 2026-10-23 · bench
+verified: 2026-12-21 · bench
 related: food-cost-by-recipe, sales-by-item-server-day-part, allergens-on-till-and-receipt
 ---
 ## What you build

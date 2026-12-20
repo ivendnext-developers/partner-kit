@@ -47,7 +47,7 @@ class FakeTenant:
     base, _url, _query = "https://cafe.example", app.Tenant._url, staticmethod(app.Tenant._query)   # the address it would read
 
     def __init__(self, sales=None, stock=None, settings_=None, refuse=None, stale_lock=0, lose_answer=0,
-                 refuse_entry=None):
+                 refuse_entry=None, old_records=False):
         self.settings = {CO: settings_ or settings()}
         self.sales = sales if sales is not None else [
             {"name": "S1", "posting_date": "2026-10-22", "posting_time": "12:00:00", "owner": "ana@x",
@@ -62,6 +62,7 @@ class FakeTenant:
         self.open_checks, self.places = {}, {}                   # the till's checks of tables and tabs (Retail Open Check)
         self.ledger, self.recos = [], {}
         self.refuse, self.stale_lock, self.lose_answer, self.refuse_entry = refuse, stale_lock, lose_answer, refuse_entry
+        self.old_records = old_records          # the app's records as before 1.2.0: an issue line names no till row
         self.n = itertools.count(1)
         self.calls = []
 
@@ -87,6 +88,10 @@ class FakeTenant:
 
     def rows(self, doctype, fields, filters, parent=None, or_filters=()):
         self._gate(f"LIST {doctype}")
+        size = len(f"GET {self._url(doctype, self._query(fields, filters, parent, or_filters))} HTTP/1.1")
+        assert size <= 4094, f"a site refuses a request line of {size} bytes"
+        if self.old_records and "row" in fields + [f[0] for f in filters]:
+            raise app.TenantError(f"LIST {doctype} -> HTTP 417", 417, "DataError")     # a field this site's records lack
         if doctype == "POS Invoice":
             return [{k: s.get(k) for k in fields} for s in self.sales if asked(s, filters)]
         if doctype == "POS Invoice Item":

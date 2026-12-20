@@ -87,9 +87,11 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
    | `Order` | ordered (a change books the order again, and a cancellation books it below zero) | no |
    | `FulFillment` | paid for now, handed over later | no |
    | `Delivery` | the hand-over of either | yes, on its own day and at its own store |
-   | `Sale Return`, `Item Return` | a return | yes, unless its `custom_original_transaction_mode` is `Order` or `FulFillment` and no `Delivery` line names the same `pos_invoice_item`: those goods never left |
+   | `Sale Return` | a return of a till sale | yes, unless its `custom_original_transaction_mode` is `Order` or `FulFillment` and no `Delivery` line names the same `pos_invoice_item`: those goods never left |
+   | `Item Return` | a return with no receipt | yes |
+   | `Quotation` | a quote | no |
 
-   The sample's `handed_over` in `backoffice.py` is that rule: copy it into any app that counts goods when they leave the store. Two more things to know: a hand-over's choice (*No Onion*) still names the **order's** row of its dish, so match it through `pos_invoice_item`; and a site refuses a request line over 4,094 bytes, so cut a long list of names by its length in the address, never by a count.
+   In the sample's `backoffice.py`, `handed_over` is the rule for a line and `unreturned` finds the returns to check: copy both into any app that counts goods when they leave the store. Two more things to know: a hand-over's choice (*No Onion*) still names the **order's** row of its dish, so match it through `pos_invoice_item`; and a site refuses a request line over 4,094 bytes, so cut a long list of names by its length in the address, never by a count.
 
 <a id="food-cost"></a>
 5. **A food cost record type** (a company, a store, from, to; the totals and a table for each ingredient, read only) with a **Work out food cost** button. The button's service:
@@ -124,6 +126,8 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
 - An issue booked at the press after a delivery is dated that day, not the sales' day.
 - Only till sales; a returned dish takes nothing back; a dish that is itself a stock item is never opened.
 - An order's ingredients leave at its hand-over, whole, on that day: an order cooked the day before and collected today comes off today. A sale paid in full and collected later is in *Number of sales* on both days, with its food sales on the second.
+- An order the back office delivers in Desk, with a Delivery Note and no hand-over at a till, takes nothing: its ingredients are booked by hand. (Counting it needs *Read* on Delivery Note.)
+- The site needs the standard Stock Entry Type *Material Issue*. Where it is missing (a site set up in another language has it under its own name), every issue is *Refused* with *Could not find Stock Entry Type*: make one with that name and that purpose, then press again.
 - An ingredient counted in whole units takes whole quantities: a recipe using half a bun is refused by iVendNext and named on the issue.
 - The kitchen ticket does not print the allergens. The till shows at most three extra item fields for each theme, and the field has room for 140 characters.
 - The service never takes up a sale older than the look-back. A till sale canceled after its issue keeps its issue. A sale canceled and amended in Desk, with its date left as it was, is not issued again.

@@ -323,9 +323,8 @@ class Service:
                     continue
                 if e.kind == SHORT:
                     parts = issue["parts"]
-                    bins = door.rows("Bin", ["item_code", "actual_qty"],
-                                     [["warehouse", "=", issue["issue_from"]],
-                                      ["item_code", "in", [p["item_code"] for p in parts]]])
+                    bins = door.rows_in("Bin", ["item_code", "actual_qty"], "item_code", [p["item_code"] for p in parts],
+                                        [["warehouse", "=", issue["issue_from"]]])
                     short = bo.short_of(parts, {b["item_code"]: b.get("actual_qty") for b in bins})
                     why = bo.short_note(short, issue["issue_from"]) if short else \
                         ("Not issued: the shop refused it for want of stock. " + e.said)[:500]
@@ -346,9 +345,21 @@ class Service:
         if self._made(door, issue):
             return "issued"
         lines = issue.get("lines") or []
-        here = {r["name"] for r in door.rows_in(TILL_LINE, ["name"], "name", [ln["row"] for ln in lines if ln.get("row")],
-                                                [["transaction_mode", "in", list(bo.STILL_HERE)]], parent=TILL)}
-        lines = [ln for ln in lines if ln.get("row") not in here]
+        rung = {r["name"]: r for r in door.rows_in(TILL_LINE, ["parent", "name", "item_code", "qty", "stock_qty", "net_amount",
+                                                              "transaction_mode"], "name",
+                                                   [ln["row"] for ln in lines if ln.get("row")], parent=TILL)}
+        lines = [ln for ln in lines if bo.handed_over(rung.get(ln.get("row")) or {})]
+        # a hand-over's lines as the till holds them, less what an earlier issue took when it was ordered: worked out
+        # from the till's own figures at every try, never from what an earlier try left
+        visits = door.rows_in(TILL, ["name", "custom_deliver_against"], "name",
+                              {r["parent"] for r in rung.values() if r.get("transaction_mode") == "Delivery"})
+        went = [r for r in rung.values() if r["parent"] in {v["name"] for v in visits}]
+        if visits and self._taken_at_the_order(door, visits, went):
+            left = {r["name"]: r for r in went}
+            for ln in lines:
+                r = left.get(ln.get("row"))
+                if r:
+                    ln.update(qty=bo.num(r.get("stock_qty")) or bo.num(r.get("qty")), amount=round(bo.num(r.get("net_amount")), 2))
         sold = {"lines": lines, "food_sales": round(sum(bo.num(ln.get("amount")) for ln in lines), 2)}
         self._recipes(door, {ln.get("item_code") for ln in lines if ln.get("item_code")}, items, boms)
         for ln in lines:
@@ -451,8 +462,7 @@ class Service:
             for c in checks.values():           # the table's own name (Table 12), as the till shows it
                 c["place_label"] = tables.get(c.get("place")) or ""
             profiles = sorted({x["pos_profile"] for x in sales if x.get("pos_profile")})
-            stores = {r["name"]: r.get("warehouse") for r in door.rows("POS Profile", ["name", "warehouse"],
-                                                                       [["name", "in", profiles]])} if profiles else {}
+            stores = {r["name"]: r.get("warehouse") for r in door.rows_in("POS Profile", ["name", "warehouse"], "name", profiles)}
             self._recipes(door, {ln.get("item_code") for ln in lines if ln.get("item_code")}, items, boms)
             groups = bo.group_lines(sales, lines, items, stores, s.get("day_parts") or [], s.get("kitchen_store") or "",
                                     checks)
@@ -504,7 +514,22 @@ class Service:
         return self._answer(out, left)
 
     @staticmethod
-    def _unreturned(door, lines: list):
+    def _counted(door, field: str, names) -> list:
+        """The lines an issue of the app has counted, whose ``field`` is one of ``names``. Only an issue that booked its
+        stock (or had none to book) counts: one Pending, Short, Refused or Left out took nothing."""
+        issue, line = bo.dt("Issue"), bo.dt("Issue Line")
+        fields = ["parent", "sale", "item_code", "qty", "row"]
+        try:
+            named = door.rows_in(line, fields, field, names, parent=issue)
+        except TenantError as e:        # a site whose records are older than 1.2.0: its lines name no till row
+            if e.code in (None, 401, 403) or e.code >= 500:
+                raise
+            named = door.rows_in(line, fields[:-1], field, names, parent=issue) if field != "row" else []
+        done = {r["name"] for r in door.rows_in(issue, ["name"], "name", {r["parent"] for r in named},
+                                                [["status", "in", ["Issued", "Nothing to issue"]]])}
+        return [r for r in named if r["parent"] in done]
+
+    def _unreturned(self, door, lines: list):
         """Marks the returned lines of goods that never left the store (an order or a paid sale given back before its
         hand-over) to be left out, as the line they give back is, unless an earlier version's issue counted that one."""
         back = bo.unreturned(lines)
@@ -512,33 +537,29 @@ class Service:
             left = {r["pos_invoice_item"] for r in door.rows_in(
                 TILL_LINE, ["pos_invoice_item"], "pos_invoice_item", back,
                 [["docstatus", "=", 1], ["transaction_mode", "=", "Delivery"]], parent=TILL)}
-            left |= {r["row"] for r in door.rows_in(bo.dt("Issue Line"), ["row"], "row", set(back) - left, parent=bo.dt("Issue"))}
+            left |= {r["row"] for r in self._counted(door, "row", set(back) - left)}
             for row in set(back) - left:
                 for ln in back[row]:
                     ln["left_out"] = 1
 
-    @staticmethod
-    def _taken_at_the_order(door, sales: list, lines: list) -> set:
+    def _taken_at_the_order(self, door, sales: list, lines: list) -> set:
         """Until 1.3.0 an issue took an order's ingredients when it was placed. A hand-over of such an order (or of the one
         that replaced it, or of a paid sale) issues only what that issue did not take (``backoffice.less_taken``).
-        Returns the hand-overs it touched. An issue still Short or Refused took nothing, and lets those lines go."""
+        Returns the hand-overs it touched. It can go once no order placed before 2026-12-21 is still to be handed over."""
         order_of = {x["custom_deliver_against"]: x["custom_deliver_against"] for x in sales if x.get("custom_deliver_against")}
         todo = set(order_of)
         while todo:                     # the orders each one replaced, back to the first
             found = door.rows_in(TILL, ["name", PREVIOUS], "name", todo, [["transaction_mode", "=", "Order"], [PREVIOUS, "is", "set"]])
             todo = {r[PREVIOUS] for r in found} - set(order_of)
             order_of.update((r[PREVIOUS], order_of[r["name"]]) for r in found if r[PREVIOUS] in todo)
-        named = door.rows_in(bo.dt("Issue Line"), ["parent", "sale", "item_code", "qty", "row"], "sale", order_of,
-                             parent=bo.dt("Issue"))
+        named = self._counted(door, "sale", order_of)
         if not named:
             return set()
-        stuck = {r["name"] for r in door.rows_in(bo.dt("Issue"), ["name"], "name", {r["parent"] for r in named},
-                                                 [["status", "in", ["Short", "Refused"]]])}
         here = {r["name"] for r in door.rows_in(TILL_LINE, ["name"], "parent", order_of,
                                                 [["transaction_mode", "in", list(bo.STILL_HERE)]], parent=TILL)}
         taken: dict = {}
         for r in named:                 # an issue line from before 1.2.0 names no till row
-            if r["parent"] not in stuck and (not r.get("row") or r["row"] in here) and bo.num(r.get("qty")) > 0:
+            if (not r.get("row") or r["row"] in here) and bo.num(r.get("qty")) > 0:
                 key = (order_of[r["sale"]], r.get("item_code"))
                 taken[key] = taken.get(key, 0.0) + bo.num(r["qty"])
         if not taken:
@@ -635,16 +656,14 @@ class Service:
                            [["warehouse", "=", store], ["is_cancelled", "=", 0], ["posting_date"] + span])
         recos = [r["name"] for r in door.rows("Stock Reconciliation", ["name"],
                                               base + [["purpose", "=", "Stock Reconciliation"]])]
-        counts = door.rows("Stock Reconciliation Item", ["item_code", "qty", "current_qty", "amount_difference"],
-                           [["parent", "in", recos], ["warehouse", "=", store]], parent="Stock Reconciliation") \
-            if recos else []
+        counts = door.rows_in("Stock Reconciliation Item", ["item_code", "qty", "current_qty", "amount_difference"], "parent",
+                              recos, [["warehouse", "=", store]], parent="Stock Reconciliation")
         # every store-day's sales: a day still Short has eaten its food (the count finds it), so it counts its sales too
         sold = sum(bo.num(r.get("food_sales")) for r in door.rows(
             bo.dt("Issue"), ["food_sales"], [["company", "=", company], ["issue_from", "=", store],
                                              ["posting_date"] + span]))
         codes = sorted({r["item_code"] for r in ledger + counts if r.get("item_code")})
-        uoms = {r["name"]: r.get("stock_uom") for r in door.rows("Item", ["name", "stock_uom"],
-                                                                 [["name", "in", codes]])} if codes else {}
+        uoms = {r["name"]: r.get("stock_uom") for r in door.rows_in("Item", ["name", "stock_uom"], "name", codes)}
         got = bo.food_cost(ledger, ours, other, counts, sold, uoms)
         when = _now_utc(self.now).isoformat(timespec="seconds")
         try:
@@ -672,7 +691,7 @@ class Service:
             known += [w for w in bo.words_of(r.get("allergens")) if w.lower() not in {k.lower() for k in known}]
         tpls = sorted({m["variant_of"] for m in items.values() if m.get("variant_of")} - set(items))
         if tpls:
-            for r in door.rows("Item", ["name", f"{bo.FIELD}_allergens"], [["name", "in", tpls]]):
+            for r in door.rows_in("Item", ["name", f"{bo.FIELD}_allergens"], "name", tpls):
                 items.setdefault(r["name"], r)
         own = {k: v.get(f"{bo.FIELD}_allergens") for k, v in items.items()}
         # an ingredient that is a variant with none of its own carries its template's (the till would show nothing for
