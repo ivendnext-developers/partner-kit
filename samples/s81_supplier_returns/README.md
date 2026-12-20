@@ -2,6 +2,8 @@
 
 This app follows each return to a supplier until the supplier's credit arrives. A store returns goods to the supplier as it does today: on the handheld, against the goods receipt they came on, or in iVendNext Desk with **Create › Purchase Return** on the receipt. Either way the return is a Purchase Receipt marked as a return, and it posts the stock as before. When it is submitted, the app's automation flow makes one **Return follow-up** within two minutes, with its own number, which shows the return, the goods receipt it came from, the supplier, the store, the date, the value and the return's remarks. Nothing is hosted: the flow runs on the retailer's own site.
 
+![A follow-up on a demo site (release 26.12.0) made from a handheld return: the return, the goods receipt it came from, the supplier, the store and the value, collected by the supplier's driver](screenshots/01_collected.png)
+
 The follow-up moves by a workflow the retailer can change in the Workflow Builder:
 
 | State | When | Who |
@@ -40,13 +42,13 @@ More: the [recipe](../../recipes/supplier_returns.md).
 **The customer sets, in this order:**
 
 1. The role **PP SRT Buyer** (*Supplier returns buyer*) for head office's buyers, with no store permission, so they see every store's returns.
-2. The role **PP SRT Store** (*Supplier returns store*) for store staff who hand goods to suppliers, each with a user permission on their own store's warehouse, as for other stock work: they see only their store's returns.
-3. Nothing to set for the workspace **Supplier returns**: it shows for everyone who reads the follow-ups, with **Waiting for credit** and the number of returns waiting. Store staff also find a return's follow-up under the return's **Connections**.
+2. The role **PP SRT Store** (*Supplier returns store*) for store staff who hand goods to suppliers, each with a user permission on their own store's warehouse, as for other stock work, beside the Desk role they already use for stock (such as **Stock User**): they see only their store's returns, and record *Collected* in Desk.
+3. Nothing to set for the workspace **Supplier returns**: it shows for everyone who reads the follow-ups, with **Waiting for credit** and the number of returns waiting. Store staff also find a return's follow-up under the return's **Connections**. Desk does not add the workspace to its menu: search Desk for **Supplier returns** and choose **Open Supplier returns Workspace**.
 4. To change the 14 days, open the notification whose subject begins *Still no credit* (its ID is `PP SRT Return still open`) and change **Days Before or After**.
 
 What the app's own user may do, and no more: make a follow-up when a return is submitted. The install shows it: read and write on Purchase Receipt (the install gives a flow's user write on the record type that starts it; this flow reads the return and changes nothing on it) and create, read and write on the follow-up. It makes no key. *PP SRT Store* reads Purchase Receipt, so a store's person opens the return from its follow-up; *PP SRT Buyer* reads Purchase Receipt too, and picks a Supplier, a store or a debit note in a filter or a field (Select only).
 
-The app books nothing. The return posts the stock as before, and your accounts book the supplier's credit as before (a debit note made from the return, in iVendNext Desk or in your accounting system); the follow-up's *Credit amount* is a note for the buyer. A supplier returns no money through it. It needs iVendNext on version 16: a version 15 site refuses the whole app. The customers' release 26.12.0 has no automation flows: there the install warns *'automation_flows' is not a kind this product installs* and installs the rest, so no follow-up is made by itself, and the buyer adds one for each return with **+ Add Return follow-up**.
+The app books nothing. The return posts the stock as before, and your accounts book the supplier's credit as before (a debit note made from the return, in iVendNext Desk or in your accounting system); the follow-up's *Credit amount* is a note for the buyer. A supplier returns no money through it. It needs iVendNext on version 16: a version 15 site refuses the whole app. The customers' release 26.12.0 has no automation flows: there the install warns *'automation_flows' is not a kind this product installs* and installs the rest, so no follow-up is made by itself, and the buyer adds one for each return with **+ Add Return follow-up**; with no flow to run, it makes no app user either.
 
 ## Run it
 
@@ -62,6 +64,8 @@ The tests: `python3 -m unittest discover -s samples/s81_supplier_returns/tests -
 - Open a submitted goods receipt, press **Create › Purchase Return**, keep one line and submit. Within two minutes the return's **Connections** lists one **Return follow-up**; open it: *Raised*, with the supplier, store and value.
 - As store staff, open it, type **Collected by**, save, and press **Actions › Collected**.
 - As the buyer, type the supplier's **Credit note number**, save, and press **Actions › Credited**. It leaves **Waiting for credit**.
+
+  ![The supplier's answer on a credited follow-up on a demo site: the supplier's reference, the credit note's number, date and amount](screenshots/02_credited.png)
 - To stop new follow-ups, search Desk for **Automation Flow**, open *PP SRT Follow a return to a supplier* and untick **Enabled**. A return made meanwhile gets its follow-up by hand: the buyer presses **+ Add Return follow-up** on the list and picks the return.
 
 ## What it does not do
