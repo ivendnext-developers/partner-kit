@@ -1,4 +1,4 @@
-"""S57 0.2.0's laptop tests: what a donation-door walk asked for. A way in from Desk (the
+"""S57 0.2.0 and 0.2.1's laptop tests: what a donation-door walk asked for. A way in from Desk (the
 Donations page: the list, No receipt yet, the report, today's count); a Receipt choice (never a tick) that keeps a donor
 who wanted none off No receipt yet; the receipt's words (Donation, Door, 1 Box); a count of today's donations. No
 receipt for no goods is in test_manifest; the donor's name stays typed (test_manifest).
@@ -59,6 +59,23 @@ class DoorTest(unittest.TestCase):
         self.assertEqual(r["filters"], [["workflow_state", "=", f"{P} Received"], ["receipt", "=", "Wanted"]])
         self.assertEqual(r["order_by"], "received_on asc")
         self.assertLessEqual(set(r["columns"]) - {"name"}, set(F))
+
+    def test_a_customer_donor_is_named_in_both_reports(self):
+        # 0.2.1, the walk of 19 Dec: a customer donor's Donor is blank, so both reports show the customer's name beside it
+        for name in (f"{P} No receipt yet", f"{P} Donations"):
+            cols = REPORTS[name]["columns"]
+            self.assertEqual(cols[cols.index("donor_name") + 1], "customer_name", name)
+
+    def test_a_customer_donor_is_found_by_name(self):
+        # 0.2.1: a stock clerk picking the donation on a Material Receipt finds a customer donor by the customer's name
+        self.assertIn("customer_name", DT[DONATION]["search_fields"].split(","))
+
+    def test_the_customer_help_reads_in_either_order(self):
+        # 0.2.1: an update keeps an installed form's order (Customer above Donor), a fresh install puts Donor first
+        text = F["customer"]["description"]
+        self.assertIn("in Donor", text)
+        for word in ("below", "above"):
+            self.assertNotIn(word, text)
 
     def test_receipt_wanted_is_a_choice_never_a_tick(self):
         f = F["receipt"]

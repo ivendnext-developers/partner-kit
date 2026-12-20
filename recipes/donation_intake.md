@@ -26,7 +26,7 @@ When staff save it, the donation gets the number `DON-00001` and the state **Rec
 2. **The receipt.** Add the goods first, then press **Give receipt**: the donation moves to **Receipt given**. **Print** opens the donor receipt (the donation's default print format): the receipt under the Letter Head chosen in the print window. From now on the donor, the store, the day and the goods cannot change.
 3. **A mistake.** **Cancel**: by store staff while the donation is **Received**, by a store manager once its receipt was given. A canceled donation keeps its number and prints as no receipt. The store never deletes one.
 4. **Into stock.** The Material Receipt that takes the sorted goods into the store names the donation in its **Donation** field.
-5. **What came in.** The report **PP DON Donations** lists every donation that is not canceled, newest first.
+5. **What came in.** The report **PP DON Donations** lists every donation that is not canceled, newest first. It and *No receipt yet* show the **Customer name** beside **Donor** (sample version 0.2.1), so a donor who is one of the retailer's customers is named there.
 
 ![The Donations page on release 26.12.0: today's count, the donations, No receipt yet and the report](../samples/s57_donation_intake/screenshots/05_donations_page.png)
 

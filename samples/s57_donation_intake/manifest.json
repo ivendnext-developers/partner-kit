@@ -3,7 +3,7 @@
  "app": "pp_don",
  "prefix": "PP DON",
  "title": "Donation intake with a donor receipt",
- "version": "0.2.0",
+ "version": "0.2.1",
  "publisher": "Partner Programme sample",
  "description": "A charity or thrift store's record of donated goods taken in, kept in Desk. Each PP DON Donation holds the donor (one of the retailer's customers, whose name and e-mail it shows, or a donor typed in, or no one named), the donor's address for the receipt, the store that took the goods in and the day, and the goods: each kind, what it is, how many (items, bags or boxes) and its condition. A workflow moves it Received, then Give receipt to Receipt given, or Cancel to Cancelled; once a donation is Receipt given or Cancelled, a save rule stops its donor, store, day and goods from changing. The receipt, the report and the retailer's own e-mail read the donation's step, which Duplicate never copies. It prints as the donor receipt under the retailer's own letter head, which states no value for the goods; Print opens it by default. The report Donations lists every donation not cancelled, newest first. A field on Stock Entry, Donation, names the donation whose goods a Material Receipt takes into stock (the Stock Entry list filters by it); a customer's donations show under the customer. The lock is on from the install. The app moves no money and changes no stock, and calls nothing outside: no service, no outside address.",
  "allowed_urls": [],
@@ -61,7 +61,7 @@
    "autoname": "format:DON-{#####}",
    "track_changes": 1,
    "title_field": "donor_name",
-   "search_fields": "customer,donor_name,donor_phone,received_on",
+   "search_fields": "customer,donor_name,customer_name,donor_phone,received_on",
    "sort_field": "received_on",
    "sort_order": "DESC",
    "permissions": [
@@ -148,7 +148,7 @@
      "label": "Customer",
      "options": "Customer",
      "in_standard_filter": 1,
-     "description": "When the donor is one of your customers. Optional: a donor who is not one is typed below."
+     "description": "When the donor is one of your customers. Optional: for a donor who is not one, type the name in Donor."
     },
     {
      "fieldname": "customer_name",
@@ -455,6 +455,7 @@
     "received_on",
     "store",
     "donor_name",
+    "customer_name",
     "receipt"
    ],
    "filters": [
@@ -474,7 +475,8 @@
     "name",
     "received_on",
     "store",
-    "donor_name"
+    "donor_name",
+    "customer_name"
    ],
    "filters": [
     [
