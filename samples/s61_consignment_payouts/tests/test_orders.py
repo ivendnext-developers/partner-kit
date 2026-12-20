@@ -129,6 +129,12 @@ class AnOrderIsPaidOnce(Base):
         self.give_back("O1")
         self.assertEqual(self.owed(), (0.0, 0.0))
 
+    def test_o6b_one_of_two_returned_after_the_hand_over_leaves_one_owed(self):
+        self.order("O1")
+        self.hand_over("O1")
+        self.give_back("O1", qty=1)
+        self.assertEqual(self.owed(), (40.0, 8.0))
+
     def test_o7_a_quotation_sells_nothing_and_a_till_sale_with_no_mode_does(self):
         self.ring(T, "Q1", mode="Quotation", day=days_ago(5))
         self.ring(T, "OLD", day=days_ago(5))

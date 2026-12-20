@@ -74,6 +74,7 @@ The record type `PP CSG Payout`, numbered `format:CSG-P-{#####}`, tracked: `cons
 
 ## Limits
 
+- What a version before 1.5.0 paid on a till order too early or twice is taken back from payouts paid in the 120 days up to the consignor's last paid one; an older one is settled by hand.
 - **The share at the work-out** applies; *Pay* refuses if it changed since. An item moved to another consignor takes its unpaid lines with it.
 - The app counts **a piece sold after *Consigned since*** for the consignor, even if the item named the consignor only later. It never counts a sale before *Consigned since*.
 - **One consignor a press**, at most 500 lines a payout; the rest wait for the next. Once a payout that had every line owed is paid, the next press reads only lines submitted or changed from its *Sales up to* (or the day before it was paid, if earlier) on. A payout cut at 500 lines does not shorten the next read: a busy supplier is worked out weekly rather than monthly, so each payout fits.

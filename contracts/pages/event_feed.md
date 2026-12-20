@@ -113,7 +113,7 @@ One event:
 
 - **The day's roll-up.** The Sales Invoices that combine the till's sales (`is_consolidated = 1`) produce events too and
   read `invoice.booked`. If you follow both POS Invoice and Sales Invoice, skip them.
-- **A till order.** One order can be three submitted documents or more, each with the same goods on it and each with
+- **A till order (a layaway too).** One order can be three submitted documents or more, each with the same goods on it and each with
   `docstatus` 1: the order (a POS Invoice whose `transaction_mode` is `Order`), its hand-over (a POS Invoice in mode
   `Delivery`) and the hand-over's own Sales Invoice (`is_consolidated` 0). An order the customer changed stays
   submitted too: the new order names it in `custom_pos_recall_reference`. Each of these till documents reads
