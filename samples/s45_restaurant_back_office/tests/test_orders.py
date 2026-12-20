@@ -65,18 +65,18 @@ class Orders(unittest.TestCase):
         shop = self.shop(order("O1", 2))
         self.assertEqual(self.issue(shop)[1]["message"]["body"], "Nothing new to issue.")
         self.assertEqual((shop.issues, self.buns(shop)), ({}, 0))
-        shop.sales.append(handed("D1", "O1", 2))
+        shop.sales.append(handed("DLV1", "O1", 2))
         self.issue(shop)
         self.issue(shop)
-        self.assertEqual((self.buns(shop), self.food(shop), [i["sales"] for i in shop.issues.values()]), (2, 160, ["D1"]))
+        self.assertEqual((self.buns(shop), self.food(shop), [i["sales"] for i in shop.issues.values()]), (2, 160, ["DLV1"]))
 
     def test_o3_a_changed_order_counts_as_handed_over(self):
-        shop = self.shop(order("O1", 2), order("O2", 3, "O1"), handed("D1", "O2", 3))
+        shop = self.shop(order("O1", 2), order("O2", 3, "O1"), handed("DLV1", "O2", 3))
         self.issue(shop)
         self.assertEqual((self.buns(shop), self.food(shop)), (3, 240))
 
     def test_o4_the_issue_is_dated_at_the_hand_over(self):
-        shop = self.shop(order("O1", 2, day="2026-10-21"), handed("D1", "O1", 2))
+        shop = self.shop(order("O1", 2, day="2026-10-21"), handed("DLV1", "O1", 2))
         self.issue(shop)
         self.assertEqual([i["posting_date"] for i in shop.issues.values()], [TODAY])
 
@@ -89,7 +89,7 @@ class Orders(unittest.TestCase):
         shop = self.shop(sale("S1", [line("S1-1", 1), line("S1-2", 4, "FulFillment")]))
         self.issue(shop)
         self.assertEqual((self.buns(shop), self.food(shop)), (1, 80))
-        shop.sales.append(handed("D1", "S1", 4, "S1-2", "FulFillment"))
+        shop.sales.append(handed("DLV1", "S1", 4, "S1-2", "FulFillment"))
         self.issue(shop)
         self.assertEqual((self.buns(shop), self.food(shop)), (5, 400))      # the burger taken now never covers the later ones
 
@@ -103,7 +103,7 @@ class Orders(unittest.TestCase):
     def test_o8_a_return_after_the_hand_over_gives_back_the_sale_not_the_food(self):
         back = sale("R1", [line("R1-1", -2, "Sale Return", custom_original_transaction_mode="Order", pos_invoice_item="O1-1")],
                     "Sale Return", is_return=1, at="14:00:00")
-        shop = self.shop(order("O1", 2), handed("D1", "O1", 2), back)
+        shop = self.shop(order("O1", 2), handed("DLV1", "O1", 2), back)
         self.issue(shop)
         self.assertEqual((self.buns(shop), self.food(shop)), (2, 0))
 
@@ -116,8 +116,8 @@ class Orders(unittest.TestCase):
         self.assertEqual((self.buns(shop), self.food(shop)), (0, 0))
 
     def test_o10_a_hold_on_an_order_leaves_its_ingredient_out_at_the_hand_over(self):
-        d = handed("D1", "O1", 2)
-        d["items"].append(line("D1-2", 2, "Delivery", "NO-PATTY", net_amount=0, pos_invoice_item="O1-2",
+        d = handed("DLV1", "O1", 2)
+        d["items"].append(line("DLV1-2", 2, "Delivery", "NO-PATTY", net_amount=0, pos_invoice_item="O1-2",
                                **{bo.UNDER: "O1-1"}))          # the link is copied from the order: it names the order's row
         shop = self.shop(order("O1", 2), d, settings_=fs.settings(holds=[{"hold": "NO-PATTY", "ingredient": "PATTY"}]))
         shop.items["NO-PATTY"] = {"is_stock_item": 0, "stock_uom": "Nos"}
@@ -126,52 +126,52 @@ class Orders(unittest.TestCase):
 
     # ── orders an issue of 1.2.5 took at their placing ──
     def test_p1_an_order_issued_when_it_was_placed_is_not_issued_again(self):
-        shop = self.shop(order("O1", 2, day="2026-09-01"), handed("D1", "O1", 2))
+        shop = self.shop(order("O1", 2, day="2026-09-01"), handed("DLV1", "O1", 2))
         self.old(shop, "RBO-OLD", [self.was("O1", 2)])
         self.issue(shop)
         self.assertEqual((self.buns(shop), self.food(shop)), (0, 160))
         new = next(i for n, i in shop.issues.items() if n != "RBO-OLD")
-        self.assertEqual((new["status"], new["sales"], new["note"]), ("Nothing to issue", "D1", "D1: taken off stock when it was ordered"))
+        self.assertEqual((new["status"], new["sales"], new["note"]), ("Nothing to issue", "DLV1", "DLV1: taken off stock when it was ordered"))
 
     def test_p2_an_order_changed_after_its_issue_takes_only_what_is_more(self):
-        shop = self.shop(order("O1", 2), order("O2", 3, "O1"), order("O3", 5, "O2"), handed("D1", "O3", 5))
+        shop = self.shop(order("O1", 2), order("O2", 3, "O1"), order("O3", 5, "O2"), handed("DLV1", "O3", 5))
         self.old(shop, "RBO-OLD", [self.was("O1", 2)])
         self.issue(shop)
         self.assertEqual((self.buns(shop), self.food(shop)), (3, 400))
 
     def test_p3_two_visits_of_an_order_issued_at_its_placing(self):
         o = sale("O1", [line("O1-1", 2, "Order"), line("O1-2", 3, "Order")], "Order")
-        shop = self.shop(o, handed("D1", "O1", 2, "O1-1", at="9:00:00"), handed("D2", "O1", 3, "O1-2", at="11:00:00"))
+        shop = self.shop(o, handed("DLV1", "O1", 2, "O1-1", at="9:00:00"), handed("DLV2", "O1", 3, "O1-2", at="11:00:00"))
         self.old(shop, "RBO-OLD", [self.was("O1", 2, "O1-1"), self.was("O1", 1, "O1-2")])     # 3 of the 5 were taken
         self.issue(shop)
         self.assertEqual((self.buns(shop), self.food(shop)), (2, 400))
         lines = {ln["sale"]: ln["qty"] for n, i in shop.issues.items() if n != "RBO-OLD" for ln in i["lines"]}
-        self.assertEqual(lines, {"D1": 0, "D2": 2})                          # the first visit uses it up first, 9:00 before 11:00
+        self.assertEqual(lines, {"DLV1": 0, "DLV2": 2})                          # the first visit uses it up first, 9:00 before 11:00
 
     def test_p4_a_visit_an_old_issue_names_uses_it_up_too(self):
         o = sale("O1", [line("O1-1", 2, "Order"), line("O1-2", 3, "Order", "COFFEE")], "Order")
-        shop = self.shop(o, handed("D1", "O1", 2, "O1-1"), handed("D2", "O1", 2, "O1-1", at="15:00:00"))
-        self.old(shop, "RBO-OLD", [self.was("O1", 2), self.was("D1", 2)])
+        shop = self.shop(o, handed("DLV1", "O1", 2, "O1-1"), handed("DLV2", "O1", 2, "O1-1", at="15:00:00"))
+        self.old(shop, "RBO-OLD", [self.was("O1", 2), self.was("DLV1", 2)])
         shop.issues["RBO-OLD"]["posting_date"] = TODAY
         self.issue(shop)
-        self.assertEqual(self.buns(shop), 2)                                  # D1 used the order's two: D2's are new
+        self.assertEqual(self.buns(shop), 2)                                  # DLV1 used the order's two: DLV2's are new
 
     def test_p5_a_paid_sale_issued_at_the_sale_is_not_issued_again_its_dish_taken_now_apart(self):
-        shop = self.shop(sale("S1", [line("S1-1", 1), line("S1-2", 4, "FulFillment")]), handed("D1", "S1", 4, "S1-2", "FulFillment"))
+        shop = self.shop(sale("S1", [line("S1-1", 1), line("S1-2", 4, "FulFillment")]), handed("DLV1", "S1", 4, "S1-2", "FulFillment"))
         self.old(shop, "RBO-OLD", [self.was("S1", 1, "S1-1"), self.was("S1", 4, "S1-2")])
         shop.issues["RBO-OLD"]["posting_date"] = TODAY
         self.issue(shop)
         self.assertEqual(self.buns(shop), 0)
 
     def test_p6_an_old_issue_still_short_lets_its_orders_go_and_the_hand_over_takes_them(self):
-        shop = self.shop(order("O1", 2), handed("D1", "O1", 2), sale("S1", [line("S1-1", 1)], day="2026-10-20"))
+        shop = self.shop(order("O1", 2), handed("DLV1", "O1", 2), sale("S1", [line("S1-1", 1)], day="2026-10-20"))
         self.old(shop, "RBO-OLD", [self.was("O1", 2), self.was("S1", 1)], "Short")
         self.issue(shop)
         old = shop.issues["RBO-OLD"]
         self.assertEqual((self.buns(shop), self.food(shop), old["status"], [ln["sale"] for ln in old["lines"]]), (3, 240, "Issued", ["S1"]))
 
     def test_p7_an_old_issue_left_pending_lets_its_orders_go_too(self):
-        shop = self.shop(order("O1", 2), handed("D1", "O1", 2))
+        shop = self.shop(order("O1", 2), handed("DLV1", "O1", 2))
         self.old(shop, "RBO-OLD", [self.was("O1", 2)], "Pending")
         shop.issues["RBO-OLD"]["parts"] = [{"item_code": "BUN", "qty": 2}, {"item_code": "PATTY", "qty": 2}]
         self.issue(shop)
@@ -188,10 +188,10 @@ class Orders(unittest.TestCase):
     def test_p9_a_hand_over_on_an_old_issue_still_short_counts_what_was_taken_at_the_order(self):
         for status in ("Short", "Refused", "Pending"):
             with self.subTest(status):
-                shop = self.shop(order("O1", 10, day="2026-10-20"), handed("D1", "O1", 10, day="2026-10-21"),
+                shop = self.shop(order("O1", 10, day="2026-10-20"), handed("DLV1", "O1", 10, day="2026-10-21"),
                                  sale("S1", [line("S1-1", 3)], day="2026-10-21"), stock={"BUN": 0, "PATTY": 0})
                 self.old(shop, "RBO-O", [self.was("O1", 10)])
-                self.old(shop, "RBO-D", [self.was("D1", 10), self.was("S1", 3)], status)
+                self.old(shop, "RBO-D", [self.was("DLV1", 10), self.was("S1", 3)], status)
                 self.issue(shop)                                    # the store is still out of stock
                 self.issue(shop)
                 shop.stock.update(BUN=20, PATTY=20)
@@ -200,7 +200,7 @@ class Orders(unittest.TestCase):
                 self.assertEqual((self.buns(shop), self.food(shop)), (3, 1040))         # 10 at the order, 3 now
 
     def test_p10_an_order_on_an_issue_left_out_is_issued_at_its_hand_over(self):
-        shop = self.shop(order("O1", 2), handed("D1", "O1", 2))
+        shop = self.shop(order("O1", 2), handed("DLV1", "O1", 2))
         self.old(shop, "RBO-OLD", [self.was("O1", 2)], "Left out")
         self.issue(shop)
         self.assertEqual(self.buns(shop), 2)                        # the manager's *Left out* took nothing off stock
@@ -208,7 +208,7 @@ class Orders(unittest.TestCase):
     def test_p11_a_site_whose_records_are_older_than_1_2_0_still_books(self):
         back = sale("R1", [line("R1-1", -2, "Sale Return", custom_original_transaction_mode="FulFillment", pos_invoice_item="S1-1")],
                     "Sale Return", is_return=1)
-        shop = self.shop(order("O1", 2), handed("D1", "O1", 3), sale("S1", [line("S1-1", 2, "FulFillment")]), back, old_records=True)
+        shop = self.shop(order("O1", 2), handed("DLV1", "O1", 3), sale("S1", [line("S1-1", 2, "FulFillment")]), back, old_records=True)
         was = self.was("O1", 2)
         was.pop("row")
         self.old(shop, "RBO-OLD", [was])
