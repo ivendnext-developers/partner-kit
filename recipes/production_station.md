@@ -25,7 +25,7 @@ A production station is a screen where a worker prices and tags donated goods. A
 <a id="stations"></a>
 ### Stations
 
-4. The lead (**PP PST Manager**, which the install makes with no user, or a System Manager) makes a **PP PST Station** for each station and presses **Make link**, then **Yes** (the question names an old link; a new station has none yet): the station's number goes up by one and its signed link is written on it. A station open with an earlier link stops within 15 seconds.
+4. The lead (**PP PST Manager**, which the install makes with no user, or a System Manager) makes a **PP PST Station** for each station and presses **Make link**, then **Yes** (*Make this station's link? If the station is open on an earlier link, that link stops within 15 seconds.*): the station's number goes up by one, its signed link is written on it, and the answer names the station by its title. A station open with an earlier link stops within 15 seconds.
 5. **The station's browser.** In the shortcut that opens the browser on the station, add `--kiosk-printing` after the program's name in the shortcut's *Target* box (`"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing`; the same after `msedge.exe` for Edge), make the label printer the default printer, and open the link with that shortcut. Each tap then prints with no window. A tablet opens its print sheet on each tag: one more tap.
 6. **The label printer.** The tag is sized in millimeters from the settings, and the page prints it on a page of that size with no margin: set the same width and height in the printer's driver, and print one tag on your printer and tag stock before the first shift.
 

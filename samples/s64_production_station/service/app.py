@@ -341,15 +341,23 @@ class Service:
             cache[key] = (self.clock(), value)
 
     # ── the site's own day ──
+    def _site(self, door, site: str) -> tuple:
+        """(the site's time zone, its date format), from System Settings, which the install lets the app's role read
+        (a blank zone is the site's own default zone; a blank format, yyyy-mm-dd); read once an hour."""
+        kept = self._kept(self._zones, site, ZONE_KEEP_S)
+        if kept is None:
+            ss = door.doc("System Settings", "System Settings") or {}
+            kept = (zone_of(ss.get("time_zone") or SITE_DEFAULT_ZONE), pst.text(ss.get("date_format"), 20))
+            self._keep(self._zones, site, kept)
+        return kept
+
     def site_now(self, door, site: str) -> datetime.datetime:
-        """The site's own date and hour, from its time zone (System Settings, which the install lets the app's role
-        read; blank, the site's own default zone); read once an hour."""
-        zone = self._kept(self._zones, site, ZONE_KEEP_S)
-        if zone is None:
-            name = (door.doc("System Settings", "System Settings") or {}).get("time_zone") or SITE_DEFAULT_ZONE
-            zone = zone_of(name)
-            self._keep(self._zones, site, zone)
-        return datetime.datetime.fromtimestamp(self.now(), zone)
+        """The site's own date and hour, from its time zone."""
+        return datetime.datetime.fromtimestamp(self.now(), self._site(door, site)[0])
+
+    def site_day(self, door, site: str, d: datetime.date) -> str:
+        """A date written as the site writes dates (its Date Format), for the words a person reads."""
+        return pst.day_text(d, self._site(door, site)[1])
 
     # ── the presses ──
     def press(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
@@ -405,8 +413,9 @@ class Service:
                     raise
                 problems.append(f"{name} was not found.")
                 continue
+            title = pst.text(s.get("title"), 80) or name
             if not s.get("settings"):
-                problems.append(f"{name}: choose its settings, save, then press Make link.")
+                problems.append(f"{title}: choose its settings, save, then press Make link.")
                 continue
             number = pst.num(s.get("number")) + 1
             link = pst.link_of(self.page, site, name, number, secret)
@@ -416,13 +425,12 @@ class Service:
             except TenantError as e:
                 if e.kind != STALE:
                     raise
-                problems.append(f"{name} was changed a moment ago: press again.")
+                problems.append(f"{title} was changed a moment ago: press again.")
                 continue
-            done.append((name, number))
+            done.append(title)
         if not done:
             return pst.message(" ".join(problems) or "No link was made.", "warning")
-        made = (f"{done[0][0]}'s link is made (number {done[0][1]})" if len(done) == 1
-                else f"{len(done)} links are made")
+        made = f"{done[0]}'s link is made" if len(done) == 1 else f"{len(done)} links are made"
         return pst.message(made + ". Open the link on the station's browser. Any earlier link of the same station stops "
                            "working within 15 seconds." + (" " + " ".join(problems) if problems else ""),
                            "warning" if problems else "success")
@@ -1059,7 +1067,7 @@ class Service:
         made, wasted = pst.done_of(rows, wh)
         lines = pst.day_lines(pst.plan_of(sold), made, wasted)
         self.left(t0)
-        summary = (f"{day.isoformat()} at {counter['name']}: {len(lines)} item{'' if len(lines) == 1 else 's'}; "
+        summary = (f"{self.site_day(door, site, day)} at {counter['name']}: {len(lines)} item{'' if len(lines) == 1 else 's'}; "
                    f"the plan is the average sold on the last {pst.WEEKS} {day.strftime('%A')}s.")
         if not any(sold):
             summary += f" No sales of these items were found at {wh}: check that the tills sell from the counter's store."
@@ -1123,6 +1131,7 @@ class Service:
             return pst.message("The counter's store already holds what is left to make. No requisition raised.",
                                refresh=False)
         self.left(t0)
+        by = self.site_day(door, site, need_day)        # read before the requisition, so a failed read raises none
         try:
             mr = door.insert("Material Request", pst.requisition(pst.text(settings.get("company")),
                                                                    counter["main_store"], counter["warehouse"],
@@ -1136,7 +1145,7 @@ class Service:
                                "most the counter may hold; then press again.", "warning", refresh=False)
         door.update(pst.dt("Production Day"), name, {"requisition": mr["name"]})
         return pst.message(f"{mr['name']} raised: {len(need)} item{'' if len(need) == 1 else 's'} from "
-                           f"{counter['main_store']} to {counter['warehouse']}, needed by {need_day.isoformat()}.")
+                           f"{counter['main_store']} to {counter['warehouse']}, needed by {by}.")
 
     # ── Work out (S54's shape) ──
     def left(self, t0: float) -> float:
@@ -1208,7 +1217,7 @@ class Service:
                     tagged[k] = tagged.get(k, 0) + pst.num(g.get("pieces"))
             crows = pst.colour_rows(weeks, tagged, self.sold(door, settings, weeks, today, t0))
         self.left(t0)
-        summary = pst.summary_of(rows, crows, frm, to)
+        summary = pst.summary_of(rows, crows, frm, to, self._site(door, site)[1])
         door.update(pst.dt("Report"), name, {"worker_rows": rows, "colour_rows": crows, "summary": summary})
         return pst.message(f"{len(rows)} worker row{'' if len(rows) == 1 else 's'} and {len(crows)} colour "
                            f"row{'' if len(crows) == 1 else 's'} written. " + summary)
