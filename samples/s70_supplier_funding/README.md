@@ -2,7 +2,7 @@
 
 This app works out supplier-funded promotions: who pays, the claim, and the results. In a grocery chain, suppliers pay for a large share of promotions. A supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion, the retailer claims that money from the supplier. With this app, the funding is a record, **Promotion funding**, beside the promotion the retailer already made in iVendNext Desk. One press works out the promotion's results. Once the promotion has ended, the press also works out the **Supplier claim** that the buyer sends: by store and item, from what each sale gave on the promotion, with units returned taken off and the cap applied. A promotion of the retailer's own, which no supplier pays for, gets the same results with *The supplier pays* set to *Nothing (our own promotion)*, and never a claim.
 
-![A promotion funding's results after Work out, on a demo site: 2 units sold, 6.30 before tax, 0.70 discount given, funding 0.50, net cost 0.20, cost and margin with funding, and Lift in units reading No sales before for a new item](screenshots/01_results.png)
+![A promotion funding's results after Work out, on a demo site: 9 units sold, 8 of them on the promotion, 82.00 before tax, 8.00 discount given, funding 4.00, net cost 4.00, cost and margin with funding, and Lift in units reading No sales before for a new item](screenshots/01_results.png)
 
 **Industries:** Grocery
 
@@ -46,7 +46,7 @@ What the app's role may do, and no more:
 - on the record types the app adds, read and write the fundings, and read, write and create the claims (`permissions` in `manifest.json`);
 - from `role_rights`, read the promotions, items, stock balances (for the valuation rate), stores, companies and System Settings (the site's time zone), read the submitted POS Invoices and Sales Invoices (and report on them), and look up suppliers.
 
-It reads the sales as totals by store and item, and the returns and the changed and cancelled orders line by line: no customer. It posts nothing.
+It reads the sales as totals by store and item (and, for invoices, by sales order), and the returns and the changed and cancelled orders line by line: no customer. It posts nothing.
 
 ## Run it
 
@@ -88,7 +88,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 - It books no credit note: the retailer's accounts do, and the claim keeps the credit note's number.
 - It claims only what the till recorded: an online order's promotion is in the results, not in the claim. On a buy-one-get-another deal, the app does not see a return of the bought item that takes back the free item's discount, so the claim keeps that discount.
-- On a line with a coupon on top of the promotion, the app claims nothing: what the promotion took off is not told apart from the coupon. The same holds for a line the till merged from two promoted lines when a held basket was called back. Such a claim is too low, never too high: add the line by hand.
+- On a line with a coupon on top of the promotion, the app claims nothing: what the promotion took off is not told apart from the coupon. The same holds for a line the till merged from two promoted lines when a held basket was called back. Such a claim is too low, never too high: settle those lines with the supplier outside the app, because nobody can type a line on a claim.
 - The app does not add up a promotion whose stores keep two currencies: give each currency's stores a separate promotion.
 - It does not change a promotion or a price, and adds nothing to the till.
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
