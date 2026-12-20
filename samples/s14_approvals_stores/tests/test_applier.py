@@ -73,7 +73,10 @@ class FakeDoor:
             got = [s for s in self.sales if s["doctype"] == dt and self._ok(s, flat)]
             assert all(len(f) == 3 or f[0] == child for f in filters)
             return [{"qty": sum(s["stock_qty"] for s in got) if got else None}]
-        return [dict(r) for r in self.data.get(dt, {}).values() if self._ok(r, filters)]
+        if self.listed and dt == self.shape.rule and "user_name" in fields:   # 1.3.0's rule has no such field: the site
+            raise RuntimeError("417 Field not permitted in query: user_name")  # answers 417, as for any field it lacks
+        got = [dict(r) for r in self.data.get(dt, {}).values() if self._ok(r, filters)]
+        return got if fields == ["*"] else [{k: r.get(k) for k in fields} for r in got]
 
     def insert(self, dt, body):
         self.n += 1
@@ -412,9 +415,13 @@ class Stores(Base):
         self.door = FakeDoor(APS, listed=True)
         self.app = A.Applier(self.door, APS, "svc")
         self.door.price("SELL", 100.0)
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5}
         r = self.door.request("Store Approved", 104.0)
-        self.assertEqual(self.app.handle(r), "set")
+        self.assertEqual(self.app.handle(r), "set")                       # the rule read with "*": no 417 on 1.3.0
         self.assertNotIn("checked_move", self.door.req(r))
+        r2 = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r2), "held")
+        self.assertIn("above manager@x's limit", self.door.req(r2)["service_note"])   # no name on 1.3.0: the login
         self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], "104.00")
 
     def test_the_approver_is_named_by_their_name(self):
