@@ -186,6 +186,55 @@ def bom_rows_to_read(boms: dict, items: dict, deep: bool = False) -> list[str]:
     return sorted(x for x in want if x and x not in boms)
 
 
+# ── when a till line's goods leave ───────────────────────────────────────────────────────────────────────────────────
+STILL_HERE = ("Order", "FulFillment", "Quotation")  # a till line's own transaction_mode while its goods are still in the store:
+# ordered, or paid for and to be handed over later, or only quoted. The hand-over is a till sale of its own, its lines
+# in mode Delivery
+
+
+def handed_over(line: dict) -> bool:
+    """Whether a till line's goods left the store with it: the line's OWN ``transaction_mode`` says so, never its sale's
+    header (one sale can hold an item taken now beside another handed over later, and its header reads *Sale*). Count
+    the lines this passes and an order, a changed order and a sale paid now and handed over later each count once, on
+    the day of the hand-over. A return's line passes: leave out the ones of goods never handed over (``unreturned``)."""
+    return (line.get("transaction_mode") or "Sale") not in STILL_HERE
+
+
+def unreturned(lines: list[dict]) -> dict:
+    """``{the till row given back: [the returns' lines]}`` for returned lines of an order or of a paid sale to be handed
+    over later: the goods may never have left, and then neither the sale nor its return counts."""
+    out: dict = {}
+    for ln in lines:
+        if ln.get("transaction_mode") == "Sale Return" and ln.get("pos_invoice_item") \
+                and ln.get("custom_original_transaction_mode") in STILL_HERE:
+            out.setdefault(ln["pos_invoice_item"], []).append(ln)
+    return out
+
+
+def less_taken(lines: list[dict], visits: list[dict], went: list[dict], order_of: dict, taken: dict) -> set:
+    """Takes out of the hand-overs' ``lines`` what an earlier issue took when the order was placed (this app did so
+    until 1.3.0), so the same food is never issued twice; returns the hand-overs it touched.
+
+    ``taken``: ``{(order, item): the quantity issued at the placing}``; ``visits``: every hand-over of those orders
+    (``name``, ``posting_date``, ``posting_time``, ``custom_deliver_against``) and ``went`` their lines, oldest first
+    using it up, the ones an earlier issue names too; ``order_of``: the order a hand-over names, or one it replaced,
+    to the order as last changed."""
+    left, mine, touched = dict(taken), {(ln.get("parent"), ln.get("name")): ln for ln in lines}, set()
+    for v in sorted(visits, key=lambda v: (str(v.get("posting_date"))[:10], clock_of(v.get("posting_time")), v["name"])):
+        for w in went:
+            key, qty = (order_of.get(v.get("custom_deliver_against")), w.get("item_code")), num(w.get("stock_qty")) or num(w.get("qty"))
+            took = min(qty, left.get(key, 0.0))
+            if w.get("parent") != v["name"] or took <= 0:
+                continue
+            left[key] -= took
+            ln = mine.get((w["parent"], w.get("name")))
+            if ln:
+                rest = round(qty - took, PLACES)
+                ln.update(qty=rest, stock_qty=rest, net_amount=num(ln.get("net_amount")) * rest / qty)
+                touched.add(w["parent"])
+    return touched
+
+
 # ── the day's sales, one issue per store and day ─────────────────────────────────────────────────────────────────────
 def day_part_of(sold_at, parts: list[dict]) -> str:
     """The shop's name for the part of the day a sale was rung in (*Breakfast*, *Lunch*), from its day parts; a part
@@ -229,11 +278,14 @@ def group_lines(sales: list[dict], lines: list[dict], items: dict, profile_store
     for a table's or tab's check, else whoever booked the sale), when, its day part, whether the dish has a recipe, and
     the till's row and the dish row a choice is rung under (a hold leaves its ingredient out of that dish). ``checks``
     rows are one per sale: its check's place, covers and server, when the check opened, the service mode and the tip;
-    a check's covers and its one table turn count on its first sale only."""
+    a check's covers and its one table turn count on its first sale only. A line whose goods are still in the store
+    (``handed_over``) is left out, its sale named all the same; one marked ``left_out`` too."""
     by_sale = {s["name"]: s for s in sales}
     checks = checks or {}
     out: dict = {}
     counted: set = set()
+    # a hand-over's choice still names the ORDER's row of its dish: here it is under the hand-over's own row of it
+    row_of = {(ln.get("parent"), ln["pos_invoice_item"]): ln.get("name") for ln in lines if ln.get("pos_invoice_item")}
     rowed: set = set()                  # a sale's check row once, on its first store-day (its tip is the sale's, not a line's)
     for ln in lines:
         sale = by_sale.get(ln.get("parent"))
@@ -261,13 +313,16 @@ def group_lines(sales: list[dict], lines: list[dict], items: dict, profile_store
         t = clock_of(sale.get("posting_time")) or "00:00:00"
         if (seconds_of(t) or 0) > (seconds_of(g["posting_time"]) or 0):
             g["posting_time"] = t
+        if not handed_over(ln) or ln.get("left_out"):
+            continue
         meta = items.get(ln.get("item_code")) or {}
         qty = num(ln.get("stock_qty")) or num(ln.get("qty"))
+        under = ln.get(UNDER) or ""
         g["lines"].append({"sale": sale["name"], "item_code": ln.get("item_code"), "qty": qty,
                            "amount": round(num(ln.get("net_amount")), 2), "server": server,
                            "sold_at": t, "day_part": day_part_of(t, day_parts),
                            "has_recipe": int(not meta.get("is_stock_item") and bool(meta.get("default_bom"))),
-                           "row": ln.get("name") or "", "under": ln.get(UNDER) or ""})
+                           "row": ln.get("name") or "", "under": row_of.get((ln.get("parent"), under)) or under})
     return out
 
 

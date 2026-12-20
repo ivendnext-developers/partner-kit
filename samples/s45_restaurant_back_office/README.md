@@ -18,6 +18,7 @@ What a partner usually changes:
 
 - **The allergens, day parts and holds:** the settings record `PP RBO Settings` (`allergens`, `day_parts`, `holds`), per company. Each row under *Holds* is an ingredient left out of a dish, such as *No Onion*.
 - **The ingredients' rule:** `backoffice.py`: how a recipe opens into parts, the day part of a sale, the grouping per store and day.
+- **When food leaves stock:** `handed_over` and `unreturned` in `backoffice.py`: an order counts when it is handed over, and a paid sale given back before it is collected never does. Copy both into any app that counts goods when they leave the store.
 - **The buttons:** *Issue ingredients*, *Work out food cost* and *Check allergens* in `desk_actions` in `manifest.json`.
 - **The allergens field:** `pp_rbo_allergens` on Item in `custom_fields`.
 - **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there.
@@ -48,9 +49,21 @@ ivn try
 
 - Sell a dish that has a recipe.
 - In Desk, press Issue ingredients on the app's settings; the dish's ingredients come off stock.
+- Take an order for the dish and press again: nothing comes off. Hand the order over and press again: its ingredients come off once.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.0
+
+Manifest 0.4.0. From 1.0.0 to 1.2.6 an order's ingredients came off stock twice.
+
+- **An order's ingredients come off once, on the day it is handed over.** The till books an order and its hand-over as two sales, and a change as a third; all of them were issued, and the food sales and the food cost were doubled with them. An order waiting or cancelled now takes nothing, a changed order takes what was handed over, and a sale paid in full and collected later takes its food on the day it is collected.
+- A paid sale given back before it is collected counts nothing. A *No Onion* on an order now holds at its hand-over; before, the onion still came off.
+- An order that an earlier version issued when it was placed is not issued again at its hand-over: only what a change added is. Its issue's note says *taken off stock when it was ordered*.
+- An order the back office delivers in Desk, with a Delivery Note and no hand-over at a till, takes nothing: book its ingredients by hand. (Until 1.2.6 they came off when it was placed.)
+- What earlier versions took twice stays taken: count those ingredients, and the count puts the stock right. The food sales, the food cost and *Sales by item* of those days stay as they were.
+- **Work out food cost** works for a kitchen with hundreds of ingredients. A site refuses a request line over 4,094 bytes, so more than about a hundred ingredients in the period got no answer; a long *Short* issue and a company of many tills met the same limit.
 
 ### 1.2.6
 

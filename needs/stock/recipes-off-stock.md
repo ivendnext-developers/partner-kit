@@ -10,11 +10,11 @@ blocked-by: -
 recipe: recipes/restaurant_back_office.md
 sample: samples/s45_restaurant_back_office
 request: -
-verified: 2026-10-23 · bench
+verified: 2026-12-21 · bench
 related: food-cost-by-recipe, sales-by-item-server-day-part, allergens-on-till-and-receipt
 ---
 ## What you build
-Each dish is a plain item that is not stocked, with the retailer's own recipe on it (a bill of materials: the parts and how much of each makes one dish; a recipe may hold another, such as a sauce). An **Issue ingredients** button on your settings record calls your service, which reads the till sales no issue has taken up yet, opens each dish's recipe into the stock items it uses, and books the retailer's own Material Issue of those parts: one per store and day, safe to press again, a sale never taken twice, a sale made offline and posted late caught by the next press.
+Each dish is a plain item that is not stocked, with the retailer's own recipe on it (a bill of materials: the parts and how much of each makes one dish; a recipe may hold another, such as a sauce). An **Issue ingredients** button on your settings record calls your service, which reads the till sales no issue has taken up yet, opens each dish's recipe into the stock items it uses, and books the retailer's own Material Issue of those parts: one per store and day, safe to press again, a sale never taken twice, a sale made offline and posted late caught by the next press. An order's ingredients come off once, on the day it is handed over, and a cancelled order's never do.
 
 ## Limits
 - The ingredients come off when someone presses the button (after the day's close, say), not at the moment of the sale.
