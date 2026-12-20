@@ -95,6 +95,12 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 
 ## Versions
 
+### 0.4.0
+
+- From the walk of 19 Dec on a 26.12.0 site: **Make link** asks *Make this station's link? If the station is open on an earlier link, that link stops within 15 seconds.* (it spoke of *the old link* on a new station that had none), and its answer names the station by its title (*Station 2's link is made*), not by its record number.
+- A production report's *Summary*, a production day's summary and *Raise requisition*'s answer write their dates as the site does (System Settings' *Date Format*, such as 12-19-2026), as the report's rows do.
+- An update from 0.3.0 rewrites the question in place and keeps every service on and consented (a button's question is not what it sends); the new answers come from the service, so a site on 0.3.0 gets them too. A summary already worked out keeps its dates until **Work out** is pressed again.
+
 ### 0.3.0
 
 - From the thrift walk: the worker's own tags today beside her name (*Tagged today: 14*), at every station; the cart's count lists its tags, newest first, each with its own *Take back*; *Send cart* (it was *Cart full*) on an empty cart says *Nothing in this cart yet* and asks nothing; a sent cart prints its slip (where it goes, the cart's number and its pieces) on a tag-sized label; a cart received but not sent (a place refused, an answer lost) is still continued by *Send cart*; a cart kept in the processing room reads *kept*; the *Printed* line keeps its own strip, so it never pushes the tiles under the next tap.

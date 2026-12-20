@@ -119,6 +119,10 @@ class ManifestTest(unittest.TestCase):
                          [{"fieldname": "needed_by", "label": "Needed by", "fieldtype": "Date", "reqd": 1}])
         self.assertNotIn("inputs", acts["Work out the day"])
         self.assertEqual((acts["Make link"]["record_type"], acts["Make link"]["service"]), ("PP PST Station", "link"))
+        # a new station has no link yet: the question names none (19 Dec walk); a site takes 140 characters at most
+        self.assertEqual(acts["Make link"]["confirm_text"],
+                         "Make this station's link? If the station is open on an earlier link, that link stops within 15 seconds.")
+        self.assertTrue(all(len(a.get("confirm_text", "")) <= 140 for a in acts.values()))
         self.assertEqual((acts["Work out"]["record_type"], acts["Work out"]["service"]), ("PP PST Report", "work"))
         for a in acts.values():
             self.assertEqual((a["roles"], a["send_fields"]), ([MGR, "System Manager"], "name"))

@@ -378,10 +378,17 @@ def colour_rows(weeks: list, tagged: dict, sold: dict) -> list[dict]:
     return rows
 
 
-def summary_of(rows: list, crows: list, frm: datetime.date, to: datetime.date) -> str:
+def day_text(d: datetime.date, fmt: str = "") -> str:
+    """A date as the site writes dates (System Settings' Date Format, such as mm-dd-yyyy); a format without a yyyy, an
+    mm and a dd (blank), as yyyy-mm-dd."""
+    f = fmt if fmt and all(k in fmt for k in ("yyyy", "mm", "dd")) else "yyyy-mm-dd"
+    return f.replace("yyyy", f"{d.year:04d}").replace("mm", f"{d.month:02d}").replace("dd", f"{d.day:02d}")
+
+
+def summary_of(rows: list, crows: list, frm: datetime.date, to: datetime.date, fmt: str = "") -> str:
     pieces = sum(r["pieces"] for r in rows)
     people = len({r["worker"] for r in rows})
-    s = (f"{frm.isoformat()} to {to.isoformat()}: {pieces} piece{'' if pieces == 1 else 's'} tagged by {people} "
+    s = (f"{day_text(frm, fmt)} to {day_text(to, fmt)}: {pieces} piece{'' if pieces == 1 else 's'} tagged by {people} "
          f"worker{'' if people == 1 else 's'}.")
     if crows:
         tagged, sold = sum(r["tagged"] for r in crows), sum(r["sold"] for r in crows)

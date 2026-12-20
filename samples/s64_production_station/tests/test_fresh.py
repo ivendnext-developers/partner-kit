@@ -545,6 +545,15 @@ class Day(Fresh):
         self.assertEqual(d["lines"], [{"item": "LOAF", "planned": 10.0, "made": 6.0, "wasted": 1.0}])
         self.assertEqual(d["day"], "2026-11-04")
         self.assertIn("Wednesdays", d["summary"])
+        self.assertTrue(d["summary"].startswith("2026-11-04 at "), d["summary"])
+
+    def test_the_days_words_write_dates_as_the_site_does(self):
+        self.shop.db["System Settings"]["System Settings"]["date_format"] = "dd/mm/yyyy"
+        self.assertTrue(self.press("PST-D-00001")["body"].startswith("04/11/2026 at "))
+        self.shop.stock[("FLOUR", BAKERY)] = 2
+        msg = self.press("PST-D-00001", {"needed_by": "2026-11-05"})
+        self.assertTrue(msg["body"].endswith("needed by 05/11/2026."), msg["body"])
+        self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"]["day"], "2026-11-04")
 
     def test_the_requisition_asks_the_main_store_for_the_parts_of_what_is_left_less_what_the_counter_holds(self):
         self.press("PST-D-00001")                                              # 10 loaves planned, none made

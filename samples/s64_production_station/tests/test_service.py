@@ -76,6 +76,21 @@ class MakeLink(Base):
         self.assertTrue(st["link"].startswith(F.PAGE + "/#s=thrift.example.com&t=PST-S-00001.1."))
         self.assertEqual(st["made_for"], pst.made_for(st))
 
+    def test_the_answer_names_the_station_by_its_title(self):
+        code, a = signed(self.svc, "/pst/link", "PP PST Station", ["PST-S-00002"], F.SECRET, self.clock())
+        self.assertEqual(code, 200, a)
+        body = a["message"]["body"]
+        self.assertTrue(body.startswith("Station 4's link is made. Open the link on the station's browser."), body)
+        self.assertNotIn("PST-S-00002", body)
+        self.assertNotIn("number", body)
+        self.shop.db["PP PST Station"]["PST-S-00002"]["settings"] = ""       # a new station's commonest slip
+        self.assertTrue(signed(self.svc, "/pst/link", "PP PST Station", ["PST-S-00002"], F.SECRET,
+                               self.clock())[1]["message"]["body"].startswith("Station 4: choose its settings, save"))
+        self.shop.db["PP PST Station"]["PST-S-00002"]["settings"] = F.COMPANY
+        self.shop.db["PP PST Station"]["PST-S-00002"]["title"] = ""          # no title: the record's name
+        self.assertTrue(signed(self.svc, "/pst/link", "PP PST Station", ["PST-S-00002"], F.SECRET,
+                               self.clock())[1]["message"]["body"].startswith("PST-S-00002's link is made."))
+
     def test_a_link_made_again_stops_the_old_one(self):
         old = self.token
         signed(self.svc, "/pst/link", "PP PST Station", ["PST-S-00001"], F.SECRET, self.clock())
@@ -555,6 +570,14 @@ class WorkOut(Base):
         self.assertEqual(sum(x["pieces"] for x in r["worker_rows"]), sum(i["qty"] for i in rc["items"]))
         self.assertEqual(self.svc.last_read, "grouped")
         self.assertTrue(body.startswith("2 worker rows and 1 colour row written. 2026-11-04 to 2026-11-04: 5 pieces"))
+
+    def test_the_summary_writes_its_dates_as_the_site_does(self):
+        self.shop.db["System Settings"]["System Settings"]["date_format"] = "mm-dd-yyyy"
+        self.day()
+        body, r = self.press()
+        self.assertTrue(r["summary"].startswith("11-04-2026 to 11-04-2026: 5 pieces"), r["summary"])
+        self.assertIn("11-04-2026 to 11-04-2026", body)
+        self.assertEqual(r["worker_rows"][0]["day"], "2026-11-04")             # the rows stay dates, Desk writes them
 
     def test_sell_through_reads_the_colours_items_in_the_stores_in_the_weeks_window(self):
         self.day()

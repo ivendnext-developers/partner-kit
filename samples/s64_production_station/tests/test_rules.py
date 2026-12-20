@@ -152,6 +152,16 @@ class Report(unittest.TestCase):
         self.assertEqual(s, "2026-11-27 to 2026-11-27: 82 pieces tagged by 2 workers. Colour weeks: 40 tagged, 10 sold.")
 
 
+    def test_a_date_is_written_in_the_sites_format(self):
+        d = D(2026, 12, 19)
+        for fmt, want in (("mm-dd-yyyy", "12-19-2026"), ("dd/mm/yyyy", "19/12/2026"), ("dd.mm.yyyy", "19.12.2026"),
+                          ("mm/dd/yyyy", "12/19/2026"), ("dd-mm-yyyy", "19-12-2026"), ("yyyy-mm-dd", "2026-12-19"),
+                          ("", "2026-12-19"), ("dd/mm/yy", "2026-12-19")):
+            self.assertEqual(pst.day_text(d, fmt), want, fmt)
+        s = pst.summary_of([{"pieces": 2, "worker": "Avery"}], [], d, d, "mm-dd-yyyy")
+        self.assertEqual(s, "12-19-2026 to 12-19-2026: 2 pieces tagged by 1 worker.")
+
+
 class Links(unittest.TestCase):
     def test_a_link_reads_back_only_with_the_retailers_secret(self):
         link = pst.link_of("https://p.example", "shop.example.com", "PST-S-00001", 3, b"k")
