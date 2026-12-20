@@ -295,6 +295,8 @@ FORM_TOOL = "a Desk tool that changes a form; your manifest's own kinds do this 
 A_LABEL = "the word here is a field's, a view's or a header's label, not the record type"
 SKIP = {
     "DocType": "a record type's definition, which this tool reads; not a business record",
+    "Workspace": "a Desk page of shortcuts, which a manifest carries as its own kind (`ivn capture` reads it from your test site); not "
+                 "a business record",
     "Error Log": "the site's own error log, which the sign-in tool reads for a failed sign-in",
     "Competitor": "the engine's list of competitors (CRM), which S80 reads for its page and the retailer keeps in Desk; a "
                   "master with a name and a website, not a business record",
