@@ -116,7 +116,9 @@ One event:
 - **A till order.** One order can be three submitted documents or more, each with the same goods on it and each with
   `docstatus` 1: the order (a POS Invoice whose `transaction_mode` is `Order`), its hand-over (a POS Invoice in mode
   `Delivery`) and the hand-over's own Sales Invoice (`is_consolidated` 0). An order the customer changed stays
-  submitted too: the new order names it in `custom_pos_recall_reference`.
+  submitted too: the new order names it in `custom_pos_recall_reference`. Each of these till documents reads
+  `sale.booked`, and a cancelled order reads `return.booked`: the event carries no payload, so read the document's
+  `transaction_mode` before you count it.
 - **A sale paid in full and handed over later.** The hand-over is a POS Invoice in mode `Delivery` here too, with the
   sale's goods on it again and no Sales Invoice of its own.
 

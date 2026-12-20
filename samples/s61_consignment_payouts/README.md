@@ -63,12 +63,14 @@ ivn try
   hand-over; a sale paid in full is paid on the sale, whenever the goods leave (`consign.NOT_SOLD`). An ordinary till
   sale, a Desk invoice and their returns are paid as before, to the cent.
 - **What earlier payouts paid too much comes back on the next one**, as lines a person reads before paying: each order's
-  or hand-over's line that a paid payout of the last 120 days holds is *Taken back* once, and the summary says how many
+  or hand-over's line on a payout paid in the 120 days up to the consignor's last one is *Taken back* once, and the summary says how many
   and how much. Nothing changes a payout already paid. If you settled the difference with the consignor yourself, pay
-  them the same amount back outside the app when you pay this payout, or cancel the old payout instead.
+  them the same amount outside the app when you pay this payout. Never cancel the old payout for it: that frees every line
+  it paid, the right ones too. A payout below zero is not paid: it waits until more has sold.
 - A return of an order is priced at the cost on the day it was handed over (it took the order's day).
+- The statement says what *Taken back* means when it has such a line.
 - **Long lists are read in short addresses.** A retailer's site refuses a request line over 4,094 bytes, which a consignor
-  with more than about 120 sales reached; the reads are now cut by their bytes and run four at a time.
+  with more than about 130 sales reached, so *Work out the payout* failed; the reads are now cut by their bytes and run four at a time.
 - The payout's lines show the **Sale** beside the date, in the list itself; an updated site shows a payout's fields in the
   order a new one does. Manifest 0.6.0.
 - Deploy the 1.5.0 service first: it answers a site still on an earlier manifest, with the right figures.

@@ -267,8 +267,8 @@ class Service:
     def orders_paid(self, door, recent: list[dict], t0: float) -> set:
         """The till orders and deliveries among the sales these paid lines name: a version before 1.5.0 paid them beside
         the invoice. Read by the lines' items, so a consignor's months of payouts take a read or two, not one a sale."""
-        mine = [r for r in recent if r.get("sale_type") == "POS Invoice" and r.get("kind") in (consign.SALE, consign.RETURN)
-                and r.get("sale") and r.get("item_code")]
+        # a take-back's line names the order too: once the payout that paid the order is cancelled, it alone does
+        mine = [r for r in recent if r.get("sale_type") == "POS Invoice" and r.get("sale") and r.get("item_code")]
         if not mine:
             return set()
         first = min(str(r.get("posting_date") or "")[:10] for r in mine)
@@ -344,6 +344,12 @@ class Service:
                     and r.get("company") == p.get("company")}
         paid = [r["name"] for r in mine if r["name"] in all_paid
                 and (consign.date_of(r.get("paid_on")) or today) >= recent]
+        # 1.5.0: what is looked through for till orders paid too early or twice is counted back from the LAST paid payout,
+        # never from today: a draft that stays below zero for months still takes back what it must
+        last = max((consign.date_of(r.get("paid_on")) or today for r in mine if r["name"] in all_paid), default=today)
+        since_last = min(today, last) - datetime.timedelta(days=consign.SETTLE_DAYS)
+        read_back = [r["name"] for r in mine if r["name"] in all_paid
+                     and (consign.date_of(r.get("paid_on")) or today) >= since_last]
         undone = [r["name"] for r in mine if r.get("workflow_state") == consign.CANCELLED and (r.get("lines_paid") or 0)]
         since_lines = self._in(door, consign.LINE, ["parent", "posting_date"], "parent", undone, t0,
                                parent=consign.PAYOUT) if undone and any(r.get("settled_to") for r in mine) else []
@@ -364,7 +370,7 @@ class Service:
             for r in self._in(door, "Item Price", PRICE_READ, "item_code", items, t0,
                               filters=[["buying", "=", 1], ["supplier", "=", supplier]]):
                 prices.setdefault(r.get("item_code"), []).append(r)
-        recent_lines = self._in(door, consign.LINE, PAID_READ, "parent", paid, t0, parent=consign.PAYOUT) if paid else []
+        recent_lines = self._in(door, consign.LINE, PAID_READ, "parent", read_back, t0, parent=consign.PAYOUT) if read_back else []
         changed = consign.changed_since_paid([r for r in mine if r["name"] in paid], recent_lines)
         if changed:                     # a paid payout's lines changed since Pay counted them: never pay over it
             return [], CHANGED_SINCE_PAID.format(changed[0]), {}
@@ -592,12 +598,13 @@ class Service:
         upto = f"{day.day} {day.strftime('%b')} {day.year}" if day else up_to
         if not float(p.get("payout_total") or 0) and not p.get("lines"):
             words = f"Nothing owed: nothing of theirs sold since the last payout, up to {upto}. Draft payout {name} is a draft."
+        elif float(p.get("payout_total") or 0) < 0:
+            words = (f"Nothing to pay yet: what is taken back and returned is {consign.owed_words(-p['payout_total'], cur)} more than "
+                     f"their part of what sold, up to {upto}. Draft payout {name} keeps it: work it out again when more has sold.")
         else:   # a draft the back office dated earlier keeps its date: the words say which
             words = (f"Owed {consign.owed_words(p.get('payout_total'), cur)} on "
                      f"{consign.owed_words(p.get('sales_total'), cur)} sold since the last payout, up to {upto}. "
                      f"Payout {name} is a draft: whoever pays consignors finds it under Payouts on this form.")
-            if consign.EARLY in str(p.get("summary") or ""):
-                words += " It takes back what earlier payouts paid twice."
         self.fill_shares(door, t0)
         # the figures, and the consignor refreshed with them: never open_record, which the site refuses for a presser who
         # may not read payouts (the walk of 14 Dec: a shop's Role Permissions Manager copy had replaced the app's rights)

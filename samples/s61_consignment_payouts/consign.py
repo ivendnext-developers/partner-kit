@@ -133,9 +133,6 @@ def consignor_of(body: dict) -> tuple[str, str]:
     return rec["name"], user if isinstance(user, str) else ""
 
 
-EARLY = "Earlier payouts paid"         # how the summary begins what it says of till orders paid too early or twice
-
-
 def owed_words(v, currency: str = "") -> str:
     """An amount as the payout's summary says it: *6,400.00 KES*."""
     return f"{float(v or 0):,.2f} {currency}".strip()
@@ -420,8 +417,8 @@ def check_to_pay(payout: dict, owed: list[dict], holds: dict, lock: dict | None)
     if total is None or total.quantize(CENT) != part or sales is None or sales.quantize(CENT) != sold:
         return "The payout's totals are not the sums of its lines. Work it out again."
     if part < 0:
-        return ("The returns are more than the sales: nothing is owed yet. When more has sold, set Sales up to later "
-                "and work it out again.")
+        return ("What is taken back and returned is more than the sales: nothing is owed yet. When more has sold, set "
+                "Sales up to later and work it out again.")
     return ""
 
 
@@ -457,24 +454,28 @@ def summary_of(rows: list[dict], left: int, currency: str = "", cost: bool = Fal
         return "Nothing owed: no sold line of this consignor's items is waiting to be paid up to this date."
     sales, part = totals(rows)
     cur = f" {currency}" if currency else ""
-    n = {k: sum(1 for r in rows if r["kind"] == k) for k in (SALE, RETURN, TAKEN_BACK, CORRECTION)}
+    early = [r for r in rows if r.get("ordered")]        # what a version before 1.5.0 paid on till orders and hand-overs
+    n = {k: sum(1 for r in rows if r["kind"] == k and not r.get("ordered")) for k in (SALE, RETURN, TAKEN_BACK, CORRECTION)}
     kinds = [_n(n[k], one, many) for k, one, many in ((SALE, "sale", "sales"), (RETURN, "return", "returns"),
              (TAKEN_BACK, "paid sale taken back", "paid sales taken back"),
              (CORRECTION, "correction", "corrections")) if n[k]]
+    if early:
+        kinds.append(_n(len(early), "till order line put right", "till order lines put right"))
     owed = (f"owed to {supplier} at the agreed cost {part:,.2f}{cur}" if cost
             else f"the consignor's share {part:,.2f}{cur}")
     body = f"{_n(len(rows), 'line', 'lines')}: {', '.join(kinds)}. Sold for {sales:,.2f}{cur}; {owed}."
-    early = [r for r in rows if r.get("ordered")]
-    if early:                        # what a version before 1.5.0 paid on till orders and their deliveries
-        body += (f" {EARLY} {_n(len(early), 'line', 'lines')} of till orders too early or twice: this puts that "
-                 f"right ({totals(early)[1]:,.2f}{cur}). An order is paid once, when it is handed over.")
+    net = totals(early)[1]
+    if net:
+        body += (f" {'Takes off' if net < 0 else 'Gives back'} {abs(net):,.2f}{cur} for till orders earlier payouts paid too "
+                 f"early or twice: an order is paid once, when it is handed over.")
     tax = sum((r["tax_amount"] for r in rows if r.get("tax_amount") is not None), Decimal(0))
     if supplier and tax:
         body += f" Tax on these sales {tax:,.2f}{cur}, not part of the payout."
     if left:
         body += f" {_n(left, 'older line waits', 'more lines wait')} for the next payout (at most {MOST_LINES} a payout)."
-    if part < 0:
-        body += " The returns are more than the sales: nothing to pay yet. When more has sold, set Sales up to later and work it out again."
+    if part < 0:                     # first, so a press's shortened answer still says it
+        body = ("Nothing to pay yet: what is taken back and returned is more than what sold. When more has sold, set Sales up "
+                "to later and work it out again. ") + body
     return body
 
 

@@ -29,7 +29,8 @@ def days_ago(n):
 
 
 class Base(unittest.TestCase):
-    """C1 at 40% owns A; the supplier S1 is paid 7.00 a unit of B until ten days ago and 8.00 since."""
+    """C1 at 40% owns A; the supplier S1 is paid 7.00 a unit of B until ten days ago, 8.00 until two
+    days ago and 9.00 since."""
 
     def setUp(self):
         self.s = FakeShop()
@@ -38,7 +39,7 @@ class Base(unittest.TestCase):
         self.s.items = [{"name": "A", "item_name": "Coat", "stock_uom": "Nos", ITEM + "consignor": "C1", ITEM + "share": 0},
                         {"name": "B", "item_name": "Milk", "stock_uom": "Nos", ITEM + "consignor": "S1", ITEM + "share": 0}]
         self.s.prices = [{"item_code": "B", "price_list_rate": r, "valid_from": d, "supplier": "SUP", "uom": "Nos", "currency": "USD",
-                          "buying": 1} for r, d in ((7, days_ago(90)), (8, days_ago(10)))]
+                          "buying": 1} for r, d in ((7, days_ago(90)), (8, days_ago(10)), (9, days_ago(2)))]
         self.svc = app.Service(CONF, self.s)
         self.n = 0
 
@@ -167,8 +168,9 @@ class WhatAnEarlierVersionPaid(Base):
         p = self.work("C1")
         self.assertEqual(self.lines(p), {"O1-A/1": ("Taken back", -80.0), "D-O1-A/1": ("Taken back", -80.0), "NEW-A": ("Sale", 200.0)})
         self.assertEqual(self.s.payouts[p]["payout_total"], 40.0)
-        self.assertIn("Earlier payouts paid 2 lines of till orders too early or twice: this puts that right (-160.00 USD). "
-                      "An order is paid once, when it is handed over.", self.s.payouts[p]["summary"])
+        self.assertEqual(self.s.payouts[p]["summary"], "3 lines: 1 sale, 2 till order lines put right. Sold for 100.00 USD; the "
+                         "consignor's share 40.00 USD. Takes off 160.00 USD for till orders earlier payouts paid too early or twice: "
+                         "an order is paid once, when it is handed over.")
         self.assertIn("Paid: 40.00 USD", self.pay(p))
         self.assertEqual(self.lines(self.work("C1")), {})          # taken back once
 
@@ -177,6 +179,7 @@ class WhatAnEarlierVersionPaid(Base):
         self.old_payout("C1", "A", [(T, "O1", 1)], 200.0, 80.0)
         p = self.work("C1")
         self.assertEqual(self.lines(p), {"O1-A/1": ("Taken back", -80.0)})
+        self.assertTrue(self.s.payouts[p]["summary"].startswith("Nothing to pay yet: what is taken back and returned is more"))
         self.assertIn("nothing is owed yet", self.pay(p))          # never paid below zero
         self.hand_over("O1", day=0)
         self.press(name=p)
@@ -184,11 +187,52 @@ class WhatAnEarlierVersionPaid(Base):
         self.assertIn("Paid: 0.00", self.pay(p))
         self.assertEqual(self.lines(self.work("C1")), {})
 
+    def test_p2b_the_answer_at_the_consignor_says_nothing_to_pay_yet(self):
+        self.order("O1")
+        self.old_payout("C1", "A", [(T, "O1", 1)], 200.0, 80.0)
+        raw = body("C1", doctype=consign.CONSIGNOR)
+        _code, out = self.svc.handle("POST", "/csg/owe", signed(raw, "o-secret"), raw)
+        self.assertTrue(out["message"]["body"].startswith("Nothing to pay yet: what is taken back and returned is 80.00 USD more "))
+        self.assertLess(len(out["message"]["body"]), 280)
+
     def test_p3_a_supplier_paid_per_unit_the_same(self):
         self.order("O1")
         self.hand_over("O1")
         self.old_payout("S1", "B", [(T, "O1", 1), (T, "D-O1", 1), (I, "SI-O1", 1)], 100.0, 16.0)
         self.assertEqual(self.lines(self.work("S1")), {"O1-B/1": ("Taken back", -16.0), "D-O1-B/1": ("Taken back", -16.0)})
+
+    def aged(self, name, paid):
+        self.s.payouts[name].update(paid_on=days_ago(paid))
+
+    def test_p6_a_take_back_is_still_owed_months_later(self):
+        self.order("O1")
+        self.hand_over("O1")
+        self.old_payout("C1", "A", [(T, "O1", 1), (T, "D-O1", 1), (I, "SI-O1", 1)], 200.0, 80.0)
+        self.aged("OLD", 125)                                      # nothing paid since: the draft stayed below zero
+        self.assertEqual(self.s.payouts[self.work("C1")]["payout_total"], -160.0)
+
+    def test_p7_a_cancelled_order_paid_and_taken_off_on_two_old_payouts_owes_nothing(self):
+        self.order("O1")
+        self.ring(T, "X-O1", mode="Order", is_return=1, return_against="O1", day=days_ago(4), of="O1")
+        self.old_payout("C1", "A", [(T, "X-O1", -1)], 200.0, 80.0)
+        self.s.payouts["OLD-2"] = dict(self.s.payouts.pop("OLD"), name="OLD-2")
+        for r in self.s.payouts["OLD-2"]["lines"]:
+            r["parent"] = "OLD-2"
+        self.old_payout("C1", "A", [(T, "O1", 1)], 200.0, 80.0)
+        self.aged("OLD", 125)
+        self.aged("OLD-2", 90)
+        self.assertEqual(self.s.payouts[self.work("C1")]["payout_total"], 0.0)
+
+    def test_p8_the_old_payout_cancelled_after_the_take_back_gives_it_back(self):
+        self.order("O1")
+        self.hand_over("O1", day=0)
+        self.old_payout("C1", "A", [(T, "O1", 1), (T, "D-O1", 1), (I, "SI-O1", 1)], 200.0, 80.0)
+        self.ring(T, "NEW", 5, mode="Sale", day=days_ago(0))
+        p = self.work("C1")
+        self.assertIn("Paid: 40.00", self.pay(p))                  # 200.00 sold, 160.00 taken back
+        self.s.payouts["OLD"]["workflow_state"] = consign.CANCELLED
+        p = self.work("C1")
+        self.assertEqual(self.lines(p), {"O1-A/1": ("Correction", 80.0), "D-O1-A/1": ("Correction", 80.0), "SI-O1-A": ("Sale", 80.0)})
 
     def test_p4_an_ordinary_sale_already_paid_is_left_as_it_is(self):
         self.ring(T, "S1", mode="Sale", day=days_ago(5))
