@@ -545,7 +545,7 @@ class Service:
     def _taken_at_the_order(self, door, sales: list, lines: list) -> set:
         """Until 1.3.0 an issue took an order's ingredients when it was placed. A hand-over of such an order (or of the one
         that replaced it, or of a paid sale) issues only what that issue did not take (``backoffice.less_taken``).
-        Returns the hand-overs it touched. It can go once no order placed before 2026-12-21 is still to be handed over."""
+        Returns the hand-overs it touched."""
         order_of = {x["custom_deliver_against"]: x["custom_deliver_against"] for x in sales if x.get("custom_deliver_against")}
         todo = set(order_of)
         while todo:                     # the orders each one replaced, back to the first
