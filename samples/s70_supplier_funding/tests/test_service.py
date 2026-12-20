@@ -45,6 +45,15 @@ def master(**kw):
     return m
 
 
+def shape(store, units, discount, item=MILK, n=1, **line):
+    """One promotion row beside the line it names, as the record API groups them: the line sold at the promotion's own
+    price unless ``line`` says otherwise."""
+    s = {"store": store, "item": item, "line": 1, "units": str(units), "discount": str(discount), "n": n, "idx": 1,
+         "line_item": item, "qty": units, "list_rate": 100, "typed_rate": 0, "rules": "",
+         "rate": 100 - discount / units}
+    return {**s, **line}
+
+
 class FakeTenant:
     """The retailer's record API, and every call."""
 
@@ -55,10 +64,14 @@ class FakeTenant:
         self.calls, self.writes, self.inserts, self.refuse, self.slow, self.after_insert = [], [], [], None, {}, None
         self.zone = "Africa/Nairobi"
         self.companies, self.warehouses = [{"name": "Demo", "default_currency": "KES"}], {}
-        self.rows_sold = {"POS Invoice": [{"store": A, "item": MILK, "units": "10", "discount": "8.0"},
-                                          {"store": B, "item": MILK, "units": "5", "discount": "4"}],
-                          "Sales Invoice": [{"store": A, "item": MILK, "units": "1", "discount": "0.8"}]}
-        self.returns = {"POS Invoice": [], "Sales Invoice": []}
+        self.rows_sold = [shape(A, 10, 8.0), shape(B, 5, 4.0)]        # the promotion's rows beside their lines
+        self.till = {"during": [{"item": MILK, "store": A, "units": 10, "sales": 900},
+                                {"item": MILK, "store": B, "units": 5, "sales": 450}],
+                     "before": [{"item": MILK, "store": A, "units": 10, "sales": 1000}], "transactions": 12}
+        self.online = [{"item": MILK, "store": A, "units": 1, "sales": 90}]
+        self.changes, self.placed, self.cancels, self.ordered, self.till_orders = [], [], [], [], []
+        self.by_name = {}                    # what a read of the named sales answers, by the names asked for
+        self.returns = []
         self.sold_lines = []
         self.sold_rows = []
         self.others = [{"name": "P-DAIRY", "description": "Dairy week", "has_valid_date": 1, "start_date": "2026-12-05",
@@ -105,20 +118,34 @@ class FakeTenant:
             table = next(t for t in self.other_rows if f"`tab{t}`" in text)
             return copy.deepcopy(self.other_rows[table])
         if doctype in ("POS Invoice", "Sales Invoice"):
-            if "sum(" in text and "quantity" in text:            # the promotion's rows, by store and item
-                return copy.deepcopy(self.rows_sold[doctype])
-            frm = next((x[2] for x in filters if x[0] == "posting_date" and x[1] == ">="), None)
-            during = frm == "2026-12-01"
-            if "count(distinct" in text:                          # the sales with a funded item
-                return [{"transactions": 12 if doctype == "POS Invoice" else 1}] if during else [{"transactions": 0}]
-            if "sum(" in text:                                    # the funded items' lines, by item and store
+            if " as previous" in text:                             # the orders that replace another
+                return copy.deepcopy(self.changes)
+            if " as day" in text and len(fields) == 2:             # the day an order was first placed
+                return copy.deepcopy(self.placed)
+            if app.TILL_ORDER in text:                             # which Sales Orders are the till's
+                return copy.deepcopy(self.till_orders)
+            if "return_against as sale" in text:                   # the cancelled orders
+                return copy.deepcopy(self.cancels)
+            if " as units" in text and "sum(" not in text and "item_row_reference" not in text:
+                return copy.deepcopy(self.ordered)
+            names = next((x[2] for x in filters if x[0] == "name" and x[1] == "in"), None)
+            during = any(x[:2] == ["posting_date", "<="] and x[2] >= "2026-12-01" for x in filters)
+            part = "shapes" if "as n\"" in text else "transactions" if "count(distinct" in text else "lines" if "sum(" in text else ""
+            if names and part:                                     # a read of named sales: the taken out, the put in
+                key = {"lines": "during" if during or len(filters) == 5 and not any(x[0] == "posting_date" for x in filters)
+                       else "before"}.get(part, part)
+                return copy.deepcopy(self.by_name.get((key, names[0]), []))
+            if part == "shapes":                                   # the promotion's rows, each beside its sale's lines
+                return copy.deepcopy(self.rows_sold)
+            if part == "transactions":                             # the sales with a funded item
+                return [{"transactions": self.till["transactions"]}] if doctype == "POS Invoice" else \
+                    [{"transactions": 1, **{k: r[k] for k in ("sales_order",) if k in r}} for r in self.online]
+            if part == "lines":                                    # the funded items' lines, by item and store
                 if doctype == "Sales Invoice":
-                    return [{"item": MILK, "store": A, "units": 1, "sales": 90}] if during else []
-                return [{"item": MILK, "store": A, "units": 10, "sales": 900}, {"item": MILK, "store": B, "units": 5,
-                                                                                  "sales": 450}] if during else \
-                    [{"item": MILK, "store": A, "units": 10, "sales": 1000}]
+                    return copy.deepcopy(self.online) if during else []
+                return copy.deepcopy(self.till["during" if during else "before"])
             if "return_against" in text:
-                return copy.deepcopy(self.returns[doctype])
+                return copy.deepcopy(self.returns)
             if "line_name" in text:
                 return copy.deepcopy([r for r in self.sold_lines if r["doctype"] == doctype])
             if "item_row_reference" in text:
@@ -246,7 +273,7 @@ class ServiceTest(unittest.TestCase):
         self.press()
         (name,) = self.shop.inserts
         self.shop.claims[name]["workflow_state"] = spf.SENT
-        self.shop.rows_sold["POS Invoice"][0]["units"] = "99"
+        self.shop.rows_sold[0] = shape(A, 99, 8.0)
         code, a = self.press()
         self.assertEqual(self.shop.claims[name]["units"], 15.0)
         self.assertFalse([w for w in self.shop.writes if w[0] == spf.CLAIM])
@@ -256,7 +283,7 @@ class ServiceTest(unittest.TestCase):
     def test_s6_a_draft_claim_is_worked_out_again(self):
         self.press()
         (name,) = self.shop.inserts
-        self.shop.rows_sold["POS Invoice"][1]["units"] = "6"
+        self.shop.rows_sold[1] = shape(B, 6, 4.0)
         code, a = self.press()
         self.assertEqual(self.shop.claims[name]["claim_amount"], 32.0)
         self.assertTrue(self.words(a).startswith(f"Its claim {name} worked out again: 32.00 KES."), self.words(a))
@@ -299,33 +326,92 @@ class ServiceTest(unittest.TestCase):
         self.assertTrue(self.words(a).startswith("No change since it was last worked out."), self.words(a))
 
     def test_s9_units_returned_are_taken_off_the_claim(self):
-        self.shop.returns["POS Invoice"] = [{"name": "R1", "return_against": "S1", "source_line": "L1", "qty": -2}]
-        self.shop.sold_lines = [{"doctype": "POS Invoice", "parent": "S1", "line_name": "L1", "idx": 1, "qty": 4}]
+        self.shop.returns = [{"name": "R1", "return_against": "S1", "source_line": "L1", "qty": -2}]
+        self.shop.sold_lines = [{"doctype": "POS Invoice", "parent": "S1", "line_name": "L1", "idx": 1, "qty": 4,
+                                 "day": "2026-12-03", "rate": 99.2, "list_rate": 100, "typed_rate": 0, "rules": ""}]
         self.shop.sold_rows = [{"doctype": "POS Invoice", "parent": "S1", "line": 1, "promotion": "P-MILK", "store": A,
                                 "item": MILK, "units": "4", "discount": "3.2"}]
         self.press()
         (name,) = self.shop.inserts
         c = self.shop.claims[name]
         self.assertEqual((c["units"], c["returned_units"], c["claim_amount"]), (13.0, 2.0, 26.0))
+        # 0.4: a return of a sale the claim does not count (an earlier run of the promotion, say) takes nothing off
+        self.shop.sold_lines[0]["day"] = "2026-11-20"
+        self.press()
+        self.assertEqual(self.shop.claims[name]["units"], 15.0)
 
     def test_s10_the_promotions_rows_are_the_tills_in_its_dates_returns_left_out(self):
         self.press()
-        rows = [c for c in self.shop.calls if c[0] == "rows" and "quantity" in c[2] and "item_row_reference" not in c[2]]
+        rows = [c for c in self.shop.calls if c[0] == "rows" and "as n\"" in c[2]]
         self.assertEqual([c[1] for c in rows], ["POS Invoice"])     # the customers' release has none on Sales Invoice
         f = json.loads(rows[0][3])
         self.assertIn([app.ROW, "promotion_name", "=", "P-MILK"], f)
         self.assertIn(["is_return", "=", 0], f)
         self.assertIn(["posting_date", ">=", "2026-12-01"], f)
         self.assertIn(["posting_date", "<=", "2026-12-07"], f)
+        self.assertIn(["transaction_mode", "not in", ["Delivery", "Quotation"]], f)     # 0.4: an order is the sale
         lines = [c for c in self.shop.calls if c[0] == "rows" and "base_net_amount" in c[2]]
         self.assertEqual({c[1] for c in lines}, {"POS Invoice", "Sales Invoice"})     # the results: till and online
         self.assertTrue(all(json.dumps(["POS Invoice Item" if c[1] == "POS Invoice" else "Sales Invoice Item",
                                         "warehouse", "in", [A, B]]) in c[3] for c in lines))
         self.assertTrue(all(("is_consolidated" in c[3]) == (c[1] == "Sales Invoice") for c in lines))   # no till sale twice
+        self.assertTrue(all(("transaction_mode" in c[3]) == (c[1] == "POS Invoice") for c in lines))    # nor a delivery
+        counts = [c for c in self.shop.calls if c[0] == "rows" and "count(distinct" in c[2]]
+        self.assertTrue(counts and all(("transaction_mode" in c[3]) == (c[1] == "POS Invoice") for c in counts))
+
+    # 0.4: each order once (measured on a 26.12.0-line bench, 20 Dec: an order handed over was claimed twice)
+    def funding(self):
+        f = self.shop.fundings["SPF-1"]
+        return f["units"], f["sales"], f["discount"], f["funding"], f["transactions"]
+
+    def test_s17_the_invoice_of_a_tills_delivery_is_not_a_second_sale(self):
+        self.shop.online.append({"item": MILK, "store": A, "units": 2, "sales": 180, "sales_order": "SO-TILL"})
+        self.shop.online.append({"item": MILK, "store": A, "units": 3, "sales": 270, "sales_order": "SO-WEB"})
+        self.shop.till_orders = [{"sales_order": "SO-TILL"}]
+        self.press()
+        self.assertEqual(self.funding(), (19.0, 1710.0, 12.0, 30.0, 14))     # the web order's 3 count, the till's 2 do not
+
+    def test_s18_a_changed_order_counts_once_as_it_was_last_changed(self):
+        # ORD-1 (2 units) was changed to ORD-2 in the promotion's days: both are in the sums, ORD-1 is taken out
+        self.shop.changes = [{"name": "ORD-2", "previous": "ORD-1", "day": "2026-12-04"}]
+        self.shop.by_name = {("shapes", "ORD-1"): [shape(A, 2, 1.6)], ("transactions", "ORD-1"): [{"transactions": 1}],
+                             ("during", "ORD-1"): [{"item": MILK, "store": A, "units": 2, "sales": 180}]}
+        self.press()
+        self.assertEqual(self.funding(), (14.0, 1260.0, 10.4, 26.0, 12))
+        out = [json.loads(c[3]) for c in self.shop.calls if c[0] == "rows" and '"ORD-1"' in c[3]]
+        self.assertTrue(out and all(["posting_date", "<=", "2026-12-07"] in f or ["posting_date", "<=", "2026-11-30"] in f
+                                    for f in out))           # only where the sums had it
+
+    def test_s18b_an_order_changed_after_the_promotion_ended_counts_where_it_was_placed(self):
+        self.shop.changes = [{"name": "ORD-2", "previous": "ORD-1", "day": "2026-12-09"}]
+        self.shop.placed = [{"name": "ORD-1", "day": "2026-12-03"}]
+        self.shop.by_name = {("shapes", "ORD-1"): [shape(A, 2, 1.6)], ("transactions", "ORD-1"): [{"transactions": 1}],
+                             ("during", "ORD-1"): [{"item": MILK, "store": A, "units": 2, "sales": 180}],
+                             ("shapes", "ORD-2"): [shape(A, 4, 3.2)], ("transactions", "ORD-2"): [{"transactions": 1}],
+                             ("during", "ORD-2"): [{"item": MILK, "store": A, "units": 4, "sales": 360}]}
+        self.press()
+        self.assertEqual(self.funding(), (18.0, 1620.0, 13.6, 34.0, 13))
+
+    def test_s19_a_cancelled_order_drops_out_with_its_return(self):
+        self.shop.cancels = [{"name": "CXL-1", "sale": "ORD-1", "item": MILK, "units": -2}]
+        self.shop.ordered = [{"name": "ORD-1", "item": MILK, "units": 2}]
+        self.shop.returns = [{"name": "CXL-1", "return_against": "ORD-1", "source_line": "L1", "qty": -2}]
+        self.shop.by_name = {("shapes", "CXL-1"): [shape(A, 2, 1.6)], ("transactions", "CXL-1"): [{"transactions": 1}],
+                             ("during", "CXL-1"): []}         # the order's 2 and the cancel's -2: nothing left to take out
+        self.press()
+        self.assertEqual(self.funding(), (16.0, 1440.0, 10.4, 26.0, 12))
+        (name,) = self.shop.inserts
+        self.assertEqual(self.shop.claims[name]["returned_units"], 0.0)       # taken out once, never again as a return
+
+    def test_s20_a_line_sold_below_the_promotions_price_claims_nothing(self):
+        self.shop.rows_sold.append(shape(A, 2, 20, rate=85))                  # the staff rate: 85, not the promotion's 90
+        self.shop.rows_sold.append(shape(A, 2, 20, line=1, idx=2))            # another line of the same sale
+        self.press()
+        self.assertEqual(self.funding(), (16.0, 1440.0, 12.0, 30.0, 13))
 
     def test_s10b_the_returns_are_the_tills(self):
         self.press()
-        rets = [(c[1], json.loads(c[3])) for c in self.shop.calls if c[0] == "rows" and "return_against" in c[2]]
+        rets = [(c[1], json.loads(c[3])) for c in self.shop.calls if c[0] == "rows" and '"return_against"' in c[2]]
         self.assertEqual([d for d, _ in rets], ["POS Invoice"])
         self.assertNotIn(["is_consolidated", "=", 0], rets[0][1])         # POS Invoice has no such field: a 417
         self.assertIn(["is_return", "=", 1], rets[0][1])
@@ -342,7 +428,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_s11_the_funded_items_narrow_the_claim(self):
         self.shop.masters["P-MILK"]["table_buy_items"].append({"source_type": "Item", "source_key": BREAD})
-        self.shop.rows_sold["POS Invoice"].append({"store": A, "item": BREAD, "units": "7", "discount": "3"})
+        self.shop.rows_sold.append(shape(A, 7, 3.5, item=BREAD))
         self.shop.fundings["SPF-1"]["items"] = [{"item": MILK}]
         self.press()
         (name,) = self.shop.inserts
@@ -387,7 +473,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.shop.fundings["SPF-1"]["status"], spf.ENDED)
 
     def test_s15c_the_outcome_survives_the_280_character_cut(self):
-        self.shop.rows_sold["POS Invoice"][0].update(units="1234567", discount="12345678")
+        self.shop.rows_sold[0] = shape(A, 1234567, 12345670)
         self.shop.others += [{"name": f"P-LONG-{i}", "description": "x" * 60, "has_valid_date": 0} for i in range(3)]
         self.shop.other_rows["Promotion Buy Side"] += [{"name": f"P-LONG-{i}", "source_type": "Item", "source_key": MILK}
                                                        for i in range(3)]

@@ -8,7 +8,11 @@ out* reads:
 - the promotion: its dates, its items (an *Item* or an *Item Group* row on either side) and its stores (*Warehouse* rows;
   none means every store);
 - what each till sale gave on it: the engine's *Transaction Promotion Bonus Buys Detail* rows in ``custom_promotions``
-  on the submitted **POS Invoices**, added up by store and item through the record API's own sums;
+  on the submitted **POS Invoices**, each beside the line it names, added up by the record API's own sums (``sums_of``);
+- which of those count (0.4), by the till's own rule for what a supplier pays (its *Supplier Promotion Claims* report):
+  an order counts once, when it is placed; its delivery is the same goods; a changed order counts as it was last changed
+  (``order_changes``); a cancelled one drops out (``cancelled_orders``); and a line sold below the promotion's own price
+  (a cashier's markdown, the staff rate) is not the supplier's (``priced_by_the_promotion``);
 - the returns of those sales, line by line (a few), so a unit brought back is not claimed;
 - the funded items' sales (the till's, and the **Sales Invoices** not made by a till's day close) at the promotion's
   stores in its dates and in as many days just before (the lift);
@@ -174,17 +178,101 @@ def stores_of(rows: list) -> list:
                    if isinstance(r, dict) and _text(r.get("source_type")) == "Warehouse" and _text(r.get("source"))})
 
 
+# ---- which sales count (0.4) ---------------------------------------------------------------------------------------
+
+NOT_A_SALE = ("Delivery", "Quotation")      # POS Invoice transaction_mode: a delivery hands over an order's goods (the
+# order is the sale, and carries the same promotion rows); a quotation sells nothing
+
+
+def priced_by_the_promotion(line: dict, cut: float) -> bool:
+    """Whether the line sold at the promotion's own price: what it sits below its list price (or the price typed below
+    it) is what the promotion took off, to a cent a unit. A later cut that priced the line from the list (a cashier's
+    markdown, the staff rate) leaves it deeper: the promotion gave nothing, and no supplier pays. The till's own rule
+    (its ``promotion_funding.py``). ``line``: ``qty``, ``rate``, ``list_rate``, ``typed_rate``, ``rules``; ``cut``: the
+    promotion's discount on the whole line. A coupon on top of the promotion also fails it, as it does at the till: the
+    claim is then short, never too high."""
+    listed, typed, qty = _num(line.get("list_rate")), _num(line.get("typed_rate")), abs(_num(line.get("qty")))
+    if 0 < typed < listed and not _text(line.get("rules")):
+        listed = typed
+    return listed > 0 and abs((listed - _num(line.get("rate"))) * qty - cut) <= 0.01 * (qty + 1) + 1e-9
+
+
+def sums_of(shapes: list) -> list:
+    """The promotion's rows that count, added up by store and item, from the till's sales read as *shapes*: one row for
+    every distinct pair of a promotion row (``store``, ``item``, ``line``: the line's idx, ``units``, ``discount``) and
+    a line (``idx``, ``line_item``, ``qty``, ``rate``, ``list_rate``, ``typed_rate``, ``rules``), with ``n``, the sales
+    that have it (below 0 for sales taken out again). A shape pairs a row with every line of its sale, so only the line
+    the row names counts."""
+    out: dict = {}
+    for r in shapes:
+        if not isinstance(r, dict) or int(_num(r.get("line"))) != int(_num(r.get("idx"))) \
+                or _text(r.get("item")) != _text(r.get("line_item")) \
+                or not priced_by_the_promotion(r, _num(r.get("discount"))):
+            continue
+        s = out.setdefault((_text(r.get("store")), _text(r.get("item"))), [0.0, 0.0])
+        s[0] += _num(r.get("units")) * _num(r.get("n"))
+        s[1] += _num(r.get("discount")) * _num(r.get("n"))
+    return [{"store": store, "item": item, "units": u, "discount": d} for (store, item), (u, d) in sorted(out.items())]
+
+
+def order_changes(changes: list, placed: dict, during: tuple, before: tuple) -> dict:
+    """What changed orders do to the sums. The till books a change as a new order that names the one it replaces, and
+    both stay submitted, so the replaced one is taken out. ``changes``: the orders that replace another (``name``,
+    ``previous``, ``day``); ``placed``: {order: the day} of the first orders; ``during``, ``before``: the (first, last)
+    day of the promotion and of the days before it.
+
+    ``{"out": the replaced orders, "during": […], "before": […]}``: the last two are the orders changed after the
+    promotion ended. Their own day is past it, so a read by day misses them: each counts in the days it was placed (or
+    changed before) in, the promotion's days first."""
+    by_name = {_text(c.get("name")): c for c in changes if isinstance(c, dict) and _text(c.get("previous"))}
+    replaced = {_text(c["previous"]) for c in by_name.values()}
+    late: dict = {"during": set(), "before": set()}
+    for name, c in by_name.items():
+        day = _date(c.get("day"))
+        if name in replaced or not day or day <= during[1]:
+            continue
+        days, at, seen = [], _text(c["previous"]), {name}
+        while at and at not in seen:
+            seen.add(at)
+            up = by_name.get(at)
+            days.append(_date(up.get("day")) if up else _date(placed.get(at)))
+            at = _text(up["previous"]) if up else ""
+        for window, (first, last) in (("during", during), ("before", before)):
+            if any(d and first <= d <= last for d in days):
+                late[window].add(name)
+                break
+    return {"out": sorted(replaced), "during": sorted(late["during"]), "before": sorted(late["before"])}
+
+
+def cancelled_orders(cancels: list, ordered: list) -> set:
+    """The orders cancelled whole (as far as the funded items go) with the returns that cancelled them: neither counts.
+    ``cancels``: the till's cancel returns (``name``, ``sale``: the order, ``item``, ``units``, below 0); ``ordered``: the same
+    orders' lines (``name``, ``item``, ``units``). An order cancelled in part keeps counting, its return taken off."""
+    left: dict = {}
+    for r in ordered:
+        k = (_text(r.get("name")), _text(r.get("item")))
+        left[k] = left.get(k, 0.0) + _num(r.get("units"))
+    for r in cancels:
+        k = (_text(r.get("sale")), _text(r.get("item")))
+        if k in left:
+            left[k] += _num(r.get("units"))
+    kept = {order for (order, _item), units in left.items() if units > 0.0005}
+    gone = {order for order, _item in left} - kept
+    return gone | {_text(r.get("name")) for r in cancels if _text(r.get("sale")) in gone}
+
+
 # ---- the claim -----------------------------------------------------------------------------------------------------
 
 def returned(returns: list, lines: list, rows: list, promotion: str) -> dict:
     """{(store, item): [units, discount]} brought back of what the promotion gave, from:
 
     ``returns``: the return lines (``return_against``, ``source_line``: the sold line's name, ``qty``: negative);
-    ``lines``: the sold lines of those sales (``parent``, ``name``, ``idx``, ``qty``);
+    ``lines``: the sold lines of those sales (``parent``, ``name``, ``idx``, ``qty`` and the prices
+    ``priced_by_the_promotion`` reads);
     ``rows``: those sales' promotion rows (``parent``, ``line``: the sold line's idx, ``promotion``, ``store``, ``item``,
     ``units``, ``discount``).
     A return of part of a line takes back that part of what the promotion gave on it; a return line with no sold line
-    named takes nothing back."""
+    named takes nothing back, and so does a line the promotion did not price (it was never claimed)."""
     by_line = {_text(r.get("name")): r for r in lines if isinstance(r, dict)}
     rows_at: dict = {}
     for r in rows:
@@ -200,7 +288,10 @@ def returned(returns: list, lines: list, rows: list, promotion: str) -> dict:
             continue
         part = min(abs(_num(ret.get("qty"))) / sold, 1.0)   # a buy-X-get-Y return that claws back the free item's
         # discount through the bought item's line is not seen here: the claim keeps that discount (README, Limits)
-        for r in rows_at.get((_text(line.get("parent")), int(_num(line.get("idx")))), []):
+        gave = rows_at.get((_text(line.get("parent")), int(_num(line.get("idx")))), [])
+        if not priced_by_the_promotion(line, sum(_num(r.get("discount")) for r in gave)):
+            continue
+        for r in gave:
             b = back.setdefault((_text(r.get("store")), _text(r.get("item"))), [0.0, 0.0])
             b[0] += _num(r.get("units")) * part
             b[1] += _num(r.get("discount")) * part
