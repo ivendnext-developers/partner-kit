@@ -3,7 +3,7 @@
  "app": "pp_lsr",
  "prefix": "PP LSR",
  "title": "Lost sales report",
- "version": "0.1.0",
+ "version": "0.1.1",
  "publisher": "Partner Programme sample",
  "description": "Which items customers asked for and left without, store by store and week by week, beside the stock. When an item is out of stock the till's Not today saves it as a Lost Sale row: on the sale when one is open, on the cashier's POS day when none is. A run, PP LSR Run, names From and To (blank: the last four whole weeks) and the stores (blank: every store: a warehouse marked a retail store, or one an enabled POS Profile sells from). A Desk button, Work out lost sales, on the run: the service counts, as the app's user, the taps on the stores' submitted POS Invoices in Sale or Order mode that are not returns, and on their POS Opening Entries, by store, week (from the site's First Day of the Week) and item, and writes one PP LSR Line per store, week and item, each once (the latest run's count replaces an earlier run's for the same store and week): times asked, of which with no sale open, on hand now, on order and requested (the store's Bin today), and None here. It works store after store while the press's time lasts and keeps its place on the run (Status Working, Stores worked out); a pass every 15 minutes carries on, and the run reads Done. A Done run is not worked out again. Each line is its own record, so a user limited to a store sees only that store's lines. A report, Lost sales by store and week, lists them. Nothing moves money or stock; no customer is read. The install makes the role PP LSR Integration and gives it read on POS Invoice, POS Opening Entry, POS Profile, Warehouse, Item, Bin and System Settings. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -89,7 +89,7 @@
      "fieldtype": "Date",
      "label": "From",
      "in_list_view": 1,
-     "description": "Blank: the first day of the fourth whole week before this one. A date mid-week counts from its week's first day. Filled in by the first press; a copy of the run starts blank.",
+     "description": "Blank: the first day of the four whole weeks that end with To's week; with To blank too, the last four whole weeks. A date mid-week counts from its week's first day. Filled in by the first press; a copy of the run starts blank.",
      "no_copy": 1,
      "read_only_depends_on": "eval:doc.status!='Draft'"
     },

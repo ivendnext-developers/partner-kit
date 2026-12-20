@@ -61,6 +61,10 @@ class ManifestTest(unittest.TestCase):
         for k in ("from_date", "to_date", "stores"):
             self.assertEqual(self.run[k].get("read_only_depends_on"), "eval:doc.status!='Draft'", k)
 
+    def test_from_says_what_a_named_to_does(self):
+        self.assertTrue(self.run["from_date"]["description"].startswith(
+            "Blank: the first day of the four whole weeks that end with To's week; with To blank too, the last four whole weeks."))
+
     def test_the_status_is_the_services_own_three_words_and_no_workflow_moves_it(self):
         self.assertEqual(self.run["status"]["options"].split("\n"), [lsr.DRAFT, lsr.WORKING, lsr.DONE])
         self.assertEqual(self.run["status"]["default"], lsr.DRAFT)
