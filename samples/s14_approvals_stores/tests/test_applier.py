@@ -17,11 +17,30 @@ TODAY = "2026-12-10"
 APR, APS = A.Shape("IVENDNEXT APR", False), A.Shape("IVENDNEXT APS", True)
 
 
-class FakeDoor:
-    """Records by record type in memory; sales as rows the sums read. The service writes as ``svc``."""
+APP_USER = "ivendnext_aps@integration.invalid"
 
-    def __init__(self, shape):
-        self.shape, self.n, self.writes, self.sales = shape, 0, [], []
+
+class Doc:
+    """A record as a workflow condition reads it (``doc.field``; a field the record lacks reads as None)."""
+
+    def __init__(self, row):
+        self.__dict__.update(row)
+
+    def __getattr__(self, name):
+        return None
+
+
+LISTED_13 = "not (doc.service_note or '').startswith('Waiting for head office')"   # ivendnext_aps 1.3.0's condition
+
+
+class FakeDoor:
+    """Records by record type in memory; sales as rows the sums read. The service writes as ``APP_USER``. For the store
+    app, a move from Store Approved to Price set is checked as the site checks it: the step's condition read on the
+    request as it was before the save (``SET_FROM_STORE`` from 1.4.0; ``listed=True`` is a site still on 1.3.0, whose
+    request has no ``checked_move`` field and whose step carries 1.3.0's condition)."""
+
+    def __init__(self, shape, listed=False):
+        self.shape, self.n, self.writes, self.sales, self.listed, self.lose_next_step = shape, 0, [], [], listed, False
         self.data = {"Item": {"MILK": {"name": "MILK", "stock_uom": "Nos", "item_group": "Milk"}},
                      "Item Group": {g: {"name": g, "parent_item_group": p} for g, p in
                                     (("Milk", "Dairy"), ("Dairy", "Food"), ("Food", ""))},
@@ -54,17 +73,30 @@ class FakeDoor:
             got = [s for s in self.sales if s["doctype"] == dt and self._ok(s, flat)]
             assert all(len(f) == 3 or f[0] == child for f in filters)
             return [{"qty": sum(s["stock_qty"] for s in got) if got else None}]
-        return [dict(r) for r in self.data.get(dt, {}).values() if self._ok(r, filters)]
+        if self.listed and dt == self.shape.rule and "user_name" in fields:   # 1.3.0's rule has no such field: the site
+            raise RuntimeError("417 Field not permitted in query: user_name")  # answers 417, as for any field it lacks
+        got = [dict(r) for r in self.data.get(dt, {}).values() if self._ok(r, filters)]
+        return got if fields == ["*"] else [{k: r.get(k) for k in fields} for r in got]
 
     def insert(self, dt, body):
         self.n += 1
         name = f"{dt[:2]}{self.n:03d}"
-        self.data[dt][name] = dict(body, name=name, modified=f"{TODAY} 10:00:{self.n:02d}", modified_by="svc")
+        self.data[dt][name] = dict(body, name=name, modified=f"{TODAY} 10:00:{self.n:02d}", modified_by=APP_USER)
         self.writes.append(("insert", dt, name))
         return dict(self.data[dt][name])
 
     def update(self, dt, name, body):
-        self.data[dt][name].update(body, modified_by="svc")
+        row = self.data[dt][name]
+        if dt == self.shape.request and self.listed:
+            body = {k: v for k, v in body.items() if k != "checked_move"}       # the field 1.3.0's record type lacks
+        if (dt == self.shape.request and self.shape.stores and body.get("workflow_state") == self.shape.applied
+                and row.get("workflow_state") == f"{self.shape.prefix} Store Approved"):
+            if self.lose_next_step:
+                self.lose_next_step = False
+                raise RuntimeError("the answer was lost")
+            if not eval(LISTED_13 if self.listed else A.SET_FROM_STORE, {}, {"doc": Doc(row)}):  # noqa: S307
+                raise RuntimeError("WorkflowTransitionError: Not a valid Workflow Action")
+        row.update(body, modified_by=APP_USER)
         self.writes.append(("update", dt, name, tuple(sorted(body))))
         return dict(self.data[dt][name])
 
@@ -319,6 +351,88 @@ class Stores(Base):
         self.assertEqual(A.pct(A.D("10")), "10")
 
 
+    # item 16k: in the minute before the first pass a store's yes had no note, so Mark price set was offered and closed
+    # the request unchecked. Both Store Approved -> Price set steps now need the service's own mark, written first.
+    def mine(self, r):
+        return [w for w in self.door.writes if w[:3] == ("update", APS.request, r)]
+
+    def test_from_store_approved_the_price_then_the_mark_then_the_step(self):
+        r = self.door.request("Store Approved", 104.0)
+        self.assertEqual(self.app.handle(r), "set")
+        (_ins, *_), (mark, step) = [w for w in self.door.writes if w[0] == "insert"], self.mine(r)
+        self.assertIn("checked_move", mark[3])
+        self.assertIn("price_set_on", mark[3])
+        self.assertNotIn("workflow_state", mark[3])
+        self.assertEqual(step[3], ("checked_move", "workflow_state"))
+        req = self.door.req(r)
+        self.assertEqual((req["workflow_state"], req["checked_move"]), ("IVENDNEXT APS Applied", None))
+        self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], "104.00")
+
+    def test_no_person_meets_the_steps_condition(self):
+        cond = lambda **row: eval(A.SET_FROM_STORE, {}, {"doc": Doc(row)})  # noqa: E731, S307
+        self.assertFalse(cond(modified_by="manager@x"))                          # the store's yes, before any pass
+        self.assertFalse(cond(modified_by=APP_USER, service_note="A change of 4.00% from 100.00."))   # worked out only
+        self.assertFalse(cond(checked_move="Price set", modified_by="Administrator"))   # a person saved it after the mark
+        self.assertFalse(cond(checked_move="Price set", modified_by="ivendnext_aps@example.com"))
+        self.assertTrue(cond(checked_move="Price set", modified_by=APP_USER))
+        self.assertTrue(cond(checked_move="Price set", modified_by="IVENDNEXT_APS@integration.example"))
+        r = self.door.request("Store Approved", 104.0)
+        with self.assertRaises(RuntimeError):                                    # the person's step, on the site's terms
+            self.door.update(APS.request, r, {"workflow_state": "IVENDNEXT APS Applied"})
+        self.door.req(r).update(checked_move="Price set", modified_by="applier@x")
+        with self.assertRaises(RuntimeError):
+            self.door.update(APS.request, r, {"workflow_state": "IVENDNEXT APS Applied"})
+
+    def test_a_lost_step_is_taken_by_the_next_pass_with_one_price(self):
+        r = self.door.request("Store Approved", 104.0)
+        self.door.lose_next_step = True
+        with self.assertRaises(RuntimeError):
+            self.app.handle(r)
+        self.assertEqual((self.door.req(r)["workflow_state"], self.door.req(r)["checked_move"]),
+                         ("IVENDNEXT APS Store Approved", "Price set"))         # a true mark: the price is written
+        self.door.req(r)["modified_by"] = "applier@x"                         # and a person saved it meanwhile
+        self.assertEqual(self.app.handle(r), "set")
+        self.assertEqual([(x["price_list_rate"], x["valid_from"]) for x in self.door.rows_of("SELL")],
+                         [(100.0, "2026-01-01"), ("104.00", TODAY)])           # the row dated today updated, not doubled
+        self.assertIsNone(self.door.req(r)["checked_move"])
+
+    def test_a_mark_left_behind_is_cleared_when_the_request_is_held(self):
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5}
+        r = self.door.request("Store Approved", 110.0, checked_move="Price set")     # a lost step, then the manager's edit
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertEqual(self.door.req(r)["checked_move"], None)
+        self.assertEqual(self.app.handle(r), "waiting")                      # still held, the next pass too
+        self.assertFalse(eval(A.SET_FROM_STORE, {}, {"doc": Doc(self.door.req(r))}))  # noqa: S307
+
+    def test_head_office_approved_is_one_write_and_clears_a_mark(self):
+        r = self.door.request("Head Office Approved", 110.0, checked_move="Price set", by="ho@x")
+        self.assertEqual(self.app.handle(r), "set")
+        (w,) = self.mine(r)
+        self.assertIn("workflow_state", w[3])
+        self.assertIsNone(self.door.req(r)["checked_move"])
+
+    def test_a_site_still_on_1_3_0_is_set_through_its_own_condition(self):
+        self.door = FakeDoor(APS, listed=True)
+        self.app = A.Applier(self.door, APS, "svc")
+        self.door.price("SELL", 100.0)
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5}
+        r = self.door.request("Store Approved", 104.0)
+        self.assertEqual(self.app.handle(r), "set")                       # the rule read with "*": no 417 on 1.3.0
+        self.assertNotIn("checked_move", self.door.req(r))
+        r2 = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r2), "held")
+        self.assertIn("above manager@x's limit", self.door.req(r2)["service_note"])   # no name on 1.3.0: the login
+        self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], "104.00")
+
+    def test_the_approver_is_named_by_their_name(self):
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5,
+                                                 "user_name": "Dennis Kamau"}
+        r = self.door.request("Store Approved", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["service_note"], "Waiting for head office: a change of 10.00% is above Dennis "
+                                                           "Kamau's limit of 5%. Head office approves it.")
+
+
 class CompanyRollout(Base):
     def test_the_company_app_sends_nothing_to_head_office_for_a_shared_list(self):
         self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
@@ -328,6 +442,7 @@ class CompanyRollout(Base):
         self.assertEqual(self.door.req(r)["service_note"], "A change of 10.00% from 100.00.")
         self.door.req(r).update(workflow_state="IVENDNEXT APR Approved", modified_by="ho@x")
         self.assertEqual(self.app.handle(r), "set")
+        self.assertFalse(any("checked_move" in (w[3] if len(w) > 3 else ()) for w in self.door.writes))   # one write, no mark
 
     def test_every_till_selling_from_the_list_is_counted(self):
         self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL"},
