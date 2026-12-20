@@ -14,7 +14,7 @@ related: electronic-shelf-labels, shelf-labels-from-till
 verified: 2026-12-15 · laptop (45 tests, 39 of 39 canaries RED) · our test bench (two stores on one price list: one list a store at the price its till charges, a box at its box price, only stocked items, no customer's price; an unchanged pass made nothing; a changed price made a list holding only it; a dated price listed on its morning; the label printer saw only their store's lists and read their print data; a clean uninstall)
 ---
 ## What you build
-A service that runs every hour and makes, for each store whose prices changed, one list on iVendNext's own label list (*Item Label Printing*): the items the store stocks whose price changed since its last list, or whose dated price started or ended, each at the price that store's till charges today, with its barcode. The store prints the list with the list's own *Print Labels*, as it prints labels from receiving. A mark, *Price changes*, labels the app's lists.
+A service that runs every hour and makes, for each store whose prices changed, one list on iVendNext's own label list (*Item Label Printing*): the items the store stocks whose price changed since its last list, or whose dated price started or ended, each at the price that store's till charges today, with its barcode. The store prints the list with the list's own *Print Labels*, as it prints labels from receiving. A mark, *Price changes*, labels the app's lists, and the list shows each one's store.
 
 ## Limits
 - Promotions are worked out at the till and are not on the labels.
