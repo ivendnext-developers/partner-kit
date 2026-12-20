@@ -10,10 +10,10 @@ blocked-by: -
 recipe: recipes/supplier_funding.md
 sample: samples/s70_supplier_funding
 request: -
-verified: 2026-12-10 · laptop (63 tests, 39 of 39 canaries RED) · our test bench (two promotions rung through the till at two stores, a part of a line returned, the claims equal to a hand count from the engine's own rows, the cap holding, the lift against a baseline day, a third promotion listed as the clash, sent, locked and agreed, 21 of 21; the library copy rehearsed)
+verified: 2026-12-20 · laptop (96 tests, 79 of 79 canaries RED) · our test bench (nineteen kinds of till sale, the claims worked by hand to the cent: orders handed over, changed and cancelled, returns, a markdown, the staff rate) · 2026-12-10 · our test bench (two promotions rung through the till at two stores, a part of a line returned, the claims equal to a hand count from the engine's own rows, the cap holding, the lift against a baseline day, a third promotion listed as the clash, sent, locked and agreed, 21 of 21; the library copy rehearsed)
 ---
 ## What you build
-A funding record beside the retailer's own promotion (the supplier, per unit sold, a share of the discount or a fixed sum, a cap) and a Desk button whose service works out the promotion's results and clashes and, once it has ended, the supplier's claim from what the till recorded the promotion gave on each sale, returns taken off. iVendNext's own workflow sends and agrees the claim, and locks it once sent.
+A funding record beside the retailer's own promotion (the supplier, per unit sold, a share of the discount or a fixed sum, a cap) and a Desk button whose service works out the promotion's results and clashes and, once it has ended, the supplier's claim from what the till recorded the promotion gave on each sale, returns taken off and each till order counted once. iVendNext's own workflow sends and agrees the claim, and locks it once sent.
 
 ## Limits
 - One claim a promotion, over its whole dates; a monthly claim on a long promotion is a version of your own.

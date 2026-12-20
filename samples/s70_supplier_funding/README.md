@@ -19,8 +19,8 @@ ivn new acme_funding --from s70
 What a partner usually changes:
 
 - **How a supplier pays:** `spf.claim_of` (per unit sold, a share of the discount, or a fixed sum, with a cap on the whole claim; or nothing, `spf.OWN`, for the retailer's own promotion). Tiered rates, a minimum before funding starts, or a claim per month of a long promotion are a partner's version.
-- **What counts as sold on the promotion:** the units and discount the till recorded on each sale for the promotion (the promotion's rows on the sale), with returns taken off by the part of the line returned (`spf.returned`).
-- **The results:** `spf.results_of` (units, sales before tax, discount, funding, net cost, margin with funding, lift against as many days before, in words by `spf.lift_words`, the last like promotion as the forecast).
+- **What counts as sold on the promotion:** the units and discount the till recorded on each sale for the promotion (the promotion's rows on the sale), on the lines that sold at the promotion's price (`spf.priced_by_the_promotion`), each order once (`spf.order_changes`, `spf.cancelled_orders`), with returns taken off by the part of the line returned (`spf.returned`).
+- **The results:** `spf.results_of` (units, units on the promotion, sales before tax, discount, funding, net cost, margin with funding, lift against as many days before, in words by `spf.lift_words`, the last like promotion as the forecast).
 - **The clash list:** `spf.clashes_of` (another active promotion on a funded item, at a shared store, on a shared day).
 - **Who sends and accepts the claim:** the workflow in `manifest.json` (Purchase Manager sends, presses **Agree** and reopens). The retailer can change it in Desk, because the workflow is a record on their site.
 - **The statement:** the print *PP SPF Supplier claim* in `manifest.json`.
@@ -46,7 +46,7 @@ What the app's role may do, and no more:
 - on the record types the app adds, read and write the fundings, and read, write and create the claims (`permissions` in `manifest.json`);
 - from `role_rights`, read the promotions, items, stock balances (for the valuation rate), stores, companies and System Settings (the site's time zone), read the submitted POS Invoices and Sales Invoices (and report on them), and look up suppliers.
 
-It reads the sales as totals by store and item, and the returns line by line: no customer. It posts nothing.
+It reads the sales as totals by store and item, and the returns and the changed and cancelled orders line by line: no customer. It posts nothing.
 
 ## Run it
 
@@ -64,14 +64,17 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - Ring a few sales of those items at the till, and return one.
 - Press **Work out**: the units, sales, discount and funding so far, and any other promotion on those items.
 - Close the till day. The day after the promotion's last day, press again: the claim, by store and item, the returned unit taken off, the cap applied.
+- Take an order for two of an item on the promotion at the till, and hand it over: the units and the discount go up once.
 - On a second promotion of your own, make a funding with *The supplier pays* set to *Nothing (our own promotion)* and press **Work out**: its results and clashes, the net cost equal to the discount given, and no claim, before or after its last day.
 
 ## How the figures are made
 
-- **What the promotion gave** is the till's record of it on each sale: one row for each line the promotion touched, with the units and the discount (*Transaction Promotion Bonus Buys Detail*, the sale's *Promotions*), on the submitted POS Invoices. The record API adds them up by store and item (`sum(...)` with `group_by`), so a promotion at every store of a chain is one read. A return copies its sale's rows, so the app leaves returns out of that sum and takes them back line by line.
+- **What the promotion gave** is the till's record of it on each sale: one row for each line the promotion touched, with the units and the discount (*Transaction Promotion Bonus Buys Detail*, the sale's *Promotions*), on the submitted POS Invoices. Its units are those of the deal, the bought and the discounted ones: on a *buy one, get one* a line of three has two. The app reads each row beside the line it names, and the record API groups alike pairs and counts them, so a promotion at every store of a chain is a read or two. A return copies its sale's rows, so the app leaves returns out of that sum and takes them back line by line.
+- **A line counts only at the promotion's own price.** Where a cashier's markdown or the staff rate took the line lower, the promotion gave nothing on it, so no supplier pays for it. It is still in the units sold and the sales. This is the till's own rule, the one its *Supplier Promotion Claims* report follows.
+- **An order counts once, when it is placed,** also before it is handed over. The till books an order, then a delivery, then the delivery's invoice: one sale. A changed order is booked again: it counts as it was last changed, and the order it replaced does not count. A cancelled order drops out. An order placed before the promotion and handed over in it is a sale of the days before.
 - **A return** of a sale on the promotion takes back the part of each line it returned: of a line of four units, one returned takes back a quarter of what the promotion gave on it.
 - **The claim:** per unit sold, the units less those returned times the amount; a share of the discount, the discount less what returns took back times the share; a fixed sum, the sum. The cap applies to the whole claim; each line keeps what it would have been.
-- **The results** are the funded items' sales at the promotion's stores in its dates, with or without the promotion, and with returns taken off: units, sales before tax and the number of sales. They count sales at the till and on Sales Invoices that a till's day close did not make, for example an online order's; the app does not count the till's sales twice. The **cost** of a unit is its store's valuation rate when someone presses *Work out*, else the item's valuation rate. With no cost for a unit sold, the app leaves the margin blank. **Lift** is the units against as many days just before the promotion. The **forecast** is the last like promotion's units and funding, when the funding names one.
+- **The results** are the funded items' sales at the promotion's stores in its dates, with or without the promotion, and with returns taken off: units, sales before tax and the number of sales. **Units on the promotion** says how many of those units the promotion priced. They count sales at the till and on Sales Invoices the till did not make, for example an online order's; the app does not count the till's sales twice. The **cost** of a unit is its store's valuation rate when someone presses *Work out*, else the item's valuation rate. With no cost for a unit sold, the app leaves the margin blank. **Lift** is the units against as many days just before the promotion. The **forecast** is the last like promotion's units and funding, when the funding names one.
 - **A clash** is another active promotion on a funded item (by item or by its item group), at one of this promotion's stores (no stores means every store), on a day they share.
 - **The day** is the site's day, in its time zone from System Settings. The app does not write an unchanged result again.
 
@@ -85,11 +88,22 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 - It books no credit note: the retailer's accounts do, and the claim keeps the credit note's number.
 - It claims only what the till recorded: an online order's promotion is in the results, not in the claim. On a buy-one-get-another deal, the app does not see a return of the bought item that takes back the free item's discount, so the claim keeps that discount.
+- On a line with a coupon on top of the promotion, the app claims nothing: what the promotion took off is not told apart from the coupon. The same holds for a line the till merged from two promoted lines when a held basket was called back. Such a claim is too low, never too high: add the line by hand.
 - The app does not add up a promotion whose stores keep two currencies: give each currency's stores a separate promotion.
 - It does not change a promotion or a price, and adds nothing to the till.
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
 
 ## Versions
+
+### 0.4.0
+
+- **The claim counts each till order once.** Before this version, an order handed over was counted twice in the claim and three times in the results, and a changed order was counted beside the order it replaced, so **a claim that included till orders could be too high**. An order now counts once, when it is placed and as it was last changed; a cancelled order drops out. The units, sales, number of sales, cost, margin and the days before follow the same rule. An ordinary till sale at the promotion's price was right, and stays the same.
+- **A line sold below the promotion's price claims nothing:** where a markdown or the staff rate took the line lower, the supplier no longer pays for a discount the promotion did not give.
+- **What to do with earlier claims:** press **Work out** again on every funding that has a claim. A claim in *Draft* is worked out again, and the press says what it was. A claim already sent stays as sent, and the press says what the sales give now. If that is lower: a claim still in *Sent*, **Reopen** it, press **Work out** and send it again; a claim already *Agreed*, settle the difference with the supplier.
+- **Units on the promotion,** a new field beside *Units sold* (which counts every unit of the items, with or without the promotion), in the results and in *Promotion results*. The summary says both.
+- **Promotions by lift,** a new list: the promotions sorted by their lift, the largest first. It sorts by the number and shows the words, so a promotion with nothing sold before reads *No sales before*, between the promotions that rose and those that fell.
+- **Our own promotion** has a status of that name, which **Work out** writes, so *Promotion results* no longer reads *Proposed* on it.
+- The hosted service gives every site the right figures from its next press, updated or not. An update adds the field, the status and the list, and keeps the button and the service on. On a site that updated, *Units on the promotion* sits at the foot of the form.
 
 ### 0.3.0
 

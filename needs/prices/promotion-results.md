@@ -3,14 +3,14 @@ id: promotion-results
 title: The results of any promotion, funded or not
 area: prices
 topic: promotions
-asks: See what a promotion did once it ran (units, sales, discount given, margin, lift against the days before, other promotions on the same items), also for the retailer's own promotions that no supplier pays for
+asks: See what a promotion did once it ran (units, how many were on the promotion, sales, discount given, margin, lift against the days before, other promotions on the same items), also for the retailer's own promotions that no supplier pays for
 status: ready-with-limits
 door: desk-action
 blocked-by: -
 recipe: recipes/supplier_funding.md
 sample: samples/s70_supplier_funding
 request: -
-verified: 2026-12-15 · laptop (69 tests, 44 of 44 canaries RED)
+verified: 2026-12-20 · laptop (96 tests, 79 of 79 canaries RED)
 ---
 ## What you build
 The same funding record and Desk button as a supplier-funded promotion, with *Nothing (our own promotion)* as how the supplier pays. The service works out the promotion's results and clashes from the till's own record of what the promotion gave on each sale, and makes no claim: the promotion's cost is the discount it gave.

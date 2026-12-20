@@ -46,7 +46,7 @@ class ManifestTest(unittest.TestCase):
         written = set(spf.RESULTS) | {"clashes", "worked_out_at"}
         self.assertEqual(data - TERMS, written)
         self.assertEqual(self.funding["basis"]["options"].split("\n"), list(spf.BASES) + [spf.OWN])
-        self.assertEqual(self.funding["status"]["options"].split("\n"), [spf.PROPOSED, spf.AGREED_TERMS, spf.ENDED])
+        self.assertEqual(self.funding["status"]["options"].split("\n"), [spf.PROPOSED, spf.AGREED_TERMS, spf.ENDED, spf.OWN_STATUS])
         self.assertFalse(self.funding["items"].get("reqd"))       # a child table that may be empty is never reqd
         self.assertEqual(self.funding["promotion"]["options"], MASTER)
 
@@ -129,8 +129,8 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(self.funding["basis"]["reqd"])
         # own and funded promotions told apart in the list, its filter and the results report
         self.assertTrue(self.funding["basis"]["in_list_view"] and self.funding["basis"]["in_standard_filter"])
-        (results,) = [r for r in self.m["reports"] if r["ref_doctype"] == spf.FUNDING]
-        self.assertIn("basis", results["columns"])
+        for results in (r for r in self.m["reports"] if r["ref_doctype"] == spf.FUNDING):
+            self.assertIn("basis", results["columns"])
 
     def test_the_lift_reads_in_words(self):
         # 0.3 (the walk of 19 Dec, V1): a Percent field is never blank on the site, so a new item's lift read 0%
@@ -139,7 +139,7 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("No sales before", words["description"])
         # never blank on a site that has it: the service tells it from a site still on an earlier version
         self.assertEqual(words["default"], "Press Work out")
-        self.assertEqual(spf.NEWER, ("lift_words",))
+        self.assertEqual(spf.NEWER, ("lift_words", "promo_units"))
         # 1, never left out: an update keeps a property the new manifest leaves out
         self.assertEqual((number["fieldtype"], number["hidden"]), ("Percent", 1))
         names = list(self.funding)
@@ -154,10 +154,24 @@ class ManifestTest(unittest.TestCase):
     def test_the_results_list_shows_the_money_first(self):
         # 0.3 (V5): at 1440 px the list showed up to Units sold. Measured on a 26.12.0 site: after Desk's own ID
         # column there is room for seven columns, so the promotion and the six figures come first
-        (results,) = [r for r in self.m["reports"] if r["ref_doctype"] == spf.FUNDING]
-        self.assertEqual(results["columns"][:8], ["promotion", "units", "sales", "discount", "funding", "net_cost",
-                                                  "margin", "lift_words"])
+        results = next(r for r in self.m["reports"] if r["name"] == "PP SPF Promotion results")
+        self.assertEqual(results["columns"][:9], ["promotion", "units", "promo_units", "sales", "discount", "funding",
+                                                  "net_cost", "margin", "lift_words"])
         self.assertNotIn("lift", results["columns"])
+
+    def test_the_units_on_the_promotion_stand_beside_the_units_sold(self):
+        # 0.4: Units sold counts every unit of the items, so it stood beside the promotion's own discount unexplained
+        names = list(self.funding)
+        self.assertEqual(names.index("promo_units"), names.index("units") + 1)
+        self.assertEqual((self.funding["promo_units"]["label"], self.funding["promo_units"]["read_only"]),
+                         ("Units on the promotion", 1))
+
+    def test_promotions_by_lift_sorts_by_the_number_and_shows_the_words(self):
+        # 0.4: the words sort as text; the hidden number would read 0% where nothing sold before, so it sorts unseen
+        r = next(r for r in self.m["reports"] if r["name"] == "PP SPF Promotions by lift")
+        self.assertEqual(r["order_by"], "lift desc")
+        self.assertEqual(r["columns"][:2], ["promotion", "lift_words"])
+        self.assertNotIn("lift", r["columns"])
 
 
 if __name__ == "__main__":

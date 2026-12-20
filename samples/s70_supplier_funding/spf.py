@@ -8,7 +8,11 @@ out* reads:
 - the promotion: its dates, its items (an *Item* or an *Item Group* row on either side) and its stores (*Warehouse* rows;
   none means every store);
 - what each till sale gave on it: the engine's *Transaction Promotion Bonus Buys Detail* rows in ``custom_promotions``
-  on the submitted **POS Invoices**, added up by store and item through the record API's own sums;
+  on the submitted **POS Invoices**, each beside the line it names, added up by the record API's own sums (``sums_of``);
+- which of those count (0.4), by the till's own rule for what a supplier pays (its *Supplier Promotion Claims* report):
+  an order counts once, when it is placed; its delivery is the same goods; a changed order counts as it was last changed
+  (``order_changes``); a cancelled one drops out (``cancelled_orders``); and a line sold below the promotion's own price
+  (a cashier's markdown, the staff rate) is not the supplier's (``priced_by_the_promotion``);
 - the returns of those sales, line by line (a few), so a unit brought back is not claimed;
 - the funded items' sales (the till's, and the **Sales Invoices** not made by a till's day close) at the promotion's
   stores in its dates and in as many days just before (the lift);
@@ -32,12 +36,13 @@ PREFIX = "PP SPF"
 FUNDING, CLAIM = "PP SPF Funding", "PP SPF Claim"
 DRAFT, SENT, AGREED = "PP SPF Draft", "PP SPF Sent", "PP SPF Agreed"
 PROPOSED, AGREED_TERMS, ENDED = "Proposed", "Agreed", "Ended"          # the funding's own status (a field, no workflow)
+OWN_STATUS = "Our own promotion"        # 0.4: the status the press writes on the retailer's own promotion
 PER_UNIT, SHARE, FIXED = "Per unit sold", "Share of the discount", "Fixed sum"
 BASES = (PER_UNIT, SHARE, FIXED)        # how a supplier pays
 OWN = "Nothing (our own promotion)"     # 0.2: no supplier pays; the press works out the results and clashes, never a claim
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
 EVERY_STORE = "Every store"
-RESULTS = ("sales", "transactions", "units", "discount", "funding", "net_cost", "cost", "margin", "units_before",
+RESULTS = ("sales", "transactions", "units", "promo_units", "discount", "funding", "net_cost", "cost", "margin", "units_before",
            "lift", "lift_words", "forecast_units", "forecast_funding", "summary", "currency", "start_date", "end_date",
            "promotion_title")
 CLAIM_FIGURES = ("units", "discount", "returned_units", "amount_before_cap", "claim_amount", "capped", "currency",
@@ -174,17 +179,138 @@ def stores_of(rows: list) -> list:
                    if isinstance(r, dict) and _text(r.get("source_type")) == "Warehouse" and _text(r.get("source"))})
 
 
+# ---- which sales count (0.4) ---------------------------------------------------------------------------------------
+
+NOT_A_SALE = ("Delivery", "Quotation")      # POS Invoice transaction_mode: a delivery hands over an order's goods (the
+# order is the sale, and carries the same promotion rows); a quotation sells nothing
+
+
+def priced_by_the_promotion(line: dict, cut: float) -> bool:
+    """Whether the line sold at the promotion's own price: what it sits below its list price (or the price typed below
+    it) is what the promotion took off, to a cent a unit. A later cut that priced the line from the list (a cashier's
+    markdown, the staff rate) leaves it deeper: the promotion gave nothing, and no supplier pays. The till's own rule
+    (its ``promotion_funding.py``). ``line``: ``qty``, ``rate``, ``list_rate``, ``typed_rate``, ``rules``; ``cut``: the
+    promotion's discount on the whole line. A coupon on top of the promotion also fails it, as it does at the till: the
+    claim is then short, never too high."""
+    listed, typed, qty = _num(line.get("list_rate")), _num(line.get("typed_rate")), abs(_num(line.get("qty")))
+    if 0 < typed < listed and not _text(line.get("rules")):
+        listed = typed
+    return listed > 0 and abs((listed - _num(line.get("rate"))) * qty - cut) <= 0.01 * (qty + 1) + 1e-9
+
+
+def sums_of(shapes: list) -> list:
+    """The promotion's rows that count, added up by store and item, from the till's sales read as *shapes*: one row for
+    every distinct pair of a promotion row (``store``, ``item``, ``line``: the line's idx, ``units``, ``discount``) and
+    a line (``idx``, ``line_item``, ``qty``, ``rate``, ``list_rate``, ``typed_rate``, ``rules``), with ``n``, the sales
+    that have it (-1 for a sale ``put_right`` takes out). A shape pairs a row with every line of its sale, so only the line
+    the row names counts."""
+    out: dict = {}
+    for r in shapes:
+        if not isinstance(r, dict) or int(_num(r.get("line"))) != int(_num(r.get("idx"))) \
+                or _text(r.get("item")) != _text(r.get("line_item")) \
+                or not priced_by_the_promotion(r, _num(r.get("discount"))):
+            continue
+        s = out.setdefault((_text(r.get("store")), _text(r.get("item"))), [0.0, 0.0])
+        s[0] += _num(r.get("units")) * _num(r.get("n"))
+        s[1] += _num(r.get("discount")) * _num(r.get("n"))
+    return [{"store": store, "item": item, "units": u, "discount": d} for (store, item), (u, d) in sorted(out.items())]
+
+
+def order_changes(changes: list, placed: dict, during: tuple, before: tuple) -> dict:
+    """What changed orders do to the sums. The till books a change as a new order that names the one it replaces, and
+    both stay submitted, so the replaced one is taken out. ``changes``: the orders that replace another (``name``,
+    ``previous``, ``day``); ``placed``: {order: the day} of the first orders; ``during``, ``before``: the (first, last)
+    day of the promotion and of the days before it.
+
+    ``{"out": the replaced orders, "during": […], "before": […]}``: the last two are the orders changed after the
+    promotion ended. Their own day is past it, so a read by day misses them: each counts in the days it was placed (or
+    changed before) in, the promotion's days first."""
+    by_name = {_text(c.get("name")): c for c in changes if isinstance(c, dict) and _text(c.get("previous"))}
+    replaced = {_text(c["previous"]) for c in by_name.values()}
+    late: dict = {"during": set(), "before": set()}
+    for name, c in by_name.items():
+        day = _date(c.get("day"))
+        if name in replaced or not day or day <= during[1]:
+            continue
+        days, at, seen = [], _text(c["previous"]), {name}
+        while at and at not in seen:
+            seen.add(at)
+            up = by_name.get(at)
+            days.append(_date(up.get("day")) if up else _date(placed.get(at)))
+            at = _text(up["previous"]) if up else ""
+        for window, (first, last) in (("during", during), ("before", before)):
+            if any(d and first <= d <= last for d in days):
+                late[window].add(name)
+                break
+    return {"out": sorted(replaced), "during": sorted(late["during"]), "before": sorted(late["before"])}
+
+
+def cancelled_orders(cancels: list, ordered: list) -> set:
+    """The orders cancelled whole (as far as the funded items go) with the returns that cancelled them: neither counts.
+    ``cancels``: the till's cancel returns (``name``, ``sale``: the order, ``item``, ``units``, below 0); ``ordered``: the same
+    orders' lines (``name``, ``item``, ``units``). An order cancelled in part keeps counting, its return taken off."""
+    left: dict = {}
+    for r in ordered:
+        k = (_text(r.get("name")), _text(r.get("item")))
+        left[k] = left.get(k, 0.0) + _num(r.get("units"))
+    for r in cancels:
+        k = (_text(r.get("sale")), _text(r.get("item")))
+        if k in left:
+            left[k] += _num(r.get("units"))
+    kept = {order for (order, _item), units in left.items() if units > 0.0005}
+    gone = {order for order, _item in left} - kept
+    return gone | {_text(r.get("name")) for r in cancels if _text(r.get("sale")) in gone}
+
+
+def put_right(lines: list, rows: list, out: set, late: dict, during: tuple, before: tuple, items: list, stores: list) -> dict:
+    """What the replaced and cancelled orders take out of the sums by day, and the orders changed after the promotion
+    put in: ``{"shapes", "during", "before"}``, rows to add to the sums (what is taken out below 0), and
+    ``"transactions"``, the sales to add to the count.
+
+    ``lines``: every line of those sales (``parent``, ``day``, ``is_return``, ``idx``, ``item``, ``store``, ``sales`` and
+    the prices ``priced_by_the_promotion`` reads); ``rows``: their promotion rows (``parent``, ``line``, ``store``,
+    ``item``, ``units``, ``discount``); ``out``: the sales to take out, each only where its day put it in; ``late``:
+    ``order_changes``'s ``during`` and ``before``; ``items``, ``stores``: what the sums read (no stores: every store)."""
+    ans: dict = {"shapes": [], "during": [], "before": []}
+    counted: dict = {}
+    mine, rows_at = set(items), {}
+    for r in rows:
+        rows_at.setdefault((_text(r.get("parent")), int(_num(r.get("line")))), []).append(r)
+    for x in lines:
+        name, day = _text(x.get("parent")), _date(x.get("day"))
+        if _text(x.get("item")) not in mine:
+            continue
+        if name in out:
+            where = [w for w, (first, last) in (("during", during), ("before", before)) if day and first <= day <= last]
+            sign = -1
+        else:
+            where, sign = [w for w in ("during", "before") if name in late[w]], 1
+        sold = _num(x.get("is_return")) == 0
+        for w in where:
+            if not stores or _text(x.get("store")) in stores:
+                ans[w].append({"item": x.get("item"), "store": x.get("store"), "units": sign * _num(x.get("qty")),
+                               "sales": sign * _num(x.get("sales"))})
+                if w == "during" and sold:
+                    counted[name] = sign
+            if w == "during" and sold:
+                ans["shapes"] += [{**x, **r, "line_item": x.get("item"), "n": sign}
+                                  for r in rows_at.get((name, int(_num(x.get("idx")))), [])]
+    ans["transactions"] = sum(counted.values())
+    return ans
+
+
 # ---- the claim -----------------------------------------------------------------------------------------------------
 
 def returned(returns: list, lines: list, rows: list, promotion: str) -> dict:
     """{(store, item): [units, discount]} brought back of what the promotion gave, from:
 
     ``returns``: the return lines (``return_against``, ``source_line``: the sold line's name, ``qty``: negative);
-    ``lines``: the sold lines of those sales (``parent``, ``name``, ``idx``, ``qty``);
+    ``lines``: the sold lines of those sales (``parent``, ``name``, ``idx``, ``qty`` and the prices
+    ``priced_by_the_promotion`` reads);
     ``rows``: those sales' promotion rows (``parent``, ``line``: the sold line's idx, ``promotion``, ``store``, ``item``,
     ``units``, ``discount``).
     A return of part of a line takes back that part of what the promotion gave on it; a return line with no sold line
-    named takes nothing back."""
+    named takes nothing back, and so does a line the promotion did not price (it was never claimed)."""
     by_line = {_text(r.get("name")): r for r in lines if isinstance(r, dict)}
     rows_at: dict = {}
     for r in rows:
@@ -201,6 +327,8 @@ def returned(returns: list, lines: list, rows: list, promotion: str) -> dict:
         part = min(abs(_num(ret.get("qty"))) / sold, 1.0)   # a buy-X-get-Y return that claws back the free item's
         # discount through the bought item's line is not seen here: the claim keeps that discount (README, Limits)
         for r in rows_at.get((_text(line.get("parent")), int(_num(line.get("idx")))), []):
+            if not priced_by_the_promotion(line, _num(r.get("discount"))):      # each row alone, as sums_of counts it
+                continue
             b = back.setdefault((_text(r.get("store")), _text(r.get("item"))), [0.0, 0.0])
             b[0] += _num(r.get("units")) * part
             b[1] += _num(r.get("discount")) * part
@@ -308,6 +436,7 @@ def results_of(during: list, before: list, transactions: int, costs: dict, claim
     units_before = sum(_num(r.get("units")) for r in before if isinstance(r, dict))
     funding = claim["claim_amount"]
     return {"sales": _r(sales), "transactions": int(transactions), "units": _r(units),
+            "promo_units": claim["units"],
             "discount": claim["discount"], "funding": funding, "net_cost": _r(claim["discount"] - funding),
             "cost": _r(cost) if priced and rows else None,
             "margin": _r(sales - cost + funding) if priced and rows else None,
@@ -364,7 +493,7 @@ def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency:
     """The results and the claim in one paragraph: the funding's and the list's words. ``days_before``: the days the
     lift is measured on (the days the promotion has run, up to its end)."""
     cur = f" {currency}" if currency else ""
-    s = (f"{_money(res['units'])} units sold, {_money(res['sales'])}{cur} before tax, "
+    s = (f"{_money(res['units'])} units sold ({_money(res['promo_units'])} on the promotion), {_money(res['sales'])}{cur} before tax, "
          f"{_money(res['discount'])}{cur} discount given")
     if res["lift"] is not None:
         s += f", {lift_words(res['lift'])} units on the " + ("day before" if days_before == 1 else f"{days_before} days before")
@@ -404,11 +533,11 @@ def _same(a, b) -> bool:
     return (a or "") == (b or "")
 
 
-# 0.3: fields a site still on an earlier version lacks. The service always sends them, and such a site drops them from
+# Fields a site still on an earlier version lacks (lift_words since 0.3, promo_units since 0.4). The service always sends them, and such a site drops them from
 # the save. The record API leaves a blank field out of a read, so such a field has a default (never blank once the site
 # has it) and is compared only when the record carries it: a site not yet updated keeps its answers (an unchanged press
 # still writes nothing).
-NEWER = ("lift_words",)
+NEWER = ("lift_words", "promo_units")
 
 
 def changed(doc: dict, new: dict, fields, tables) -> bool:

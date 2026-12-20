@@ -113,7 +113,8 @@ class Claim(unittest.TestCase):
 
 
 class Returned(unittest.TestCase):
-    LINES = [{"parent": "S1", "name": "L1", "idx": 1, "qty": 4}, {"parent": "S1", "name": "L2", "idx": 2, "qty": 2}]
+    LINES = [{"parent": "S1", "name": "L1", "idx": 1, "qty": 4, "rate": 96, "list_rate": 100},
+             {"parent": "S1", "name": "L2", "idx": 2, "qty": 2, "rate": 98, "list_rate": 100}]
     ROWS = [{"parent": "S1", "line": 1, "promotion": "P-MILK", "store": A, "item": MILK, "units": "4", "discount": "16"},
             {"parent": "S1", "line": 2, "promotion": "P-OTHER", "store": A, "item": BREAD, "units": "2", "discount": "4"}]
 
@@ -131,6 +132,81 @@ class Returned(unittest.TestCase):
         self.assertEqual(back, {(A, MILK): [4.0, 16.0]})
 
 
+    def test_a_line_the_promotion_did_not_price_takes_nothing_back(self):
+        lines = [{**self.LINES[0], "rate": 85}]                              # sold at the staff rate: never claimed
+        self.assertEqual(spf.returned([{"return_against": "S1", "source_line": "L1", "qty": -1}], lines, self.ROWS, "P-MILK"), {})
+
+
+    def test_two_rows_on_one_line_take_back_no_more_than_was_claimed(self):
+        # a recalled basket can merge two promoted lines into one: each row alone does not price it, so neither is claimed
+        rows = [{**self.ROWS[0], "units": "2", "discount": "8"}] * 2
+        self.assertEqual(spf.returned([{"return_against": "S1", "source_line": "L1", "qty": -1}], self.LINES, rows, "P-MILK"), {})
+
+
+class Counted(unittest.TestCase):
+    """0.4: which sales count."""
+
+    def line(self, **kw):
+        return {"qty": 2, "rate": 90, "list_rate": 100, "typed_rate": 0, "rules": "", **kw}
+
+    def test_a_line_at_the_promotions_own_price(self):
+        self.assertTrue(spf.priced_by_the_promotion(self.line(), 20))
+        self.assertTrue(spf.priced_by_the_promotion(self.line(qty=3, rate=33.33, list_rate=50), 50))     # to a cent a unit
+        self.assertTrue(spf.priced_by_the_promotion(self.line(rate=100), 0))      # the bought item of a two-item deal
+        self.assertTrue(spf.priced_by_the_promotion(self.line(typed_rate=85, rate=76.5), 17))     # a price typed below the list
+        for kw, cut in (({"rate": 86}, 20), ({"rate": 85}, 20), ({"rate": 90}, 10), ({"list_rate": 0}, 20),
+                        ({"typed_rate": 85, "rate": 76.5, "rules": "PR-1"}, 17)):
+            self.assertFalse(spf.priced_by_the_promotion(self.line(**kw), cut), kw)
+
+    def test_a_row_counts_with_its_own_line_once_a_sale(self):
+        row = {"store": A, "item": MILK, "line": 2, "units": "2.0", "discount": "20.0", **self.line(), "line_item": MILK}
+        got = spf.sums_of([{**row, "idx": 2, "n": 3}, {**row, "idx": 1, "n": 3}, {**row, "idx": 2, "n": 5, "line_item": BREAD},
+                           {**row, "idx": 2, "n": -1}, {**row, "idx": 2, "n": 4, "rate": 86}])
+        self.assertEqual(got, [{"store": A, "item": MILK, "units": 4.0, "discount": 40.0}])
+
+    DURING, BEFORE = (D(2026, 12, 1), D(2026, 12, 7)), (D(2026, 11, 24), D(2026, 11, 30))
+
+    def moved(self, changes, placed=None):
+        return spf.order_changes([dict(zip(("name", "previous", "day"), c)) for c in changes], placed or {}, self.DURING, self.BEFORE)
+
+    def test_a_changed_order_counts_once(self):
+        self.assertEqual(self.moved([("O2", "O1", "2026-12-04"), ("O3", "O2", "2026-12-05")]),
+                         {"out": ["O1", "O2"], "during": [], "before": []})
+        self.assertEqual(self.moved([]), {"out": [], "during": [], "before": []})
+
+    def test_an_order_changed_after_the_end_counts_where_it_was_placed(self):
+        late = [("O2", "O1", "2026-12-09"), ("O3", "O2", "2026-12-10")]
+        self.assertEqual(self.moved(late, {"O1": "2026-12-03"}), {"out": ["O1", "O2"], "during": ["O3"], "before": []})
+        self.assertEqual(self.moved(late, {"O1": "2026-11-25"})["before"], ["O3"])
+        self.assertEqual(self.moved(late, {"O1": "2026-12-08"}), {"out": ["O1", "O2"], "during": [], "before": []})
+        # placed before the promotion and changed in it, then again after it: the promotion's days first
+        self.assertEqual(self.moved([("O2", "O1", "2026-12-02"), ("O3", "O2", "2026-12-09")], {"O1": "2026-11-25"})["during"], ["O3"])
+
+    def test_what_is_taken_out_and_put_in_only_where_the_sums_have_it(self):
+        row = {"line": 1, "store": A, "item": MILK, "units": "2", "discount": "20"}
+        x = {"is_return": 0, "idx": 1, "item": MILK, "store": A, "sales": 156.52, **self.line()}
+        lines = [{**x, "parent": "O1", "day": "2026-12-03"}, {**x, "parent": "O2", "day": "2026-12-09"},
+                 {**x, "parent": "O0", "day": "2026-11-25"}, {**x, "parent": "O1", "day": "2026-12-03", "item": BREAD, "idx": 2}]
+        rows = [{**row, "parent": n} for n in ("O1", "O2", "O0")]
+
+        def right(out, late=(), before=(), stores=()):
+            return spf.put_right(lines, rows, set(out), {"during": set(late), "before": set(before)}, self.DURING, self.BEFORE,
+                                 [MILK], list(stores))
+        got = right({"O1"}, late={"O2"})
+        self.assertEqual((sorted(r["units"] for r in got["during"]), got["before"], got["transactions"]), ([-2.0, 2.0], [], 0))
+        self.assertEqual(spf.sums_of(got["shapes"]), [{"store": A, "item": MILK, "units": 0.0, "discount": 0.0}])
+        got = right({"O0"}, before={"O2"})
+        self.assertEqual((sorted(r["units"] for r in got["before"]), got["during"], got["shapes"], got["transactions"]), ([-2.0, 2.0], [], [], 0))
+        self.assertEqual(right({"O2"}), {"shapes": [], "during": [], "before": [], "transactions": 0})    # its day is in neither
+        self.assertEqual(right({"O1"}, stores=[B])["during"], [])
+
+    def test_an_order_cancelled_whole_goes_with_its_return_and_one_cancelled_in_part_stays(self):
+        ordered = [{"name": "O1", "item": MILK, "units": 2}, {"name": "O2", "item": MILK, "units": 2},
+                   {"name": "O2", "item": BREAD, "units": 1}]
+        cancels = [{"name": "X1", "sale": "O1", "item": MILK, "units": -2}, {"name": "X2", "sale": "O2", "item": MILK, "units": -2}]
+        self.assertEqual(spf.cancelled_orders(cancels, ordered), {"O1", "X1"})
+
+
 class Results(unittest.TestCase):
     DURING = [{"item": MILK, "store": A, "units": 10, "sales": 800}, {"item": MILK, "store": B, "units": 5, "sales": 400}]
 
@@ -140,6 +216,8 @@ class Results(unittest.TestCase):
                              [{"name": MILK, "valuation_rate": 50}])
         r = spf.results_of(self.DURING, [{"units": 6}, {"units": 4}], 12, costs, c, {"units": 12, "funding": 18})
         self.assertEqual((r["units"], r["sales"], r["discount"], r["funding"], r["net_cost"]), (15.0, 1200.0, 60.0, 22.5, 37.5))
+        more = spf.results_of(self.DURING + [{"item": MILK, "store": A, "units": 128, "sales": 9000}], [], 12, costs, c, None)
+        self.assertEqual((more["units"], more["promo_units"], more["funding"]), (143.0, 15.0, 22.5))    # 128 off it
         self.assertEqual((r["cost"], r["margin"], r["transactions"]), (850.0, 372.5, 12))       # A at 60, B at the item's 50
         self.assertEqual((r["lift"], r["forecast_units"], r["forecast_funding"]), (50.0, 12.0, 18.0))
         self.assertEqual(r["lift_words"], "+50%")
@@ -173,6 +251,7 @@ class Results(unittest.TestCase):
         self.assertEqual([spf.lift_words(x) for x in (12.5, -20.0, 0.0, None, -0.0, -0.04, 1999900.0)],
                          ["+12.5%", "-20%", "+0%", "No sales before", "+0%", "+0%", "+1,999,900%"])
         self.assertIn("lift_words", spf.RESULTS)       # the press writes them
+        self.assertIn("promo_units", spf.RESULTS)
 
     def test_as_many_days_before(self):
         self.assertEqual(spf.window_before(D(2026, 12, 1), D(2026, 12, 7)), (D(2026, 11, 24), D(2026, 11, 30)))
@@ -209,7 +288,7 @@ class Words(unittest.TestCase):
         c = spf.claim_of(terms(cap=20), SUMS, {(A, MILK): [1.0, 4.0]}, [MILK])
         r = spf.results_of([{"item": MILK, "store": A, "units": 14, "sales": 1100}], [{"units": 10}], 9, {}, c, None)
         s = spf.summary_of(p, r, c, [{"promotion": "P-2"}], "KES", 7)
-        self.assertEqual(s, "14.00 units sold, 1,100.00 KES before tax, 56.00 KES discount given, +40% units on the 7 days "
+        self.assertEqual(s, "14.00 units sold (14.00 on the promotion), 1,100.00 KES before tax, 56.00 KES discount given, +40% units on the 7 days "
                             "before. Funding 20.00 KES (capped: 21.00 before the cap), net cost 36.00 KES. 1 other promotion "
                             "clashes: P-2.")
         self.assertEqual(spf.claim_summary(p, terms(cap=20), c, "KES"),
@@ -222,7 +301,7 @@ class Words(unittest.TestCase):
         r = spf.results_of([{"item": MILK, "store": A, "units": 15, "sales": 1200}], [{"units": 10}], 9,
                            {(MILK, ""): 50}, c, None)
         self.assertEqual(spf.summary_of(p, r, c, [], "KES", 7),
-                         "15.00 units sold, 1,200.00 KES before tax, 60.00 KES discount given, +50% units on the 7 days "
+                         "15.00 units sold (15.00 on the promotion), 1,200.00 KES before tax, 60.00 KES discount given, +50% units on the 7 days "
                          "before. No supplier funds it: net cost 60.00 KES, margin 450.00 KES.")
         r = spf.results_of([{"item": MILK, "store": A, "units": 15, "sales": 1200}], [], 9, {}, c, None)
         self.assertTrue(spf.summary_of(p, r, c, [], "KES", 7).endswith("No supplier funds it: net cost 60.00 KES."))
