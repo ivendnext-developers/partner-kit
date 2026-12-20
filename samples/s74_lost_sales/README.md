@@ -92,7 +92,7 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 - **Quantity:** *Times asked* counts taps. The till keeps no quantity, so two units asked may be one tap or two.
 - **A quote converted in several passes** puts its taps on each sale made from it, and each is counted.
 - **A tap the till could not save** is not counted: online, when the save is slow and the next customer's first item is already on the basket, the till drops the note.
-- **A Done run** is not worked out again. Make a new run for today's figures; the report keeps each store and week's latest count. While a run is being worked out, its dates and stores cannot be changed.
+- **A Done run** is not worked out again. Make a new run for today's figures; the report keeps each store and week's latest count. Once a run has left *Draft*, its form keeps its dates and stores as they are; Desk's report view and the record API do not, so leave them there too and make a new run for other weeks.
 - It suggests no reorder and puts no value on a lost sale: both are a partner's version.
 
 ## Versions
@@ -100,3 +100,4 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 ### 0.1.0
 
 - First version in the kit: the *Not today* taps on sales (Sale or Order mode, not returns) and on POS days, by store, week and item, beside the store's stock today, one line record each; worked out store after store by a press and a pass every 15 minutes; the report *Lost sales by store and week*.
+- Manifest 0.1.1, words only: *From*'s help says what a named *To* does. Blank, it is the first day of the four whole weeks that end with *To*'s week; it named the weeks before this one, whatever *To* said. An update writes the words; the service and its package are unchanged.

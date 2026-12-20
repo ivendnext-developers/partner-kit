@@ -188,6 +188,8 @@ CANARIES = [
     ("the role only reads the stock", MJ, '"doctype": "Bin",\n   "role": "PP LSR Integration",\n   "rights": [\n    "read"\n   ]',
      '"doctype": "Bin",\n   "role": "PP LSR Integration",\n   "rights": [\n    "read",\n    "write"\n   ]',
      MF + "test_the_install_gives_the_role_read_on_the_seven_it_reads_and_nothing_more"),
+    ("From's help says what a named To does", MJ, "that end with To's week; with To blank too", "before this one; with To blank too",
+     MF + "test_from_says_what_a_named_to_does"),
     ("the service entry stays the listed one", MJ, '"timeout_seconds": 10', '"timeout_seconds": 9',
      MF + "test_the_service_entry_is_the_listed_one"),
     ("the feed registration is frozen", MJ, '"description": "the lost sales service reads the till\'s Not today taps and the stores\' stock and writes the run\'s lines as this user"',
