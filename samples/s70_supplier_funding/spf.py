@@ -36,12 +36,13 @@ PREFIX = "PP SPF"
 FUNDING, CLAIM = "PP SPF Funding", "PP SPF Claim"
 DRAFT, SENT, AGREED = "PP SPF Draft", "PP SPF Sent", "PP SPF Agreed"
 PROPOSED, AGREED_TERMS, ENDED = "Proposed", "Agreed", "Ended"          # the funding's own status (a field, no workflow)
+OWN_STATUS = "Our own promotion"        # 0.4: the status the press writes on the retailer's own promotion
 PER_UNIT, SHARE, FIXED = "Per unit sold", "Share of the discount", "Fixed sum"
 BASES = (PER_UNIT, SHARE, FIXED)        # how a supplier pays
 OWN = "Nothing (our own promotion)"     # 0.2: no supplier pays; the press works out the results and clashes, never a claim
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
 EVERY_STORE = "Every store"
-RESULTS = ("sales", "transactions", "units", "discount", "funding", "net_cost", "cost", "margin", "units_before",
+RESULTS = ("sales", "transactions", "units", "promo_units", "discount", "funding", "net_cost", "cost", "margin", "units_before",
            "lift", "lift_words", "forecast_units", "forecast_funding", "summary", "currency", "start_date", "end_date",
            "promotion_title")
 CLAIM_FIGURES = ("units", "discount", "returned_units", "amount_before_cap", "claim_amount", "capped", "currency",
@@ -399,6 +400,7 @@ def results_of(during: list, before: list, transactions: int, costs: dict, claim
     units_before = sum(_num(r.get("units")) for r in before if isinstance(r, dict))
     funding = claim["claim_amount"]
     return {"sales": _r(sales), "transactions": int(transactions), "units": _r(units),
+            "promo_units": claim["units"],
             "discount": claim["discount"], "funding": funding, "net_cost": _r(claim["discount"] - funding),
             "cost": _r(cost) if priced and rows else None,
             "margin": _r(sales - cost + funding) if priced and rows else None,
@@ -455,7 +457,7 @@ def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency:
     """The results and the claim in one paragraph: the funding's and the list's words. ``days_before``: the days the
     lift is measured on (the days the promotion has run, up to its end)."""
     cur = f" {currency}" if currency else ""
-    s = (f"{_money(res['units'])} units sold, {_money(res['sales'])}{cur} before tax, "
+    s = (f"{_money(res['units'])} units sold ({_money(res['promo_units'])} on the promotion), {_money(res['sales'])}{cur} before tax, "
          f"{_money(res['discount'])}{cur} discount given")
     if res["lift"] is not None:
         s += f", {lift_words(res['lift'])} units on the " + ("day before" if days_before == 1 else f"{days_before} days before")
@@ -495,11 +497,11 @@ def _same(a, b) -> bool:
     return (a or "") == (b or "")
 
 
-# 0.3: fields a site still on an earlier version lacks. The service always sends them, and such a site drops them from
+# Fields a site still on an earlier version lacks (lift_words since 0.3, promo_units since 0.4). The service always sends them, and such a site drops them from
 # the save. The record API leaves a blank field out of a read, so such a field has a default (never blank once the site
 # has it) and is compared only when the record carries it: a site not yet updated keeps its answers (an unchanged press
 # still writes nothing).
-NEWER = ("lift_words",)
+NEWER = ("lift_words", "promo_units")
 
 
 def changed(doc: dict, new: dict, fields, tables) -> bool:

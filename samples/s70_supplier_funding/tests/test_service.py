@@ -245,15 +245,18 @@ class ServiceTest(unittest.TestCase):
         self.assertTrue(self.words(a).startswith("Its claim SPF-CLM-1: 30.00 KES, unchanged. No change"), self.words(a))
         self.assertEqual(len(self.shop.inserts), 1)
 
+    def not_yet_updated(self):
+        """A site on an earlier version: the save drops the fields it lacks."""
+        real = self.shop.update
+        self.shop.update = lambda dt, name, body, timeout=None: real(
+            dt, name, {k: v for k, v in body.items() if k not in spf.NEWER}, timeout)
+
     def test_s4b_a_site_not_yet_updated_still_says_no_change(self):
         # 0.3: a site still on 0.2 has no Lift in units words field and drops it from the save; an unchanged press
         # there still writes nothing
-        real = self.shop.update
-
-        def update(doctype, name, body, timeout=None):
-            return real(doctype, name, {k: v for k, v in body.items() if k != "lift_words"}, timeout)
-        self.shop.update = update
+        self.not_yet_updated()
         self.press()
+        self.assertNotIn("promo_units", self.shop.fundings["SPF-1"])
         self.assertNotIn("lift_words", self.shop.fundings["SPF-1"])
         writes = len(self.shop.writes)
         code, a = self.press()
@@ -312,6 +315,7 @@ class ServiceTest(unittest.TestCase):
         f = self.shop.fundings["SPF-1"]
         # a funded, agreed funding switched to our own: its hidden status stays Agreed, and still no claim
         f.update(basis=spf.OWN, supplier="", per_unit=None, status=spf.AGREED_TERMS)
+        self.not_yet_updated()
         code, a = self.press()
         self.assertEqual(code, 200, a)
         self.assertEqual(self.shop.inserts, [])                               # ended, yet no claim
@@ -324,6 +328,18 @@ class ServiceTest(unittest.TestCase):
         self.assertNotIn("Status", self.words(a))
         code, a = self.press()                                                # pressed again: nothing written
         self.assertTrue(self.words(a).startswith("No change since it was last worked out."), self.words(a))
+
+    def test_s8c_our_own_promotions_status_says_so_on_a_site_that_has_it(self):
+        # 0.4: the results report draws no mark, so its Status read Proposed on our own promotion
+        f = self.shop.fundings["SPF-1"]
+        f.update(basis=spf.OWN, supplier="", per_unit=None, status=spf.PROPOSED, promo_units=0.0)     # an updated site
+        self.press()
+        self.assertEqual((f["status"], f["promo_units"]), (spf.OWN_STATUS, 15.0))
+        self.assertIn("No change", self.words(self.press()[1]))
+        # switched to a supplier who pays: it is not agreed yet, so no claim is made
+        f.update(basis=spf.PER_UNIT, supplier="Dairy Co", per_unit=2)
+        self.assertTrue(self.words(self.press()[1]).startswith("Set Status to Agreed"))
+        self.assertEqual(self.shop.inserts, [])
 
     def test_s9_units_returned_are_taken_off_the_claim(self):
         self.shop.returns = [{"name": "R1", "return_against": "S1", "source_line": "L1", "qty": -2}]
@@ -397,7 +413,11 @@ class ServiceTest(unittest.TestCase):
         self.shop.ordered = [{"name": "ORD-1", "item": MILK, "units": 2}]
         self.shop.returns = [{"name": "CXL-1", "return_against": "ORD-1", "source_line": "L1", "qty": -2}]
         self.shop.by_name = {("shapes", "CXL-1"): [shape(A, 2, 1.6)], ("transactions", "CXL-1"): [{"transactions": 1}],
-                             ("during", "CXL-1"): []}         # the order's 2 and the cancel's -2: nothing left to take out
+                             ("during", "CXL-1"): []}
+        self.shop.sold_lines = [{"doctype": "POS Invoice", "parent": "ORD-1", "line_name": "L1", "idx": 1, "qty": 2,
+                                 "day": "2026-12-03", "rate": 99.2, "list_rate": 100}]
+        self.shop.sold_rows = [{"doctype": "POS Invoice", "parent": "ORD-1", "line": 1, "promotion": "P-MILK", "store": A,
+                                "item": MILK, "units": "2", "discount": "1.6"}]         # the order's 2 and the cancel's -2: nothing left to take out
         self.press()
         self.assertEqual(self.funding(), (16.0, 1440.0, 10.4, 26.0, 12))
         (name,) = self.shop.inserts

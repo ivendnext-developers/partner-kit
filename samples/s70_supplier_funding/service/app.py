@@ -530,6 +530,8 @@ class Service:
             claim_word = f"Set Status to Agreed once the supplier agrees, and press again after {end} to make the claim. "
         status = spf.ENDED if claim_doc and doc.get("status") == spf.AGREED_TERMS else doc.get("status")
         # the outcome first: the answer is cut at 280 characters, and the summary is on the funding anyway
+        if terms["basis"] == spf.OWN and "promo_units" in doc:     # 0.4: a site on an earlier version has no such status
+            status = spf.OWN_STATUS
         if not spf.changed(doc, new, spf.RESULTS, ("clashes",)) and status == doc.get("status"):
             return claim_word + "No change since it was last worked out. " + new["summary"], "success"
         if t.rest() < SAVE_FROM:

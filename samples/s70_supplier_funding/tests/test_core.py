@@ -192,6 +192,8 @@ class Results(unittest.TestCase):
                              [{"name": MILK, "valuation_rate": 50}])
         r = spf.results_of(self.DURING, [{"units": 6}, {"units": 4}], 12, costs, c, {"units": 12, "funding": 18})
         self.assertEqual((r["units"], r["sales"], r["discount"], r["funding"], r["net_cost"]), (15.0, 1200.0, 60.0, 22.5, 37.5))
+        more = spf.results_of(self.DURING + [{"item": MILK, "store": A, "units": 128, "sales": 9000}], [], 12, costs, c, None)
+        self.assertEqual((more["units"], more["promo_units"], more["funding"]), (143.0, 15.0, 22.5))    # 128 off it
         self.assertEqual((r["cost"], r["margin"], r["transactions"]), (850.0, 372.5, 12))       # A at 60, B at the item's 50
         self.assertEqual((r["lift"], r["forecast_units"], r["forecast_funding"]), (50.0, 12.0, 18.0))
         self.assertEqual(r["lift_words"], "+50%")
@@ -225,6 +227,7 @@ class Results(unittest.TestCase):
         self.assertEqual([spf.lift_words(x) for x in (12.5, -20.0, 0.0, None, -0.0, -0.04, 1999900.0)],
                          ["+12.5%", "-20%", "+0%", "No sales before", "+0%", "+0%", "+1,999,900%"])
         self.assertIn("lift_words", spf.RESULTS)       # the press writes them
+        self.assertIn("promo_units", spf.RESULTS)
 
     def test_as_many_days_before(self):
         self.assertEqual(spf.window_before(D(2026, 12, 1), D(2026, 12, 7)), (D(2026, 11, 24), D(2026, 11, 30)))
@@ -261,7 +264,7 @@ class Words(unittest.TestCase):
         c = spf.claim_of(terms(cap=20), SUMS, {(A, MILK): [1.0, 4.0]}, [MILK])
         r = spf.results_of([{"item": MILK, "store": A, "units": 14, "sales": 1100}], [{"units": 10}], 9, {}, c, None)
         s = spf.summary_of(p, r, c, [{"promotion": "P-2"}], "KES", 7)
-        self.assertEqual(s, "14.00 units sold, 1,100.00 KES before tax, 56.00 KES discount given, +40% units on the 7 days "
+        self.assertEqual(s, "14.00 units sold (14.00 on the promotion), 1,100.00 KES before tax, 56.00 KES discount given, +40% units on the 7 days "
                             "before. Funding 20.00 KES (capped: 21.00 before the cap), net cost 36.00 KES. 1 other promotion "
                             "clashes: P-2.")
         self.assertEqual(spf.claim_summary(p, terms(cap=20), c, "KES"),
@@ -274,7 +277,7 @@ class Words(unittest.TestCase):
         r = spf.results_of([{"item": MILK, "store": A, "units": 15, "sales": 1200}], [{"units": 10}], 9,
                            {(MILK, ""): 50}, c, None)
         self.assertEqual(spf.summary_of(p, r, c, [], "KES", 7),
-                         "15.00 units sold, 1,200.00 KES before tax, 60.00 KES discount given, +50% units on the 7 days "
+                         "15.00 units sold (15.00 on the promotion), 1,200.00 KES before tax, 60.00 KES discount given, +50% units on the 7 days "
                          "before. No supplier funds it: net cost 60.00 KES, margin 450.00 KES.")
         r = spf.results_of([{"item": MILK, "store": A, "units": 15, "sales": 1200}], [], 9, {}, c, None)
         self.assertTrue(spf.summary_of(p, r, c, [], "KES", 7).endswith("No supplier funds it: net cost 60.00 KES."))
