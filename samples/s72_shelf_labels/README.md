@@ -85,12 +85,7 @@ The app's prefix is a setting (`SLP_PREFIX`). `tools/manifest/rename.py` makes y
 
 ## Versions
 
-### 0.2.0
-
-- The label list shows each list's **Store**, so head office tells the lists apart without opening them (`property_setters`: the engine's own field, put on its list). It shows on every label list, those made from a receipt too.
-- The role has one name, **PP SLP Labels**, on the install screen, in the user's roles and here. The install screen called it *Shelf label printing*.
-- An update from 0.1.0 brings both and asks nothing new. The service is unchanged.
-
 ### 0.1.0
 
 - First version in the kit. Every hour, one label list per store whose prices changed: the price that store's till charges today, only the items it stocks, each store's label format, and the *Price changes* mark.
+- Manifest 0.2.0: the label list shows each list's **Store**, so head office tells the lists apart without opening them (`property_setters`: the engine's own field, put on its list; it shows on every label list, those made from a receipt too). The role **PP SLP Labels** has that one name everywhere: the install screen called it *Shelf label printing*. An update from manifest 0.1.0 brings both and asks nothing new. The service is unchanged.
