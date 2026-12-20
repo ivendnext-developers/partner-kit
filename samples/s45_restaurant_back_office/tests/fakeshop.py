@@ -37,7 +37,15 @@ BOMS = {
 }
 
 
+def asked(row, filters):
+    """Whether the shop's list read answers ``row``: every filter holds (a blank counts as "" in *not in*, as there)."""
+    return all({"=": lambda a: a == v, ">=": lambda a: a >= v, "in": lambda a: a in v, "not in": lambda a: (a or "") not in v,
+                "is": lambda a: bool(a) == (v == "set")}[op](row.get(f)) for f, op, v in filters)
+
+
 class FakeTenant:
+    base, _url, _query = "https://cafe.example", app.Tenant._url, staticmethod(app.Tenant._query)   # the address it would read
+
     def __init__(self, sales=None, stock=None, settings_=None, refuse=None, stale_lock=0, lose_answer=0,
                  refuse_entry=None):
         self.settings = {CO: settings_ or settings()}
@@ -80,17 +88,16 @@ class FakeTenant:
     def rows(self, doctype, fields, filters, parent=None, or_filters=()):
         self._gate(f"LIST {doctype}")
         if doctype == "POS Invoice":
-            out = [s for s in self.sales if s["company"] == CO]
-            for f, op, v in filters:            # the shop answers only what the filters ask
-                if f == "docstatus":
-                    out = [s for s in out if s.get("docstatus") == v]
-            since = next(v for f, op, v in filters if f == "posting_date")
-            return [{k: s.get(k) for k in fields} for s in out if s["posting_date"] >= since]
+            return [{k: s.get(k) for k in fields} for s in self.sales if asked(s, filters)]
         if doctype == "POS Invoice Item":
             assert parent == "POS Invoice", "a table is read through its record type"
-            names = next(v for f, op, v in filters if f == "parent")
-            return [{k: dict(ln, parent=s["name"]).get(k) for k in fields}           # only the fields asked for
-                    for s in self.sales if s["name"] in names for ln in s["items"]]
+            lines = [dict({"transaction_mode": "Sale"}, **ln, parent=s["name"], docstatus=s["docstatus"])
+                     for s in self.sales for ln in s["items"]]
+            return [{k: ln.get(k) for k in fields} for ln in lines if asked(ln, filters)]    # only the fields asked for
+        if doctype.endswith(" Issue Line"):
+            assert parent and parent.endswith(" Issue"), "a table is read through its record type"
+            lines = [dict(ln, parent=n) for n, i in self.issues.items() for ln in i.get("lines") or []]
+            return [{k: ln.get(k) for k in fields} for ln in lines if asked(ln, filters)]
         if doctype == "Retail Floor Place":
             names = next(v for f, op, v in filters if f == "name")
             return [{"name": n, "label": label} for n, label in self.places.items() if n in names]

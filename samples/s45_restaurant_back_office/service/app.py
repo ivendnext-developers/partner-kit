@@ -13,7 +13,8 @@ answers presses.
 the company whose settings were pressed: it first finishes any issue an earlier press left *Pending*, *Short* or
 *Refused* (the stock entry it already made is found by its link, so nothing is booked twice); then it reads the
 company's booked till sales from the settings' start date (at most ``days_back`` days back) that no issue of the app
-names yet, their lines, the dishes' engine recipes (BOMs, and the recipes inside them), and puts the sales into one
+names yet, never an order (its ingredients leave when the food is handed over, and the hand-over is a till sale of its
+own: ``backoffice.handed_over``), their lines, the dishes' engine recipes (BOMs, and the recipes inside them), and puts the sales into one
 issue per store and day. Each issue is written FIRST, naming its sales (so a sale is never issued twice) and holding
 the parts its dishes used; then the shop's own Material Issue of those parts is made and submitted in one call. When
 the shop refuses it for want of stock, the service reads the store's stock and names every short part on the issue.
@@ -71,7 +72,10 @@ LOCK_S = 180            # a press stamp older than this has lapsed: a press clea
                         # answer was lost keeps it this long, while the shop may still be writing (the function stops at
                         # 10 s, the shop's own request well within this)
 MOST_SALES = 400        # sales taken up by one press, oldest first; the rest wait for the next press
-CHUNK = 100             # names per read of the sales' lines (the address stays short)
+MOST_BYTES = 4000       # a read's whole request line: a site refuses one over 4,094 bytes, so a long list of names is read in parts
+TILL, TILL_LINE = "POS Invoice", "POS Invoice Item"
+NOT_A_SALE = ("Order", "Quotation")     # a till sale's header mode: nothing of it is handed over yet
+PREVIOUS = "custom_pos_recall_reference"    # on a changed order: the order it replaces (both stay submitted)
 MOST_DAYS = 92          # the longest food cost period one press works out
 RETRIES = 5             # issues left Short or Refused tried again per press, after the new sales
 MOST_FILLS = 60         # issues written before 1.2.3 given their day's covers, turns and tips per press, newest day first
@@ -127,11 +131,15 @@ class Tenant:
     def __init__(self, base: str, key: str, secret: str, timeout: float = 3):
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
 
-    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None) -> dict:
+    def _url(self, path: str, query: dict | None = None) -> str:
         url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
         if query:
             url += "?" + urllib.parse.urlencode({k: json.dumps(v) if not isinstance(v, (str, int)) else v
                                                  for k, v in query.items()})
+        return url
+
+    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None) -> dict:
+        url = self._url(path, query)
         req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
                                      headers={"Authorization": self._auth, "Accept": "application/json",
                                               "Content-Type": "application/json"})
@@ -159,19 +167,31 @@ class Tenant:
 
     def rows(self, doctype: str, fields: list, filters: list, parent: str | None = None, or_filters: list = ()) -> list:
         """A list read; a table's rows are read through their record type (``parent``), with its read check."""
+        return [r for r in self._data("GET", doctype, query=self._query(fields, filters, parent, or_filters), kind=list)
+                if isinstance(r, dict)]
+
+    @staticmethod
+    def _query(fields: list, filters: list, parent: str | None = None, or_filters: list = ()) -> dict:
         q = {"fields": fields, "filters": filters, "limit_page_length": 0}
         if parent:
             q["parent"] = parent
         if or_filters:
             q["or_filters"] = list(or_filters)
-        return [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
+        return q
 
     def rows_in(self, doctype: str, fields: list, field: str, names, filters: list = (), parent: str | None = None) -> list:
-        """``rows`` for a long list of names, a hundred a read, so the address stays short."""
-        names, out = sorted(set(names)), []
-        for i in range(0, len(names), CHUNK):
-            out += self.rows(doctype, fields, list(filters) + [[field, "in", names[i:i + CHUNK]]], parent=parent)
-        return out
+        """``rows`` for a long list of names, as many a read as the site's request line holds."""
+        out, part = [], []
+        empty = len(self._url(doctype, self._query(fields, list(filters) + [[field, "in", []]], parent))) + 20   # GET … HTTP/1.1
+        size = empty
+        for name in sorted(set(names)):
+            more = len(urllib.parse.quote_plus(json.dumps(name) + ", "))
+            if part and size + more > MOST_BYTES:
+                out += self.rows(doctype, fields, list(filters) + [[field, "in", part]], parent=parent)
+                part, size = [], empty
+            part.append(name)
+            size += more
+        return out + self.rows(doctype, fields, list(filters) + [[field, "in", part]], parent=parent) if part else out
 
     def create(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, body)
@@ -276,17 +296,21 @@ class Service:
             want = sorted({r["item_code"] for b in boms.values() for r in b["items"] if r.get("item_code")} - set(items))
 
     # ── Issue ingredients ──
+    @staticmethod
+    def _made(door, issue: dict) -> bool:
+        """Whether an earlier press made the issue's stock entry and stopped before it said so; says so now."""
+        found = door.rows("Stock Entry", ["name"], [[f"{bo.FIELD}_issue", "=", issue["name"]], ["docstatus", "=", 1]])
+        if found:                       # an earlier press made it
+            door.update(bo.dt("Issue"), issue["name"], {"status": "Issued", "stock_entry": found[0]["name"],
+                                                        "problem": ""})
+        return bool(found)
+
     def _book(self, door, company: str, issue: dict) -> str:
         """Makes the issue's Material Issue, or says on the issue why not (its ``problem``). Returns its outcome.
 
         First at the time of the day's last sale; if the shop refuses that for want of stock, once more at the moment it
         books it (stock booked in after the sales, a delivery entered late); only then is the issue Short, naming every
         short part. An issue already Short is tried at that moment straight away."""
-        found = door.rows("Stock Entry", ["name"], [[f"{bo.FIELD}_issue", "=", issue["name"]], ["docstatus", "=", 1]])
-        if found:                       # an earlier press made it and stopped before it said so
-            door.update(bo.dt("Issue"), issue["name"], {"status": "Issued", "stock_entry": found[0]["name"],
-                                                        "problem": ""})
-            return "issued"
         se = None
         for now in ([True] if issue.get("status") == "Short" else [False, True]):
             try:
@@ -315,10 +339,17 @@ class Service:
         return "issued"
 
     def _retry(self, door, company: str, s: dict, name: str, items: dict, boms: dict) -> str:
-        """An issue left Short or Refused, tried again with the recipes and the kitchen store as they are NOW: the parts
-        are worked out again from its own lines, so fixing a recipe and pressing again is enough."""
+        """An issue left Pending, Short or Refused, tried again with the recipes and the kitchen store as they are NOW:
+        the parts are worked out again from its own lines, so fixing a recipe and pressing again is enough. A line an
+        earlier version took up at the order, before its food was handed over, is let go: the hand-over's issue takes it."""
         issue = door.doc(bo.dt("Issue"), name)
+        if self._made(door, issue):
+            return "issued"
         lines = issue.get("lines") or []
+        here = {r["name"] for r in door.rows_in(TILL_LINE, ["name"], "name", [ln["row"] for ln in lines if ln.get("row")],
+                                                [["transaction_mode", "in", list(bo.STILL_HERE)]], parent=TILL)}
+        lines = [ln for ln in lines if ln.get("row") not in here]
+        sold = {"lines": lines, "food_sales": round(sum(bo.num(ln.get("amount")) for ln in lines), 2)}
         self._recipes(door, {ln.get("item_code") for ln in lines if ln.get("item_code")}, items, boms)
         for ln in lines:
             meta = items.get(ln.get("item_code")) or {}
@@ -330,14 +361,14 @@ class Service:
                                                "problem": f"Not issued: {e}. Fix the recipe, then press again."[:500]})
             return "refused"
         if not need:
-            door.update(bo.dt("Issue"), name, {"status": "Nothing to issue", "parts": [], "lines": lines, "problem": ""})
+            door.update(bo.dt("Issue"), name, dict(sold, status="Nothing to issue", parts=[], problem=""))
             return "nothing"
         issue_from = s.get("kitchen_store") or issue.get("store")
         if not issue_from:
             door.update(bo.dt("Issue"), name, {"status": "Refused", "problem": NO_STORE})
             return "refused"
         parts = [{"item_code": k, "qty": v, "uom": (items.get(k) or {}).get("stock_uom")} for k, v in need.items()]
-        door.update(bo.dt("Issue"), name, {"parts": parts, "issue_from": issue_from, "lines": lines})
+        door.update(bo.dt("Issue"), name, dict(sold, parts=parts, issue_from=issue_from))
         return self._book(door, company, dict(issue, parts=parts, issue_from=issue_from))
 
     def issue(self, door, settings_name: str) -> dict:
@@ -374,16 +405,17 @@ class Service:
         for old in door.rows(bo.dt("Issue"), ["name"], [["company", "=", company], ["status", "=", "Pending"]]):
             if self.clock() - t0 > BUDGET_S:
                 return self._answer(out, left=True)
-            out[self._book(door, company, door.doc(bo.dt("Issue"), old["name"]))] += 1
+            out[self._retry(door, company, s, old["name"], items, boms)] += 1
             touched.add(old["name"])
         # 2. the sales no issue names yet
         today = _now_utc(self.now).date()
         days = int(bo.num(s.get("days_back")) or 7)
         since = max(bo.date_of(start), today - datetime.timedelta(days=days)).isoformat()
-        listed = door.rows("POS Invoice", ["name", "posting_date", "posting_time", "owner", "set_warehouse", "pos_profile",
+        listed = door.rows(TILL, ["name", "posting_date", "posting_time", "owner", "set_warehouse", "pos_profile",
                                            "amended_from", "custom_mpos_check", "custom_mpos_tip_amount",
-                                           "custom_mpos_service_mode"],
-                           [["company", "=", company], ["docstatus", "=", 1], ["posting_date", ">=", since]])
+                                           "custom_mpos_service_mode", "custom_deliver_against"],
+                           [["company", "=", company], ["docstatus", "=", 1], ["posting_date", ">=", since],
+                            ["transaction_mode", "not in", list(NOT_A_SALE)]])
         claimed = set()
         for r in door.rows(bo.dt("Issue"), ["sales"], [["company", "=", company], ["posting_date", ">=", since]]):
             claimed |= set((r.get("sales") or "").split("\n"))
@@ -391,7 +423,7 @@ class Service:
         amends = {x["name"]: x["amended_from"] for x in listed if x.get("name") and x.get("amended_from")}
         if amends:
             amends.update((r["name"], r.get("amended_from")) for r in door.rows(
-                "POS Invoice", ["name", "amended_from"],
+                TILL, ["name", "amended_from"],
                 [["company", "=", company], ["docstatus", "=", 2], ["posting_date", ">=", since]]))
         claimed |= {x for x in amends if bo.taken_before(x, amends, claimed)}
         sales = sorted((x for x in listed if x.get("name") and x["name"] not in claimed and bo.booked_from(x, start)),
@@ -400,8 +432,11 @@ class Service:
         sales = sales[:MOST_SALES]
         if sales:
             names = [x["name"] for x in sales]
-            lines = door.rows_in("POS Invoice Item", ["parent", "name", "item_code", "qty", "stock_qty", "net_amount",
-                                                      "warehouse", bo.UNDER], "parent", names, parent="POS Invoice")
+            lines = door.rows_in(TILL_LINE, ["parent", "name", "item_code", "qty", "stock_qty", "net_amount", "warehouse",
+                                             bo.UNDER, "transaction_mode", "custom_original_transaction_mode",
+                                             "pos_invoice_item"], "parent", names, parent=TILL)
+            self._unreturned(door, lines)
+            early = self._taken_at_the_order(door, sales, lines)
             paid = sorted({x["custom_mpos_check"] for x in sales if x.get("custom_mpos_check")})
             try:
                 checks = {r["name"]: r for r in door.rows_in(CHECK, ["name", "place", "label", "covers", "server", "opened_at",
@@ -435,6 +470,7 @@ class Service:
                         problem = "" if g["issue_from"] else NO_STORE
                     except bo.RecipeError as e:
                         need, notes, problem = {}, [], f"Not issued: {e}. Fix the recipe, then press again."[:500]
+                    notes = [f"{x}: taken off stock when it was ordered" for x in g["sales"] if x in early] + notes
                     body = bo.issue_doc(company, g, need, items, notes)
                     if problem:     # claimed as Refused: a retry works it out again from the recipes and settings then
                         body.update(status="Refused", problem=problem)
@@ -466,6 +502,52 @@ class Service:
         if self.clock() - t0 <= BUDGET_S:
             out["filled"] = self._fill(door, company, t0)
         return self._answer(out, left)
+
+    @staticmethod
+    def _unreturned(door, lines: list):
+        """Marks the returned lines of goods that never left the store (an order or a paid sale given back before its
+        hand-over) to be left out, as the line they give back is, unless an earlier version's issue counted that one."""
+        back = bo.unreturned(lines)
+        if back:
+            left = {r["pos_invoice_item"] for r in door.rows_in(
+                TILL_LINE, ["pos_invoice_item"], "pos_invoice_item", back,
+                [["docstatus", "=", 1], ["transaction_mode", "=", "Delivery"]], parent=TILL)}
+            left |= {r["row"] for r in door.rows_in(bo.dt("Issue Line"), ["row"], "row", set(back) - left, parent=bo.dt("Issue"))}
+            for row in set(back) - left:
+                for ln in back[row]:
+                    ln["left_out"] = 1
+
+    @staticmethod
+    def _taken_at_the_order(door, sales: list, lines: list) -> set:
+        """Until 1.3.0 an issue took an order's ingredients when it was placed. A hand-over of such an order (or of the one
+        that replaced it, or of a paid sale) issues only what that issue did not take (``backoffice.less_taken``).
+        Returns the hand-overs it touched. An issue still Short or Refused took nothing, and lets those lines go."""
+        order_of = {x["custom_deliver_against"]: x["custom_deliver_against"] for x in sales if x.get("custom_deliver_against")}
+        todo = set(order_of)
+        while todo:                     # the orders each one replaced, back to the first
+            found = door.rows_in(TILL, ["name", PREVIOUS], "name", todo, [["transaction_mode", "=", "Order"], [PREVIOUS, "is", "set"]])
+            todo = {r[PREVIOUS] for r in found} - set(order_of)
+            order_of.update((r[PREVIOUS], order_of[r["name"]]) for r in found if r[PREVIOUS] in todo)
+        named = door.rows_in(bo.dt("Issue Line"), ["parent", "sale", "item_code", "qty", "row"], "sale", order_of,
+                             parent=bo.dt("Issue"))
+        if not named:
+            return set()
+        stuck = {r["name"] for r in door.rows_in(bo.dt("Issue"), ["name"], "name", {r["parent"] for r in named},
+                                                 [["status", "in", ["Short", "Refused"]]])}
+        here = {r["name"] for r in door.rows_in(TILL_LINE, ["name"], "parent", order_of,
+                                                [["transaction_mode", "in", list(bo.STILL_HERE)]], parent=TILL)}
+        taken: dict = {}
+        for r in named:                 # an issue line from before 1.2.0 names no till row
+            if r["parent"] not in stuck and (not r.get("row") or r["row"] in here) and bo.num(r.get("qty")) > 0:
+                key = (order_of[r["sale"]], r.get("item_code"))
+                taken[key] = taken.get(key, 0.0) + bo.num(r["qty"])
+        if not taken:
+            return set()
+        visits = door.rows_in(TILL, ["name", "posting_date", "posting_time", "custom_deliver_against"],
+                              "custom_deliver_against", order_of, [["docstatus", "=", 1]])
+        went = door.rows_in(TILL_LINE, ["parent", "name", "item_code", "qty", "stock_qty"], "parent",
+                            [v["name"] for v in visits], parent=TILL)
+        return bo.less_taken(lines, visits, went, order_of, taken)
 
     def _fill(self, door, company: str, t0: float) -> int:
         """The day's covers, turns and tips on issues written before 1.2.3, which read 0 there though their checks hold
@@ -509,7 +591,7 @@ class Service:
             parts.append(f"{bo.n(out['refused'], 'store-day was', 'store-days were')} refused: open the issues marked "
                          "Refused.")
         if out["nothing"]:
-            parts.append(f"{bo.n(out['nothing'], 'store-day', 'store-days')} sold nothing with a recipe.")
+            parts.append(f"{bo.n(out['nothing'], 'store-day', 'store-days')} had nothing to issue.")
         if out["sales"]:
             parts.append(f"{bo.n(out['sales'], 'sale', 'sales')} taken up.")
         if out.get("waiting"):
