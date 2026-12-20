@@ -23,6 +23,11 @@ T = "test_manifest.ManifestTest."
 D = "test_door.DoorTest."
 
 CANARIES = [
+    # 0.2.1: the walk of 19 Dec on a 26.12.0 site
+    ("No receipt yet names a customer donor", M, '"donor_name",\n    "customer_name"\n   ],', '"donor_name"\n   ],', D + "test_a_customer_donor_is_named_in_both_reports"),
+    ("Donations names a customer donor", M, '"donor_name",\n    "customer_name",\n    "receipt"', '"donor_name",\n    "receipt"', D + "test_a_customer_donor_is_named_in_both_reports"),
+    ("the customer help names no place on the form", M, "type the name in Donor.", "it is typed below.", D + "test_the_customer_help_reads_in_either_order"),
+    ("a customer donor is found by name", M, "donor_name,customer_name,donor_phone", "donor_name,donor_phone", D + "test_a_customer_donor_is_found_by_name"),
     # 0.2.0: what the donation door's walk asked for
     ("a way in from Desk lists No receipt yet", M, '"link_to": "PP DON No receipt yet",', '"link_to": "PP DON Donations",', D + "test_a_way_in_from_desk"),
     ("No receipt yet lists the oldest first", M, '"order_by": "received_on asc"', '"order_by": "received_on desc"', D + "test_no_receipt_yet_lists_the_donors_waiting_oldest_first"),
