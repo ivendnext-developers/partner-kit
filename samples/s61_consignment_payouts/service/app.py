@@ -422,7 +422,9 @@ class Service:
                         .get("return_against")) or {}).get("transaction_mode") == consign.ORDER]
                 days = self._in(door, typ, ["posting_date as day", f"`tab{typ} Item`.{OF_LINE} as line"], "item_code",
                                 {r["item_code"] for r in back}, t0, table=typ + " Item",
-                                filters=[["docstatus", "=", 1], ["transaction_mode", "=", consign.DELIVERY]]) if back else []
+                                filters=[["docstatus", "=", 1], ["transaction_mode", "=", consign.DELIVERY],      # since the first order
+                                         ["posting_date", ">=", min(str(o.get("posting_date") or "")[:10] for o in sold.values())]]) \
+                    if back else []
                 for r in back:
                     r["origin_date"] = consign.handed_over(r, days, heads[(typ, r["parent"])].get("posting_date"))
         keys = [str(r["name"]) for r in lines if r.get("name")]
