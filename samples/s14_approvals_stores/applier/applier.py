@@ -10,7 +10,9 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
   REQUESTED                  the figures: price now, cost from a buying list, margin at the new price, units sold in the
                              last four weeks and the margin change at those units, and the change in percent; in the
                              store app, a price below its item group's margin floor, or on a price list another store
-                             also sells from, says it goes to head office.
+                             also sells from, says it goes to head office. The margin and its change are without the
+                             tax in the price (``Applier.tax``): the cost has none. Where that tax cannot be read they
+                             stay blank and the request says so, and a group's floor then sends it to head office.
   APPROVED (company app),    the price written on its list from the day it takes effect (a new Item Price row; the row
   HEAD OFFICE APPROVED,      in force before ends the day before; a row already dated that day is updated), then the
   STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, on a list another store
@@ -32,6 +34,7 @@ Money is ``Decimal`` from end to end.
 from __future__ import annotations
 
 import datetime as _dt
+import json
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 WAIT = "Waiting for head office"
@@ -43,6 +46,12 @@ SET_FROM_STORE = ('doc.checked_move == "Price set" and (doc.modified_by or "").l
 GOES = "Goes to head office"
 FOUR_WEEKS = 28
 ROLLOUT_DAYS = 30
+NET = "On Net Total"
+UNREAD = "The margin could not be worked out without tax"
+NO_SALE = "no sale yet shows whether these prices include tax"
+# A sale's own tax rows, one answer row each: no customer's name, no amount
+TAX_ROWS = ["name", "company", "tax_category", "set_warehouse", "taxes.charge_type", "taxes.account_head", "taxes.rate",
+            "taxes.included_in_print_rate", "taxes.set_by_item_tax_template"]
 NAMES_SHOWN = 20
 FIGURES = ("price_now", "cost", "margin_pct", "units_4w", "margin_change")
 PRICE_FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "valid_from", "valid_upto", "currency",
@@ -57,6 +66,10 @@ def D(v) -> Decimal | None:
         return Decimal(str(v))
     except InvalidOperation:
         return None
+
+
+class Unread(Exception):
+    """The tax in a price cannot be read; ``str(e)`` is why, in words for the request."""
 
 
 def money(v: Decimal | None, places: int = 2) -> str | None:
@@ -91,8 +104,13 @@ class Shape:
 
 
 # ---------------------------------------------------------------------------------------------------- the arithmetic
+def without_tax(rate: Decimal | None, tax: Decimal) -> Decimal | None:
+    """A price less the ``tax`` percent in it: 26.90 at 15 is 23.39 (kept whole, never rounded to a cent here)."""
+    return None if rate is None else rate / (1 + tax / 100)
+
+
 def margin_pct(rate: Decimal | None, cost: Decimal | None) -> Decimal | None:
-    """The margin on the selling price, in percent: (price - cost) / price."""
+    """The margin on the selling price, in percent: (price - cost) / price, the price given without tax as the cost is."""
     if rate is None or cost is None or rate <= 0:
         return None
     return ((rate - cost) / rate * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -166,6 +184,7 @@ class Applier:
         self.door, self.shape, self.me = door, shape, me
         self._parents: dict[str, str] | None = None
         self._floors: dict[str, Decimal] | None = None
+        self._sales: dict[str, list[dict]] = {}
 
     # -- the reads, each once per pass where it can be
     def parents(self) -> dict[str, str]:
@@ -181,8 +200,119 @@ class Applier:
                 self.door.rows(self.shape.floor, ["item_group", "min_margin_pct"], []) if D(r.get("min_margin_pct")) is not None}
         return self._floors
 
-    def figures(self, req: dict, item: dict, today: str) -> dict:
-        """Price now, cost, margin, units in the last four weeks and the margin change at those units."""
+    # -- the tax in a price
+    def places(self, req: dict) -> list[dict]:
+        """Where the request's price is charged, one entry for each way of taxing it: the request's store in the store app,
+        else the enabled stores selling from the list; a list no till sells from is its Desk invoices' (no names)."""
+        fields = ["name", "company", "taxes_and_charges", "tax_category", "warehouse"]
+        if self.shape.stores:
+            mine = self.door.doc("POS Profile", req["store"]) if req.get("store") else None
+            stores = [mine] if mine else []
+        else:
+            stores = self.door.rows("POS Profile", fields, [["selling_price_list", "=", req["price_list"]], ["disabled", "=", 0]])
+        ways: dict[tuple, dict] = {}
+        for p in stores:
+            key = (p.get("company"), p.get("taxes_and_charges") or "", p.get("tax_category") or "")
+            ways.setdefault(key, {k: p.get(k) for k in fields[1:]} | {"names": []})["names"].append(p["name"])
+        return [dict(w, price_list=req["price_list"]) for w in ways.values()] or [{"names": [], "price_list": req["price_list"]}]
+
+    def last_sale(self, place: dict) -> list[dict]:
+        """The tax rows of the newest taxed sale charged this way, which say whether prices hold their tax (the retailer's
+        tax settings are not the app's to read); where no sale carries a tax row, its newest sale alone, with no account.
+        Unread when it has no sale yet."""
+        head, company = place.get("taxes_and_charges"), place.get("company")
+        key = repr((company, head)) if place["names"] else place["price_list"]
+        if key not in self._sales:
+            if place["names"]:
+                dt, where = "POS Invoice", [["company", "=", company],
+                                            ["taxes_and_charges", "=", head] if head else ["taxes_and_charges", "is", "not set"]]
+            else:
+                dt, where = "Sales Invoice", [["selling_price_list", "=", place["price_list"]], ["is_consolidated", "=", 0]]
+            where = [["docstatus", "=", 1], ["is_return", "=", 0], *where]
+            # "is set" leaves out a sale with no tax rows: the site answers it as one row of blanks
+            got = self.door.rows(dt, TAX_ROWS, [*where, ["Sales Taxes and Charges", "account_head", "is", "set"],
+                                                ["Sales Taxes and Charges", "charge_type", "!=", "Actual"]],
+                                 order="creation desc", limit=20)
+            self._sales[key] = ([r for r in got if r["name"] == got[0]["name"]] if got else
+                                self.door.rows(dt, ["name", "company", "tax_category", "set_warehouse"], where,
+                                               order="creation desc", limit=1))
+        if not self._sales[key]:
+            raise Unread(NO_SALE)
+        return self._sales[key]
+
+    def last_lines(self, place: dict, item: str) -> list[dict]:
+        """The rates this item's newest sale line was taxed at, at each store: a store's own fallback tax is named nowhere
+        else the app may read, and each store may have its own."""
+        cat = place.get("tax_category")
+        dt, where = (("POS Invoice", [["pos_profile", "=", place["names"][0]] if self.shape.stores else
+                                      ["selling_price_list", "=", place["price_list"]],
+                                      ["tax_category", "=", cat] if cat else ["tax_category", "is", "not set"]])
+                     if place["names"] else
+                     ("Sales Invoice", [["selling_price_list", "=", place["price_list"]], ["is_consolidated", "=", 0]]))
+        got = self.door.rows(dt, ["name", "pos_profile", "items.item_tax_rate"], [["docstatus", "=", 1], ["is_return", "=", 0],
+                             *where, [f"{dt} Item", "item_code", "=", item]], order="creation desc", limit=200)
+        newest: dict[str, dict] = {}
+        for r in got:
+            if not place["names"] or r.get("pos_profile") in place["names"]:
+                newest.setdefault(r.get("pos_profile") or "", json.loads(r.get("item_tax_rate") or "{}"))
+        if not newest:
+            raise Unread("the item names no tax and has not been sold yet")
+        return list(newest.values())
+
+    def tax_at(self, place: dict, item: str, rate: Decimal) -> Decimal:
+        """The percent of tax in this price there, as the till taxes the line: the item's own rate for each account its
+        tax names (iVendNext's own pick), and the store's own tax rows for every other account."""
+        rows = self.last_sale(place)
+        taxed = [r for r in rows if r.get("account_head")]
+        held = [r for r in taxed if int(r.get("included_in_print_rate") or 0)]
+        if taxed and not held:
+            return Decimal(0)                                    # tax is added to these prices
+        if any(r.get("charge_type") != NET for r in held):
+            raise Unread("a tax in the price is worked out on another tax")
+        own = self.door.item_tax(item, rate, place.get("company") or rows[0].get("company"),
+                                 place.get("warehouse") or rows[0].get("set_warehouse"),
+                                 place.get("tax_category") if place["names"] else rows[0].get("tax_category"))
+        if not taxed:                                            # nothing sold here has been taxed yet
+            if any(D(pc) for pc in own.values()):
+                raise Unread(NO_SALE)
+            return Decimal(0)
+        heads = [r for r in held if not int(r.get("set_by_item_tax_template") or 0)]
+        return max(self.held(o, heads, taxed) for o in ([own] if own or heads else self.last_lines(place, item)))
+
+    @staticmethod
+    def held(own: dict, heads: list[dict], taxed: list[dict]) -> Decimal:
+        """The percent in the price, from the item's rates by account and the store's own rows in the price."""
+        total = sum((D(r.get("rate")) or Decimal(0) for r in heads if r["account_head"] not in own), Decimal(0))
+        for account, pc in own.items():
+            pc = D(pc) or Decimal(0)                             # "N/A": the tax does not apply to this item
+            holds = {int(r.get("included_in_print_rate") or 0) for r in taxed if r["account_head"] == account} or \
+                    {int(r.get("included_in_print_rate") or 0) for r in taxed}
+            if pc and len(holds) > 1:
+                raise Unread("some of the store's taxes are in the price and some are added to it")
+            total += pc if holds == {1} else 0
+        return total
+
+    def tax(self, req: dict, rate: Decimal, approved: bool = False) -> Decimal:
+        """The percent of tax in ``rate``, the highest where the list's stores tax it differently (the thinnest margin);
+        a store whose tax cannot be read is left out while another's can. Unread when none can. A site that does not answer
+        is asked again next pass, except on an ``approved`` price, which is written without its margin."""
+        got, why = [], None
+        for place in self.places(req):
+            try:
+                got.append(self.tax_at(place, req["item"], rate))
+            except Unread as e:
+                why = e
+            except Exception as e:  # noqa: BLE001
+                if not approved and str(e)[:3] not in ("403", "404", "417"):
+                    raise
+                why = Unread("iVendNext did not give the item's tax")
+        if not got:
+            raise why
+        return max(got)
+
+    def figures(self, req: dict, item: dict, today: str, approved: bool = False) -> tuple[dict, str]:
+        """Price now, cost, margin, units in the last four weeks and the margin change at those units, both margins
+        without the tax in the price; and what the request says of that tax ("" when the price holds none)."""
         rate = D(req.get("new_rate"))
         plist = req["price_list"]
         currency = (self.door.doc("Price List", plist) or {}).get("currency")
@@ -195,10 +325,21 @@ class Applier:
                if not (r.get("customer") or r.get("batch_no")) and (not currency or r.get("currency") == currency)]
         cost = per_unit(in_force(buy, today), unit, item.get("uoms") or [])
         units = self.units(req, today)
-        out = {"price_now": money(now), "cost": money(cost), "margin_pct": money(margin_pct(rate, cost)),
-               "units_4w": money(units, 3) if units is not None else None,
-               "margin_change": money((rate - now) * units) if (rate is not None and now is not None and units is not None) else None}
-        return out
+        net, net_now, says = None, None, ""
+        if rate is not None and not (cost is None and now is None):
+            try:
+                tax = self.tax(req, rate, approved)
+                tax_now = tax if now in (None, rate) else self.tax(req, now, approved)       # a tax may go by the price
+                net, net_now = without_tax(rate, tax), without_tax(now, tax_now)
+                says = f"The margin is without the {pct(tax)}% tax in the price." if tax else ""
+            except Unread as e:
+                says = f"{UNREAD}: {e}. Check it by hand before you approve."
+            if cost is None:                                     # no margin to speak of: the item has no cost
+                says = ""
+        return {"price_now": money(now), "cost": money(cost), "margin_pct": money(margin_pct(net, cost)),
+                "units_4w": money(units, 3) if units is not None else None,
+                "margin_change": money((net - net_now) * units)
+                if (net is not None and net_now is not None and units is not None) else None}, says
 
     def units(self, req: dict, today: str) -> Decimal | None:
         """Units of the item sold in the four weeks before ``today``, returns netted: in the store app at the request's
@@ -226,7 +367,8 @@ class Applier:
         m = D(figures.get("margin_pct"))
         if got and (m is None or m < got[1]):
             return (f"the margin {m}% is below the {pct(got[1])}% floor for {got[0]}" if m is not None
-                    else f"{got[0]} has a {pct(got[1])}% floor and the item has no cost on a buying price list")
+                    else f"{got[0]} has a {pct(got[1])}% floor and " + ("the item has no cost on a buying price list"
+                                                                       if figures.get("cost") is None else "the margin is not known"))
         return None
 
     def other_stores(self, req: dict) -> str | None:
@@ -268,12 +410,12 @@ class Applier:
             return "nothing"
         today = day(req.get("modified"))                    # the site's own day: the save that sent the event
         item = self.door.doc("Item", req["item"]) or {}
-        figs = self.figures(req, item, today)
+        figs, says = self.figures(req, item, today, self.shape.apply_from.get(state) == "head")
         if state == self.shape.requested:
             why = "; ".join(w for w in (self.below_floor(req, item, figs), self.other_stores(req)) if w)
             change = change_pct(D(req.get("new_rate")), D(figs.get("price_now")))
             moves = f" A change of {change}% from {figs['price_now']}." if change is not None else ""
-            note = (f"{GOES}: {why}. Head office approves it." if why else "") + moves
+            note = (f"{GOES}: {why}. Head office approves it." if why else "") + moves + (f" {says}" if says else "")
             return self._write(req, dict(figs, service_note=note.strip()), "worked out")
         if self.shape.apply_from[state] == "store":
             if (req.get("service_note") or "").startswith(WAIT):   # held for head office: a later save by anyone sets
@@ -281,7 +423,7 @@ class Applier:
                 return "waiting"
             why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs)
             if why:
-                return self._write(req, dict(figs, service_note=f"{WAIT}: {why}. Head office approves it."), "held")
+                return self._write(req, dict(figs, service_note=f"{WAIT}: {why}. Head office approves it. {says}".strip()), "held")
         eff = max(day(req.get("effective_from")) or today, today)
         row = self.write_price(req, item, eff)
         done = dict(figs, price_set_on=row.get("modified"),
