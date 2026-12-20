@@ -24,7 +24,7 @@ It adds nothing to the till: the till already saves every tap.
 3. **Give Stock Manager or Stock User** to the buyers and store managers. A store manager who should see only their store's lines gets a user permission on that store (Warehouse).
 4. **Make a run** (*Lost sales*, *Add Lost sales*, *Save*) and press **Work out lost sales**.
 
-![A run that is Done: To named as today, From filled in by the first press, two stores worked out](../samples/s74_lost_sales/screenshots/03_run.png)
+![A run that is Done: To named as a day this week and taken on to the week's last day, From filled in by the first press, two stores worked out](../samples/s74_lost_sales/screenshots/03_run.png)
 
 The pictures come from the published app, which installs under its own prefix (*IVENDNEXT LSR*); the sample installs as *PP LSR*.
 

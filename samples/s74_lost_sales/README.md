@@ -64,7 +64,7 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 - Do the same at a second store, and close both POS days.
 - In Desk, open **Lost sales**, press **Add Lost sales**, **Save**, then **Work out lost sales**. Name today in *To*: a blank run covers the last four whole weeks, not this one; a *To* this week counts this whole week so far, and a blank *From* then counts the four whole weeks that end with it.
 
-  ![A run that is Done: To named as today, From filled in by the first press, two stores worked out](screenshots/03_run.png)
+  ![A run that is Done: To named as a day this week and taken on to the week's last day, From filled in by the first press, two stores worked out](screenshots/03_run.png)
 - Open the report **Lost sales by store and week** and filter it by your store, or by an item's name to read it across stores.
 
   ![The report filtered to one store: two wines asked for, none on hand, None here ticked](screenshots/04_by_store.png)
