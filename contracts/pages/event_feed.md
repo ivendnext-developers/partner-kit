@@ -132,8 +132,9 @@ handed over, as it was last changed; an order still waiting, or cancelled, does 
 ```
 
 Reading the POS Invoices alone? Then an order has to count on one of its own documents: count the order, leaving out
-every order a later one names in `custom_pos_recall_reference`, and skip `Delivery` (the sample
-`samples/s70_supplier_funding/` does this). A return is a document of its own with `is_return` 1 and its amounts below
+every order that a later order (`transaction_mode` `Order`, `is_return` 0) names in `custom_pos_recall_reference`, and
+skip `Delivery` (the sample `samples/s70_supplier_funding/` does this). An order's hand-over and its return name the
+order in that field too: never leave it out for those. A return is a document of its own with `is_return` 1 and its amounts below
 zero, and a cancelled order is such a return in mode `Order`.
 
 **`at` is when the change committed:** an offline sale's events appear when the till drains it, which can be hours after
