@@ -137,6 +137,12 @@ class Returned(unittest.TestCase):
         self.assertEqual(spf.returned([{"return_against": "S1", "source_line": "L1", "qty": -1}], lines, self.ROWS, "P-MILK"), {})
 
 
+    def test_two_rows_on_one_line_take_back_no_more_than_was_claimed(self):
+        # a recalled basket can merge two promoted lines into one: each row alone does not price it, so neither is claimed
+        rows = [{**self.ROWS[0], "units": "2", "discount": "8"}] * 2
+        self.assertEqual(spf.returned([{"return_against": "S1", "source_line": "L1", "qty": -1}], self.LINES, rows, "P-MILK"), {})
+
+
 class Counted(unittest.TestCase):
     """0.4: which sales count."""
 

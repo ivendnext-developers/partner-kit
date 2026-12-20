@@ -326,10 +326,9 @@ def returned(returns: list, lines: list, rows: list, promotion: str) -> dict:
             continue
         part = min(abs(_num(ret.get("qty"))) / sold, 1.0)   # a buy-X-get-Y return that claws back the free item's
         # discount through the bought item's line is not seen here: the claim keeps that discount (README, Limits)
-        gave = rows_at.get((_text(line.get("parent")), int(_num(line.get("idx")))), [])
-        if not priced_by_the_promotion(line, sum(_num(r.get("discount")) for r in gave)):
-            continue
-        for r in gave:
+        for r in rows_at.get((_text(line.get("parent")), int(_num(line.get("idx")))), []):
+            if not priced_by_the_promotion(line, _num(r.get("discount"))):      # each row alone, as sums_of counts it
+                continue
             b = back.setdefault((_text(r.get("store")), _text(r.get("item"))), [0.0, 0.0])
             b[0] += _num(r.get("units")) * part
             b[1] += _num(r.get("discount")) * part

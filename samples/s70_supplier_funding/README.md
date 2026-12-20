@@ -88,7 +88,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 - It books no credit note: the retailer's accounts do, and the claim keeps the credit note's number.
 - It claims only what the till recorded: an online order's promotion is in the results, not in the claim. On a buy-one-get-another deal, the app does not see a return of the bought item that takes back the free item's discount, so the claim keeps that discount.
-- On a line with a coupon on top of the promotion, the app claims nothing: what the promotion took off is not told apart from the coupon.
+- On a line with a coupon on top of the promotion, the app claims nothing: what the promotion took off is not told apart from the coupon. The same holds for a line the till merged from two promoted lines when a held basket was called back. Such a claim is too low, never too high: add the line by hand.
 - The app does not add up a promotion whose stores keep two currencies: give each currency's stores a separate promotion.
 - It does not change a promotion or a price, and adds nothing to the till.
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
