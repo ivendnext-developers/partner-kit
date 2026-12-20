@@ -2,8 +2,8 @@
 """S72's canaries: each test that guards a store's price list and format, what counts as a change (since the last list,
 a dated price on its day and not before, a price that ended, a customer's, supplier's or lot's price never), the till's
 own price for a one-unit item, the dated rule for another unit, the stock record, the barcode, the list's mark, where
-the next list starts, the site's own clock, a refused write, the read without the Handheld's field and the library
-copy's prefix, must go RED when that check is removed. For each mutation this copies the sample (and the kit folders it
+the next list starts, the site's own clock, a refused write, the read without the Handheld's field, the Store column, the
+role's one name and the library copy's prefix, must go RED when that check is removed. For each mutation this copies the sample (and the kit folders it
 uses) to a temporary folder, runs the one test named on the unmutated copy (it must pass, else BROKEN), applies ONE
 change (the anchor must match exactly once, and a Python mutant must compile), runs the test again, and reports RED (the
 test caught it) or GREEN (a dead test). The runner is S64's (by way of S71's): a defect here is a defect there.
@@ -118,6 +118,11 @@ CANARIES = [
      T + "test_a_price_set_on_a_template_lists_its_variants"),
     ("the last list is read", S, "        already = self.last_lists(door, todo, last)", "        already = {}",
      T + "test_a_save_just_before_the_last_mark_is_read_again_and_not_listed_twice"),
+    ("the label list shows the store", "manifest.json", "   \"value\": 1,", "   \"value\": 0,",
+     "test_manifest.ManifestTest.test_the_label_list_shows_each_lists_store"),
+    ("the role has one name", "manifest.json", " \"role_rights\": [",
+     " \"translations\": [{\"language\": \"en\", \"words\": {\"PP SLP Labels\": \"Shelf label printing\"}}],\n \"role_rights\": [",
+     "test_manifest.ManifestTest.test_the_role_has_one_name_everywhere"),
     ("the library copy needs its prefix", S, "        if self.app and not prefix:", "        if False:",
      T + "test_the_library_app_needs_its_prefix"),
 ]

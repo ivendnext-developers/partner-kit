@@ -7,17 +7,17 @@ When a price changes, each store has to reprint the shelf labels that now show t
 - a hosted service that runs on a schedule;
 - the record API, read and written as the app's own user;
 - the till's own price for an item, `/api/method/ivendnext_mpos.api.v1.item_prices`;
-- a manifest (a file of data, not code) with a field on the label list, a field on Warehouse, a list mark, the app's roles and rights, and a feed registration that makes the app's user (it follows only label formats, saved now and then, and reads none of it).
+- a manifest (a file of data, not code) with a field on the label list, a field on Warehouse, a list mark, the label list's own *Store* field shown on its list (`property_setters`), the app's roles and rights, and a feed registration that makes the app's user (it follows only label formats, saved now and then, and reads none of it).
 
 It adds nothing to the till and no record type of its own.
 
-**Who meets it:** whoever prints labels in each store (a few taps each morning); head office, who taps the *Price changes* mark to see the app's lists and filters them by *Store*.
+**Who meets it:** whoever prints labels in each store (a few taps each morning); head office, who taps the *Price changes* mark to see the app's lists, each with its *Store* beside it.
 
 **Who needs a licence** for *Shelf labels for price changes*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the field *Price changes up to* on Item Label Printing, the field *Shelf label format* on Warehouse, the roles *PP SLP Labels* and *PP SLP Integration*, and a separate user for the app.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the field *Price changes up to* on Item Label Printing, the field *Shelf label format* on Warehouse, the *Store* column on the label list, the roles *PP SLP Labels* and *PP SLP Integration*, and a separate user for the app.
 2. **Give *PP SLP Labels*** to the people who print labels: each needs a Desk login and a user permission on their own store (without it they see every store's lists).
 3. **Give each store a label format.** Set *Shelf label format* on the store, as a user who may change a warehouse (*Item Manager*; with *System Manager* alone, opening the warehouse shows *Page warehouse not found*). If it is blank, the app uses iVendNext Handheld's *Default Label Format*, else the site's only label format.
 

@@ -38,6 +38,16 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((mark["record_type"], mark["label"], mark["conditions"]),
                          (slp.LIST, "Price changes", [{"field": slp.FIELD, "operator": "is set", "value": ""}]))
 
+    def test_the_label_list_shows_each_lists_store(self):
+        # the engine's own Store field, not on its list by itself; the app changes nothing else of the retailer's
+        self.assertEqual(self.m["property_setters"], [
+            {"doc_type": slp.LIST, "field_name": "warehouse", "property": "in_list_view", "value": 1,
+             "property_type": "Check"}])
+
+    def test_the_role_has_one_name_everywhere(self):
+        # a translated role reads one way on the install screen and another in a guide: the role's own name is used
+        self.assertNotIn("translations", self.m)
+
     def test_the_apps_user_reads_what_the_pass_reads_and_only_makes_label_lists(self):
         rights = {(r["doctype"], r["role"]): r["rights"] for r in self.m["role_rights"]}
         for d in ("Warehouse", "POS Profile", "Item", "Item Price", "Bin", "Thermal Label", "System Settings"):
