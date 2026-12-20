@@ -63,9 +63,19 @@ class Door:
                 return None
             raise
 
-    def rows(self, doctype: str, fields: list, filters: list) -> list[dict]:
+    def rows(self, doctype: str, fields: list, filters: list, order: str | None = None, limit: int = 0) -> list[dict]:
         return self.api.call("GET", self._path(doctype), {"fields": json.dumps(fields), "filters": json.dumps(filters),
-                                                          "limit_page_length": 0}).get("data") or []
+                                                          "limit_page_length": limit, **({"order_by": order} if order else {})
+                                                          }).get("data") or []
+
+    def item_tax(self, item: str, rate, company: str, warehouse: str | None, category: str | None) -> dict:
+        """The tax accounts and percents iVendNext picks for this item at this store and price ({} when the item and its
+        groups name none): the retailer's own line pricer, asked with no price list, so it reads and writes no price."""
+        args = {"doctype": "Sales Invoice", "item_code": item, "company": company, "base_net_rate": float(rate),
+                "conversion_rate": 1, **({"set_warehouse": warehouse} if warehouse else {}),
+                **({"tax_category": category} if category else {})}
+        got = self.api.call("GET", "/api/method/ivendnext_mpos.api.v1.get_item_details", {"args": json.dumps(args)})
+        return json.loads((got.get("message") or {}).get("item_tax_rate") or "{}")
 
     def insert(self, doctype: str, body: dict) -> dict:
         return self.api.call("POST", self._path(doctype), body=dict(body, doctype=doctype))["data"]

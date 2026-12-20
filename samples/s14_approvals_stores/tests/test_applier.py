@@ -5,6 +5,7 @@ tills counted.
     python3 -m unittest discover -s samples/s14_approvals_stores/tests -p 'test_*.py'
 """
 
+import json
 import os
 import sys
 import unittest
@@ -17,6 +18,7 @@ TODAY = "2026-12-10"
 APR, APS = A.Shape("IVENDNEXT APR", False), A.Shape("IVENDNEXT APS", True)
 
 
+TILL = {"company": "Co", "taxes_and_charges": "VAT", "disabled": 0}          # what every store of the retailer carries
 APP_USER = "ivendnext_aps@integration.invalid"
 
 
@@ -37,17 +39,20 @@ class FakeDoor:
     """Records by record type in memory; sales as rows the sums read. The service writes as ``APP_USER``. For the store
     app, a move from Store Approved to Price set is checked as the site checks it: the step's condition read on the
     request as it was before the save (``SET_FROM_STORE`` from 1.4.0; ``listed=True`` is a site still on 1.3.0, whose
-    request has no ``checked_move`` field and whose step carries 1.3.0's condition)."""
+    request has no ``checked_move`` field and whose step carries 1.3.0's condition). ``taxed`` holds the sales the tax is
+    read from (none: the store's sales carry no tax), ``item_taxes`` the site's pick for an item."""
 
     def __init__(self, shape, listed=False):
         self.shape, self.n, self.writes, self.sales, self.listed, self.lose_next_step = shape, 0, [], [], listed, False
+        self.taxed, self.item_taxes, self.asked = [], {}, []
         self.data = {"Item": {"MILK": {"name": "MILK", "stock_uom": "Nos", "item_group": "Milk"}},
                      "Item Group": {g: {"name": g, "parent_item_group": p} for g, p in
                                     (("Milk", "Dairy"), ("Dairy", "Food"), ("Food", ""))},
                      "Price List": {"SELL": {"name": "SELL", "currency": "KES"}, "BUY": {"name": "BUY", "currency": "KES"}},
                      "Item Price": {}, shape.request: {}, shape.floor: {}, shape.rule: {},
                      "Retail Device Trust": {},
-                     "POS Profile": {"Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"}}}
+                     "POS Profile": {"Store A": {**TILL, "name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"}}}
+        self.sale([])                                   # the store's sales carry no tax, until a test says otherwise
 
     @staticmethod
     def _ok(row, filters):
@@ -66,7 +71,41 @@ class FakeDoor:
         r = self.data.get(dt, {}).get(name)
         return dict(r) if r else None
 
-    def rows(self, dt, fields, filters):
+    def item_tax(self, item, rate, company, warehouse, category):
+        self.asked.append((item, str(rate), company, warehouse, category))
+        got = self.item_taxes.get(item, {})
+        got = got(rate) if callable(got) else got
+        if isinstance(got, Exception):
+            raise got
+        return dict(got)
+
+    def _tax_sales(self, dt, fields, filters, limit):
+        """The sales' tax rows or lines, newest first, one answer row each, as the site joins them."""
+        assert not any(w in str(fields) for w in ("customer", "amount")), fields
+        head = [f[-3:] for f in filters if len(f) == 3]
+        for f in head:
+            assert f[0] != "taxes_and_charges" or f[1] in ("=", "is")
+        out = []
+        for s in reversed(self.taxed):
+            if s["doctype"] != dt or not all(
+                    (not s.get(a)) if op == "is" else (s.get(a) in v) if op == "in" else str(s.get(a, "")) == str(v)
+                    for a, op, v in head):
+                continue
+            if "taxes.rate" in fields:            # a left join: a sale with no tax rows answers one row of blanks
+                kept = [t for t in s["taxes"] or [{}] if all(t.get(f[1]) if f[2] == "is" else t.get(f[1]) != f[3]
+                                                             for f in filters if f[0] == "Sales Taxes and Charges")]
+                out += [{"name": s["name"], "company": s["company"], "tax_category": s.get("tax_category"),
+                         "set_warehouse": s.get("set_warehouse"), **t} for t in kept]
+            elif "items.item_tax_rate" in fields:
+                out += [{"name": s["name"], "pos_profile": s["pos_profile"], "item_tax_rate": s["lines"][f[3]]} for f in filters if len(f) == 4 and f[3] in s["lines"]]
+            else:
+                out.append({k: s.get(k) for k in fields})
+        return out[:limit or None]
+
+    def rows(self, dt, fields, filters, order=None, limit=0):
+        if dt in ("POS Invoice", "Sales Invoice") and not fields[0].startswith("sum("):
+            assert order == "creation desc"
+            return self._tax_sales(dt, fields, filters, limit)
         if fields and fields[0].startswith("sum("):
             child = f"{dt} Item"
             flat = [[f[1], f[2], f[3]] if len(f) == 4 else f for f in filters]
@@ -116,6 +155,15 @@ class FakeDoor:
                                                "workflow_state": f"{self.shape.prefix} {state}", "store": "Store A",
                                                "modified": f"{TODAY} 09:00:00", "modified_by": by, **k}
         return name
+
+    def sale(self, taxes, store="Store A", lines=None, doctype="POS Invoice", category=None, header="VAT", company="Co", **k):
+        """A booked sale with its tax rows ``(account, rate, in the price, from an item's template)`` and each line's rates."""
+        self.taxed.append({"doctype": doctype, "name": f"S{len(self.taxed):03d}", "docstatus": 1, "is_return": 0, "company": company,
+                           "pos_profile": store, "selling_price_list": "SELL", "taxes_and_charges": header, "tax_category": category,
+                           "lines": {i: json.dumps(v) for i, v in (lines or {}).items()},
+                           "taxes": [{"charge_type": kind, "account_head": a, "rate": pc,
+                                      "included_in_print_rate": held, "set_by_item_tax_template": seeded}
+                                     for a, pc, held, seeded, *kind_ in taxes for kind in (kind_ or ["On Net Total"])], **k})
 
     def req(self, name):
         return self.data[self.shape.request][name]
@@ -254,9 +302,9 @@ class Stores(Base):
         self.assertIn("a change of 10.00% is above manager@x's limit of 5%", self.door.req(r)["service_note"])
 
     def test_every_till_selling_from_the_list_is_counted_not_only_the_stores(self):
-        self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
-                                         "Store B": {"name": "Store B", "selling_price_list": "OTHER", "warehouse": "WB"},
-                                         "Store A2": {"name": "Store A2", "selling_price_list": "SELL", "warehouse": "WA"}}
+        self.door.data["POS Profile"] = {"Store A": {**TILL, "name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
+                                         "Store B": {**TILL, "name": "Store B", "selling_price_list": "OTHER", "warehouse": "WB"},
+                                         "Store A2": {**TILL, "name": "Store A2", "selling_price_list": "SELL", "warehouse": "WA"}}
         for n, c, store in (("t1", f"{TODAY} 10:05:00", "Store A"), ("t2", f"{TODAY} 08:00:00", "Store A2"),
                             ("t3", f"{TODAY} 11:00:00", "Store B")):
             self.door.data["Retail Device Trust"][n] = {"name": n, "device_label": f"Till {n[1]}", "status": "Enrolled",
@@ -272,13 +320,13 @@ class Stores(Base):
     # item 16h (the walk of 19 Dec on a box whose stores all sell from one list): a store's yes is that store's price only
     def shared(self):
         self.door.data["POS Profile"] = {
-            "Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
-            "Store A fresh": {"name": "Store A fresh", "selling_price_list": "SELL", "warehouse": "WA"},  # the same store
-            "Store B": {"name": "Store B", "selling_price_list": "SELL", "warehouse": "WB"},
-            "Store C": {"name": "Store C", "selling_price_list": "SELL", "warehouse": "WC"},
-            "Store C fresh": {"name": "Store C fresh", "selling_price_list": "SELL", "warehouse": "WC"},  # one store, two tills
-            "Store D": {"name": "Store D", "selling_price_list": "SELL", "warehouse": "WD", "disabled": 1},
-            "Store E": {"name": "Store E", "selling_price_list": "OWN-E", "warehouse": "WE"}}
+            "Store A": {**TILL, "name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
+            "Store A fresh": {**TILL, "name": "Store A fresh", "selling_price_list": "SELL", "warehouse": "WA"},  # the same store
+            "Store B": {**TILL, "name": "Store B", "selling_price_list": "SELL", "warehouse": "WB"},
+            "Store C": {**TILL, "name": "Store C", "selling_price_list": "SELL", "warehouse": "WC"},
+            "Store C fresh": {**TILL, "name": "Store C fresh", "selling_price_list": "SELL", "warehouse": "WC"},  # one store, two tills
+            "Store D": {**TILL, "name": "Store D", "selling_price_list": "SELL", "warehouse": "WD", "disabled": 1},
+            "Store E": {**TILL, "name": "Store E", "selling_price_list": "OWN-E", "warehouse": "WE"}}
 
     def test_a_list_another_store_sells_from_goes_to_head_office_naming_them(self):
         self.shared()
@@ -435,8 +483,8 @@ class Stores(Base):
 
 class CompanyRollout(Base):
     def test_the_company_app_sends_nothing_to_head_office_for_a_shared_list(self):
-        self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
-                                         "Store B": {"name": "Store B", "selling_price_list": "SELL", "warehouse": "WB"}}
+        self.door.data["POS Profile"] = {"Store A": {**TILL, "name": "Store A", "selling_price_list": "SELL", "warehouse": "WA"},
+                                         "Store B": {**TILL, "name": "Store B", "selling_price_list": "SELL", "warehouse": "WB"}}
         r = self.door.request("Requested", 110.0)
         self.app.handle(r)
         self.assertEqual(self.door.req(r)["service_note"], "A change of 10.00% from 100.00.")
@@ -445,8 +493,8 @@ class CompanyRollout(Base):
         self.assertFalse(any("checked_move" in (w[3] if len(w) > 3 else ()) for w in self.door.writes))   # one write, no mark
 
     def test_every_till_selling_from_the_list_is_counted(self):
-        self.door.data["POS Profile"] = {"Store A": {"name": "Store A", "selling_price_list": "SELL"},
-                                         "Store B": {"name": "Store B", "selling_price_list": "OTHER"}}
+        self.door.data["POS Profile"] = {"Store A": {**TILL, "name": "Store A", "selling_price_list": "SELL"},
+                                         "Store B": {**TILL, "name": "Store B", "selling_price_list": "OTHER"}}
         for n, store in (("t1", "Store A"), ("t2", "Store B")):
             self.door.data["Retail Device Trust"][n] = {"name": n, "device_label": n, "status": "Enrolled",
                                                         "outlet_profile": store, "last_contact": f"{TODAY} 07:00:00"}
@@ -459,6 +507,204 @@ class CompanyRollout(Base):
         self.assertEqual(A.names([("Store 1", "Mac (BYOD)")] * 3 + [("Store 1", "Till 2"), ("Store 2", "Mac (BYOD)")]),
                          "Store 1: Mac (BYOD) ×3, Till 2; Store 2: Mac (BYOD)")
         self.assertTrue(A.names([(f"S{i:02d}", "T") for i in range(23)]).endswith("S19: T; and 3 more stores"))
+
+
+class TaxInThePrice(Base):
+    """The margin is worked out on the price without its tax: the cost has none. R26.90 on R17.93 (the South African demo
+    chain, 20 December) read 33.35%; without the 15% in the price it is 23.35%."""
+
+    def setUp(self):
+        super().setUp()
+        self.door.data["Item Price"].clear()
+        self.door.price("SELL", 24.90)
+        self.door.price("BUY", 17.93)
+        self.door.taxed.clear()
+
+    def raised(self, rate=26.90, state="Requested"):
+        r = self.door.request(state, rate)
+        self.app = A.Applier(self.door, self.shape, "svc")      # a pass of its own, as each minute's is
+        self.app.handle(r)
+        row = self.door.req(r)
+        return row.get("margin_pct"), row.get("margin_change"), row.get("service_note")
+
+    def test_the_stores_tax_in_the_price_is_taken_out(self):
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.assertEqual(self.raised(), ("23.35", "78.26", "A change of 8.03% from 24.90. The margin is without the 15% tax "
+                                                           "in the price."))     # (26.90 - 24.90) / 1.15 x 45
+
+    def test_a_zero_rated_item_on_the_same_list_keeps_its_whole_price(self):
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.door.item_taxes["MILK"] = {"VAT": 0.0}
+        self.assertEqual(self.raised(), ("33.35", "90.00", "A change of 8.03% from 24.90."))
+
+    def test_the_items_own_rate_wins_over_the_stores(self):
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.door.item_taxes["MILK"] = {"VAT": 5}
+        self.assertEqual(self.raised()[:2], ("30.01", "85.71"))
+
+    def test_a_list_without_tax_in_it_reads_as_before(self):
+        self.door.sale([("VAT", 15.0, 0, 0)])
+        self.assertEqual(self.raised(), ("33.35", "90.00", "A change of 8.03% from 24.90."))
+        self.assertEqual(self.door.asked, [])                    # nothing more to ask
+
+    def test_a_store_that_charges_no_tax_reads_as_before(self):
+        self.door.sale([], header=None)
+        self.door.data["POS Profile"]["Store A"]["taxes_and_charges"] = None
+        self.assertEqual(self.raised()[:2], ("33.35", "90.00"))
+
+    def test_an_item_with_no_tax_set_where_only_items_name_taxes(self):
+        # the store has no tax rows of its own; another item's template put 15% on the sale
+        self.door.sale([("VAT", 15.0, 1, 1)], lines={"MILK": {}, "SOAP": {"VAT": 15}})
+        self.assertEqual(self.raised()[:2], ("33.35", "90.00"))
+
+    def test_the_stores_fallback_tax_is_read_from_the_items_last_sale(self):
+        self.door.sale([("VAT", 15.0, 1, 1)], lines={"MILK": {"VAT": 15}})
+        self.assertEqual(self.raised()[:2], ("23.35", "78.26"))
+        self.door.sale([("VAT", 15.0, 1, 1)], lines={"MILK": {}}, category="Exempt")     # an exempt customer's is not it
+        self.assertEqual(self.raised()[:2], ("23.35", "78.26"))
+
+    def test_a_sale_of_untaxed_items_alone_says_nothing_of_the_tax(self):
+        # a store with no tax rows of its own: a bag sold alone carries none, and the tax is still in the other prices
+        self.door.data["POS Profile"]["Store A"]["taxes_and_charges"] = None
+        self.door.item_taxes["MILK"] = {"VAT": 15}
+        self.door.sale([("VAT", 15.0, 1, 1)], header=None)
+        self.door.sale([], header=None)
+        self.assertEqual(self.raised()[:2], ("23.35", "78.26"))
+        self.door.taxed.pop(0)                                   # and before any taxed sale, the tax is not read as none
+        self.assertIn("no sale yet shows whether these prices include tax", self.raised()[2])
+        self.assertIsNone(self.raised()[0])
+
+    def test_two_taxes_in_the_price_both_come_out(self):
+        self.door.sale([("CGST", 9.0, 1, 1), ("SGST", 9.0, 1, 1)])
+        self.door.item_taxes["MILK"] = {"CGST": 9, "SGST": 9, "IGST": "N/A"}
+        self.assertEqual(self.raised()[0], "21.35")              # 26.90 / 1.18 = 22.80
+
+    def test_a_tax_that_goes_by_the_price_is_read_at_each_price(self):
+        self.door.sale([("GST", 18.0, 1, 1)])
+        self.door.item_taxes["MILK"] = lambda rate: {"GST": 18 if rate > 25 else 5}
+        self.assertEqual(self.raised()[:2], ("21.35", "-41.30"))     # 22.80 at 18% against 23.71 at 5%, 45 units
+
+    def test_a_tax_that_cannot_be_read_is_said_never_guessed(self):
+        unread = "The margin could not be worked out without tax: "
+        self.assertEqual(self.raised(), (None, None, "A change of 8.03% from 24.90. " + unread +
+                                         "no sale yet shows whether these prices include tax. Check it by hand before you approve."))
+        self.door.sale([("VAT", 15.0, 1, 1)])
+        self.assertIn(unread + "the item names no tax and has not been sold yet.", self.raised()[2])
+        self.door.item_taxes["MILK"] = RuntimeError("417 ValidationError on ivendnext_mpos.api.v1.get_item_details")
+        self.assertIn(unread + "iVendNext did not give the item's tax.", self.raised()[2])
+        self.door.sale([("LEVY", 5.0, 1, 0), ("VAT", 15.0, 1, 0, "On Previous Row Total")])
+        self.assertIn(unread + "a tax in the price is worked out on another tax.", self.raised()[2])
+        self.door.sale([("VAT", 15.0, 1, 0), ("CITY", 2.0, 0, 0)])
+        self.door.item_taxes["MILK"] = {"OTHER": 15}
+        self.assertIn(unread + "some of the store's taxes are in the price and some are added to it.", self.raised()[2])
+
+    def test_an_item_with_no_cost_says_nothing_of_a_margin(self):
+        self.door.data["Item Price"] = {k: r for k, r in self.door.data["Item Price"].items() if r["price_list"] != "BUY"}
+        self.assertEqual(self.raised(), (None, None, "A change of 8.03% from 24.90."))
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.assertEqual(self.raised(), (None, "78.26", "A change of 8.03% from 24.90."))
+
+    def test_a_tax_read_at_one_price_only_shows_no_margin(self):
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.door.item_taxes["MILK"] = lambda rate: {"VAT": 15} if rate > 25 else RuntimeError("417 ValidationError")
+        self.assertEqual(self.raised()[:2], (None, None))
+
+    def test_a_return_or_a_cancelled_sale_is_never_the_one_read(self):
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.door.sale([("VAT", 5.0, 1, 0)], is_return=1)
+        self.door.sale([("VAT", 5.0, 1, 0)], docstatus=2)
+        self.door.data["POS Profile"]["Store A"]["tax_category"] = "Standard"
+        self.assertEqual(self.raised()[0], "23.35")
+        self.assertEqual(self.door.asked[0], ("MILK", "26.9", "Co", "WA", "Standard"))
+
+    def test_a_site_that_does_not_answer_is_tried_again(self):
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.door.item_taxes["MILK"] = RuntimeError("unreachable: timed out")
+        with self.assertRaises(RuntimeError):
+            self.raised()
+
+    def test_an_approved_price_is_written_even_when_its_tax_cannot_be_read(self, state="Approved"):
+        self.raised(state=state)
+        self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], "26.90")
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.door.item_taxes["MILK"] = RuntimeError("500 on ivendnext_mpos.api.v1.get_item_details")
+        self.assertIn("Price 27.50 written", self.raised(27.50, state)[2])
+
+    def test_stores_of_one_list_taxed_differently_read_the_highest(self):
+        self.door.data["POS Profile"]["Store B"] = {**TILL, "name": "Store B", "selling_price_list": "SELL", "warehouse": "WB",
+                                                    "taxes_and_charges": "VAT 20"}
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.assertEqual(self.raised()[0], "23.35")              # Store B has sold nothing yet
+        self.door.sale([("VAT", 20.0, 1, 0)], store="Store B", header="VAT 20")
+        margin, _, note = self.raised()
+        self.assertEqual(margin, "20.01")
+        self.assertIn("without the 20% tax", note)
+
+    def test_each_stores_own_fallback_tax_is_read_in_one_call(self):
+        for i, pc in ((0, 15), (1, 20), (2, 15)):
+            self.door.data["POS Profile"][f"H{i}"] = {**TILL, "name": f"H{i}", "selling_price_list": "SELL", "warehouse": f"W{i}",
+                                                      "taxes_and_charges": None}
+            self.door.sale([("VAT", pc, 1, 1)], store=f"H{i}", header=None, lines={"MILK": {"VAT": pc}})
+        del self.door.data["POS Profile"]["Store A"]
+        self.assertEqual(self.raised()[0], "20.01" if self.shape is APR else None)      # the store app asks its own store
+
+    def test_stores_taxed_alike_are_read_once(self):
+        for i in range(30):
+            self.door.data["POS Profile"][f"S{i}"] = {**TILL, "name": f"S{i}", "selling_price_list": "SELL", "warehouse": f"W{i}"}
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.raised()
+        self.assertEqual(len(self.door.asked), 2)                # the new price and the price now
+
+    def test_a_list_no_till_sells_from_is_read_from_its_desk_invoices(self):
+        self.door.data["POS Profile"].clear()
+        self.door.sale([("VAT", 15.0, 1, 0)], doctype="Sales Invoice", selling_price_list="SELL", is_consolidated=0,
+                       set_warehouse="WD")
+        self.assertEqual(self.raised()[0], "23.35")
+        self.assertEqual(self.door.asked[0][2:], ("Co", "WD", None))
+
+
+class TaxAtTheFloor(TaxInThePrice):
+    """The same figures in the store app, and the floor that reads them."""
+    shape = APS
+
+    def test_stores_of_one_list_taxed_differently_read_the_highest(self):
+        """In the store app the request's own store decides, whatever another store is taxed."""
+        self.door.data["POS Profile"]["Store B"] = {**TILL, "name": "Store B", "selling_price_list": "SELL", "warehouse": "WB",
+                                                    "taxes_and_charges": "VAT 20"}
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.door.sale([("VAT", 20.0, 1, 0)], store="Store B", header="VAT 20")
+        self.assertEqual(self.raised()[0], "23.35")
+
+    def test_an_approved_price_is_written_even_when_its_tax_cannot_be_read(self):
+        super().test_an_approved_price_is_written_even_when_its_tax_cannot_be_read("Head Office Approved")
+
+    def floor(self, pc):
+        self.door.data[APS.floor]["f"] = {"name": "f", "item_group": "Dairy", "min_margin_pct": pc}
+
+    def test_a_margin_that_passed_only_with_tax_in_it_goes_to_head_office(self):
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.floor(25)
+        self.assertEqual(self.raised()[2], "Goes to head office: the margin 23.35% is below the 25% floor for Dairy. Head office "
+                         "approves it. A change of 8.03% from 24.90. The margin is without the 15% tax in the price.")
+        self.floor(23.35)
+        self.assertNotIn("Goes to head office", self.raised()[2])
+
+    def test_a_store_yes_given_on_the_old_figure_is_checked_again_and_held(self):
+        # worked out by the earlier service, still open across the deploy: the store's yes is judged on the new figure
+        self.door.sale([("VAT", 15.0, 1, 0)])
+        self.floor(25)
+        r = self.door.request("Store Approved", 26.90, margin_pct="33.35", service_note="A change of 8.03% from 24.90.")
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertEqual((self.door.req(r)["margin_pct"], self.door.req(r)["service_note"]),
+                         ("23.35", "Waiting for head office: the margin 23.35% is below the 25% floor for Dairy. Head office "
+                                   "approves it. The margin is without the 15% tax in the price."))
+        self.assertEqual(len(self.door.rows_of("SELL")), 1)
+
+    def test_a_tax_that_cannot_be_read_goes_to_head_office_where_there_is_a_floor(self):
+        self.assertNotIn("Goes to head office", self.raised()[2])
+        self.floor(25)
+        self.assertTrue(self.raised()[2].startswith("Goes to head office: Dairy has a 25% floor and the margin is not known. "
+                                                    "Head office approves it."))
 
 
 class Arithmetic(unittest.TestCase):
