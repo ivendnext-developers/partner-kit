@@ -14,8 +14,13 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
   APPROVED (company app),    the price written on its list from the day it takes effect (a new Item Price row; the row
   HEAD OFFICE APPROVED,      in force before ends the day before; a row already dated that day is updated), then the
   STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, on a list another store
-                             sells from, or a change beyond the approver's limit, waits for head office instead, and says
-                             why; once waiting, it waits for head office whoever saves it.
+                             sells from, or a change beyond the approver's limit (the approver named as their user record
+                             names them), waits for head office instead, and says why; once waiting, it waits for head
+                             office whoever saves it. From Store Approved the move takes two writes: the price and the
+                             figures with the mark ``checked_move`` (``MARK``), then the step, which clears it. The store
+                             app's two Store Approved -> Price set steps need that mark and the request last saved by an
+                             installed app's own user (``SET_FROM_STORE``), so no person's step skips the check, the
+                             minute before the first pass included. Every other write clears a mark left behind.
 
 ``rollout`` counts, for each request set in the last 30 days, the tills selling from its price list (in either app: a price
 list has no store) that have been in touch with the site since the price was written (``Retail Device Trust.last_contact``:
@@ -30,6 +35,11 @@ import datetime as _dt
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 WAIT = "Waiting for head office"
+MARK = "Price set"                 # checked_move: the check found nothing to hold, and the price is written
+# The condition on both of the store app's Store Approved -> Price set steps (ivendnext_aps 1.4.0): read on the request as
+# it was before the save, so only the service's second write meets it (the first wrote the mark, as the app's own user).
+SET_FROM_STORE = ('doc.checked_move == "Price set" and (doc.modified_by or "").lower().endswith(("@integration.example", '
+                  '"@integration.invalid"))')
 GOES = "Goes to head office"
 FOUR_WEEKS = 28
 ROLLOUT_DAYS = 30
@@ -240,11 +250,12 @@ class Applier:
 
     def over_limit(self, req: dict, figures: dict) -> str | None:
         """The approver's own limit (the Approval Rule of the person who approved for the store)."""
-        rules = self.door.rows(self.shape.rule, ["user", "level", "limit_pct"], [["user", "=", req.get("modified_by") or ""]])
-        lim = D(rules[0].get("limit_pct")) if rules and rules[0].get("level") == "Store" else None
+        rules = self.door.rows(self.shape.rule, ["*"], [["user", "=", req.get("modified_by") or ""]])   # "*": a site on 1.3.0
+        lim = D(rules[0].get("limit_pct")) if rules and rules[0].get("level") == "Store" else None   # has no user_name
         change = change_pct(D(req.get("new_rate")), D(figures.get("price_now")))
         if lim and change is not None and change > lim:
-            return f"a change of {change}% is above {req['modified_by']}'s limit of {pct(lim)}%"
+            who = rules[0].get("user_name") or req["modified_by"]       # the name the user record holds, fetched on the rule
+            return f"a change of {change}% is above {who}'s limit of {pct(lim)}%"
         return None
 
     def handle(self, name: str) -> str:
@@ -273,11 +284,18 @@ class Applier:
                 return self._write(req, dict(figs, service_note=f"{WAIT}: {why}. Head office approves it."), "held")
         eff = max(day(req.get("effective_from")) or today, today)
         row = self.write_price(req, item, eff)
-        return self._write(req, dict(figs, price_set_on=row.get("modified"), workflow_state=self.shape.applied,
-                                     service_note=f"Price {money(D(req['new_rate']))} written on {req['price_list']} from "
-                                                  f"{eff} ({row['name']})."), "set")
+        done = dict(figs, price_set_on=row.get("modified"),
+                    service_note=f"Price {money(D(req['new_rate']))} written on {req['price_list']} from {eff} ({row['name']}).")
+        if self.shape.apply_from[state] == "store":          # the step's condition needs the mark, written by this user first
+            change = {k: v for k, v in done.items() if not same(req.get(k), v)}
+            self.door.update(self.shape.request, req["name"], dict(change, checked_move=MARK))   # always: a save meanwhile
+            self.door.update(self.shape.request, req["name"], {"workflow_state": self.shape.applied, "checked_move": None})
+            return "set"                                                                    # made someone else the saver
+        return self._write(req, dict(done, workflow_state=self.shape.applied), "set")
 
     def _write(self, req: dict, fields: dict, what: str) -> str:
+        if req.get("checked_move") and "checked_move" not in fields:   # a mark a lost step left: never on a held request
+            fields = dict(fields, checked_move=None)
         change = {k: v for k, v in fields.items() if not same(req.get(k), v)}
         if change:
             self.door.update(self.shape.request, req["name"], change)
