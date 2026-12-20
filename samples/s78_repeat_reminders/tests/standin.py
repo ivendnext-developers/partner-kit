@@ -1,5 +1,8 @@
 """A stand-in retailer for S78's tests: its records answered as the record API answers a list read (fields, child-table
-fields and filters, ``order_by``, ``limit``, ``group_by``), inserts and updates kept, each read and write recorded."""
+fields and filters, ``order_by``, ``limit``, ``group_by``), inserts and updates kept, each read and write recorded. A due
+record's state move is checked as the site checks it: a step from the state it was in, its condition read on the record
+as it was before the save, and the saver recorded; a site still on the listed 0.1.0 has no mark field (a read naming it
+answers 417, a write of it is dropped) and no conditions."""
 
 from __future__ import annotations
 
@@ -42,6 +45,8 @@ class Shop:
         self.purposes = {rpt.PURPOSE: {"name": rpt.PURPOSE, "needs_no_consent": 0}}
         self.consents, self.records = [], {}
         self.calls, self.writes, self.refuse, self.n, self.consent_missing = [], [], set(), 0, False
+        # who saves (the app's own user, as the site names it), a write to fail once, and a site still on the listed 0.1.0
+        self.user, self.fail_write, self.listed = "pp_rpt@integration.example", None, False
 
     # --- the retailer's own records, as a test sets them up
     def item(self, name, days=0, template=None, has_variants=0):
@@ -90,6 +95,8 @@ class Shop:
 
     def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
         self.calls.append(("rows", doctype, [list(f) for f in filters], group_by))
+        if doctype == rpt.DUE and self.listed and rpt.MARK in fields:
+            raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")     # a field the site lacks
         out, src = [], self._source(doctype)
         if order_by:                     # the site orders before it picks the fields
             key, _, way = order_by.partition(" ")
@@ -121,7 +128,7 @@ class Shop:
     def insert(self, doctype, body):
         self.n += 1
         name = f"{'RPT-R' if doctype == rpt.REMINDER else 'RPT'}-{self.n:07d}"
-        rec = dict(body, name=name, _dt=doctype)
+        rec = dict(body, name=name, _dt=doctype, modified_by=self.user)
         self.records[name] = rec
         self.writes.append(("insert", doctype, name, dict(body)))
         return dict(rec)
@@ -129,12 +136,19 @@ class Shop:
     def update(self, doctype, name, body):
         if name in self.refuse:
             raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "ValidationError")
-        was, now = self.records[name].get("workflow_state"), body.get("workflow_state")
-        if doctype == rpt.DUE and now and now != was and (was, now) not in service_moves():
-            raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "WorkflowTransitionError")   # as the site refuses it
-        self.records[name].update(body)
         self.writes.append(("update", doctype, name, dict(body)))
-        return dict(self.records[name])
+        if self.fail_write and self.fail_write[0](body):
+            err, self.fail_write = self.fail_write[1], None
+            raise err
+        rec, body = self.records[name], dict(body)
+        if self.listed:
+            body.pop(rpt.MARK, None)
+        was, now = rec.get("workflow_state"), body.get("workflow_state")
+        if doctype == rpt.DUE and now and now != was and not step_allowed(rec, now, self.listed):
+            raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "WorkflowTransitionError")   # as the site refuses it
+        rec.update(body)
+        rec["modified_by"] = self.user
+        return dict(rec)
 
     def due(self):
         return {(r["customer"], r["item"]): r for r in self.records.values() if r["_dt"] == rpt.DUE}
@@ -143,13 +157,33 @@ class Shop:
         return [r for r in self.records.values() if r["_dt"] == rpt.REMINDER]
 
 
+class Doc(dict):
+    """A record as a step's condition reads it: ``doc.field``, None for a field it lacks."""
+    __getattr__ = dict.get
+
+
+def steps() -> dict:
+    """{(state, next state): transition} of the manifest's workflow, in the prefix the test uses."""
+    with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as f:
+        m = json.load(f)
+    pre = m["prefix"]
+    return {(t["state"].replace(pre, rpt.PREFIX, 1), t["next_state"].replace(pre, rpt.PREFIX, 1)): t
+            for w in m["workflows"] for t in w["transitions"]}
+
+
 def service_moves() -> set:
     """The moves the manifest's workflow gives the app's own role: the site refuses any other state change it writes."""
-    m = json.load(open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8"))
-    inte = f"{m['prefix']} Integration"
-    pre = m["prefix"]
-    return {(t["state"].replace(pre, rpt.PREFIX, 1), t["next_state"].replace(pre, rpt.PREFIX, 1))
-            for w in m["workflows"] for t in w["transitions"] if t["allowed"] == inte}
+    return {k for k, t in steps().items() if t["allowed"].endswith(" Integration")}
+
+
+def step_allowed(rec: dict, state: str, listed: bool = False) -> bool:
+    """The site's own check of the service's state move: a step of the app's role from the state the record was in to
+    the new one, its condition read on the record as it was before the save. The listed 0.1.0 has no conditions."""
+    k = (rec.get("workflow_state"), state)
+    if k not in service_moves():
+        return False
+    t = steps()[k]
+    return listed or not t.get("condition") or bool(eval(t["condition"], {"__builtins__": {}}, {"doc": Doc(rec)}))
 
 
 def service(shop, now):

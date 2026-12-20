@@ -2,7 +2,7 @@
 
 This app reminds customers when an item they buy on a cycle is due again, and gives each store its list of who is due. A monthly medicine, a box of daily contact lenses: on each such item the retailer sets **Lasts (days per unit)**, a field the app adds on Item. The cashier sells as always; nothing changes at the till.
 
-Every hour the app's service reads the till's sales of those items (never the till's walk-in customer) and keeps one *Repeat item due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts: three boxes last three times as long. The records move by a workflow the retailer can change in the Workflow Builder:
+Every hour the app's service reads the till's sales of those items (never the till's walk-in customer) and keeps one *Repeat item due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. The records move by a workflow the retailer can change in the Workflow Builder:
 
 | State | When |
 |---|---|
@@ -10,6 +10,8 @@ Every hour the app's service reads the till's sales of those items (never the ti
 | **Due** | within 3 days of its date: on the store's list, and in a reminder if the customer agreed |
 | **Done** | the store has put stock aside or spoken to the customer: the staff's own step, from the record's **Actions** |
 | **Closed** | 30 days past its date with no new sale (*Lapsed*), or every unit of the last sale returned (*Returned*) |
+
+*Done* is the staff's one step. The app's service takes the others (*Due soon*, *Bought again* and *Close*), and no person is offered them, the Administrator included: each needs a mark the service writes (*Checked move*, hidden) and the record last saved by an installed app's own user.
 
 A newer sale of the item to the customer, at any store, moves the record back to *Waiting* with its new date. Between 09:00 and 18:00 on the site's clock the service makes one *Repeat reminder* a day for each customer with an item due who agreed to **Repeat purchase reminders** in the Consent app ([S69](../s69_consent/README.md)), on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store. **The reminder carries no item**, so no medicine shows on a phone's locked screen; the retailer's own Notification on it sends the message.
 
@@ -59,7 +61,7 @@ The first pass reads 180 days of sales of the marked items: a customer whose ite
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read, write and create its records (`permissions` in `manifest.json`), and move the due records through the workflow's service steps;
+- on the record types the app adds, read, write and create its records (`permissions` in `manifest.json`), and move the due records through the workflow's service steps (each step's condition needs the service's mark and its own save, so a person holding every role is offered none of them);
 - from `role_rights`, read POS Invoice (the till's sales and returns), POS Profile (each till's walk-in customer), Customer (the phone and e-mail, and whether the customer is disabled), Item (the repeat items) and System Settings (the site's time zone);
 - read the Consent app's purposes and consents, once the retailer gives the role Read on them (setup step 3).
 
@@ -97,6 +99,14 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The service makes each record from the sales again, so a copy moves no records: its first pass reads 180 days of sales of the marked items.
 
 ## Versions
+
+### 0.2.0
+
+- *Due soon*, *Bought again* and *Close* are the service's alone. The Administrator holds every role, so 0.1.0 offered them under **Actions**: a hand *Due soon* on a record due a month later put it on the store's list and the next pass sent the customer a reminder that day, and a hand *Close* left *Closed because* blank. Each step now needs the service's mark and its own save; the service moves a record in two writes (the mark, then the step), and any other write it makes clears a mark a lost answer left behind.
+- The due date rounds a half day up: 5 tablets taken twice a day (2.5 days) are due in 3 days (0.1.0 rounded half to even, so 2). Records already made keep their date until the next sale or return.
+- The list shows the item's name, not its code, and leaves out the customer's ID (the name is the first column), so the names fit at 1440 pixels.
+- Deploy the 0.2.0 service before a site takes the new manifest: the new conditions refuse the 0.1.0 service's one-write move (a record waits where it is until the new service's pass). The 0.2.0 service moves records on a site still on 0.1.0 in one write, as before.
+- An update brings the conditions with the workflow. On release 26.12.0 it writes the workflow again, so a change made in the Workflow Builder is replaced; from 27.1.0 a workflow you changed is left as it is and **What changes** names the steps: give each service step the condition the recipe shows. An update adds the new field last and keeps the form's order; the list's columns and the field's words reach existing sites too.
 
 ### 0.1.0
 
