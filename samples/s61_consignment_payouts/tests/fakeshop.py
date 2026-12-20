@@ -73,16 +73,19 @@ class FakeShop:
         return self.payouts[name]
 
     def sale(self, typ, name, lines, company="Shop Co", day="2026-10-10", docstatus=1, is_return=0, consolidated=0,
-             made=None, qty=1, conversion_rate=1, return_against=None, stock_qty=None, changed=None):
+             made=None, qty=1, conversion_rate=1, return_against=None, stock_qty=None, changed=None, mode=None, of=None):
+        """``mode``: a till sale's ``transaction_mode`` (*Order*, *Delivery*, …; none: an ordinary sale). ``of``: ``{line: the
+        sale's or the order's line it is of}`` (a return's, a hand-over's)."""
         self.heads[typ].append({"name": name, "docstatus": docstatus, "company": company, "posting_date": day,
                                 "is_return": is_return, "is_consolidated": consolidated, "return_against": return_against,
                                 "modified": TODAY + " 10:00:00",            # a cancel later rewrites it: today too
-                                "conversion_rate": conversion_rate})
+                                "conversion_rate": conversion_rate, "transaction_mode": mode or ("Sale" if typ == "POS Invoice" else None)})
         for i, (row, item, amount) in enumerate(lines):
             n = -qty if is_return else qty
             units = n if stock_qty is None else (-stock_qty if is_return else stock_qty)
             self.lines[typ].append({"name": row, "parent": name, "item_code": item, "item_name": item.title(),
                                     "qty": n, "stock_qty": units, "base_net_amount": amount,
+                                    "pos_invoice_item": (of or {}).get(row),
                                     "creation": (made or TODAY) + " 10:00:00",
                                     "modified": (changed or made or TODAY) + " 10:00:00"})
 
@@ -115,6 +118,12 @@ class FakeShop:
             src = self.lines[doctype[:-5]]
         elif doctype in self.heads:
             src = self.heads[doctype]
+            if any(len(f) == 4 for f in filters):        # a filter on the sale's lines: one row a line, as the site joins them
+                assert all(f[0] == doctype + " Item" for f in filters if len(f) == 4), filters
+                on = [f for f in filters if len(f) == 4]
+                src = [dict(h, **{f"`tab{doctype} Item`.{k}": v for k, v in x.items()})
+                       for h in src for x in self.lines[doctype] if x["parent"] == h["name"] and all(_match(x, f) for f in on)]
+                filters = [f for f in filters if len(f) == 3]
         elif doctype == consign.LINE:
             assert parent == consign.PAYOUT
             src = [r for p in self.payouts.values() for r in p["lines"]]
@@ -141,7 +150,7 @@ class FakeShop:
         out = [r for r in src if all(_match(r, f) for f in filters)]
         if fields == ["*"]:                     # the parent's own fields, never a table's rows
             return [{k: v for k, v in r.items() if not isinstance(v, list)} for r in copy.deepcopy(out)]
-        return [{k: r.get(k) for k in fields} for r in copy.deepcopy(out)]
+        return [{k.split(" as ")[-1]: r.get(k.split(" as ")[0]) for k in fields} for r in copy.deepcopy(out)]
 
     def insert(self, doctype, body):
         """A new payout, as the site makes one: named by its series, the default company when it names none."""

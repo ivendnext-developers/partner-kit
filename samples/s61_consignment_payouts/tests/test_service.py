@@ -280,10 +280,10 @@ class ServiceTest(unittest.TestCase):
         self.press(name="CSG-P-00002")
         self.assertEqual(self.lines("CSG-P-00002"), {"pl3/1": ("Taken back", -50.0, 60, -30.0)})
         self.assertEqual(self.s.payouts["CSG-P-00002"]["payout_total"], -30.0)
-        self.assertTrue(self.s.payouts["CSG-P-00002"]["summary"].startswith("1 line: 1 paid sale taken back. Sold for -50.00"))
+        self.assertIn("1 line: 1 paid sale taken back. Sold for -50.00", self.s.payouts["CSG-P-00002"]["summary"])
         self.assertIn("set Sales up to later and work it out again", self.s.payouts["CSG-P-00002"]["summary"])
         self.s.payouts["CSG-P-00002"].update(paid_with="Cash", paid_on="2026-10-31")
-        self.assertIn("returns are more than the sales", self.press("pay", name="CSG-P-00002")[1]["message"]["body"])
+        self.assertIn("returned is more than the sales", self.press("pay", name="CSG-P-00002")[1]["message"]["body"])
         self.s.payout("CSG-P-00003")                                             # one draft a consignor
         self.assertIn("Payout CSG-P-00002 for this consignor is not paid yet", self.press(name="CSG-P-00003")[1]["message"]["body"])
         self.assertEqual(self.lines("CSG-P-00003"), {})

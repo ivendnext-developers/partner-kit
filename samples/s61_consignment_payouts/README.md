@@ -54,6 +54,27 @@ ivn try
 
 ## Versions
 
+### 1.5.0
+
+- **A till order is paid once, when its goods are handed over.** Until 1.4 a payout paid the order's line, its hand-over's
+  and the line of the invoice made at the hand-over: up to three times for one order, and an order the customer changed
+  once more. A sale paid in full and handed over later was paid twice. So was a supplier at *Cost per unit sold*. Now an
+  order still waiting or cancelled owes nothing; handed over, whole or in visits, it is paid on the invoice of its
+  hand-over; a sale paid in full is paid on the sale, whenever the goods leave (`consign.NOT_SOLD`). An ordinary till
+  sale, a Desk invoice and their returns are paid as before, to the cent.
+- **What earlier payouts paid too much comes back on the next one**, as lines a person reads before paying: each order's
+  or hand-over's line on a payout paid in the 120 days up to the consignor's last one is *Taken back* once, and the summary says how many
+  and how much. Nothing changes a payout already paid. If you settled the difference with the consignor yourself, pay
+  them the same amount outside the app when you pay this payout. Never cancel the old payout for it: that frees every line
+  it paid, the right ones too. A payout below zero is not paid: it waits until more has sold.
+- A return of an order is priced at the cost on the day it was handed over (it took the order's day).
+- The statement says what *Taken back* means when it has such a line.
+- **Long lists are read in short addresses.** A retailer's site refuses a request line over 4,094 bytes, which a consignor
+  with more than about 130 sales reached, so *Work out the payout* failed; the reads are now cut by their bytes and run four at a time.
+- The payout's lines show the **Sale** beside the date, in the list itself; an updated site shows a payout's fields in the
+  order a new one does. Manifest 0.6.0.
+- Deploy the 1.5.0 service first: it answers a site still on an earlier manifest, with the right figures.
+
 ### 1.4.0
 
 - **No person can take a payout to Paid without the check** (the walk of 19 Dec). The app's own steps, **PP CSG Paid** and **PP CSG Not paid**, were offered to anyone holding the app's role, the Administrator too, and **PP CSG Paid** skipped the check. Now each needs the mark the service writes after its check (a hidden *Checked move*) and the payout last saved by the app's own user, so **Actions** shows a person only **Pay** and **Drop** on a draft, **Back to draft** on a payout being paid. The service moves a payout in two writes, the mark, then the step.

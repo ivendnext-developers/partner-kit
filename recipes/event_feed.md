@@ -80,6 +80,8 @@ Write your handler against the labels and both ways run it unchanged. Prefer the
 
 **Offline sales arrive late.** A sale rung offline produces its events when the till's queue drains. The `at` time can be hours after the customer left. The day's close merges till sales into a back-office Sales Invoice: if you follow both, skip the merged roll-up (`is_consolidated = 1`) or you count every sale twice.
 
+**One till order is several documents.** The order, each change of it and its hand-over are all submitted POS Invoices with the same goods on them, and each reads `sale.booked`; the hand-over also makes a Sales Invoice of its own. To count what sold, each line once, skip the POS Invoices whose `transaction_mode` is `Order`, `Delivery` or `Quotation` and count the Sales Invoices with `is_consolidated` 0: an order then counts when it is handed over. The event carries no payload, so read the document before you count it. [What books a sale twice](../contracts/pages/event_feed.md) has the filters, and what to do when you follow POS Invoices alone.
+
 ## 5. The nightly reconciliation
 Once a night (and after any long outage), list the records booked in a window over the API and compare them with what your seen-set has:
 ```
