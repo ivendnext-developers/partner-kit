@@ -347,9 +347,8 @@ class Service:
             out["reminders"] = "not_the_hours"
         return out
 
-    def remind(self, door, today: datetime.date, out: dict, marks: dict | None = None) -> None:
+    def remind(self, door, today: datetime.date, out: dict, marks: dict) -> None:
         """The day's reminders: one per customer with a Due record not yet on one, where their consent allows it."""
-        marks = {} if marks is None else marks
         due = self.due_rows(door, [["workflow_state", "=", rpt.DUE_STATE], ["reminder", "is", "not set"],
                                    ["due_on", ">=", today.isoformat()]], marks)
         who = sorted({r["customer"] for r in due if r.get("customer")})

@@ -147,7 +147,7 @@ class ServiceTest(unittest.TestCase):
         self.shop.consent("C1", "SMS")
         self.run_pass("2026-12-15")
         name = self.shop.due()[("C1", "PILLS")]["name"]
-        self.shop.records[name]["workflow_state"] = rpt.DONE                # the staff's step
+        self.shop.records[name].update(workflow_state=rpt.DONE, modified_by="staff@shop.example")   # the staff's step
         self.shop.sale("S2", "C1", "2026-12-16", [("PILLS", 3)], store="Store B")
         self.run_pass("2026-12-17")
         r = self.shop.due()[("C1", "PILLS")]
