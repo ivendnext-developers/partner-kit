@@ -176,6 +176,24 @@ class Counted(unittest.TestCase):
         # placed before the promotion and changed in it, then again after it: the promotion's days first
         self.assertEqual(self.moved([("O2", "O1", "2026-12-02"), ("O3", "O2", "2026-12-09")], {"O1": "2026-11-25"})["during"], ["O3"])
 
+    def test_what_is_taken_out_and_put_in_only_where_the_sums_have_it(self):
+        row = {"line": 1, "store": A, "item": MILK, "units": "2", "discount": "20"}
+        x = {"is_return": 0, "idx": 1, "item": MILK, "store": A, "sales": 156.52, **self.line()}
+        lines = [{**x, "parent": "O1", "day": "2026-12-03"}, {**x, "parent": "O2", "day": "2026-12-09"},
+                 {**x, "parent": "O0", "day": "2026-11-25"}, {**x, "parent": "O1", "day": "2026-12-03", "item": BREAD, "idx": 2}]
+        rows = [{**row, "parent": n} for n in ("O1", "O2", "O0")]
+
+        def right(out, late=(), before=(), stores=()):
+            return spf.put_right(lines, rows, set(out), {"during": set(late), "before": set(before)}, self.DURING, self.BEFORE,
+                                 [MILK], list(stores))
+        got = right({"O1"}, late={"O2"})
+        self.assertEqual((sorted(r["units"] for r in got["during"]), got["before"], got["transactions"]), ([-2.0, 2.0], [], 0))
+        self.assertEqual(spf.sums_of(got["shapes"]), [{"store": A, "item": MILK, "units": 0.0, "discount": 0.0}])
+        got = right({"O0"}, before={"O2"})
+        self.assertEqual((sorted(r["units"] for r in got["before"]), got["during"], got["shapes"], got["transactions"]), ([-2.0, 2.0], [], [], 0))
+        self.assertEqual(right({"O2"}), {"shapes": [], "during": [], "before": [], "transactions": 0})    # its day is in neither
+        self.assertEqual(right({"O1"}, stores=[B])["during"], [])
+
     def test_an_order_cancelled_whole_goes_with_its_return_and_one_cancelled_in_part_stays(self):
         ordered = [{"name": "O1", "item": MILK, "units": 2}, {"name": "O2", "item": MILK, "units": 2},
                    {"name": "O2", "item": BREAD, "units": 1}]

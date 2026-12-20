@@ -202,7 +202,7 @@ def sums_of(shapes: list) -> list:
     """The promotion's rows that count, added up by store and item, from the till's sales read as *shapes*: one row for
     every distinct pair of a promotion row (``store``, ``item``, ``line``: the line's idx, ``units``, ``discount``) and
     a line (``idx``, ``line_item``, ``qty``, ``rate``, ``list_rate``, ``typed_rate``, ``rules``), with ``n``, the sales
-    that have it (below 0 for sales taken out again). A shape pairs a row with every line of its sale, so only the line
+    that have it (-1 for a sale ``put_right`` takes out). A shape pairs a row with every line of its sale, so only the line
     the row names counts."""
     out: dict = {}
     for r in shapes:
@@ -260,6 +260,43 @@ def cancelled_orders(cancels: list, ordered: list) -> set:
     kept = {order for (order, _item), units in left.items() if units > 0.0005}
     gone = {order for order, _item in left} - kept
     return gone | {_text(r.get("name")) for r in cancels if _text(r.get("sale")) in gone}
+
+
+def put_right(lines: list, rows: list, out: set, late: dict, during: tuple, before: tuple, items: list, stores: list) -> dict:
+    """What the replaced and cancelled orders take out of the sums by day, and the orders changed after the promotion
+    put in: ``{"shapes", "during", "before"}``, rows to add to the sums (what is taken out below 0), and
+    ``"transactions"``, the sales to add to the count.
+
+    ``lines``: every line of those sales (``parent``, ``day``, ``is_return``, ``idx``, ``item``, ``store``, ``sales`` and
+    the prices ``priced_by_the_promotion`` reads); ``rows``: their promotion rows (``parent``, ``line``, ``store``,
+    ``item``, ``units``, ``discount``); ``out``: the sales to take out, each only where its day put it in; ``late``:
+    ``order_changes``'s ``during`` and ``before``; ``items``, ``stores``: what the sums read (no stores: every store)."""
+    ans: dict = {"shapes": [], "during": [], "before": []}
+    counted: dict = {}
+    mine, rows_at = set(items), {}
+    for r in rows:
+        rows_at.setdefault((_text(r.get("parent")), int(_num(r.get("line")))), []).append(r)
+    for x in lines:
+        name, day = _text(x.get("parent")), _date(x.get("day"))
+        if _text(x.get("item")) not in mine:
+            continue
+        if name in out:
+            where = [w for w, (first, last) in (("during", during), ("before", before)) if day and first <= day <= last]
+            sign = -1
+        else:
+            where, sign = [w for w in ("during", "before") if name in late[w]], 1
+        sold = _num(x.get("is_return")) == 0
+        for w in where:
+            if not stores or _text(x.get("store")) in stores:
+                ans[w].append({"item": x.get("item"), "store": x.get("store"), "units": sign * _num(x.get("qty")),
+                               "sales": sign * _num(x.get("sales"))})
+                if w == "during" and sold:
+                    counted[name] = sign
+            if w == "during" and sold:
+                ans["shapes"] += [{**x, **r, "line_item": x.get("item"), "n": sign}
+                                  for r in rows_at.get((name, int(_num(x.get("idx")))), [])]
+    ans["transactions"] = sum(counted.values())
+    return ans
 
 
 # ---- the claim -----------------------------------------------------------------------------------------------------

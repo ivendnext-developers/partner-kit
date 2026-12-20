@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/supplier_funding.md
 sample: samples/s70_supplier_funding
 request: -
-verified: 2026-12-20 · laptop (90 tests, 72 of 72 canaries RED)
+verified: 2026-12-20 · laptop (95 tests, 79 of 79 canaries RED)
 ---
 ## What you build
 The same funding record and Desk button as a supplier-funded promotion, with *Nothing (our own promotion)* as how the supplier pays. The service works out the promotion's results and clashes from the till's own record of what the promotion gave on each sale, and makes no claim: the promotion's cost is the discount it gave.

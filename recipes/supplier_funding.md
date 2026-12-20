@@ -51,7 +51,7 @@ An unchanged result is not written again.
 
 The till's own rule for what a supplier pays, which its *Supplier Promotion Claims* report also follows:
 
-- **An order counts once, when it is placed.** The till books the order, its delivery and the delivery's invoice; they are one sale. A changed order counts as it was last changed, and a cancelled one drops out.
+- **An order counts once, when it is placed,** also before it is handed over. The till books the order, its delivery and the delivery's invoice; they are one sale. A changed order counts as it was last changed, and a cancelled one drops out.
 - **A line counts for the claim only at the promotion's own price.** A line that a markdown or the staff rate took lower stays in the units sold, but the supplier does not pay for it.
 
 ## The claim
