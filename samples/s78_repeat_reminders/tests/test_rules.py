@@ -33,6 +33,16 @@ class DaysTest(unittest.TestCase):
     def test_due_on_is_the_date_plus_units_times_days(self):
         self.assertEqual(rpt.due_on("2026-12-01 10:00:00", 3, 30), "2027-03-01")
         self.assertEqual(rpt.due_on("2026-12-01 10:00:00", 0.5, 30), "2026-12-16")
+        self.assertEqual(rpt.due_on("2026-12-01 10:00:00", 5, 0.5), "2026-12-04")       # 2.5 days: a half day counts
+        self.assertEqual(rpt.due_on("2026-12-01 10:00:00", 1, 1.5), "2026-12-03")
+        self.assertEqual(rpt.due_on("2026-12-01 10:00:00", 3, 0.1), "2026-12-01")       # 0.3 of a day: the same day
+
+    def test_a_step_is_two_writes_and_any_other_change_clears_a_mark_left(self):
+        self.assertEqual(rpt.writes({"workflow_state": rpt.CLOSED, "closed_why": rpt.LAPSED}),
+                         [{rpt.MARK: "Close"}, {"workflow_state": rpt.CLOSED, "closed_why": rpt.LAPSED, rpt.MARK: None}])
+        self.assertEqual(rpt.writes({"workflow_state": rpt.DUE_STATE}, "Due soon")[0], {rpt.MARK: "Due soon"})
+        self.assertEqual(rpt.writes({"reminder": "R1"}), [{"reminder": "R1"}])
+        self.assertEqual(rpt.writes({"reminder": "R1"}, "Due soon"), [{"reminder": "R1", rpt.MARK: None}])
 
 
 class SalesTest(unittest.TestCase):

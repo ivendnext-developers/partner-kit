@@ -12,7 +12,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from standin import Shop, app, rpt, service  # noqa: E402
+from standin import Shop, app, rpt, service, service_moves, step_allowed  # noqa: E402
 
 
 def at(day, hour=10):
@@ -147,7 +147,7 @@ class ServiceTest(unittest.TestCase):
         self.shop.consent("C1", "SMS")
         self.run_pass("2026-12-15")
         name = self.shop.due()[("C1", "PILLS")]["name"]
-        self.shop.records[name]["workflow_state"] = rpt.DONE                # the staff's step
+        self.shop.records[name].update(workflow_state=rpt.DONE, modified_by="staff@shop.example")   # the staff's step
         self.shop.sale("S2", "C1", "2026-12-16", [("PILLS", 3)], store="Store B")
         self.run_pass("2026-12-17")
         r = self.shop.due()[("C1", "PILLS")]
@@ -203,6 +203,81 @@ class ServiceTest(unittest.TestCase):
         out = self.run_pass("2026-12-15", 6)
         self.assertEqual((out["failed"], out["dated"]), (1, 1))
         self.assertEqual(self.shop.due()[("C2", "PILLS")]["workflow_state"], rpt.DUE_STATE)
+
+    ADMIN = "administrator@shop.example"
+
+    def due_soon(self):
+        """A record the service turns Due: bought 28 days back, 1 x 30 days."""
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.run_pass("2026-12-02")
+        return self.shop.due()[("C1", "PILLS")]
+
+    def test_the_service_takes_a_step_in_two_writes_the_mark_then_the_step(self):
+        r = self.due_soon()
+        self.shop.writes.clear()
+        self.assertEqual(self.run_pass("2026-12-15", 6)["dated"], 1)
+        self.assertEqual([w[3] for w in self.shop.writes if w[0] == "update"],
+                         [{rpt.MARK: "Due soon"}, {"workflow_state": rpt.DUE_STATE, rpt.MARK: None}])
+        self.assertEqual((r["workflow_state"], r[rpt.MARK], r["modified_by"]),
+                         (rpt.DUE_STATE, None, "pp_rpt@integration.example"))
+
+    def test_every_service_step_meets_its_condition_bought_again_and_close_too(self):
+        r = self.due_soon()
+        self.run_pass("2026-12-15", 6)                                     # Due soon
+        self.shop.sale("S2", "C1", "2026-12-16", [("PILLS", 1)])
+        self.run_pass("2026-12-17", 6)                                     # Bought again
+        self.assertEqual((r["workflow_state"], r["last_sale"], r[rpt.MARK]), (rpt.WAITING, "S2", None))
+        self.shop.sale("R2", "C1", "2026-12-18", [("PILLS", -1)], ret="S2")
+        self.run_pass("2026-12-19", 6)                                     # Close, Returned
+        self.assertEqual((r["workflow_state"], r["closed_why"], r[rpt.MARK]), (rpt.CLOSED, rpt.RETURNED, None))
+
+    def test_no_person_takes_a_service_step(self):
+        """The Administrator holds every role: offered no service step, with a mark of their own or without."""
+        r = self.due_soon()
+        self.shop.user = self.ADMIN
+        for frm, to in service_moves():
+            for mark in (None, rpt.STEPS[to]):
+                rec = dict(r, workflow_state=frm, **{rpt.MARK: mark}, modified_by=self.ADMIN)   # a person's own save
+                self.assertFalse(step_allowed(rec, to), (frm, to, mark))
+        for to in (rpt.DUE_STATE, rpt.CLOSED):                             # by the record API, as Desk's Actions save
+            with self.assertRaises(app.TenantError):
+                self.shop.update(rpt.DUE, r["name"], {"workflow_state": to})
+        self.shop.update(rpt.DUE, r["name"], {rpt.MARK: "Due soon"})
+        with self.assertRaises(app.TenantError):
+            self.shop.update(rpt.DUE, r["name"], {"workflow_state": rpt.DUE_STATE})
+        self.assertEqual(r["workflow_state"], rpt.WAITING)
+
+    def test_the_older_app_user_address_meets_the_condition(self):
+        self.shop.user = "pp_rpt@integration.invalid"
+        r = self.due_soon()
+        self.run_pass("2026-12-15", 6)
+        self.assertEqual(r["workflow_state"], rpt.DUE_STATE)
+
+    def test_a_step_lost_after_its_mark_is_taken_by_the_next_pass(self):
+        r = self.due_soon()
+        self.shop.fail_write = (lambda b: "workflow_state" in b, app.TenantError("PUT -> HTTP 502", 502))
+        self.assertEqual(self.run_pass("2026-12-15", 6)["failed"], 1)
+        self.assertEqual((r["workflow_state"], r[rpt.MARK]), (rpt.WAITING, "Due soon"))
+        self.assertEqual(self.run_pass("2026-12-15", 7)["dated"], 1)
+        self.assertEqual((r["workflow_state"], r[rpt.MARK]), (rpt.DUE_STATE, None))
+
+    def test_a_mark_left_whose_step_is_no_longer_due_is_cleared_by_the_next_write(self):
+        r = self.due_soon()
+        self.shop.fail_write = (lambda b: "workflow_state" in b, app.TenantError("PUT -> HTTP 502", 502))
+        self.run_pass("2026-12-15", 6)
+        self.shop.sale("S2", "C1", "2026-12-15", [("PILLS", 2)])            # bought again before the next pass
+        self.run_pass("2026-12-16", 6)
+        self.assertEqual((r["workflow_state"], r["last_sale"], r[rpt.MARK]), (rpt.WAITING, "S2", None))
+        self.shop.user = self.ADMIN
+        self.assertFalse(step_allowed(r, rpt.DUE_STATE))
+
+    def test_a_site_still_on_the_listed_version_is_moved_in_one_write(self):
+        self.shop.listed = True
+        r = self.due_soon()
+        self.shop.writes.clear()
+        self.assertEqual(self.run_pass("2026-12-15", 6)["dated"], 1)
+        self.assertEqual([w[3] for w in self.shop.writes if w[0] == "update"], [{"workflow_state": rpt.DUE_STATE}])
+        self.assertNotIn(rpt.MARK, r)
 
     def test_the_web_door_answers_health_and_nothing_else(self):
         svc = service(self.shop, at("2026-12-15"))

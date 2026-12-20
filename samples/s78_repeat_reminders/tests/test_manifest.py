@@ -56,7 +56,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(svc, {(rpt.WAITING, rpt.DUE_STATE), (rpt.DUE_STATE, rpt.WAITING), (rpt.DONE, rpt.WAITING),
                                (rpt.CLOSED, rpt.WAITING), (rpt.WAITING, rpt.CLOSED), (rpt.DUE_STATE, rpt.CLOSED),
                                (rpt.DONE, rpt.CLOSED)})
-        self.assertFalse([t for t in self.wf["transitions"] if t.get("condition")])
+        for t in self.wf["transitions"]:            # 0.2.0: no person is offered a service step, the Administrator included
+            if t["allowed"] == rpt.INTEGRATION:
+                self.assertEqual(t.get("condition"), f'doc.checked_move == "{rpt.STEPS[t["next_state"]]}" and '
+                                 '(doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))')
+            else:
+                self.assertEqual((t["action"], t.get("condition")), ("PP RPT Done", None))
         acts = {(t["state"], t["action"]) for t in self.wf["transitions"]}
         self.assertEqual(len(acts), len(self.wf["transitions"]))          # no two steps leave a state by one action
         ids = {s["workflow_builder_id"] for s in self.wf["states"]} | {t["workflow_builder_id"] for t in self.wf["transitions"]}
@@ -72,6 +77,16 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((staff["read"], staff["write"], staff["create"]), (1, 0, 0))
         reg = self.m["registered_applications"][0]
         self.assertEqual((reg["reads_events"], len(reg["description"]) <= 140), (False, True))
+
+
+    def test_the_mark_is_hidden_last_and_the_list_shows_the_items_name(self):
+        f = self.types[rpt.DUE]["fields"]
+        mark = f[-1]
+        self.assertEqual((mark["fieldname"], mark["fieldtype"], mark["hidden"], mark["read_only"], mark["no_copy"]),
+                         (rpt.MARK, "Data", 1, 1, 1))
+        listed = [x["fieldname"] for x in f if x.get("in_list_view")]
+        self.assertEqual(listed, ["phone", "item_name", "store", "due_on"])
+        self.assertEqual([x.get("in_list_view") for x in f if x["fieldname"] in ("customer", "item")], [0, 0])
 
 
 if __name__ == "__main__":

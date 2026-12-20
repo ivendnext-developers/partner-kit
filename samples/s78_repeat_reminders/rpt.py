@@ -9,6 +9,11 @@ walk-in customer), the app keeps one *Repeat item due* record and moves it throu
   Done      the store has put it aside or spoken to the customer (the staff's own step, in Desk).
   Closed    LAPSE_AFTER days past its date with no new sale (Lapsed), or every unit of its last sale returned (Returned).
 
+Every step but *Done* is the service's alone (0.2.0). The Administrator holds every role, so a step with no condition
+is offered to them under **Actions**: each needs ``checked_move`` naming it and the record last saved by an installed
+app's own user. The site reads a condition on the record as it was before the save, so the service moves a record in two
+writes (``writes``): the mark, then the step with every other change, which clears it.
+
 A newer sale of the item to the customer moves the record back to Waiting from any state, with its new date. The
 service makes one *Repeat reminder* per customer a day, carrying no item, on the channels the customer's consent allows
 (the Consent app, kit S69: its rule, ``answer`` below, decides, newest first); the retailer's own Notification sends it.
@@ -20,6 +25,7 @@ The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP RPT
 from __future__ import annotations
 
 import datetime
+import math
 import re
 
 REMIND_BEFORE = 3                # days before the due date a record turns Due
@@ -32,6 +38,7 @@ PURPOSE = "Repeat purchase reminders"   # the Consent purpose the customer agree
 CHANNELS = ("SMS", "WhatsApp", "Email")  # Consent's channel names; SMS and WhatsApp go to the mobile
 SALE_MODES = ["Sale", "Order"]   # a quote, a delivery visit or a return is not a purchase
 LAPSED, RETURNED = "Lapsed", "Returned"
+MARK = "checked_move"            # 0.2.0: the hidden field each service step's condition reads
 
 DUE_FIELDS = ["name", "customer", "item", "store", "last_sale", "bought_at", "units", "returned", "days_per_unit",
               "due_on", "reminder", "closed_why", "workflow_state"]
@@ -49,6 +56,7 @@ EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s.]+(\.[^@\s.]+)+")
 PREFIX = "PP RPT"
 DUE = REMINDER = STAFF = INTEGRATION = APP_ID = ""
 WAITING = DUE_STATE = DONE = CLOSED = ""
+STEPS: dict = {}                 # the next state: the mark its step's condition names (the action less the prefix)
 
 
 def use_prefix(prefix: str) -> None:
@@ -59,6 +67,8 @@ def use_prefix(prefix: str) -> None:
     STAFF, INTEGRATION = f"{PREFIX} Staff", f"{PREFIX} Integration"
     APP_ID = PREFIX.lower().replace(" ", "_")
     WAITING, DUE_STATE, DONE, CLOSED = (f"{PREFIX} Waiting", f"{PREFIX} Due", f"{PREFIX} Done", f"{PREFIX} Closed")
+    STEPS.clear()
+    STEPS.update({DUE_STATE: "Due soon", WAITING: "Bought again", CLOSED: "Close"})
 
 
 use_prefix(PREFIX)
@@ -118,9 +128,10 @@ def days_of(items: list, variants: list) -> dict:
 
 
 def due_on(at: str, units: float, days: float) -> str:
-    """The sale's date + units x days, as 'YYYY-MM-DD'."""
+    """The sale's date + units x days, as 'YYYY-MM-DD', to the nearest day: a half day counts as a whole one (5 tablets
+    taken twice a day last 2.5 days: due in 3)."""
     start = day_of(at) or datetime.date.today()
-    return (start + datetime.timedelta(days=max(0, round(units * days)))).isoformat()
+    return (start + datetime.timedelta(days=max(0, math.floor(round(units * days, 6) + 0.5)))).isoformat()
 
 
 def newest_sales(rows: list, walk_ins: set, days: dict) -> dict:
@@ -282,3 +293,13 @@ def plan_reminders(due: list, reminded_today: set, customers: dict, allowed: dic
         out.append((cust, body, [r["name"] for r in recs]))
         counts["reminders"] += 1
     return out, counts
+
+
+def writes(change: dict, marked=None) -> list:
+    """A planned change as the writes that make it: a state change is two, the mark its step's condition reads, then the
+    step with every other change, clearing the mark; any other change is one, clearing a mark a lost answer left behind
+    (``marked``: the mark the record was read with)."""
+    state = change.get("workflow_state")
+    if state:
+        return [{MARK: STEPS[state]}, dict(change, **{MARK: None})]
+    return [dict(change, **{MARK: None})] if marked else [change]

@@ -9,7 +9,8 @@ library only).
                         (``rpt.plan_sales``, ``rpt.plan_returns``); turns a record Due within 3 days of its date, and
                         closes one 30 days past it (``rpt.plan_dates``); between 09:00 and 18:00 on the site's clock,
                         makes one *Repeat reminder* per customer a day on the channels the customer's consent allows
-                        (``rpt.plan_reminders``). Only what changed is written.
+                        (``rpt.plan_reminders``). Only what changed is written; a step is two writes (``rpt.writes``:
+                        the mark its condition reads, then the step).
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -212,12 +213,16 @@ class Service:
             zone = datetime.timezone.utc
         return datetime.datetime.fromtimestamp(self.now(), zone)
 
-    def write(self, door, doctype: str, writes: list, out: dict, kind: str) -> list:
-        """Each (name, change) written side by side; a refused one is logged and counted, never raised."""
+    def write(self, door, doctype: str, writes: list, out: dict, kind: str, marks: dict | None = None) -> list:
+        """Each (name, change) written side by side; a refused one is logged and counted, never raised. ``marks``, on a
+        site with the mark field: {name: the mark it was read with}; a state change is then two writes (``rpt.writes``)."""
         def one(name, change):
             def run():
                 try:
-                    door.update(doctype, name, change)
+                    for w in (rpt.writes(change, marks.get(name)) if marks is not None else [change]):
+                        door.update(doctype, name, w)
+                    if marks is not None:
+                        marks[name] = None
                     return name
                 except TenantError as e:
                     print(json.dumps({"write_failed": kind, "error": str(e)}), flush=True)
@@ -249,9 +254,31 @@ class Service:
         got = self.together(calls)
         return [r for g in got[0::2] for r in g], [r for g in got[1::2] for r in g]
 
+    @staticmethod
+    def due_rows(door, filters: list, marks: dict) -> list:
+        """Due records with their mark, kept in ``marks`` ({name: mark}). A site still on 0.1.0 has no mark field and
+        its steps no condition: a read naming the field answers 417, so it reads without it and ``marks["*"]`` turns
+        False (each move is then one write)."""
+        if marks.get("*", True):
+            try:
+                rows = door.rows(rpt.DUE, rpt.DUE_FIELDS + [rpt.MARK], filters)
+                marks.update({r["name"]: r.get(rpt.MARK) for r in rows if r.get("name")})
+                return rows
+            except TenantError as e:
+                if e.code != 417:
+                    raise
+                marks["*"] = False
+        return door.rows(rpt.DUE, rpt.DUE_FIELDS, filters)
+
+    @staticmethod
+    def marked(marks: dict):
+        """The marks to write with: None on a site still on 0.1.0."""
+        return marks if marks.get("*", True) else None
+
     def pass_site(self, door) -> dict:
         """One retailer: the due list kept by the till's sales and the date, and the day's reminders."""
         f = rpt.field()
+        marks: dict = {}
         clock = self.local(door)
         today = clock.date()
         items, tills, newest, followed = self.together([
@@ -274,7 +301,7 @@ class Service:
             sold, back = self.sales(door, days, since, {r.get("item") for r in followed}, today, walk_ins)
             last = rpt.newest_sales(sold, walk_ins, days)
             customers = {c for c, _ in last} | {r.get("customer") for r in back if r.get("customer")}
-            rows = self.batched(lambda b: door.rows(rpt.DUE, rpt.DUE_FIELDS, [["customer", "in", b]]), customers)
+            rows = self.batched(lambda b: self.due_rows(door, [["customer", "in", b]], marks), customers)
             by_key = rpt.records_by_key(rows)
             inserts, updates = rpt.plan_sales(last, by_key, days, today)
 
@@ -293,7 +320,7 @@ class Service:
                 else:
                     out["failed"] += 1
             changes = dict(updates)
-            for name in self.write(door, rpt.DUE, updates, out, "moved"):
+            for name in self.write(door, rpt.DUE, updates, out, "moved", self.marked(marks)):
                 for k, rec in by_key.items():
                     if rec.get("name") == name:
                         by_key[k] = dict(rec, **changes[name])
@@ -304,27 +331,26 @@ class Service:
                                                          [["docstatus", "=", 1], ["is_return", "=", 1],
                                                           ["return_against", "in", b]]),
                                      [r["last_sale"] for r in touched])
-                self.write(door, rpt.DUE, rpt.plan_returns(touched, every), out, "returned")
+                self.write(door, rpt.DUE, rpt.plan_returns(touched, every), out, "returned", self.marked(marks))
 
         soon = (today + datetime.timedelta(days=rpt.REMIND_BEFORE)).isoformat()
         gone = (today - datetime.timedelta(days=rpt.LAPSE_AFTER)).isoformat()
         waiting, overdue = self.together([
-            lambda: door.rows(rpt.DUE, rpt.DUE_FIELDS, [["workflow_state", "=", rpt.WAITING], ["due_on", "<=", soon]]),
-            lambda: door.rows(rpt.DUE, rpt.DUE_FIELDS, [["workflow_state", "in", [rpt.DUE_STATE, rpt.DONE]],
-                                                        ["due_on", "<", gone]]),
+            lambda: self.due_rows(door, [["workflow_state", "=", rpt.WAITING], ["due_on", "<=", soon]], marks),
+            lambda: self.due_rows(door, [["workflow_state", "in", [rpt.DUE_STATE, rpt.DONE]], ["due_on", "<", gone]], marks),
         ])
-        self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue, today), out, "dated")
+        self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue, today), out, "dated", self.marked(marks))
 
         if rpt.in_hours(clock.hour):
-            self.remind(door, today, out)
+            self.remind(door, today, out, marks)
         else:
             out["reminders"] = "not_the_hours"
         return out
 
-    def remind(self, door, today: datetime.date, out: dict) -> None:
+    def remind(self, door, today: datetime.date, out: dict, marks: dict) -> None:
         """The day's reminders: one per customer with a Due record not yet on one, where their consent allows it."""
-        due = door.rows(rpt.DUE, rpt.DUE_FIELDS, [["workflow_state", "=", rpt.DUE_STATE], ["reminder", "is", "not set"],
-                                                  ["due_on", ">=", today.isoformat()]])
+        due = self.due_rows(door, [["workflow_state", "=", rpt.DUE_STATE], ["reminder", "is", "not set"],
+                                   ["due_on", ">=", today.isoformat()]], marks)
         who = sorted({r["customer"] for r in due if r.get("customer")})
         if not who:
             return
@@ -365,7 +391,7 @@ class Service:
             failed += bad
         out["failed"] += failed
         out["reminders"] = len(plan) - failed
-        self.write(door, rpt.DUE, links, out, "linked")
+        self.write(door, rpt.DUE, links, out, "linked", self.marked(marks))
 
     def pass_all(self, seconds: float = 900) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
