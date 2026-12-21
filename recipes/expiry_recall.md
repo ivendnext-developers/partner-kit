@@ -12,7 +12,7 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
 
 | Who | Where | What |
 |---|---|---|
-| Recall Officer | a **Recall Notice**: the regulator's reference, class, depth, when it was received, the lots | **Block these batches**: the lots switched off at every till at once; each store's stock found; the customers supplied listed; a **Store Progress** record per store; the clock filled from the class. Then **Move to quarantine**: every store's stock of the lots moved into its quarantine store. Then **Prepare the disposal** (where every recall's disposal starts): a **Disposal Record** per quarantine store, filled with the store, *Recalled* and each lot with its count, opened |
+| Recall Officer | a **Recall Notice**: the regulator's reference, class, depth, when it was received, the lots | **Block these batches**: the lots switched off at every till at once; each store's stock found; the customers supplied listed; a **Store Progress** record per store; the clock filled from the class, and again when the class or the time received is corrected (a date typed by hand stays). Then **Move to quarantine**: every store's stock of the lots moved into its quarantine store. Then **Prepare the disposal** (where every recall's disposal starts): a **Disposal Record** per quarantine store, filled with the store, *Recalled* and each lot with its count, opened |
 | each store's stock keeper | its **Store Progress** | the quantity found and what *Move to quarantine* moved (*Done* when the store has none); what it moves manually, it writes there |
 | Recall Officer | a **Disposal Record**, then the regulator's visit | the record locks once the visit is recorded; **Make stock entry** then takes its lines off the store's stock, by one issue naming the record |
 | pharmacist | an **Expiry Worklist** | **Refresh**: lots near expiry per store, each lot price and its last day where it has one (the retailer's default selling list first; the row then reads *Marked down*), and medicine lots with no expiry date |
@@ -40,8 +40,23 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
    ```python
    rows("Serial and Batch Bundle", ["name", "voucher_type", "voucher_no", "warehouse",
                                     "`tabSerial and Batch Entry`.batch_no", "`tabSerial and Batch Entry`.qty"],
-        [["Serial and Batch Entry", "batch_no", "in", lots], ["docstatus", "=", 1], ["is_cancelled", "=", 0]])
+        [["Serial and Batch Entry", "batch_no", "in", lots], ["docstatus", "=", 1], ["is_cancelled", "=", 0],
+         ["voucher_type", "!=", "Pick List"]])
    ```
+
+   **Count each pack that left once.** Some bundles in that read name a lot and move no stock. Read the POS Invoices the bundles name with their `transaction_mode` and `consolidated_invoice`, and which of the Sales Invoices have `update_stock` 0:
+
+   | The bundle's document | What it is | What to do |
+   |---|---|---|
+   | a **Pick List** | packs set aside for an order, still in the store until its delivery | leave it out of the read (the last filter above) |
+   | a **POS Invoice** in `transaction_mode` *Delivery* | the till's own document for an order handed over, or for a sale paid earlier and collected. The delivery note made with it carries the same packs | leave it out of the stock and of the customers |
+   | another **POS Invoice**, with `consolidated_invoice` set | a sale already posted with something still to collect: these packs are in the store, reserved | out of the stock and of the customers, and see below |
+   | a **Sales Invoice** with `update_stock` 0 | the same sale's invoice (a delivery note books what was taken at once), or its refund | the same |
+   | any other **POS Invoice** | a till sale whose day is still open | out of the stock, in the customers (below) |
+
+   **iVendNext refuses to move what the third and fourth kinds hold.** Its own lot check counts their packs as gone, so a transfer of everything the store has is refused as negative stock, for every store on it. Ask for the store's stock less those rows' total (a refund's row gives its packs back), and tell the store to carry the rest by hand.
+
+   An app that takes the *Delivery* document for a sale still to be posted keeps those packs back for good: recalled packs stay on the shelf. (S40 did until 1.3.6; `recall.py` `read_as`, `held` and `movable`, tests `tests/test_handed_over.py`.) Cut a long `in` list by its bytes: a customer's site refuses a request line over 4,094 bytes (`service/app.py` `_chunks`).
 
    Leave a POS sale's bundle out of the stock (it books nothing until the day's sales are merged). For the customers, keep both: when a POS day closes iVendNext moves the sale's bundle onto the day's merged invoice, so a till sale is listed under its POS sale before the close and under the merged invoice after it, never twice (a walk-in sale's merged invoice names the walk-in customer).
 5. **Judge a receipt by the lot's expiry,** counted from today. The lot has its expiry date, typed where it was made (Desk's lot, the Handheld's new lot). A date printed on the pack and typed on the line (`acme_rcl_pack_expiry`) must match it; a blank one asks for nothing, since the Handheld has no such box. Put the lot, the pack's date and the Letter of Undertaking's days in the receipt's grid (`in_list_view` with `columns`, and a property setter for `batch_no`): Desk draws columns while their widths add up to 10. Show every reason that fits in a refusal's 140 characters. Count days left from the later of today and the posting date, so a backdated receipt lets nothing older in. An expired lot is refused before any exemption or letter, and a line rejected whole is not judged.
@@ -56,7 +71,9 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
 
 - **A blocked lot typed on a Desk document** is refused from POS version 2.1.0.666. The online till never offers a disabled lot. From 2.1.0.666 the POS app refuses a disabled lot on every outgoing stock document, and an expired one too while *Allow Selling an Expired Batch* is off (chapter 9, *A lot that may not leave the store*). A Material Issue, a move into a quarantine store and a return to the supplier still pass, so the disposal check still guards them. On an older POS app such a Desk document still submits.
 - **A worked-out expiry** is judged as it stands. A lot made with no expiry, for an item with a shelf life, gets its manufacturing date plus the shelf life: type the pack's date on the lot, or in *Pack expiry* on the receipt's line, when they differ.
-- **An offline till** keeps a blocked lot until it syncs. Press again after the tills sync: a sale they made offline is then traced.
+- **An offline till** keeps a blocked lot until it syncs. Press **Block these batches** again after the tills sync: a sale they made offline is then traced (*Move to quarantine* traces nobody).
+- **Packs set aside on a pick list** are counted and moved to quarantine with the rest. Tell the store, so it picks that order again from another lot.
+- **Packs a sale to be collected later reserves** cannot be moved by the app, or by a Desk transfer, until that sale is refunded before it is collected. *Move to quarantine* names the store and the count, and the store carries them. If the customer collects another lot instead, the packs stay in that store's stock and off the disposal record.
 - **A schedule set only on an item group** is not read. Give each controlled item a schedule, or choose *Every disposal*.
 - **A refused draft** submitted again unchanged within 5 minutes gets the same answer (the document check's *asked once*): after the visit is recorded, the clerk submits the issue again after 5 minutes.
 - **An ERP connector's stock entries** are flagged, never refused (SAP posts them every few minutes, as a separate user). While your service is down, the connector's stock entries go on and are flagged, like every other check here. A customer who sets *When the service is down* to refuse stops the sync as well.
@@ -74,7 +91,7 @@ In the one settings record, *Default*: the hours from UTC at the store, the mini
 
 ### What was proven where
 
-- **Laptop:** S40's 151 tests and 102 canaries.
+- **Laptop:** S40's 179 tests and 117 canaries.
 - **Our Pharmacy test bench** (2026-10-22, POS app at `84185344`), two full runs, each green: the install; a recall of two lots across two stores and three customers (a till sale whose day closed, a Desk invoice, a delivery); the till then offering no blocked lot and booking a good one; the quarantine move, a disposal refused without a record and with an unrecorded visit, and submitted once the visit was recorded, the record then locked; short-dated receipts refused and passed with a Letter of Undertaking; a worked-out expiry refused until the pack's was typed; the ERP's receipt flagged; both checks with the service down.
 - **Our partner test bench** (2026-12-03, the App library's copy, update 1.0.9 → 1.0.10): the update keeps the receipt grid's new columns and *Letter of Undertaking (days)* shown; *Move to quarantine*, as the app's user, moved 16 packs from two stores into a quarantine store not ticked *Is Rejected Warehouse* in one transfer (2.5 s), the lot blocked again after, both stores *Done*; the same move typed manually was refused by the POS app's lot fence.
 - **Not proven:** Handheld's receiving path (not installed on the bench).

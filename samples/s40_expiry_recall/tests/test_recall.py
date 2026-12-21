@@ -102,7 +102,10 @@ class Recall(unittest.TestCase):
         self.assertEqual(self.notice().get("customers", []), [])
         self.assertEqual(self.notice()["depth"], "Retail")
         self.assertIn("customers not traced at retail depth", out["message"]["body"])
-        self.assertFalse([r for r in self.shop.reads if r[0] == "rows" and r[1] in recall.SALES])
+        # the till's documents are asked for how they were posted, never for who bought
+        self.assertEqual([r[1:] for r in self.shop.reads if r[0] == "rows" and r[1] in recall.SALES],
+                         [("POS Invoice", '[["name", "in", ["POS-1"]]]'),
+                          ("Sales Invoice", '[["name", "in", ["SI-2", "SI-MERGED"]], ["update_stock", "=", 0]]')])
 
     def test_r7b_clocks_left_blank_fill_no_deadline(self):
         for k in ("class_1_start_hours", "class_1_days"):

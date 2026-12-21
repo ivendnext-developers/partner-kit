@@ -10,6 +10,7 @@ import hmac
 import json
 import os
 import sys
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service")]
@@ -133,6 +134,7 @@ class FakeTenant:
         self.issue_check = None         # the shop's disposal check, run on the app's own issue before it books
         self.issue_times_out = False    # the issue books, but its answer never reaches the app
         self.negative_stock = False     # the shop allows negative stock: the engine then skips its lot check
+        self.lacks = set()              # fields an earlier version's records do not have: the site ignores them in a write
         self.selling = None             # Selling Settings' default selling price list (None: the app may not read it)
         self.price_lists = {"Standard Selling": "KES", "Members": "KES", "Dollar list": "USD"}
 
@@ -163,12 +165,15 @@ class FakeTenant:
             if name not in self.items:
                 raise app.TenantError("GET -> HTTP 404", 404)
             return dict(copy.deepcopy(self.items[name]), name=name)
-        if (doctype, name) in self.own:
-            return copy.deepcopy(self.own[(doctype, name)])
+        if (doctype, name) in self.own:         # a record read leaves empty fields out
+            return {k: copy.deepcopy(v) for k, v in self.own[(doctype, name)].items() if v is not None}
         raise app.TenantError("GET -> HTTP 404", 404)
 
     def rows(self, doctype, fields, filters):
         self._gate(("rows", doctype, json.dumps(filters, sort_keys=True)))
+        line = len("GET /api/resource/" + urllib.parse.quote(doctype) + "?" + urllib.parse.urlencode(
+            {"fields": json.dumps(fields), "filters": json.dumps(filters), "limit_page_length": 0}) + " HTTP/1.1")
+        assert line <= 4094, f"a site refuses a request line of {line} bytes"
         if doctype == "Batch":
             out = [dict(v, name=k) for k, v in self.lots.items()]
         elif doctype == "Item":
@@ -214,6 +219,20 @@ class FakeTenant:
         self.writes.append(("create", doctype, name, body))
         return self.own[(doctype, name)]
 
+    def held(self, store, lot, own=True):
+        """What a store holds of a lot. ``own``: by the stock ledger (a till document, a pick list and an invoice that moves
+        no stock book nothing). Else by the shop's lot check, which counts every submitted lot row but a pick list's and
+        the till's own hand-overs': it refuses to move more than that too (measured on our test bench)."""
+        out = 0
+        for b in self.bundles:
+            doc = (self.sales.get(b["voucher_type"]) or {}).get(b["voucher_no"]) or {}
+            if b["docstatus"] != 1 or b["is_cancelled"] or b["warehouse"] != store or b["voucher_type"] == "Pick List" \
+                    or doc.get("transaction_mode") == "Delivery" \
+                    or own and (b["voucher_type"] == "POS Invoice" or doc.get("update_stock") == 0):
+                continue
+            out += sum(e["qty"] for e in b["entries"] if e["batch_no"] == lot)
+        return out
+
     def _transfer(self, body):
         """A submitted Material Transfer, as the shop books it: refused for a disabled lot (the shop's own lot fence) or
         for more than the store holds; else its bundle rows move the stock."""
@@ -224,10 +243,7 @@ class FakeTenant:
             lot = self.lots[row["batch_no"]]
             if lot["disabled"]:
                 raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError")
-            held = sum(e["qty"] for b in self.bundles if b["docstatus"] == 1 and not b["is_cancelled"]
-                       and b["warehouse"] == row["s_warehouse"] and b["voucher_type"] != "POS Invoice"
-                       for e in b["entries"] if e["batch_no"] == row["batch_no"])
-            if row["qty"] > held + 1e-9:
+            if row["qty"] > min(self.held(row["s_warehouse"], row["batch_no"], own) for own in (False, True)) + 1e-9:
                 raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "NegativeStockError")
         name = f"MAT-STE-{len(self.stock_entries) + 1:05d}"
         for i, row in enumerate(body["items"]):
@@ -250,7 +266,7 @@ class FakeTenant:
             if row.get("batch_no") and self.lots[row["batch_no"]]["disabled"]:
                 raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError")
             held = sum(e["qty"] for b in self.bundles if b["docstatus"] == 1 and not b["is_cancelled"]
-                       and b["warehouse"] == row["s_warehouse"] and b["voucher_type"] != "POS Invoice"
+                       and b["warehouse"] == row["s_warehouse"] and b["voucher_type"] not in ("POS Invoice", "Pick List")
                        for e in b["entries"] if e["batch_no"] == row.get("batch_no"))
             if row["qty"] > held + 1e-9 and not self.negative_stock:
                 raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "NegativeStockError")
@@ -281,7 +297,7 @@ class FakeTenant:
             rec = self.own[(doctype, name)]
             if body.get("modified") != rec["modified"]:
                 raise app.TenantError("PUT -> HTTP 417", 417, "TimestampMismatchError")
-            rec.update({k: v for k, v in body.items() if k != "modified"})
+            rec.update({k: v for k, v in body.items() if k != "modified" and k not in self.lacks})
             rec["modified"] = "2026-10-22 09:00:00.000002"
         self.writes.append(("update", doctype, name, body))
         return {}
@@ -293,7 +309,7 @@ class FakeTenant:
         assert name == "get_batch_qty" and args.get("for_stock_levels")
         tot = {}
         for b in self.bundles:
-            if b["docstatus"] != 1 or b["voucher_type"] == "POS Invoice":
+            if b["docstatus"] != 1 or b["voucher_type"] in ("POS Invoice", "Pick List"):
                 continue
             if args.get("warehouse") and b["warehouse"] != args["warehouse"]:
                 continue

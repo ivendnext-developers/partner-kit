@@ -56,12 +56,28 @@ ivn try
 
 ## Try it at the till
 
-- First, in iVendNext Desk, make the *Expiry and recall settings* record `Default` with *Hours from UTC at your store* (-5 for New York), so the notice's *Blocked on* and *Traced on* read the store's time, not UTC's.
+- First, in iVendNext Desk, make the *Expiry and recall settings* record `Default` with *Hours from UTC at your store* (-5 for New York), so the notice's *Blocked on* and *Customers last traced* read the store's time, not UTC's.
 - Then, in Desk, enter a recall notice for one lot and press Block these batches.
 - Sell that item at the till; the till no longer offers the blocked lot.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.6
+
+- **Packs of a recalled lot stayed on the shelf** (*Move to quarantine* since 1.2.0; the lists since 1.0.0). Some till sales keep a lot record that moves no stock, beside the one that does, and the app took each for a sale on a till day still open, or for packs gone:
+  - an order handed over: as many packs stayed as were handed over, for good. Of 10 packs with 5 handed over, the press moved none;
+  - a pick list for an order: its packs were read as gone, and the store's progress read *Done*;
+  - a sale with something to collect later: its packs were read as handed over, and the customers' list named a customer who did not have them.
+
+  Now each pack that left counts once, in the stock found, the move, the disposal and the customers' list (`recall.py` `read_as`, `service/app.py` `ledger`).
+- iVendNext itself refuses to move packs that a sale to be collected later reserves, and as many as such a sale took at once. *Move to quarantine* now moves the rest and says which store must carry how many to quarantine by hand. A refund of that sale before it is collected frees them for the next press.
+- **Already ran a recall?** If *Move to quarantine* said *Sold on a till day still open, so left in place* and a press after the close moved nothing, this was why; packs on a pick list were not mentioned at all. On every recall since, a closed one too, press *Block these batches*, then *Move to quarantine* (it shows on a notice whose *Status* is *Blocked*).
+- A pack a customer gives back on a till day still open is named in *Move to quarantine*'s answer, and that store does not read *Done* until it is moved after the close.
+- *Start by*, *Complete by* and *Depth* follow a corrected class or received time at the next *Block these batches*, while each is still what the app wrote. One that a person typed stays (`recall.py` `follow_clock`; the notice's hidden field `worked_out` keeps what the app wrote).
+- *Customers last traced* (it read *Last traced*) is the time of the customers' list alone: *Move to quarantine*, which traces nobody, no longer moves it.
+- *Block these batches* shows only on a notice that has lots. *Issued by* and the disposal's authority name no industry.
+- Every long list in a read is cut by its bytes: a customer's site refuses a request line over 4,094 bytes. The recall report prints the time of the customers' list only when there is one. Manifest 0.4.6.
 
 ### 1.3.5
 
