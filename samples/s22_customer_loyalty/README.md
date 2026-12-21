@@ -46,7 +46,26 @@ ivn try
 - We have not yet run Member cash on a till. Its set-up is on screens, with the payments team.
 - Close the till day when you are done.
 
+## What a till order earns
+
+An order earns once, when its goods are handed over, on the value handed over, whatever the customer paid and when. A sale paid in full earns on its day, and handing its goods over later adds nothing. The rule and its reasons are in [the recipe, step 6](../../recipes/customer_owned_loyalty.md#steps). To copy the rule, take everything from `on_sale` to `on_cancel` in `service/loyalty.py`, and the daily call to `earn_delivered` in `service/worker.py`. They belong together, because a return names the order and never the hand-over that earned.
+
+A waiting order shows no pending cash back on the **Member** key until its goods are handed over, whatever deposit the member left.
+
+**Limits:**
+
+- An order that the back office delivers with a delivery note, with no hand-over at the till, earns from the daily job, within two days of the moment iVendNext closes it (delivered, and paid at the till). If the till hands over one part and the back office delivers another, only the till's part earns.
+- A layaway's later payments are till documents of their own. If a member pays one of them with Member cash, the goods still earn.
+
 ## Versions
+
+### 1.4.0
+
+- **An order earns once, at its hand-over.** From 1.0.0 to 1.3.2 an order with a deposit earned when it was placed, and again when the balance was paid at the hand-over. The year's spend counted it twice too, so a member could reach a tier too early. A changed order earned on the old quantity and then on the new one. The return of an order that was handed over took back only one of the two. An ordinary sale was right.
+- An order that an earlier version earned on gives that back when its goods are handed over, or when it is canceled, so it counts once. If that cash back was already credited, the member's balance goes down by it at the hand-over, and comes back when the return window of the hand-over ends.
+- The service does not take back cash back that an earlier version gave twice on orders already handed over. To find it, look for an *Earn* row that names an order, for goods whose hand-over has a row of its own, or for an order that was changed and then canceled. If a *Cancel* row names the same order, it is right. If the goods were returned, the extra is what is left on the hand-over's row.
+- The install works on a site set up in any language. The plans' customer groups named their parent group in English, and a site set up in French has no *All Customer Groups*, so the install stopped. They now name no parent, and iVendFramework puts them under the site's own top group. Manifest 0.5.2.
+- The app asks for no new right.
 
 ### 1.3.2
 

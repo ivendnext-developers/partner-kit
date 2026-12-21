@@ -50,6 +50,20 @@ Many retailers run a loyalty program with their tiers, their cash back and their
 
 6. **Get the money right**, in one place: `Decimal`, rounded half-up to the currency's decimals. Earn on what the customer bought: the sale's total less any gift card sold on it, which earns when it is spent, and less the goods' share of a tender discount. Keep the sale's value without its gift cards on the earning row: the tiers count it, and each return is measured against it. A return takes back its share of what the sale earned, never more than is left; the return that completes the sale takes exactly what is left. While the earning is still *Pending*, reduce it; after it is *Credited*, write a negative row. A canceled sale takes back the rest.
 
+   **An order earns when it is handed over.** The till books an order, each change of it, its hand-over and its cancellation each as a `POS Invoice` of its own, and the feed reports each one. A service that earns on every booked sale with money on it pays an order with a deposit twice. The document's `transaction_mode` says what it is:
+
+   | `transaction_mode` | What it is | Earns |
+   |---|---|---|
+   | `Sale` | a sale, taken now or paid in full and handed over later | on its day, on its whole value, once money is paid on it |
+   | `Order` | an order, or a change of one (`custom_pos_recall_reference` names the order that it replaces, when that document is an order) | nothing |
+   | `Delivery` | a hand-over (`custom_deliver_against` names the order or the sale) | on its own value, whatever is paid at it; nothing if it hands over a sale paid in full |
+   | `Quotation` | a quote | nothing |
+   | `AR-SO` | a payment on an order, with no goods on it | nothing |
+
+   Two more things to know:
+   - **A return of an order's goods names the order**, never the hand-over that earned. Find the hand-overs through `custom_deliver_against`, and match each returned line to its own by `pos_invoice_item` (S22's `on_return`). A canceled order is a return too, in mode `Order`: it earned nothing, so nothing goes back.
+   - **An order can be delivered without the till**, with a delivery note made in Desk or on a Handheld. No till document reports it. iVendNext sets the order's `status` to *Closed* once it is delivered and paid, so read the closed orders once a day (S22's `earn_delivered`), 50 names at a time: a site refuses a request line over 4,094 bytes.
+
 7. **Run the daily tasks:** credit what the return window has closed on; move each member to the tier the year's spend reaches, by moving their customer group.
 
    A balance report with **opening and closing figures** is one more daily task. Your service writes one balance row per member per day for the day that ended (S22's `PP LYL Balance`, named `balance:<customer>:<day>`):
