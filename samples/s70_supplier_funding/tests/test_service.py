@@ -26,10 +26,11 @@ import app  # noqa: E402
 import shops  # noqa: E402
 import spf  # noqa: E402
 
-SECRET = "s70-work-secret"
+SECRET, SEND_SECRET = "s70-work-secret", "s70-send-secret"
 URL, SITE = "https://shop.example", "shop.example"
 NOW = datetime.datetime(2026, 12, 10, 4, 0, tzinfo=datetime.timezone.utc).timestamp()   # 07:00 in Nairobi
-CONF = {"IVN_SHOP_URL": URL, "IVN_SHOP_KEY": "k:s", "IVN_WORK_SECRET": SECRET}
+CONF = {"IVN_SHOP_URL": URL, "IVN_SHOP_KEY": "k:s", "IVN_WORK_SECRET": SECRET, "IVN_SEND_SECRET": SEND_SECRET}
+APP = "pp_spf@integration.example"      # the app's own user, as the install makes it
 A, B = "Gateway - R1", "Sandton - R1"
 MILK, BREAD = "MILK-1L", "BREAD-WHITE"
 ROW = app._c(app.ROW, "{}")
@@ -73,6 +74,7 @@ class FakeTenant:
                                    "per_unit": 2, "cap": 0, "items": [], "status": spf.AGREED_TERMS}}
         self.claims, self.masters = {}, {"P-MILK": master()}
         self.calls, self.writes, self.inserts, self.refuse, self.slow, self.after_insert = [], [], [], None, {}, None
+        self.after_update, self.step = None, True       # step: the workflow lets the app send (else the retailer changed it)
         self.zone = "Africa/Nairobi"
         self.companies, self.warehouses = [{"name": "Demo", "default_currency": "KES"}], {}
         self.rows_sold = [shape(A, 10, 8.0), shape(B, 5, 4.0)]        # the promotion's rows beside their lines
@@ -162,7 +164,7 @@ class FakeTenant:
     def insert(self, doctype, body, timeout=None):
         self._check(("insert", doctype))
         name = f"SPF-CLM-{len(self.claims) + 1}"
-        self.claims[name] = dict(copy.deepcopy(body), name=name, workflow_state=spf.DRAFT)
+        self.claims[name] = dict(copy.deepcopy(body), name=name, workflow_state=spf.DRAFT, modified="0", modified_by=APP)
         self.inserts.append(name)
         if self.after_insert:
             self.after_insert()
@@ -171,9 +173,21 @@ class FakeTenant:
     def update(self, doctype, name, body, timeout=None):
         self._check(("update", doctype, name))
         self.writes.append((doctype, name, copy.deepcopy(body)))
-        target = self.fundings if doctype == spf.FUNDING else self.claims
-        target[name].update(copy.deepcopy(body))
-        return target[name]
+        if doctype == spf.FUNDING:
+            self.fundings[name].update(copy.deepcopy(body))
+            return self.fundings[name]
+        claim = self.claims[name]       # as the site saves it: a stale write refused, then the workflow's own step
+        if body.get("modified", claim["modified"]) != claim["modified"]:
+            raise app.TenantError("stale", 417, app.STALE)
+        if body.get("workflow_state", claim["workflow_state"]) != claim["workflow_state"] and not (
+                self.step and claim.get("checked_move") == "Send" and claim["modified_by"] == APP):
+            raise app.TenantError("no such step", 417, "WorkflowPermissionError")
+        claim.update({k: v for k, v in copy.deepcopy(body).items() if k != "modified"},
+                     modified=str(int(claim["modified"]) + 1), modified_by=APP)
+        answer = copy.deepcopy(claim)
+        if self.after_update:
+            self.after_update(body)
+        return answer
 
 
 def signed(raw, secret=SECRET, ts=None, site=None):
@@ -213,6 +227,15 @@ class ServiceTest(unittest.TestCase):
 
     def words(self, answer):
         return answer["message"]["body"]
+
+    def send(self, name="SPF-CLM-1", headers=None, raw=None):
+        raw = raw if raw is not None else body_for(name, spf.CLAIM)
+        code, body, _ = self.svc.handle("POST", "/spf/send", headers or signed(raw, SEND_SECRET), raw)
+        return code, json.loads(body)
+
+    def claim(self):
+        c = self.shop.claims["SPF-CLM-1"]
+        return c["workflow_state"], c["claim_amount"], c.get("checked_move")
 
     def test_s1_a_press_signed_with_another_secret_or_too_old_is_refused_before_any_read(self):
         raw = body_for()
@@ -574,6 +597,205 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((c["amount_before_cap"], c["claim_amount"], c["capped"]), (30.0, 25.0, 1))
 
 
+    # 0.5: a claim is worked out again before it is sent (measured on the listed version, 21 Dec: 9 of 15 kinds of change
+    # between Work out and Send went out on the old figures)
+    def test_s23_a_claim_that_did_not_move_is_sent_at_one_press(self):
+        self.press()
+        n = len(self.shop.writes)
+        code, a = self.send()
+        self.assertEqual((code, self.claim()), (200, (spf.SENT, 30.0, None)))
+        self.assertEqual(self.words(a), "Checked: SPF-CLM-1 is still right at 30.00 KES. It is now Sent: print it and give it to "
+                                        "the supplier.")
+        self.assertEqual((a["message"]["title"], a["message"]["level"]), ("Supplier claim", "success"))
+        self.assertEqual([w[0] for w in self.shop.writes[n:]], [spf.CLAIM] * 2)      # the mark, the step; the funding is right
+
+    def test_s24_a_claim_that_moved_stays_in_draft_with_the_new_figures_and_the_next_press_sends_it(self):
+        self.press()
+        self.shop.returns = [{"name": "R1", "return_against": "S1", "source_line": "L1", "qty": -2}]
+        self.shop.sold_lines, self.shop.sold_rows = [line("S1", 4, 99.2)], [promo_row("S1", 4, 3.2)]
+        code, a = self.send()
+        self.assertEqual((code, self.claim()), (200, (spf.DRAFT, 26.0, None)))
+        self.assertEqual(self.words(a), "Not sent yet: this claim now comes to 26.00 KES, and it was 30.00 KES. Its figures are up "
+                                        "to date. Look them over, then press Check and send again.")
+        self.assertEqual(a["message"]["level"], "warning")
+        self.assertEqual(self.shop.claims["SPF-CLM-1"]["returned_units"], 2.0)
+        self.assertEqual(self.shop.fundings["SPF-1"]["funding"], 26.0)                # the funding's results follow it
+        self.send()
+        self.assertEqual(self.claim(), (spf.SENT, 26.0, None))
+
+    def test_s24b_new_terms_move_the_claim_too(self):
+        self.press()
+        self.shop.fundings["SPF-1"]["per_unit"] = 1
+        self.assertIn("now comes to 15.00 KES, and it was 30.00 KES", self.words(self.send()[1]))
+        self.shop.fundings["SPF-1"]["cap"] = 9
+        self.assertIn("now comes to 9.00 KES, and it was 15.00 KES", self.words(self.send()[1]))
+        self.send()
+        self.assertEqual(self.claim(), (spf.SENT, 9.0, None))
+
+    def test_s25_a_claim_at_its_cap_is_sent_with_its_lines_brought_up_to_date(self):
+        self.shop.fundings["SPF-1"]["cap"] = 20
+        self.press()
+        self.shop.rows_sold[1] = shape(B, 4, 3.2)
+        code, a = self.send()
+        self.assertEqual(self.words(a), "Checked: SPF-CLM-1 is still right at 20.00 KES, with its lines brought up to date. It is now "
+                                        "Sent: print it and give it to the supplier.")
+        c = self.shop.claims["SPF-CLM-1"]
+        self.assertEqual((self.claim(), c["units"], c["amount_before_cap"]), ((spf.SENT, 20.0, None), 14.0, 28.0))
+        self.assertEqual(self.shop.fundings["SPF-1"]["promo_units"], 14.0)
+
+    def test_s26_pressed_twice_the_second_says_nothing_changed(self):
+        self.press()
+        self.send()
+        writes = len(self.shop.writes)
+        code, a = self.send()
+        self.assertEqual((code, len(self.shop.writes)), (200, writes))
+        self.assertEqual(self.words(a), "SPF-CLM-1 is not in Draft: only a claim in Draft can be sent. Nothing changed.")
+
+    def test_s27_a_press_cut_off_half_way_leaves_no_mark_and_the_next_one_sends(self):
+        self.press()
+
+        def cut(body):                  # the mark is written; the step's save never reaches the site
+            self.shop.after_update = None
+            real = self.shop.update
+
+            def lost(doctype, name, b, timeout=None):
+                self.shop.update = real
+                raise app.TenantError("PUT -> timeout")
+            self.shop.update = lost
+        self.shop.after_update = cut
+        code, _a = self.send()
+        self.assertEqual((code, self.claim()), (502, (spf.DRAFT, 30.0, None)))
+        self.send()
+        self.assertEqual(self.claim(), (spf.SENT, 30.0, None))
+
+    def test_s27b_a_send_whose_answer_was_lost_is_left_as_sent(self):
+        self.press()
+
+        def lost(body):
+            if body.get("workflow_state"):
+                raise app.TenantError("PUT -> timeout")
+        self.shop.after_update = lost
+        self.assertEqual(self.send()[0], 502)
+        self.assertEqual(self.claim(), (spf.SENT, 30.0, None))
+
+    def test_s27c_a_mark_left_behind_is_cleared_by_the_next_press_of_either_button(self):
+        self.press()
+        self.shop.claims["SPF-CLM-1"]["checked_move"] = "Send"
+        self.press()                                                     # Work out, with nothing else changed
+        self.assertEqual(self.claim(), (spf.DRAFT, 30.0, None))
+        self.shop.claims["SPF-CLM-1"]["checked_move"] = "Send"
+        self.shop.fundings["SPF-1"]["per_unit"] = 1
+        self.send()                                                      # a claim that moved
+        self.assertEqual(self.claim(), (spf.DRAFT, 15.0, None))
+
+    def test_s28_someone_saving_the_claim_meanwhile_stops_the_send(self):
+        self.press()
+
+        def person(body):
+            self.shop.after_update = None
+            self.shop.claims["SPF-CLM-1"].update(modified="99", modified_by="buyer@x", credit_note="CN-1")
+        self.shop.after_update = person
+        code, a = self.send()
+        self.assertEqual((code, self.words(a)), (200, app.CHANGED))
+        self.assertEqual(self.shop.claims["SPF-CLM-1"]["workflow_state"], spf.DRAFT)
+
+    def test_s28b_a_save_while_the_press_reads_stops_it_moved_or_not(self):
+        # a press that read 30.00 must never write over what another press found meanwhile
+        for rate in (2, 1):
+            self.setUp()
+            self.press()
+            self.shop.fundings["SPF-1"]["per_unit"] = rate
+            self.shop.slow["Company"] = lambda: self.shop.claims["SPF-CLM-1"].update(modified="99", claim_amount=26.0)
+            self.assertEqual(self.words(self.send()[1]), app.CHANGED)
+            self.assertEqual(self.claim(), (spf.DRAFT, 26.0, None))
+
+    def test_s28c_a_work_out_that_lands_between_the_mark_and_the_step_leaves_no_mark(self):
+        self.shop.fundings["SPF-1"]["cap"] = 20
+        self.press()
+        self.shop.rows_sold[1] = shape(B, 4, 3.2)
+        real, late = self.shop.doc, []
+
+        def doc(doctype, name, timeout=None):       # Work out read the claim before the mark, and saves after it
+            got = real(doctype, name, timeout)
+            return {**got, "checked_move": None} if doctype == spf.CLAIM and late else got
+
+        def work_out(body):
+            self.shop.after_update = None
+            late.append(1)
+            self.shop.rows_sold[1] = shape(B, 3, 2.4)
+            self.press()
+            late.clear()
+        self.shop.doc, self.shop.after_update = doc, work_out
+        self.assertEqual(self.words(self.send()[1]), app.CHANGED)
+        self.assertEqual(self.claim(), (spf.DRAFT, 20.0, None))
+
+    def test_s29_no_claim_to_send_says_why_and_writes_nothing(self):
+        self.press()
+        f = self.shop.fundings["SPF-1"]
+        n = len(self.shop.writes)
+        f["status"] = spf.PROPOSED
+        again = "Press Check and send again once the promotion has ended and the funding is Agreed."
+        self.assertEqual(self.words(self.send()[1]), "Not sent: its funding is not Agreed. " + again)
+        f.update(status=spf.ENDED, basis=spf.OWN)
+        self.assertEqual(self.words(self.send()[1]), "Not sent. No supplier pays for this promotion now, so there is no claim to send.")
+        f["basis"] = spf.PER_UNIT
+        self.shop.masters["P-MILK"]["end_date"] = "2026-12-31"
+        self.assertEqual(self.words(self.send()[1]), "Not sent: its promotion runs to 2026-12-31. " + again)
+        self.shop.masters.clear()
+        self.assertIn("so nothing was sent", self.words(self.send()[1]))
+        self.assertEqual((len(self.shop.writes), self.claim()[0]), (n, spf.DRAFT))
+
+    def test_s30_a_retailers_own_workflow_keeps_its_step(self):
+        self.press()
+        self.shop.step = False
+        code, a = self.send()
+        self.assertEqual((code, self.claim()), (200, (spf.DRAFT, 30.0, None)))
+        self.assertEqual(self.words(a), "The claim is right at 30.00 KES, but your own workflow for claims does not let this button "
+                                        "send it. Take its next step under Actions.")
+
+    def test_s31_each_button_has_its_own_secret_and_record(self):
+        self.press()
+        n = len(self.shop.calls)
+        raw = body_for("SPF-CLM-1", spf.CLAIM)
+        self.assertEqual(self.send(headers=signed(raw, SECRET), raw=raw)[0], 401)
+        raw = body_for("SPF-1")
+        self.assertEqual(self.send(headers=signed(raw, SEND_SECRET), raw=raw)[0], 400)
+        bare = app.Service({k: v for k, v in CONF.items() if k != "IVN_SEND_SECRET"}, tenant=self.shop)
+        raw = body_for("SPF-CLM-1", spf.CLAIM)
+        for secret in ("", SECRET):             # a service not given the new secret refuses; an empty one signs nothing
+            self.assertEqual(bare.handle("POST", "/spf/send", signed(raw, secret), raw)[0], 401)
+        self.assertEqual(len(self.shop.calls), n)
+
+    def test_s32_out_of_time_sends_nothing(self):
+        self.press()
+        n = len(self.shop.writes)
+        self.shop.slow["Company"] = lambda: setattr(self.clock, "t", self.clock.t + app.BUDGET_S - 1)
+        self.assertEqual(self.words(self.send()[1]), app.LATE)
+        self.assertEqual((len(self.shop.writes), self.claim()[0]), (n, spf.DRAFT))
+
+    def test_s33_a_claim_of_nothing_can_be_closed(self):
+        self.shop.rows_sold = []
+        self.press()
+        self.assertEqual(self.claim(), (spf.DRAFT, 0.0, None))
+        self.assertTrue(self.words(self.send()[1]).endswith("It is now Sent, with nothing to claim."))
+        self.assertEqual(self.claim(), (spf.SENT, 0.0, None))
+
+    def test_s34_a_funding_that_will_not_save_never_hides_that_the_claim_was_sent(self):
+        self.shop.fundings["SPF-1"]["cap"] = 20
+        self.press()
+        self.shop.rows_sold[1] = shape(B, 4, 3.2)
+        real = self.shop.update
+
+        def update(doctype, name, body, timeout=None):
+            if doctype == spf.FUNDING:
+                raise app.TenantError("PUT -> timeout")
+            return real(doctype, name, body, timeout)
+        self.shop.update = update
+        code, a = self.send()
+        self.assertEqual((code, self.claim()), (200, (spf.SENT, 20.0, None)))
+        self.assertTrue(self.words(a).startswith("Checked: SPF-CLM-1 is still right"))
+
+
 class ManyRetailers(unittest.TestCase):
     def test_the_library_prefix_is_required(self):
         with self.assertRaises(SystemExit):
@@ -587,6 +809,10 @@ class ManyRetailers(unittest.TestCase):
         raw = body_for(doctype="IVENDNEXT SPF Funding")
         code, body, _ = svc.handle("POST", "/spf/work", signed(raw, site=SITE), raw)
         self.assertEqual((code, json.loads(body)["message"]["body"]), (200, app.NOT_SET_UP))
+        raw = body_for("C", "IVENDNEXT SPF Claim")          # Check and send answers to the secret its own service was given
+        self.assertEqual(svc.handle("POST", "/spf/send", signed(raw, site=SITE), raw)[0], 401)
+        svc.store.put(SITE, {"url": URL, "secrets": {"ivendnext_spf:sub:work": SECRET, "ivendnext_spf:sub:send": SEND_SECRET}})
+        self.assertEqual(svc.handle("POST", "/spf/send", signed(raw, SEND_SECRET, site=SITE), raw)[0], 200)
         spf.use_prefix("PP SPF")
 
 

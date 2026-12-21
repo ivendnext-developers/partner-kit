@@ -36,6 +36,7 @@ PREFIX = "PP SPF"
 FUNDING, CLAIM = "PP SPF Funding", "PP SPF Claim"
 DRAFT, SENT, AGREED = "PP SPF Draft", "PP SPF Sent", "PP SPF Agreed"
 PROPOSED, AGREED_TERMS, ENDED = "Proposed", "Agreed", "Ended"          # the funding's own status (a field, no workflow)
+SEND_MOVE = "Send"                      # 0.5: the claim's hidden checked_move, between a checked claim and its step to Sent
 OWN_STATUS = "Our own promotion"        # 0.4: the status the press writes on the retailer's own promotion
 PER_UNIT, SHARE, FIXED = "Per unit sold", "Share of the discount", "Fixed sum"
 BASES = (PER_UNIT, SHARE, FIXED)        # how a supplier pays
@@ -70,18 +71,19 @@ def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str
     return ""
 
 
-def record_of_press(body: dict) -> tuple[str, str]:
-    """(the pressed funding's name, the pressing user), or ``ValueError``. One funding a press."""
+def record_of_press(body: dict, kind: str = "") -> tuple[str, str]:
+    """(the pressed record's name, the pressing user), or ``ValueError``. One record a press, of ``kind`` (a funding, or
+    the claim for *Check and send*)."""
     if not isinstance(body, dict) or body.get("point") != "desk_action/1":
         raise ValueError("not a desk_action/1 call")
     ctx = body.get("context")
     if not isinstance(ctx, dict) or ctx.get("v") != 1 or not isinstance(ctx.get("records"), list):
         raise ValueError("no records")
     if len(ctx["records"]) != 1:
-        raise ValueError("one funding a press")
+        raise ValueError("one record a press")
     rec = ctx["records"][0]
-    if not isinstance(rec, dict) or rec.get("doctype") != FUNDING or not isinstance(rec.get("name"), str) or not rec["name"]:
-        raise ValueError("not a promotion funding")
+    if not isinstance(rec, dict) or rec.get("doctype") != (kind or FUNDING) or not isinstance(rec.get("name"), str) or not rec["name"]:
+        raise ValueError("not a record this button is on")
     user = ctx.get("user")
     return rec["name"], user if isinstance(user, str) else ""
 

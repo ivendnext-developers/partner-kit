@@ -3,6 +3,7 @@
 
     POST /spf/work      the retailer's signed press of *Work out* on one promotion funding (``desk_action/1``)
                         →  200 {"message": …, "refresh": true}
+    POST /spf/send      0.5: the buyer's signed press of *Check and send* on one claim in Draft → the same answer
     GET  /health        200 {"ok": 1, "zones": …}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -13,12 +14,16 @@ the funded items' sale lines (the till's, and the Sales Invoices the till did no
 many days before; the till's changed and cancelled orders; every other active promotion; the like promotion's funding. Then
 what those leave to read: the returns of those sales, line by line, and what changed and cancelled orders take out. It writes the funding's
 results and clashes in one save and, once the promotion has ended on agreed terms, the claim in Draft (made, or worked
-out again while it is still a Draft). A claim sent to the supplier is never changed. On the retailer's own promotion
+out again while it is still a Draft). A claim sent to the supplier is never changed.
+
+*Check and send* (0.5) does the same work-out for the claim's funding first, because goods come back, orders are cancelled
+and terms change after a claim is worked out. The claim comes to the same amount: it is sent, at one press. It does not: it
+stays in Draft with the new figures, and the answer says what it was and what it is now. On the retailer's own promotion
 (*The supplier pays*: *Nothing (our own promotion)*, since 0.2) it writes the results and clashes alone, never a claim.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_WORK_SECRET (handed back at
-    install as pp_spf:sub:work), PORT (8080)
+    install as pp_spf:sub:work), IVN_SEND_SECRET (0.5: pp_spf:sub:send; unset, Check and send answers 401), PORT (8080)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_spf), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 SPF_PREFIX (default PP SPF; IVENDNEXT SPF for the library's app)
@@ -58,7 +63,8 @@ import shops  # noqa: E402
 import spf  # noqa: E402
 import testcall  # noqa: E402
 
-SUB = "work"                         # the manifest's extension_subscriptions[].key
+WORK, SEND = "work", "send"          # the manifest's extension_subscriptions[].key
+ROUTES = {"/spf/work": WORK, "/spf/send": SEND}
 BUDGET_S = 8.0                       # the whole press; the retailer waits 10 seconds at most, a cold start first
 READ_S = 6.0                         # one read, within the budget
 SAVE_S = 4.0                         # each save
@@ -90,6 +96,9 @@ REFUSED = ("Supplier funding may not read the promotion or the sales, or write t
            "iVendNext to check the app's user and its role.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
+CHANGED = "Someone changed this claim meanwhile, so it was not sent. Reload the page, then press Check and send again."
+STALE = "TimestampMismatchError"     # the record was saved after the service read it
+NO_STEP = ("WorkflowPermissionError", "WorkflowTransitionError")    # the retailer's own workflow does not let the app send
 
 
 class TenantError(Exception):
@@ -241,17 +250,18 @@ class Service:
         else:                                           # one retailer, from the settings
             one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_WORK_SECRET"])
             self.site = _host(one["IVN_SHOP_URL"])
-            self.secret = one["IVN_WORK_SECRET"]
+            self.secrets = {WORK: one["IVN_WORK_SECRET"], SEND: oneshop.value(conf, "IVN_SEND_SECRET")}
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
 
-    def retailer(self, site, store=None) -> tuple[str, list[bytes], object | None]:
-        """(the retailer's site, the secrets its press may be signed with, newest first, its door: None until it handed
-        over a user's key). A site the service does not know has no secrets."""
+    def retailer(self, site, sub: str = WORK, store=None) -> tuple[str, list[bytes], object | None]:
+        """(the retailer's site, the secrets its press of ``sub`` may be signed with, newest first, its door: None until
+        it handed over a user's key). A site the service does not know has no secrets, and an unset secret signs nothing."""
         if not self.app:
-            return (self.site, [self.secret.encode()], self.tenant) if site == self.site else ("", [], None)
+            mine = [self.secrets[sub].encode()] if self.secrets[sub] else []
+            return (self.site, mine, self.tenant) if site == self.site else ("", [], None)
         site = shops.site_of(site)
         record = (store or self.store).get(site) if site else None
-        secrets = shops.secrets_for(record, f"{self.app}:sub:{SUB}")
+        secrets = shops.secrets_for(record, f"{self.app}:sub:{sub}")
         users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
         door = self.tenants(record["url"], record["secrets"][users[0]]) if record and users else None
         return site or "", secrets, door
@@ -443,8 +453,9 @@ class Service:
 
     # ---- one work-out ----------------------------------------------------------------------------------------------
 
-    def work_out(self, door, site: str, name: str, t: Clock) -> tuple[str, str]:
-        """(what happened, its level): the funding's results written, the claim made or worked out again, or why not."""
+    def work_out(self, door, site: str, name: str, t: Clock, send: dict | None = None) -> tuple[str, str]:
+        """(what happened, its level): the funding's results written, the claim made or worked out again, or why not.
+        ``send``: the claim in Draft whose *Check and send* was pressed (``send_claim``)."""
         doc = door.doc(spf.FUNDING, name, timeout=t.left())
         terms = spf.terms_of(doc)
         if isinstance(terms, str):
@@ -493,9 +504,16 @@ class Service:
         ended, agreed = promo["ended"], doc.get("status") in (spf.AGREED_TERMS, spf.ENDED)
         end = promo["end"].isoformat()
         if terms["basis"] == spf.OWN:      # our own promotion (0.2): its results and clashes only, never a claim
-            pass
+            if send:
+                return "Not sent. No supplier pays for this promotion now, so there is no claim to send.", "warning"
+        elif ended and agreed and send:
+            return self.send_claim(door, doc, send, self.claim_body(doc, promo, terms, claim, currency), new, at, t)
         elif ended and agreed:
             claim_doc, claim_word = self.claim_for(door, doc, promo, terms, claim, currency, t)
+        elif send:
+            why = "its funding is not Agreed" if ended else f"its promotion runs to {end}"
+            return (f"Not sent: {why}. Press Check and send again once the promotion has ended and the funding is Agreed.",
+                    "warning")
         elif ended:
             claim_word = "Set Status to Agreed once the supplier agrees, then press again to make the claim. "
         elif agreed:
@@ -516,15 +534,20 @@ class Service:
         door.update(spf.FUNDING, name, body, timeout=t.left(SAVE_S if t.end is not None else None))
         return claim_word + "Worked out. " + new["summary"], "success"
 
-    def claim_for(self, door, funding: dict, promo: dict, terms: dict, claim: dict, currency: str,
-                  t: Clock) -> tuple[dict | None, str]:
-        """The funding's claim made in Draft, or worked out again while it is a Draft; a claim sent is left as sent."""
-        body = {"funding": funding["name"], "promotion": promo["name"], "supplier": terms["supplier"],
+    @staticmethod
+    def claim_body(funding: dict, promo: dict, terms: dict, claim: dict, currency: str) -> dict:
+        """The claim's record as the sales and the terms give it now."""
+        return {"funding": funding["name"], "promotion": promo["name"], "supplier": terms["supplier"],
                 "period_from": promo["start"].isoformat(), "period_to": promo["end"].isoformat(),
                 "currency": currency, "lines": claim["lines"],
                 "summary": spf.claim_summary(promo, terms, claim, currency),
                 **{k: claim[k] for k in ("units", "discount", "returned_units", "amount_before_cap", "claim_amount",
                                          "capped", "basis", "rate", "cap")}}
+
+    def claim_for(self, door, funding: dict, promo: dict, terms: dict, claim: dict, currency: str,
+                  t: Clock) -> tuple[dict | None, str]:
+        """The funding's claim made in Draft, or worked out again while it is a Draft; a claim sent is left as sent."""
+        body = self.claim_body(funding, promo, terms, claim, currency)
         mine = door.rows(spf.CLAIM, ["name"], [["funding", "=", funding["name"]]], timeout=t.left())
         if mine:                          # one claim a funding: the press makes it once
             have = door.doc(spf.CLAIM, mine[0]["name"], timeout=t.left())
@@ -534,11 +557,12 @@ class Service:
                     word += (f" at {spf._money(spf._num(have.get('claim_amount')))} {currency}; the sales now give "
                              f"{spf._money(claim['claim_amount'])} {currency}")
                 return have, word + ". "
-            if not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
+            if not have.get("checked_move") and not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
                 return have, f"Its claim {have['name']}: {spf._money(claim['claim_amount'])} {currency}, unchanged. "
             if t.rest() < SAVE_FROM:
                 raise TenantError("the press ran out of time")
-            door.update(spf.CLAIM, have["name"], body, timeout=t.left(SAVE_S))
+            # 0.5: always without a mark: one a cut-off Check and send left, or one written since this press read the claim
+            door.update(spf.CLAIM, have["name"], {**body, "checked_move": None}, timeout=t.left(SAVE_S))
             was = spf._num(have.get("claim_amount"))        # an amount that moved says from what
             was = f" (it was {spf._money(was)})" if abs(was - claim["claim_amount"]) >= 0.005 else ""
             return have, f"Its claim {have['name']} worked out again: {spf._money(claim['claim_amount'])} {currency}{was}. "
@@ -547,34 +571,104 @@ class Service:
         made = door.insert(spf.CLAIM, body, timeout=t.left(SAVE_S))
         return made, f"Claim {made.get('name')} made: {spf._money(claim['claim_amount'])} {currency}, in Draft. "
 
+    def check_and_send(self, door, site: str, name: str, t: Clock) -> tuple[str, str]:
+        """*Check and send* on the claim ``name``: worked out again, then sent when its amount did not move."""
+        have = door.doc(spf.CLAIM, name, timeout=t.left())
+        if have.get("workflow_state") not in (None, "", spf.DRAFT):
+            return f"{name} is not in Draft: only a claim in Draft can be sent. Nothing changed.", "info"
+        return self.work_out(door, site, have.get("funding") or "", t, send=have)
+
+    def send_claim(self, door, funding: dict, have: dict, body: dict, new: dict, at: str, t: Clock) -> tuple[str, str]:
+        """``have`` (in Draft) against ``body``, what the sales and the terms give now: the same amount is sent, with its
+        lines brought up to date (a claim at its cap keeps its amount when goods come back); another amount is written
+        and stays in Draft, for the buyer to look at. The funding's results follow the claim."""
+        was, now = spf._num(have.get("claim_amount")), body["claim_amount"]
+        cur = f" {body['currency']}" if body["currency"] else ""
+        moved, fresh = abs(was - now) >= 0.005, spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",))
+        if t.rest() < SAVE_FROM:
+            return LATE, "warning"
+        try:
+            if moved:
+                door.update(spf.CLAIM, have["name"], {**body, "checked_move": None, "modified": have.get("modified")},
+                            timeout=t.left(SAVE_S))
+            else:
+                self.move(door, have, body, t)
+        except TenantError as e:
+            if e.kind == STALE:
+                return CHANGED, "warning"
+            if e.kind in NO_STEP:           # the retailer's administrator changed the workflow: their step sends it
+                return (f"The claim is right at {spf._money(now)}{cur}, but your own workflow for claims does not let this "
+                        "button send it. Take its next step under Actions.", "warning")
+            raise
+        # the claim is settled: the funding's figures follow it, and a save that fails leaves them to the next Work out
+        status = spf.ENDED if funding.get("status") == spf.AGREED_TERMS else funding.get("status")
+        if (spf.changed(funding, new, spf.RESULTS, ("clashes",)) or status != funding.get("status")) and t.rest() >= SAVE_FROM:
+            try:
+                door.update(spf.FUNDING, funding["name"], {**new, "worked_out_at": at, "status": status}, timeout=t.left(SAVE_S))
+            except TenantError:
+                pass
+        if moved:
+            return (f"Not sent yet: this claim now comes to {spf._money(now)}{cur}, and it was {spf._money(was)}{cur}. "
+                    "Its figures are up to date. Look them over, then press Check and send again.", "warning")
+        # Sent is the claim's step: the app tells the supplier nothing, so the answer says whose move is next
+        return (f"Checked: {have['name']} is still right at {spf._money(now)}{cur}"
+                f"{', with its lines brought up to date' if fresh else ''}. It is now Sent"
+                f"{': print it and give it to the supplier' if now else ', with nothing to claim'}.", "success")
+
+    def move(self, door, have: dict, body: dict, t: Clock) -> None:
+        """The claim to *Sent*, in two writes, as S61 pays a payout: the checked figures with the mark, then the step, whose
+        condition (the mark, and an installed app's own user the last saver) the site reads on the record as it was before
+        the save. Each write carries ``modified``, so a press never writes over another save."""
+        try:
+            marked = door.update(spf.CLAIM, have["name"], {**body, "checked_move": spf.SEND_MOVE, "modified": have.get("modified")},
+                                 timeout=t.left(SAVE_S))
+            door.update(spf.CLAIM, have["name"], {"workflow_state": spf.SENT, "checked_move": None,
+                                                  "modified": marked.get("modified")}, timeout=max(min(t.rest(), SAVE_S), 1.0))
+        except TenantError as e:
+            if e.kind != STALE:     # a save meanwhile left no mark of ours: a person is the last saver, Work out writes none
+                self.unmark(door, have["name"])
+            raise
+
+    def unmark(self, door, name: str) -> None:
+        """Clear a mark, best effort. A step whose answer was lost may have landed: the claim is Sent, and stays so."""
+        try:
+            door.update(spf.CLAIM, name, {"checked_move": None}, timeout=1.0)
+        except TenantError:
+            pass
+
     # ---- the press -------------------------------------------------------------------------------------------------
 
-    def press(self, headers, raw: bytes) -> tuple[int, dict]:
+    def press(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
         try:
-            site, secrets, door = self.retailer(headers.get(shops.SITE_HEADER) if self.app else self.site)
+            site, secrets, door = self.retailer(headers.get(shops.SITE_HEADER) if self.app else self.site, sub)
         except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was checked
             return 503, {"error": "unavailable"}
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(spf.verify(ts, sig, raw, s.decode()) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
         if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(SUB)
+            return testcall.answer(sub)
+        kind, title = (spf.CLAIM, "Supplier claim") if sub == SEND else (spf.FUNDING, "Promotion funding")
         try:
-            name, _user = spf.record_of_press(json.loads(raw))
+            name, _user = spf.record_of_press(json.loads(raw), kind)
         except ValueError as e:         # json's own errors are ValueErrors too
             return 400, {"error": str(e)}
         if door is None:
-            return 200, spf.message(NOT_SET_UP, "warning")
+            return 200, spf.message(NOT_SET_UP, "warning", title)
         try:
-            return 200, spf.message(*self.work_out(door, site, name, Clock(BUDGET_S, READ_S, self.clock)))
+            run = self.check_and_send if sub == SEND else self.work_out
+            return 200, spf.message(*run(door, site, name, Clock(BUDGET_S, READ_S, self.clock)), title)
         except TenantError as e:
             if e.code in (401, 403):    # the retailer refused the app's user: say so
-                return 200, spf.message(REFUSED + (CONNECT_AGAIN if self.app else ""), "warning")
+                return 200, spf.message(REFUSED + (CONNECT_AGAIN if self.app else ""), "warning", title)
+            if e.code == 404 and sub == SEND:
+                return 200, spf.message(f"{name}, its funding or its promotion was not found, so nothing was sent. Ask whoever "
+                                        "keeps the promotions.", "warning", title)
             if e.code == 404:
                 return 200, spf.message(f"{name}, its promotion or its last like promotion was not found: check both on "
-                                        "the funding, then press again.", "warning")
+                                        "the funding, then press again.", "warning", title)
             if str(e).endswith("ran out of time"):
-                return 200, spf.message(LATE, "warning")
+                return 200, spf.message(LATE, "warning", title)
             # the retailer tells the user "did not answer in time. Check the record before you try again"
             print(json.dumps({"press_failed": str(e)[:200]}), flush=True)     # which read, never a key or a body
             return 502, {"error": str(e)}
@@ -590,8 +684,8 @@ class Service:
             return _json(404, {"error": "not found"})
         if self.app and path in (shops.CONNECT, shops.DISCONNECT):
             return _json(*shops.handle(self.store, self.app, path, headers, raw))
-        if path == "/spf/work":
-            return _json(*self.press(headers, raw))
+        if path in ROUTES:
+            return _json(*self.press(ROUTES[path], headers, raw))
         return _json(404, {"error": "not found"})
 
 

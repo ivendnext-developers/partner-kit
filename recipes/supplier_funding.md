@@ -1,25 +1,25 @@
 # Supplier-funded promotions and their claims
 
-Supplier funding is the share of a promotion's discount that a supplier pays back to the retailer. This recipe records it beside the promotion that the retailer already made. When someone presses a Desk button, a hosted service works out the promotion's results and clashes. Once the promotion has ended, the service makes the supplier's claim, and the buyer sends it and settles it through an iVendNext workflow. **Reference implementation:** `samples/s70_supplier_funding/`.
+Supplier funding is the share of a promotion's discount that a supplier pays back to the retailer. This recipe records it beside the promotion that the retailer already made. When someone presses a Desk button, a hosted service works out the promotion's results and clashes. Once the promotion has ended, the service makes the supplier's claim. The buyer checks and sends it with a second button, and settles it through an iVendNext workflow. **Reference implementation:** `samples/s70_supplier_funding/`.
 
 **Doors it uses:**
-- a Desk button (the Desk action extension point);
+- two Desk buttons (the Desk action extension point);
 - a hosted service that answers presses;
 - the record API's sums (with a child table's fields through its parent's list);
 - a manifest with two record types that the app adds and three tables, a workflow, a save rule, a print format and three reports.
 
 It adds nothing to the till.
 
-**Who uses it:** the promotions team, weekly (they record the funding and press *Work out*); the buyer, at each supplier review (they send the claim and mark it *Agreed*).
+**Who uses it:** the promotions team, weekly (they record the funding and press *Work out*); the buyer, at each supplier review (they check and send the claim, and mark it *Agreed*).
 
 **Who needs a licence** for *Supplier-funded promotions*: the app itself needs none. Its people: a Desk user for buyers and marketing. Suppliers: none, they get the statement outside iVendNext. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *PP SPF Promotions*, a separate user for the app, and the button, and gives the app's roles their reads and look-ups.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *PP SPF Promotions*, a separate user for the app, and the two buttons, and gives the app's roles their reads and look-ups.
 2. **Give *PP SPF Promotions*** to the promotions team. Buyers keep *Purchase Manager*.
 3. **On each funded promotion,** make a *Promotion funding* (below), and set it *Agreed* once the supplier accepts the terms. On a promotion of your own that no supplier pays for, make one too, with *The supplier pays* set to *Nothing (our own promotion)* ([below](#your-own-promotions)).
-4. **After the promotion's last day,** press *Work out* again: the service makes the claim in *Draft*. The buyer opens it from the funding's *Connections* (or the *Supplier claims* list), sends it, and marks it *Agreed*.
+4. **After the promotion's last day,** press *Work out* again: the service makes the claim in *Draft*. The buyer opens it from the funding's *Connections* (or the *Supplier claims* list), presses **Check and send**, and marks it *Agreed* once the supplier accepts it.
 
 ## The funding
 
@@ -61,7 +61,12 @@ There is one *PP SPF Claim* for each funding. The press makes it in *Draft* once
 - by store and item: the units the promotion gave less those returned, the discount less what returns took back, and the amount;
 - then the claim, with the cap applied to the whole.
 
-**Send** and **Agree** (Purchase Manager) move it on. Once it is sent, a save rule locks its figures, and a press leaves it as sent. **Reopen** (Purchase Manager, while *Sent*) puts it back in *Draft*. When the accounts team books the credit note, they type its number on the claim. Its print, *PP SPF Supplier claim*, is the statement the buyer sends.
+The buyer (Purchase Manager) presses **Check and send**. Days can pass between *Work out* and the send, so the press works the claim out again first:
+
+- **the same amount:** the claim is *Sent*, at that one press, and the buyer gives the supplier its print. Its lines are brought up to date, so a claim at its cap, or for a fixed sum, shows the latest returns;
+- **another amount** (goods came back, an order was cancelled or changed, the rate or the cap changed): the claim stays in *Draft* with the new figures, and the message says what it was and what it is now. The buyer looks it over and presses again.
+
+**Agree** (under *Actions*) moves it on. Once it is sent, a save rule locks its figures, and a press leaves it as sent. **Reopen** (under *Actions*, while *Sent*) puts it back in *Draft*. When the accounts team books the credit note, they type its number on the claim. Its print, *PP SPF Supplier claim*, is the statement the buyer sends.
 
 ![A Supplier claim with the cap applied and the credit note number](../samples/s70_supplier_funding/screenshots/04_claim.png)
 
@@ -87,7 +92,7 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 
 - **A claim is per promotion,** over its whole dates. A monthly claim on a long promotion is a partner's version.
 - **The promotion needs its dates** (*Has Valid Date*): a promotion with none has no period to claim.
-- **A late return.** A return after the claim is sent does not come off the sent claim. The press says what the sales give now, and the buyer may reopen a claim that is still in the *Sent* step.
+- **A late return.** A return after the claim is sent does not come off the sent claim. *Work out* on the funding says what the sales give now; while the claim is still *Sent*, the buyer may reopen it, then check and send it again.
 - **Two suppliers on one promotion:** each funding lists only its supplier's items, or each supplier is claimed for every unit.
 - **Units on the promotion** are what the till recorded the promotion gave on each line: one row a line, its units counting the bought unit and the discounted one together (two on a line of a buy-one-get-one, read on release 26.12.0).
 - **A coupon on top of the promotion:** the line claims nothing, because what the promotion took off is not told apart from the coupon.
@@ -96,6 +101,8 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **What the till recorded:** an online order's promotion is in the results, not in the claim. On a buy-one-get-another deal, a return of the bought item that takes back the free item's discount is not seen, so the claim keeps that discount.
 
 ## Technical notes
+
+- **A figure a step uses is checked at that step.** The step to *Sent* belongs to the app's role alone, and its `condition` asks for two things on the claim as it was saved before: the hidden `checked_move` names the step, and an installed app's own user saved it last. *Check and send* (`POST /spf/send`, a service and secret of its own) works the claim out, writes the figures with the mark, then takes the step; each write carries the claim's `modified`, so it never writes over someone's edit. No person is offered the step, the Administrator included. Copy `send_claim`, `move` and `unmark` from `service/app.py` into any app whose person's step passes on a figure worked out earlier.
 
 - **The promotion's rows, each beside its line:** `GET /api/resource/POS Invoice` with `fields` from both tables: the row's `store`, `item_code`, `item_row_reference`, `quantity` and `discount_amount` (`Transaction Promotion Bonus Buys Detail`), the line's `idx`, `item_code`, `qty`, `rate`, `price_list_rate`, `custom_mpos_typed_rate` and `pricing_rules` (`POS Invoice Item`), and `` count(`tabPOS Invoice`.name) as n ``, with `group_by` all but the count. A row is paired with every line of its sale, so keep the pairs where `item_row_reference` is the line's `idx`. The row keeps its amounts as text. Filter by the parent's `docstatus` 1, `is_return` 0 (a return copies its sale's rows), dates and `transaction_mode` not *Delivery* or *Quotation*, and by `["Transaction Promotion Bonus Buys Detail", "promotion_name", "=", <promotion>]`.
 - **The promotion's own price:** the line's list price (or a lower price typed at the till) less its `rate`, times its `qty`, is the row's `discount_amount` to a cent a unit. The staff rate leaves no mark on the line, so this sum is the test.
