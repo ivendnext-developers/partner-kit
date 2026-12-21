@@ -207,43 +207,113 @@ def clocks(recall_class: str, received_on, settings: dict) -> tuple[str | None, 
     return start, done, depth
 
 
+def follow_clock(notice: dict, now: tuple, by_class: list) -> dict:
+    """What a press writes of the class's clock onto the notice: *Start by*, *Complete by* and *Depth* (``now``, as
+    ``clocks`` gives them), each one while it is blank or still what the app wrote, so a corrected class or received time
+    changes it; one a person typed stays. The notice keeps what the app wrote in ``worked_out``, between bars (an empty
+    place: a person's own). A notice pressed before the app kept that is the app's when both its dates are one class's clock
+    (``by_class``: every class's, from the notice's received time)."""
+    have = [str(notice.get("start_by") or "")[:19], str(notice.get("complete_by") or "")[:19], notice.get("depth") or ""]
+    if notice.get("worked_out"):
+        wrote = (notice["worked_out"].split("|") + ["", "", ""])[:3]
+    else:
+        wrote = next(([a or "", b or "", d or ""] for a, b, d in by_class
+                      if (a or b) and [a or "", b or ""] == have[:2]), ["", "", ""])
+    out, mine = {}, []
+    for key, old, app, new in zip(("start_by", "complete_by", "depth"), have, wrote, now):
+        if old and old != app:
+            mine.append("")
+            continue
+        mine.append(new or "")
+        if (new or "") != old:
+            out[key] = new or None
+    return dict(out, worked_out="|".join(mine))     # a site still on an earlier version ignores a field it lacks
+
+
 def quarantines(settings: dict) -> set:
     """The shop's quarantine stores, one per line (a chain keeps one per store)."""
     return set(lines(settings.get("quarantine_stores")))
 
 
-def stock_by_store(entries: list[dict], lots: list[str]) -> dict:
-    """``{(store, lot): quantity}`` on hand, from the lot ledger's rows (one per bundle entry: ``voucher_type``,
-    ``warehouse``, ``batch_no``, ``qty``; an outward entry's quantity is negative). A POS sale's own bundle is left
-    out: until the day's sales are merged it books no stock, and the merged invoice's bundle does. Only stores that
-    still hold some are kept."""
+HANDED, OPEN, HELD = "Delivery", "open day", "held"
+
+
+def read_as(entries: list[dict], tills: dict, no_stock: set) -> list[dict]:
+    """The lot ledger's rows, each marked (``state``) with what it says of the packs. Most rows are a move of the stock
+    (no mark). The others are documents that name a lot and move nothing themselves:
+
+    - the till's hand-over of an order or of a sale paid earlier (mode *Delivery*): left out, since the delivery note
+      made with it carries the same packs;
+    - ``OPEN``: a till sale whose day is still open. The customer has the packs, and the day's close books them;
+    - ``HELD``: a till sale already posted, or a sales invoice that moves no stock (``no_stock``: their names). It belongs
+      to a sale with something still to collect. The packs are in the store (or their delivery note counts them), and the
+      shop refuses to move as many as these rows hold.
+
+    ``tills``: a POS sale's name to its ``transaction_mode`` and ``consolidated_invoice``."""
+    out = []
+    for r in entries:
+        kind, name = r.get("voucher_type"), r.get("voucher_no")
+        doc = tills.get(name) or {}
+        if kind == "POS Invoice" and doc.get("transaction_mode") == HANDED:
+            continue
+        state = (HELD if doc.get("consolidated_invoice") else OPEN) if kind == "POS Invoice" else \
+            HELD if kind == "Sales Invoice" and name in no_stock else None
+        out.append(dict(r, state=state))
+    return out
+
+
+def _sums(entries: list[dict], lots: list[str], state: str | None, only=lambda q: True) -> dict:
+    """``{(store, lot): quantity}`` of the rows in one ``state``."""
     out = {}
-    for r in entries if isinstance(entries, list) else []:
-        if not isinstance(r, dict) or r.get("batch_no") not in lots or r.get("voucher_type") == "POS Invoice":
-            continue
+    for r in entries:
         q = r.get("qty")
-        if not isinstance(q, (int, float)) or isinstance(q, bool) or not isinstance(r.get("warehouse"), str):
-            continue
-        k = (r["warehouse"], r["batch_no"])
-        out[k] = out.get(k, 0.0) + q
-    return {k: round(v, 6) for k, v in out.items() if v > 1e-9}
+        if r.get("state") == state and r.get("batch_no") in lots and isinstance(r.get("warehouse"), str) \
+                and isinstance(q, (int, float)) and not isinstance(q, bool) and only(q):
+            k = (r["warehouse"], r["batch_no"])
+            out[k] = round(out.get(k, 0.0) + q, 6)
+    return out
+
+
+def stock_by_store(entries: list[dict], lots: list[str]) -> dict:
+    """``{(store, lot): quantity}`` on hand by the lot ledger's rows (``read_as``; one per bundle entry: ``voucher_type``,
+    ``warehouse``, ``batch_no``, ``qty``; an outward entry's quantity is negative): the rows that move stock. Only stores
+    that still hold some are kept."""
+    return {k: v for k, v in _sums(entries, lots, None).items() if v > 1e-9}
+
+
+def held(entries: list[dict], lots: list[str]) -> dict:
+    """``{(store, lot): quantity}`` on hand that the shop lets nobody move: a sale with something still to collect holds
+    them. Its refund gives them back (a positive row), so the two cancel out."""
+    stock = stock_by_store(entries, lots)
+    return {k: min(-q, stock[k]) for k, q in _sums(entries, lots, HELD).items() if q < -1e-9 and k in stock}
 
 
 def movable(entries: list[dict], lots: list[str], q_stores: set) -> dict:
     """``{(store, lot): quantity}`` a quarantine transfer may take from each selling store: the ledger's stock less what
-    a till sale whose day is still open has handed over (a till return that day is not counted: it is not on the
-    ledger either) (its own bundle books no stock until the day's sales are merged,
-    and the merge then takes it from the store: moving it too would leave the merge short). Quarantine stores and
-    nothing left are dropped."""
-    out = dict(stock_by_store(entries, lots))
-    for r in entries if isinstance(entries, list) else []:
-        if not isinstance(r, dict) or r.get("voucher_type") != "POS Invoice" or r.get("batch_no") not in lots:
-            continue
-        q = r.get("qty")
-        k = (r.get("warehouse"), r.get("batch_no"))
-        if isinstance(q, (int, float)) and not isinstance(q, bool) and q < 0 and k in out:
-            out[k] += q                       # a sale is negative; a till return (positive) is not yet on the ledger
+    a sale still to be collected holds (``held``), and less what a till sale whose day is still open has handed over (its
+    own bundle books no stock until the day's sales are merged, and the merge then takes it from the store: moving it too
+    would leave the merge short; a till return that day is not counted: it is not on the ledger either). Quarantine
+    stores and nothing left are dropped."""
+    out = stock_by_store(entries, lots)
+    for less in (_sums(entries, lots, OPEN, lambda q: q < 0), {k: -q for k, q in held(entries, lots).items()}):
+        for k, q in less.items():
+            if k in out:
+                out[k] += q
     return {k: round(q, 6) for k, q in out.items() if q > 1e-9 and k[0] not in q_stores}
+
+
+def by_store(sums: dict) -> dict:
+    """``{store: quantity}`` of ``{(store, lot): quantity}``."""
+    out = {}
+    for (s, _), q in sums.items():
+        out[s] = round(out.get(s, 0.0) + q, 6)
+    return out
+
+
+def brought_back(entries: list[dict], lots: list[str]) -> dict:
+    """``{(store, lot): quantity}`` given back at a till whose day is still open: in the store, and not on the ledger until
+    the day's close, so a transfer cannot take it yet."""
+    return _sums(entries, lots, OPEN, lambda q: q > 0)
 
 
 def quarantine_for(store: str, chosen: str | None, houses: dict, q_stores: set) -> str | None:
@@ -265,10 +335,12 @@ def customers(entries: list[dict], docs: dict, lots: list[str]) -> list[dict]:
     shows as a negative quantity). ``docs`` maps ``(type, name)`` to the document's ``customer``, ``customer_name`` and
     ``posting_date``. A till sale is listed under its POS sale until its day closes, then under the day's merged
     invoice: the shop moves the sale's lot record onto the merged invoice, so one sale is never listed twice (measured
-    on our test bench). A document the service could not read is listed with no customer, never dropped."""
+    on our test bench), and an order's hand-over under its delivery note alone (``read_as``). A sale still to be collected
+    is not listed: nobody has those packs. A document the service could not read is listed with no customer, never dropped."""
     agg = {}
     for r in entries if isinstance(entries, list) else []:
-        if not isinstance(r, dict) or r.get("batch_no") not in lots or r.get("voucher_type") not in SALES:
+        if not isinstance(r, dict) or r.get("batch_no") not in lots or r.get("voucher_type") not in SALES \
+                or r.get("state") == HELD:
             continue
         q = r.get("qty")
         if not isinstance(q, (int, float)) or isinstance(q, bool) or not isinstance(r.get("voucher_no"), str):
@@ -857,23 +929,30 @@ def moved_words(moved: list[tuple], most: int = 140) -> str:
     return text(k)
 
 
-def quarantine_answer(moved: list[tuple], left: list[tuple], unblocked: list[str], open_day: dict | None = None) -> dict:
+def quarantine_answer(moved: list[tuple], left: list[tuple], unblocked: list[str], open_day: dict | None = None,
+                      back: dict | None = None, kept: dict | None = None) -> dict:
     """*Not moved: Nyali: … Moved 9 from Westlands - WP into Quarantine - WP (MAT-STE-00001).* What needs a person comes first, so
     Desk's 280 characters never cut it: ``unblocked`` (lots the app could not block again: the till would sell them),
-    ``left`` (store, why), ``open_day`` (store → what a till sale on a day still open holds back). ``moved``: (store,
+    ``left`` (store, why), ``open_day`` (store → what a till sale on a day still open holds back), ``back`` (store → what a
+    customer gave back on one), ``kept`` (store → what a sale still to be collected holds: iVendNext refuses to move it). ``moved``: (store,
     quarantine store, quantity, stock entry)."""
     words = []
     if unblocked:
         words.append(f"Lot {', '.join(unblocked)} is not blocked again: press Block these batches now.")
     if left:
         words.append("Not moved: " + "; ".join(f"{s}: {why}" for s, why in left) + ".")
+    if kept:
+        words.append("Reserved by a sale to be collected later, so carry them to quarantine by hand: " + "; ".join(
+            f"{s} {units(q)}" for s, q in sorted(kept.items())) + ".")
     if moved:
         entries = ", ".join(sorted({e for _, _, _, e in moved if e}))
         words.append(moved_words(moved) + (f" ({entries})" if entries else "") + ".")
-    if open_day:
-        words.append("Sold on a till day still open, so left in place: " + "; ".join(
-            f"{s} {units(q)}" for s, q in sorted(open_day.items())) + ". Press again after the day's close.")
+    for why, some in (("Sold on a till day still open, so left in place", open_day), ("Given back on a till day still open", back)):
+        if some:
+            words.append(f"{why}: " + "; ".join(f"{s} {units(q)}" for s, q in sorted(some.items())) + ".")
+    if open_day or back:
+        words.append("Press again after the day's close.")
     if not words:
         words.append("No stock of these lots is left outside quarantine.")
-    level = "warning" if unblocked or left else "success"
+    level = "warning" if unblocked or left or kept else "success"
     return message("Move to quarantine", " ".join(words), level)

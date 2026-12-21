@@ -40,6 +40,7 @@ RCL_PREFIX (default PP RCL; IVENDNEXT RCL for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import concurrent.futures
 import datetime
 import http.client
 import json
@@ -70,6 +71,9 @@ STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``mod
 ENTRY = "`tabSerial and Batch Entry`"   # a bundle's lot rows, read beside the bundle (the record API's child columns)
 APP_NAME = "Expiry and recall"
 PRESSES = ("block", "quarantine", "worklist", "dispose")
+CHUNK_BYTES = 2400            # a long "in" list is cut by its bytes in the address: a customer's site refuses a request line
+#                               over 4,094 bytes
+READERS = 4                   # a long list's reads at once, so a wide recall's press stays inside its 10 seconds
 POST_S = 7                    # a transfer submitted as it is made, inside the press's 10 seconds
 NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
@@ -160,9 +164,28 @@ def _warning(body: str) -> dict:
     return recall.message(APP_NAME, body, "warning", refresh=False)
 
 
-def _chunks(names: list, n: int = 100):
-    for i in range(0, len(names), n):
-        yield names[i:i + n]
+def _chunks(names, size: int = CHUNK_BYTES) -> list[list]:
+    """``names`` cut into lists that each take at most ``size`` bytes in an address."""
+    out, cur, n = [], [], 0
+    for v in names:
+        w = len(urllib.parse.quote(json.dumps(v))) + 4          # the comma and the space after it
+        if cur and n + w > size:
+            out.append(cur)
+            cur, n = [], 0
+        cur.append(v)
+        n += w
+    return out + [cur] if cur else out
+
+
+def _in(door, doctype: str, fields: list, names, filters: list = (), on: list = ("name",)) -> list:
+    """``rows`` whose ``on`` (a field, or a table and its field) is one of a long list of names, ``READERS`` reads at once."""
+    def read(part):
+        return door.rows(doctype, fields, [[*on, "in", part], *filters])
+    parts = _chunks(sorted({n for n in names if n}))
+    if len(parts) < 2:
+        return read(parts[0]) if parts else []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(parts))) as pool:
+        return [r for got in pool.map(read, parts) for r in got]
 
 
 class Service:
@@ -204,20 +227,15 @@ class Service:
     def bundle_lots(self, door, bundles: list) -> dict:
         """bundle → {lot: quantity} for the named bundles (any state: a check runs before the document is final)."""
         out = {}
-        for part in _chunks(sorted({b for b in bundles if isinstance(b, str) and b})):
-            for r in door.rows("Serial and Batch Bundle", ["name", f"{ENTRY}.batch_no", f"{ENTRY}.qty"],
-                               [["name", "in", part]]):
-                if isinstance(r.get("batch_no"), str) and isinstance(r.get("qty"), (int, float)):
-                    lots = out.setdefault(r["name"], {})
-                    lots[r["batch_no"]] = lots.get(r["batch_no"], 0.0) + abs(r["qty"])
+        for r in _in(door, "Serial and Batch Bundle", ["name", f"{ENTRY}.batch_no", f"{ENTRY}.qty"],
+                     [b for b in bundles if isinstance(b, str)]):
+            if isinstance(r.get("batch_no"), str) and isinstance(r.get("qty"), (int, float)):
+                lots = out.setdefault(r["name"], {})
+                lots[r["batch_no"]] = lots.get(r["batch_no"], 0.0) + abs(r["qty"])
         return out
 
     def batches(self, door, names, fields: list) -> dict:
-        out = {}
-        for part in _chunks(sorted({n for n in names if n})):
-            out.update({r["name"]: r for r in door.rows("Batch", ["name", *fields], [["name", "in", part]])
-                        if r.get("name")})
-        return out
+        return {r["name"]: r for r in _in(door, "Batch", ["name", *fields], names) if r.get("name")}
 
     # ── Block these batches ──
     def block(self, door, fields: dict, notice_name: str) -> dict:
@@ -227,14 +245,8 @@ class Service:
         stamp = recall.stamp(recall.now_at(hours, self.now))
         got = self.batches(door, lots, ["item", "expiry_date", "disabled", "modified"])
         # the ledger first: the shop's own lot read returns nothing once a lot is disabled
-        entries = door.rows("Serial and Batch Bundle",
-                            ["name", "voucher_type", "voucher_no", "warehouse", f"{ENTRY}.batch_no", f"{ENTRY}.qty"],
-                            [["Serial and Batch Entry", "batch_no", "in", lots], ["docstatus", "=", 1],
-                             ["is_cancelled", "=", 0]])
-        codes = sorted({b.get("item") for b in got.values() if b.get("item")})
-        items = {}
-        for part in _chunks(codes):
-            items.update({r["name"]: r for r in door.rows("Item", ["name", "has_expiry_date"], [["name", "in", part]])})
+        entries = self.ledger(door, lots)
+        items = {r["name"]: r for r in _in(door, "Item", ["name", "has_expiry_date"], {b.get("item") for b in got.values()})}
         outcomes, rows = {}, []
         for lot in lots:
             b = got.get(lot)
@@ -252,30 +264,27 @@ class Service:
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
             rows.append({"batch": lot, "item": (b or {}).get("item") or "", "outcome": recall.OUTCOME_WORDS[outcome]})
         start, done, depth0 = recall.clocks(fields.get("recall_class"), fields.get("received_on"), settings)
-        depth = fields.get("depth") if fields.get("depth") in recall.DEPTHS else (depth0 or "Consumer")
+        notice = door.doc(recall.t("Recall Notice"), notice_name)
+        clock = recall.follow_clock(notice, (start, done, depth0 or "Consumer"),
+                                    [recall.clocks(c, fields.get("received_on"), settings) for c in recall.CLASSES])
+        depth = clock.get("depth") or notice.get("depth") or "Consumer"
         stock = recall.stock_by_store(entries, lots)
         people = []
         if depth == "Consumer":
             docs = {}
             for vt in recall.SALES:
-                names = sorted({r["voucher_no"] for r in entries if r.get("voucher_type") == vt and r.get("voucher_no")})
-                cols = ["name", "customer", "customer_name", "posting_date"]
-                for part in _chunks(names):
-                    docs.update({(vt, r["name"]): r for r in door.rows(vt, cols, [["name", "in", part]])})
+                names = {r.get("voucher_no") for r in entries if r.get("voucher_type") == vt}
+                docs.update({(vt, r["name"]): r for r in _in(door, vt, ["name", "customer", "customer_name", "posting_date"],
+                                                             names)})
             people = recall.customers(entries, docs, lots)
-        notice = door.doc(recall.t("Recall Notice"), notice_name)
         body = {"lots": rows, "stock": [{"store": s, "batch": b, "qty": q} for (s, b), q in sorted(stock.items())],
-                "traced_on": stamp, "depth": depth, "modified": notice.get("modified")}
+                "modified": notice.get("modified"), **clock}
         if depth == "Consumer":         # a press at another depth never wipes a trace already made (it may be filed)
-            body["customers"] = people
+            body.update(customers=people, traced_on=stamp)
         if outcomes.get("block") or outcomes.get("already"):
             body["status"] = "Blocked" if notice.get("status") in (None, "", "Open") else notice["status"]
             if not notice.get("blocked_on"):
                 body["blocked_on"] = stamp
-        if not notice.get("start_by") and start:
-            body["start_by"] = start
-        if not notice.get("complete_by") and done:
-            body["complete_by"] = done
         door.update(recall.t("Recall Notice"), notice_name, body)
         self.progress(door, notice_name, {k: q for k, q in stock.items() if k[0] not in recall.quarantines(settings)})
         sold = [p for p in people if p["qty"] > 0]
@@ -283,12 +292,13 @@ class Service:
                                    depth, sales=len({(p["document_type"], p["document"]) for p in sold}))
 
     def progress(self, door, notice: str, stock: dict, moved: dict | None = None, today: str | None = None,
-                 settle: bool = False):
+                 settle: bool = False, waits: set = frozenset()):
         """One Store Progress record per selling store holding a recalled lot (a quarantine store is where the stock goes,
         not a store to work); a store's found quantity follows the ledger, and what the store wrote (its status, who,
         what it quarantined) is never touched, except by *Move to quarantine* (``moved``: store → quantity it moved):
         that adds to the quantity quarantined and, when the store holds none, marks it done (``settle``: also a store
-        that holds none now and had stock quarantined, once its till day closed)."""
+        that holds none now and had stock quarantined, once its till day closed), but never a store in ``waits``: a customer
+        gave a pack back there on a day still open, so there is one more to move after its close."""
         moved = moved or {}
         per = {}
         for (store, _), q in stock.items():
@@ -306,11 +316,11 @@ class Service:
                 except TenantError as e:
                     if e.code != 409:       # a second press made it meanwhile
                         raise
-            elif store in moved or (settle and q <= 1e-9 and (r.get("qty_quarantined") or 0) > 0
+            elif store in moved or (settle and store not in waits and q <= 1e-9 and (r.get("qty_quarantined") or 0) > 0
                                     and r.get("status") != "Done"):
                 body = {"qty_found": q, "qty_quarantined": round((r.get("qty_quarantined") or 0) + moved.get(store, 0), 6),
                         "modified": r.get("modified")}
-                if q <= 1e-9:
+                if q <= 1e-9 and store not in waits:
                     body.update(status="Done", done_on=today)
                 try:
                     door.update(dt, r["name"], body)
@@ -347,11 +357,16 @@ class Service:
 
     # ── Move to quarantine ──
     def ledger(self, door, lots: list) -> list:
-        """The submitted, uncancelled bundle rows that moved the lots (a till sale whose day is open included)."""
-        return door.rows("Serial and Batch Bundle",
-                         ["name", "voucher_type", "voucher_no", "warehouse", f"{ENTRY}.batch_no", f"{ENTRY}.qty"],
-                         [["Serial and Batch Entry", "batch_no", "in", lots], ["docstatus", "=", 1],
-                          ["is_cancelled", "=", 0]])
+        """The submitted, uncancelled bundle rows that name the lots, each marked with what it says of the packs
+        (``recall.read_as``). A pick list's are not read: its packs are in the store until the delivery."""
+        rows = _in(door, "Serial and Batch Bundle",
+                   ["name", "voucher_type", "voucher_no", "warehouse", f"{ENTRY}.batch_no", f"{ENTRY}.qty"], lots,
+                   [["docstatus", "=", 1], ["is_cancelled", "=", 0], ["voucher_type", "!=", "Pick List"]],
+                   on=["Serial and Batch Entry", "batch_no"])
+        tills, bills = ({r.get("voucher_no") for r in rows if r.get("voucher_type") == vt} for vt in ("POS Invoice", "Sales Invoice"))
+        return recall.read_as(
+            rows, {r["name"]: r for r in _in(door, "POS Invoice", ["name", "transaction_mode", "consolidated_invoice"], tills)},
+            {r["name"] for r in _in(door, "Sales Invoice", ["name"], bills, [["update_stock", "=", 0]])})
 
     def quarantine(self, door, fields: dict, notice_name: str) -> dict:
         """Each selling store's stock of the notice's lots, moved into its quarantine store, by one stock transfer per
@@ -365,15 +380,12 @@ class Service:
         lots = recall.lots_of(fields)
         move = recall.movable(self.ledger(door, lots), lots, q_stores)
         stores = sorted({s for s, _ in move})
-        houses = {r["name"]: r for r in door.rows("Warehouse", ["name", "company", "parent_warehouse"],
-                                                  [["name", "in", stores + sorted(q_stores)]])}
+        houses = {r["name"]: r for r in _in(door, "Warehouse", ["name", "company", "parent_warehouse"], [*stores, *q_stores])}
         dt = recall.t("Recall Store Progress")
         chosen = {r["store"]: r.get("quarantine_store") for r in door.rows(dt, ["store", "quarantine_store"],
                                                                          [["notice", "=", notice_name]])}
         got = self.batches(door, sorted({b for _, b in move}), ["item", "disabled", "modified"])
-        codes = sorted({b.get("item") for b in got.values() if b.get("item")})
-        uom = {r["name"]: r.get("stock_uom") for r in door.rows("Item", ["name", "stock_uom"], [["name", "in", codes]])} \
-            if codes else {}
+        uom = {r["name"]: r.get("stock_uom") for r in _in(door, "Item", ["name", "stock_uom"], {b.get("item") for b in got.values()})}
         plan, left = {}, []
         for store in stores:
             dest = recall.quarantine_for(store, chosen.get(store), houses, q_stores)
@@ -419,20 +431,24 @@ class Service:
             raise err
         entries = self.ledger(door, lots)
         stock = recall.stock_by_store(entries, lots)
+        back, kept = ({s: q for s, q in recall.by_store(m).items() if s not in q_stores}
+                      for m in (recall.brought_back(entries, lots), recall.held(entries, lots)))
         notice = door.doc(recall.t("Recall Notice"), notice_name)
         door.update(recall.t("Recall Notice"), notice_name, {
             "stock": [{"store": s, "batch": b, "qty": q} for (s, b), q in sorted(stock.items())],
-            "traced_on": recall.stamp(recall.now_at(settings.get("hours_from_utc"), self.now)),
             "modified": notice.get("modified")})
         self.progress(door, notice_name, {k: q for k, q in stock.items() if k[0] not in q_stores},
                       moved={s: q for s, _, q, _ in moved},
-                      today=recall.today_at(settings.get("hours_from_utc"), self.now).isoformat(), settle=True)
+                      today=recall.today_at(settings.get("hours_from_utc"), self.now).isoformat(), settle=True, waits=set(back))
         named = {s for s, _ in left}
+        for s in named:
+            kept.pop(s, None)
         open_day = {}
-        for (s, _), q in stock.items():
-            if s not in q_stores and s not in named:     # left behind: a till sale whose day is still open
-                open_day[s] = round(open_day.get(s, 0.0) + q, 6)
-        return recall.quarantine_answer(moved, left, unblocked, open_day)
+        for s, q in recall.by_store(stock).items():
+            rest = round(q - kept.get(s, 0.0), 6)
+            if s not in q_stores and s not in named and rest > 1e-9:     # left behind: a till sale whose day is still open
+                open_day[s] = rest
+        return recall.quarantine_answer(moved, left, unblocked, open_day, back, kept)
 
     # ── Prepare the disposal (on a recall notice) ──
     def prepare(self, door, fields: dict, notice_name: str) -> dict:
@@ -450,9 +466,7 @@ class Service:
         per_store = recall.disposal_lines(held, self.batches(door, sorted({b for _, b in held}), ["item"]))
         dt, key = recall.t("Disposal Record"), recall.f("disposal_record")
         have = door.rows(dt, ["name", "store"], [["notice", "=", notice_name]])
-        made = {r.get(key) for r in door.rows("Stock Entry", ["name", key],
-                                              [[key, "in", sorted(r["name"] for r in have)], ["docstatus", "=", 1]])} \
-            if have else set()
+        made = {r.get(key) for r in _in(door, "Stock Entry", ["name", key], [r["name"] for r in have], [["docstatus", "=", 1]], [key])}
         waiting = {}            # store → (record, the count its lines list of the notice's lots)
         for r in sorted(have, key=lambda r: r["name"]):
             if r["name"] in made or not r.get("store") or r["store"] in waiting:
@@ -482,9 +496,8 @@ class Service:
         if done:
             return recall.message("Make stock entry", f"Already taken off the stock by {done[0]['name']}.", "info")
         rec = door.doc(recall.t("Disposal Record"), name)
-        codes = sorted({x.get("item") for x in rec.get("lines") or [] if isinstance(x, dict) and x.get("item")})
-        items = {r["name"]: r for r in door.rows("Item", ["name", "stock_uom", "has_batch_no"],
-                                                 [["name", "in", codes]])} if codes else {}
+        items = {r["name"]: r for r in _in(door, "Item", ["name", "stock_uom", "has_batch_no"],
+                                           {x.get("item") for x in rec.get("lines") or [] if isinstance(x, dict)})}
         lines, problems = recall.issue_lines(rec, {c for c, r in items.items() if r.get("has_batch_no")})
         store = rec.get("store") or ""
         lots = sorted({x["batch"] for x in lines if x["batch"]})
@@ -528,26 +541,20 @@ class Service:
         near = door.rows("Batch", cols, [["expiry_date", "<=", cutoff], ["disabled", "=", 0], ["batch_qty", ">", 0]])
         gaps = door.rows("Batch", cols, [["expiry_date", "is", "not set"]])
         batches = {r["name"]: r for r in near + gaps if r.get("name")}
-        codes = sorted({r.get("item") for r in gaps if r.get("item")})
-        items = {}
-        for part in _chunks(codes):
-            items.update({r["name"]: r for r in door.rows("Item", ["name", "has_expiry_date"], [["name", "in", part]])})
+        items = {r["name"]: r for r in _in(door, "Item", ["name", "has_expiry_date"], {r.get("item") for r in gaps})}
         doc = door.doc(recall.t("Expiry Worklist"), name)
         kept = {(r.get("batch"), r.get("store") or ""): r.get("action") for r in doc.get("near") or []
                 if isinstance(r, dict) and r.get("action") in recall.ACTIONS[1:]}
-        shown = sorted({s.get("batch_no") for s in stock if (batches.get(s.get("batch_no")) or {}).get("expiry_date")})
-        prices = []
-        for part in _chunks(shown):         # each lot's own selling price: engine data, whoever marked it down
-            prices += door.rows("Item Price", ["name", "batch_no", "price_list", "price_list_rate", "currency",
-                                               "valid_from", "valid_upto"], [["batch_no", "in", part], ["selling", "=", 1]])
+        shown = {s.get("batch_no") for s in stock if (batches.get(s.get("batch_no")) or {}).get("expiry_date")}
+        # each lot's own selling price: engine data, whoever marked it down
+        prices = _in(door, "Item Price", ["name", "batch_no", "price_list", "price_list_rate", "currency", "valid_from",
+                                          "valid_upto"], shown, [["selling", "=", 1]], ["batch_no"])
         home, currency = self.home_list(door) if prices else (None, None)
         rows, missing = recall.worklist([s for s in stock if s.get("batch_no") in batches], batches, items, store,
                                         window, today, kept, recall.lot_prices(prices, today, home, currency))
-        recalled = set()        # a lot a recall names stays blocked: the pharmacist enters its date, never enables it
-        lot_dt = recall.t("Recall Lot")
-        for part in _chunks(sorted({m["batch"] for m in missing})):
-            recalled |= {r.get("batch") for r in door.rows(recall.t("Recall Notice"), [f"`tab{lot_dt}`.batch"],
-                                                           [[lot_dt, "batch", "in", part]])}
+        lot_dt = recall.t("Recall Lot")     # a lot a recall names stays blocked: the pharmacist enters its date, never enables it
+        recalled = {r.get("batch") for r in _in(door, recall.t("Recall Notice"), [f"`tab{lot_dt}`.batch"],
+                                                {m["batch"] for m in missing}, on=[lot_dt, "batch"])}
         for m in missing:
             m["recalled"] = 1 if m["batch"] in recalled else 0
         door.update(recall.t("Expiry Worklist"), name, {
@@ -655,12 +662,8 @@ class Service:
         return recall.erp_stock_answer(problems)
 
     def items_for_receipt(self, door, lines: list) -> dict:
-        items = {}
-        for part in _chunks(sorted({x.get("item_code") for x in lines if x.get("item_code")})):
-            items.update({r["name"]: r for r in door.rows("Item", [
-                "name", "has_expiry_date", recall.f("min_shelf_days"),
-                recall.f("shelf_life_exempt")], [["name", "in", part]])})
-        return items
+        return {r["name"]: r for r in _in(door, "Item", ["name", "has_expiry_date", recall.f("min_shelf_days"),
+                                                         recall.f("shelf_life_exempt")], {x.get("item_code") for x in lines})}
 
     def check_count(self, door, ctx: dict) -> dict:
         settings = self.settings(door)

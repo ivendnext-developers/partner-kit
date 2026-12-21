@@ -123,6 +123,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((q["record_type"], q["service"], q["roles"]),
                          ("PP RCL Recall Notice", "quarantine", a["Block these batches"]["roles"]))
         self.assertEqual(q["conditions"], [{"field": "status", "operator": "=", "value": "Blocked"}])
+        self.assertEqual(a["Block these batches"]["conditions"], [{"field": "lots", "operator": "is set"}])   # no lot, nothing to block
         self.assertIn("lots(batch)", q["send_fields"])
         rights = {r["doctype"]: set(r["rights"]) for r in self.m["role_rights"]}
         for dt in ("Stock Entry", "Serial and Batch Bundle"):
