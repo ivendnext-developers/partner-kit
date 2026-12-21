@@ -699,6 +699,15 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((code, self.words(a)), (200, app.CHANGED))
         self.assertEqual(self.shop.claims["SPF-CLM-1"]["workflow_state"], spf.DRAFT)
 
+    def test_s28a_a_double_click_never_says_the_claim_was_not_sent(self):
+        # the walk of 21 Dec: two presses at once, the claim sent by one, and the other said "it was not sent"
+        for seen in ({"checked_move": "Send"}, {"workflow_state": spf.SENT}):      # the other press's mark, then its step
+            self.setUp()
+            self.press()
+            self.shop.slow["Company"] = lambda: self.shop.claims["SPF-CLM-1"].update(modified="1", **seen)
+            a = self.send()[1]
+            self.assertEqual((self.words(a), a["message"]["level"]), (app.TWICE, "info"))
+
     def test_s28b_a_save_while_the_press_reads_stops_it_moved_or_not(self):
         # a press that read 30.00 must never write over what another press found meanwhile
         for rate in (2, 1):
