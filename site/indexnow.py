@@ -10,7 +10,6 @@ deploy is found through the sitemap anyway). A page is sent when it is new or it
 from __future__ import annotations
 
 import json
-import time
 import re
 import sys
 import urllib.error
@@ -47,8 +46,11 @@ def send(urls: list[str]) -> str:
 def main() -> int:
     old_path = Path(sys.argv[1]) if len(sys.argv) > 1 else None
     old = entries(old_path.read_text("utf-8")) if old_path and old_path.exists() else {}
+    if not old:
+        print("IndexNow: no sitemap from before the deploy; nothing sent")
+        return 0
     try:
-        with urllib.request.urlopen(f"https://{DOMAIN}/sitemap.xml?v={int(time.time())}", timeout=60) as r:
+        with urllib.request.urlopen(f"https://{DOMAIN}/sitemap.xml", timeout=60) as r:
             new = entries(r.read().decode("utf-8"))
     except Exception as e:  # never fail the deploy
         print(f"IndexNow: the live sitemap did not load ({e}); nothing sent")
