@@ -87,12 +87,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Keep the live sitemap from before the deploy (IndexNow sends only what changed)
-        run: curl -sf https://developer.ivendnext.com/sitemap.xml -o "$RUNNER_TEMP/old_sitemap.xml" || true
+        run: curl -sf "https://developer.ivendnext.com/sitemap.xml?v=$(date +%s)" -o "$RUNNER_TEMP/old_sitemap.xml" || true
       - id: deployment
         uses: actions/deploy-pages@v4
       - uses: actions/checkout@v4
+        continue-on-error: true
         with:
           sparse-checkout: site/indexnow.py
           sparse-checkout-cone-mode: false
       - name: Tell Bing and the other IndexNow engines which pages changed (never fails the deploy)
+        continue-on-error: true
         run: sleep 60 && python3 site/indexnow.py "$RUNNER_TEMP/old_sitemap.xml"
