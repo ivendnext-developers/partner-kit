@@ -97,6 +97,7 @@ REFUSED = ("Supplier funding may not read the promotion or the sales, or write t
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
 CHANGED = "Someone changed this claim meanwhile, so it was not sent. Reload the page, then press Check and send again."
+TWICE = "Another press of Check and send came first. Reload the page to see the claim: nothing more to do if it is Sent."
 STALE = "TimestampMismatchError"     # the record was saved after the service read it
 NO_STEP = ("WorkflowPermissionError", "WorkflowTransitionError")    # the retailer's own workflow does not let the app send
 
@@ -594,8 +595,11 @@ class Service:
             else:
                 self.move(door, have, body, t)
         except TenantError as e:
-            if e.kind == STALE:
-                return CHANGED, "warning"
+            if e.kind == STALE:             # a double click: the other press sent the claim, or is about to
+                have = door.doc(spf.CLAIM, have["name"], timeout=max(min(t.rest(), READ_S), 1.0))
+                ours = str(have.get("modified_by") or "").lower().endswith(("@integration.example", "@integration.invalid"))
+                twice = have.get("workflow_state") == spf.SENT or (have.get("checked_move") and ours)
+                return (TWICE, "info") if twice else (CHANGED, "warning")
             if e.kind in NO_STEP:           # the retailer's administrator changed the workflow: their step sends it
                 return (f"The claim is right at {spf._money(now)}{cur}, but your own workflow for claims does not let this "
                         "button send it. Take its next step under Actions.", "warning")

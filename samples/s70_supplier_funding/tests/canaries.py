@@ -196,6 +196,8 @@ CANARIES = [
      '"checked_move": None}', T + "test_s28_someone_saving_the_claim_meanwhile_stops_the_send"),
     ("Work out never leaves a mark written meanwhile", S, '{**body, "checked_move": None}, timeout=t.left(SAVE_S))\n            was =',
      "body, timeout=t.left(SAVE_S))\n            was =", T + "test_s28c_a_work_out_that_lands_between_the_mark_and_the_step_leaves_no_mark"),
+    ("a double click is told so", S, "                return (TWICE, \"info\") if twice else (CHANGED, \"warning\")", "                return CHANGED, \"warning\"",
+     T + "test_s28a_a_double_click_never_says_the_claim_was_not_sent"),
     ("the mark never writes over a save meanwhile", S, '{**body, "checked_move": spf.SEND_MOVE, "modified": have.get("modified")}',
      '{**body, "checked_move": spf.SEND_MOVE}', T + "test_s28b_a_save_while_the_press_reads_stops_it_moved_or_not"),
     ("new figures never write over a save meanwhile", S, '{**body, "checked_move": None, "modified": have.get("modified")}',

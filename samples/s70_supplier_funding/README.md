@@ -97,6 +97,10 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 ## Versions
 
+### 0.5.1
+
+- **A double click on Check and send** no longer says that the claim was not sent when the first press sent it: the second answer says to reload the page. The service only; the manifest is unchanged.
+
 ### 0.5.0
 
 - **A claim is checked before it is sent.** Before this version, **Send** was a step under *Actions* that checked nothing, so a claim left with the amount of the last *Work out*: goods returned since, an order cancelled or changed since, and a new rate or cap were not in it (since 0.1.0). The buyer now presses **Check and send**: a claim whose amount did not move is sent at that one press, with its lines brought up to date; one that moved stays in *Draft* with the new figures and says what it was.
