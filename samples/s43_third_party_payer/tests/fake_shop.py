@@ -1,6 +1,6 @@
 """A stand-in shop for S43's service tests: the records the service reads and writes behind the same calls as
 ``service/app.py``'s ``ShopApi`` (``get_list``, ``get_one``, ``insert``, ``update``, ``feed``, ``bill_back``). Filters
-are the shapes the service sends: ``[field, "=" | "in", value]``. An insert whose name exists answers the shop's
+are the shapes the service sends: ``[field, "=" | "in" | "!=" | "like" | ">=", value]``, or the same after a child table. An insert whose name exists answers the shop's
 duplicate. ``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down); ``door`` False makes
 ``bill_back`` answer as a POS app with no payer door; ``refuse`` makes the door refuse it in those words."""
 
@@ -37,7 +37,7 @@ class FakeShop:
         self.seq = itertools.count(1)
 
     def add(self, doctype, **rec):
-        self.tables.setdefault(doctype, []).append(copy.deepcopy(rec))
+        self.tables.setdefault(doctype, []).append(dict({"modified": "2026-10-23 11:00:00.000000"}, **copy.deepcopy(rec)))
         return rec
 
     def rows(self, doctype):
@@ -52,9 +52,14 @@ class FakeShop:
 
     @staticmethod
     def _match(r, filters):
-        for f, op, v in filters or []:
+        for *table, f, op, v in filters or []:
+            if table:                               # a filter on a child table's field: some row of it matches
+                if not any(FakeShop._match(l, [[f, op, v]]) for l in r.get("lines") or []):
+                    return False
+                continue
             have = r.get(f)
-            if (op == "=" and have != v) or (op == "in" and have not in v):
+            if (op == "=" and have != v) or (op == "in" and have not in v) or (op == "!=" and have == v) or \
+                    (op == "like" and v.strip("%") not in (have or "")) or (op == ">=" and v and (have or "") < v):
                 return False
         return True
 
@@ -77,16 +82,18 @@ class FakeShop:
         name = doc.get("claim_ref") if doctype == f"{P} Claim" else doc.get("name") or f"{doctype[-5:]}-{next(self.seq)}"
         if self.find(doctype, name):
             return {"duplicate": True}
-        rec = dict(copy.deepcopy(doc), name=name)
+        rec = dict(copy.deepcopy(doc), name=name, modified="2026-10-23 11:00:00.000000")
         for i, l in enumerate(rec.get("lines") or []):
             l.setdefault("name", f"{name}-row{i + 1}")
         self.rows(doctype).append(rec)
         return {"data": copy.deepcopy(rec)}
 
-    def update(self, url, key, doctype, name, values):
+    def update(self, url, key, doctype, name, values, wait=0):
         self._down(("update", doctype, name))
         r = self.find(doctype, name)
-        r.update(copy.deepcopy(values))
+        if values.get("modified") and values["modified"] != r.get("modified"):
+            raise app.ShopUnreadable("the shop answered 417")       # saved since it was read
+        r.update(copy.deepcopy(values), modified=f"2026-10-23 12:00:00.{next(self.seq):06d}")
         return {"data": copy.deepcopy(r)}
 
     def feed(self, url, key, call, body):

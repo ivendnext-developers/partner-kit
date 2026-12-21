@@ -776,10 +776,11 @@ class Claims(Base):
         self.shop.add("PP ICP Claim", name="OTHER-1", claim_ref="OTHER-1", payer="OTHER", status="Submitted",
                       payer_share="50", lines=[])
         code, out = self.call("/icp/press/remit", press("PP ICP Remittance", "REM-1"), "remit")
-        self.assertEqual(out["message"]["body"], "3 of 5 lines matched.")
+        self.assertEqual(out["message"]["body"], "3 of 5 lines matched. 2 lines name no claim of this "
+                         "payer: correct, save and press Match again.")
         self.assertEqual(self.shop.find("PP ICP Claim", "OTHER-1")["status"], "Submitted")
         st = {c["name"]: (c["status"], c.get("received")) for c in self.shop.rows("PP ICP Claim") if c["payer"] == "GEN-INS"}
-        self.assertEqual(st, {"GEN-INS-A": ("Paid", "228.80"), "GEN-INS-B": ("Short paid", "200"),
+        self.assertEqual(st, {"GEN-INS-A": ("Paid", "228.80"), "GEN-INS-B": ("Short paid", "200.00"),
                               "GEN-INS-C": ("Rejected", "0")})
         r = self.shop.find("PP ICP Remittance", "REM-1")
         self.assertEqual(r["status"], "Partly matched")
@@ -869,6 +870,439 @@ class Claims(Base):
         self.assertEqual(self.shop.billed, [])
 
 
+
+
+class CountedOnce(Base):
+    """Each line of a remittance counts once on its claim, however often Match is pressed. Claims
+    A and B of 100.00 to claim, sent; every figure here is worked out by hand."""
+
+    def setUp(self):
+        super().setUp()
+        for n in "AB":
+            self.shop.add("PP ICP Claim", name=f"GEN-{n}", claim_ref=f"GEN-{n}", sale=n, sale_doctype="POS Invoice",
+                          status="Submitted", payer="GEN-INS", payer_share="100.00", received="0", billed_back="0",
+                          resubmissions=0, returns=None, member_number="GEN-000123", prescription="RX-77", lines=[{"line_id": "r1", "item_code": "I", "payer_share": "100.00"}])
+
+    def remit(self, name, *lines, **kw):
+        """A remittance as the clerk types it: ("A", 60) a payment, ("A", "card expired") a rejection."""
+        rows = [{"name": f"{name}-{i}", "claim_ref": f"GEN-{c}", "paid": 0 if isinstance(p, str) else p,
+                 "rejected": int(isinstance(p, str)), "reason": p if isinstance(p, str) else None}
+                for i, (c, p) in enumerate(lines)]
+        self.shop.add("PP ICP Remittance", **{"name": name, "payer": "GEN-INS", "status": "Open",
+                                              "creation": "2026-10-23 10:00:00", "lines": rows} | kw)
+        return self.shop.find("PP ICP Remittance", name)
+
+    def match(self, name):
+        return self.call("/icp/press/remit", press("PP ICP Remittance", name), "remit")[1]["message"]["body"]
+
+    def claim(self, n="A"):
+        return self.shop.find("PP ICP Claim", f"GEN-{n}")
+
+    def is_(self, n, status, received):
+        self.assertEqual((self.claim(n)["status"], Decimal(str(self.claim(n)["received"]))), (status, Decimal(received)))
+
+    def bill(self, n="A"):
+        """What *Bill to the customer* bills, or the words that refuse it."""
+        self.call("/icp/press/billback", press("PP ICP Claim", f"GEN-{n}"), "billback")
+        return self.shop.billed[-1]["amount"] if self.claim(n)["status"] == "Billed to patient" else None
+
+    def test_a_second_press_counts_nothing_and_the_shortfall_is_billed_whole(self):
+        for paid, status, left in ((100, "Paid", None), (60, "Short paid", "40.00"), (30, "Short paid", "70.00")):
+            with self.subTest(paid=paid):
+                self.setUp()
+                self.remit("R1", ("A", paid))
+                self.assertEqual([self.match("R1"), self.match("R1"), self.match("R1")], ["1 of 1 lines matched."] * 3)
+                self.is_("A", status, paid)
+                (line,) = self.shop.find("PP ICP Remittance", "R1")["lines"]
+                self.assertEqual((line["expected"], line["result"]), ("100.00", status))
+                self.assertEqual(self.bill(), left)
+
+    def test_a_press_cut_off_half_way_is_finished_by_the_next(self):
+        r = self.remit("R1", ("A", 30), ("B", 30))
+        save = self.shop.update
+
+        def cut(url, key, doctype, name, values, **k):
+            if doctype == "PP ICP Remittance":                      # the claims are saved, the remittance is not
+                raise app.ShopUnreadable("cut off")
+            return save(url, key, doctype, name, values, **k)
+        self.shop.update = cut
+        code, _ = self.call("/icp/press/remit", press("PP ICP Remittance", "R1"), "remit")
+        self.assertEqual((code, r["status"], r["lines"][0].get("result")), (503, "Open", None))
+        self.is_("A", "Short paid", 30)
+        self.shop.update = save
+        self.assertEqual(self.match("R1"), "2 of 2 lines matched.")
+        self.is_("A", "Short paid", 30)
+        self.is_("B", "Short paid", 30)
+        self.assertEqual([l["result"] for l in r["lines"]], ["Short paid (still 70.00 due)"] * 2)
+        self.assertEqual((self.bill("A"), self.bill("B")), ("70.00", "70.00"))
+
+    def test_a_large_remittance_stops_before_the_desk_does_and_the_next_presses_go_on(self):
+        self.addCleanup(setattr, app, "AT_ONCE", app.AT_ONCE)
+        app.AT_ONCE = 1
+        r = self.remit("R1", ("A", 30), ("B", 30))
+        clock, real, one = [0.0], app.time.monotonic, self.shop.get_one
+
+        def slow(url, key, doctype, name):
+            clock[0] += 4.0 * (doctype == "PP ICP Claim")
+            return one(url, key, doctype, name)
+        self.shop.get_one, app.time.monotonic = slow, lambda: clock[0]
+        self.addCleanup(setattr, app.time, "monotonic", real)
+        self.shop.add("PP ICP Claim", **dict(self.claim("B"), name="GEN-C", claim_ref="GEN-C", sale="C"))
+        r["lines"].append(dict(r["lines"][0], name="R1-2", claim_ref="GEN-C"))
+        self.assertEqual(self.match("R1"), "2 of 3 lines matched. 1 claim left: press Match again.")
+        self.assertEqual((r["status"], r["lines"][2]["result"]), ("Partly matched", None))
+        self.assertEqual(self.match("R1"), "3 of 3 lines matched.")
+        self.assertEqual(r["status"], "Matched")
+        for n in "ABC":
+            self.is_(n, "Short paid", 30)
+        self.assertEqual(clock[0], 12.0)                # a claim counted, its line saying so, is not read again
+
+    def test_a_claim_that_cannot_be_saved_waits_and_the_others_are_matched(self):
+        r = self.remit("R1", ("A", 30), ("B", 30))
+        save = self.shop.update
+
+        def refuse(url, key, doctype, name, values, **k):
+            if name == "GEN-A":
+                raise app.ShopUnreadable("the shop answered 417")
+            return save(url, key, doctype, name, values, **k)
+        self.shop.update = refuse
+        self.assertEqual(self.match("R1"), "1 of 2 lines matched. 1 claim left: press Match again.")
+        self.assertEqual([l["result"] for l in r["lines"]], [None, "Short paid"])
+        self.shop.update = save
+        self.assertEqual(self.match("R1"), "2 of 2 lines matched.")
+        self.is_("A", "Short paid", 30)
+        self.is_("B", "Short paid", 30)
+
+    def test_a_save_that_reached_the_store_but_did_not_answer_counts_once(self):
+        r = self.remit("R1", ("A", 60))
+        save = self.shop.update
+
+        def lost(url, key, doctype, name, values, **k):
+            save(url, key, doctype, name, values, **k)
+            if doctype == "PP ICP Claim":
+                raise app.ShopUnreadable("timed out")
+        self.shop.update = lost
+        self.assertEqual(self.match("R1"), "0 of 1 lines matched. 1 claim left: press Match again.")
+        self.shop.update = save
+        self.assertEqual((self.match("R1"), r["status"]), ("1 of 1 lines matched.", "Matched"))
+        self.is_("A", "Short paid", 60)
+
+    def test_a_claim_another_person_saved_meanwhile_waits_for_the_next_press(self):
+        self.remit("R1", ("A", 60))
+        self.remit("R2", ("A", 40))
+        one, waiting = self.shop.get_one, ["R2"]
+
+        def both(url, key, doctype, name):
+            """R2 is matched at another desk between this press's read of the claim and its save."""
+            got = one(url, key, doctype, name)
+            if doctype == "PP ICP Claim" and waiting:
+                self.match(waiting.pop())
+            return got
+        self.shop.get_one = both
+        self.assertEqual(self.match("R1"), "0 of 1 lines matched. 1 claim left: press Match again.")
+        self.is_("A", "Short paid", 40)
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched.")
+        self.is_("A", "Paid", 100)
+
+    def test_a_line_on_the_wrong_claim_corrected_moves_only_what_it_gave(self):
+        self.remit("R0", ("A", 25))
+        self.match("R0")
+        r = self.remit("R1", ("A", 60))
+        self.match("R1")
+        self.is_("A", "Short paid", 85)
+        r["lines"][0]["claim_ref"] = "GEN-B"
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched. A: Received was 85.00, now 25.00.")
+        self.is_("A", "Short paid", 25)
+        self.is_("B", "Short paid", 60)
+        self.assertEqual((r["lines"][0]["expected"], r["lines"][0]["result"]), ("100.00", "Short paid"))
+        self.assertEqual((self.bill("A"), self.bill("B")), ("75.00", "40.00"))
+
+    def test_the_wrong_claim_goes_back_to_waiting_for_the_payer(self):
+        for was in (100, 60, "card expired"):
+            for sent_again in (0, 1):
+                with self.subTest(was=was, sent_again=sent_again):
+                    self.setUp()
+                    self.claim().update(status="Resubmitted" if sent_again else "Submitted", resubmissions=sent_again)
+                    r = self.remit("R1", ("A", was))
+                    self.match("R1")
+                    self.assertIn(self.claim()["status"], ("Paid", "Short paid", "Rejected"))
+                    r["lines"][0]["claim_ref"] = "GEN-B"
+                    self.match("R1")
+                    self.is_("A", "Resubmitted" if sent_again else "Submitted", 0)
+                    self.assertFalse(self.claim()["rejection_reason"])
+                    self.assertIsNone(self.bill())                      # the payer has not answered it yet
+
+    def test_a_second_rejection_on_the_wrong_claim_leaves_the_first_answered(self):
+        self.remit("R1", ("A", "card expired"))
+        self.match("R1")
+        self.claim().update(status="Resubmitted", resubmissions=1)
+        r = self.remit("R2", ("A", "not covered"))
+        self.match("R2")
+        self.is_("A", "Rejected", 0)
+        r["lines"][0]["claim_ref"] = "GEN-B"
+        self.assertEqual(self.match("R2"), "1 of 1 lines matched. A is Resubmitted.")
+        self.is_("A", "Resubmitted", 0)
+        self.is_("B", "Rejected", 0)
+
+    def test_a_line_that_named_no_claim_corrected_counts_and_the_right_ones_do_not_count_again(self):
+        r = self.remit("R1", ("A", 30), ("X", 60))
+        self.assertEqual((self.match("R1"), r["status"]), (
+            "1 of 2 lines matched. 1 line names no claim of this payer: correct, save and press Match again.", "Partly matched"))
+        r["lines"][1]["claim_ref"] = "GEN-B"
+        self.assertEqual((self.match("R1"), r["status"]), ("2 of 2 lines matched.", "Matched"))
+        self.is_("A", "Short paid", 30)
+        self.is_("B", "Short paid", 60)
+
+    def test_an_amount_corrected_takes_the_place_of_the_first(self):
+        r = self.remit("R1", ("A", 60))
+        self.match("R1")
+        for paid, status in ((70, "Short paid"), (100, "Paid"), (40, "Short paid")):
+            r["lines"][0]["paid"] = paid
+            self.match("R1")
+            self.is_("A", status, paid)
+            self.assertEqual(r["lines"][0]["expected"], "100.00")
+        self.assertEqual(self.bill(), "60.00")
+
+    def test_two_remittances_on_one_claim_add_once_each(self):
+        for first, then, status, left in ((30, 50, "Short paid", "20.00"), (60, 40, "Paid", None)):
+            with self.subTest(first=first):
+                self.setUp()
+                self.remit("R1", ("A", first))
+                r2 = self.remit("R2", ("A", then))
+                for name in ("R1", "R2", "R1", "R2"):
+                    self.match(name)
+                self.is_("A", status, first + then)
+                self.assertEqual(Decimal(r2["lines"][0]["expected"]), 100 - first)
+                self.assertEqual(self.bill(), left)
+
+    def test_a_rejection_answered_by_sending_the_claim_again_does_not_reject_it_twice(self):
+        self.remit("R1", ("A", "card expired"))
+        self.match("R1")
+        self.is_("A", "Rejected", 0)
+        self.call("/icp/press/ready", press("PP ICP Claim", "GEN-A"), "ready")
+        self.assertEqual((self.claim()["status"], self.claim()["resubmissions"]), ("Ready", 1))
+        self.claim()["status"] = "Resubmitted"                      # the next claims file sends it
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched.")
+        self.is_("A", "Resubmitted", 0)
+        self.assertIsNone(self.bill())
+        self.remit("R2", ("A", "not covered"))                      # the payer's own second answer still counts
+        self.match("R2")
+        self.is_("A", "Rejected", 0)
+        self.assertEqual((self.claim()["rejection_reason"], self.bill()), ("not covered", "100.00"))
+
+    def test_a_return_between_two_presses_keeps_its_note_and_the_customer_owes_the_rest(self):
+        for corrected, left in ((60, "20.00"), (50, "30.00")):
+            with self.subTest(corrected=corrected):
+                self.setUp()
+                r = self.remit("R1", ("A", 60))
+                self.match("R1")
+                c = self.claim()
+                c.update(payer_share="80.00", returns=c["returns"] + "\nRET-1")
+                r["lines"][0]["paid"] = corrected
+                self.match("R1")
+                self.is_("A", "Short paid", corrected)
+                self.assertIn("RET-1", c["returns"].split("\n"))
+                self.assertEqual(self.bill(), left)
+
+    def test_a_remittance_deleted_and_keyed_again_counts_once(self):
+        self.remit("R1", ("A", 60))
+        self.match("R1")
+        self.shop.rows("PP ICP Remittance").clear()
+        self.remit("R2", ("A", 60))
+        self.assertEqual(self.match("R2"), "1 of 1 lines matched.")
+        self.is_("A", "Short paid", 60)
+
+    def test_a_claim_billed_to_the_customer_is_never_reopened_only_said(self):
+        r = self.remit("R1", ("A", 60))
+        self.match("R1")
+        self.assertEqual(self.bill(), "40.00")
+        r["lines"][0]["claim_ref"] = "GEN-B"
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched. "
+                         "A: Received was 60.00, now 0.00, already billed to the customer: check it.")
+        self.is_("A", "Billed to patient", 0)
+
+    def test_a_billed_claim_with_another_payment_left_is_not_reopened(self):
+        self.remit("R0", ("A", 25))
+        r = self.remit("R1", ("A", 35))
+        self.match("R0")
+        self.match("R1")
+        self.assertEqual(self.bill(), "40.00")
+        r["lines"][0]["claim_ref"] = "GEN-B"
+        self.match("R1")
+        self.is_("A", "Billed to patient", 25)
+
+    def test_the_bill_waits_when_a_deleted_remittance_had_paid(self):
+        self.remit("R1", ("A", 60))
+        self.match("R1")
+        self.shop.rows("PP ICP Remittance").clear()         # it was B's payment: deleted, and keyed again for B
+        self.remit("R2", ("B", 60))
+        self.match("R2")
+        out = self.call("/icp/press/billback", press("PP ICP Claim", "GEN-A"), "billback")[1]["message"]
+        self.assertEqual((out["body"], out["level"]), ("Nothing was billed: A: Received was 60.00, now 0.00. "
+                         "Check the claim, then press again if it is still to bill.", "warning"))
+        self.is_("A", "Submitted", 0)
+        self.assertIsNone(self.bill())                      # the payer has not answered it
+        self.assertEqual(self.bill("B"), "40.00")
+
+    def test_a_claim_paid_after_all_is_paid_whatever_a_second_remittance_rejected(self):
+        r = self.remit("R1", ("A", 40))
+        self.remit("R2", ("A", "the rest is not covered"))
+        self.match("R1")
+        self.match("R2")
+        self.is_("A", "Short paid", 40)
+        r["lines"][0]["paid"] = 100
+        self.match("R1")
+        self.is_("A", "Paid", 100)
+        self.assertEqual(r["lines"][0]["result"], "Paid")
+
+    def test_a_rejection_ticked_by_mistake_and_made_ready_is_put_right_whole(self):
+        r = self.remit("R1", ("A", "ticked by mistake"))
+        self.match("R1")
+        self.call("/icp/press/ready", press("PP ICP Claim", "GEN-A"), "ready")
+        self.assertEqual((self.claim()["status"], self.claim()["resubmissions"]), ("Ready", 1))
+        r["lines"][0].update(rejected=0, paid=100)
+        self.match("R1")
+        self.is_("A", "Paid", 100)                          # never in the next file
+        self.assertEqual(self.claim()["resubmissions"], 0)
+
+    def test_a_rejected_line_added_to_a_matched_remittance_rejects_a_claim_sent_again(self):
+        self.claim().update(status="Resubmitted", resubmissions=1)
+        r = self.remit("R1", ("B", 100))
+        self.match("R1")
+        r["lines"].append(dict(r["lines"][0], name="R1-1", claim_ref="GEN-A", paid=0, rejected=1, reason="again",
+                               result=None))
+        self.match("R1")
+        self.is_("A", "Rejected", 0)
+
+    def test_a_payment_on_a_claim_not_sent_yet_is_kept_and_comes_off_when_corrected(self):
+        self.claim().update(status="Ready")
+        self.remit("R0", ("A", 25))
+        self.match("R0")
+        r = self.remit("R1", ("A", 60))
+        self.match("R1")
+        self.is_("A", "Ready", 85)
+        self.assertEqual(r["lines"][0]["result"], "Short paid recorded on a claim that is Ready: check it")
+        r["lines"][0]["claim_ref"] = "GEN-B"
+        self.match("R1")
+        self.is_("A", "Ready", 25)
+
+    def test_the_answer_fits_the_desks_window_whatever_changed(self):
+        for i in range(30):
+            self.shop.add("PP ICP Claim", **dict(self.claim(), name=f"GEN-{i}", claim_ref=f"GEN-{i}", sale=f"WLD-26-{i:06d}"))
+        r = self.remit("R1", *[(i, 60) for i in range(30)])
+        self.match("R1")
+        for l in r["lines"]:
+            l["claim_ref"] = "GEN-X"
+        body = self.match("R1")
+        self.assertLessEqual(len(body), 280)
+        self.assertIn("30 lines name no claim of this payer", body)
+        self.assertRegex(body, r"now 0\.00\. \d+ more claims changed\.$")
+
+    def test_a_claim_billed_to_the_customer_is_said_first(self):
+        for i in range(30):
+            self.shop.add("PP ICP Claim", **dict(self.claim(), name=f"GEN-{i}", claim_ref=f"GEN-{i}", sale=f"WLD-26-{i:06d}"))
+        r = self.remit("R1", *[(i, 60) for i in range(30)])
+        self.match("R1")
+        self.bill(29)
+        for l in r["lines"]:
+            l["claim_ref"] = "GEN-X"
+        self.assertIn("WLD-26-000029: Received was 60.00, now 0.00, already billed to the customer: check it.",
+                      self.match("R1"))
+
+    def test_every_press_goes_on_even_where_the_remittances_own_save_fails(self):
+        self.addCleanup(setattr, app, "AT_ONCE", app.AT_ONCE)
+        app.AT_ONCE = 1
+        self.remit("R1", ("A", 30), ("B", 30))
+        clock, real, one, save = [0.0], app.time.monotonic, self.shop.get_one, self.shop.update
+
+        def slow(url, key, doctype, name):
+            clock[0] += 7.0 * (doctype == "PP ICP Claim")               # one claim a press
+            return one(url, key, doctype, name)
+
+        def never(url, key, doctype, name, values, **k):
+            if doctype == "PP ICP Remittance":
+                raise app.ShopUnreadable("timed out")
+            return save(url, key, doctype, name, values, **k)
+        self.shop.get_one, self.shop.update, app.time.monotonic = slow, never, lambda: clock[0]
+        self.addCleanup(setattr, app.time, "monotonic", real)
+        for _ in range(2):
+            self.call("/icp/press/remit", press("PP ICP Remittance", "R1"), "remit")
+        self.is_("A", "Short paid", 30)
+        self.is_("B", "Short paid", 30)
+
+    # ── claims an earlier version counted: Received with no note of what it holds
+
+    def before(self, received, status, *lines, **kw):
+        """A remittance an earlier version matched (as often as it was pressed), and claim A as it left it."""
+        r = self.remit("R1", *lines, status="Matched")
+        for l in r["lines"]:
+            l.update(result=status)
+        self.claim().update(received=received, status=status, **kw)
+
+    def test_a_claim_counted_twice_before_is_put_right_by_the_next_press(self):
+        self.before(120, "Paid", ("A", 60))
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched. A: Received was 120.00, now 60.00.")
+        self.is_("A", "Short paid", 60)
+        self.assertEqual((self.match("R1"), self.bill()), ("1 of 1 lines matched.", "40.00"))
+
+    def test_a_claim_counted_once_before_is_not_counted_again(self):
+        self.before(60, "Paid", ("A", 60))                          # settled as it stands
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched.")
+        self.is_("A", "Paid", 60)
+
+    def test_a_later_payment_of_a_claim_counted_before_adds_to_what_the_first_paid(self):
+        self.before(120, "Paid", ("A", 60))
+        self.remit("R2", ("A", 15))
+        self.assertEqual(self.match("R2"), "1 of 1 lines matched. A: Received was 120.00, now 75.00.")
+        self.is_("A", "Short paid", 75)
+        self.match("R1")
+        self.is_("A", "Short paid", 75)
+
+    def test_a_rejection_matched_before_and_answered_does_not_reject_again(self):
+        self.before(0, "Rejected", ("A", "card expired"), resubmissions=1)
+        self.claim()["status"] = "Resubmitted"
+        self.match("R1")
+        self.is_("A", "Resubmitted", 0)
+
+    def test_a_rejection_answered_stays_answered_when_the_remittance_is_known_by_another_claim(self):
+        # B was rejected and sent again under an earlier version; A's note names the old remittance before it is pressed
+        self.before(120, "Paid", ("A", 60), ("B", "card expired"))
+        self.claim("B").update(status="Resubmitted", resubmissions=1)
+        self.remit("R2", ("A", 10))
+        self.match("R2")
+        self.match("R1")
+        self.is_("A", "Short paid", 70)
+        self.is_("B", "Resubmitted", 0)
+
+    def test_a_claim_an_earlier_version_rejected_twice_waits_for_the_payer_again(self):
+        self.before(0, "Rejected", ("A", "card expired"), resubmissions=1)
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched. A is Resubmitted.")
+        self.is_("A", "Resubmitted", 0)
+
+    def test_nothing_is_billed_from_what_an_earlier_version_counted_wrong(self):
+        for received, status, line, kw, then, left in (
+                (60, "Short paid", ("A", 30), {}, ("Short paid", 30), "70.00"),             # 30 counted twice
+                (120, "Paid", ("A", 60), {}, ("Short paid", 60), "40.00"),
+                (60, "Short paid", ("B", 30), {}, ("Submitted", 0), None),                  # its line was B's, corrected
+                (0, "Rejected", ("A", "expired"), {"resubmissions": 1}, ("Resubmitted", 0), None)):
+            with self.subTest(received=received, line=line):
+                self.setUp()
+                self.before(received, status, line, **kw)
+                self.assertIsNone(self.bill())
+                self.is_("A", *then)
+                self.assertEqual(self.bill(), left)
+
+    def test_a_claim_an_earlier_version_rejected_once_is_billed_at_the_first_press(self):
+        self.before(0, "Rejected", ("A", "expired"))
+        self.assertEqual(self.bill(), "100.00")
+
+    def test_a_press_an_earlier_version_left_half_done_counts_once(self):
+        r = self.remit("R1", ("A", 60), ("B", 30))                  # its status is still Open, its lines blank
+        self.claim().update(received=60, status="Short paid")
+        self.assertEqual(self.match("R1"), "2 of 2 lines matched.")
+        self.is_("A", "Short paid", 60)
+        self.is_("B", "Short paid", 30)
+        self.assertEqual(r["status"], "Matched")
 
 
 class MixedSale(Base):

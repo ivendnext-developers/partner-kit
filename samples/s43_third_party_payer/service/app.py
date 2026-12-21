@@ -9,7 +9,7 @@ for the claims clerk (standard library only).
     POST /icp/press/file       Desk button *Make the claims file* on a Payer (``desk_action/1``): every Ready claim of
                                that payer into one Claim Batch (a CSV, also attached to the batch as a private file),
                                each then Submitted (Resubmitted if corrected)
-    POST /icp/press/remit      Desk button *Match* on a Remittance (``desk_action/1``): each line against its claim
+    POST /icp/press/remit      Desk button *Match* on a Remittance (``desk_action/1``): each line against its claim, once
     POST /icp/press/ready      Desk button *Mark ready* on a Claim: Ready once complete (a corrected rejection goes again)
     POST /icp/press/settle     Desk button *Settle as it stands* on a short-paid Claim: Paid, the shortfall left
     POST /icp/press/billback   Desk button *Bill to the customer* on a rejected or short-paid Claim (``desk_action/1``):
@@ -51,6 +51,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,6 +73,12 @@ READ_TIMEOUT = 2.0      # the door waits at most 5 s for an answer; each read he
 ANSWER_BY = 4.0         # past it the service answers 503 (the door says the payer cannot be reached) rather than late
 FEED_PAGE = 500         # events read at a time by *Build claims* (the feed's most); a press past PRESS_BY seconds stops
 PRESS_BY = 8.0          # and says so (a Desk button waits 10 s)
+MATCH_BY = 6.0          # *Match* starts no claim after this many seconds, less one for every 1,000 lines: the remittance's
+SAVE_BY = 9.0           # own save comes last, writes every line (2.2 s for 1,500 on a busy site) and has until this
+AT_ONCE = 4             # claims matched side by side
+BILLED = ", already billed to the customer: check it"     # said first: only a person can put that right
+SAID_MAX = 230          # *Match*'s answer, which the door cuts at 280 characters
+WRITTEN = ("status", "received", "rejection_reason", "returns", "resubmissions")    # what *Match* writes on a claim, in one save
 NAMES_PER_READ = 100    # sales asked for by name in one list read (the names travel in the address)
 LINES_MAX = 200
 #        route                   (secret key, point)
@@ -129,14 +136,14 @@ def _message(body: str, level: str = "info") -> dict:
 class ShopApi:
     """The shop's record API with the app's own key. Swapped for a stand-in in the tests."""
 
-    def _call(self, url, key, method, path, query=None, body=None, missing=False, refusal=False):
+    def _call(self, url, key, method, path, query=None, body=None, missing=False, refusal=False, wait=READ_TIMEOUT):
         q = f"?{urllib.parse.urlencode(query)}" if query else ""
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(f"{url.rstrip('/')}{path}{q}", data=data, method=method,
                                      headers={"Authorization": f"token {key}", "Accept": "application/json",
                                               "Content-Type": "application/json"})
         try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=READ_TIMEOUT) as r:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=wait) as r:
                 return json.loads(r.read() or b"{}") or {}
         except urllib.error.HTTPError as e:
             code = e.code
@@ -168,8 +175,8 @@ class ShopApi:
     def insert(self, url, key, doctype, doc):
         return self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc)
 
-    def update(self, url, key, doctype, name, values):
-        return self._call(url, key, "PUT", "/api/resource/" + _q(doctype) + "/" + _q(name), body=values)
+    def update(self, url, key, doctype, name, values, wait=READ_TIMEOUT):
+        return self._call(url, key, "PUT", "/api/resource/" + _q(doctype) + "/" + _q(name), body=values, wait=wait)
 
     def feed(self, url, key, call, body):
         """The event feed's door (tools/feed_client's DoorFeed: events · done · failed, each a POST)."""
@@ -455,7 +462,7 @@ class Service:
             claim["lines"] = [dict(l, line_id=l.get("line_id")) for l in claim.get("lines") or []]
             K.apply_return(claim, split)
             self.api.update(shop["url"], shop["key"], self.dt("Claim"), claim["name"], {
-                "payer_share": claim["payer_share"], "status": claim["status"],
+                "payer_share": claim["payer_share"], "status": claim["status"], "modified": claim.get("modified"),
                 "returns": "\n".join(filter(None, [claim.get("returns"), name])),
                 "lines": K.rows(claim["lines"])})
             return "reduced"
@@ -517,32 +524,133 @@ class Service:
         return bool(doc) and int(doc.get("docstatus") or 0) == 1 and bool(self.record(shop, doc).get(DOOR["journal"]))
 
     def match(self, shop, remit_name) -> dict:
-        """A payer's remittance against its claims: every line of one claim summed first, then settled once."""
-        remit = self._one(shop, self.dt("Remittance"), remit_name)
+        """A payer's remittance against its claims, each line counted once however often this is pressed. A claim keeps
+        what it counted from each remittance beside its *Received*, in one save (claims.count), so a press cut off half
+        way is finished by the next, and a corrected line takes the place of what it counted before: the claim it named
+        first is found by its note and loses that alone. The press stops before the Desk stops waiting."""
+        t0, claim, remittance = time.monotonic(), self.dt("Claim"), self.dt("Remittance")
+        remit = self._one(shop, remittance, remit_name)
         if not remit:
             raise ValueError("no such remittance")
-        rows = remit.get("lines") or []
-        per, unknown = {}, 0
+        rows, per = remit.get("lines") or [], {}
         for r in rows:
             per.setdefault(r.get("claim_ref"), []).append(r)
-        for ref, mine in per.items():
-            c = self._one(shop, self.dt("Claim"), ref)
-            if not c or c.get("payer") != remit.get("payer"):   # an unknown reference, or another payer's claim
+        # the claims that counted this remittance, in one read (each was saved after the remittance was made)
+        held = {c["name"]: K.counted(c)[remit_name] for c in self._list(
+            shop, claim, ["name", "returns"], [["returns", "like", f"%{remit_name}: %"],
+                                               ["modified", ">=", remit.get("creation")]])
+                if remit_name in K.counted(c)}
+        # matched before, and no line has moved to another claim since: a rejection its claim does not note is an earlier
+        # version's
+        before = remit.get("status") in ("Matched", "Partly matched") and not set(held) - set(per)
+
+        def one(ref):
+            """(how many of its lines are matched, a word for the clerk), or None when it waits for the next press."""
+            mine = per.get(ref) or []
+            if mine and held.get(ref) == K.said(mine) and all(r.get("result") for r in mine):
+                return len(mine), ""                    # counted, and its lines say so
+            if time.monotonic() - t0 >= MATCH_BY - len(rows) / 1000:
+                return None
+            c = self._one(shop, claim, ref)
+            ours = bool(mine and c) and c.get("payer") == remit.get("payer")
+            if not ours and ref not in held:            # an unknown reference, or another payer's claim
                 for r in mine:
                     r.update(expected="0", result="Unmatched")
-                unknown += len(mine)
-                continue
-            due = C.D(c["payer_share"]) - C.D(c.get("received"))
-            result = K.settle(c, sum((C.D(r.get("paid")) for r in mine), C.ZERO),
-                              all(r.get("rejected") for r in mine),
-                              next((r.get("reason") for r in mine if r.get("reason")), None))
+                return 0, ""
+            was, says = dict(c), {"expected": "0", "result": "Unmatched"}
+            if ours:
+                changed = self.put_right(shop, c, before and K.said(mine) == K.REFUSED, remit_name)
+                others = K.paid_by({n: w for n, w in K.counted(c).items() if n != remit_name})
+                result = K.count(c, remit_name, mine) or K.standing(c)
+                says = {"expected": str(C.D(c["payer_share"]) - others), "result": result}
+            else:                                       # a corrected line names it no more
+                changed = bool(K.take_back(c, remit_name))
+            if any(c.get(k) != was.get(k) for k in WRITTEN):
+                self.save(shop, c)
             for r in mine:
-                r.update(expected=str(due), result=result)
-            self.api.update(shop["url"], shop["key"], self.dt("Claim"), c["name"], {
-                k: c.get(k) for k in ("status", "received", "rejection_reason")})
-        self.api.update(shop["url"], shop["key"], self.dt("Remittance"), remit_name, {
-            "status": "Matched" if not unknown else "Partly matched", "lines": K.rows(rows)})
-        return {"text": f"{len(rows) - unknown} of {len(rows)} lines matched."}
+                r.update(says)
+            return len(mine) if ours else 0, self.told(was, c) if changed else ""
+
+        def safe(ref):
+            """``one``, or None when this claim waits for the next press: no time left, or the store refused its save
+            (another person's save came between the read and this one). The others go on."""
+            out = None
+            try:
+                out = one(ref)
+            except ShopUnreadable as e:
+                sys.stderr.write(json.dumps({"error": str(e)}) + "\n")
+            for r in per.get(ref) or [] if out is None and not before else []:
+                r["result"] = None
+            return out
+
+        # the claims not counted yet first, so every press goes on even where the remittance's own save fails
+        refs = sorted([*per, *(ref for ref in held if ref not in per)], key=lambda ref: ref in per and ref in held)
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:       # each claim is two round trips to the store
+            got = list(pool.map(safe, refs))
+        matched, words = sum(g[0] for g in got if g), sorted((g[1] for g in got if g and g[1]), key=lambda w: BILLED not in w)
+        left, astray = sum(g is None for g in got), sum(r.get("result") == "Unmatched" for r in rows)
+        self.api.update(shop["url"], shop["key"], remittance, remit_name, {
+            "status": "Matched" if matched == len(rows) and not left else "Partly matched", "lines": K.rows(rows)},
+            wait=max(READ_TIMEOUT, SAVE_BY - (time.monotonic() - t0)))
+        text = f"{matched} of {len(rows)} lines matched."
+        if left:
+            text += f" {left} claim{'s' * (left > 1)} left: press Match again."
+        if astray:
+            text += (f" {astray} lines name" if astray > 1 else " 1 line names") + \
+                " no claim of this payer: correct, save and press Match again."
+        for i, w in enumerate(words):
+            if len(text) + len(w) > SAID_MAX:
+                text += f" {len(words) - i} more claims changed."
+                break
+            text += f" {w}."
+        return {"text": text}
+
+    def save(self, shop, c, fields=WRITTEN) -> None:
+        """A claim's figures, worked out from the copy read: the store refuses them when the claim was saved since."""
+        self.api.update(shop["url"], shop["key"], self.dt("Claim"), c["name"],
+                        {k: c.get(k) for k in fields} | {"modified": c.get("modified")})
+
+    def put_right(self, shop, c, unnoted, but=None) -> bool:
+        """Before a claim's *Received* is used: what an earlier version counted, and kept no note of, is noted once
+        (``unnoted``: a rejection too), and what a remittance deleted since had paid is taken off. True when that changed
+        the claim. ``but`` is the remittance being matched."""
+        was = (C.D(c.get("received")), c["status"])
+        if was[0] != K.paid_by(K.counted(c)) or unnoted and not K.counted(c):
+            K.recount(c, self.seen(shop, c["name"]))
+        for name in self.deleted(shop, [n for n in K.counted(c) if n != but]):
+            K.take_back(c, name)
+        return was != (C.D(c.get("received")), c["status"])
+
+    @staticmethod
+    def told(was, c) -> str:
+        """A claim that was put right, in words; nothing when it ends as it was."""
+        had, now = C.D(was.get("received")), C.D(c.get("received"))
+        if had == now and was["status"] == c["status"]:
+            return ""
+        text = f"{K.file_ref(c)}: Received was {K.money(had)}, now {K.money(now)}" if had != now else \
+            f"{K.file_ref(c)} is {c['status']}"
+        return text + (BILLED if c["status"] == K.BILLED else "")
+
+    def seen(self, shop, ref) -> dict:
+        """The matched remittances that name a claim, {remittance: its lines for the claim}: what an earlier version
+        counted on it, once or more."""
+        line = self.dt("Remittance Line")
+        names = {r["name"] for r in self._list(shop, self.dt("Remittance"), ["name"], [
+            [line, "claim_ref", "=", ref], ["status", "!=", "Open"]])}
+        out = {}
+        for r in filter(None, (self._one(shop, self.dt("Remittance"), n) for n in sorted(names))):
+            mine = [l for l in r.get("lines") or [] if l.get("claim_ref") == ref and l.get("result")
+                    and l["result"] != "Unmatched"]
+            if mine:
+                out[r["name"]] = mine
+        return out
+
+    def deleted(self, shop, names) -> list:
+        """Of the remittances a claim has counted, those the clerk has deleted since (and keyed again, as a rule)."""
+        if not names:
+            return []
+        have = {r["name"] for r in self._list(shop, self.dt("Remittance"), ["name"], [["name", "in", names]])}
+        return [n for n in names if n not in have]
 
     def move_claim(self, shop, claim_name, to) -> dict:
         """The clerk's two moves (a claim's status is never typed): Ready once complete (a rejected one corrected goes
@@ -567,6 +675,11 @@ class Service:
         c = self._one(shop, self.dt("Claim"), claim_name)
         if not c:
             raise ValueError("no such claim")
+        was = dict(c)
+        if self.put_right(shop, c, c["status"] == K.REJECTED):      # never bill from a payment counted twice, or taken off
+            self.save(shop, c)
+            return {"text": f"Nothing was billed: {self.told(was, c)}. Check the claim, then press again if it is still "
+                            "to bill.", "level": "warning"}
         try:
             K.move(c, K.BILLED)                             # refuses a claim the flow does not allow, or nothing due
         except ValueError as e:
