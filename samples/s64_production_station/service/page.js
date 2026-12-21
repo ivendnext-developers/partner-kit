@@ -55,6 +55,8 @@
           no_main: "Type the weight of {item}.", too_much: "The cuts weigh more than the carcass used. Check the weights.",
           short: "The counter does not hold enough for this ({item}). Post what was made first, or tell your lead.",
           engine: "iVendNext did not take this entry ({item}). Tell your lead.", no_counter: "This station's counter is not set up. Tell your lead.",
+          whole: "{item} or an ingredient is counted whole. The recipe makes {n} at a time: type {n}, or a number that uses whole ones.",
+          wholeItem: "Something here ({item}) is counted whole. Type whole numbers.",
           no_cart: "This station records production, not tags.",
           no_type: "iVendNext has no stock entry type for this yet. Tell your lead (a Stock Entry Type of that purpose)." },
     es: { pickWorker: "Toque su nombre", changeWorker: "Cambiar de persona", thisWeek: "Esta semana: {colour}", today: "Hoy: {colour}",
@@ -99,6 +101,8 @@
           short: "El mostrador no tiene suficiente para esto ({item}). Registre primero lo hecho, o avise a su responsable.",
           engine: "iVendNext no aceptó esta entrada ({item}). Avise a su responsable.",
           no_counter: "El mostrador de esta estación no está configurado. Avise a su responsable.",
+          whole: "{item} o un ingrediente se cuenta por unidades enteras. La receta hace {n} a la vez: escriba {n}, o un número que use unidades enteras.",
+          wholeItem: "Algo aquí ({item}) se cuenta por unidades enteras. Escriba números enteros.",
           no_cart: "Esta estación registra producción, no etiquetas.",
           no_type: "iVendNext aún no tiene un tipo de entrada para esto. Avise a su responsable (un tipo de entrada de stock con ese propósito)." }
   };
@@ -355,7 +359,9 @@
 
   function refused(a) {
     if (a.state === "refused" && WORDS.en[a.why]) {
-      note(a.why, { colour: a.colour || "", category: a.category || "", place: a.place || "", item: a.item || "" });
+      // 0.5.0: refused because a part of something counted whole would be left (a page opened earlier says the engine's words)
+      note(a.whole ? (a.n ? "whole" : "wholeItem") : a.why,
+           { colour: a.colour || "", category: a.category || "", place: a.place || "", item: a.item || "", n: a.n || "" });
       if (a.why === "no_price" || a.why === "no_place" || a.why === "no_worker") read();
     } else note(WORDS.en[a.state] ? a.state : "unavailable");
   }

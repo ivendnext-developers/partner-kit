@@ -1,6 +1,6 @@
 """A stand-in for the retailer's iVendNext, for S64's service tests: the record API (filters, grouped reads, ``modified``
-checks, a unique field), the till's partner calls the service makes (get_count, bulk_update, run_report's POS Sale
-Report) and the engine's label encoder and barcode reader, with a price-in-barcode mask like a thrift shop's: two start
+checks, a unique field, the till's lines by their mode), the till's partner calls the service makes (get_count,
+bulk_update) and the engine's label encoder and barcode reader, with a price-in-barcode mask like a thrift shop's: two start
 digits, the item's 5-digit barcode, the price in cents in 5 digits and one filler digit. Stock entries submitted as
 they are made move the shop's stock, so a test can count what a cart posted.
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import sys
 import os
 
@@ -39,7 +40,9 @@ class Shop:
         self.calls: list = []
         self.stock: dict = {}            # (item, warehouse) -> qty
         self.values: dict = {}           # (item, warehouse) -> stock value
-        self.sales: list = []            # (day, warehouse, item, qty) the till sold
+        self.sales: list = []            # (day, warehouse, item, qty[, the till line's other fields]) the till booked;
+        # its fields may name ``header`` (its sale's own fields: the header's mode, docstatus) and ``box`` (units a box)
+        self.base = "https://" + SITE
         self.old_engine = False
         self.fail: dict = {}             # op -> (after how many more calls, "refuse" | "lose" | "slow")
         self.no_grouping = False         # the record API refuses a grouped read
@@ -100,6 +103,8 @@ class Shop:
         kind = self._fault(op)
         if kind == "refuse":
             raise app.TenantError(f"{op} -> HTTP 417", 417, "ValidationError")
+        if kind == "whole":
+            raise app.TenantError(f"{op} -> HTTP 417", 417, app.WHOLE)
         if kind == "down":
             raise app.TenantError(f"{op} -> TimeoutError")     # no answer, nothing written
 
@@ -120,7 +125,7 @@ class Shop:
 
     @staticmethod
     def _match(rec, filters):
-        for fld, op, val in filters:
+        for *_, fld, op, val in filters:          # [field, op, value], or [child record type, field, op, value]
             have = rec.get(fld)
             if op == "=" and not (have == val or (str(have) == str(val) and have is not None)):
                 if not (isinstance(have, str) and isinstance(val, str) and have.lower() == val.lower()):
@@ -128,6 +133,8 @@ class Shop:
             elif op == "!=" and have == val:
                 return False
             elif op == "in" and have not in val:
+                return False
+            elif op == "not in" and (have or "") in val:
                 return False
             elif op == "is" and val == "set" and not have:
                 return False
@@ -139,9 +146,43 @@ class Shop:
                 return False
         return True
 
+    _url, rows_in = app.Tenant._url, app.Tenant.rows_in      # the service's own: how many names one address takes
+
+    def _address(self, doctype, fields, filters, limit, group_by):
+        line = "GET " + app.Tenant._url(self, doctype, {"fields": fields, "filters": filters, "limit_page_length": limit, **(
+            {"group_by": group_by} if group_by else {})})[len(self.base):] + " HTTP/1.1"
+        assert len(line) <= 4094, f"a site refuses a request line of {len(line)} bytes"
+
+    def _till(self, fields, filters, group_by):
+        """The till's lines, as the record API answers a read of POS Invoice by its lines' fields: a line's own mode, the
+        line it hands over or gives back, and its stock units summed by item when the read is grouped."""
+        out: list = []
+        for i, (day, wh, item, qty, *more) in enumerate(self.sales):
+            own = dict(more[0]) if more else {}
+            box = own.pop("box", 1)
+            mode = own.get("transaction_mode", "Sale")
+            sale = {"posting_date": day, "docstatus": 1, "transaction_mode": "Sale" if mode == "FulFillment" else mode,
+                    **own.pop("header", {})}                    # the till's own: a sale paid now for later is headed *Sale*
+            r = {"warehouse": wh, "item_code": item, "qty": qty / box, "stock_qty": qty, "name": f"row-{i}",
+                 "transaction_mode": "Sale", "custom_original_transaction_mode": None, "pos_invoice_item": None, **own}
+            if self._match(sale, [f for f in filters if len(f) == 3]) and self._match(r, [f for f in filters if len(f) == 4]):
+                out.append(r)
+        if group_by:
+            m = re.fullmatch(r"sum\(`tabPOS Invoice Item`\.(\w+)\) as units", fields[1])
+            assert group_by == "`tabPOS Invoice Item`.item_code" and fields[0] == "items.item_code as item" and m, (group_by, fields)
+            by: dict = {}
+            for r in out:
+                by[r["item_code"]] = by.get(r["item_code"], 0) + r[m.group(1)]
+            return [{"item": k, "units": v} for k, v in sorted(by.items())]
+        pick = [f.partition(" as ")[::2] for f in fields]
+        return [{alias or src: r.get(src.rsplit(".", 1)[-1]) for src, alias in pick} for r in out]
+
     def rows(self, doctype, fields, filters, limit=500, start=0, order_by="", group_by=""):
         self.calls.append(("rows", doctype, json.loads(json.dumps(filters)), group_by))
+        self._address(doctype, fields, filters, limit, group_by)
         self._before("rows:" + doctype)
+        if doctype == app.TILL:
+            return self._till(fields, filters, group_by)[start:start + limit]
         if limit == 20 and doctype != "PP PST Cart":
             raise AssertionError("a read with the record API's default page of 20")
         recs = [r for r in self.db.get(doctype, {}).values() if self._match(r, filters)]
@@ -252,18 +293,6 @@ class Shop:
                 return {"barcode_masked": True, "error": "Barcode mask resolution failed. Check Error Log."}
             return {"barcode_masked": True, "item_barcode": code[2:7], "item_code": None, "scanned_price": price}
         raise AssertionError(path)
-
-    def report(self, name, filters, timeout=None):
-        self.calls.append(("report", name, filters.get("warehouse"), filters.get("from_date"), filters.get("to_date")))
-        if self._fault("report") == "refuse":
-            raise app.ReportRefused(f"POST {name} -> HTTP 403", 403)
-        assert name == app.POS_SALE_REPORT and filters["report_type"] == "Item"
-        by: dict = {}
-        for day, wh, item, qty in self.sales:
-            if wh == filters["warehouse"] and filters["from_date"] <= day <= filters["to_date"]:
-                by[item] = by.get(item, 0) + qty
-        return {"message": {"columns": [{"fieldname": "item"}, {"fieldname": "unit_solds"}],
-                            "result": [[i, q] for i, q in sorted(by.items())]}}
 
     # ── what a test reads back ──
     def touch(self, doctype, name):

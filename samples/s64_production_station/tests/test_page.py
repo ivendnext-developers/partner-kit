@@ -336,6 +336,15 @@ class FreshCounter(unittest.TestCase):
         self.assertIsNone(a["count"])                                      # no cart at a fresh counter
         self.assertEqual(a["prints"], [])
 
+    def test_a_number_that_leaves_a_part_of_something_counted_whole_says_what_to_type(self):
+        for more, words in (({"whole": 1, "n": "20"}, "Loaf or an ingredient is counted whole. The recipe makes 20 at a time: "
+                                                      "type 20, or a number that uses whole ones."),
+                            ({"whole": 1}, "Something here (Loaf) is counted whole. Type whole numbers."),
+                            ({}, "iVendNext did not take this entry (Loaf). Tell your lead.")):
+            a = page(answers={"/pst/board": [FRESH], "/pst/make": [dict({"state": "refused", "why": "engine", "item": "Loaf"}, **more)]},
+                     storage={FKEY: "Dee"}, steps=["tap:Loaf", "type:q-n=10", "submit:fform"])
+            self.assertEqual(a["note"], words)
+
     def test_waste_needs_its_reason_and_a_lost_answer_posts_as_the_same_tap(self):
         a = page(answers={"/pst/board": [FRESH], "/pst/waste": [{"state": "unavailable"},
                                                                 {"state": "posted", "what": "wasted", "item": "Roll",

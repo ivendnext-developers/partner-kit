@@ -588,9 +588,19 @@ class WorkOut(Base):
         _, r = self.press()
         self.assertEqual(r["colour_rows"], [{"colour": "Blue", "week_start": "2026-11-02", "tagged": 5, "sold": 3.0,
                                              "sell_through": 60.0}])
-        reports = [c for c in self.shop.calls if c[0] == "report"]
-        self.assertEqual(sorted(c[2] for c in reports), sorted([F.STORE, F.OUTLET]))   # the room is no store
-        self.assertTrue(all((c[3], c[4]) == ("2026-11-02", "2026-11-07") for c in reports))
+        reads = [c[2] for c in self.shop.calls if c[:2] == ("rows", app.TILL)]
+        self.assertTrue(reads)
+        for f in reads:
+            self.assertIn([app.TILL_LINE, "warehouse", "in", [F.STORE, F.OUTLET]], f)                 # the room is no store
+            self.assertIn(["posting_date", ">=", "2026-11-02"], f)
+            self.assertIn(["posting_date", "<=", "2026-11-07"], f)
+
+    def test_sell_through_counts_a_piece_once_when_it_leaves_the_store(self):
+        self.day()
+        self.shop.sales += [("2026-11-04", F.STORE, "TOPS-BLU", 1, {"transaction_mode": "FulFillment"}),       # paid now,
+                            ("2026-11-04", F.STORE, "TOPS-BLU", 1, {"transaction_mode": "Delivery"})]          # collected
+        _, r = self.press()
+        self.assertEqual(r["colour_rows"][0]["sold"], 1.0)
 
     def test_a_shop_that_refuses_a_grouped_read_is_read_a_page_at_a_time_with_the_same_rows(self):
         self.day()
@@ -614,12 +624,6 @@ class WorkOut(Base):
         self.shop.put("PP PST Settings", "Other Co", company="Other Co")
         body, _ = self.press()
         self.assertIn("choose the settings", body)
-
-    def test_a_refused_report_is_said_in_words(self):
-        self.day()
-        self.shop.fail["report"] = (0, "refuse")
-        body, _ = self.press()
-        self.assertIn("could not run POS Sale Report", body)
 
 
 if __name__ == "__main__":
