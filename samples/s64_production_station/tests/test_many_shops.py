@@ -16,6 +16,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -112,7 +113,25 @@ class ManyRetailers(unittest.TestCase):
 
 
 class ShopApi(unittest.TestCase):
-    def test_one_path_segment_no_redirect_a_form_post_report_and_the_engines_calls(self):
+    def test_a_site_gets_at_most_eight_list_reads_at_once(self):
+        most, now, lock = [0], [0], threading.Lock()
+
+        class Door(app.Tenant):
+            def _data(self, *a, **k):
+                with lock:
+                    now[0] += 1
+                    most[0] = max(most[0], now[0])
+                time.sleep(0.02)
+                with lock:
+                    now[0] -= 1
+                return []
+        t = Door("https://a.example", "k", "s")
+        jobs = [threading.Thread(target=t.rows, args=("Item", ["name"], [])) for _ in range(40)]
+        [j.start() for j in jobs]
+        [j.join() for j in jobs]
+        self.assertEqual(most[0], 8)
+
+    def test_one_path_segment_no_redirect_and_the_engines_calls(self):
         seen = []
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -130,19 +149,16 @@ class ShopApi(unittest.TestCase):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
             t = app.Tenant(f"http://127.0.0.1:{srv.server_port}", "k", "s")
-            for go in (lambda: t.doc("PP PST Station", "A/B"), lambda: t.report("POS Sale Report", {"warehouse": "S"}),
+            for go in (lambda: t.doc("PP PST Station", "A/B"),
                        lambda: t.engine(app.LABEL, {"item_code": "TOPS BLU", "price": "19.99"}),
                        lambda: t.rows("PP PST Tag", ["worker", "sum(quantity) as pieces"], [], group_by="worker")):
                 with self.assertRaises(app.TenantError) as e:
                     go()
                 self.assertEqual(e.exception.code, 302)
             self.assertEqual(seen[0][:2], ("GET", "/api/resource/PP%20PST%20Station/A%2FB"))
-            self.assertEqual(seen[1][:3], ("POST", "/api/method/ivendnext_mpos.api.v1.run_report",
-                                           "application/x-www-form-urlencoded"))
-            self.assertIn("report_name=POS+Sale+Report", seen[1][3])
-            self.assertEqual(seen[2][:2], ("GET", "/api/method/ivendnext_pos.api.label_printing.get_item_barcode_for_label"
+            self.assertEqual(seen[1][:2], ("GET", "/api/method/ivendnext_pos.api.label_printing.get_item_barcode_for_label"
                                                   "?item_code=TOPS+BLU&price=19.99"))
-            self.assertIn("group_by=worker", seen[3][1])
+            self.assertIn("group_by=worker", seen[2][1])
         finally:
             srv.shutdown()
 

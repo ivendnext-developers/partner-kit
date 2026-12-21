@@ -183,6 +183,7 @@ class FreshShop(F.Shop):
         del self.db[doctype][name]
 
     def rows(self, doctype, fields, filters, limit=500, start=0, order_by="", group_by=""):
+        self._address(doctype, fields, filters, limit, group_by)
         if doctype == "Bin":
             self.calls.append(("rows", doctype, json.loads(json.dumps(filters)), group_by))
             out = []
@@ -315,6 +316,17 @@ class Made(Fresh):
         (e,) = self.entries("Manufacture")
         self.assertEqual({r["item_code"]: r["qty"] for r in e["items"] if r.get("s_warehouse")},
                          {"FLOUR": 2.5, "BUTTER": 0.25})
+
+    def test_a_part_of_something_counted_whole_says_so_and_how_many_the_recipe_makes(self):
+        self.shop.fail["insert:Stock Entry"] = (0, "whole")
+        a = self.call("/pst/make", worker="Dee", item="LOAF", qty=5, req="make-0701")
+        self.assertEqual((a["why"], a.get("whole"), a.get("n"), a["item"]), ("engine", 1, "10", "Loaf"))
+        self.shop.fail["insert:Stock Entry"] = (0, "whole")
+        a = self.call("/pst/waste", worker="Dee", item="LOAF", qty=0.5, reason="Damaged", req="waste-0701")
+        self.assertEqual((a["why"], a.get("whole"), a.get("n")), ("engine", 1, None))
+        self.shop.fail["insert:Stock Entry"] = (0, "refuse")
+        a = self.call("/pst/make", worker="Dee", item="LOAF", qty=5, req="make-0702")
+        self.assertEqual((a["why"], a.get("whole")), ("engine", None))
 
     def test_the_same_tap_sent_again_posts_once(self):
         self.shop.fail["insert:Stock Entry:lose"] = (0, "lose")
@@ -569,9 +581,10 @@ class Day(Fresh):
         self.assertIn("already raised", again["body"])
         self.assertEqual(len(self.shop.db["Material Request"]), 1)
 
-    def test_a_requisition_needs_a_plan_and_a_main_store(self):
-        self.assertIn("Work out the day first", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
-        self.press("PST-D-00001")
+    def test_a_requisition_needs_sales_and_a_main_store(self):
+        kept, self.shop.sales = self.shop.sales, []
+        self.assertIn("No sales of these items were found", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
+        self.shop.sales = kept
         self.shop.db["PP PST Settings"][F.COMPANY]["counters"][0]["main_store"] = ""
         self.assertIn("Set the main store", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
         self.assertNotIn("Material Request", self.shop.db)
@@ -589,8 +602,7 @@ class Day(Fresh):
                       default_bom="", disabled=0)
         self.shop.db["BOM"]["BOM-LOAF-001"]["items"].append({"item_code": "EGG", "stock_qty": 3, "stock_uom": "Nos"})
         self.svc._boms.clear()
-        self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"] = [
-            {"item": "LOAF", "planned": 7.0, "made": 0.0, "wasted": 0.0}]                # 2.1 eggs: asked for 3
+        self.shop.sales.append(("2026-10-28", BAKERY, "LOAF", -12))               # 7 loaves planned, 2.1 eggs: asked for 3
         self.press("PST-D-00001", {"needed_by": "2026-11-05"})
         (mr,) = self.shop.db["Material Request"].values()
         self.assertEqual({r["item_code"]: r["qty"] for r in mr["items"]}, {"EGG": 3.0})
@@ -607,7 +619,7 @@ class Day(Fresh):
     def test_a_requisition_raised_but_not_written_back_is_found_by_its_title(self):
         self.press("PST-D-00001")
         self.shop.stock[("FLOUR", BAKERY)] = 0
-        self.shop.fail["update:PP PST Production Day"] = (0, "down")
+        self.shop.fail["update:PP PST Production Day"] = (1, "down")    # the day worked out again, then the write-back
         self.press("PST-D-00001", {"needed_by": "2026-11-05"})          # raised; the day's write-back lost
         again = self.press("PST-D-00001", {"needed_by": "2026-11-05"})
         self.assertIn("already raised", again["body"])
@@ -620,18 +632,139 @@ class Day(Fresh):
         self.assertTrue(all(m.get("body") for m in msgs))
 
     def test_a_day_whose_plan_is_made_says_so(self):
-        self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"] = [
-            {"item": "LOAF", "planned": 0.0, "made": 10.0, "wasted": 2.0}]              # the walk's day: no sales yet
+        self.shop.sales = []                                                     # the walk's day: no sales yet
+        self.call("/pst/make", worker="Dee", item="LOAF", qty=10, req="make-0301")
         self.assertIn("the day's plan is made", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
 
     def test_a_carcass_recipe_asks_for_carcasses(self):
         self.shop.put("PP PST Production Day", "PST-D-00002", counter="Store 12 Butchery", day="2026-11-04",
-                      settings=F.COMPANY, requisition="", summary="", lines=[
-                          {"item": "RIBEYE", "planned": 20.0, "made": 0.0, "wasted": 0.0}])
+                      settings=F.COMPANY, requisition="", summary="", lines=[])
+        self.shop.sales += [("2026-10-28", BUTCHERY, "RIBEYE", 80), ("2026-10-21", BUTCHERY, "BRISKET", 120)]
         self.shop.stock[("FOREQ", BUTCHERY)] = 0
-        self.press("PST-D-00002", {"needed_by": "2026-11-05"})
+        msg = self.press("PST-D-00002", {"needed_by": "2026-11-05"})
         (mr,) = self.shop.db["Material Request"].values()
-        self.assertEqual({r["item_code"]: r["qty"] for r in mr["items"]}, {"FOREQ": 50.0})
+        self.assertEqual({r["item_code"]: r["qty"] for r in mr["items"]}, {"FOREQ": 50.0})     # by the main cut alone,
+        self.assertIn("check the other cuts' lines", msg["body"])                               # and the answer says so
+        d = self.shop.db["PP PST Production Day"]["PST-D-00002"]
+        self.assertEqual({r["item"]: r["planned"] for r in d["lines"]}, {"RIBEYE": 20.0, "BRISKET": 30.0})
+
+    def test_other_cuts_alone_raise_no_requisition_and_say_why(self):
+        self.shop.put("PP PST Production Day", "PST-D-00002", counter="Store 12 Butchery", day="2026-11-04",
+                      settings=F.COMPANY, requisition="", summary="", lines=[])
+        self.shop.sales.append(("2026-10-21", BUTCHERY, "BRISKET", 120))
+        msg = self.press("PST-D-00002", {"needed_by": "2026-11-05"})
+        self.assertEqual((msg["level"], "Material Request" in self.shop.db), ("warning", False))
+        self.assertIn("A carcass is asked for by its main cut alone", msg["body"])
+
+    # ── 0.5.0: a till line counts on the day its goods left the store, once ──
+    def planned(self, *sales):
+        """The loaf's plan when the till booked ``sales`` (day, units, the line's own fields) and nothing else."""
+        self.shop.sales = [(day, BAKERY, "LOAF", n, line) for day, n, line in sales]
+        self.press("PST-D-00001")
+        return {r["item"]: r["planned"] for r in self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"]}.get("LOAF", 0)
+
+    def test_an_order_counts_once_on_the_day_it_is_handed_over(self):
+        W, TH = "2026-10-28", "2026-10-29"                                      # a Wednesday of the plan's, and its Thursday
+        order, later = {"transaction_mode": "Order"}, {"transaction_mode": "FulFillment"}
+        out = {"transaction_mode": "Delivery", "custom_original_transaction_mode": "Order", "pos_invoice_item": "row-0"}
+        for name, want, sales in (
+                ("an ordinary sale", 1, [(W, 4, {})]), ("a sale with no mode", 1, [(W, 4, {"transaction_mode": None})]),
+                ("an order waiting", 0, [(W, 4, order)]), ("ordered and handed over", 1, [(W, 4, order), (W, 4, out)]),
+                ("ordered Thursday, handed over Wednesday", 1, [(TH, 4, order), (W, 4, out)]),
+                ("ordered Wednesday, handed over Thursday", 0, [(W, 4, order), (TH, 4, out)]),
+                ("in two visits, two Wednesdays", 1, [(W, 4, order), (W, 2, out), ("2026-10-21", 2, out)]),
+                ("changed to 8 and handed over", 2, [(W, 4, order), (W, 8, order), (W, 8, dict(out, pos_invoice_item="row-1"))]),
+                ("cancelled on another day", 0, [(W, 4, order), (TH, -4, order)]),
+                ("paid now, collected later", 1, [(W, 4, later), (W, 4, dict(out, custom_original_transaction_mode="FulFillment"))]),
+                ("one sale: this now, another item later", 1, [(W, 4, {}), ("2026-10-29", 4, later)]),
+                ("a sale headed as an order holds a line taken now", 1, [(W, 4, {"header": {"transaction_mode": "Order"}})]),
+                ("sold in two boxes of six", 3, [(W, 12, {"box": 6})]),
+                ("a sale put aside, never finished", 0, [(W, 4, {"header": {"docstatus": 0}})]),
+                ("a sale canceled in the back office", 0, [(W, 4, {"header": {"docstatus": 2}})]),
+                ("quoted", 0, [(W, 4, {"transaction_mode": "Quotation"})])):
+            with self.subTest(name):
+                self.assertEqual(self.planned(*sales), want)
+
+    def test_a_return_counts_only_when_the_goods_had_left(self):
+        W = "2026-10-28"
+        back = {"transaction_mode": "Sale Return", "custom_original_transaction_mode": "Sale", "pos_invoice_item": "row-0"}
+        paid = dict(back, custom_original_transaction_mode="FulFillment")
+        out = {"transaction_mode": "Delivery", "custom_original_transaction_mode": "FulFillment", "pos_invoice_item": "row-0"}
+        self.assertEqual(self.planned((W, 8, {}), (W, -4, back)), 1)
+        later = {"transaction_mode": "FulFillment"}
+        self.assertEqual(self.planned((W, 4, later), (W, 8, {}), (W, -4, paid)), 2)           # paid, given back, never left
+        self.assertEqual(self.planned((W, 4, later), (W, 4, out), (W, 8, {}), (W, -4, paid)), 2)     # collected, then returned
+        gone = dict(out, header={"docstatus": 2})                                        # its hand-over canceled: never left
+        self.assertEqual(self.planned((W, 4, later), (W, 4, gone), (W, 8, {}), (W, -4, paid)), 2)
+
+    def test_a_requisition_works_the_day_out_again(self):
+        self.press("PST-D-00001")                                                      # 10 loaves to make
+        self.call("/pst/make", worker="Dee", item="LOAF", qty=6, req="make-0401")      # then 6 are made
+        self.shop.stock[("FLOUR", BAKERY)] = 0
+        self.press("PST-D-00001", {"needed_by": "2026-11-05"})
+        (mr,) = self.shop.db["Material Request"].values()
+        self.assertEqual({r["item_code"]: r["qty"] for r in mr["items"]}, {"FLOUR": 2.0})             # 4 loaves' flour
+        (line,) = self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"]
+        self.assertEqual((line["planned"], line["made"]), (10.0, 6.0))
+
+    def test_two_presses_at_once_raise_one_requisition(self):
+        self.shop.stock[("FLOUR", BAKERY)] = 0
+        seen = []
+
+        def other():        # another person's press, answered while this one is still working the day out
+            seen.append(self.press("PST-D-00001", {"needed_by": "2026-11-05"}))
+        self.shop.hooks["update:PP PST Production Day"] = other
+        msg = self.press("PST-D-00001", {"needed_by": "2026-11-05"})
+        self.assertIn("raised", seen[0]["body"])
+        self.assertIn("was changed while this was worked out", msg["body"])
+        self.assertEqual(len(self.shop.db["Material Request"]), 1)
+
+    def test_a_canceled_requisition_is_raised_again(self):
+        self.shop.stock[("FLOUR", BAKERY)] = 0
+        self.press("PST-D-00001", {"needed_by": "2026-11-05"})
+        (mr,) = self.shop.db["Material Request"].values()
+        self.assertIn("To ask again, cancel it first.", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
+        mr["docstatus"] = 2
+        self.assertIn("MAT-00002 raised", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
+        self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"]["requisition"], "MAT-00002")
+
+    def test_a_requisition_raised_while_this_press_worked_is_not_raised_twice(self):
+        self.shop.stock[("FLOUR", BAKERY)] = 0
+        self.shop.hooks["update:PP PST Production Day"] = lambda: self.shop.put("Material Request", "MAT-00009", title="Production day PST-D-00001", docstatus=1)
+        self.assertIn("MAT-00009 is already raised", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
+        self.assertEqual(list(self.shop.db["Material Request"]), ["MAT-00009"])
+
+    def test_the_summary_says_what_the_plan_leaves_out(self):
+        self.assertTrue(self.press("PST-D-00001")["body"].endswith("Wednesdays. Customers' orders still waiting are not in it."))
+        for day, low in (("2026-11-10", False), ("2026-11-11", True)):         # today is Wednesday 4 November
+            self.shop.db["PP PST Production Day"]["PST-D-00001"]["day"] = day
+            self.shop.sales.append(("2026-11-03", BAKERY, "LOAF", 4))
+            body = self.press("PST-D-00001")["body"]
+            self.assertEqual("is not over yet, so the plan is too low" in body, low, body)
+            self.assertLessEqual(len(body), 279)
+
+    def test_a_counter_with_no_recipe_is_told_so(self):
+        self.shop.db["Item"]["LOAF"]["default_bom"] = ""
+        self.assertIn("No item of this counter has a recipe yet", self.press("PST-D-00001")["body"])
+
+    def test_a_counter_of_hundreds_of_items_fits_a_sites_request_line(self):   # the stand-in shop refuses a longer one
+        for i in range(400):
+            code, part = f"PASTELARIA PÃO Nº {i:04d}", f"INGREDIENTE Ç {i:04d}"
+            self.shop.put("Item", part, item_name=part, item_group="Ingredients", stock_uom="Kg", is_stock_item=1, default_bom="", disabled=0)
+            self.shop.put("Item", code, item_name=code, item_group="Bakery", stock_uom="Nos", is_stock_item=1, default_bom=f"BOM-{i}", disabled=0)
+            self.shop.put("BOM", f"BOM-{i}", item=code, quantity=1, docstatus=1, is_active=1, secondary_items=[],
+                          items=[{"item_code": part, "stock_qty": 1, "stock_uom": "Kg"}])
+            self.shop.sales.append(("2026-10-28", BAKERY, code, 4))
+        msg = self.press("PST-D-00001", {"needed_by": "2026-11-05"})
+        self.assertIn("400 items from", msg["body"])          # each item's own part (the loaf's are at the counter)
+
+    def test_a_counter_typed_wrong_is_told_the_names(self):
+        self.shop.db["PP PST Production Day"]["PST-D-00001"]["counter"] = "Bakery"
+        self.assertTrue(self.press("PST-D-00001")["body"].endswith("then press again: Store 12 Bakery, Store 12 Butchery."))
+        rows = self.shop.db["PP PST Settings"][F.COMPANY]["counters"]
+        rows += [dict(rows[0], counter=f"Store {i} Bakery and confectionery", idx=i) for i in range(20, 60)]
+        said = self.press("PST-D-00001")["body"]
+        self.assertTrue("save, then press again" in said and said.endswith("and 37 more."), said)
 
 
     def test_the_production_day_is_answered_by_its_own_service_never_the_reports(self):
@@ -651,8 +784,8 @@ class Split(unittest.TestCase):
             self.assertEqual(round(sum(out.values()), 2), cost, (cost, cuts, out))
             self.assertTrue(all(v >= 0 for v in out.values()))
 
-    def test_a_plan_counts_a_day_without_a_sale_as_none_sold(self):
-        self.assertEqual(pst.plan_of([{"A": 4}, {}, {"A": 4, "B": 2}, {}]), {"A": 2.0, "B": 0.5})
+    def test_a_plan_is_the_units_of_four_days_over_four_never_below_none(self):
+        self.assertEqual(pst.plan_of({"A": 8, "B": 2, "C": 0, "D": -4}), {"A": 2.0, "B": 0.5})
 
 
 if __name__ == "__main__":

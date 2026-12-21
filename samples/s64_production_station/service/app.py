@@ -51,8 +51,8 @@ PST_PREFIX (default PP PST; IVENDNEXT PST for the library's app)
 
     python3 service/app.py service/.env.local
 
-The door (``Tenant``) is S59's (``samples/s59_kitchen_screen/service/app.py``) with S54's ``run_report``: a defect here is
-a defect there.
+The door (``Tenant``) is S59's (``samples/s59_kitchen_screen/service/app.py``) with S45's ``rows_in``: a defect here is a
+defect there.
 """
 
 from __future__ import annotations
@@ -86,17 +86,19 @@ import testcall  # noqa: E402
 SUBS = {"/pst/link": "link", "/pst/work": "work", "/pst/day": "day"}   # the manifest's extension_subscriptions[].key
 # (0.2.0: the production day's two buttons have a service of their own, so the listed Work out service keeps its consent:
 # a new button naming an existing service clears that service's consent on every site that updates)
-DOOR = "/api/method/ivendnext_mpos.api.v1."         # the till's partner API (get_count, bulk_update, run_report)
+DOOR = "/api/method/ivendnext_mpos.api.v1."         # the till's partner API (get_count, bulk_update)
 LABEL = "/api/method/ivendnext_pos.api.label_printing.get_item_barcode_for_label"   # the engine's own label encoder
 RESOLVE = "/api/method/ivendnext_pos.api.barcode_mask.resolve_barcode"              # the engine's own barcode reader
-POS_SALE_REPORT = "POS Sale Report"
+TILL, TILL_LINE = "POS Invoice", "POS Invoice Item"  # a till sale and its lines
+UNITS = f"sum(`tab{TILL_LINE}`.stock_qty) as units"  # its lines' units, in each item's stock unit (a box of six is six)
+MOST_BYTES = 3900                    # a read's address: a site refuses a request line over 4,094 bytes
 STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``modified`` is not the row's own
 TWICE = ("UniqueValidationError", "DuplicateEntryError")   # the shop's refusal of a second value of a unique field
                                      # (a second open cart for one station, a second tag for one tap)
 BUDGET_S = 7.0                       # a press: the shop waits 10 seconds for it
 READ_S = 4.0                         # one read
 POST_S = 20.0                        # a stock entry's submit (a long cart's lines)
-READERS = 8                          # reports at once
+READERS = 8                          # reads at once
 STATION_KEEP_S = 15                  # a verified station and its settings (a link made again stops within this time)
 ITEM_KEEP_S = 60                     # a category's item of a colour; a fresh counter's items
 BOM_KEEP_S = 600                     # a submitted recipe (a new recipe is a new name)
@@ -115,6 +117,7 @@ STATIC = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js"
           "/ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}   # pinned (kit/design/README.md §1)
 SET_UP = ("PermissionError", "DeviceRequiredError")
 SHORT = ("NegativeStockError",)      # the shop's refusal of an entry for stock its store does not hold
+WHOLE = "UOMMustBeIntegerError"      # its refusal of a part of an item counted whole
 NOT_SET_UP = ("Production station is not set up yet: no key from this site has reached it. Ask your manager to check "
               "that the app's user has its key and, if the site could not reach the app, or a key was lost or changed, "
               "to press Connect again on the app.")
@@ -122,9 +125,9 @@ REFUSED = ("Production station may not read or write what it needs. Ask your man
            "and its API key.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 LATE = "The tags took the press's time, so nothing was written. Name fewer days and press again."
-LATE_DAY = "The press took its time, so nothing was written. Press again."
-REPORT_REFUSED = ("Production station could not run POS Sale Report: check that the app's role is on it (the install "
-                  "adds it; see Role Permission for Page and Report) and that each store still exists.")
+LATE_DAY = "The press took its time and did not finish. Press again."
+CHANGED_DAY = "The day was changed while this was worked out. Reload it, then press again."
+OTHER_CUTS = " A carcass is asked for by its main cut alone: check the other cuts' lines."
 
 
 class TenantError(Exception):
@@ -137,10 +140,6 @@ class TenantError(Exception):
     def refused(self) -> bool:
         """The retailer answered and refused: nothing was written (never a lost answer or a fault of the shop's)."""
         return self.code is not None and 400 <= self.code < 500
-
-
-class ReportRefused(TenantError):
-    """A report refused the app's user: 417 (a right missing on a filter's record type) or 403 (the role not on it)."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -162,6 +161,7 @@ class Tenant:
 
     def __init__(self, base: str, key: str, secret: str, timeout: float = READ_S):
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
+        self._turn = threading.BoundedSemaphore(READERS)     # list reads at once on one site, whatever pools ask for them
 
     def _open(self, method: str, url: str, body: bytes | None, what: str, ctype: str = "application/json",
               timeout: float | None = None):
@@ -178,12 +178,16 @@ class Tenant:
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
             raise TenantError(f"{method} {what} -> {type(e).__name__}") from None   # the outcome is unknown
 
-    def _data(self, method: str, path: str, body: dict | None = None, query: dict | None = None, kind=dict,
-              timeout: float | None = None):
+    def _url(self, path: str, query: dict | None = None) -> str:
         url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
         if query:
             url += "?" + urllib.parse.urlencode({k: json.dumps(v) if not isinstance(v, (str, int)) else v
                                                  for k, v in query.items()})
+        return url
+
+    def _data(self, method: str, path: str, body: dict | None = None, query: dict | None = None, kind=dict,
+              timeout: float | None = None):
+        url = self._url(path, query)
         what = path.split("/")[0]
         raw = json.dumps(body).encode() if body is not None else None
         try:
@@ -206,7 +210,31 @@ class Tenant:
             q["order_by"] = order_by
         if group_by:
             q["group_by"] = group_by
-        return [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
+        with self._turn:
+            return [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
+
+    def rows_in(self, doctype: str, fields: list, field: list, names, filters: list = (), group_by: str = "") -> list:
+        """``rows`` whose ``field`` ([its name], or [the child record type, its name]) is one of ``names``, however many:
+        as many names a read as a site's request line holds, the reads side by side. A grouped read answers a name once,
+        since one name is in one read."""
+        names, parts = sorted(set(names)), [[]]
+        empty = len(self._url(doctype, {"fields": fields, "filters": [*filters, [*field, "in", []]],
+                                        "limit_page_length": TAGS_MAX, **({"group_by": group_by} if group_by else {})}))
+        size = empty
+        for n in names:
+            more = len(urllib.parse.quote_plus(json.dumps(n) + ", "))
+            if parts[-1] and size + more > MOST_BYTES:
+                parts.append([])
+                size = empty
+            parts[-1].append(n)
+            size += more
+
+        def one(part):
+            return self.rows(doctype, fields, [*filters, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by)
+        if len(parts) == 1:
+            return one(parts[0]) if names else []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(parts))) as pool:
+            return [r for got in pool.map(one, parts) for r in got]
 
     def insert(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
         return self._data("POST", doctype, body, timeout=timeout)
@@ -230,17 +258,6 @@ class Tenant:
         """One of the engine's own label calls (``LABEL``, ``RESOLVE``); its answer (``message``)."""
         out = self._open("GET", self.base + path + "?" + urllib.parse.urlencode(query), None, path.rsplit(".", 1)[-1])
         return out.get("message") if isinstance(out, dict) else None
-
-    def report(self, name: str, filters: dict, timeout: float | None = None) -> dict:
-        """``run_report``: the report's columns and rows, as the app's user reads them."""
-        body = urllib.parse.urlencode({"report_name": name, "filters": json.dumps(filters)}).encode()
-        try:
-            return self._open("POST", self.base + DOOR + "run_report", body, name, "application/x-www-form-urlencoded",
-                              timeout)
-        except TenantError as e:
-            if e.code in (403, 417):
-                raise ReportRefused(f"POST {name} -> HTTP {e.code}", e.code) from None
-            raise
 
 
 def tenant_of(url: str, key: str) -> Tenant:
@@ -286,6 +303,8 @@ def zones_ok() -> bool:
 
 
 def _refused(why: str, **more) -> dict:
+    if why == "whole":      # a station's page opened before 0.5.0 knows no such word: it reads the engine's
+        why, more = "engine", dict(more, whole=1)
     return dict({"state": "refused", "why": why}, **more)
 
 
@@ -387,8 +406,6 @@ class Service:
                     return 200, self.requisition(door, site, names[0], needed_by)
                 return 200, self.plan_day(door, site, names[0])
             return 200, self.work(door, site, names[0])
-        except ReportRefused:
-            return 200, pst.message(REPORT_REFUSED, "warning")
         except pst.RecipeError as e:
             return 200, pst.message(f"{e}: fix the recipe, then press again.", "warning")
         except TenantError as e:
@@ -728,12 +745,14 @@ class Service:
         key = (site, "fresh", counter["item_group"])
         kept = self._kept(self._items, key, ITEM_KEEP_S)
         if kept is None:
-            rows = door.rows("Item", ["name", "item_name", "stock_uom", "default_bom", "is_stock_item"],
-                             [["item_group", "=", counter["item_group"]], ["disabled", "=", 0]], limit=500,
-                             order_by="item_name asc")
-            reasons = [r["name"] for r in door.rows("Stock Entry Type", ["name"], [["purpose", "=", "Material Issue"]],
-                                                     limit=100, order_by="name asc")
-                       if isinstance(r.get("name"), str) and r["name"] != "Material Issue"]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                rows = pool.submit(door.rows, "Item", ["name", "item_name", "stock_uom", "default_bom", "is_stock_item"],
+                                   [["item_group", "=", counter["item_group"]], ["disabled", "=", 0]], limit=500,
+                                   order_by="item_name asc")
+                types = pool.submit(door.rows, "Stock Entry Type", ["name"], [["purpose", "=", "Material Issue"]], limit=100,
+                                    order_by="name asc")
+                rows, types = rows.result(), types.result()
+            reasons = [r["name"] for r in types if isinstance(r.get("name"), str) and r["name"] != "Material Issue"]
             kept = (rows, reasons)
             self._keep(self._items, key, kept)
         return kept
@@ -845,8 +864,8 @@ class Service:
 
     def _post(self, door, body: dict, name: str = "", modified: str = "", site: str = "") -> tuple[dict | None, str]:
         """(the entry, "") or (None, why the shop refused it: ``short`` for stock the counter does not hold; ``no_type``
-        when the site has no Stock Entry Type of the entry's purpose). A Manufacture or a Repack takes the site's own type
-        of that purpose (a waste keeps its reason)."""
+        when the site has no Stock Entry Type of the entry's purpose; ``whole`` for a part of an item counted whole). A
+        Manufacture or a Repack takes the site's own type of that purpose (a waste keeps its reason)."""
         purpose = body.get("purpose")
         if site and purpose and body.get("stock_entry_type") == purpose:
             kind = self.entry_types(door, site).get(purpose)
@@ -861,6 +880,8 @@ class Service:
             if e.refused and e.code not in (401, 403) and e.kind != STALE:
                 if e.kind in SHORT:
                     return None, "short"
+                if e.kind == WHOLE:
+                    return None, "whole"
                 return None, "lots" if ("Batch" in e.kind or "Serial" in e.kind) else "engine"
             raise
 
@@ -895,7 +916,8 @@ class Service:
                 if part:
                     return _refused("short_part", item=part)
             if why:
-                return _refused(why, item=stocked[item].get("item_name") or item)
+                more = {"n": f"{float(make[item]['quantity']):g}"} if why == "whole" else {}
+                return _refused(why, item=stocked[item].get("item_name") or item, **more)
         return self._posted_answer(se, "made", item=stocked[item].get("item_name") or item, qty=qty)
 
     def _short_part(self, door, wh: str, bom: dict, made: float) -> str:
@@ -1032,29 +1054,41 @@ class Service:
         settings = door.doc(pst.dt("Settings"), which)
         counter = pst.counters(settings).get(pst.text(doc.get("counter"), 80))
         if counter is None:
-            return doc, settings, None, f"{name}: choose one of the settings' fresh counters, then press again."
+            names = sorted(pst.counters(settings))
+            return doc, settings, None, (f"{name}: type one of the settings' fresh counters in Fresh counter, save, then press "
+                                         f"again: {', '.join(names[:5]) or 'none is set yet'}"
+                                         f"{f' and {len(names) - 5} more' if len(names) > 5 else ''}.")
         return doc, settings, dict(counter, name=pst.text(doc.get("counter"), 80)), ""
 
-    def plan_day(self, door, site: str, name: str) -> dict:
-        """*Work out the day*: what to make (the average of the last four same weekdays' sales at the counter's
-        store), and what the counter's stations made and wasted that day."""
-        t0 = self.clock()
-        doc, settings, counter, why = self._day_of(door, name)
-        if why:
-            return pst.message(why, "warning")
-        day = pst.day_of(doc.get("day")) or self.site_now(door, site).date()
-        _, make, cuts, _ = self.recipes(door, site, counter)
-        mine = set(make) | {pst.text(b.get("item")) for b in cuts.values()}
-        wh = counter["warehouse"]
-        pos = {"report_type": "Item", "pos": "", "item_group": counter["item_group"], "item_code": "", "customer": "",
-               "customer_group": ""}
+    def left_store(self, door, when: list, stores: list, items, t0: float) -> dict:
+        """{item: units that left ``stores`` on the days ``when`` filters, in the item's stock unit, returns taken off},
+        from the till's own lines. Each line counts on the day its goods left: an order, a changed order and a sale paid
+        now and handed over later count at their hand-over, once, whatever its sale's header says (``pst.STILL_HERE``)."""
+        here = [["docstatus", "=", 1], *when, [TILL_LINE, "warehouse", "in", stores]]
+        mode, of = [TILL_LINE, "transaction_mode"], [TILL_LINE, "custom_original_transaction_mode"]
+        still = list(pst.STILL_HERE)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            left = pool.submit(door.rows_in, TILL, ["items.item_code as item", UNITS], [TILL_LINE, "item_code"], items,
+                               [*here, [*mode, "not in", still]], group_by=f"`tab{TILL_LINE}`.item_code")
+            back = pool.submit(door.rows_in, TILL, ["items.item_code as item", "items.stock_qty as units",
+                                                    "items.pos_invoice_item as row"], [TILL_LINE, "item_code"], items,
+                               [*here, [*mode, "=", "Sale Return"], [*of, "in", still]])
+            left, back = left.result(), back.result()
+        if back:                        # a return of goods never handed over: they never left, so nothing came back
+            went = {r.get("row") for r in door.rows_in(
+                TILL, ["items.pos_invoice_item as row"], [TILL_LINE, "pos_invoice_item"],
+                {r["row"] for r in back if r.get("row")}, [["docstatus", "=", 1], [*mode, "=", "Delivery"],
+                                                           [TILL_LINE, "item_code", "in", sorted({r["item"] for r in back})]])}
+            left += [dict(r, units=-float(r.get("units") or 0)) for r in back if r.get("row") and r["row"] not in went]
+        self.left(t0)
+        out: dict = {}
+        for r in left:
+            if isinstance(r.get("item"), str):
+                out[r["item"]] = out.get(r["item"], 0.0) + float(r.get("units") or 0)
+        return out
 
-        def one(d):
-            return sold_of(door.report(POS_SALE_REPORT, dict(pos, warehouse=wh, from_date=d.isoformat(),
-                                                             to_date=d.isoformat()), timeout=self.left(t0)))
-        days = pst.same_weekdays(day)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(days)) as pool:
-            sold = [{i: q for i, q in got.items() if i in mine} for got in pool.map(one, days)]
+    def done_on(self, door, settings: dict, counter: dict, day: datetime.date) -> tuple[dict, dict]:
+        """({item: made}, {item: wasted}) at the counter's stations on ``day``."""
         stations = [r["name"] for r in door.rows(pst.dt("Station"), ["name"],
                                                   [["settings", "=", settings["name"]],
                                                    ["counter", "=", counter["name"]]], limit=500)]
@@ -1064,19 +1098,57 @@ class Service:
                                              "items.s_warehouse as s", "items.t_warehouse as t"],
                              [["posting_date", "=", day.isoformat()], [pst.FIELD_STATION, "in", stations],
                               ["docstatus", "=", 1]], limit=TAGS_MAX)
-        made, wasted = pst.done_of(rows, wh)
+        return pst.done_of(rows, counter["warehouse"])
+
+    def work_day(self, door, site: str, doc: dict, settings: dict, counter: dict, t0: float, stop=None) -> tuple[list, str] | None:
+        """(the day's lines, its summary) worked out now and written to the day: what to make (the average of what left
+        the counter's store on the last four same weekdays), and what its stations made and wasted that day. None when
+        someone changed the day meanwhile, or when ``stop`` (asked just before the write) answers something."""
+        day = pst.day_of(doc.get("day")) or self.site_now(door, site).date()
+        _, make, cuts, _ = self.recipes(door, site, counter)
+        mine = set(make) | {o["item"] for b in cuts.values() for o in pst.outputs_of(b)}
+        days = [d.isoformat() for d in pst.same_weekdays(day)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            sold = pool.submit(self.left_store, door, [["posting_date", "in", days]], [counter["warehouse"]], mine, t0)
+            done = pool.submit(self.done_on, door, settings, counter, day)
+            sold, (made, wasted) = sold.result(), done.result()
         lines = pst.day_lines(pst.plan_of(sold), made, wasted)
         self.left(t0)
         summary = (f"{self.site_day(door, site, day)} at {counter['name']}: {len(lines)} item{'' if len(lines) == 1 else 's'}; "
-                   f"the plan is the average sold on the last {pst.WEEKS} {day.strftime('%A')}s.")
-        if not any(sold):
-            summary += f" No sales of these items were found at {wh}: check that the tills sell from the counter's store."
-        door.update(pst.dt("Production Day"), name, {"lines": lines, "summary": summary, "day": day.isoformat()})
-        return pst.message(summary)
+                   f"the plan is the average sold or handed over on the last {pst.WEEKS} {day.strftime('%A')}s.")
+        if day > self.site_now(door, site).date() + datetime.timedelta(days=6):
+            summary += f" One of those {day.strftime('%A')}s is not over yet, so the plan is too low: work it out again nearer the day."
+        if not mine:
+            summary += " No item of this counter has a recipe yet: give each a default BOM."
+        elif not sold:
+            summary += (f" No sales of these items were found at {counter['warehouse']}: check that the tills sell from "
+                        "the counter's store.")
+        else:
+            summary += " Customers' orders still waiting are not in it."
+        if stop and stop():
+            return None
+        try:
+            door.update(pst.dt("Production Day"), doc["name"], {"lines": lines, "summary": summary, "day": day.isoformat(),
+                                                                "modified": doc.get("modified")})
+        except TenantError as e:
+            if e.kind == STALE:
+                return None
+            raise
+        return lines, summary
+
+    def plan_day(self, door, site: str, name: str) -> dict:
+        """*Work out the day* (``work_day``)."""
+        t0 = self.clock()
+        doc, settings, counter, why = self._day_of(door, name)
+        if why:
+            return pst.message(why, "warning")
+        got = self.work_day(door, site, doc, settings, counter, t0)
+        return pst.message(got[1]) if got else pst.message(CHANGED_DAY, "warning")
 
     def requisition(self, door, site: str, name: str, needed_by) -> dict:
-        """*Raise requisition*: the parts of what is still to make (planned less made) from the main store, less
-        what the counter's store holds, as one submitted Material Request into the counter's store."""
+        """*Raise requisition*: the day worked out again (goods were made since, or an order handed over), then the parts
+        of what is still to make (planned less made) from the main store, less what the counter's store holds, as one
+        submitted Material Request into the counter's store."""
         t0 = self.clock()
         doc, settings, counter, why = self._day_of(door, name)
         if why:
@@ -1088,23 +1160,30 @@ class Service:
             return pst.message(f"Set the main store on the counter {counter['name']} in the settings, then press again.",
                                "warning")
         title = f"Production day {name}"[:140]     # the day's own requisition, found by its title as well as its link
-        got = door.rows("Material Request", ["name"], [["title", "=", title], ["docstatus", "in", [0, 1]]], limit=1)
-        if got:
-            if pst.text(doc.get("requisition")) != got[0]["name"]:
-                door.update(pst.dt("Production Day"), name, {"requisition": got[0]["name"]})
-            return pst.message(f"{got[0]['name']} is already raised for this day.", "warning", refresh=False)
-        short = pst.short_of(doc.get("lines") or [])
+
+        def raised():
+            got = door.rows("Material Request", ["name"], [["title", "=", title], ["docstatus", "in", [0, 1]]], limit=1)
+            return got[0]["name"] if got else ""
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:      # asked beside the day's reads: a press of a
+            first = pool.submit(raised)                                         # far site has seconds, one read after another
+            worked = self.work_day(door, site, doc, settings, counter, t0, stop=first.result)
+        had = first.result()
+        if had:
+            if pst.text(doc.get("requisition")) != had:
+                door.update(pst.dt("Production Day"), name, {"requisition": had})
+            return pst.message(f"{had} is already raised for this day. To ask again, cancel it first.", "warning", refresh=False)
+        if worked is None:              # two presses at once: the other one raises it
+            return pst.message(CHANGED_DAY, "warning")
+        lines, summary = worked
+        short = pst.short_of(lines)
         if not short:
-            words = ("Nothing is left to make: the day's plan is made." if doc.get("lines")
-                     else "Nothing is left to make: press Work out the day first.")
-            return pst.message(words, "warning", refresh=False)
+            return pst.message("Nothing is left to make: " + ("the day's plan is made." if lines else summary), "warning")
         items, boms, todo = {}, {}, set(short)
         for _ in range(pst.DEPTH + 1):          # the recipes and their parts, a level at a time
             todo -= set(items)
             if not todo:
                 break
-            got = door.rows("Item", ["name", "is_stock_item", "default_bom", "stock_uom"],
-                            [["name", "in", sorted(todo)]], limit=500)
+            got = door.rows_in("Item", ["name", "is_stock_item", "default_bom", "stock_uom"], ["name"], todo)
             items.update({r["name"]: r for r in got if isinstance(r.get("name"), str)})
             todo = set()
             for r in got:
@@ -1118,18 +1197,24 @@ class Service:
                                 boms[sub] = self.bom(door, site, sub) or {}
                                 todo |= {pst.text(x.get("item_code")) for x in boms[sub].get("items") or []}
             todo.discard("")
+        others = OTHER_CUTS if any(not pst.text((items.get(i) or {}).get("default_bom")) for i in short) else ""
         want = pst.need_of(short, items, boms, {})
-        on_hand = {r.get("item_code"): r.get("actual_qty") for r in door.rows(
-            "Bin", ["item_code", "actual_qty"], [["warehouse", "=", counter["warehouse"]],
-                                                 ["item_code", "in", sorted(want)]], limit=500)} if want else {}
+        if not want:
+            return pst.message("No requisition raised: nothing left to make has a recipe of its own." + others, "warning")
         uoms = {i: pst.text((items.get(i) or {}).get("stock_uom")) for i in want}
-        whole = frozenset(i for i, u in uoms.items() if u in {r["name"] for r in door.rows(
-            "UOM", ["name"], [["name", "in", sorted(set(uoms.values()))], ["must_be_whole_number", "=", 1]],
-            limit=500)}) if want else frozenset()
-        need = pst.need_of(short, items, boms, on_hand, whole)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            held = pool.submit(door.rows_in, "Bin", ["item_code", "actual_qty"], ["item_code"], want,
+                               [["warehouse", "=", counter["warehouse"]]])
+            units = pool.submit(door.rows, "UOM", ["name"], [["name", "in", sorted(set(uoms.values()))],
+                                                             ["must_be_whole_number", "=", 1]], limit=500)
+            again = pool.submit(raised)     # another person's press may have raised it while this one worked
+            on_hand = {r.get("item_code"): r.get("actual_qty") for r in held.result()}
+            units, had = {r["name"] for r in units.result()}, again.result()
+        if had:
+            return pst.message(f"{had} is already raised for this day. To ask again, cancel it first.", "warning")
+        need = pst.need_of(short, items, boms, on_hand, frozenset(i for i, u in uoms.items() if u in units))
         if not need:
-            return pst.message("The counter's store already holds what is left to make. No requisition raised.",
-                               refresh=False)
+            return pst.message("The counter's store already holds what is left to make. No requisition raised." + others)
         self.left(t0)
         by = self.site_day(door, site, need_day)        # read before the requisition, so a failed read raises none
         try:
@@ -1142,10 +1227,10 @@ class Service:
                 raise
             return pst.message("Nothing was raised: iVendNext did not take the requisition. Check that the day it is "
                                "needed by is today or later, that the main store may send each item, and each item's "
-                               "most the counter may hold; then press again.", "warning", refresh=False)
+                               "most the counter may hold; then press again.", "warning")
         door.update(pst.dt("Production Day"), name, {"requisition": mr["name"]})
         return pst.message(f"{mr['name']} raised: {len(need)} item{'' if len(need) == 1 else 's'} from "
-                           f"{counter['main_store']} to {counter['warehouse']}, needed by {by}.")
+                           f"{counter['main_store']} to {counter['warehouse']}, needed by {by}." + others)
 
     # ── Work out (S54's shape) ──
     def left(self, t0: float) -> float:
@@ -1224,7 +1309,7 @@ class Service:
 
     def sold(self, door, settings: dict, weeks: list, today: datetime.date, t0: float) -> dict:
         """{(colour, week start): units the till sold of that colour's items in the week's window}, across the places a
-        cart can go that are stores, from the retailer's own POS Sale Report."""
+        cart can go that are stores (``left_store``)."""
         cats = list(pst.price_points(settings))
         names = sorted({c for c, _ in weeks})
         here = [p["warehouse"] for p in pst.places(settings)]
@@ -1233,27 +1318,17 @@ class Service:
         items = door.rows("Item", ["name", pst.FIELD_COLOUR], [[pst.FIELD_COLOUR, "in", names],
                                                                ["item_group", "in", cats]], limit=TAGS_MAX)
         colour_of = {r["name"]: pst.text(r.get(pst.FIELD_COLOUR), 40).lower() for r in items}
-        stores = [r["name"] for r in door.rows("Warehouse", ["name"], [["name", "in", here],
-                                                                      ["custom_is_retail_store", "=", 1]], limit=500)]
+        stores = [r["name"] for r in door.rows_in("Warehouse", ["name"], ["name"], here, [["custom_is_retail_store", "=", 1]])]
         n = len(pst.colours(settings))
         windows = {(c, w.isoformat()): pst.sold_window(w, n, today) for c, w in weeks}
         ranges = sorted({r for r in windows.values() if r[0] <= r[1]})
-        calls = [(r, st) for r in ranges for st in stores]
-        if not calls:
+        if not ranges or not stores or not colour_of:
             return {}
-        pos = {"report_type": "Item", "pos": "", "item_group": "", "item_code": "", "customer": "", "customer_group": ""}
-
-        def one(c):
-            (a, b), st = c
-            return door.report(POS_SALE_REPORT, dict(pos, warehouse=st, from_date=a.isoformat(), to_date=b.isoformat()),
-                               timeout=self.left(t0))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(calls))) as pool:
-            answers = list(pool.map(one, calls))
-        by_range: dict = {}
-        for (rng, _), answer in zip(calls, answers):
-            per = by_range.setdefault(rng, {})
-            for item, q in sold_of(answer).items():
-                per[item] = per.get(item, 0.0) + q
+        def one(r):
+            return self.left_store(door, [["posting_date", ">=", r[0].isoformat()], ["posting_date", "<=", r[1].isoformat()]],
+                                   stores, colour_of, t0)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(ranges))) as pool:
+            by_range = dict(zip(ranges, pool.map(one, ranges)))
         out = {}
         for (colour, start), rng in windows.items():
             per = by_range.get(rng, {})
@@ -1331,34 +1406,6 @@ class Service:
 
 
 FRESH = {"/pst/make": Service.make, "/pst/waste": Service.waste_tap, "/pst/cut": Service.cut}
-
-
-def _key(c) -> str:
-    """A report column's name: its fieldname (``run_report`` answers every column as a dict), else its label."""
-    if isinstance(c, dict):
-        c = c.get("fieldname") or c.get("label") or ""
-    return c.strip().lower().replace(" ", "_") if isinstance(c, str) else ""
-
-
-def sold_of(answer) -> dict:
-    """{item: units sold, returns taken off} from POS Sale Report's answer (report type Item: ``item``, ``unit_solds``),
-    whether it answered its rows as lists or as dicts (S54's reading)."""
-    msg = answer.get("message") if isinstance(answer, dict) and "message" in answer else answer
-    if isinstance(msg, dict) and msg.get("prepared_report"):
-        raise ReportRefused("POS Sale Report was made a prepared report", 417)
-    if not isinstance(msg, dict) or not isinstance(msg.get("result"), list):
-        raise TenantError("POS Sale Report answered no rows")
-    cols = [_key(c) for c in msg.get("columns") or []]
-    out: dict = {}
-    for r in msg["result"]:
-        row = {_key(k): v for k, v in r.items()} if isinstance(r, dict) else dict(zip(cols, r)) if isinstance(r, (list, tuple)) else {}
-        item = row.get("item")
-        if isinstance(item, str):
-            try:
-                out[item] = out.get(item, 0.0) + float(row.get("unit_solds") or 0)
-            except (TypeError, ValueError):
-                pass
-    return out
 
 
 def _json(code: int, body: dict) -> tuple[int, bytes, dict]:

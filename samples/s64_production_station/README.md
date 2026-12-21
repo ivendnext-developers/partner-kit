@@ -47,11 +47,11 @@ More: the [recipe](../../recipes/production_station.md).
 5. **The station's browser.** In the shortcut that opens Chrome on the station, add `--kiosk-printing` after the program's name in the shortcut's *Target* box (for example `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing`); the same switch goes after `msedge.exe` for Edge. Make the label printer the station's default printer. Each tap then prints with no window. On a tablet the system's print sheet opens on each tag: one more tap.
 6. **The label printer.** The app sizes the tag in millimeters from the settings: set the same width and height in the printer's driver, and print one tag on your printer and tag stock before the first shift.
 
-The manifest's `role_rights` give the app's role what its service needs and no more:
+The manifest's `role_rights` give the app's role what its service needs:
 
 - read on Item, Warehouse and System Settings (the site's time zone, for today's color);
 - read, write, create and submit on Stock Entry (the carts' two entries), and the lookups those need;
-- for sell-through, the retailer's *POS Sale Report*, with Read and Report on POS Invoice (the till's sales).
+- for sell-through and the day's plan, Read on POS Invoice (the till's sales). The role still holds *Report* on it and the retailer's *POS Sale Report*, which the service ran until 0.5.0.
 
 From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM. It creates and submits Material Request, makes and submits a lot-tracked item's Serial and Batch Bundle (read on Batch), and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no customer and sends nothing elsewhere.
 
@@ -66,7 +66,7 @@ From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selli
 3. **The counters.** In **PP PST Settings**, a row of **Fresh counters** for each counter: its name (*Store 12 Bakery*), its item group, its store (the warehouse it draws from, puts what it makes into and sells from), its **main store** (the store it requests stock from) and its **staff**, one name a line (blank: the settings' workers).
 4. **Lots.** An item the counter makes or cuts that is tracked by lot needs *Automatically Create New Batch*. Stock Settings' *Auto Create Serial and Batch Bundle For Outward* (on by default) picks the lots drawn, oldest first.
 5. **The station.** A **PP PST Station** with its **Fresh counter** set to the counter's name, and **Make link** pressed. On v15 each cut needs its selling price on the default selling price list: a cut's rate is its share of weight x price of the carcass's cost, and a cut with no price (bone and trim) is at no value.
-6. **The day.** The section head makes a **PP PST Production Day** for the counter, presses **Work out the day**, then **Raise requisition** with the day it is needed by. The main store sends what the requisition asks for with its usual stock transfer, as it does today. Until that stock arrives, the counter's store may not have enough to post a batch, and the station says so. A third service, *Production day service*, answers the two buttons: an update from 0.1.0 keeps the two services you have, switched on and consented.
+6. **The day.** The section head makes a **PP PST Production Day** for the counter, presses **Work out the day**, then **Raise requisition** with the day it is needed by. The plan is the average that left the counter's store on the last four same weekdays: a customer's order counts on the day it is handed over, never on the day it is placed, and an order still waiting is not in it, and the summary says so. **Raise requisition** works the day out again first, so what was made since is taken off. It asks for a carcass by its main cut alone: the other cuts are planned on their own lines, for the butcher to judge. The main store sends what the requisition asks for with its usual stock transfer, as it does today. Until that stock arrives, the counter's store may not have enough to post a batch, and the station says so. A third service, *Production day service*, answers the two buttons: an update from 0.1.0 keeps the two services you have, switched on and consented.
 
 **The engine it needs.** A site whose price labels carry the price their scan reads back: the engine's label fix of 12 October 2026, in every iVendNext release from 26.12.0 (17 December 2026). The app checks every price before it prints it the first time: the engine reads back the barcode it made, and the tag prints only when it reads as the same item at the same price. On an earlier site, the app refuses a price it cannot carry with *This price cannot be printed on a tag yet. Tell your lead: iVendNext needs an update.*, and prices it can carry still print.
 
@@ -77,7 +77,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (191 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (209 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -94,6 +94,16 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 - A price at the station is always one of the settings' price points: the store prices one-off pieces.
 
 ## Versions
+
+### 0.5.0
+
+- **The plan and its requisition count each till sale once, on the day its goods leave the store.** From 0.2.0 to 0.4.0 an order counted when it was placed and again when it was handed over, a changed order once more for each change, a sale paid in full and collected later twice, and an order still waiting counted too. So **Work out the day** planned too much, and **Raise requisition** asked the main store for too much. An ordinary till sale was right. The rule is S45's (each line's own `transaction_mode`): `STILL_HERE` in `pst.py` and `left_store` in `service/app.py`. An item sold by the box now counts its units, not its boxes. A production report's *Sold* and *Sell-through* follow the same rule (they counted an order twice from 0.1.0).
+- **Every cut of a carcass is planned**, not its main cut alone. The requisition still asks for carcasses by the main cut, and its answer says to check the other cuts' lines.
+- **Raise requisition** works the day out again before it raises, and two people pressing it at once raise one.
+- The day's lines show each item's name. On a new day, pick one of the counter's stations in **Station** and *Fresh counter* fills by itself, or type the counter's name as before; a name the settings do not hold is answered with the names they do. A station's **Link** is a link to press.
+- **Made** refused because something is counted whole says so, and how many the recipe makes at a time.
+- A counter with hundreds of items: every long read is cut to a site's 4,094-byte request line, and a site gets at most eight list reads at once.
+- An update from 0.4.0 adds the two fields and asks nothing new. The services, the feed registration and the rights are unchanged, and the figures come from the service, so a site on an earlier version gets them too. **A requisition already raised keeps its figures:** on an open one the main store has not sent yet, compare it with the day's plan worked out again, cancel it if it asks for too much, and press **Raise requisition** again.
 
 ### 0.4.0
 

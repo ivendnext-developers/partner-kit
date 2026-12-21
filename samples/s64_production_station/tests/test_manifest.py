@@ -30,6 +30,9 @@ class ManifestTest(unittest.TestCase):
             self.m = json.load(f)
         self.types = {d["name"]: d for d in self.m["doctypes"]}
         self.fields = {n: {f["fieldname"]: f for f in d["fields"]} for n, d in self.types.items()}
+        for f in self.m["custom_fields"]:       # 0.5.0: a field added to our own record type, where an update can place it
+            if f["dt"] in ("PP PST Production Day", "PP PST Production Line"):
+                self.fields[f["dt"]][f["fieldname"]] = f
 
     def test_the_kits_copy_of_the_shops_checker_takes_the_whole_manifest(self):
         self.assertEqual(validate(self.m), [])
@@ -88,9 +91,18 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_production_day_holds_what_its_buttons_write(self):
         d = self.fields["PP PST Production Day"]
-        self.assertEqual(set(d) - {"section_result"}, {"counter", "day", "settings", "requisition", "summary", "lines"})
+        self.assertEqual(set(d) - {"section_result"}, {"station", "counter", "day", "settings", "requisition",
+                                                          "summary", "lines"})
+        # the lead picks a station and its counter fills (a data field: the counters are rows of the settings, not records)
+        self.assertEqual((d["station"]["options"], d["counter"]["fetch_from"]), ("PP PST Station", "station.counter"))
+        self.assertEqual(json.loads(d["station"]["link_filters"]), [["PP PST Station", "counter", "is", "set"]])
+        self.assertEqual((d["station"]["insert_after"], self.fields["PP PST Production Line"]["item_name"]["insert_after"]), ("counter", "item"))
+        self.assertFalse(d["station"].get("reqd") or d["counter"].get("read_only"))
         self.assertEqual((d["requisition"]["options"], d["requisition"]["read_only"]), ("Material Request", 1))
-        self.assertEqual(set(self.fields["PP PST Production Line"]), set(pst.day_lines({"x": 1}, {}, {})[0]))
+        line = self.fields["PP PST Production Line"]
+        self.assertEqual(set(line) - {"item_name"}, set(pst.day_lines({"x": 1}, {}, {})[0]))
+        self.assertEqual((line["item_name"]["fetch_from"], line["item_name"]["in_list_view"]), ("item.item_name", 1))
+        self.assertIn("lines.item_name", {x["name"]: x for x in self.m["reports"]}["PP PST Production days"]["columns"])
         self.assertEqual(self.fields["PP PST Station"]["counter"]["fieldtype"], "Data")
 
     def test_the_fields_on_the_retailers_records(self):
@@ -100,7 +112,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((colour["fieldtype"], colour["label"]), ("Small Text", "Tag colour"))
         self.assertNotIn("length", colour)
         self.assertEqual((cart["fieldtype"], cart["options"], cart["read_only"], cart["no_copy"]), ("Link", "PP PST Cart", 1, 1))
-        self.assertEqual(sorted(k for k in cf if k[0] not in ("PP PST Station",)),
+        self.assertEqual(sorted(k for k in cf if not k[0].startswith("PP PST")),
                          [("Item", "pp_pst_tag_colour"), ("Stock Entry", "pp_pst_cart"), ("Stock Entry", pst.FIELD_REQ),
                           ("Stock Entry", pst.FIELD_STATION)])
         req, station = cf[("Stock Entry", pst.FIELD_REQ)], cf[("Stock Entry", pst.FIELD_STATION)]
@@ -179,7 +191,9 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_links_words_say_who_may_use_it_and_what_stops_it(self):
         cf = {(f["dt"], f["fieldname"]): f for f in self.m["custom_fields"]}
-        d = cf[("PP PST Station", "link")]["description"]
+        link = cf[("PP PST Station", "link")]
+        self.assertEqual((link["options"], link["read_only"]), ("URL", 1))      # Desk shows it as a link to press
+        d = link["description"]
         self.assertIn("Anyone with it can tag and send carts at this station", d)
         self.assertIn("Changing the station's settings stops it until Make link is pressed again.", d)
         self.assertEqual(self.fields["PP PST Worker Row"]["per_hour"]["label"], "Pieces per active hour")

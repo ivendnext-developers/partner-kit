@@ -644,12 +644,15 @@ def same_weekdays(day: datetime.date) -> list[datetime.date]:
     return [day - datetime.timedelta(days=7 * k) for k in range(1, WEEKS + 1)]
 
 
-def plan_of(sold: list) -> dict:
-    """{item: what to make}: the average of the same weekdays' sales (one {item: units} per day; a day with no sale of
-    the item counts as 0), to one place."""
-    items = {i for day in sold for i in day}
-    n = max(len(sold), 1)
-    return {i: round(sum(float(day.get(i) or 0) for day in sold) / n, 1) for i in sorted(items)}
+STILL_HERE = ("Order", "FulFillment", "Quotation")  # a till line's own transaction_mode while its goods are still in the store:
+# ordered, or paid for and to be handed over later, or only quoted. The hand-over is a till sale of its own, its lines in
+# mode Delivery. S45's rule (samples/s45_restaurant_back_office/backoffice.py, ``handed_over`` and ``unreturned``)
+
+
+def plan_of(sold: dict) -> dict:
+    """{item: what to make}: the average of the ``WEEKS`` same weekdays' units (``sold``: their sum by item; a day with
+    none counts as 0), to one place; nothing for an item of which no more left than came back."""
+    return {i: round(q / WEEKS, 1) for i, q in sorted(sold.items()) if q > 0}
 
 
 def done_of(rows: list, counter_wh: str) -> tuple[dict, dict]:
