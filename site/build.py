@@ -89,6 +89,7 @@ sys.path.insert(0, str(ROOT / "tools" / "needs"))
 import needs as catalogue  # noqa: E402  (the needs tool's own loader and checker)
 import gallery  # noqa: E402  (the sample cards, read from the sample READMEs)
 import check_links  # noqa: E402  (its ALLOWED_HOSTS list is also the content policy below)
+import indexnow  # noqa: E402  (the IndexNow key file)
 import seo  # noqa: E402  (titles, descriptions, structured data, preview images, dates, llms.txt, redirects)
 import devmap  # noqa: E402  (the developer's map, {{map: …}}, and the record-type pages, from the kit's own files)
 REPO_URL = "https://github.com/ivendnext-developers/partner-kit"
@@ -1953,6 +1954,7 @@ def build(out_dir: pathlib.Path) -> int:
                               ("Sitemap", f"https://{DOMAIN}/sitemap.xml", "Every indexed page of the site.")])]))
     write("downloads/blueprint_template.md", (ROOT / "kit/blueprint_template.md").read_text("utf-8"))   # to fill on screen; the PDFs: site/pdf/
     write("downloads/blueprint_example.md", (ROOT / EXAMPLE).read_text("utf-8"))
+    write(f"{indexnow.KEY}.txt", indexnow.KEY)   # the IndexNow key; site.yml's deploy sends changed pages (indexnow.py)
     write("CNAME", DOMAIN + "\n")
     write(".nojekyll", "")
     for rel in sorted(assets):
