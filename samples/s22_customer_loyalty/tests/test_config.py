@@ -26,6 +26,11 @@ class Manifest(unittest.TestCase):
         self.assertEqual(validate.validate(MANIFEST), [])
         self.assertEqual(validate.warnings(MANIFEST), [])
 
+    def test_no_record_names_a_top_group_by_its_english_name(self):
+        """The set-up wizard names the top groups in the site's language: a site in French has no *All Customer Groups*."""
+        for r in MANIFEST["records"]:
+            self.assertEqual([v for v in r["values"].values() if str(v).startswith("All ")], [], r["name"])
+
     def test_the_tiers_the_settings_and_the_roles_rights_are_the_manifests(self):
         by_type = {}
         for r in MANIFEST["records"]:

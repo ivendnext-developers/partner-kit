@@ -113,7 +113,8 @@ def pass_all(store, state: str, last_daily: dict, now=None, log=sys.stdout, open
                 last_daily[site] = today         # tried once a day: a job that fails is logged, never rerun every pass
                 s = loyalty.Settings.load(t)
                 result.update(credited=loyalty.credit_due(t, s, today), moved=loyalty.evaluate_tiers(t, s, today),
-                              balances=loyalty.daily_balances(t, s, today))
+                              balances=loyalty.daily_balances(t, s, today),
+                              delivered=loyalty.earn_delivered(t, s, today))
             out[site] = result
         except F.FeedError as e:           # the feed could not be read: its text says why (status, error type, record type)
             out[site] = {"error": str(e)}
@@ -173,7 +174,7 @@ def main(argv=None):
         today = datetime.date.today().isoformat()
         s = loyalty.Settings.load(t)
         print(json.dumps({"credited": loyalty.credit_due(t, s, today), "moved": loyalty.evaluate_tiers(t, s, today),
-                          "balances": loyalty.daily_balances(t, s, today)}))
+                          "balances": loyalty.daily_balances(t, s, today), "delivered": loyalty.earn_delivered(t, s, today)}))
         return
     state = conf.get("PP_STATE") or os.path.join(HERE, "state")
     store = F.Store(os.path.join(state, "feed.sqlite"))
