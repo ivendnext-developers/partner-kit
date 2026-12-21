@@ -21,4 +21,4 @@ A funding record beside the retailer's own promotion (the supplier, per unit sol
 - The claim is a statement: the retailer's accounts book the credit note.
 
 ## Tell the customer
-Once a promotion has ended, one press of Work out makes each supplier's claim from the sales, with the returns taken off and the cap applied, and one press by the buyer checks it once more and sends it. The statement then stays exactly as it was sent.
+Once a promotion has ended, one press of Work out makes each supplier's claim from the sales, with the returns taken off and the cap applied, and one press by the buyer checks it once more and marks it sent. The buyer gives the supplier its print, and the claim stays exactly as it was sent.

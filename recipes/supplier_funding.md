@@ -63,7 +63,7 @@ There is one *PP SPF Claim* for each funding. The press makes it in *Draft* once
 
 The buyer (Purchase Manager) presses **Check and send**. Days can pass between *Work out* and the send, so the press works the claim out again first:
 
-- **the same amount:** the claim is *Sent*, at that one press. Its lines are brought up to date, so a claim at its cap, or for a fixed sum, shows the latest returns;
+- **the same amount:** the claim is *Sent*, at that one press, and the buyer gives the supplier its print. Its lines are brought up to date, so a claim at its cap, or for a fixed sum, shows the latest returns;
 - **another amount** (goods came back, an order was cancelled or changed, the rate or the cap changed): the claim stays in *Draft* with the new figures, and the message says what it was and what it is now. The buyer looks it over and presses again.
 
 **Agree** (under *Actions*) moves it on. Once it is sent, a save rule locks its figures, and a press leaves it as sent. **Reopen** (under *Actions*, while *Sent*) puts it back in *Draft*. When the accounts team books the credit note, they type its number on the claim. Its print, *PP SPF Supplier claim*, is the statement the buyer sends.

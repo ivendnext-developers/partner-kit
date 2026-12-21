@@ -504,19 +504,22 @@ class Service:
         ended, agreed = promo["ended"], doc.get("status") in (spf.AGREED_TERMS, spf.ENDED)
         end = promo["end"].isoformat()
         if terms["basis"] == spf.OWN:      # our own promotion (0.2): its results and clashes only, never a claim
-            claim_word = "No supplier pays for this promotion now, so there is no claim to send. " if send else ""
+            if send:
+                return "Not sent. No supplier pays for this promotion now, so there is no claim to send.", "warning"
         elif ended and agreed and send:
             return self.send_claim(door, doc, send, self.claim_body(doc, promo, terms, claim, currency), new, at, t)
         elif ended and agreed:
             claim_doc, claim_word = self.claim_for(door, doc, promo, terms, claim, currency, t)
+        elif send:
+            why = "its funding is not Agreed" if ended else f"its promotion runs to {end}"
+            return (f"Not sent: {why}. Press Check and send again once the promotion has ended and the funding is Agreed.",
+                    "warning")
         elif ended:
             claim_word = "Set Status to Agreed once the supplier agrees, then press again to make the claim. "
         elif agreed:
             claim_word = f"Press Work out again after {end}, when the promotion has ended, to make the claim. "
         else:
             claim_word = f"Set Status to Agreed once the supplier agrees, and press again after {end} to make the claim. "
-        if send:                            # not ended, not agreed or our own: nothing to send
-            return ("Not sent. " + claim_word).strip(), "warning"
         status = spf.ENDED if claim_doc and doc.get("status") == spf.AGREED_TERMS else doc.get("status")
         # the outcome first: the answer is cut at 280 characters, and the summary is on the funding anyway
         if terms["basis"] == spf.OWN and "promo_units" in doc:     # 0.4: a site on an earlier version has no such status
@@ -554,13 +557,12 @@ class Service:
                     word += (f" at {spf._money(spf._num(have.get('claim_amount')))} {currency}; the sales now give "
                              f"{spf._money(claim['claim_amount'])} {currency}")
                 return have, word + ". "
-            if have.get("checked_move"):    # 0.5: a mark a cut-off Check and send left: cleared, so nobody is offered its step
-                body["checked_move"] = None
-            elif not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
+            if not have.get("checked_move") and not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
                 return have, f"Its claim {have['name']}: {spf._money(claim['claim_amount'])} {currency}, unchanged. "
             if t.rest() < SAVE_FROM:
                 raise TenantError("the press ran out of time")
-            door.update(spf.CLAIM, have["name"], body, timeout=t.left(SAVE_S))
+            # 0.5: always without a mark: one a cut-off Check and send left, or one written since this press read the claim
+            door.update(spf.CLAIM, have["name"], {**body, "checked_move": None}, timeout=t.left(SAVE_S))
             was = spf._num(have.get("claim_amount"))        # an amount that moved says from what
             was = f" (it was {spf._money(was)})" if abs(was - claim["claim_amount"]) >= 0.005 else ""
             return have, f"Its claim {have['name']} worked out again: {spf._money(claim['claim_amount'])} {currency}{was}. "
@@ -582,7 +584,7 @@ class Service:
         and stays in Draft, for the buyer to look at. The funding's results follow the claim."""
         was, now = spf._num(have.get("claim_amount")), body["claim_amount"]
         cur = f" {body['currency']}" if body["currency"] else ""
-        moved = abs(was - now) >= 0.005
+        moved, fresh = abs(was - now) >= 0.005, spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",))
         if t.rest() < SAVE_FROM:
             return LATE, "warning"
         try:
@@ -608,22 +610,22 @@ class Service:
         if moved:
             return (f"Not sent yet: this claim now comes to {spf._money(now)}{cur}, and it was {spf._money(was)}{cur}. "
                     "Its figures are up to date. Look them over, then press Check and send again.", "warning")
-        return f"Checked and sent: {have['name']} is still right at {spf._money(now)}{cur}.", "success"
+        # Sent is the claim's step: the app tells the supplier nothing, so the answer says whose move is next
+        return (f"Checked: {have['name']} is still right at {spf._money(now)}{cur}"
+                f"{', with its lines brought up to date' if fresh else ''}. It is now Sent"
+                f"{': print it and give it to the supplier' if now else ', with nothing to claim'}.", "success")
 
     def move(self, door, have: dict, body: dict, t: Clock) -> None:
-        """The claim to *Sent*, in two writes, as S61's payouts are paid (``samples/s61_consignment_payouts``): the step's
-        condition asks that ``checked_move`` names it and that an installed app's own user saved the claim last, and the
-        site reads both on the record as it was before the save. So no person is offered the step, the Administrator
-        included, and a figure is never sent unchecked. The mark carries the checked figures; each write carries
-        ``modified``, so a press never writes over someone's edit. A write that fails has its mark cleared (best effort),
-        and the next press writes it afresh."""
+        """The claim to *Sent*, in two writes, as S61 pays a payout: the checked figures with the mark, then the step, whose
+        condition (the mark, and an installed app's own user the last saver) the site reads on the record as it was before
+        the save. Each write carries ``modified``, so a press never writes over another save."""
         try:
             marked = door.update(spf.CLAIM, have["name"], {**body, "checked_move": spf.SEND_MOVE, "modified": have.get("modified")},
                                  timeout=t.left(SAVE_S))
             door.update(spf.CLAIM, have["name"], {"workflow_state": spf.SENT, "checked_move": None,
                                                   "modified": marked.get("modified")}, timeout=max(min(t.rest(), SAVE_S), 1.0))
         except TenantError as e:
-            if e.kind != STALE:     # a save meanwhile is someone's: they saved last, so the mark opens nothing
+            if e.kind != STALE:     # a save meanwhile left no mark of ours: a person is the last saver, Work out writes none
                 self.unmark(door, have["name"])
             raise
 
@@ -659,6 +661,9 @@ class Service:
         except TenantError as e:
             if e.code in (401, 403):    # the retailer refused the app's user: say so
                 return 200, spf.message(REFUSED + (CONNECT_AGAIN if self.app else ""), "warning", title)
+            if e.code == 404 and sub == SEND:
+                return 200, spf.message(f"{name}, its funding or its promotion was not found, so nothing was sent. Ask whoever "
+                                        "keeps the promotions.", "warning", title)
             if e.code == 404:
                 return 200, spf.message(f"{name}, its promotion or its last like promotion was not found: check both on "
                                         "the funding, then press again.", "warning", title)
