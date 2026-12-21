@@ -906,6 +906,10 @@ class CountedOnce(Base):
         self.call("/icp/press/billback", press("PP ICP Claim", f"GEN-{n}"), "billback")
         return self.shop.billed[-1]["amount"] if self.claim(n)["status"] == "Billed to patient" else None
 
+    def settle(self, n="A"):
+        """*Settle as it stands*: the answer's words."""
+        return self.call("/icp/press/settle", press("PP ICP Claim", f"GEN-{n}"), "settle")[1]["message"]["body"]
+
     def test_a_second_press_counts_nothing_and_the_shortfall_is_billed_whole(self):
         for paid, status, left in ((100, "Paid", None), (60, "Short paid", "40.00"), (30, "Short paid", "70.00")):
             with self.subTest(paid=paid):
@@ -1144,6 +1148,35 @@ class CountedOnce(Base):
         self.assertIsNone(self.bill())                      # the payer has not answered it
         self.assertEqual(self.bill("B"), "40.00")
 
+    def test_a_short_paid_claim_is_settled_once_and_its_figures_stay(self):
+        self.remit("R1", ("A", 60))
+        self.match("R1")
+        self.assertEqual(self.settle(), "A is Paid.")
+        self.is_("A", "Paid", 60)                           # the 40.00 stays on the payer's account
+        self.assertEqual(self.settle(), "Only a short-paid claim is settled as it stands.")
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched.")
+        self.is_("A", "Paid", 60)
+        self.assertIsNone(self.bill())
+
+    def test_a_claim_whose_payment_was_deleted_since_is_not_settled(self):
+        self.remit("R1", ("A", 60))
+        self.match("R1")
+        self.shop.rows("PP ICP Remittance").clear()
+        self.assertTrue(self.settle().startswith("Nothing was settled: A: Received was 60.00, now 0.00."))
+        self.is_("A", "Submitted", 0)
+
+    def test_the_answers_name_a_claim_by_its_sales_number(self):
+        for n in "AB":                                      # the clerk marks several, one after the other
+            self.claim(n)["sale"] = f"WLD-26-00002{n}"
+        self.remit("R1", ("A", "card expired"), ("B", "card expired"))
+        self.match("R1")
+        for n in "AB":
+            out = self.call("/icp/press/ready", press("PP ICP Claim", f"GEN-{n}"), "ready")[1]["message"]
+            self.assertEqual((out["body"], out["level"]), (f"WLD-26-00002{n} is Ready.", "info"))
+        self.claim()["sale"], self.claim()["status"] = None, "Rejected"         # a claim that names no sale keeps its reference
+        out = self.call("/icp/press/ready", press("PP ICP Claim", "GEN-A"), "ready")[1]["message"]
+        self.assertEqual(out["body"], "GEN-A is Ready.")
+
     def test_a_claim_paid_after_all_is_paid_whatever_a_second_remittance_rejected(self):
         r = self.remit("R1", ("A", 40))
         self.remit("R2", ("A", "the rest is not covered"))
@@ -1291,6 +1324,26 @@ class CountedOnce(Base):
                 self.assertIsNone(self.bill())
                 self.is_("A", *then)
                 self.assertEqual(self.bill(), left)
+
+    def test_nothing_is_settled_from_what_an_earlier_version_counted_wrong(self):
+        only = "Only a short-paid claim is settled as it stands."
+        for received, status, line, kw, said, then, again, end in (
+                (60, "Short paid", ("A", 30), {}, "A: Received was 60.00, now 30.00", ("Short paid", 30),    # 30 counted twice
+                 "A is Paid.", ("Paid", 30)),
+                (120, "Paid", ("A", 60), {}, "A: Received was 120.00, now 60.00", ("Short paid", 60),
+                 "A is Paid.", ("Paid", 60)),
+                (60, "Short paid", ("B", 30), {}, "A: Received was 60.00, now 0.00", ("Submitted", 0),        # its line was B's, corrected
+                 only, ("Submitted", 0)),
+                (0, "Rejected", ("A", "expired"), {"resubmissions": 1}, "A is Resubmitted", ("Resubmitted", 0),
+                 only, ("Resubmitted", 0))):
+            with self.subTest(received=received, line=line):
+                self.setUp()
+                self.before(received, status, line, **kw)
+                self.assertEqual(self.settle(), f"Nothing was settled: {said}. Check the claim, then press again if it is "
+                                                "still to settle.")
+                self.is_("A", *then)
+                self.assertEqual(self.settle(), again)
+                self.is_("A", *end)
 
     def test_a_claim_an_earlier_version_rejected_once_is_billed_at_the_first_press(self):
         self.before(0, "Rejected", ("A", "expired"))

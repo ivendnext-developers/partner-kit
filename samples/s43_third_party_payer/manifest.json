@@ -3,7 +3,7 @@
  "app": "pp_icp",
  "prefix": "PP ICP",
  "title": "Third-party payer",
- "version": "0.5.7",
+ "version": "0.5.8",
  "publisher": "Partner Programme sample",
  "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
  "allowed_urls": [
@@ -983,6 +983,7 @@
      "fieldtype": "Link",
      "label": "Claim",
      "options": "PP ICP Claim",
+     "description": "Type or scan the sale's number (the digits after its last dash will do), or type the customer's name, then pick the claim by its number. The list shows ten: when yours is not in it, type the whole number.",
      "in_list_view": 1
     },
     {
@@ -1153,6 +1154,13 @@
    "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#claims"
   },
   {
+   "doc_type": "PP ICP Claim",
+   "field_name": "sale",
+   "property": "fieldtype",
+   "property_type": "Data",
+   "value": "Read Only"
+  },
+  {
    "doc_type": "PP ICP Remittance",
    "property": "documentation",
    "property_type": "Data",
@@ -1311,6 +1319,7 @@
    "report_type": "Report Builder",
    "columns": [
     "name",
+    "sale",
     "status",
     "payer",
     "customer",
@@ -1333,6 +1342,7 @@
    "report_type": "Report Builder",
    "columns": [
     "name",
+    "sale",
     "status",
     "payer",
     "customer",
@@ -1363,6 +1373,7 @@
    "report_type": "Report Builder",
    "columns": [
     "name",
+    "sale",
     "payer",
     "customer",
     "sale_date",

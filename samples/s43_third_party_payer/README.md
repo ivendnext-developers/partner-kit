@@ -69,6 +69,13 @@ ivn try
 
 ## Versions
 
+### 0.5.8
+
+- **A remittance line's *Claim* box finds a claim by its sale's number:** typed whole or scanned, or by the digits after its last dash. Pick it from the list by its number (**Enter** takes the marked one: two stores' numbers can end alike). The list shows ten: when the claim is not in it, type the whole number. Before, only the customer's name found it. Desk's search skips a field that may open a record of any type (a *Dynamic Link*), which the claim's *Sale* was: a till sale or an invoice. The manifest now shows *Sale* as text (one `property_setters` entry), so claims made by any earlier version are found from the update on, with nothing copied and nothing to press. The number on a claim no longer opens the sale: whoever may read sales finds it by that number in the list its *Sale type* names, usually *POS Invoice*. The claims clerk's role never could.
+- **Settle as it stands** makes the same check of *Received* as **Bill to the customer**. When a payment was counted twice before 0.5.7, or its remittance was deleted since, nothing is settled: the claim is put right, and the answer says what *Received* was and is now. Press again if it is still to settle.
+- **Mark ready** and **Settle as it stands** answer with the sale's number, not the claim's long reference, and the three reports on claims show it.
+- A store still on an earlier version gets the check and the answers from the service, and the search and the reports' column with its update.
+
 ### 0.5.7
 
 - **Match** counts each line of a remittance once, however often it is pressed. Before (since 0.1.0), every press added the payment to the claim's *Received* again. A clerk presses twice on a normal day: a long remittance runs past the ten seconds Desk waits, or one line named the wrong claim and was corrected. A claim of 100 paid 60 then read *Paid*, *Received* 120, and the 40 the payer left could not be billed; paid 30, the customer was billed 40 where 70 was due. A rejected claim, corrected and sent again, was rejected again by the old remittance.
@@ -88,7 +95,7 @@ ivn try
 
 ### 0.5.4
 
-- The claims file names each claim by its sale's number (the receipt's, such as `WLD-26-000070`) and each line by its position on the sale (1, 2, …). Before, it named the till's long reference and the sale line's internal row. A clerk who matches a remittance types the customer's name in the *Claim* box and picks the claim by the sale number the list shows (on release 26.12.0 the box does not search the sale number itself). The claim keeps a separate reference, which the payer door and the receipt share, and every amount is the one the door booked.
+- The claims file names each claim by its sale's number (the receipt's, such as `WLD-26-000070`) and each line by its position on the sale (1, 2, …). Before, it named the till's long reference and the sale line's internal row. A clerk who matches a remittance finds the claim in the *Claim* box by the customer's name (by the sale's number since 0.5.8). The claim keeps a separate reference, which the payer door and the receipt share, and every amount is the one the door booked.
 - **Dose and frequency** fill from the sale's line details: the counter-rules app's *Dose*, typed on the till's line for the dispensing label, and *Frequency* where the store has made a line detail of that name. A claim shows its sale's number in Desk (its title), and the clerk finds it by that number. A Desk sale has no line details: the clerk types them on the claim where the payer needs them.
 - One press of *Build claims* now reads a busy day. It reads 500 sales at a time and opens only the sales that carry a payer leg; before, it opened every sale. After 430 ordinary sales it took 17 presses to reach one insured sale; now it takes one. An incomplete claim names its line by position.
 
