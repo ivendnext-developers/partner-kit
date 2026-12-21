@@ -652,12 +652,25 @@ class Service:
         have = {r["name"] for r in self._list(shop, self.dt("Remittance"), ["name"], [["name", "in", names]])}
         return [n for n in names if n not in have]
 
+    def received_first(self, shop, c, done, to_do) -> dict | None:
+        """The check before a claim is billed or settled from its *Received*: never from a payment counted twice, or taken
+        off since. None when it was right; else the claim is put right, nothing more is done, and the answer says so."""
+        was = dict(c)
+        if not self.put_right(shop, c, c["status"] == K.REJECTED):
+            return None
+        self.save(shop, c)
+        return {"text": f"Nothing was {done}: {self.told(was, c)}. Check the claim, then press again if it is still to "
+                        f"{to_do}.", "level": "warning"}
+
     def move_claim(self, shop, claim_name, to) -> dict:
         """The clerk's two moves (a claim's status is never typed): Ready once complete (a rejected one corrected goes
         again as Resubmitted), or a short-paid claim settled as it stands."""
         c = self._one(shop, self.dt("Claim"), claim_name)
         if not c:
             raise ValueError("no such claim")
+        wrong = self.received_first(shop, c, "settled", "settle") if to == K.PAID else None
+        if wrong:
+            return wrong
         if to == K.PAID and c["status"] != K.SHORT:
             return {"text": "Only a short-paid claim is settled as it stands.", "level": "warning"}
         payer = self._one(shop, self.dt("Payer"), c.get("payer")) or {}
@@ -668,18 +681,16 @@ class Service:
         self.api.update(shop["url"], shop["key"], self.dt("Claim"), c["name"],
                         {k: c.get(k) for k in ("status", "resubmissions", "incomplete_reason")} |
                         ({"incomplete_reason": ""} if to == K.READY else {}))
-        return {"text": f"{c['name']} is {c['status']}."}
+        return {"text": f"{K.file_ref(c)} is {c['status']}."}
 
     def bill_back(self, shop, claim_name) -> dict:
         """What the payer did not pay, owed by the customer again (FR-K4-05): the door books it, then the claim says so."""
         c = self._one(shop, self.dt("Claim"), claim_name)
         if not c:
             raise ValueError("no such claim")
-        was = dict(c)
-        if self.put_right(shop, c, c["status"] == K.REJECTED):      # never bill from a payment counted twice, or taken off
-            self.save(shop, c)
-            return {"text": f"Nothing was billed: {self.told(was, c)}. Check the claim, then press again if it is still "
-                            "to bill.", "level": "warning"}
+        wrong = self.received_first(shop, c, "billed", "bill")
+        if wrong:
+            return wrong
         try:
             K.move(c, K.BILLED)                             # refuses a claim the flow does not allow, or nothing due
         except ValueError as e:

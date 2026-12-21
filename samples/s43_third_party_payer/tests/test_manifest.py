@@ -40,7 +40,7 @@ class ManifestTest(unittest.TestCase):
         for s in subs.values():
             self.assertEqual(app.ROUTES[s["endpoint_url"].split("8142", 1)[1]][0], s["key"])
             self.assertIn(s["endpoint_url"], MANIFEST["allowed_urls"])
-        self.assertEqual(MANIFEST["version"], "0.5.7")
+        self.assertEqual(MANIFEST["version"], "0.5.8")
 
     def test_the_payer_service_carries_only_settings_the_door_takes_and_never_a_clearing_mode(self):
         payer = next(s for s in MANIFEST["extension_subscriptions"] if s["point"] == "payer")
@@ -78,6 +78,23 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(status.get("read_only"), 1)
         payer = next(s for s in MANIFEST["extension_subscriptions"] if s["point"] == "payer")
         self.assertEqual(payer["settings"]["bill_back_role"], f"{P} Integration")
+
+    def test_the_claims_sale_is_shown_as_text_which_desks_search_reads(self):
+        """The *Claim* box of a remittance line searches a record's text and Link fields and never a Dynamic Link, so the
+        claim's *Sale* is shown as text. Its own type stays as installed, which an update may not change, and claims
+        made by any earlier version are found too: nothing is copied."""
+        claim, line = DT[f"{P} Claim"], DT[f"{P} Remittance Line"]
+        shown = {(s["doc_type"], s.get("field_name"), s["property"]): s["value"] for s in MANIFEST["property_setters"]}
+        self.assertEqual(shown.get((f"{P} Claim", "sale", "fieldtype")), "Read Only")
+        self.assertEqual(next(f for f in claim["fields"] if f["fieldname"] == "sale")["fieldtype"], "Dynamic Link")
+        self.assertEqual((claim["title_field"], claim["show_title_field_in_link"], claim["search_fields"].split(",")[0]), ("sale", 1, "sale"))
+        self.assertIn("customer", claim["search_fields"].split(","))
+        self.assertEqual(next(f for f in line["fields"] if f["fieldname"] == "claim_ref")["options"], f"{P} Claim")
+
+    def test_the_reports_on_claims_name_each_by_its_sale(self):
+        for r in MANIFEST["reports"]:
+            if r["ref_doctype"] == f"{P} Claim":
+                self.assertIn("sale", r["columns"], r["name"])
 
     def test_a_claims_name_is_its_reference_so_a_second_insert_is_refused(self):
         self.assertEqual(DT[f"{P} Claim"]["autoname"], "field:claim_ref")
