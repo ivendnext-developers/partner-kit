@@ -69,6 +69,15 @@ ivn try
 
 ## Versions
 
+### 0.5.7
+
+- **Match** counts each line of a remittance once, however often it is pressed. Before (since 0.1.0), every press added the payment to the claim's *Received* again. A clerk presses twice on a normal day: a long remittance runs past the ten seconds Desk waits, or one line named the wrong claim and was corrected. A claim of 100 paid 60 then read *Paid*, *Received* 120, and the 40 the payer left could not be billed; paid 30, the customer was billed 40 where 70 was due. A rejected claim, corrected and sent again, was rejected again by the old remittance.
+- The claim now notes what each remittance paid on it (*Returns and remittances counted*), in the same save as *Received*. A line corrected to another amount or another claim takes the place of what it counted before: the wrong claim loses only what the line gave it and waits for the payer again, and the answer names it. What a deleted remittance had paid no longer counts.
+- **Match** stops before Desk stops waiting, and says how many claims are left: press it again. It matches four claims at a time, about 70 a press on a store that answers in a tenth of a second. A line that names no claim of the payer is said in the answer.
+- **Bill to the customer** first checks *Received* against the remittances the claim holds. When it changes, nothing is billed: the answer says what *Received* was and is now, and the clerk checks the claim and presses again.
+- **A claim an earlier version counted twice** keeps its figures until a clerk presses **Match** on a remittance that names it, or **Bill to the customer** on the claim. Either press works out *Received* from the matched remittances, and the answer says what it was and what it is now. A claim already billed to the customer keeps that bill, and the answer says to check it.
+- A store still on an earlier version of the manifest gets all this from the service; there, the claim's field is still named *Returns*.
+
 ### 0.5.6
 
 - On a plan *Returned whole or not at all*, a medicine the customer paid in full now comes back by itself (POS build 2.1.0.749 and later). The till counts only the lines the plan paid part of: a return that takes any of them takes every one, whole, and the unlisted medicine is not part of that. The plan's field says so in Desk. The sample's return rule (`copay.return_split`, which the claims follow) counts the same lines. Give it every sale line, with a payer share of 0 for a line the plan paid nothing of (a filed claim leaves those out). It refuses in the till's words: *A sale ⟨payer⟩ paid part of is returned whole: return every line it paid for.*

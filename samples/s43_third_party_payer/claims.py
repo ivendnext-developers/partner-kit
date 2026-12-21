@@ -191,9 +191,109 @@ def claims_file(claims: list[dict], payer: dict) -> str:
     return out.getvalue()
 
 
+# What a claim has counted from each remittance is a line of its ``returns`` field, written in the same save as
+# ``received``: "REM-2026-00012: 60.00", or "REM-2026-00012: rejected". A sale's return is a bare name there. One field
+# holds both because a store still on an earlier version has it too, and this service answers that store as well.
+REFUSED = "rejected"
+
+
+def money(v) -> str:
+    """An amount as a claim's note writes it: two places, or the value's own when it has more."""
+    v = D(v)
+    return f"{v:.2f}" if v == round(v, 2) else f"{v.normalize():f}"
+
+
+def counted(claim: dict) -> dict:
+    """{remittance: what this claim has counted from it}."""
+    return {name: what for name, sep, what in (l.rpartition(": ") for l in (claim.get("returns") or "").split("\n")) if sep}
+
+
+def _note(claim: dict, marks: dict) -> None:
+    """The claim's returns kept as they are, and one line for each remittance counted."""
+    bare = [l for l in (claim.get("returns") or "").split("\n") if l and ": " not in l]
+    claim["returns"] = "\n".join(bare + [f"{name}: {what}" for name, what in marks.items()])
+
+
+def paid_by(marks: dict) -> Decimal:
+    return sum((D(w) for w in marks.values() if w != REFUSED), ZERO)
+
+
+def _stand(claim: dict) -> None:
+    """The status the claim's money gives it once something counted before was taken off or put right. One not yet sent,
+    billed or returned keeps its own."""
+    if claim["status"] in (READY, INCOMPLETE, BILLED, RETURNED):
+        return
+    marks = counted(claim)
+    if any(w != REFUSED for w in marks.values()):
+        claim["status"] = PAID if D(claim.get("received")) >= D(claim["payer_share"]) else SHORT
+    elif claim["status"] in (PAID, SHORT, REJECTED):
+        # each rejection but the last was answered by sending the claim again
+        if len(marks) > int(claim.get("resubmissions") or 0):
+            claim["status"] = REJECTED
+        else:
+            claim["status"], claim["rejection_reason"] = filed_as(claim), ""
+
+
+def take_back(claim: dict, remittance: str) -> str | None:
+    """Take off a claim what it counted from this remittance, or None when it counted nothing from it."""
+    marks = counted(claim)
+    was = marks.pop(remittance, None)
+    if was is None:
+        return None
+    claim["received"] = str(D(claim.get("received")) - paid_by({remittance: was}))
+    _note(claim, marks)
+    if was == REFUSED not in marks.values() and claim["status"] == READY and int(claim.get("resubmissions") or 0):
+        claim["status"], claim["resubmissions"] = SUBMITTED, 0      # made ready to answer a rejection it never had
+    _stand(claim)
+    return was
+
+
+def recount(claim: dict, seen: dict) -> None:
+    """A claim an earlier version matched, which kept no note of the remittances it had counted: note each remittance in
+    ``seen`` ({remittance: its lines for this claim}) once, and give the claim the *Received* and the status they make
+    (a payment counted twice, or a rejection counted again after the claim was sent again)."""
+    marks = {}
+    for name, lines in seen.items():
+        what = said(lines)
+        if what != REFUSED or claim["status"] == REJECTED or int(claim.get("resubmissions") or 0):
+            marks[name] = what
+    _note(claim, marks)
+    if D(claim.get("received")) != paid_by(marks) or claim["status"] == REJECTED:      # else as it stands, settled or not
+        claim["received"] = str(paid_by(marks))
+        _stand(claim)
+
+
+def said(lines: list[dict]) -> str:
+    """What one remittance says of one claim, all its lines for it summed: an amount, or *rejected*."""
+    paid = sum((D(l.get("paid")) for l in lines), ZERO)
+    return REFUSED if paid == 0 and all(l.get("rejected") for l in lines) else money(paid)
+
+
+def count(claim: dict, remittance: str, lines: list[dict]) -> str | None:
+    """One remittance on its claim, once, however often **Match** is pressed. None when the claim already holds what the
+    lines say; a corrected line takes the place of what this remittance counted before."""
+    what = said(lines)
+    if counted(claim).get(remittance) == what:
+        return None
+    corrected = take_back(claim, remittance) is not None
+    result = settle(claim, 0 if what == REFUSED else what, what == REFUSED,
+                    next((l.get("reason") for l in lines if l.get("reason")), None))
+    _note(claim, counted(claim) | {remittance: what})
+    if corrected and what != REFUSED and claim["status"] == REJECTED:       # another remittance's rejection, now paid over
+        _stand(claim)
+        return standing(claim)
+    return result
+
+
+def standing(claim: dict) -> str:
+    """A claim's status in a remittance line's words, for a line whose claim counted it before."""
+    due = D(claim["payer_share"]) - D(claim.get("received"))
+    return f"{SHORT} (still {money(due)} due)" if claim["status"] == SHORT else claim["status"]
+
+
 def settle(claim: dict, paid, rejected: bool = False, reason: str | None = None) -> str:
-    """What one remittance (all its lines for this claim, summed) does to the claim. The money is always recorded on
-    ``received``; the status moves only where the flow allows, and the result says so when it cannot."""
+    """What a remittance not counted before (all its lines for this claim, summed) does to the claim. The money is always
+    recorded on ``received``; the status moves only where the flow allows, and the result says so when it cannot."""
     claim["received"] = str(D(claim.get("received")) + D(paid))
     due = D(claim["payer_share"]) - D(claim["received"])
     to = REJECTED if rejected and D(paid) == 0 else (PAID if due <= 0 else SHORT)

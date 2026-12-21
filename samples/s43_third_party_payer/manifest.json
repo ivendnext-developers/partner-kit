@@ -3,7 +3,7 @@
  "app": "pp_icp",
  "prefix": "PP ICP",
  "title": "Third-party payer",
- "version": "0.5.6",
+ "version": "0.5.7",
  "publisher": "Partner Programme sample",
  "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
  "allowed_urls": [
@@ -930,7 +930,8 @@
     {
      "fieldname": "returns",
      "fieldtype": "Small Text",
-     "label": "Returns",
+     "label": "Returns and remittances counted",
+     "description": "Each return of the sale, and what each remittance paid (or rejected) on this claim. Match counts a remittance once, however often it is pressed.",
      "read_only": 1
     }
    ],
@@ -1021,7 +1022,7 @@
   {
    "name": "PP ICP Remittance",
    "autoname": "format:REM-{YYYY}-{#####}",
-   "description": "A payer's remittance advice, line by line; Match compares each line with its claim. The money itself is the store's own payment from the payer's customer record.",
+   "description": "A payer's remittance advice, line by line; Match compares each line with its claim and counts it once. Put a mistake right here: correct the line, save, and press Match again. The money itself is the store's own payment from the payer's customer record.",
    "fields": [
     {
      "fieldname": "payer",
