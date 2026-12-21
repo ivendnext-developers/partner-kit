@@ -1,6 +1,6 @@
 # S70: Supplier-funded promotions (`pp_spf`)
 
-This app works out supplier-funded promotions: who pays, the claim, and the results. In a grocery chain, suppliers pay for a large share of promotions. A supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion, the retailer claims that money from the supplier. With this app, the funding is a record, **Promotion funding**, beside the promotion the retailer already made in iVendNext Desk. One press works out the promotion's results. Once the promotion has ended, the press also works out the **Supplier claim** that the buyer sends: by store and item, from what each sale gave on the promotion, with units returned taken off and the cap applied. A promotion of the retailer's own, which no supplier pays for, gets the same results with *The supplier pays* set to *Nothing (our own promotion)*, and never a claim.
+This app works out supplier-funded promotions: who pays, the claim, and the results. In a grocery chain, suppliers pay for a large share of promotions. A supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion, the retailer claims that money from the supplier. With this app, the funding is a record, **Promotion funding**, beside the promotion the retailer already made in iVendNext Desk. One press works out the promotion's results. Once the promotion has ended, the press also works out the **Supplier claim** that the buyer sends: by store and item, from what each sale gave on the promotion, with units returned taken off and the cap applied. The buyer's button, **Check and send**, works the claim out once more, so a claim never leaves on figures that the sales no longer give. A promotion of the retailer's own, which no supplier pays for, gets the same results with *The supplier pays* set to *Nothing (our own promotion)*, and never a claim.
 
 ![A promotion funding's results after Work out, on a demo site: 9 units sold, 8 of them on the promotion, 82.00 before tax, 8.00 discount given, funding 4.00, net cost 4.00, cost and margin with funding, and Lift in units reading No sales before for a new item](screenshots/01_results.png)
 
@@ -22,7 +22,7 @@ What a partner usually changes:
 - **What counts as sold on the promotion:** the units and discount the till recorded on each sale for the promotion (the promotion's rows on the sale), on the lines that sold at the promotion's price (`spf.priced_by_the_promotion`), each order once (`spf.order_changes`, `spf.cancelled_orders`), with returns taken off by the part of the line returned (`spf.returned`).
 - **The results:** `spf.results_of` (units, units on the promotion, sales before tax, discount, funding, net cost, margin with funding, lift against as many days before, in words by `spf.lift_words`, the last like promotion as the forecast).
 - **The clash list:** `spf.clashes_of` (another active promotion on a funded item, at a shared store, on a shared day).
-- **Who sends and accepts the claim:** the workflow in `manifest.json` (Purchase Manager sends, presses **Agree** and reopens). The retailer can change it in Desk, because the workflow is a record on their site.
+- **Who sends and accepts the claim:** the *Check and send* button's `roles`, and the workflow in `manifest.json` (Purchase Manager presses **Agree** and reopens; only the app's service takes the step to *Sent*, right after its check). The retailer can change both in Desk, because the button and the workflow are records on their site. If they give the step to *Sent* to a person again, the button still checks the claim, and then tells the buyer to take the step under **Actions**.
 - **The statement:** the print *PP SPF Supplier claim* in `manifest.json`.
 - **The names:** the record types in `manifest.json`; `SPF_PREFIX` names them for the service.
 
@@ -32,12 +32,12 @@ More: the [recipe](../../recipes/supplier_funding.md).
 
 **The customer sets, in this order:**
 
-1. If the app is already on the site at an earlier version, **Update** on its card under *Your apps* in the App library: the update has nothing new to accept and shows no window, so the button and its service stay on and the fundings and claims are kept.
+1. If the app is already on the site at an earlier version, **Update** on its card under *Your apps* in the App library. From a version before 0.5.0, the update asks you to agree to one new service, the one behind **Check and send**. *Work out* and its service stay on, and the fundings and claims are kept.
 2. The role **PP SPF Promotions** for the promotions team (the install makes it with no user, and gives it the look-ups it needs: promotions, suppliers and items). Buyers keep the *Purchase Manager* role they have. Both open the app by typing *Promotion funding* in Desk's search bar.
 3. On each promotion a supplier pays for, a **Promotion funding**: the promotion (with its start and end dates), the supplier, how the supplier pays and the rate, the cap if there is one, and the items the supplier funds (empty: every item on the promotion). Set **Status** to *Agreed* once the supplier has accepted the terms. On a promotion of your own that you want the results of, a Promotion funding with *The supplier pays* set to *Nothing (our own promotion)*: no supplier, status or cap.
 
    ![The supplier pays set to Nothing (our own promotion), with its help text](screenshots/03_own_promotion.png)
-4. Press **Work out** whenever you want the results. After the promotion's last day, press it again: it makes the claim in *Draft*. The buyer opens it (under *Connections* on the funding, or the *Supplier claims* list), presses **Send**, and presses **Agree** once the supplier accepts it. When the accounts team books the supplier's credit note, the buyer types its number on the claim.
+4. Press **Work out** whenever you want the results. After the promotion's last day, press it again: it makes the claim in *Draft*. The buyer opens it (under *Connections* on the funding, or the *Supplier claims* list) and presses **Check and send**. The app works the claim out again. If its amount is still right, the claim is sent. If goods came back, an order was cancelled or the terms changed since, the claim stays in *Draft* with the new figures and the message says both amounts: look it over and press **Check and send** again. The buyer presses **Agree** (under *Actions*) once the supplier accepts it. When the accounts team books the supplier's credit note, the buyer types its number on the claim.
 
    ![A Supplier claim: 25.00 a unit on 7 units, one returned unit taken off, 150.00 with the cap applied, and the credit note number](screenshots/04_claim.png)
 
@@ -65,6 +65,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - Press **Work out**: the units, sales, discount and funding so far, and any other promotion on those items.
 - Close the till day. The day after the promotion's last day, press again: the claim, by store and item, the returned unit taken off, the cap applied.
 - Take an order for two of an item on the promotion at the till, and hand it over: the units and the discount go up once.
+- Return one more unit, then press **Check and send** on the claim: it stays in *Draft* and says what it was and what it is now. Press again: it is *Sent*.
 - On a second promotion of your own, make a funding with *The supplier pays* set to *Nothing (our own promotion)* and press **Work out**: its results and clashes, the net cost equal to the discount given, and no claim, before or after its last day.
 
 ## How the figures are made
@@ -82,7 +83,8 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 - A press that cannot finish its reads in the time Desk waits writes nothing and says so: press again.
 - The app words each refusal (the app's user, its role) with what to check.
-- A press never changes a claim sent to the supplier: the buyer reopens it first. The app does not take a return made after the claim was sent off the claim; the press says what the sales give now.
+- A press never changes a claim sent to the supplier: the buyer reopens it first. The app does not take a return made after the claim was sent off the claim; *Work out* on the funding says what the sales give now.
+- **Check and send** writes twice: the checked figures with a hidden mark (`checked_move`), then the step to *Sent*, which only the mark and the app's own user open. A press cut off between the two leaves the claim in *Draft*: press again.
 
 ## What it does not do
 
@@ -94,6 +96,12 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
 
 ## Versions
+
+### 0.5.0
+
+- **A claim is checked before it is sent.** Before this version, **Send** was a step under *Actions* that checked nothing, so a claim left with the amount of the last *Work out*: goods returned since, an order cancelled or changed since, and a new rate or cap were not in it (since 0.1.0). The buyer now presses **Check and send**: a claim whose amount did not move is sent at that one press, with its lines brought up to date; one that moved stays in *Draft* with the new figures and says what it was.
+- **Claims already sent:** nothing changes them by itself. Press **Work out** on the funding of each one: the message says when the sales now give another amount. While the claim is *Sent*, **Reopen** it and press **Check and send** (twice, because it moved). Once it is *Agreed*, settle the difference with the supplier.
+- A second service, `send` (`/spf/send`), so an update asks the retailer to agree to it once; `work` is unchanged and stays on. A hidden field on the claim, `checked_move`. No new right. Until a site updates, its **Send** step stays as it was: press **Work out** on the funding right before you send.
 
 ### 0.4.0
 

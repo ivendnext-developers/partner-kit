@@ -24,6 +24,8 @@ FEED = {"name": "PP SPF Supplier funding feed",
         "events": ["PP SPF Funding"], "reads_events": False}
 SERVICE = {"key": "work", "point": "desk_action", "label": "Supplier funding",
            "endpoint_url": "https://host.docker.internal:8125/spf/work", "timeout_seconds": 10}
+SEND = {"key": "send", "point": "desk_action", "label": "Supplier funding: check and send",
+        "endpoint_url": "https://host.docker.internal:8125/spf/send", "timeout_seconds": 10}
 INT, TEAM, BUYER = "PP SPF Integration", "PP SPF Promotions", "Purchase Manager"
 MASTER = "Promotion Bonus Buys Master"
 TERMS = {"promotion", "supplier", "status", "basis", "per_unit", "share", "fixed_sum", "cap", "items", "like_funding"}
@@ -64,13 +66,28 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(wf["document_type"], spf.CLAIM)
         self.assertEqual([s["state"] for s in wf["states"]], [spf.DRAFT, spf.SENT, spf.AGREED])
         self.assertEqual(sorted((t["state"], t["next_state"], t["allowed"]) for t in wf["transitions"]),
-                         sorted([(spf.DRAFT, spf.SENT, BUYER), (spf.SENT, spf.AGREED, BUYER), (spf.SENT, spf.DRAFT, BUYER)]))
+                         sorted([(spf.DRAFT, spf.SENT, INT), (spf.SENT, spf.AGREED, BUYER), (spf.SENT, spf.DRAFT, BUYER)]))
+
+    def test_no_person_is_offered_the_unchecked_step_to_sent(self):
+        # 0.5: a claim went to the supplier on old figures, because Send was a person's step that checked nothing
+        (to_sent,) = [t for t in self.m["workflows"][0]["transitions"] if t["next_state"] == spf.SENT]
+
+        class Doc:
+            def __init__(self, mark, by):
+                self.checked_move, self.modified_by = mark, by
+        for mark, by, offered in ((spf.SEND_MOVE, "pp_spf@integration.example", True), (None, "pp_spf@integration.example", False),
+                                  (spf.SEND_MOVE, "Administrator", False), (spf.SEND_MOVE, "buyer@shop.example", False),
+                                  (spf.SEND_MOVE, None, False)):
+            self.assertEqual(bool(eval(to_sent["condition"], {"doc": Doc(mark, by)})), offered, (mark, by))
+        self.assertLessEqual(len(to_sent["condition_words"]), 140)
+        mark = self.claim["checked_move"]
+        self.assertEqual((mark["hidden"], mark["read_only"], mark["no_copy"]), (1, 1, 1))
 
     def test_a_claim_sent_is_locked_but_its_credit_note(self):
         (rule,) = self.m["save_rules"]
         self.assertEqual((rule["kind"], rule["record_type"], rule["states"], rule["mode"]),
                          ("locked_in_state", spf.CLAIM, [spf.SENT, spf.AGREED], "refuse"))
-        figures = {k for k, f in self.claim.items() if f["fieldtype"] not in ("Section Break", "Column Break")} - {"credit_note"}
+        figures = {k for k, f in self.claim.items() if f["fieldtype"] not in ("Section Break", "Column Break")} - {"credit_note", "checked_move"}
         self.assertEqual(set(rule["locked_fields"]), figures)
 
     def test_the_print_says_a_draft_is_not_sent(self):
@@ -80,13 +97,17 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("letter_head and not no_letterhead", p["html"])
         self.assertIn('dir="auto"', p["html"])
 
-    def test_one_button_on_the_funding_for_the_team_and_the_buyer(self):
-        (b,) = self.m["desk_actions"]
+    def test_the_buyer_alone_checks_and_sends_a_claim_in_draft(self):
+        b = self.m["desk_actions"][1]
+        self.assertEqual((b["record_type"], b["label"], b["service"], b["send_fields"], b["roles"]),
+                         (spf.CLAIM, "Check and send", "send", "name", [BUYER]))
+        self.assertEqual(b["conditions"], [{"field": "workflow_state", "operator": "=", "value": spf.DRAFT}])
+
+    def test_the_button_on_the_funding_for_the_team_and_the_buyer(self):
+        b, _send = self.m["desk_actions"]
         self.assertEqual((b["record_type"], b["label"], b["service"], b["send_fields"]), (spf.FUNDING, "Work out", "work", "name"))
         self.assertEqual(sorted(b["roles"]), sorted([TEAM, BUYER]))
-        (s,) = self.m["extension_subscriptions"]
-        self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"]])
-        self.assertTrue(s["endpoint_url"].endswith("/spf/work"))
+        self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]])
 
     def test_the_rights(self):
         rights = {(r["role"], r["doctype"]): r["rights"] for r in self.m["role_rights"]}
@@ -114,9 +135,10 @@ class ManifestTest(unittest.TestCase):
     def test_the_feed_registration_is_frozen(self):
         self.assertEqual(self.m["registered_applications"], [FEED])
 
-    def test_the_service_entry_is_frozen(self):
-        # an update compares the whole entry: a changed one is switched off and its consent cleared on every site
-        self.assertEqual(self.m["extension_subscriptions"], [SERVICE])
+    def test_the_service_entries_are_frozen(self):
+        # an update compares the whole entry: a changed one is switched off and its consent cleared on every site. The
+        # claim's button has a service of its own (0.5), because a new button that names a listed service clears its consent
+        self.assertEqual(self.m["extension_subscriptions"], [SERVICE, SEND])
 
     def test_our_own_promotion_needs_no_supplier(self):
         # 0.2: the supplier, its status and its cap are asked only when a supplier pays
