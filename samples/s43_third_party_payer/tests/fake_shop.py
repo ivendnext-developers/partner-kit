@@ -88,7 +88,7 @@ class FakeShop:
         self.rows(doctype).append(rec)
         return {"data": copy.deepcopy(rec)}
 
-    def update(self, url, key, doctype, name, values):
+    def update(self, url, key, doctype, name, values, wait=0):
         self._down(("update", doctype, name))
         r = self.find(doctype, name)
         if values.get("modified") and values["modified"] != r.get("modified"):

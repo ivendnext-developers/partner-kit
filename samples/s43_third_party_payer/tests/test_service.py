@@ -921,10 +921,10 @@ class CountedOnce(Base):
         r = self.remit("R1", ("A", 30), ("B", 30))
         save = self.shop.update
 
-        def cut(url, key, doctype, name, values):
+        def cut(url, key, doctype, name, values, **k):
             if doctype == "PP ICP Remittance":                      # the claims are saved, the remittance is not
                 raise app.ShopUnreadable("cut off")
-            return save(url, key, doctype, name, values)
+            return save(url, key, doctype, name, values, **k)
         self.shop.update = cut
         code, _ = self.call("/icp/press/remit", press("PP ICP Remittance", "R1"), "remit")
         self.assertEqual((code, r["status"], r["lines"][0].get("result")), (503, "Open", None))
@@ -961,10 +961,10 @@ class CountedOnce(Base):
         r = self.remit("R1", ("A", 30), ("B", 30))
         save = self.shop.update
 
-        def refuse(url, key, doctype, name, values):
+        def refuse(url, key, doctype, name, values, **k):
             if name == "GEN-A":
                 raise app.ShopUnreadable("the shop answered 417")
-            return save(url, key, doctype, name, values)
+            return save(url, key, doctype, name, values, **k)
         self.shop.update = refuse
         self.assertEqual(self.match("R1"), "1 of 2 lines matched. 1 claim left: press Match again.")
         self.assertEqual([l["result"] for l in r["lines"]], [None, "Short paid"])
@@ -977,8 +977,8 @@ class CountedOnce(Base):
         r = self.remit("R1", ("A", 60))
         save = self.shop.update
 
-        def lost(url, key, doctype, name, values):
-            save(url, key, doctype, name, values)
+        def lost(url, key, doctype, name, values, **k):
+            save(url, key, doctype, name, values, **k)
             if doctype == "PP ICP Claim":
                 raise app.ShopUnreadable("timed out")
         self.shop.update = lost
@@ -1197,6 +1197,38 @@ class CountedOnce(Base):
         self.assertLessEqual(len(body), 280)
         self.assertIn("30 lines name no claim of this payer", body)
         self.assertRegex(body, r"now 0\.00\. \d+ more claims changed\.$")
+
+    def test_a_claim_billed_to_the_customer_is_said_first(self):
+        for i in range(30):
+            self.shop.add("PP ICP Claim", **dict(self.claim(), name=f"GEN-{i}", claim_ref=f"GEN-{i}", sale=f"WLD-26-{i:06d}"))
+        r = self.remit("R1", *[(i, 60) for i in range(30)])
+        self.match("R1")
+        self.bill(29)
+        for l in r["lines"]:
+            l["claim_ref"] = "GEN-X"
+        self.assertIn("WLD-26-000029: Received was 60.00, now 0.00, already billed to the customer: check it.",
+                      self.match("R1"))
+
+    def test_every_press_goes_on_even_where_the_remittances_own_save_fails(self):
+        self.addCleanup(setattr, app, "AT_ONCE", app.AT_ONCE)
+        app.AT_ONCE = 1
+        self.remit("R1", ("A", 30), ("B", 30))
+        clock, real, one, save = [0.0], app.time.monotonic, self.shop.get_one, self.shop.update
+
+        def slow(url, key, doctype, name):
+            clock[0] += 7.0 * (doctype == "PP ICP Claim")               # one claim a press
+            return one(url, key, doctype, name)
+
+        def never(url, key, doctype, name, values, **k):
+            if doctype == "PP ICP Remittance":
+                raise app.ShopUnreadable("timed out")
+            return save(url, key, doctype, name, values, **k)
+        self.shop.get_one, self.shop.update, app.time.monotonic = slow, never, lambda: clock[0]
+        self.addCleanup(setattr, app.time, "monotonic", real)
+        for _ in range(2):
+            self.call("/icp/press/remit", press("PP ICP Remittance", "R1"), "remit")
+        self.is_("A", "Short paid", 30)
+        self.is_("B", "Short paid", 30)
 
     # ── claims an earlier version counted: Received with no note of what it holds
 

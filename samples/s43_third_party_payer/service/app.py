@@ -73,8 +73,10 @@ READ_TIMEOUT = 2.0      # the door waits at most 5 s for an answer; each read he
 ANSWER_BY = 4.0         # past it the service answers 503 (the door says the payer cannot be reached) rather than late
 FEED_PAGE = 500         # events read at a time by *Build claims* (the feed's most); a press past PRESS_BY seconds stops
 PRESS_BY = 8.0          # and says so (a Desk button waits 10 s)
-MATCH_BY = 6.0          # *Match* starts no claim after this many seconds, which leaves the remittance's own save in time
+MATCH_BY = 6.0          # *Match* starts no claim after this many seconds, less one for every 1,000 lines: the remittance's
+SAVE_BY = 9.0           # own save comes last, writes every line (2.2 s for 1,500 on a busy site) and has until this
 AT_ONCE = 4             # claims matched side by side
+BILLED = ", already billed to the customer: check it"     # said first: only a person can put that right
 SAID_MAX = 230          # *Match*'s answer, which the door cuts at 280 characters
 WRITTEN = ("status", "received", "rejection_reason", "returns", "resubmissions")    # what *Match* writes on a claim, in one save
 NAMES_PER_READ = 100    # sales asked for by name in one list read (the names travel in the address)
@@ -134,14 +136,14 @@ def _message(body: str, level: str = "info") -> dict:
 class ShopApi:
     """The shop's record API with the app's own key. Swapped for a stand-in in the tests."""
 
-    def _call(self, url, key, method, path, query=None, body=None, missing=False, refusal=False):
+    def _call(self, url, key, method, path, query=None, body=None, missing=False, refusal=False, wait=READ_TIMEOUT):
         q = f"?{urllib.parse.urlencode(query)}" if query else ""
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(f"{url.rstrip('/')}{path}{q}", data=data, method=method,
                                      headers={"Authorization": f"token {key}", "Accept": "application/json",
                                               "Content-Type": "application/json"})
         try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=READ_TIMEOUT) as r:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=wait) as r:
                 return json.loads(r.read() or b"{}") or {}
         except urllib.error.HTTPError as e:
             code = e.code
@@ -173,8 +175,8 @@ class ShopApi:
     def insert(self, url, key, doctype, doc):
         return self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc)
 
-    def update(self, url, key, doctype, name, values):
-        return self._call(url, key, "PUT", "/api/resource/" + _q(doctype) + "/" + _q(name), body=values)
+    def update(self, url, key, doctype, name, values, wait=READ_TIMEOUT):
+        return self._call(url, key, "PUT", "/api/resource/" + _q(doctype) + "/" + _q(name), body=values, wait=wait)
 
     def feed(self, url, key, call, body):
         """The event feed's door (tools/feed_client's DoorFeed: events · done · failed, each a POST)."""
@@ -547,7 +549,7 @@ class Service:
             mine = per.get(ref) or []
             if mine and held.get(ref) == K.said(mine) and all(r.get("result") for r in mine):
                 return len(mine), ""                    # counted, and its lines say so
-            if time.monotonic() - t0 >= MATCH_BY:
+            if time.monotonic() - t0 >= MATCH_BY - len(rows) / 1000:
                 return None
             c = self._one(shop, claim, ref)
             ours = bool(mine and c) and c.get("payer") == remit.get("payer")
@@ -581,13 +583,15 @@ class Service:
                 r["result"] = None
             return out
 
-        refs = list(per) + [ref for ref in held if ref not in per]
+        # the claims not counted yet first, so every press goes on even where the remittance's own save fails
+        refs = sorted([*per, *(ref for ref in held if ref not in per)], key=lambda ref: ref in per and ref in held)
         with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:       # each claim is two round trips to the store
             got = list(pool.map(safe, refs))
-        matched, words = sum(g[0] for g in got if g), [g[1] for g in got if g and g[1]]
+        matched, words = sum(g[0] for g in got if g), sorted((g[1] for g in got if g and g[1]), key=lambda w: BILLED not in w)
         left, astray = sum(g is None for g in got), sum(r.get("result") == "Unmatched" for r in rows)
         self.api.update(shop["url"], shop["key"], remittance, remit_name, {
-            "status": "Matched" if matched == len(rows) and not left else "Partly matched", "lines": K.rows(rows)})
+            "status": "Matched" if matched == len(rows) and not left else "Partly matched", "lines": K.rows(rows)},
+            wait=max(READ_TIMEOUT, SAVE_BY - (time.monotonic() - t0)))
         text = f"{matched} of {len(rows)} lines matched."
         if left:
             text += f" {left} claim{'s' * (left > 1)} left: press Match again."
@@ -625,7 +629,7 @@ class Service:
             return ""
         text = f"{K.file_ref(c)}: Received was {K.money(had)}, now {K.money(now)}" if had != now else \
             f"{K.file_ref(c)} is {c['status']}"
-        return text + (", already billed to the customer: check it" if c["status"] == K.BILLED else "")
+        return text + (BILLED if c["status"] == K.BILLED else "")
 
     def seen(self, shop, ref) -> dict:
         """The matched remittances that name a claim, {remittance: its lines for the claim}: what an earlier version
