@@ -10,8 +10,8 @@ its own priced basket, and ``judge`` answers:
 - **another airport:** no leg of the pass leaves from (an arrivals shop: lands at) one of the shop's airports;
 - **another day:** no such leg is dated today or tomorrow (an arrivals shop: today or the two days before, since a pass
   carries the day its flight leaves and a long flight can arrive two days later), by the airport's own day;
-- **over an allowance:** an item group with a *Duty-free allowance per passenger* holds more, counting this sale and the
-  passenger's earlier sales on the same pass (returns take theirs back), than its allowance. Each line counts its
+- **over an allowance:** an item group with a *Duty-free allowance per passenger* holds more, counting this sale and what
+  the passenger already bought on the same pass (``counted``: an order once, returns taken back), than its allowance. Each line counts its
   quantity in the item's stock unit times the item's *Counts toward the duty-free allowance as* (blank: 1), so a group can be
   limited in litres or in cigarettes. A group's allowance covers every group below it.
 
@@ -36,8 +36,7 @@ import time
 SKEW_S = 300          # a request stamped further than this from our clock is refused (a replay window, not a clock)
 TEXT_MAX = 140        # every sentence the till shows: plain text, 1 to 140 characters (the extension points' rule)
 PASS = "Boarding Pass"                      # the sale detail is "<prefix> Boarding Pass"
-PASS_KEY = 60         # a pass's first 60 characters (its first leg) name the passenger and the flight: the key of
-                      # their earlier sales
+CHANGE = "foc-"       # the till's own reference (the context's ``sale_ref``) for an order's change, asked before it is saved
 LEG = 37              # each leg's fixed part, from its booking reference to its variable-size field
 SETTINGS_FIELDS = ("airports", "direction", "hours_from_utc", "count_earlier_sales")
 
@@ -98,8 +97,14 @@ def pass_of(ctx: dict, prefix: str) -> str:
     return next((a["value"] for a in ctx["sale_attributes"] if a["name"] == want), "")
 
 
+def record_for(records: list, pos_profile: str) -> dict | None:
+    """The settings record of this till: the one titled as its POS Profile, else *Default*, else ``None``."""
+    named = {str(r.get("name")).strip().casefold(): r for r in records if isinstance(r, dict)}
+    return named.get(pos_profile.strip().casefold()) or named.get("default")
+
+
 def settings_of(record) -> dict:
-    """The shop's settings, from its record *Default* (``None``: not made yet, so any airport, departures, UTC, earlier
+    """The shop's settings, from a record of its own (``None``: not made yet, so any airport, departures, UTC, earlier
     sales counted). Airports are words of letters (three-letter codes), separated by anything else; a mistyped one is
     kept, so it matches no pass and the cashier sees it named, never read as any airport. Hours from UTC past ±14
     read 0."""
@@ -152,6 +157,45 @@ def legs(text: str) -> list[dict]:
                     "day": int(day)})
         pos += LEG + n
     return out
+
+
+def same_passenger(text: str) -> str:
+    """How every pass of this passenger for this flight starts, as a ``like`` pattern: the name, the first leg's booking,
+    airports, flight and day, and the check-in number, which tells apart two passengers of one name on one booking. What a
+    pass printed again may change is left open: the number of legs, the mark after the name, the cabin, the seat and what
+    follows the check-in number."""
+    def exact(part):
+        return "".join("\\" + c if c in "%_\\" else c for c in part)
+    return f"M_{exact(text[2:22])}_{exact(text[23:47])}{'_' * 5}{exact(text[52:57])}%"
+
+
+def counted(rows: list[dict], open_orders: list[str] | None = None) -> list[list[dict]]:
+    """What a passenger already bought: ``rows`` are the lines of every submitted till document on the pass, each with
+    its document's head (the service's ``ShopApi.earlier``). An order counts once, as it stands now:
+
+    - a hand-over (mode *Delivery*) is left out, when the order or the sale whose goods it hands over is here;
+    - an order that a change replaced is left out, with what was returned or canceled on it before the change (the change
+      keeps only the lines that were left);
+    - a return or a cancel takes its goods off (its quantities are negative); a quotation sells nothing.
+
+    ``open_orders``: the names of the customer's open orders, when the till asks about a changed order before it saves the
+    change (else ``None``). The order as it was is then still here, and the till does not say which one it is. So: one list
+    for each open order on the pass (nothing of it handed over), that order left out; and one with nothing left out when an
+    open order is not on this pass, since the change may be adding the pass to that one. The sale must fit them all."""
+    heads = {r["name"]: r for r in rows}
+    orders = [n for n, h in heads.items() if h.get("transaction_mode") == "Order" and not h.get("return_against")]
+    replaced = {heads[n].get("custom_pos_recall_reference") for n in orders} - {None, ""}
+
+    def counts(h: dict) -> bool:
+        mode, source = h.get("transaction_mode"), h.get("custom_deliver_against")
+        if mode == "Quotation" or h["name"] in replaced or h.get("return_against") in replaced:
+            return False
+        return not (mode == "Delivery" and source in heads and source not in replaced)
+    kept = [r for r in rows if counts(r)]
+    begun = {h.get("custom_deliver_against") for h in heads.values()}
+    asked = [n for n in open_orders or [] if n not in begun and n not in replaced]
+    left_out = [[r for r in kept if n not in (r["name"], r.get("return_against"))] for n in asked if n in heads]
+    return left_out if left_out and len(left_out) == len(asked) else [*left_out, kept]
 
 
 def today_at(hours: float, now: float | None = None) -> datetime.date:

@@ -1,11 +1,11 @@
 # S36: Duty-free allowance and boarding pass
 
-This sample is a check before payment for an airport store. The store sells only to passengers with a valid boarding pass, and only up to each passenger's customs allowance. The cashier scans the boarding pass into **Sale details** on the sale. At **Pay**, the app reads the pass and the sale. It refuses these sales, in words that the cashier can act on:
+This sample is a check before payment for an airport store. The store sells only to passengers with a valid boarding pass, and only up to each passenger's customs allowance. The cashier scans the boarding pass into **Sale details** on the sale. When the cashier presses **Checkout**, the app reads the pass and the sale. It refuses these sales, in words that the cashier can act on:
 
 - a sale with no pass;
 - a code that is not a boarding pass;
 - a flight from another airport, or on another day;
-- more of an item group than the allowance, counting the passenger's earlier sales on the same pass.
+- more of an item group than the allowance, counting what the passenger already bought for the same flight. An order counts once, as it stands now.
 
 The app allows everything else, and never judges a refund.
 
@@ -24,9 +24,9 @@ ivn new acme_dutyfree --from s36
 What a partner usually changes:
 
 - the service's address: `allowed_urls` and the check's endpoint in `manifest.json` name the sample's test address; write your service's address;
-- the settings record `Default` in *PP DFA Settings*: `airports`, `direction` (departing or arriving), `hours_from_utc`, `count_earlier_sales`;
+- the settings record `Default` in *PP DFA Settings*: `airports`, `direction` (departing or arriving), `hours_from_utc`, `count_earlier_sales`. A store that differs has a record of its own, titled as its POS Profile;
 - the allowances: *Duty-free allowance per passenger* (`pp_dfa_allowance`) and *Allowance counted in* (`pp_dfa_unit`) on each limited item group, and *Counts toward the duty-free allowance as* (`pp_dfa_counts_as`) on an item whose unit is not that measure;
-- how the pass is read and judged: `legs`, `pass_problem` and `over_allowance` in `dutyfree.py`;
+- how the pass is read and judged: `legs`, `pass_problem`, `same_passenger`, `counted` and `over_allowance` in `dutyfree.py`;
 - the record type, field and sale-detail names: the `DFA_PREFIX` setting of the service (default `PP DFA`).
 
 More: the [recipe](../../recipes/duty_free_allowance.md).
@@ -51,11 +51,24 @@ ivn try
 ## Try it at the till
 
 - First, in iVendNext Desk, make the *Duty-free allowance settings* record `Default` with *Hours from UTC at the airport* (-5 for New York), so today's flights are the airport's today, not UTC's.
-- Sell a bottle of spirits with no boarding pass; the till stops it at Pay.
+- Sell a bottle of spirits with no boarding pass; the till stops it at **Checkout**.
 - Scan the boarding pass into Sale details and try again.
 - Close the till day when you are done.
 
+## An exchange
+
+The till asks about an exchange's new goods before it books the return, and does not say that goods are coming back. So the original sale still counts in full, and a passenger at the allowance is refused a fair swap. The way round: return the items first, then ring the new ones as a new sale with the same pass.
+
 ## Versions
+
+### 1.2.0
+
+- **An order counts once.** Before this version each till document counted alone (since 1.0.0). Goods paid for or ordered now and handed over later counted at the sale and again at the hand-over. A changed order counted beside the order it replaced, and the change itself was refused, even when only its date changed. A return took off one of the two. Now an order, a layaway plan or a sale paid in full counts once, as it stands now. On our test bench an order of 3 litres, changed to 2 and handed over, counted 7; it now counts 2. `dutyfree.py` `counted`; the recipe's table says what the till books for each.
+- **Before a change is saved,** the till asks about the changed order while the old one still stands. The service leaves the old one out: it knows the question by the till's own reference for a change (`foc-…` in `sale_ref`). With two orders on one pass that can still change, the till does not say which one it is about, so the change must fit whichever it is: a fair change can be refused then, even of the date alone. When the customer has an open order that is not on this pass, nothing is left out, since the change may be adding the pass to that one.
+- **Another seat is the same passenger.** A pass matches on the name, the booking, the airports, the flight, its day and the check-in number. The cabin, the seat and what follows the number are left out, so a pass printed again after a change of seat, or a phone's pass beside a paper one, no longer starts a new allowance. The check-in number tells apart two passengers of one name on one booking; a passenger checked in again under a new number starts a new allowance, as before.
+- **A record for each kind of store.** A settings record titled as a POS Profile answers for its tills; *Default* answers for the rest. A departures store and an arrivals store can be on one site. The allowances on the item groups are for every store.
+- **Less leaves the store.** The service reads the lines of the passenger's earlier sales in one call, and no longer the whole record of each, which held the customer and the payments. The pass goes in the body of that call and not in its address, which web servers keep in their logs.
+- No new right and no new service: a site on an earlier manifest gets all of this from the service. Manifest 0.2.5 (words only).
 
 ### 1.1.5
 
