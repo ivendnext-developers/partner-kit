@@ -178,6 +178,23 @@ class Worker(unittest.TestCase):
                         opener=lambda r: (fake, self.Feed([])))
         self.assertEqual(calls, ["2026-10-13", "2026-10-14"])                    # and tried again the next day
 
+    def test_the_goods_delivered_without_the_till_come_first_and_a_job_that_fails_stops_no_other(self):
+        t, ran = shop(), []
+
+        def job(name):
+            def run(_t, _s, _today):
+                ran.append(name)
+                if name in ("earn_delivered", "credit_due"):
+                    raise app.ShopError(500, name)
+                return []
+            return run
+        for name in ("earn_delivered", "credit_due", "evaluate_tiers", "daily_balances"):
+            self.addCleanup(setattr, loyalty, name, getattr(loyalty, name))
+            setattr(loyalty, name, job(name))
+        with self.assertRaisesRegex(app.ShopError, "earn_delivered"):         # the first failure is the one that is logged
+            worker.daily(t, loyalty.Settings.load(t), "2026-12-22")
+        self.assertEqual(ran, ["earn_delivered", "credit_due", "evaluate_tiers", "daily_balances"])
+
     def test_a_refused_customer_is_counted_in_the_log_never_named(self):
         state = tempfile.mkdtemp(prefix="s22-refused-")
         store = shops.FileStore(os.path.join(state, "shops.json"))

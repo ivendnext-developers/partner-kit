@@ -40,6 +40,8 @@ def _match(doc, f) -> bool:
         return v != val
     if op == "in":
         return v in val
+    if op == "is":
+        return bool(v) == (val == "set")
     if v is None:
         return False
     if op == "like":                       # the wallet's refunds of one payment: a prefix ending in %
@@ -52,12 +54,15 @@ class FakeShop:
         self.db, self.calls, self.custom = {}, [], {}
         self._seq = itertools.count(1)
         self.fail_after_insert = None
+        self.refused = set()                 # record types the app's role may not read: 403, as the shop answers
 
     def put(self, dt, name, **fields):
         self.db.setdefault(dt, {})[name] = dict(fields, name=name, doctype=dt)
         return self.db[dt][name]
 
     def get(self, dt, name):
+        if dt in self.refused:
+            raise ShopError(403, f"on {dt}: No permission")
         d = self.db.get(dt, {}).get(name)
         return copy.deepcopy(d) if d else None
 
@@ -65,7 +70,16 @@ class FakeShop:
         if dt == "Custom DocPerm":
             parent = dict((f[0], f[2]) for f in filters)["parent"]
             return [dict(r, name=f"{parent}-{i}") for i, r in enumerate(self.custom.get(parent, []))]
-        rows = [d for d in self.db.get(dt, {}).values() if all(_match(d, f) for f in filters or [])]
+        if dt in self.refused:
+            raise ShopError(403, f"on {dt}: No permission")
+        own = [f for f in filters or [] if len(f) == 3]
+        of_line = [f[1:] for f in filters or [] if len(f) == 4]           # [the line's record type, field, operator, value]
+        rows = [d for d in self.db.get(dt, {}).values() if all(_match(d, f) for f in own)]
+        table = next((f.split(".")[0] for f in fields if "." in f), "items" if of_line else None)
+        if table:                                                         # a row a line, as the record API joins them
+            names = [f.split(" as ") if " as " in f else (f, f) for f in fields]
+            return [{to: (ln.get(what.split(".")[1]) if "." in what else d.get(what)) for what, to in names}
+                    for d in rows for ln in d.get(table) or [{}] if all(_match(ln, f) for f in of_line)]
         if order_by.startswith("rank"):
             rows.sort(key=lambda d: d.get("rank") or 0)
         elif order_by.endswith(" desc"):

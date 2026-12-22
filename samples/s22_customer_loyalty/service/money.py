@@ -83,6 +83,20 @@ def earn_base(sale: dict) -> Decimal:
     return goods_value(sale) - goods_discount
 
 
+def part_value(note: dict, lines: list[dict]) -> Decimal:
+    """What some lines of a delivery note sold: their share of its goods value. ``lines``: a row for each, with ``line`` (the
+    note's own line), ``left`` and ``stock_qty`` (the part of it that counts). A line's share is its net amount and the tax
+    that the site worked out for it, so lines with different taxes each carry their own. Every line, whole: the goods value."""
+    rate = D(note.get("conversion_rate") or 1)
+    tax = {}
+    for r in note.get("item_wise_tax_details") or []:
+        tax[r.get("item_row")] = tax.get(r.get("item_row"), Decimal(0)) + D(r.get("amount")) / (rate if rate > 0 else 1)
+    worth = {i["name"]: D(i.get("net_amount")) + tax.get(i["name"], Decimal(0)) for i in note.get("items") or []}
+    total = sum(worth.values(), Decimal(0))
+    part = sum((worth.get(ln["line"], Decimal(0)) * D(ln["left"]) / D(ln["stock_qty"]) for ln in lines), Decimal(0))
+    return goods_value(note) * part / total if total else Decimal(0)
+
+
 def earned(base, rate_percent, places: int) -> Decimal:
     """What a sale earns. A negative or zero base earns nothing."""
     b = D(base)

@@ -3,9 +3,9 @@
  "app": "pp_lyl",
  "prefix": "PP LYL",
  "title": "Customer-owned loyalty",
- "version": "0.5.2",
+ "version": "0.5.3",
  "publisher": "Partner Programme sample",
- "description": "A customer's own loyalty programme, run by the partner's service OUTSIDE the shop, with its records kept INSIDE the shop: plans, settings, members and a cash-back ledger whose every row is named by its unique key, so the shop itself refuses a duplicate. Tiers are customer groups, made with their plans and the programme's settings by the install (each tier's promotion is set by configuration). The service reads the event feed with one integration user (role PP LYL Integration, which the install makes), answers the member till key and, once the shop registers it as a remote wallet, lets a member spend the cash back at the till (Member cash). The role's read on what the feed follows is the install's; its write on Customer and its reads of Purchase Order and Supplier are in role_rights. The feed and the till key are on from the install. Every right a role has is written out (read, write, create, delete, report, export, share, print, email). allowed_urls is an example address; a partner writes its own.",
+ "description": "A customer's own loyalty programme, run by the partner's service OUTSIDE the shop, with its records kept INSIDE the shop: plans, settings, members and a cash-back ledger whose every row is named by its unique key, so the shop itself refuses a duplicate. Tiers are customer groups, made with their plans and the programme's settings by the install (each tier's promotion is set by configuration). The service reads the event feed with one integration user (role PP LYL Integration, which the install makes), answers the member till key and, once the shop registers it as a remote wallet, lets a member spend the cash back at the till (Member cash). The role's read on what the feed follows is the install's; its write on Customer and its reads of Delivery Note (an order's goods delivered in Desk or on a Handheld earn too), Purchase Order and Supplier are in role_rights. The feed and the till key are on from the install. Every right a role has is written out (read, write, create, delete, report, export, share, print, email). allowed_urls is an example address; a partner writes its own.",
  "allowed_urls": [
   "https://loyalty.partner.example/lyl/member"
  ],
@@ -316,7 +316,7 @@
     {
      "fieldname": "against_sale",
      "fieldtype": "Data",
-     "label": "Sale it belongs to",
+     "label": "Sale or delivery note",
      "in_standard_filter": 1
     },
     {
@@ -527,6 +527,7 @@
  ],
  "role_rights": [
   {"doctype": "Customer", "role": "PP LYL Integration", "rights": ["read", "write"]},
+  {"doctype": "Delivery Note", "role": "PP LYL Integration", "rights": ["read"]},
   {"doctype": "Purchase Order", "role": "PP LYL Integration", "rights": ["read"]},
   {"doctype": "Supplier", "role": "PP LYL Integration", "rights": ["read"]}
  ],

@@ -27,12 +27,14 @@ import os
 
 import money
 import outside
+import without_till
 from shop import Duplicate, ShopError
 
 LEDGER, MEMBER, PLAN, SETTINGS = "PP LYL Ledger", "PP LYL Member", "PP LYL Plan", "PP LYL Settings"
 BALANCE = "PP LYL Balance"
+SALE, NOTE = "POS Invoice", without_till.NOTE         # what a ledger row is for: a till document, or a delivery note
 NOT_SOLD_YET = ("Order", "Quotation")    # a till document's transaction_mode while nothing it lists has been sold
-CLOSED_DAYS = 8                          # the daily job looks this far back for orders delivered without the till
+CLOSED_DAYS = 8                          # the daily job looks this far back for goods delivered without the till
 LOCKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state", "locks")   # set from PP_STATE at start
 
 
@@ -88,6 +90,7 @@ class Settings:
         # the opt-in adapter to the chain's own loyalty system (service/outside.py): off while the address is empty
         self.loyalty_api = (raw.get("loyalty_api") or "").strip()
         self.loyalty_key = (raw.get("loyalty_api_key") or "").strip()
+        self.since = str(raw.get("creation") or "")[:10]    # the install made this record: goods delivered before that day earn nothing
 
     @classmethod
     def load(cls, t) -> "Settings":
@@ -113,7 +116,11 @@ def enrol(t, s: Settings, customer: str, today: str) -> str:
                            "enrolled_on": today})
     group = s.plan(s.default_plan).get("customer_group")
     if group and c.get("customer_group") not in s.tier_groups:
-        t.update("Customer", customer, {"customer_group": group})
+        try:
+            t.update("Customer", customer, {"customer_group": group})
+        except ShopError as e:           # the shop refuses this customer as it stands: it earns, and the daily move tries its group
+            if e.status != 417:
+                raise
     return "enrolled" if made else "already enrolled"
 
 
@@ -155,21 +162,27 @@ def _earn(t, s: Settings, inv: dict, posted: str, today: str, orders=(), back=0)
     m = member(t, s, inv.get("customer"), today)
     if m is None:
         return {"result": "no member"}
-    value = money.rnd(money.goods_value(inv) + money.D(back), s.places)     # grand total less gift cards: tiers' figure, returns' scale
+    value = money.goods_value(inv) + money.D(back)          # grand total less gift cards: tiers' figure, returns' scale
+    base = money.earn_base(inv) + money.D(back)             # less the goods' share of a tender discount
+    return _book(t, s, m, SALE, invoice, value, base, posted, any(_paid_with_wallet(s, d) for d in (inv, *orders)))
+
+
+def _book(t, s: Settings, m: dict, dt: str, name: str, value, base, posted: str, with_wallet: bool) -> dict:
+    """Writes the Earn row of one till document or delivery note, once."""
+    value = money.rnd(value, s.places)
     if value <= 0:
         return {"result": "nothing to earn"}
-    with_wallet = any(_paid_with_wallet(s, d) for d in (inv, *orders))
     rate = 0 if with_wallet else s.plan(m.get("plan")).get("cash_back_percent") or 0
-    amount = money.earned(money.earn_base(inv) + money.D(back), rate, s.places)     # less the goods' share of a tender discount
+    amount = money.earned(base, rate, s.places)
     # a sale that earns nothing (paid with Member cash, or a plan with no cash back) still writes its Earn row, at 0 and
     # Cancelled: the row carries the sale's value, so the year's spend and the tiers still count it, and a return of it
     # still finds the row
     made = insert_once(t, {
-        "doctype": LEDGER, "source_key": key("POS Invoice", invoice, "earn"), "customer": inv["customer"],
+        "doctype": LEDGER, "source_key": key(dt, name, "earn"), "customer": m["customer"],
         "entry_type": "Earn", "status": "Pending" if amount > 0 else "Cancelled", "amount": amount,
-        "earned_amount": amount, "sale_base": value, "against_sale": invoice,
+        "earned_amount": amount, "sale_base": value, "against_sale": name,
         "posting_date": posted, "credit_on": day(posted, s.return_days + 1)})
-    tell_outside(s, inv["customer"], invoice, value, amount, key("POS Invoice", invoice, "earn"))
+    tell_outside(s, m["customer"], name, value, amount, key(dt, name, "earn"))
     return {"result": "earned" if amount > 0 else "nothing to earn", "earned": str(amount), "row_made": made}
 
 
@@ -194,19 +207,153 @@ def _visits(t, orders: list[dict]) -> list[dict]:
 
 def _earns_at_the_hand_over(t, s: Settings, orders: list[dict], today: str):
     """Before 1.4.0 an order earned when money was paid on it. Its goods earn at the hand-over now (and never, when it is
-    canceled), so what the order still holds goes back first, once, and each visit made before then earns its own."""
-    if "reversed in full" in [on_cancel(t, s, o["name"], today)["result"] for o in orders]:
-        for v in _visits(t, orders):
-            _earn(t, s, v, str(v.get("posting_date"))[:10], today, orders)
+    canceled), so what the order still holds goes back first, once, and each visit and delivery note made before then earns its
+    own."""
+    if _put_back(t, s, orders, today):
+        _earn_notes(t, s, *_delivered(t, orders), today)
+
+
+def _put_back(t, s: Settings, orders: list[dict], today: str) -> bool:
+    if "reversed in full" not in [on_cancel(t, s, o["name"], today)["result"] for o in orders]:
+        return False
+    for v in _visits(t, orders):
+        _earn(t, s, v, str(v.get("posting_date"))[:10], today, orders)
+    return True
+
+
+def _may_read_notes(read):
+    """``read()``, or None on a site whose app has no *Read* on Delivery Note yet (installed before 1.5.0 and not updated): the
+    service then does what it did before."""
+    try:
+        return read()
+    except ShopError as e:
+        if e.status != 403:
+            raise
+        print(json.dumps({"delivery_notes": "no Read on Delivery Note: update the app on this site"}), flush=True)
+        return None
+
+
+def _delivered(t, orders: list[dict]) -> tuple[dict, list[dict]]:
+    """An order's goods that left without the till (service/without_till.py)."""
+    sales_orders = {o.get("custom_sale_order_reference_number") for o in orders} - {None, ""}
+    return _may_read_notes(lambda: without_till.delivered(t, sales_orders)) or ({}, [])
 
 
 def earn_delivered(t, s: Settings, today: str) -> list[str]:
-    """The orders delivered without the till (a delivery note made in Desk or on a Handheld), which no till document tells
-    of: iVendNext closes an order once it is delivered and paid. Run daily over the orders closed in the last days, a day or
-    more ago (the cancellation that closed one has then been read from the feed): each earns once, on its value less what was canceled or returned of it. One handed over at the till earned then."""
-    names = [r["name"] for r in t.list("POS Invoice", [
+    """The goods of a till's order that were delivered without the till, by a delivery note made in Desk or on a Handheld: no
+    till document tells of them, so this runs daily over the notes changed in the last days. Each note earns once, on its own
+    value and day, whatever is still owed on the order. A note canceled, or returned in Desk, gives back its share.
+
+    An order that closed with no note and no hand-over (delivered by an invoice that moved the stock) earns from the order, as
+    every order did before 1.5.0 on a site that has not been updated."""
+    since = day(today, -CLOSED_DAYS)
+    closed = {r["name"]: r.get("custom_sale_order_reference_number") for r in t.list("POS Invoice", [
         ["transaction_mode", "=", "Order"], ["status", "=", "Closed"], ["docstatus", "=", 1], ["is_return", "=", 0],
-        ["modified", ">=", day(today, -CLOSED_DAYS)], ["modified", "<", day(today, -1)]])]
+        ["modified", ">=", since], ["modified", "<", day(today, -1)]], ["name", "custom_sale_order_reference_number"])}
+    notes = _may_read_notes(lambda: t.list(NOTE, [["Delivery Note Item", "against_sales_order", "is", "set"], ["docstatus", "in", [1, 2]],
+                                                  ["modified", ">=", since]],
+                                           ["name", "docstatus", "is_return", "items.against_sales_order as sales_order"]))
+    if notes is None:
+        return _earn_closed(t, s, list(closed), today)
+    # what was canceled first, a return before its note: a return booked again then finds what it can take back
+    for is_return, name in sorted({(0 if n["is_return"] else 1, n["name"]) for n in notes if n["docstatus"] == 2}):
+        if is_return == 0:
+            _undo_return(t, s, name)
+        else:
+            on_cancel(t, s, name, today, NOTE)
+    done = []
+    for some in without_till.parts({n["sales_order"] for n in notes} | {so for so in closed.values() if so}):
+        orders, lines = without_till.delivered(t, some)
+        done += _earn_notes(t, s, orders, lines, today)
+    noted = set()
+    for some in without_till.parts(so for so in closed.values() if so):
+        noted |= {r["sales_order"] for r in t.list(NOTE, [["Delivery Note Item", "against_sales_order", "in", some], ["docstatus", "=", 1]],
+                                                   ["items.against_sales_order as sales_order"])}
+    return done + _earn_closed(t, s, [n for n, so in closed.items() if so not in noted], today)
+
+
+def _notes(t, names) -> dict:
+    """``{note: its figures}``, for ``money.part_value``: the totals, each line's net amount and its tax. Never the whole note: that
+    would bring the customer's address and phone, which nothing here uses."""
+    docs = {}
+    for some in without_till.parts(names):
+        for r in t.list(NOTE, [["name", "in", some], ["docstatus", "=", 1]],
+                        ["name", "customer", "posting_date", "grand_total", "conversion_rate", "items.name as line", "items.net_amount as net_amount"]):
+            docs.setdefault(r["name"], dict(r, items=[], item_wise_tax_details=[]))["items"].append({"name": r["line"], "net_amount": r["net_amount"]})
+        for r in t.list(NOTE, [["name", "in", some], ["docstatus", "=", 1]],
+                        ["name", "item_wise_tax_details.item_row as item_row", "item_wise_tax_details.amount as tax"]):
+            if r["name"] in docs and r["item_row"]:
+                docs[r["name"]]["item_wise_tax_details"].append({"item_row": r["item_row"], "amount": r["tax"]})
+    return docs
+
+
+def _earn_notes(t, s: Settings, orders: dict, lines: list[dict], today: str) -> list[str]:
+    """Each delivery note's own Earn row, on the goods of till orders that left on it without the till, then what came back.
+    ``orders``, ``lines``: ``without_till.delivered``'s. An order that already earned as a whole (before 1.5.0) earns nothing
+    more: its later returns come off that row."""
+    told = not s.loyalty_api                                # a chain's own loyalty system hears each row again, in case it was down
+    orders = {so: those for so, those in orders.items() if so in {ln["sales_order"] for ln in lines}}
+    names = [o["name"] for those in orders.values() for o in those]
+    rows = set()
+    for some in without_till.parts([key(SALE, n, x) for n in names for x in ("earn", "cancel")]
+                                   + [key(NOTE, ln["name"], "earn") for ln in lines]):
+        rows |= {r["name"] for r in t.list(LEDGER, [["name", "in", some]], ["name"])}
+    whole = {}                                              # {Sales Order: the till order whose own row stands}
+    for so, those in orders.items():
+        for o in those:
+            if key(SALE, o["name"], "earn") in rows:
+                if key(SALE, o["name"], "cancel") in rows:
+                    _settle_pending(t, o["name"])           # a night stopped between the two writes ends here
+                elif o is those[0]:
+                    whole[so] = o["name"]
+                else:                                       # replaced by a change: its goods earn as they are delivered
+                    _put_back(t, s, _orders(t, o["name"]), today)
+    done, fresh, back = [], {}, {}
+    for ln in lines:                                        # what left on each note, and what came back on each
+        if ln["left"] < 0:
+            back.setdefault(ln["name"], []).append(ln)
+        elif ln["sales_order"] not in whole and str(ln["posting_date"])[:10] >= s.since and not (told and key(NOTE, ln["name"], "earn") in rows):
+            fresh.setdefault(ln["name"], []).append(ln)
+    docs = _notes(t, fresh)
+    for name, mine in fresh.items():
+        doc = docs.get(name)
+        m = member(t, s, doc.get("customer"), str(doc["posting_date"])[:10]) if doc else None
+        if m is None:
+            continue
+        value = money.part_value(doc, mine)
+        off = money.D(0)                                    # what the order's payment took off for paying a certain way
+        for so in {ln["sales_order"] for ln in mine}:
+            o = orders[so][0]
+            if money.D(o.get("custom_tender_discount_amount")) > 0 and money.D(o["grand_total"]) > 0:
+                off += money.part_value(doc, [ln for ln in mine if ln["sales_order"] == so]) * money.D(o["custom_tender_discount_amount"]) / money.D(o["grand_total"])
+        paid = [d for ln in mine for d in _orders(t, orders[ln["sales_order"]][0]["name"])] if s.wallet_mode else []
+        if _book(t, s, m, NOTE, name, value, value - off, str(doc["posting_date"])[:10], any(_paid_with_wallet(s, d) for d in paid)).get("row_made"):
+            done.append(name)
+        rows.add(key(NOTE, name, "earn"))
+    for some in without_till.parts(names):                  # a return at the till booked before the note earned found no row
+        for r in t.list("POS Invoice", [["return_against", "in", some], ["docstatus", "=", 1], ["is_return", "=", 1], ["transaction_mode", "!=", "Order"]],
+                        ["name", "grand_total"]):
+            taken = t.list(LEDGER, [["name", "like", key(SALE, r["name"], "return") + ":%"]], ["sale_base"])
+            if sum((-money.D(x["sale_base"]) for x in taken), money.D(0)) < abs(money.D(r["grand_total"])):
+                on_return(t, s, t.get("POS Invoice", r["name"]))
+    for name, those in back.items():
+        note, doc = those[0]["return_against"], None
+        for dt, sale, mine in ((NOTE, note, [ln for ln in those if ln["sales_order"] not in whole]),
+                               *((SALE, o, [ln for ln in those if ln["sales_order"] == so]) for so, o in whole.items())):
+            this_key = key(NOTE, name, "return") if dt == NOTE else key(NOTE, name, "return", sale)
+            if not mine or (dt == NOTE and key(NOTE, note, "earn") not in rows):
+                continue
+            if told and t.get(LEDGER, this_key):
+                _settle_pending(t, sale, dt)                # a night stopped between the two writes ends here
+            else:
+                doc = doc or _notes(t, [name])[name]
+                _give_back(t, s, doc, sale, abs(money.part_value(doc, mine)), this_key, dt)
+    return done
+
+
+def _earn_closed(t, s: Settings, names: list[str], today: str) -> list[str]:
+    """Orders iVendNext closed (delivered and paid) a day or more ago, so the cancellation that closed one has been read from
+    the feed: each earns once, on its value less what was canceled or returned of it. One handed over at the till earned then."""
     done = []
     for i in range(0, len(names), 50):                      # a site refuses a request line over 4,094 bytes
         some = names[i:i + 50]
@@ -261,27 +408,30 @@ def _reversals(t, sale: str, but: str) -> list[dict]:
                               ["name", "entry_type", "status", "amount", "sale_base"]) if r["name"] != but]
 
 
-def _settle_pending(t, sale: str):
+def _settle_pending(t, sale: str, dt: str = SALE):
     """A Pending earning holds what is still to be credited: what it earned less the reversals netted against it.
-    Recomputed from the rows every time, so the replay after a crash heals it."""
-    earn = t.get(LEDGER, key("POS Invoice", sale, "earn"))
-    if not earn or earn.get("status") not in ("Pending", "Cancelled"):
+    Recomputed from the rows every time, so the replay after a crash heals it. A Credited one only grows back, when a return
+    netted before the credit is canceled after it."""
+    earn = t.get(LEDGER, key(dt, sale, "earn"))
+    if not earn:
         return
     netted = sum((-money.D(r["amount"]) for r in _reversals(t, sale, "") if r["status"] == "Netted"), money.D(0))
     left = money.D(earn["earned_amount"]) - netted
-    t.update(LEDGER, earn["name"], {"amount": max(left, money.D(0)), "status": "Pending" if left > 0 else "Cancelled"})
+    status = "Credited" if earn.get("status") == "Credited" else "Pending" if left > 0 else "Cancelled"
+    if (money.D(earn["amount"]), earn["status"]) != (max(left, money.D(0)), status):
+        t.update(LEDGER, earn["name"], {"amount": max(left, money.D(0)), "status": status})
 
 
-def _take_back(t, sale, this_key, entry_type, amount, base, customer, posted) -> bool:
+def _take_back(t, dt, sale, this_key, entry_type, amount, base, customer, posted) -> bool:
     """While the earning is still Pending the reversal is NETTED against it (it reduces it); after it was credited, the
     reversal is a negative Credited row."""
-    earn = t.get(LEDGER, key("POS Invoice", sale, "earn"))
+    earn = t.get(LEDGER, key(dt, sale, "earn"))
     pending = earn.get("status") in ("Pending", "Cancelled")
     made = insert_once(t, {"doctype": LEDGER, "source_key": this_key, "customer": customer, "entry_type": entry_type,
                            "status": "Netted" if pending else "Credited", "amount": -amount,
                            "sale_base": -money.D(base), "against_sale": sale, "posting_date": posted})
     if pending:
-        _settle_pending(t, sale)
+        _settle_pending(t, sale, dt)
     return made
 
 
@@ -289,37 +439,57 @@ def on_return(t, s: Settings, ret: dict) -> dict:
     """A return names the sale, or, for goods an order handed over, the ORDER (never the hand-over): its value goes back to
     the hand-overs that earned on it."""
     sale, worth = ret.get("return_against"), abs(money.D(ret.get("grand_total")))
-    this_key = key("POS Invoice", ret["name"], "return")
+    this_key = key(SALE, ret["name"], "return")
     orders = _orders(t, sale)
     if not orders:
         return _give_back(t, s, ret, sale, worth, this_key)
     if ret.get("transaction_mode") == "Order":              # the order is canceled: its goods never left
         _earns_at_the_hand_over(t, s, orders, str(ret.get("posting_date"))[:10])
         return {"result": "an order canceled"}
-    earned = [o["name"] for o in orders if t.get(LEDGER, key("POS Invoice", o["name"], "earn"))]
+    earned = [o["name"] for o in orders if t.get(LEDGER, key(SALE, o["name"], "earn"))]
     done = []
-    for name, part in _by_hand_over(t, s, orders, ret, worth).items():
-        if earned and not t.get(LEDGER, key("POS Invoice", name, "earn")):
-            done.append(_give_back(t, s, ret, earned[0], part, key(this_key, name)))    # the order itself earned on it
+    for (dt, name), part in _by_hand_over(t, s, orders, ret, worth).items():
+        its_key = key(this_key, name)
+        if earned and not t.get(LEDGER, key(dt, name, "earn")):
+            done.append(_give_back(t, s, ret, earned[0], part, its_key))    # the order itself earned on it
         else:
-            done.append(_give_back(t, s, ret, name, part, key(this_key, name)))
-    return {"result": done[0]["result"], "amount": str(sum((money.D(d.get("amount")) for d in done), money.D(0)))}
+            done.append(_give_back(t, s, ret, name, part, its_key, dt))
+    return {"result": done[0]["result"] if done else "nothing to take back", "amount": str(sum((money.D(d.get("amount")) for d in done), money.D(0)))}
 
 
 def _by_hand_over(t, s: Settings, orders: list[dict], ret: dict, worth) -> dict:
-    """``{hand-over: its part of the return's value}``. A returned line and the hand-over's line name the same line of the
-    order; a line handed over in several visits is shared by their quantities. A line no visit handed over was delivered
-    without the till: it is the order's own, which earned on it only if the till handed over none of the order."""
-    visits = _visits(t, orders)
-    lines = ret.get("items") or [{}]
+    """``{(record type, name) of a hand-over or a delivery note: its part of the return's value}``. A returned line and the
+    hand-over's line name the same line of the order; a line handed over in several visits is shared by their quantities, among
+    those made before the return. The goods are the till's own as far as it handed any over and has not taken them back yet;
+    only the rest comes off the delivery notes. A line that nothing handed over is the order's own."""
+    def then(doc):
+        return str(doc.get("creation") or "") <= str(ret.get("creation") or "~")
+    took_by = {}
+    of = {i["name"]: i.get("so_detail") for o in orders for i in o.get("items") or [] if i.get("name")}
+    for v in _visits(t, orders):
+        if then(v):
+            took_by[SALE, v["name"]] = [(x.get("pos_invoice_item"), None, money.D(x.get("stock_qty") or x.get("qty"))) for x in v.get("items") or []]
+    for ln in _delivered(t, orders)[1]:
+        if ln["left"] > 0 and then(ln):
+            took_by.setdefault((NOTE, ln["name"]), []).append((None, ln["so_detail"], ln["left"]))
+    lines, earlier = ret.get("items") or [{}], {}
+    if any(dt == NOTE for dt, _n in took_by):               # what the till took back before this return, a line of the order
+        for r in t.list("POS Invoice", [["return_against", "in", [o["name"] for o in orders]], ["docstatus", "=", 1], ["is_return", "=", 1],
+                                        ["transaction_mode", "!=", "Order"]], ["name", "creation", "items.pos_invoice_item as line", "items.stock_qty as qty"]):
+            if r["name"] != ret["name"] and then(r):
+                earlier[r["line"]] = earlier.get(r["line"], money.D(0)) + abs(money.D(r["qty"]))
     total, parts = sum((abs(money.D(ln.get("amount"))) for ln in lines), money.D(0)), {}
     for ln in lines:
-        took = {v["name"]: sum((money.D(x.get("qty")) for x in v.get("items") or []
-                                if x.get("pos_invoice_item") == ln.get("pos_invoice_item")), money.D(0)) for v in visits}
-        took = {n: q for n, q in took.items() if q > 0} or {orders[0]["name"]: money.D(1)}
+        at, so = ln.get("pos_invoice_item"), ln.get("so_detail") or of.get(ln.get("pos_invoice_item"))
+        took = {who: sum((q for line, so_line, q in ls if (line == at if so_line is None else so_line == so)), money.D(0)) for who, ls in took_by.items()}
+        took = {n: q for n, q in took.items() if q > 0} or {(SALE, orders[0]["name"]): money.D(1)}
         value = worth * abs(money.D(ln.get("amount"))) / total if total else worth / len(lines)
-        for n, q in took.items():
-            parts[n] = parts.get(n, money.D(0)) + value * q / sum(took.values())
+        hands, notes = ({n: q for n, q in took.items() if (n[0] == NOTE) == is_note} for is_note in (False, True))
+        qty = abs(money.D(ln.get("stock_qty") or ln.get("qty"))) or money.D(1)
+        till = money.D(0) if not hands else qty if not notes else min(qty, max(sum(hands.values()) - earlier.get(at, money.D(0)), money.D(0)))
+        for those, its in ((hands, till), (notes, qty - till)):
+            for n, q in those.items() if its > 0 else ():
+                parts[n] = parts.get(n, money.D(0)) + value * its / qty * q / sum(those.values())
     names = list(parts)
     for n in names[:-1]:
         parts[n] = money.rnd(parts[n], s.places)
@@ -327,9 +497,9 @@ def _by_hand_over(t, s: Settings, orders: list[dict], ret: dict, worth) -> dict:
     return parts
 
 
-def _give_back(t, s: Settings, ret: dict, sale, this, this_key: str) -> dict:
+def _give_back(t, s: Settings, ret: dict, sale, this, this_key: str, dt: str = SALE) -> dict:
     """Takes back a return's share of what one document earned."""
-    earn = t.get(LEDGER, key("POS Invoice", sale, "earn")) if sale else None
+    earn = t.get(LEDGER, key(dt, sale, "earn")) if sale else None
     if not earn:
         return {"result": "the sale earned nothing"}
     prior = _reversals(t, sale, this_key)
@@ -338,16 +508,26 @@ def _give_back(t, s: Settings, ret: dict, sale, this, this_key: str) -> dict:
     returned_before = sum((-money.D(r["sale_base"]) for r in prior if r["entry_type"] == "Return"), money.D(0))
     already = sum((-money.D(r["amount"]) for r in prior), money.D(0))
     amount = money.reversal(earn["earned_amount"], earn["sale_base"], returned_before, this, already, s.places)
-    made = _take_back(t, sale, this_key, "Return", amount, this, ret.get("customer"), str(ret.get("posting_date"))[:10])
+    made = _take_back(t, dt, sale, this_key, "Return", amount, this, ret.get("customer"), str(ret.get("posting_date"))[:10])
     tell_outside(s, ret.get("customer"), ret["name"], -this, -amount, this_key)
     return {"result": "reversed", "amount": str(amount), "row_made": made}
 
 
-def on_cancel(t, s: Settings, invoice: str, today: str) -> dict:
-    earn = t.get(LEDGER, key("POS Invoice", invoice, "earn"))
+def _undo_return(t, s: Settings, note: str):
+    """A return note canceled in Desk: the goods are with the customer after all, so its row gives nothing back any more."""
+    for r in t.list(LEDGER, [["name", "like", key(NOTE, note, "return") + "%"]], ["name", "against_sale", "customer", "status", "amount", "sale_base"]):
+        if r["status"] != "Cancelled":
+            tell_outside(s, r["customer"], note, -money.D(r["sale_base"]), -money.D(r["amount"]), key(r["name"], "cancel"))
+            t.update(LEDGER, r["name"], {"amount": 0, "sale_base": 0, "status": "Cancelled"})
+        for dt in (SALE, NOTE):
+            _settle_pending(t, r["against_sale"], dt)
+
+
+def on_cancel(t, s: Settings, invoice: str, today: str, dt: str = SALE) -> dict:
+    earn = t.get(LEDGER, key(dt, invoice, "earn"))
     if not earn:
         return {"result": "the sale earned nothing"}
-    this_key = key("POS Invoice", invoice, "cancel")
+    this_key = key(dt, invoice, "cancel")
     others = _reversals(t, invoice, this_key)
     already = sum((-money.D(r["amount"]) for r in others), money.D(0))
     # a partial return already took its part out of the year's spend, so the cancellation takes out only the rest
@@ -355,7 +535,7 @@ def on_cancel(t, s: Settings, invoice: str, today: str) -> dict:
     returned = sum((-money.D(r["sale_base"]) for r in others if r["entry_type"] == "Return"), money.D(0))
     base = max(money.D(earn["sale_base"]) - returned, money.D(0))
     amount = money.cancellation(earn["earned_amount"], already, s.places)
-    made = _take_back(t, invoice, this_key, "Cancel", amount, base, earn["customer"], today)
+    made = _take_back(t, dt, invoice, this_key, "Cancel", amount, base, earn["customer"], today)
     tell_outside(s, earn["customer"], invoice, -base, -amount, this_key)
     return {"result": "reversed in full", "amount": str(amount), "row_made": made}
 
@@ -364,7 +544,7 @@ def credit_due(t, s: Settings, today: str) -> list[str]:
     done = []
     for r in t.list(LEDGER, [["entry_type", "=", "Earn"], ["status", "=", "Pending"], ["credit_on", "<=", today]],
                     ["name", "against_sale"]):
-        _settle_pending(t, r["against_sale"])      # a return whose own settle was lost is netted before the credit
+        _settle_pending(t, r["against_sale"], NOTE if r["name"].startswith(NOTE + ":") else SALE)      # a return whose own settle was lost is netted before the credit
         r = t.get(LEDGER, r["name"]) or {}
         if r.get("status") != "Pending" or money.D(r.get("amount")) <= 0:
             continue

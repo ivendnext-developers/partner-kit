@@ -31,7 +31,7 @@ More: the [recipe](../../recipes/customer_owned_loyalty.md).
 
 **The customer sets:** the tiers and thresholds. `config.json` leaves out a check on goods receipts (`receipt_workflow`, [the recipe](../../recipes/check_by_workflow.md)). So nothing changes when a receiving clerk submits a receipt, until the customer adds the check.
 
-**The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP LYL Integration* and the app's one user, `pp_lyl@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it). It gives the role read rights on every record type that the feed follows: Customer, POS Invoice and Purchase Receipt. The manifest's `role_rights` give the rest: write on Customer, and read on Purchase Order and Supplier (the receipt check reads the supplier that a receipt names). The app needs POS build `2.1.0.691` or later. On an earlier site, the install warns that `role_rights` and `records` are unknown and skips them. The feed's user then has no read right, and the events wait: the service's log names the record type that the site refused to let it read (`ivn logs`). Run `python3 apply_config.py prepare` after the install. It only checks that the role exists and, when `config.json` has a receipt check, grants the rights that check needs; it makes no user ([What goes where](../../guide/07_manifests.md#what-goes-where)).
+**The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP LYL Integration* and the app's one user, `pp_lyl@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it). It gives the role read rights on every record type that the feed follows: Customer, POS Invoice and Purchase Receipt. The manifest's `role_rights` give the rest: write on Customer, read on Delivery Note (an order's goods that the back office or a Handheld delivers earn too), and read on Purchase Order and Supplier (the receipt check reads the supplier that a receipt names). The app needs POS build `2.1.0.691` or later. On an earlier site, the install warns that `role_rights` and `records` are unknown and skips them. The feed's user then has no read right, and the events wait: the service's log names the record type that the site refused to let it read (`ivn logs`). Run `python3 apply_config.py prepare` after the install. It only checks that the role exists and, when `config.json` has a receipt check, grants the rights that check needs; it makes no user ([What goes where](../../guide/07_manifests.md#what-goes-where)).
 
 ## Run it
 
@@ -48,16 +48,30 @@ ivn try
 
 ## What a till order earns
 
-An order earns once, when its goods are handed over, on the value handed over, whatever the customer paid and when. A sale paid in full earns on its day, and handing its goods over later adds nothing. The rule and its reasons are in [the recipe, step 6](../../recipes/customer_owned_loyalty.md#steps). To copy the rule, take everything from `on_sale` to `on_cancel` in `service/loyalty.py`, and the daily call to `earn_delivered` in `service/worker.py`. They belong together, because a return names the order and never the hand-over that earned.
+An order earns once, when its goods are handed over, on the value handed over, whatever the customer paid and when. A sale paid in full earns on its day, and handing its goods over later adds nothing. Goods that the back office or a Handheld delivers with a delivery note earn on that note, once a day, on the note's own value and day, whatever is still owed. The rule and its reasons are in [the recipe, step 6](../../recipes/customer_owned_loyalty.md#steps). To copy the rule, take everything from `on_sale` to `on_cancel` in `service/loyalty.py`, `service/without_till.py`, `part_value` in `service/money.py`, and the daily call to `earn_delivered` in `service/worker.py`. They belong together, because a return names the order and never the hand-over that earned.
+
+**Only need to know which goods left without the till?** Copy `service/without_till.py` alone, with its tests (`tests/test_without_till.py`). `without_the_till` is the whole rule in one function: for each line of a Sales Order, what its delivery notes delivered less what the till's hand-overs delivered. It takes rows and returns rows, and knows nothing of loyalty. Your app's role needs *Read* on Delivery Note.
 
 A waiting order shows no pending cash back on the **Member** key until its goods are handed over, whatever deposit the member left.
 
 **Limits:**
 
-- An order that the back office delivers with a delivery note, with no hand-over at the till, earns from the daily job, within two days of the moment iVendNext closes it (delivered, and paid at the till). If the till hands over one part and the back office delivers another, only the till's part earns.
+- Goods delivered with a delivery note earn when the daily job next runs, so up to a day later, never within seconds as at the till.
+- An order that the back office delivers with a Sales Invoice that has *Update Stock* ticked has no delivery note, so the app cannot tell when its goods left. It earns only if iVendNext closes the order later, when the till takes its balance.
+- Goods that the till handed over and the back office takes back with a return in Desk keep their cash back. Take them back at the till.
 - A layaway's later payments are till documents of their own. If a member pays one of them with Member cash, the goods still earn.
 
 ## Versions
+
+### 1.5.0
+
+- **An order's goods delivered without the till earn too.** Until 1.4.0 an order that the back office or a Handheld delivered with a delivery note earned only once iVendNext had closed it. An order with a deposit, delivered in Desk and its balance paid in Desk, never closes, so the customer earned nothing. Of an order that the till handed over in part, the part that the back office delivered earned nothing. The year's spend that sets the tier was short by the same goods. Now each delivery note earns once, on its own value and day, whatever is still owed.
+- If a delivery note is canceled, its cash back goes too. Goods returned in Desk take back their share. If the return is canceled, the cash back stands again.
+- The daily job reads the notes before it credits cash back and moves members, so new spend counts in the same night's moves. A daily job that fails no longer stops the ones after it. A customer that the site refuses to save (a link to a deleted record, say) still earns, and no longer stops the customers after them.
+- An order that an earlier version earned on earns nothing more. The first daily job after the update reads the notes changed in the last eight days, and adds what those orders missed. It also takes back the share of goods returned in Desk in those days.
+- **The app's role reads Delivery Note.** That is a new right, so the retailer agrees to it at the update. On a site that has not been updated the service does what 1.4.0 did, and its log says so.
+- `service/without_till.py` is new: which goods of a till's order left without the till, in one function with its own tests, for any app to copy.
+- The ledger's column *Sale it belongs to* is now *Sale or delivery note*. Manifest 0.5.3.
 
 ### 1.4.0
 
