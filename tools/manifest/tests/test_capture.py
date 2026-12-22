@@ -547,6 +547,27 @@ class Parked(unittest.TestCase):
         changed, _ = C.write(again, C.capture(site, [], again, "x"))
         self.assertNotIn("condition_words", changed["workflows"][0]["transitions"][0])
 
+    def test_a_workflow_on_the_apps_own_status_is_captured_with_the_field_it_moves(self):
+        flow = {"name": "Claim flow", "owner": ME, "document_type": "Claim", "is_active": 1, "workflow_state_field": "status",
+                "states": [{"state": "Ready", "doc_status": "0", "allow_edit": "Purchase User"},
+                           {"state": "Sent", "doc_status": "0", "allow_edit": "Purchase User"}],
+                "transitions": [{"state": "Ready", "action": "Send", "next_state": "Sent", "allowed": "Purchase User"}]}
+        claim = {"name": "Claim", "owner": ME, "fields": [{"fieldname": "status", "fieldtype": "Select", "label": "Status",
+                 "options": "Ready\nSent", "default": "Ready"}], "permissions": [{"role": "Purchase User", "read": 1, "write": 1}]}
+        r = C.capture({"Workflow": [flow], "DocType": [claim]}, [], BASE, "x")
+        self.assertEqual(r["entries"]["workflows"][0]["workflow_state_field"], "status")
+        # on the customer's own record type the workflow keeps the field the install makes, as before
+        theirs = C.capture({"Workflow": [{**flow, "document_type": "Purchase Order"}]}, [], BASE, "x")
+        self.assertNotIn("workflow_state_field", theirs["entries"]["workflows"][0])
+        # the usual order: the type is in the manifest and on the site by `ivn try`, so only the workflow is a person's
+        tried = {**BASE, "doctypes": [{k: claim[k] for k in ("name", "fields", "permissions")}]}
+        first, _ = C.write(tried, C.capture({"Workflow": [flow]}, [], tried, "x"))
+        self.assertEqual(first["workflows"][0].get("workflow_state_field"), "status")
+        # moved back in Desk to the field the install makes: the next capture follows the site
+        back = {**flow, "name": first["workflows"][0]["name"], "workflow_state_field": "workflow_state"}
+        again, _ = C.write(first, C.capture({"Workflow": [back]}, [], first, "x"))
+        self.assertNotIn("workflow_state_field", again["workflows"][0])
+
     def test_a_workflow_with_no_picture_carries_none(self):
         self.assertNotIn("workflow_data", C.capture(SITE, INSTALLS, BASE, "x")["entries"]["workflows"][0])
 

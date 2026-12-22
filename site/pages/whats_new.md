@@ -4,7 +4,53 @@ This page has one entry for each iVendNext POS release train, newest first. Each
 
 A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.726. An app that needs a feature names the build it first appeared in.
 
-Customers get builds in releases. Release 26.12.0 (17 December) carries builds up to 2.1.0.767; builds 2.1.0.769 and later, and every *v16* line in their entries below, come with release 27.1.0 (21 January). A site on 26.12.0 shows its till app as *V3.0.0.791*, a number of the release line that does not compare with these builds: go by the release.
+Customers get builds in releases. Release 26.12.0 (17 December) carries builds up to 2.1.0.767; builds 2.1.0.769 and later, and every *v16* line in their entries below, come with release 27.1.0 (21 January). A site on 26.12.0 shows its till app as *V3.0.0.791*, a number of the release line that does not compare with these builds: go by the release. Builds from 3.0.0.813 on are newer than 2.1.0.810, and they come with release 27.1.0 too. A site on 26.12.0 does not have them, although its own number also starts with 3.0.0.
+
+## Build 3.0.0.819 · 22 December
+
+- **`replenishment_draft` also drafts transfers.** `request_type` *Transfer* drafts a request for each store whose reorder level moves stock from another warehouse; without it the call drafts purchases, as before. `not_drafted` says which lines were left out and why ([the API page](../../api/README.md)).
+- `brief_running_out` counts what the tills sold in each item's stock unit, looks for spare stock only in the same company, and names an open transfer request to that store, a draft or a submitted one (`open_request`, with `submitted`).
+- Nothing else you call, check or install changes.
+
+## Build 3.0.0.818 · 22 December
+
+- **A sale is booked without a *retry* message where a flow starts on it (v16).** With the site's background queue full, a booked sale could show *Too many queued background jobs* and ask for a retry. The sale stands and the flow runs after it.
+- Nothing else you call, check or install changes: the rest of this build is the till's and the back office's. If your guide shows till screens, read them again: *More ways to pay it back* is now *Split the refund*, and the basket's *Tax* line says *(incl.)* where prices include tax.
+
+## Build 3.0.0.817 · 22 December
+
+- **The brief calls answer a little differently.** Read this if you call them ([the API page](../../api/README.md)):
+  - `brief_gift_cards` no longer returns a card's number in `expiring`: each row has the store, the balance and the date, and `expiring_count` counts them all.
+  - `brief_running_out`, `brief_fiscal`, `brief_layaway` and `expiring` list 50 rows at most, the most urgent first, with the whole count beside them. A promotion's `below_cost` names 50 items at most, in no order of loss, and `below_cost_count` counts them all.
+  - `brief_running_out` takes off the till sales whose day is not closed yet, and leaves out services and bundles; `elsewhere` names the three stores with the most to spare. `brief_layaway` totals each currency by itself. `brief_connectors` counts the records that failed or need a decision. `promotion_conflicts` reads a discount on an item group item by item.
+  - `brief_stores_compared` and `brief_loyalty` take a `day`, and `brief_loyalty` shows only the stores the caller may read.
+
+## Build 3.0.0.816 · 22 December
+
+- **One till close, explained: `till_close_review`.** A new read under `/api/method/ivendnext_mpos.api.v1.till_close_review`: with a submitted POS Closing Entry in `closing`, it answers what came out short or over by payment method, the sales that gave change (and which of them matches the difference), and the cash in and out. It asks *Read* on that close and on POS Invoice.
+- `replenishment_draft` answers differently for a store that already has an open draft: no `lines`, but `draft_lines` (what is in that draft) and `not_drafted_today` (what today's levels ask for).
+- `brief_running_out`, `brief_promotions` and `brief_returns_by_supplier` take a `day`; `brief_store_day` marks each payment method `short` or `over`; `brief_returns` counts the returns.
+
+## Build 3.0.0.815 · 20 December
+
+- **A price checker gets its price on version 16.** `price_check` answers a user who may read *Item* and *Item Price* and nothing on sales, with the item and its list price. On release 26.12.0 of 17 December that user gets `403`, so a price-checker kiosk shows no price there ([the recipe](../../recipes/price_checker.md)).
+- **A step only your app takes.** `by_the_app` in a workflow step's condition offers the step to your app's own user alone, never to a person or the Administrator ([how to write it](../../recipes/approvals.md#a-step-only-your-app-takes)). Publish it once your customers' sites run release 27.1.0.
+- **What an update leaves out goes back to its default.** A property that your installed version gave a record type or a field, and your new version does not name, returns to its default, unless the site changed it since. Before, the old value stayed ([what an update does](../../recipes/manifest.md)).
+- **Your app's user carries your app's title.** Records your service writes read *Created by* and your manifest's `title` with *app*, not your prefix. An installed app's user takes the name at its next update, unless the administrator renamed it.
+- Desk's search finds your Desk page by its label, for the people who may open it. Before, only *Partner page* was found.
+- A till field rule in your manifest that names no language holds for every language, and no longer stops your app's next update. Your app's new words show within seconds of an update.
+- The delivery note of a till sale or order carries the customer's phone number in *Mobile No* (`contact_mobile`), so a delivery app can show it.
+- The App library's words for an update changed. If your install guide quotes them, they now read *Review and update*, *Updating…* and *⟨app⟩ is updated to version ⟨y⟩.*
+- An uninstall gives the retailer's record types their standard rights again where your app was the only reason they had rows of their own.
+
+## Build 3.0.0.814 · 19 December
+
+- **A flow in your package can start on a sale, a return or a till's close (v16).** *Check* now takes `"trigger_type": "Custom Event"` with `sale.booked`, `return.booked` or `pos_closing_entry.on_submit`, so your app can make a record for each sale with nothing hosted. Filter on `transaction_mode` for a real sale ([how to write it](../../recipes/automation_flows.md#a-flow-that-starts-on-a-sale-a-return-or-a-days-close)).
+- **A workflow on a status your record already has.** `workflow_state_field` names your own `Select` field, so the record does not carry a second state ([how to write it](../../recipes/approvals.md#a-workflow-on-a-status-your-record-already-has)). *Check* refuses a field whose options are not exactly the workflow's states. Publish it once your customers' sites run release 27.1.0.
+- **An update puts your fields in first and your form in order.** A field of yours may fetch from a field the same version adds, and an updated form follows your manifest's order, as a new install does.
+- **A print lists the till's sales by a sale detail.** `ivn_rows` on POS Invoice takes `"sale_detail": ["Project", doc.name]` in its filters ([chapter 7](../../guide/07_manifests.md)).
+- The partner check page now gives each sentence that the till says when a sale changed after your check. The words are the till's as before: a guide that says *Press Pay again* for the payment screen should say *Go back to the basket and tap Checkout again*.
+- Builds 811 to 813 change nothing you call, check or install.
 
 ## Build 2.1.0.810 · 16 December
 

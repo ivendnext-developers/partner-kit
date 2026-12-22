@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ a37bbf6b4183, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -217,7 +217,7 @@ returned (a dispensed medicine), and keep your detail rules for lines being sold
 | The services are being asked | *"Checking this sale"* (on an order, a layaway plan or an order's change: *"Checking this order"*, *"Checking this plan"*, *"Checking this change"*) |
 | You refused | *"This sale can't be paid"* and your `reason`, then *Back to the basket* (at placement: *"This order can't go ahead"* then *Back to the order*, or *Back to the quote* for a quote converted to an order; *"This plan can't go ahead"* then *Back to the plan*; *"This change can't go ahead"* then *Back to the change*); on a refund *"This refund can't go ahead"*, then *Back to the return* (or *Back to the plan*, *Back to the order*, or *Back to the basket* when the refund began on the selling screen); an exchange's returned lines keep the sale's words |
 | A tender you excluded | *"Not for this sale: ⟨reason⟩"* on its row (dimmed) |
-| The basket changed after your answer, no answer is stored for it, or your answer was for another cashier | *"The sale changed after the check. Press Pay again."* |
+| The basket changed after your answer, no answer is stored for it, or your answer was for another cashier | On the payment screen: *"The sale changed after the check. Go back to the basket and tap Checkout again."* At a split payment, a refund, an exchange, a pay-back and a manager's approval: *"The sale changed after the check. Press Pay again."* At an order's or a plan's placement, or a saved change to one: *"The check no longer fits this order. Try again."* (section 7) |
 | A cashier tried to approve their own sale | *"A cashier never approves their own sale."* |
 | Nobody can approve | *"Nobody can approve this sale. A manager needs May Approve a Partner's Check on their Retail Permission and write access to Retail Override Request."* |
 | The manager who signed in lacks the right | *"This manager can't approve a partner's check. They need May Approve a Partner's Check on their Retail Permission."* |
@@ -385,11 +385,8 @@ there in this version. A deposit sent as cash to another till is checked here, b
 that takes the cash does not ask again. A card already charged when your answer no longer holds books the
 order or plan and flags it on the *Sales to review* report, as a sale's does.
 
-**A park.** A sale parked to a till is not checked when it is parked: the till that rings it up asks you when
-its cashier presses Pay, like any sale. A refund parked to a till is not paid out there while your check is in
-scope: *"⟨park⟩ needs a partner's check before it is paid out. Void it and refund the sale from Returns."*
-
-**Not checked:** account collections and a gift card's balance paid out in cash. Two finishes move no money at the till, so nothing is checked: a cancelled layaway plan whose
+**Not in this version:** a sale parked to a till, account collections and a gift card's balance paid
+out in cash are not checked. Two finishes move no money at the till, so nothing is checked: a cancelled layaway plan whose
 refund was already paid back in iVendNext Desk, and an order cancel that pays nothing back (what stays on
 the order covers what was paid).
 

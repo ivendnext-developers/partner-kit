@@ -37,7 +37,7 @@ ivn try
 ## Try it at the till
 
 - Sell a members-only item to a walk-in customer; the till stops it at Pay.
-- Choose a member and press Pay again; the sale goes through.
+- Go back to the basket, choose a member and tap **Checkout** again; the sale goes through.
 - Close the till day when you are done.
 
 ## Versions

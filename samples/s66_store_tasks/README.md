@@ -60,7 +60,7 @@ The tests: `python3 -m unittest discover -s samples/s66_store_tasks/tests -p 'te
 ## Try it
 
 - In Desk, open the *Pre-opening* template, tick *Opens every day*, list a store and set *Opens at* to a time that has passed.
-- Within a quarter of an hour the run is open. On iVendNext Handheld, tap **Apps** on the home screen (the template must list the store chosen on the Handheld), or in Desk type *Partner page* in the search, open it, then *Checklists*, and pick the store. Open *Pre-opening* and answer it: type 7 for the chiller.
+- Within a quarter of an hour the run is open. On iVendNext Handheld, tap **Apps** on the home screen (the template must list the store chosen on the Handheld), or in Desk type *Checklists* in the search (on release 26.12.0 type *Partner page*, open it, then *Checklists*), and pick the store. Open *Pre-opening* and answer it: type 7 for the chiller.
 - The finding is in *PP TSK Finding* (and *PP TSK Open findings*) and the store's owner has a to-do. Open *Certify checklists* as a supervisor: it says which required items have no answer, and names the run to open in Desk (**Checklist run**), where **Certify** is offered once every required item has an answer.
 - Use **Actions**, **Resolve** on the finding (or close its to-do): the next pass closes the to-do (or resolves the finding).
 

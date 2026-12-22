@@ -106,8 +106,8 @@ The print format *PP DON Donor receipt* (Jinja, the template language of iVendNe
 - **The receipt states no value.** A valuation for a tax claim, or a scheme such as the UK's Gift Aid, is your version to build (and regulated).
 - **Give receipt does not open the print by itself:** press **Print** after it (the donor receipt is the default).
 - **The customer search is not narrowed to one company:** customers are shared across a site's companies.
-- **The letter head is chosen in the print window**, as before: a donation does not yet carry its own company's letter head, nor a heading that follows it (an update cannot yet add a field that reads a field the same update adds to Company or Letter Head; proposed to the product).
-- **An update keeps the form's old order:** the installer leaves an installed form's fields where they are and adds new ones at the end, so on an updated site the donor is not first (a fresh install has it first).
+- **The letter head is chosen in the print window**, as before: a donation does not yet carry its own company's letter head, nor a heading that follows it (on release 26.12.0 an update cannot add a field that reads a field the same update adds to Company or Letter Head; from release 27.1.0 it can, so this is a version you can build).
+- **On release 26.12.0 an update keeps the form's old order:** it leaves an installed form's fields where they are and adds new ones at the end, so on a site updated there the donor is not first (a fresh install has it first). From release 27.1.0 an update lays the form in the manifest's order.
 - **The donation is written in Desk**, at the donation door; a till key that takes it at the till is your version to build.
 - **Some fields stay editable** after the receipt: the donor's phone, the e-mails and the notes. The receipt prints none of them. **A customer's name follows the customer:** a receipt reprinted after the customer is renamed prints the new name; the customer itself cannot change.
 - **A duplicate copies the donation.** When you duplicate a Material Receipt, clear its Donation on the copy (a manifest's field cannot carry `no_copy`).

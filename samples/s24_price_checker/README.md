@@ -26,6 +26,8 @@ More: the [recipe](../../recipes/price_checker.md).
 
 **The customer sets:** one **Price-checker kiosk** (`PP PRC Kiosk`) record for each screen, with the store's till profile. On the tablet, open the app's address in full screen, with `#shop=` and the site's **key address**, then `&kiosk=` and the record's name. The App library shows the key address at its top: *This site's key address: …*, with **Copy**. A domain that the retailer owns and points at the site is not the key address. A kiosk given another address answers *This kiosk is not set up*. A barcode scanner connected as a keyboard scans into the page. The kiosk also reads a pre-packed label. It reads a label that carries the price or the weight (a scale's label for a meat pack) in the same way as the till, and shows the item's price for one unit. This needs POS build `2.1.0.698` or later; on an earlier build, the kiosk says it could not find the item.
 
+**On a version 16 site at release 26.12.0** of 17 December the kiosk shows no price: iVendNext refuses the price to a user who may not read sales, and the page says *Price checks are not available right now*. From release 27.1.0 (POS build 3.0.0.815) it prices, with no change to the app or its rights. No setting fixes it before then, so set up the kiosk on such a site after it moves.
+
 ## Run it
 
 ```bash

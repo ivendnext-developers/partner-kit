@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_page.md @ a37bbf6b4183, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_page.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner page
 
 **Contract:** [`partner_page.v1.schema.json`](../extension_contracts/partner_page.v1.schema.json)
@@ -159,7 +159,8 @@ the signal, then try again."* · *"No app page is open to you yet. Ask your admi
 
 **Finding the page in Desk:** the page's *Retail Extension Subscription* record has an *Open the page* button
 when the page is placed on Desk, and `/app/partner-page` with no page lists, by label, every Desk page the
-user may open now (switched on, for every store, a role they hold).
+user may open now (switched on, for every store, a role they hold). From 27.1.0 Desk's search finds each of those
+pages by its label; where two share a label, one also shows its partner's name.
 
 **When the declaration is saved:**
 

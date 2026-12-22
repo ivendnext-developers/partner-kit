@@ -86,7 +86,7 @@ The print format *PP PQT Project sheet* (Jinja) places the store's **Letter Head
 
 ## Limits
 
-- **Naming at the till.** The till does not name the project itself. An Accounts User names a till sale or order in Desk after it is booked, and the trade desk names a till order's Sales Order. Nobody names a till quote (its sale or order is named). Naming the project at the till is a version you build.
+- **Naming at the till.** The till does not name the project itself. An Accounts User names a till sale or order in Desk after it is booked, and the trade desk names a till order's Sales Order. Nobody names a till quote (its sale or order is named). Naming the project at the till is a version you build: a sale detail (`sale_attributes`) named *Project* that the cashier picks, and, from release 27.1.0, a section of the sheet that reads the till's sales by it (`"sale_detail": ["Project", doc.name]` in the filters of [`ivn_rows`](../contracts/pages/print_template_readers.md)).
 - **What each section shows.** It shows what the person printing may read: Sales User the quotes, orders and deliveries; Stock User the orders and deliveries; Accounts User the orders, deliveries, invoices and till sales; Retail Manager all of them.
 - **No check on the customer.** Nothing checks the project against the document's customer: the trade desk chooses it; the builder's projects show under the customer.
 - **The project has no money:** a budget, retentions and progress claims are versions you build.

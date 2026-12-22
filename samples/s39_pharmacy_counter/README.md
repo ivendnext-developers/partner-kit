@@ -73,7 +73,7 @@ ivn try
 ## Try it at the till
 
 - Sell a prescription medicine with no prescription number; the till stops it at Pay.
-- Add the prescription number in Sale details and press Pay again: the prescription's date, the prescriber, the prescriber's license and (where the prescription has one) the prescriber's address fill themselves.
+- Add the prescription number in Sale details and tap **Checkout** again: the prescription's date, the prescriber, the prescriber's license and (where the prescription has one) the prescriber's address fill themselves.
 - As a pharmacist, put the customer on the sale first, then scan the medicine once: the till shows *Directions from prescription ⟨number⟩ of ⟨date⟩, ⟨prescriber⟩* and the line's *Dose*. Check that number against the prescription in your hand, then press *Add with these details*. For more packs, press ＋ on that line: the till never merges a line that has a dose, so a second scan makes a second line. Press Print label on the line: the dispensing label prints the dose, in the line's unit. To give another dose, add the line and type over its *Dose*. A medicine on none of their prescriptions gets no dose: type it on the line. You can also ring the medicine first and put the customer on after. The till then lists *⟨medicine⟩ · Dose: ⟨directions⟩*, and *Add with these details* fills the dose on each rung line of that medicine that has no dose.
 - As the pharmacist, press Pay and send the sale to the cash till; sign in there as a cashier who is not a pharmacist, ring it up from Held sales and pay it.
 - Close the till day when you are done.

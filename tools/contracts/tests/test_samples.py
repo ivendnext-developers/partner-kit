@@ -55,6 +55,16 @@ class ContractsTest(unittest.TestCase):
                 self.assertTrue(errs, f"{label}: the schema lets a refused sample through")
                 self.assertTrue(s.get("expect_refusal"), f"{label}: names no refusal")
 
+    def test_the_manifest_checker_agrees_with_its_samples(self):
+        """What `ivn check` runs answers each manifest sample as the shop does, a refusal the schema cannot see included."""
+        sys.path.insert(0, str(ROOT / "tools" / "manifest"))
+        from validate import validate
+        warned_here = {"27", "28"}  # refused in the shop by a name these copies leave out (EXPORT_SOURCES.md)
+        for path in SAMPLES:
+            s, outcome = sample(path)
+            if s["extension_point"] == "package_manifest" and not (outcome == "refused" and path.name[:2] in warned_here):
+                self.assertEqual(bool(validate(s["payload"])), outcome == "refused", f"{outcome}/{path.name}")
+
     def test_the_check_can_fail(self):
         """A planted defect in an accepted sample turns the same check red."""
         s, _ = sample(BASE / "samples" / "desk_action" / "accepted" / "01_message.json")

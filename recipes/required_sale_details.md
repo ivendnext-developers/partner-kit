@@ -1,6 +1,6 @@
 # Required sale details for a customer group
 
-This recipe makes some customer groups give sale details before they pay. A Sale Attribute's *Required* switch applies to every customer on every till. Retailers ask for less. They want an account customer's purchase order number on every sale, an insured patient's policy number, or a contractor's project at the trade counter, and nothing asked of anyone else. This recipe adds that from outside iVendNext, through the check before payment. In Desk, the retailer writes one rule for each customer group, naming the sale details that group must give. While one of them is empty, your service refuses Pay, in the retailer's words. The cashier fills the detail under the sale's details and presses Pay again. The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
+This recipe makes some customer groups give sale details before they pay. A Sale Attribute's *Required* switch applies to every customer on every till. Retailers ask for less. They want an account customer's purchase order number on every sale, an insured patient's policy number, or a contractor's project at the trade counter, and nothing asked of anyone else. This recipe adds that from outside iVendNext, through the check before payment. In Desk, the retailer writes one rule for each customer group, naming the sale details that group must give. While one of them is empty, your service refuses Pay, in the retailer's words. The cashier fills the detail under the sale's details and taps **Checkout** again. The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
 **Reference implementation:** `samples/s50_required_sale_details/` (*Required sale details*). A retailer installs it, as it is, from the App library: [Required sale details](https://library.ivendnext.app/apps/ivendnext_rsd).
 
@@ -11,12 +11,12 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 ## What the cashier sees
 
 - A sale whose customer's group needs a detail left empty: *"This sale can't be paid"* and the retailer's sentence, or *"Customers in ⟨group⟩ need ⟨details⟩. Fill in the sale's details, then Pay."*
-- The detail filled, and Pay again: the payment screen as always.
+- The detail filled, and Checkout again: the payment screen as always.
 - Any other sale: the payment screen as always. Every refund: the refund choices as always.
 
 ![On a demo site: the sale refused at Pay in the rule's words](../samples/s50_required_sale_details/screenshots/required-sale-details-refused.png)
 
-![The cashier fills the detail under the sale's details, then presses Pay again](../samples/s50_required_sale_details/screenshots/required-sale-details-sale-details.png)
+![The cashier fills the detail under the sale's details, then taps Checkout again](../samples/s50_required_sale_details/screenshots/required-sale-details-sale-details.png)
 
 ## Rules
 

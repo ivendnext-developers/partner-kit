@@ -1,0 +1,72 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "An automation flow in a package that starts when a sale is booked at the till (v16 sites): on the till's event sale.booked, with Document Type POS Invoice, the site makes one of the app's own records for the sale a moment after the sale is saved, in the background, as the app's own user. The filter keeps it to sales: an order's deposit, its delivery and an account payment raise sale.booked too, with another transaction_mode. The install gives the app's own role read and write on POS Invoice (the site asks both of a flow's user before a step runs) and the consent names them; the flow's steps never write the sale.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_sbk",
+    "prefix": "PP SBK",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP SBK Sale Note",
+        "autoname": "hash",
+        "fields": [
+          {
+            "fieldname": "pos_invoice",
+            "fieldtype": "Link",
+            "options": "POS Invoice",
+            "label": "Sale",
+            "reqd": 1,
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "customer",
+            "fieldtype": "Link",
+            "options": "Customer",
+            "label": "Customer",
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "note",
+            "fieldtype": "Small Text",
+            "label": "Note",
+            "in_list_view": 1
+          }
+        ],
+        "permissions": [
+          {
+            "role": "Sales User",
+            "read": 1
+          }
+        ]
+      }
+    ],
+    "automation_flows": [
+      {
+        "name": "PP SBK Note a booked sale",
+        "document_type": "POS Invoice",
+        "trigger_type": "Custom Event",
+        "custom_event": "sale.booked",
+        "filters": [
+          [
+            "transaction_mode",
+            "=",
+            "Sale"
+          ]
+        ],
+        "actions": [
+          {
+            "action_type": "Create Document",
+            "doctype": "PP SBK Sale Note",
+            "values": {
+              "pos_invoice": "{{ doc.name }}",
+              "customer": "{{ doc.customer }}",
+              "note": "Booked at the till"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -3,7 +3,7 @@
  "methods": {
   "scan_barcode": "Find the item a barcode, serial number or lot number belongs to, as the till's scan finds it.",
   "get_item_details": "Price one line as iVendNext prices it: the item's rate, discounts and taxes for a customer, price list, store and quantity.",
-  "price_check": "Both in one call: the scan, then the price of what it found (nothing found: no price).",
+  "price_check": "Both in one call: the scan, then the price of what it found (nothing found: no price). On version 16 from release 27.1.0, a user who reads Item and Item Price only gets the item and its list price.",
   "apply_workflow": "Move a record to its workflow's next state, as a user pressing the workflow's button, with that user's rights.",
   "submit": "Submit (book) a saved draft record. A till sale at a register with a partner's check in scope is refused here: book it from a till.",
   "bulk_update": "Change several records in one call, each with the caller's rights.",
@@ -75,7 +75,8 @@
   "brief_fiscal": "Sales whose tax receipt is still waiting or failed, per store.",
   "brief_sections": "The sections of one brief (morning, buyer, owner, finance, admin), and what each takes.",
   "promotion_conflicts": "A promotion's overlaps with other active promotions, which the till applies first, and lines it sells below cost.",
-  "replenishment_draft": "Writes one draft purchase request per store for today from the items' reorder levels; never submitted."
+  "replenishment_draft": "Writes one draft request per store for today from the items' reorder levels, to buy or to move stock from another warehouse; never submitted.",
+  "till_close_review": "One submitted till close: what came out short or over by payment method, the sales that gave change, and the cash in and out."
  },
  "other_calls": [
   {
@@ -127,7 +128,7 @@
   ],
   "automation_flows": [
    "Automation flows (v16)",
-   "When a record is made, changed, submitted or cancelled, set or add to your app's own fields, make one of your own records, or tell the record's owner or assignees, as your app's own user ([the recipe](../../recipes/automation_flows.md))."
+   "When a record is made, changed, submitted or cancelled, set or add to your app's own fields, make one of your own records, or tell the record's owner or assignees, as your app's own user; also when the till books a sale or a return, or closes its day ([the recipe](../../recipes/automation_flows.md))."
   ],
   "notifications": [
    "Notifications",

@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ a37bbf6b4183, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -63,9 +63,11 @@ Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 an
    on the server, able to read and change the shop's records and call outside addresses, as one the administrator
    writes by hand can (the one thing the checker cannot fully judge). **Check also writes the same lines in plain
    words** (`summary_parts`, since 2.0.0.645: one part per line, written by a plain writer per kind next to the summary's), and the
-   screen draws those under five headings: *New in Desk* · *Who can use it* · *Changes to what you already have* ·
+   screen draws those under these headings: *New in Desk* · *Who can use it* · *Changes to what you already have* ·
    *Print layouts* · *Connects outside your site* (that last one always shows, and never reads as nothing beside a print
-   layout). Lists that say the same thing share one sentence (*Location, Aisle, Bin: new lists*); each heading's ids,
+   layout). An update's window has a sixth, *Already part of the app*, after the first: what the installed version brought
+   too, a list this version changes marked so. A service reads by what it answers (*It answers the app's Desk button on Sales
+   Order*), its extension point's name under *Show details*. Lists that say the same thing share one sentence (*Location, Aisle, Bin: new lists*); each heading's ids,
    fields and rights as written fold under *Show details*. Every fact a line pins (each role and right, each outside
    address, *switched off*, *every Desk user*, *never added to the menu*, when it starts) is in its plain sentence, never only in the
    details; a user the install makes is the one exception: its address (`…@integration.example`) is no one's mailbox, so the sentence says
@@ -76,7 +78,7 @@ Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 an
    to go on*; the update's line in *What changes* says the same. The value itself and the address stay in the exact wording. The plain
    words are **not** what is consented to: the summary is, and it is fingerprinted. The record keeps
    the plain words as Check wrote them, in the language of whoever pressed Check, and never rewrites them once
-   consented to; the exact wording is always the server's English. A record checked
+   consented to (a removed app's record reads as an install again); the exact wording is always the server's English. A record checked
    before 2.0.0.645 has no plain words and is drawn line by line, word for word, under the same headings (a line no heading
    knows stays whole under *Other*). *Show as text* shows the stored summary.
 4. **Consent and install** opens *Install ⟨app⟩* (*Update ⟨app⟩*): the same drawing, the checker's warnings (stored at
@@ -187,7 +189,9 @@ and only the claims clerks change.
   `write_roles` names it.
 - A row the shop itself adds at an app's level stays after the uninstall, and that level stays taken. On a record
   type that had only its standard permission rows, the first limited field copies them into the shop's own rows
-  first (as any custom row does), and the copies stay after the uninstall: the same rights.
+  first (as any custom row does). From 27.1.0 the uninstall takes the copies off again, so the record type follows the
+  product's standard rights, unless the shop changed them or a product update changed the standard rows since: then every row stays.
+  They stay too on a record type the product gives its own roles rights on (*Customer*, *POS Invoice*, *Address*).
 - Two packages installed on one site at the same moment may both pick the same free level. Install one at a time.
 - ⚠ Not closed by a level, on any record type: until your site runs the engine update that fixes it, the record's
   change history still answers a reader below the level about the value. The Administrator reads every field. A field a person must never be able to infer belongs on a record type of the
@@ -208,17 +212,19 @@ An app that works the till through a door (the [open check](open_check.md), a
 
 Each name is a tick on **Retail Permission**, by its field name. The install then sets up the app's own user,
 `<app>@integration.example` (or `<app>@integration.invalid`, where an earlier release made it: read it
-from `application_user`), under the one consent, with no hand set-up:
+from `application_user`), under the one consent, with no hand set-up (from 27.1.0 its name is your manifest's `title`
+followed by *app*, as every record it writes shows; an installed app's user takes it at the next update, unless the
+administrator renamed the user):
 
 - its own **Retail Permission**, `<PREFIX> Integration`, with those rights on and every other right off;
-- **Is POS User**, beside *Is Desk User*;
+- **Is Device User** (called *Is POS User* before iVendNext release 26.12.0), beside *Is Desk User*;
 - a row in the store access table for every store (a warehouse with an enabled POS Profile), on the store's Table
   Service register if it has one, else its first by name. A store opened later takes its row when its POS Profile is
   made;
 - any enabled **Shift Profile**, because this user never opens a shift.
 
 A manifest cannot name a shop's stores, so it declares no scope. A chain that wants the app in fewer stores removes
-rows on the user, and an update, or another register at that store, leaves them as they are. Unticking *Is POS User*
+rows on the user, and an update, or another register at that store, leaves them as they are. Unticking *Is Device User*
 takes the app off the till until the shop ticks it again. A till set-up the shop already gave this user by hand stays
 as it is. A row follows its store: when Table Service goes on at another register, or the row's register is switched
 off, the row moves to the store's Table Service register, else its first by name. A row the shop pointed at a working
@@ -341,8 +347,9 @@ every page the site has. The shop's administrator opens it with the App library'
 roles, or the site's Workspace Manager, finds it with the search bar or its route, `/app/<page name>` (`/desk/<page name>`
 on a release that serves Desk at `/desk`); nobody else sees
 it. Showing it in the menu is the shop's own choice: a Workspace Manager clears *Hide from Menu* on the page's Workspace
-record (the theme's menu editor does not list a page that belongs to no module, and a Workspace Manager does not see it
-in their own menu: the app's role holders do). An update keeps that choice and the
+record (on version 15 the theme's menu editor does not list a page that belongs to no module; on version 16 a page's
+*Module* is required, so the install files the page under your app's own module, the one named by your prefix; and a
+Workspace Manager does not see it in their own menu: the app's role holders do). An update keeps that choice and the
 page's place: it rewrites the page's content, shortcuts and icon, moves its roles to the ones your new version names
 (also when only a record type's permissions changed), keeps a role the shop added and leaves out one the shop took off,
 and skips a page the shop deleted (the update's list of changes still names it). A page the shop opened to everyone
@@ -470,11 +477,31 @@ field is saved). A field the manifest adds names one listed before it in the man
 condition (it reads the record and two read-only helpers), and the mail goes as `send_email_alert` says. The first
 workflow on a record type makes iVendFramework add its *Workflow State* field there; it stays at uninstall, as the
 shop's, as it does when a workflow made in Desk is deleted.
+**A workflow on a status your record already has:** on a workflow for your app's own record type,
+`"workflow_state_field": "status"` names a `Select` field of that record type whose options are exactly the workflow's
+states, and whose default (or, with no default, its first option) is the workflow's first state, because a new record
+starts there; the workflow then moves that field, and no *Workflow State* field is made. iVendFramework refuses a save
+that changes the field other than by one of the workflow's steps, and a value that is not a state: so every move of
+that status your own service makes must be a step whose role it holds (your app's own user holds `<PREFIX>
+Integration`). On a fresh install no record needs moving; an update that adds the key to a workflow already installed
+moves the workflow onto the field, so each record's status must already hold its state.
+Sample: `accepted/25_a_workflow_on_the_apps_own_status.json`.
+**A step only your app takes:** write `by_the_app` in that step's `condition`, alone or with your own test
+(`"by_the_app and doc.amount > 0"`), and name your app's own role, `<PREFIX> Integration`, in `allowed`. The step is
+then offered to your app's own user alone, never to a person or the Administrator, who holds every role. Your app has
+that user when its manifest carries an event feed, `app_user_rights` or an automation flow (the sample has a feed). Say
+the condition in words too (`condition_words`, below): the administrator reads them at the install. Use it for
+your app's own step only: a person's step is kept by its role in `allowed`. Do not write *not* `by_the_app` on one:
+iVendFramework tests a condition as whoever saved the record last, so the approver would get no to-do for a record your
+app saved. The word comes with release 27.1.0. An earlier site installs the manifest, and the step then fails there;
+once that site moves to 27.1.0 the workflow reads as changed by the shop, so an update leaves it as it is. So
+publish a version that uses the word once your customers' sites run 27.1.0.
+Sample: `accepted/26_a_step_only_the_app_takes.json`.
 A transition takes Desk's default for `allow_self_approval`: a person may take a step on their own document. A step that
 must stay two-person says `"allow_self_approval": 0`.
 A transition with a condition may say it in words, `"condition_words": "the new price is under 100,000"`: the package
 page reads *Approve is offered only when the new price is under 100,000* instead of *its condition is met* (the code
-stays under *Show details*). Plain text of 1 to 140 characters, with no `<`, `>`, `"` or `&`; *Check* refuses any other.
+stays under *Show details*, your words beside it). Plain text of 1 to 140 characters, with no `<`, `>`, `"` or `&`; *Check* refuses any other.
 
 **A list's settings** (`list_settings`): any record type may set how its Desk list looks, the shop's (Purchase Order)
 as well as the app's own: `disable_count`, `disable_sidebar_stats`, `disable_comment_count`, `disable_auto_refresh`,
@@ -616,11 +643,21 @@ elements, and every new outside address), consent, update. An update:
 
 - adds what is new — and takes over in place, as an install does, a sale detail or print format an earlier
   uninstall kept that the new version declares again, a sale detail's list included (a failed update puts it back as it was);
+  the fields it adds to the shop's record types go in before your own record types change, and a record type of yours
+  changes after the ones its links point at, so your record type may fetch (`fetch_from`) from a field the same
+  version adds; a record you already have takes the value the next time it is saved;
+- lays your own record type's form in the manifest's order, as a fresh install does: a field the new version puts first
+  is first on an updated site too, and a field the site holds that the manifest does not name stays after the field it
+  follows (a failed update puts the old order back);
 - changes in place a record type's labels, descriptions, added options, new fields and permission rows (a key left
   out is its default: `istable: 0` or an empty `autoname` written out is no change); the fields
   the manifest adds to the shop's record types; display changes; print formats; reports; workflows; notifications;
   workspaces; webhooks; and services. Each element's current form is saved on the package first; a change writes what
-  the new version states, and a property it leaves out keeps the value it had — except a service, which is written
+  the new version states, and a property of a record type or a field that the installed version gave and the new one
+  leaves out goes back to its default, as on a fresh install, unless the site changed it since (before 27.1.0 it kept
+  the old value: where such an update already dropped one, write its default out once, `"in_list_view": 0`). A field keeps its
+  `permlevel`, `length` and place (`insert_after`) when the new version leaves them out; so does a Desk button its
+  `confirm_text` and `group`. A service is written
   whole: a property it leaves out (its settings) is cleared, and *may approve* is cleared (the shop grants it again
   with the consent). *When the service is down*, *Who may open the page*, its order (`sequence`) and its time to
   answer stay the shop's when they differ from what the old version said; if the shop never changed them, the new
@@ -816,13 +853,13 @@ search narrows the list. *Choose from the library* on Extension Packages opens o
 the site (every door but the library's) reads *Installed · version x* when the site has it — the card's
 `installed_as`, else its id, for the version too — and *Talk to your partner to add it.* with **Help** when it does
 not; a newer listed version reads *Version y is ready* with **Help**. A library app reads its package record:
-*Installing… This can take a minute.* with **Details** while the job runs (*Queued*, *Installing*, *Upgrading*), *The
+*Installing… This can take a minute.* (an update *Updating…*, beside the version the site still runs) with **Details** while the job runs (*Queued*, *Installing*, *Upgrading*), *The
 last change to this app did not finish.* with **Details** (the package record, where *Finish* or a new install runs)
 after *Failed*, *Upgrade Failed* or a refusal by the job's own re-check — a failed update keeps **Open**, since the
 installed version still runs — and *Installed · version x* with **Open** (the first Desk page, `workspaces[0]`, of the
 installed manifest; none when it adds no page) and **Details**; otherwise its key state, below. A first install that
 failed stays in *Your apps*, where its line can be seen. An app installed from its file reads the same lines; a checked
-new version of it reads *Version y is ready* with **Review and install**, which opens the package record, where its own
+new version of it reads *Version y is ready* with **Review and update**, which opens the package record, where its own
 consent button does the rest. **Version notes:** below a library card's buttons, while *Version y is ready* shows, the
 card lists the `changelog` rows the library card carries for the versions after the installed one, up to y, newest
 first, in the user's language (else English); once installed, a library app lists the installed version's own row. An
@@ -836,7 +873,7 @@ knows, our signature (by a key allowed to sign that kind), the card's app, this 
 not ended, and the card admitting the kind. It then fetches the app's file, refuses it unless it is exactly the file
 the signed list names and does what its card says, and hands it to the same consent screen as the package form
 (one drawing, `ivn_app_library.format` and `.consent`): *Install ⟨app⟩*, the card's lead and *What it does* first,
-an update's changes, then the summary in plain words under the five headings of §3, the checker's warnings, who can
+an update's changes, then the summary in plain words under the headings of §3, the checker's warnings, who can
 install here, *Show the exact wording* (an update's changes and the summary, as stored), and the tick. **Install** stays disabled until it is ticked. Nothing installs without that tick. The key is kept on the package (`library_key`), so an update or a
 reinstall needs no new key while it is valid. A key that ended, was replaced or was withdrawn offers **Enter a new key** (a free app never asks for one). **Enter your key for ⟨app⟩** says a key is a short code iVendNext or a
 partner gives for this site, beside the key address and its copy button.
@@ -856,7 +893,7 @@ install is not caught by the site; a pasted manifest passes while the list canno
 by itself); a shelf's list carries no `countries`, so a shelf app is held only to a public card of the same name.
 
 **After the install.** The library stays on screen: the card reads *Installing…* and the page reads itself again every
-few seconds until the package says *Installed* — a toast *⟨app⟩ is installed.*, with **Open** when the app adds a Desk
+few seconds until the package says *Installed* — a toast *⟨app⟩ is installed.* (*⟨app⟩ is updated to version ⟨y⟩.*), with **Open** when the app adds a Desk
 page — or the job ends without it, when the card says so and links the record. It goes on while the page is hidden,
 so the toast reaches the shop on whatever screen it is on; a read the library refuses does not end it, a call that
 fails does (the Desk has shown its own error); it stops at the job's own limit. A job whose worker died stays *Installing…*: **Details** opens the record,

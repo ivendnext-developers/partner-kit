@@ -104,10 +104,10 @@ class T(unittest.TestCase):
         """The basket changed after the check, or the card method is excluded: the till's push refuses before any money,
         so the kit refuses too — the booking alone would only flag it."""
         self.answer = {"checked": 1, "verdict": "allow"}
-        self.push_error = RuntimeError("The sale changed after the check. Press Pay again.")
+        self.push_error = RuntimeError("The sale changed after the check. Go back to the basket and tap Checkout again.")
         with self.assertRaises(self.till.CheckRefused) as e:
             self.till.book({"lines": []}, [], "k6")
-        self.assertIn("Press Pay again", str(e.exception))
+        self.assertIn("tap Checkout again", str(e.exception))
         self.assertNotIn(("submit", "k6"), self.calls)
 
     def test_no_check_in_scope_never_pushes(self):
