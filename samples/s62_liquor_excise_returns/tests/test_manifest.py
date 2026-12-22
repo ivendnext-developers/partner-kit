@@ -104,7 +104,7 @@ class ManifestTest(unittest.TestCase):
         html = pf["html"]
         self.assertEqual((pf["doc_type"], pf["print_format_type"]), (f"{P} Return", "Jinja"))
         for want in ('groupby("duty_class")', "{% if letter_head and not no_letterhead %}", 'state.endswith(" Filed")',
-                     'state.endswith(" Dropped")',
+                     'state.endswith(" Dropped")', '{% if state.endswith(" Filed") and doc.filed_on %}', "Nothing to return.",
                      '"%.3f"|format(r.volume or 0)', '"%.3f"|format(r.pure_alcohol or 0)', 'dir="auto"'):
             self.assertIn(want, html)
 

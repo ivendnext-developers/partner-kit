@@ -23,6 +23,7 @@ import app  # noqa: E402
 import exr  # noqa: E402
 from fakeshop import FakeShop  # noqa: E402
 
+OUT = "1 item with no millilitres or strength is not fully counted: see the Summary. "
 CONF = {"PP_WORK_SECRET": "w-secret", "PP_FILE_SECRET": "f-secret"}
 ITEM = "pp_exr_"
 NAME = "EXR-R-00001"
@@ -327,8 +328,8 @@ class FileTest(unittest.TestCase):
         self.worked()
         was = self.figures()
         self.assertEqual(self.press(), (
-            f"Checked: {NAME} still matches the store's stock records. It is now Filed, and its figures are locked. Print it for your "
-            "authority, then fill Filed on and Filing reference.", "success"))
+            f"Checked: {NAME} still matches the stock records. It is now Filed and locked. {OUT}Print it for your authority, then fill "
+            "Filed on and Filing reference.", "warning"))
         r = self.ret()
         self.assertEqual((r["workflow_state"], r["checked_move"], self.figures()), (exr.FILED, None, was))
         self.assertEqual((r["worked_out_by"], r["worked_out_at"]), ("boss@shop.example", "2026-11-10 09:30 UTC"))
@@ -336,8 +337,8 @@ class FileTest(unittest.TestCase):
 
     def test_f2_a_return_never_worked_out_is_worked_out_and_stays_a_draft(self):
         words, level = self.press()
-        self.assertTrue(words.startswith("Not filed yet: this return had not been worked out. It is now: look over the figures, "
-                                         "then press Check and file again. 3 duty classes, 5 items."), words)
+        self.assertEqual(words, "Not filed yet: this return had not been worked out. It is now: check the lines and the Summary, then "
+                                f"press Check and file again. {OUT}")
         self.assertEqual((level, self.ret()["workflow_state"], len(self.ret()["lines"])), ("warning", exr.DRAFT, 36))
         self.assertTrue(self.press()[0].startswith("Checked: "))
         self.assertEqual(self.ret()["workflow_state"], exr.FILED)
@@ -350,19 +351,60 @@ class FileTest(unittest.TestCase):
                       "Beer, Count difference: -1.980 litres, it was 0.000; Beer, Closing stock: 9.900 litres, it was 11.880."),
             "till day": (lambda: [self.s.move("GIN", "2026-10-31 21:00:00", "Sales Invoice", "SINV-L", -3),
                                   self.s.move("WINE", "2026-10-31 21:00:00", "Sales Invoice", "SINV-L", -2)],
-                         "Spirits, Sold: 9.000 litres, it was 6.900; Wine, Sold: 4.500 litres, it was 3.000; and 3 more lines."),   # both closings, and a rounding thousandth
+                         "Spirits, Sold: 9.000 litres, it was 6.900; Wine, Sold: 4.500 litres, it was 3.000; and 3 more lines."),   # both closings, a rounding thousandth
         }
         for what, (book, both) in late.items():
             with self.subTest(what):
                 self.setUp()
                 self.worked()
                 book()
-                self.assertEqual(self.press(), ("Not filed yet: the store's stock records changed since this return was worked out. Look over the "
-                                                f"new figures, then press Check and file again. {both}", "warning"))
+                self.assertEqual(self.press(), ("Not filed yet: the figures changed. Check the lines, then press Check and file again. "
+                                                f"{OUT}{both}", "warning"))
                 self.assertEqual((self.ret()["workflow_state"], self.ret()["checked_move"]), (exr.DRAFT, None))
                 now = self.figures()
                 self.assertTrue(self.press()[0].startswith("Checked: "))
                 self.assertEqual((self.ret()["workflow_state"], self.figures()), (exr.FILED, now))
+
+    def test_f3b_a_class_that_goes_or_comes_after_the_work_out_is_a_change(self):
+        cider = item("PEAR", "Pear cider", "Cider", 500, 5)
+        self.s.items.append(cider)
+        self.s.move("PEAR", "2026-10-10 10:00:00", "Purchase Receipt", "PR-P", 4)
+        self.worked()
+        self.s.ledger[-1]["is_cancelled"] = 1               # the class's only receipt cancelled
+        self.assertIn("Cider, Received from suppliers: 0.000 litres, it was 2.000", self.press()[0])
+        self.assertEqual((self.ret()["workflow_state"], len(self.ret()["lines"])), (exr.DRAFT, 36))
+        self.s.ledger[-1]["is_cancelled"] = 0               # and booked again
+        self.assertIn("Cider, Received from suppliers: 2.000 litres, it was 0.000", self.press()[0])
+        self.assertEqual((self.ret()["workflow_state"], len(self.ret()["lines"])), (exr.DRAFT, 48))
+
+    def test_f3c_the_answer_is_never_cut_and_says_a_second_line_when_it_fits(self):
+        self.s.items = [i for i in self.s.items if i["name"] != "RUM"]       # nothing left out to say
+        self.worked()
+        self.s.move("WINE", "2026-10-30 10:00:00", "Purchase Receipt", "PR-L", 6)
+        self.assertEqual(self.press()[0], "Not filed yet: the figures changed. Check the lines, then press Check and file again. "
+                                          "Wine, Received from suppliers: 4.500 litres, it was 0.000; Wine, Closing stock: 6.750 litres, it was 2.250.")
+        self.setUp()
+        long = "Ready to drink and other mixed beverages over seven percent alcohol"
+        self.s.classes.append({"name": long, "return_code": ""})
+        for i in self.s.items:
+            if i["name"] in ("GIN", "WINE"):
+                i[ITEM + "class"] = long
+        self.s.move("GIN", "2026-10-29 10:00:00", "Purchase Receipt", "PR-M", 70_000)
+        self.worked()
+        self.s.move("GIN", "2026-10-30 10:00:00", "Purchase Receipt", "PR-L", 90_000)
+        words = self.press()[0]
+        self.assertLessEqual(len(words), exr.MOST)
+        self.assertTrue(words.endswith("112,008.400 litres, it was 49,008.400; and 1 more line."), words)
+
+    def test_f3d_an_item_with_no_strength_is_said_at_every_press_that_may_file(self):
+        self.s.items = [i for i in self.s.items if i["name"] != "RUM"]
+        self.worked()
+        self.s.items.append(item("NEWGIN", "New gin", "Spirits", 700, None))
+        self.s.move("NEWGIN", "2026-10-30 10:00:00", "Purchase Receipt", "PR-G", 120)
+        self.assertIn(OUT + "Spirits, Received from suppliers: 92.400 litres, it was 8.400", self.press()[0])
+        words, level = self.press()
+        self.assertIn(f"Filed and locked. {OUT}Print it", words)
+        self.assertEqual((level, self.ret()["workflow_state"]), ("warning", exr.FILED))
 
     def test_f4_a_corrected_strength_and_a_unit_with_no_volume_are_changes_too(self):
         self.worked()
@@ -376,7 +418,8 @@ class FileTest(unittest.TestCase):
         self.s.items = [i for i in self.s.items if i["name"] == "SODA"]
         self.worked()
         self.assertEqual(self.ret()["lines"], [])
-        self.assertTrue(self.press()[0].startswith(f"Checked: {NAME} still has nothing to return. It is now Filed"))
+        self.assertEqual(self.press(), (f"Checked: {NAME} still has nothing to return. It is now Filed and locked. Print it for your "
+                                        "authority, then fill Filed on and Filing reference.", "success"))
 
     def test_f6_the_late_row_of_another_period_or_store_does_not_hold_the_filing(self):
         self.worked()
@@ -405,6 +448,51 @@ class FileTest(unittest.TestCase):
         self.s.before_write = second
         self.assertEqual(self.press(), (app.TWICE, "info"))
         self.assertEqual(self.ret()["workflow_state"], exr.FILED)
+
+    def between(self, change):
+        """``change`` lands between this press's mark and its step."""
+        def hook(name, body):
+            if body.get("workflow_state"):
+                self.s.before_write = None
+                change()
+        self.s.before_write = hook
+        return self.press()
+
+    def test_f8b_a_press_that_lands_between_the_mark_and_the_step(self):
+        self.worked()
+
+        def other():
+            one, self.svc = self.svc, app.Service(CONF, self.s)
+            self.press()
+            self.svc = one
+        self.assertEqual(self.between(other), (app.TWICE, "info"))
+        self.assertEqual(self.ret()["workflow_state"], exr.FILED)
+
+    def test_f8c_the_other_presss_mark_is_never_cleared(self):
+        self.worked()
+        self.assertEqual(self.between(lambda: self.ret().update(modified="m-other", checked_move="File", modified_by=self.s.USER)),
+                         (app.TWICE, "info"))
+        self.assertEqual(self.ret()["checked_move"], "File")
+
+    def test_f8d_a_person_who_saves_between_the_mark_and_the_step(self):
+        self.worked()
+        self.assertEqual(self.between(lambda: self.ret().update(modified="m-someone", modified_by="stock@shop.example")),
+                         (app.CHANGED, "warning"))
+        self.assertEqual(self.ret()["workflow_state"], exr.DRAFT)
+
+    def test_f8e_both_saves_end_before_the_site_stops_waiting(self):
+        self.worked()
+        took = []
+        orig, base = self.s.update, len(self.s.reads)
+
+        def update(doctype, name, body, timeout=None):
+            took.append(timeout)
+            return orig(doctype, name, body)
+        self.s.update = update
+        svc = app.Service(CONF, self.s, clock=lambda: 6.5 + len(took) if len(self.s.reads) - base >= 11 else 0.0)
+        raw = body(user="boss@shop.example")
+        self.assertEqual(svc.handle("POST", "/exr/file", signed(raw, CONF["PP_FILE_SECRET"]), raw)[0], 200)
+        self.assertEqual(took, [2.5, 1.5])
 
     def test_f9_a_person_who_saved_meanwhile_is_never_written_over(self):
         self.worked()

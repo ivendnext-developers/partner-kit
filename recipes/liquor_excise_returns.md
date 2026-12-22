@@ -15,7 +15,7 @@ An excise return is the report a liquor store files with the authority every mon
 1. **Set-up.** Store staff open **PP EXR Duty Class**, **+ Add**: the class as the authority names it (*Spirits*, *Wine*, *Beer* …) and the authority's code if the form has one. Then, on each liquor item, under the item group: **Duty class**, **Millilitres per stock unit** (750 for a 750 ml bottle; 9000 for a case of twelve kept in cases) and **Alcohol by volume** (40 for a spirit at 40%).
 2. **Every day.** Nothing new: the till sells, Desk receives, transfers, writes off and counts as before.
 3. **A return.** The back office opens **PP EXR Return**, **+ Add**: the company, the store, **From**, **To** and **Volumes in** (Litres or US gallons), all set once. Saved, it is a draft numbered `EXR-R-00001`. **Work out the return**: twelve lines per duty class appear, each in units, volume and pure alcohol, and a summary.
-4. **Filing.** The Stock Manager checks the lines and presses **Check and file**. The same figures: the return is **Filed** at that press and its figures are locked. Other figures (a late receipt, a count, a till day closed late): it stays a draft with the new ones, and the message gives both. Then **Print**, format *PP EXR Excise return worksheet*: the figures for the authority's form. Once it is sent, the manager fills **Filed on** and the authority's **Filing reference**.
+4. **Filing.** Before anything goes to the authority, the Stock Manager checks the lines and presses **Check and file**. The same figures: the return is **Filed** at that press and its figures are locked. Other figures (a late receipt, a count, a till day closed late): it stays a draft with the new ones, and the message gives both. Then **Print**, format *PP EXR Excise return worksheet*: the figures for the authority's form. Once it is sent, the manager fills **Filed on** and the authority's **Filing reference**.
 5. **A correction.** A new return for the period. A filed return never changes. A draft not wanted: *Actions*, *PP EXR Drop* (Stock User).
 
 ![A liquor item's duty class, millilitres and strength, on a demo site](../samples/s62_liquor_excise_returns/screenshots/02_item.png)
@@ -50,12 +50,12 @@ The record type `PP EXR Return`, numbered `format:EXR-R-{#####}`, tracked: `comp
 
 ## What is filed is what the ledger says
 
-A workflow step that a person takes passes on a figure worked out earlier, and its condition cannot read the clock or another record. So the check is a button, in the shape of the [supplier's claim](supplier_funding.md) and the [consignment payout](consignment_payouts.md):
+A workflow step that a person takes passes on a figure worked out earlier, and a condition in a kit app reads only the record itself, never what was booked since. So the check is a button, in the shape of the [supplier's claim](supplier_funding.md) and the [consignment payout](consignment_payouts.md):
 
 1. **Check and file** (`desk_actions`, the Stock Manager, on a draft) calls its own service, `file`, which works the return out as `work` does.
 2. `exr.differences` compares every line's units, volume and pure alcohol at three places with what the return holds.
 3. **The same:** the service writes the figures with `checked_move` = *File*, then takes the step to *Filed*. Both writes carry `modified`, so a press never writes over another save.
-4. **Not the same, or never worked out:** it writes the new figures without a mark; the return stays a draft, and the answer gives both figures of the first two lines that changed.
+4. **Not the same, or never worked out:** it writes the new figures without a mark; the return stays a draft, and the answer gives both figures of the first line that changed, of a second when it fits, and says how many more did.
 5. **Every write of `work` clears the mark**, so one that a cut-off press left behind files nothing later. A second press at the same moment is told that another press came first.
 
 An administrator who changes this workflow leaves the step to *Filed* as it is. On release 26.12.0 an update writes the workflow as the app ships it; from 27.1.0 it keeps the administrator's, so a site whose administrator had changed it before this version sets that step's role to the app's own.

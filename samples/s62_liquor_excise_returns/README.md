@@ -47,15 +47,15 @@ ivn try
 
 - Sell a bottle of an item with a duty class.
 - In Desk, make a return for this store and month and press Work out the return; the bottle is under Sold.
-- Book a goods receipt dated yesterday, then press Check and file as a Stock Manager: the return stays a draft and the message gives both figures. Press it again: it is Filed.
+- Book a goods receipt for the store, then press Check and file as a Stock Manager: the return stays a draft and the message gives both figures. Press it again: it is Filed.
 - Close the till day when you are done.
 
 ## Versions
 
 ### 1.2.0
 
-- **A return is checked before it is filed.** Before this version, **File** was a step under *Actions* that checked nothing: a return worked out before a late goods receipt, a count or a till day dated into its period was filed on the old figures, and one never worked out was filed with no lines (since 1.0.0). The Stock Manager now presses **Check and file**: a return whose figures did not move is filed at that one press; one that moved stays in *Draft* with the new figures, and the message gives both.
-- **Returns already filed** stay as they are. To check one, make a new return for the same store, period and unit, press **Work out the return** and compare. If they differ, send the authority the new figures as a correction and file the new return; if not, drop it.
+- **A return is checked before it is filed.** Before this version, **File** was a step under *Actions* that checked nothing: a return worked out before a late goods receipt, a count or a till day dated into its period was filed on the old figures, and one never worked out was filed with no lines (since 1.0.0). The Stock Manager now presses **Check and file**: a return whose figures did not move is filed at that one press; one that moved stays in *Draft* with the new figures, and the message gives both. It also says when an item has no millilitres or strength, so its volume is left out. Press it before the form goes to the authority.
+- **Returns already filed** stay as they are. To check one, make a new return for the same store, period and unit, press **Work out the return** and compare. If they differ, press **Check and file** on the new return and send the authority its figures as a correction; if not, drop it.
 - A second service, `file` (`/exr/file`), so an update asks the retailer to agree to it once; `work` is unchanged and stays on. A hidden field on the return, `checked_move`. No new right. A service you run for one retailer needs `PP_FILE_SECRET`, handed back at install as `pp_exr:sub:file`; without it, *Check and file* answers 401. Until a site updates, its **File** step stays as it was: press **Work out the return** right before you file. Manifest 0.3.0.
 
 ### 1.1.2

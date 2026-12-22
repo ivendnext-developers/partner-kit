@@ -258,8 +258,8 @@ class Service:
                         "posting_datetime", times, t0, filters=base) if times else []
         return exr.last_balances(ends[0], rows), exr.last_balances(ends[1], rows), len(every)
 
-    def figures(self, door, r: dict, t0: float) -> tuple[list[dict], str] | dict:
-        """(the return's lines, its summary) from the store's stock ledger as it stands now, or the words that refuse it."""
+    def figures(self, door, r: dict, t0: float) -> tuple[list[dict], str, list[str]] | dict:
+        """(the return's lines, its summary, the items with no millilitres or no strength) from the store's stock ledger as it stands now, or the words that refuse it."""
         bounds = exr.period(r.get("from_date"), r.get("to_date"))
         if isinstance(bounds, str):
             return _warning(bounds)
@@ -290,7 +290,7 @@ class Service:
             t0)} if entries else {}
         lines, missing, counted, counts = exr.work_out(items, opening, closing, moves, entries, purposes, r["unit"], codes)
         self.left(t0)                   # out of time after the reads: nothing is written
-        return lines, exr.summary_of(lines, missing, counted, r["unit"], counts)
+        return lines, exr.summary_of(lines, missing, counted, r["unit"], counts), missing
 
     def written(self, r: dict, lines: list[dict], words: str, user: str) -> dict:
         """The return's body: always without a mark (one a cut-off *Check and file* left), and with its ``modified`` as read."""
@@ -302,7 +302,7 @@ class Service:
         got = self.figures(door, r, t0)
         if isinstance(got, dict):
             return got
-        lines, words = got
+        lines, words, _ = got
         door.update(exr.RETURN, r["name"], self.written(r, lines, words, user))
         return exr.message(words, "success" if lines else "info", refresh=True)
 
@@ -312,25 +312,25 @@ class Service:
         got = self.figures(door, r, t0)
         if isinstance(got, dict):
             return got
-        lines, words = got
-        body = self.written(r, lines, words, user)
+        lines, words, missing = got
+        body, out = self.written(r, lines, words, user), exr.left_out(missing)
         diffs = exr.differences(r.get("lines") or [], lines)
         if not r.get("worked_out_at") or diffs:
             door.update(exr.RETURN, r["name"], body)
             if not r.get("worked_out_at"):
-                return _warning("Not filed yet: this return had not been worked out. It is now: look over the figures, then "
-                                f"press Check and file again. {words}", refresh=True)
-            return _warning("Not filed yet: the store's stock records changed since this return was worked out. Look over the "
-                            f"new figures, then press Check and file again. {exr.changed_words(diffs, r['unit'])}", refresh=True)
+                return _warning("Not filed yet: this return had not been worked out. It is now: check the lines and the "
+                                f"Summary, then press Check and file again. {out}", refresh=True)
+            said = f"Not filed yet: the figures changed. Check the lines, then press Check and file again. {out}"
+            return _warning(said + exr.changed_words(diffs, r["unit"], exr.MOST - len(said)), refresh=True)
         try:
             self.move(door, r["name"], body, t0)
         except TenantError as e:
             if e.kind in NO_STEP:       # the retailer's administrator changed the workflow: their step files it
                 return _warning(OWN_STEPS, refresh=True)
             raise
-        same = "still matches the store's stock records" if lines else "still has nothing to return"
-        return exr.message(f"Checked: {r['name']} {same}. It is now Filed, and its figures are locked. Print it for your "
-                           "authority, then fill Filed on and Filing reference.", refresh=True)
+        same = "still matches the stock records" if lines else "still has nothing to return"
+        return exr.message(f"Checked: {r['name']} {same}. It is now Filed and locked. {out}Print it for your authority, then "
+                           "fill Filed on and Filing reference.", "warning" if out else "success", refresh=True)
 
     def move(self, door, name: str, body: dict, t0: float):
         """The return to *Filed*, in two writes, as S61 pays a payout and S70 sends a claim: the checked figures with the mark,

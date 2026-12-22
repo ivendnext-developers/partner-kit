@@ -270,22 +270,41 @@ def differences(have: list[dict], lines: list[dict]) -> list[tuple[str, str, dic
     return [(*k, old.get(k, zero), new.get(k, zero)) for k in keys]
 
 
-def changed_words(diffs: list[tuple[str, str, dict, dict]], unit: str) -> str:
-    """Both figures of the first two lines that changed, and how many more did."""
+def changed_words(diffs: list[tuple[str, str, dict, dict]], unit: str, room: int) -> str:
+    """Both figures of the first line that changed, of the second when both fit ``room`` whole, and how many more did. A long
+    class name is shortened before a figure is."""
     u = "litres" if unit == "Litres" else "US gallons"
-    said = []
-    for cls, movement, was, now in diffs[:2]:
-        field, name = next((f, n) for f, n in (("volume", u), ("units", "units"), ("pure_alcohol", f"{u} of pure alcohol"))
-                           if was[f] != now[f])
-        said.append(f"{cls}, {movement}: {now[field]:,.3f} {name}, it was {was[field]:,.3f}")
-    return "; ".join(said) + (f"; and {_n(len(diffs) - 2, 'more line', 'more lines')}" if len(diffs) > 2 else "") + "."
+
+    def words(count: int, most: int = 140) -> str:
+        said = []
+        for cls, movement, was, now in diffs[:count]:
+            field, name = next((f, n) for f, n in (("volume", u), ("units", "units"), ("pure_alcohol", f"{u} of pure alcohol"))
+                               if was[f] != now[f])
+            said.append(f"{_fit(cls, most)}, {movement}: {now[field]:,.3f} {name}, it was {was[field]:,.3f}")
+        more = len(diffs) - count
+        return "; ".join(said) + (f"; and {_n(more, 'more line', 'more lines')}" if more else "") + "."
+    if len(diffs) > 1 and len(words(2)) <= room:
+        return words(2)
+    over = len(words(1)) - room
+    return words(1, max(len(diffs[0][0]) - over, 8)) if over > 0 else words(1)
+
+
+def left_out(missing: list[str]) -> str:
+    """Said at every press that files or may file: an item with no millilitres or strength is in the units alone."""
+    if not missing:
+        return ""
+    return (f"{_n(len(missing), 'item', 'items')} with no millilitres or strength {'is' if len(missing) == 1 else 'are'} "
+            "not fully counted: see the Summary. ")
 
 
 def _sum(lines: list[dict], movement: str, field: str) -> Decimal:
     return sum((ln[field] for ln in lines if ln["movement"] == movement), Decimal(0))
 
 
-def _fit(text: str, most: int = 280) -> str:
+MOST = 280          # the characters of an answer's words
+
+
+def _fit(text: str, most: int = MOST) -> str:
     return text if len(text) <= most else text[: most - 1] + "…"
 
 
