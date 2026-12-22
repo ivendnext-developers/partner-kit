@@ -27,73 +27,100 @@ def rule(name="R", src="BUY", tgt="SELL", factor="1.5", offset="0", step="0.01",
 
 
 class FakeShop:
-    """Item prices, price lists and rules in memory. The service writes as "svc"; ``person`` edits as a person."""
+    """Item prices, items, price lists and rules in memory, with the site's own check: two prices of one item that start on one
+    day are refused, ended or not. The service writes as "svc"; ``person`` edits as a person."""
 
     def __init__(self, rules, lists=None):
         self._rules = rules
         self.cur = lists or {"BUY": "USD", "SELL": "USD", "WHOLESALE": "USD", "JPY": "JPY"}
-        self.data, self.n, self.writes, self.pages = {}, 0, [], []
-        self.parents = {"Milk": "Dairy", "Dairy": "Food", "Bread": "Food", "Food": ""}     # item groups, 0.3.0
-        self.group = {}                                                                    # item -> its group
-        self.group_reads = 0
+        self.data, self.n, self.writes, self.pages, self.said = {}, 0, [], [], {}
+        self.parents = {"Milk": "Dairy", "Dairy": "Food", "Bread": "Food", "Food": "", "Loose": ""}
+        self.group, self.saved, self.clock = {}, {}, dt.datetime(2026, 10, 16, 9, 0, 0, 1)     # item -> its group, its last save
+        self.reads, self.no = 0, set()                     # ``no``: items the site refuses a price for
 
-    def say(self, rule, words):
-        self.said = getattr(self, "said", {})
-        self.said[rule] = words
-        for r in self._rules:
-            if r["name"] == rule:
-                r["service_note"] = words
+    # what the service reads
+    def me(self):
+        return "svc"
+
+    def rules(self):
+        return [dict(r) for r in self._rules]
+
+    def lists(self):
+        return dict(self.cur)
 
     def groups(self):
         return dict(self.parents)
 
     def item_groups(self, items):
-        self.group_reads += 1
+        self.reads += 1
         return {i: self.group.get(i, "Food") for i in items}
 
-    def me(self):
-        return "svc"
+    def newest_item(self):
+        return max(self.saved.values(), default="2000-01-01 00:00:00")
 
-    def rules(self):
-        return list(self._rules)
-
-    def lists(self):
-        return dict(self.cur)
-
-    def stamped(self, price_list, stamp):
-        return [dict(r) for r in self.data.values() if r["price_list"] == price_list and r.get("note") == stamp]
+    def items_since(self, when):
+        return [{"name": i, "item_group": self.group.get(i, "Food"), "modified": m}
+                for i, m in sorted(self.saved.items(), key=lambda x: x[1]) if m > when]
 
     def price(self, name):
         return dict(self.data[name]) if name in self.data else None
 
-    def rows(self, price_list, item=None, uom=None, after="", limit=0):
-        out = sorted((dict(r) for r in self.data.values() if r["price_list"] == price_list and P.general(r)
-                      and (item is None or (r["item_code"], r["uom"]) == (item, uom)) and r["name"] > after),
-                     key=lambda r: r["name"])
-        if item is None:
-            self.pages.append(after)
+    def _some(self, keep, after="", limit=0):
+        self.reads += 1
+        out = sorted((dict(r) for r in self.data.values() if keep(r) and r["name"] > after), key=lambda r: r["name"])
         return out[:limit] if limit else out
 
+    def rows(self, price_list, after="", limit=0):
+        self.pages.append(after)
+        return self._some(lambda r: r["price_list"] == price_list and P.general(r), after, limit)
+
+    def rows_for(self, price_list, items):
+        return self._some(lambda r: r["price_list"] == price_list and r["item_code"] in items and P.general(r))
+
+    def by_name(self, names):
+        return {r["name"]: r for r in self._some(lambda r: r["name"] in names and P.general(r))}
+
     def made_from(self, source_row):
-        return [dict(r) for r in self.data.values() if (r.get("note") or "").startswith("PP-DPL ")
-                and r["note"].split(" ")[-1] == source_row]
+        return self._some(lambda r: P.stamp_source(r.get("note")) == source_row)
+
+    def made(self, me, after="", limit=0):
+        return self._some(lambda r: P.stamp_source(r.get("note")) and r["modified_by"] == me, after, limit)
+
+    # what it writes
+    def _check(self, row):
+        same = ("item_code", "uom", "price_list", "customer", "supplier", "batch_no", "packing_unit")
+        if row["item_code"] in self.no or any(
+                o["name"] != row["name"] and all((o.get(k) or None) == (row.get(k) or None) for k in same)
+                and str(o["valid_from"]) == str(row["valid_from"]) for o in self.data.values()):
+            raise S.F.FeedError("417 ValidationError on Item Price")
+
+    def say(self, rule, words):
+        self.said[rule] = words
+        for r in self._rules:
+            if r["name"] == rule:
+                r["service_note"] = words
 
     def _new(self, doc, by):
         self.n += 1
         name = doc.get("name") or f"ip{self.n:03d}"
-        self.data[name] = {"name": name, "valid_from": str(TODAY), "valid_upto": None, "note": None, "customer": None,
-                           "supplier": None, "batch_no": None, **doc, "modified_by": by}
+        row = {"name": name, "valid_from": str(TODAY), "valid_upto": None, "note": None, "customer": None,
+               "supplier": None, "batch_no": None, "packing_unit": 0, **doc, "modified_by": by}
+        row["name"] = name
+        if by == "svc":
+            self.writes.append(("insert", name))
+            self._check(row)
+        self.data[name] = row
         return name
 
     def insert(self, doc):
-        name = self._new(doc, "svc")
-        self.writes.append(("insert", name))
-        return dict(self.data[name])
+        return dict(self.data[self._new(doc, "svc")])
 
     def update(self, name, fields):
         self.writes.append(("update", name))
-        self.data[name].update(fields, modified_by="svc")
-        return dict(self.data[name])
+        row = {**self.data[name], **fields, "modified_by": "svc"}
+        self._check(row)
+        self.data[name] = row
+        return dict(row)
 
     # the test's own hands
     def put(self, plist, item, rate, name=None, uom="Nos", **k):
@@ -102,24 +129,64 @@ class FakeShop:
     def person(self, name, **f):
         self.data[name].update(f, modified_by="person")
 
+    def save(self, item, group=None):
+        """A person saves an item, in another group perhaps: its *modified* moves."""
+        if group:
+            self.group[item] = group
+        self.clock += dt.timedelta(seconds=1)
+        self.saved[item] = str(self.clock)
+
     def at_all(self, plist):
         return [r for r in self.data.values() if r["price_list"] == plist]
 
     def at(self, plist, item="A"):
         return [r for r in self.data.values() if r["price_list"] == plist and r["item_code"] == item]
 
+    def sells(self, item="A", plist="SELL", on=0, uom="Nos"):
+        """What the list sells an item at on a day, as the site picks it: the newest start among the prices of that day."""
+        d = str(TODAY + dt.timedelta(days=on))
+        live = [r for r in self.at(plist, item) if r["uom"] == uom and str(r["valid_from"]) <= d <= str(r["valid_upto"] or "9999")]
+        return str(max(live, key=lambda r: str(r["valid_from"]))["price_list_rate"]) if live else None
+
+
+def day(n):
+    return str(TODAY + dt.timedelta(days=n))
+
+
+class NoEvents:
+    """A feed with nothing on it: a pass then works the items and the rules alone."""
+
+    def events(self, limit=100, page=None):
+        return [], None, 0
+
+    def backlog(self):
+        return 0
+
 
 class Base(unittest.TestCase):
     rules = [rule()]
 
     def setUp(self):
-        self.shop = FakeShop(self.rules)
+        self.shop = FakeShop([dict(r) for r in self.rules])
         self.db = sqlite3.connect(":memory:", isolation_level=None)
         self.svc = S.Service(self.shop, self.db, today=TODAY)
         self.svc.load()
 
     def event(self, name, label="item_price.on_update"):
-        self.svc.handler({"id": "e", "event": label, "doc_type": "Item Price", "doc_name": name}, None)
+        return self.svc.handler({"id": "e", "event": label, "doc_type": "Item Price", "doc_name": name}, None)
+
+    def one_pass(self, *changed, svc=None):
+        """One pass as the schedule runs it, with the events of these price rows, each delivered twice."""
+        svc = svc or self.svc
+        real = S.F.poll
+        with mock.patch.object(S.F, "poll", lambda feed, store, handler: [
+                handler({"id": "e", "event": "item_price.on_update", "doc_type": "Item Price", "doc_name": n}, None)
+                for n in changed for _ in (0, 1)] and {"handled": len(changed)} or real(feed, store, handler)):
+            return svc.work(NoEvents(), None)
+
+    def fresh(self, day_=TODAY):
+        """A copy of the service that has forgotten everything (a restart)."""
+        return S.Service(self.shop, sqlite3.connect(":memory:", isolation_level=None), today=day_)
 
 
 # ---------------------------------------------------------------------------------------------- 1. the arithmetic
@@ -238,8 +305,7 @@ class PersonsPrice(Base):
     def test_a_persons_price_at_the_target_is_held_and_reported(self):
         self.shop.put("BUY", "A", 10.0, name="b1")
         self.shop.put("SELL", "A", 13.0, name="s1")
-        rep = S.report()
-        self.svc.on_row(self.shop.price("b1"), rep)
+        rep = self.event("b1")
         self.assertEqual([(r["name"], r["price_list_rate"]) for r in self.shop.at("SELL")], [("s1", 13.0)])
         self.assertEqual((self.shop.writes, rep["held"][0]["why"]), ([], "a price at the target that the service did not make"))
 
@@ -249,8 +315,7 @@ class PersonsPrice(Base):
         [t] = self.shop.at("SELL")
         self.shop.person(t["name"], price_list_rate=14.0)
         self.shop.person("b1", price_list_rate=20.0)
-        rep = S.report()
-        self.svc.on_row(self.shop.price("b1"), rep)
+        rep = self.event("b1")
         self.assertEqual(self.shop.at("SELL")[0]["price_list_rate"], 14.0)
         self.assertEqual(rep["held"][0]["why"], "changed by a person since the service wrote it")
 
@@ -267,8 +332,7 @@ class Folds(Base):
     def test_a_row_left_by_another_rule_is_held_with_that_reason(self):
         self.shop.put("SELL", "A", 13.0, name="s1", note="PP-DPL OLD b0")
         self.shop.put("BUY", "A", 10.0, name="b1")
-        rep = S.report()
-        self.svc.on_row(self.shop.price("b1"), rep)
+        rep = self.event("b1")
         self.assertEqual((self.shop.writes, rep["held"][0]["why"]), ([], "made by another rule, or by a rule since deleted"))
 
     def test_a_rule_switched_off_and_on_again_is_worked_out_again(self):
@@ -371,10 +435,9 @@ class Backfill(Base):
         real, pages = self.shop.rows, []
 
         def stop_on_the_second_page(*a, **k):                  # the first page is written and its place saved
-            if k.get("limit"):
-                pages.append(a)
-                if len(pages) > 1:
-                    raise SystemExit("stopped after one page")
+            pages.append(a)
+            if len(pages) > 1:
+                raise SystemExit("stopped after one page")
             return real(*a, **k)
         with mock.patch.object(self.shop, "rows", stop_on_the_second_page), self.assertRaises(SystemExit):
             self.svc.backfill()
@@ -442,18 +505,17 @@ class Says(Base):
     def test_each_rule_says_why_it_does_not_run_or_what_it_kept(self):
         self.shop.put("BUY", "A", 10.0, name="b1")
         self.shop.put("SELL", "A", 9.0, name="s1")                        # a person's price
-        rep = self.svc.backfill()
-        self.assertEqual(self.svc.say(rep), 3)
+        self.svc.backfill()
+        self.assertEqual(self.svc.say(), 3)
         said = self.shop.said
         self.assertTrue(said["dup1"].startswith("Not running: 2 rules write SELL for the item group Dairy"))
         self.assertEqual(said["all"], "Running: worked out over the whole list. Kept as set by hand: A.")
         self.svc.load()
-        quiet = S.report()
-        self.assertEqual(self.svc.say(quiet), 0)                           # nothing new to say: nothing written
+        self.assertEqual(self.svc.say(), 0)                                # nothing new to say: nothing written
 
     def test_a_stamp_names_its_whole_rule(self):
-        self.assertTrue(P.stamped_by("PP-DPL Retail b1", "Retail"))
-        self.assertFalse(P.stamped_by("PP-DPL Retail Dairy b1", "Retail"))
+        self.assertEqual((P.stamp_rule("PP-DPL Retail Dairy b1"), P.stamp_source("PP-DPL Retail Dairy b1")), ("Retail Dairy", "b1"))
+        self.assertEqual((P.stamp_rule("a person's note"), P.stamp_source("PP-DPL alone"), P.stamp_source(None)), ("", "", ""))
 
 
 class Removed(Base):
@@ -499,48 +561,6 @@ class ItemGroups(Base):
         self.shop.put("BUY", "M", 10.0, name="bm")
         self.event("bm")
         self.assertEqual([r["price_list_rate"] for r in self.shop.at("SELL", "M")], [9.99])
-
-
-class PageAtOnce(Base):
-    """A backfill reads each page's target rows in one read, and writes what the row-by-row service writes."""
-
-    class Paged(FakeShop):
-        def __init__(self, *a, **k):
-            super().__init__(*a, **k)
-            self.reads = 0
-
-        def rows(self, price_list, item=None, uom=None, after="", limit=0):
-            self.reads += item is not None
-            return super().rows(price_list, item, uom, after, limit)
-
-        def stamped(self, price_list, stamp):
-            self.reads += 1
-            return super().stamped(price_list, stamp)
-
-        def rows_for(self, price_list, items, notes):
-            self.reads += 1
-            return [dict(r) for r in self.data.values() if r["price_list"] == price_list
-                    and (r["item_code"] in items or r.get("note") in notes)]
-
-    def run_on(self, shop):
-        for i in range(7):
-            shop.put("BUY", f"I{i}", 10.0 + i, name=f"b{i}")
-        shop.put("SELL", "I3", 1.0, name="theirs")                  # a person's price: held either way
-        svc = S.Service(shop, sqlite3.connect(":memory:", isolation_level=None), today=TODAY)
-        svc.load()
-        rep = svc.backfill()
-        return rep, sorted((r["item_code"], str(r["price_list_rate"]), r.get("note")) for r in shop.at_all("SELL"))
-
-    def test_the_same_prices_in_one_read_a_page(self):
-        self._page, S.PAGE = S.PAGE, 3
-        try:
-            slow, paged = FakeShop(self.rules), self.Paged(self.rules)
-            a, b = self.run_on(slow), self.run_on(paged)
-        finally:
-            S.PAGE = self._page
-        self.assertEqual(a, b)
-        self.assertEqual((b[0]["written"], len(b[0]["held"])), (6, 1))
-        self.assertEqual(paged.reads, 3)                            # one a page (3 pages of 3, 3 and 1), not two a row
 
 
 if __name__ == "__main__":

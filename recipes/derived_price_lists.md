@@ -16,9 +16,12 @@ A retailer wants one price list to follow another: the selling list is one and a
 4. **Stamp what you write.** The target row your service makes carries `PP-DPL ⟨rule⟩ ⟨source row⟩` in its *note*. Find the row by that stamp before every write: a replayed event updates the same row, and an unchanged price is not written at all.
 5. **Never overwrite a person's price.** A row on the target list that is still selling and lacks your rule's stamp is a person's price (or another rule's), and so is a stamped row that someone other than your service changed last (its *modified by*). Leave both as they are and list them. Find your row by its stamp alone, so that when someone corrects the source's item or unit your row moves with it.
 6. **Carry a change down a chain yourself.** The writes your service makes send no event back to it (the feed's contract), so after writing list B, apply the rules whose source is B. Refuse a rule that would close a loop, and two rules writing one list.
-7. When a source price is deleted, end its rows. **Never delete them.** A source price made for one customer, supplier or batch is no longer a source either. The feed sends `item_price.deleted` (read on a sandbox, 2026-10-16). Give each row made from that source an end date of yesterday (*valid upto*), moving its *valid from* back when it is later, and carry the end date down the chain.
-8. Work every price out again when a rule is new, changes, or is switched on again. Keep a fingerprint of each rule's numbers, and forget it while the rule is off; when it changes, page through the source list, saving the page cursor after each page, so a crash resumes where it stopped.
-9. **Reconcile every night, read-only.** Compare every target price with its source. List a missing price, a wrong price, and a row that still sells after its source is gone, and list every person's price separately. The reconcile never changes anything: a difference in price is a person's decision.
+7. **Read the items saved since your last pass**, when a rule may name an item group: an item moved to another group has another rule, and no price event says so. Ask for *Item* with *modified* after the newest one you have read, less ten minutes (an item saved in a long import carries the time it was saved, not the time it was committed). This needs only the role's read on Item. The feed can follow *Item* too, but an update may not add a record type to a feed that customers already have.
+8. When a source price is deleted, end its rows. **Never delete them.** A source price made for one customer, supplier or batch is no longer a source either. The feed sends `item_price.deleted` (read on a sandbox, 2026-10-16). Give each row made from that source an end date of yesterday (*valid upto*), moving its *valid from* back when it is later, and carry the end date down the chain.
+9. **A price no rule makes any more** (its item's new group has no rule, or its rule was switched off, deleted or given other lists): end it when the item has another price on that list for the same days, in the same unit. When it is the item's only price there, leave it and name it on the rule: a till with no price for an item sells it at 0.
+10. **Expect a refusal.** The site refuses a second price of one item, list, unit and packing unit that starts on the same day, whether or not the first has ended. Write over your own row that holds the day; start the day after a person's price that ended. When a price is refused all the same (its unit was taken off the item, for example), name the item on the rule and go on to the next.
+11. Work every price out again when a rule is new, changes, or is switched on again. Keep a fingerprint of each rule's numbers, and forget it while the rule is off; when it changes, page through the source list, saving the page cursor after each page, so a crash resumes where it stopped.
+12. **Reconcile every night, read-only.** Compare every target price with its source. List a missing price, a wrong price, and a row that still sells after its source is gone, and list every person's price separately. The reconcile never changes anything: a difference in price is a person's decision.
 
 ### The rule
 
@@ -32,15 +35,15 @@ Each rule is one record for a derived list and an item group, of your record typ
 - never below (the minimum price);
 - decimal places (the retailer's currency precision, 2 by default).
 
-The service refuses and reports three kinds of rule: a rule whose lists are in two currencies, a rule whose step or minimum is finer than its decimal places, and a rule whose target another rule writes for the same item group. It says why in the rule's *What the service says* field.
+The service refuses and reports three kinds of rule: a rule whose lists are in two currencies, a rule whose step or minimum is finer than its decimal places, and a rule whose target another rule writes for the same item group. It says why in the rule's *What the service says* field. The same field names the items whose price it kept as set by hand, no longer works out, ended, or could not write, ten names of each at most.
 
 ![A derived price rule in Desk: from the cost list to the shelf list, every item, 1.65 times the cost, rounded up to the next 1](../samples/s26_derived_prices/screenshots/01_a_rule_by_item_group.png)
 
 ## What iVendNext needs from you
 
-- **The role's rights:** read on Price List; read, create and write on Item Price ([the integration user recipe](integration_user.md)). Say what they reach: the key can change **any** item price in the retailer's iVendNext.
+- **The role's rights:** read on Price List, Item and Item Group; read, create and write on Item Price ([the integration user recipe](integration_user.md)). Say what they reach: the key can change **any** item price in the retailer's iVendNext.
 - **A separate user for the app** on the feed registration (from POS version 2.1.0.667 the install makes it, `<app>@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it), and names it; the manifest's `role_rights` give its role the rights above from 2.1.0.691, so the administrator gives none). A key registered to two applications is refused.
-- **The rule filled in and enabled**, after the service runs: its first pass writes every target price no person has set. A target list that already has prices keeps them (each is a person's price): to hand a list to the rule, end those prices first, or derive into a new list.
+- **The rule filled in and enabled**, after the service runs: its first pass writes every target price no person has set. A target list that already has prices keeps them (each is a person's price): to hand an item to the rule, delete the price a person set, or derive into a new list.
 
 ## Limits to tell the customer
 
@@ -52,7 +55,8 @@ The service refuses and reports three kinds of rule: a rule whose lists are in t
 - **A person's price is kept.** It is never silently replaced; the nightly report lists it, and the retailer decides.
 - **The decimal places are the rule's.** Set them to the retailer's currency precision.
 - **The minimum wins over the step.** A minimum (*never below*) of 4.99 with a step of 1 gives 4.99 when the worked-out price is lower.
-- **Following stops** when you switch a rule off, change its target list or uninstall the app. The prices the rule made stay at their last value, and nothing follows or checks them. At the same time, end those prices or hand the list to a person.
+- **Following stops** when you switch a rule off, change its lists or uninstall the app. A price the rule made stays at its last value while it is the item's only price on that list, and the rule names it; where the item has another price there, it ends. After an uninstall nothing follows or checks them: end those prices or hand the list to a person.
+- **A moved item follows within a pass or two.** An import that moves thousands of items is written one price at a time, so the last of five thousand follow some minutes later.
 - **The end date is the service's day.** A deleted source ends its rows from yesterday by the service's clock.
 
 ## Tell the customer
