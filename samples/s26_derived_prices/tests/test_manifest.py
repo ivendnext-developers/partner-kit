@@ -41,6 +41,9 @@ class Manifest(unittest.TestCase):
         self.assertEqual(RULE["autoname"], "field:rule_name")
         self.assertEqual((FIELDS["rule_name"].get("unique"), FIELDS["rule_name"].get("reqd")), (1, 1))
 
+    def test_the_rule_has_a_plain_name_in_desk(self):
+        self.assertEqual(M["translations"], [{"language": "en", "words": {"PP DPL Rule": "Derived price rule"}}])
+
     def test_the_apps_user_reads_the_rules_and_writes_only_what_it_says(self):
         perms = {p["role"]: {k for k, v in p.items() if v == 1} for p in RULE["permissions"]}
         self.assertEqual(perms["PP DPL Integration"], {"read", "write"})

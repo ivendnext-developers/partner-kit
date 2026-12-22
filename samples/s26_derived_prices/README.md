@@ -1,6 +1,6 @@
 # S26: Derived price lists
 
-This app works out one price list from another and keeps the two in sync. For example, the selling list is 1.5 times the buying list, or the wholesale list is 0.9 of the retail list. A rule may name an item group, so dairy takes one mark-up and bakery another on the same list. When someone changes a price on the source list, the app changes the derived price within seconds. Nothing changes at the till: the cashier sells at the list's price as before. The app keeps and lists a price that a person set on the target list, and never overwrites it. When someone deletes a source price, the app ends its derived price from yesterday. A rule's target list can be another rule's source list.
+This app works out one price list from another and keeps the two in sync. For example, the selling list is 1.5 times the buying list, or the wholesale list is 0.9 of the retail list. A rule may name an item group, so dairy takes one mark-up and bakery another on the same list. When someone changes a price on the source list, the app changes the derived price within seconds. Nothing changes at the till: the cashier sells at the list's price as before. The app keeps and lists a price that a person set on the target list, and never overwrites it. When someone moves an item to another item group, the item takes its new group's price at the next pass. When someone deletes a source price, the app ends its derived price from yesterday. A rule's target list can be another rule's source list.
 
 ![A derived price rule in Desk, as the App library's copy shows it: from the cost list to the shelf list, every item, 1.65 times the cost, rounded up to the next 1](screenshots/01_a_rule_by_item_group.png)
 
@@ -19,7 +19,7 @@ What a partner usually changes:
 - the rule's numbers, on the `PP DPL Rule` record type in `manifest.json`: `factor`, `offset`, `rounding_step`, `rounding`, `floor`, `decimal_places`, and `item_group`;
 - which rule prices an item, in `prices.py` (`pick`: the rule of the nearest item group, starting with the item's group and then each parent group; a rule with no group prices the rest);
 - the formula and its rounding, in `prices.py` (source × factor + amount, rounded to the step, never below the minimum, `floor`);
-- how the service follows the feed and writes prices, in `sync.py`.
+- how the service follows the feed and writes prices, in `sync.py` (`settle`: one item on one list, the unit of all its work).
 
 More: the [recipe](../../recipes/derived_price_lists.md).
 
@@ -36,18 +36,33 @@ ivn try
 
 The service runs on your server with the integration user's key in the environment: `sync.py run --base <site> --state state/dpl.sqlite --watch 5`, and `sync.py reconcile` reads every target price against its source and changes nothing.
 
-**Hosted, for many retailers:** `service/app.py` with `app.json` is the same service as a function that runs a pass every minute. Each retailer's site connects automatically at install and hands over the key of the app's user (the app template's handshake). Each pass reads the rules and follows the feed first, so a price changed now never waits for a backfill. It then works out any new rule, or any rule whose numbers changed, over its whole source list. It writes each rule's *What the service says*, as `sync.py run` does for one site. Set `IVN_LIBRARY_APP`, `DPL_PREFIX` (your prefix) and `PP_STATE`. A backfill reads a page of the source list, then that page's target rows in one read, so a list of 30,000 items takes a few hundred reads. The App library's *Derived price lists* is this sample, hosted.
+**Hosted, for many retailers:** `service/app.py` with `app.json` is the same service as a function that runs a pass every minute. Each retailer's site connects automatically at install and hands over the key of the app's user (the app template's handshake). Each pass reads the rules and follows the feed first, so a price changed now never waits for a backfill. It then works out the items saved since the last pass (an item may have moved to another item group), and then any new rule, or any rule whose numbers or item groups changed, over its whole source list. It writes each rule's *What the service says*. `sync.py run` makes the same pass for one site. Set `IVN_LIBRARY_APP`, `DPL_PREFIX` (your prefix) and `PP_STATE`. A backfill reads a page of the source list, then the prices of that page's items at once, so a list of 30,000 items takes about 1,500 reads. One retailer's long work takes at most four minutes of a pass, and the next pass goes on where it stopped. The App library's *Derived price lists* is this sample, hosted.
 
 ## Try it at the till
 
 - Try installs the rule list but does not run the service. On the tried site, make a separate user for yourself and give it your app's role ending *Integration* (your prefix, then Integration). Press *Generate Keys* on that user, not on the app's user, whose key belongs to the hosted part. Then run the service from `service/dpl/` in the app you made, as [Run it](#run-it) says. Set `DPL_KEY` and `DPL_SECRET` to that key, and `--base https://<the tried site>`.
-- In Desk, open your app's rule list (its name starts with your prefix and ends in *Rule*), make a rule from one price list to another and tick *Enabled*. Change an item's price on the source list: its derived price on the target list changes within seconds.
+- In Desk, search for *Derived price rule* (its name in the manifest's `translations`), make a rule from one price list to another and tick *Enabled*. Change an item's price on the source list: its derived price on the target list changes within seconds. Move an item to an item group with another rule: its price follows at the next pass.
 
 At the bottom of each rule, *What the service says*:
 
 ![What the service says: Running, worked out over the whole list](screenshots/02_what_the_service_says.png)
 
 ## Versions
+
+### 0.4.0
+
+- **An item moved to another item group takes its new group's price at the next pass**, not at its next cost change. The feed registration follows prices only, and an update may not add a record type to it. So the service reads the items saved since its last pass, one small read, with the right on Item that it already has. A group moved in the tree, or given a rule of its own, is worked out again too.
+- **A price that no rule makes any more** (the item's new group has no rule, or the rule was switched off or given other lists) ends when the item has another price on that list for the same days. When it is the item's only price there, it stays, so the till is never left with no price, and the rule that made it names it. A price that a person set is never changed. When you delete a rule, nothing names the prices it leaves: switch it off first, and read what it says.
+- **A rule that cannot run keeps its group.** A slip in one group's rule (a second rule for the same group, a floor finer than the decimal places) no longer hands the group's items to a wider rule at their next cost change. They keep their prices until the rule is put right. A rule that you switch off does hand them over, at the next pass.
+- **One price that the site refuses never stops a pass.** The rule names the item, the pass goes on, and the app tries that price again the next day. The site refuses two prices of one item that start on the same day, so the service now writes over its own price of that day, and starts the day after a person's price that ended.
+- **A person's price holds the days it sells on, no more and no less.** A price for next week leaves this week to the rule. A price typed over the app's own, or set beside it, holds a new cost too, until it is deleted. When it has an end date, the app writes the next price ahead, from the day after, so each site changes over at its own midnight. A price for a pack holds no single price.
+- A cost for a pack (*Packing Unit*) gives no price while the item has a cost for the single unit.
+- **What the service says** is written after every pass, not only after a whole list. It names a price set by hand on an ordinary day, and says *Switched off* for a rule that is off.
+- The record type has a plain name in Desk: *Derived price rule*.
+- **A cost file of thousands keeps no other retailer waiting** (the hosted form): one retailer gets at most four minutes of a pass, its feed included, and the next pass goes on. The events of one save read its row once. Rules that share their two lists read the source list once, so 30,000 prices under 40 rules take about 1,500 reads after a restart, not 18,000.
+- When more than one copy of the service runs, a rule's names can lag until that copy restarts: each copy knows the events that it handled. In the same way, a price deleted by hand that another copy had noted goes back to its rule only at the next save of that item's source price.
+- A long list of names is cut by its length in the address, so item codes in any script fit a customer's site (4,094 bytes).
+- If you run the service yourself, keep your state file: the first pass works every list out again and writes only what differs.
 
 ### 0.3.0
 

@@ -4,10 +4,11 @@
     GET  /health                                       200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect    the app template's handshake (shops.py): each retailer's site
                                                        connects itself at install and hands over the app's user's key
-    a schedule ``pass`` (every minute): for each connected retailer, the rules read again, the retailer's event feed on
-    Item Price followed first (``sync.Service.handler``), then any new or changed rule worked out over its whole source
-    list (``sync.Service.backfill``: a page at a time, its target rows read at once), and each rule's *What the service
-    says* written when its words change (``sync.Service.say``), as ``sync.py run`` does for one.
+    a schedule ``pass`` (every minute): for each connected retailer, one pass of ``sync.Service.work``, the same as
+    ``sync.py run`` makes for one: the rules read again, the retailer's event feed on Item Price followed first, then the
+    items saved since the last pass, then any new or changed rule worked out over its whole source list, and each rule's
+    *What the service says* written when its words change. A retailer gets at most SHARE seconds of one pass for the long
+    work (a whole list, a large import of items); the next pass goes on where it stopped.
 
 Settings: IVN_LIBRARY_APP (the App library's id, ivendnext_dpl), with IVN_SHOPS_TABLE (CitiXsys hosting) or
 IVN_SHOPS_FILE; DPL_PREFIX (IVENDNEXT DPL for the App library's app); PP_STATE, a folder it may write (each retailer's
@@ -24,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +41,10 @@ import function  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import sync as S  # noqa: E402
+
+
+SHARE = 240       # seconds of one pass that one retailer's long work may take: the others wait for it
+SPARE = 120       # a page of work begun just before that share ends
 
 
 class NoUser(Exception):
@@ -78,21 +84,21 @@ class Service:
         return path
 
     def one(self, site: str, record: dict) -> dict:
-        """One retailer's pass: its rules, any backfill they need, then its feed."""
+        """One retailer's pass: its rules, its feed, the items saved since, then any backfill its rules need."""
         api = self.apis(record)
         seen = F.Store(os.path.join(self.folder(site), "dpl.sqlite"))
-        svc = S.Service(S.Shop(api), seen.db)
-        svc.load()
-        out = {"refused": len(svc.refused)}
-        out["feed"] = F.poll(F.DoorFeed(api), seen, svc.handler)      # first: a price changed now never waits for a backfill
-        out["backfill"] = svc.backfill()
-        out["said"] = svc.say(out["backfill"])
-        return out
+        return S.Service(S.Shop(api), seen.db, seconds=SHARE).work(F.DoorFeed(api), seen)
 
     def pass_all(self, seconds: float = 900) -> dict:
         """Every connected retailer this call claims (two copies never work one at once), each claim freed at its end."""
-        claimed, out = function.Claimed(self.store, seconds), {}
-        for site in claimed.sites():
+        claimed, out, ends = function.Claimed(self.store, seconds), {}, time.monotonic() + seconds
+        sites = claimed.sites()
+        random.shuffle(sites)               # so that no retailer always waits behind another's long work
+        for n, site in enumerate(sites):
+            if n and time.monotonic() > ends - min(SHARE + SPARE, seconds / 2):     # no time for one more: the next call's
+                for left in sites[n:]:
+                    claimed.release(left)
+                break
             try:
                 record = claimed.get(site)
                 out[site] = self.one(site, record) if record else {"state": "not_connected"}
@@ -112,6 +118,7 @@ def _short(v: dict) -> dict:
         return v
     b, f = v["backfill"], v.get("feed") or {}
     return {"refused": v["refused"], "written": b["written"], "held": len(b["held"]), "ended": len(b["ended"]),
+            "not_written": len(b["refused"]), "more": bool(b.get("more")),
             "handled": f.get("handled", 0), "backlog": f.get("backlog", 0), "said": v.get("said", 0)}
 
 

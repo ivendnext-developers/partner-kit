@@ -139,10 +139,15 @@ def stamp(rule: str, source_row: str) -> str:
     return f"{STAMP} {rule} {source_row}"
 
 
-def stamped_by(note: str | None, rule: str) -> bool:
-    """True when the note is this rule's stamp (for any source row)."""
-    n = note or ""          # the whole rule name: "Retail" never takes "Retail Dairy"'s rows (0.3.0: rules share a list)
-    return n.startswith(f"{STAMP} {rule} ") and n.rsplit(" ", 1)[0] == f"{STAMP} {rule}"
+def stamp_source(note: str | None) -> str:
+    """The source row a stamp names, or '' when the note is no stamp."""
+    n = note or ""
+    return n.rsplit(" ", 1)[1] if n.startswith(STAMP + " ") and n.count(" ") > 1 else ""
+
+
+def stamp_rule(note: str | None) -> str:
+    """The whole name of the rule a stamp names ("Retail Dairy", never "Retail"), or '' when the note is no stamp."""
+    return (note or "")[len(STAMP) + 1:].rsplit(" ", 1)[0] if stamp_source(note) else ""
 
 
 def general(row: dict) -> bool:
