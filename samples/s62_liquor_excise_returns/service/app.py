@@ -1,7 +1,8 @@
-"""S62 — *Liquor excise returns*: the partner's service behind the retailer's Desk button on a draft return (standard
+"""S62 — *Liquor excise returns*: the partner's service behind the retailer's two Desk buttons on a draft return (standard
 library only).
 
     POST /exr/work     the retailer's signed press of *Work out the return* (``desk_action/1``)  →  200 {"message": …, "refresh": true}
+    POST /exr/file     the same for *Check and file*: the return is worked out again, and filed only when nothing changed
     GET  /health       200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -9,7 +10,8 @@ On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "func
 answers presses.
 
 For the pressed return it reads, with the app's own integration user's key (that user's rights, never the pressing
-user's): the return (company, store, period, unit), the lock rule's state (no lock, no figures), the duty classes and their return codes, the items that have a duty
+user's): the return (company, store, period, unit), the lock rule's state (no lock, no figures), the store's
+till closings of the period that have not posted, the duty classes and their return codes, the items that have a duty
 class (millilitres and strength), and from the store's stock ledger, never a row at a time: each item's last ledger time
 before the period and at its end (``max(posting_datetime)`` per item), the rows at those times (their balance), the
 period's totals per item and voucher type in and out, the Stock Entries' net movement per item and entry, and those
@@ -17,9 +19,15 @@ entries' purpose (``exr.work_out``), the time and name lists ``CHUNK_BYTES`` of 
 return's ``modified`` as read, so a press never writes over someone's edit. A press reads for at most ``BUDGET_S``
 seconds; past it, it writes nothing and the site says the press did not answer in time.
 
+**What is filed is what the stock ledger says at that moment.** *Check and file* works the return out as *Work out the
+return* does. The same figures: it writes them with a hidden mark (``checked_move``), then takes the step to *Filed*, a
+workflow step only the app's own role has and only on a return that carries the mark. Other figures (a late receipt, a
+count or a till day posted after the work-out): it writes the new ones, the return stays a draft, and the answer gives
+both. A person has no step to *Filed*, so no return is filed on old figures.
+
 ONE RETAILER (an env file):
-    PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_WORK_SECRET (handed back at install as pp_exr:sub:work),
-    PP_PORT (8162)
+    PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_WORK_SECRET and PP_FILE_SECRET (handed back at install as
+    pp_exr:sub:work and pp_exr:sub:file), PP_PORT (8162)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_exr), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 EXR_PREFIX (default PP EXR; IVENDNEXT EXR for the library's app) · PORT (default 8080)
@@ -53,11 +61,12 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-ROUTES = {"/exr/work": "work"}       # the manifest's extension_subscriptions[].key for each
+WORK, FILE = "work", "file"
+ROUTES = {"/exr/work": WORK, "/exr/file": FILE}       # the manifest's extension_subscriptions[].key for each
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
 RIGHTS_KINDS = ("PermissionError",)  # a 417 that is a rights problem; any other 417 (a value the site refused) takes the
                                      # site's own did-not-answer words
-LEDGER = "Stock Ledger Entry"
+LEDGER, CLOSING = "Stock Ledger Entry", "POS Closing Entry"
 CHUNK_BYTES = 2000                   # the values' bytes a read, as sent: the request line stays under 4 KB (S23's
                                      # PRICE_CHUNK); 200 ledger times a read was 8.4 KB (the Tier-S review)
 AT_ONCE = 4                          # chunk reads run this many at a time: about 50 ledger times a read, so a store of
@@ -65,17 +74,26 @@ AT_ONCE = 4                          # chunk reads run this many at a time: abou
 READ_S = 6                           # one read may take this long, within BUDGET_S; the site waits 10 seconds at most,
                                      # and a hosted function's cold start (about 2.5 s, APPF run 9) comes first
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
+SAVE_S = 3                           # one save
+ANSWER_S = 9.0                       # Check and file saves twice: both fit before the site stops waiting
+NO_STEP = ("WorkflowPermissionError", "WorkflowTransitionError")    # the retailer's own workflow does not let the app file
+APP_USERS = ("@integration.example", "@integration.invalid")        # an installed app's own user
 NOT_SET_UP = ("Liquor excise returns is not set up yet: no key from this site has reached it. Ask your manager to check "
               "that the app's user has its key and, if the site could not reach the app, or a key was lost or changed, "
               "to press Connect again on the app.")
-REFUSED = ("Liquor excise returns may not read the stock ledger, stock entries, items or the lock rule (Retail Save Rule), "
-           "or write the return. Ask your "
-           "manager to check the app's user, its role and its rights (the app's set-up names them).")
+REFUSED = ("Liquor excise returns may not read all it needs (stock ledger, stock entries, items, till closings, POS Profile, "
+           "the lock rule) or write the return. Ask a System Manager to check the rights of the app's role in Role Permissions "
+           "Manager.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 CHANGED = "The return was changed while this press read it. Open it again and press once more."
 GONE = "This return was not found. Open it again from the list."
 NOT_DRAFT = "Only a draft return can be worked out. This one is filed or dropped: make a new return for a correction."
 NO_STORE = "Choose the company, the store and the period first, then save the return."
+NOT_DRAFT_FILE = "Only a draft return can be filed. This one is filed or dropped already: nothing more to do if it is Filed."
+TWICE = ("Another press of Check and file came first. Reload the page to see the return: nothing more to do if it is "
+         "Filed.")
+OWN_STEPS = ("The figures are up to date, but your own workflow for returns does not let this button file it. Take its next "
+             "step under Actions.")
 EMPTY_STORE = ("This store has no stock movements up to the end of the period, so there is nothing to return. Check that "
                "the store is a warehouse that holds stock (not a group of warehouses), and that the app's user has no User "
                "Permission that limits what it reads. Nothing was written.")
@@ -90,6 +108,11 @@ class TenantError(Exception):
         super().__init__(msg)
         self.code = code            # the site's HTTP status, when it answered one
         self.kind = kind            # the site's error type (exc_type), never its message
+
+
+def refused(e: TenantError) -> bool:
+    """The site refused the app's user: a right it lacks, or its key."""
+    return e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -152,8 +175,8 @@ class Tenant:
             q["group_by"] = group_by
         return [r for r in self._data("GET", doctype, query=q, kind=list, timeout=timeout) if isinstance(r, dict)]
 
-    def update(self, doctype: str, name: str, body: dict) -> dict:
-        return self._data("PUT", f"{doctype}/{name}", body)
+    def update(self, doctype: str, name: str, body: dict, timeout: float | None = None) -> dict:
+        return self._data("PUT", f"{doctype}/{name}", body, timeout=timeout)
 
 
 def chunks(values: list[str]):
@@ -192,14 +215,15 @@ class Service:
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            self.secrets = {"work": oneshop.settings(conf, ["PP_WORK_SECRET"])["PP_WORK_SECRET"]}
+            self.secrets = {WORK: oneshop.settings(conf, ["PP_WORK_SECRET"])["PP_WORK_SECRET"],
+                            FILE: oneshop.value(conf, "PP_FILE_SECRET")}
             self.tenant = tenant
         self._lock = threading.Lock()    # one retailer: one press at a time
 
     def caller(self, headers, sub: str) -> tuple[str, list[str], object | None]:
         """(the site's name, the secrets its press may be signed with, its door: None until it handed over a user's key)."""
         if not self.app:
-            return "-", [self.secrets[sub]], self.tenant
+            return "-", [s for s in [self.secrets[sub]] if s], self.tenant
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{sub}")]
@@ -224,6 +248,25 @@ class Service:
             parts = list(pool.map(lambda f: door.rows(doctype, fields, f, timeout=self.left(t0)), reads))
         return [r for part in parts for r in part]
 
+    def waiting(self, door, r: dict, sub: str, t0: float) -> list[dict]:
+        """The store's till closings dated in the return's period that have not posted: a closing of 50 sales or more posts in
+        the background, and until it reads *Submitted* its sales may be in no ledger. A closing names its till's profile, and
+        the profile its store. A site that has not updated gave no right to read them: *Work out the return* then goes on as it
+        always did there."""
+        try:
+            rows = door.rows(CLOSING, ["name", "status", "posting_date", "pos_profile", "custom_pos_terminal"],
+                             [["company", "=", r["company"]], ["docstatus", "<", 2], ["status", "in", list(exr.WAITS)],
+                              ["posting_date", ">=", str(r["from_date"])[:10]], ["posting_date", "<=", str(r["to_date"])[:10]]],
+                             timeout=self.left(t0))
+            stores = {p["name"]: p.get("warehouse") for p in self._in(
+                door, "POS Profile", ["name", "warehouse"], "name", {c["pos_profile"] for c in rows if c.get("pos_profile")}, t0)
+                } if rows else {}
+        except TenantError as e:
+            if sub == WORK and refused(e):
+                return []
+            raise
+        return exr.in_order([c for c in rows if stores.get(c.get("pos_profile")) == r["store"]])
+
     def balances(self, door, store: str, start: str, end: str, items: dict, t0: float) -> tuple[dict, dict, int]:
         """(each item's balance in ``store`` at ``start`` and at ``end`` (each exclusive): its last ledger row's
         ``qty_after_transaction``, the number of items of any kind the store's ledger holds before ``end``). The rows at
@@ -240,7 +283,8 @@ class Service:
                         "posting_datetime", times, t0, filters=base) if times else []
         return exr.last_balances(ends[0], rows), exr.last_balances(ends[1], rows), len(every)
 
-    def work(self, door, r: dict, user: str, t0: float) -> dict:
+    def figures(self, door, r: dict, t0: float) -> tuple[list[dict], str, list[str]] | dict:
+        """(the return's lines, its summary, the items with no millilitres or no strength) from the store's stock ledger as it stands now, or the words that refuse it."""
         bounds = exr.period(r.get("from_date"), r.get("to_date"))
         if isinstance(bounds, str):
             return _warning(bounds)
@@ -270,12 +314,79 @@ class Service:
             door, "Stock Entry", ["name", "purpose"], "name", {e.get("voucher_no") for e in entries if e.get("voucher_no")},
             t0)} if entries else {}
         lines, missing, counted, counts = exr.work_out(items, opening, closing, moves, entries, purposes, r["unit"], codes)
-        words = exr.summary_of(lines, missing, counted, r["unit"], counts)
         self.left(t0)                   # out of time after the reads: nothing is written
-        door.update(exr.RETURN, r["name"], {"lines": exr.as_written(lines), "summary": words, "worked_out_by": user,
-                                            "worked_out_at": self.now().strftime("%Y-%m-%d %H:%M UTC"),
-                                            "modified": r.get("modified")})
+        return lines, exr.summary_of(lines, missing, counted, r["unit"], counts), missing
+
+    def written(self, r: dict, lines: list[dict], words: str, user: str) -> dict:
+        """The return's body: always without a mark (one a cut-off *Check and file* left), and with its ``modified`` as read."""
+        return {"lines": exr.as_written(lines), "summary": words, "worked_out_by": user,
+                "worked_out_at": self.now().strftime("%Y-%m-%d %H:%M UTC"), "checked_move": None,
+                "modified": r.get("modified")}
+
+    def work(self, door, r: dict, user: str, t0: float, waits: list[dict]) -> dict:
+        got = self.figures(door, r, t0)
+        if isinstance(got, dict):
+            return got
+        lines, words, _ = got
+        door.update(exr.RETURN, r["name"], self.written(r, lines, exr.closing_note(waits) + words, user))
+        if waits:
+            return _warning("Not final: " + exr.closing_words(waits, "Work out the return"), refresh=True)
         return exr.message(words, "success" if lines else "info", refresh=True)
+
+    def file(self, door, r: dict, user: str, t0: float, waits: list[dict]) -> dict:
+        """The return worked out again: filed when its figures are still the stock ledger's, else brought up to date and
+        left a draft for the manager to look at. While a closing of its period has not posted, it waits and nothing is written."""
+        if waits:
+            return _warning("Not filed: " + exr.closing_words(waits, "Check and file"))
+        got = self.figures(door, r, t0)
+        if isinstance(got, dict):
+            return got
+        lines, words, missing = got
+        body, out = self.written(r, lines, words, user), exr.left_out(missing)
+        diffs = exr.differences(r.get("lines") or [], lines)
+        if not r.get("worked_out_at") or diffs:
+            door.update(exr.RETURN, r["name"], body)
+            if not r.get("worked_out_at"):
+                return _warning("Not filed yet: this return had not been worked out. It is now: check the lines and the "
+                                f"Summary, then press Check and file again. {out}", refresh=True)
+            said = f"Not filed yet: the figures changed. Check the lines, then press Check and file again. {out}"
+            return _warning(said + exr.changed_words(diffs, r["unit"], exr.MOST - len(said)), refresh=True)
+        try:
+            self.move(door, r["name"], body, t0)
+        except TenantError as e:
+            if e.kind in NO_STEP:       # the retailer's administrator changed the workflow: their step files it
+                return _warning(OWN_STEPS, refresh=True)
+            raise
+        same = "still matches the stock records" if lines else "still has nothing to return"
+        return exr.message(f"Checked: {r['name']} {same}. It is now Filed and locked. {out}Print it for your authority, then "
+                           "fill Filed on and Filing reference.", "warning" if out else "success", refresh=True)
+
+    def move(self, door, name: str, body: dict, t0: float):
+        """The return to *Filed*, in two writes, as S61 pays a payout and S70 sends a claim: the checked figures with the mark,
+        then the step, whose condition (the mark, and an installed app's own user the last saver) the site reads on the
+        record as it was before the save. Each write carries ``modified``, so a press never writes over another save."""
+        def rest() -> float:
+            return max(min(ANSWER_S - (self.clock() - t0), SAVE_S), 1.0)
+        try:
+            marked = door.update(exr.RETURN, name, {**body, "checked_move": exr.FILE_MOVE}, timeout=rest())
+            door.update(exr.RETURN, name, {"workflow_state": exr.FILED, "checked_move": None,
+                                           "modified": marked.get("modified")}, timeout=rest())
+        except TenantError as e:
+            if e.kind != STALE:         # a save meanwhile: a person is the last saver, and Work out writes no mark
+                try:                    # best effort. A step whose answer was lost may have landed: it is Filed, and stays
+                    door.update(exr.RETURN, name, {"checked_move": None}, timeout=1.0)
+                except TenantError:
+                    pass
+            raise
+
+    def stale(self, door, sub: str, name: str) -> dict:
+        """The site refused a save because another came first: a double click on *Check and file* is never told it failed."""
+        if sub == FILE:
+            r = door.doc(exr.RETURN, name, timeout=1.0)
+            ours = str(r.get("modified_by") or "").lower().endswith(APP_USERS)
+            if r.get("workflow_state") == exr.FILED or (r.get("checked_move") and ours):
+                return exr.message(TWICE, "info", refresh=True)
+        return _warning(CHANGED)
 
     def run(self, door, sub: str, name: str, user: str) -> dict:
         t0 = self.clock()
@@ -286,20 +397,24 @@ class Service:
                 return _warning(GONE)
             raise
         if (r.get("workflow_state") or exr.DRAFT) != exr.DRAFT:
-            return _warning(NOT_DRAFT, refresh=True)
+            return _warning(NOT_DRAFT_FILE if sub == FILE else NOT_DRAFT, refresh=True)
         if not r.get("store") or not r.get("company"):
             return _warning(NO_STORE)
         if r.get("unit") not in exr.UNITS:
             return _warning(BAD_UNIT)
-        lock = door.rows("Retail Save Rule", ["name", "enabled", "mode"], [["rule_name", "=", exr.LOCK_RULE]],
-                         timeout=self.left(t0))
+        dated = not isinstance(exr.period(r.get("from_date"), r.get("to_date")), str)    # else the work-out says what is wrong
+        with ThreadPoolExecutor(max_workers=1) as pool:     # side by side with the lock's read: a far site pays one wait
+            closings = pool.submit(self.waiting, door, r, sub, t0) if dated else None
+            lock = door.rows("Retail Save Rule", ["name", "enabled", "mode"], [["rule_name", "=", exr.LOCK_RULE]],
+                             timeout=self.left(t0))
+            waits = closings.result() if closings else []
         if not lock or not lock[0].get("enabled") or lock[0].get("mode") != "refuse":   # S61's Pay guard
             return _warning(LOCK_OFF.format(exr.LOCK_RULE))
         try:
-            return self.work(door, r, user, t0)
+            return (self.file if sub == FILE else self.work)(door, r, user, t0, waits)
         except TenantError as e:
             if e.kind == STALE:                 # someone saved the return, or another press wrote it, meanwhile
-                return _warning(CHANGED)
+                return self.stale(door, sub, name)
             raise
 
     def press(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
@@ -325,7 +440,7 @@ class Service:
                     return 200, self.run(door, sub, name, user)
             return 200, self.run(door, sub, name, user)
         except TenantError as e:
-            if e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS):   # the site refused the app's user
+            if refused(e):
                 return 200, _warning(REFUSED + (CONNECT_AGAIN if self.app and e.code == 401 else ""))
             # the site tells the user "did not answer in time. Check the record before you try again": nothing was
             # written unless the one update landed, and the return then shows it

@@ -38,11 +38,13 @@ CLASS, RETURN, LINE = "PP EXR Duty Class", "PP EXR Return", "PP EXR Return Line"
 FIELD = "pp_exr_"                       # the prefix of the three fields on Item: <FIELD>class, <FIELD>ml, <FIELD>abv
 DRAFT, FILED, DROPPED = "PP EXR Draft", "PP EXR Filed", "PP EXR Dropped"
 LOCK_RULE = "PP EXR return locked once filed"
+FILE_MOVE = "File"                      # the hidden mark the service leaves on a return it checked, for the step to Filed
 SKEW_S = 300                            # a request stamped further than this from our clock is refused (a replay window)
 MOST_DAYS = 366                         # one return covers at most a year
 GALLON = Decimal("3.785411784")         # litres in a US gallon
 PLACES = Decimal("0.001")
 UNITS = ("Litres", "US gallons")
+WAITS = ("Failed", "Queued", "Draft")     # a till closing in one of these has not posted its sales
 
 OPENING, CLOSING, COUNT = "Opening stock", "Closing stock", "Count difference"
 RECEIVED, TRANSFERRED_IN, RETURNED_IN, OTHER_IN = ("Received from suppliers", "Transferred in", "Returned by customers",
@@ -254,11 +256,83 @@ def as_written(lines: list[dict]) -> list[dict]:
     return [{k: float(v) if isinstance(v, Decimal) else v for k, v in ln.items()} for ln in lines]
 
 
+def differences(have: list[dict], lines: list[dict]) -> list[tuple[str, str, dict, dict]]:
+    """The lines the return holds (``have``, as the site sent them) against the ones worked out now: (class, movement, the
+    old figures, the new ones) for each whose units, volume or pure alcohol is another at three places. A class that came
+    or went counts by its lines that are not zero. What moved comes first, the opening and the closing after it."""
+    figures = ("units", "volume", "pure_alcohol")
+
+    def by_line(rows):
+        return {(r.get("duty_class") or "", r.get("movement") or ""): {f: _round(number(r.get(f)) or Decimal(0)) for f in figures}
+                for r in rows if isinstance(r, dict)}
+    old, new, zero = by_line(have), by_line(as_written(lines)), dict.fromkeys(figures, Decimal("0.000"))
+    keys = [k for k in {**old, **new} if old.get(k, zero) != new.get(k, zero)]
+    keys.sort(key=lambda k: k[1] in (OPENING, CLOSING))        # a stable sort: the classes and movements keep their order
+    return [(*k, old.get(k, zero), new.get(k, zero)) for k in keys]
+
+
+def changed_words(diffs: list[tuple[str, str, dict, dict]], unit: str, room: int) -> str:
+    """Both figures of the first line that changed, of the second when both fit ``room`` whole, and how many more did. A long
+    class name is shortened before a figure is."""
+    u = "litres" if unit == "Litres" else "US gallons"
+
+    def words(count: int, most: int = 140) -> str:
+        said = []
+        for cls, movement, was, now in diffs[:count]:
+            field, name = next((f, n) for f, n in (("volume", u), ("units", "units"), ("pure_alcohol", f"{u} of pure alcohol"))
+                               if was[f] != now[f])
+            said.append(f"{_fit(cls, most)}, {movement}: {now[field]:,.3f} {name}, it was {was[field]:,.3f}")
+        more = len(diffs) - count
+        return "; ".join(said) + (f"; and {_n(more, 'more line', 'more lines')}" if more else "") + "."
+    if len(diffs) > 1 and len(words(2)) <= room:
+        return words(2)
+    over = len(words(1)) - room
+    return words(1, max(len(diffs[0][0]) - over, 8)) if over > 0 else words(1)
+
+
+def in_order(closings: list[dict]) -> list[dict]:
+    """The till closings that have not posted, the one that needs a person first."""
+    return sorted((c for c in closings if c.get("status") in WAITS),
+                  key=lambda c: (WAITS.index(c["status"]), str(c.get("posting_date") or ""), str(c.get("name") or "")))
+
+
+def closing_words(closings: list[dict], button: str) -> str:
+    """What waits, and who does what next. *May be missing*: a company that posts each sale as it is made has them already."""
+    c = closings[0]
+    do = {"Failed": "A Retail Manager opens it in POS Closing Entry, fixes the cause shown and presses Retry.",
+          "Queued": "It posts by itself, usually within minutes.",
+          "Draft": "A Retail Manager opens it in POS Closing Entry and submits it."}[c["status"]]
+    return f"{_closing(closings, 'is')}. Its sales may be missing. {do} Then press {button} again."
+
+
+def closing_note(closings: list[dict]) -> str:
+    """The start of the summary of a return worked out while a closing had not posted: kept, printed, until the next press."""
+    return f"Not final: {_closing(closings, 'was')} when this was worked out. Its sales may be missing. " if closings else ""
+
+
+def _closing(closings: list[dict], verb: str) -> str:
+    c, more = closings[0], len(closings) - 1
+    till = _fit(str(c.get("custom_pos_terminal") or c.get("pos_profile") or ""), 24)
+    return (f"till closing {c.get('name')} ({till}, {str(c.get('posting_date') or '')[:10]}) {verb} {c['status']}"
+            + (f" ({more:,} more not posted)" if more else ""))
+
+
+def left_out(missing: list[str]) -> str:
+    """Said at every press that files or may file: an item with no millilitres or strength is in the units alone."""
+    if not missing:
+        return ""
+    return (f"{_n(len(missing), 'item', 'items')} with no millilitres or strength {'is' if len(missing) == 1 else 'are'} "
+            "not fully counted: see the Summary. ")
+
+
 def _sum(lines: list[dict], movement: str, field: str) -> Decimal:
     return sum((ln[field] for ln in lines if ln["movement"] == movement), Decimal(0))
 
 
-def _fit(text: str, most: int = 280) -> str:
+MOST = 280          # the characters of an answer's words
+
+
+def _fit(text: str, most: int = MOST) -> str:
     return text if len(text) <= most else text[: most - 1] + "…"
 
 

@@ -1,6 +1,6 @@
 # S62: Liquor excise returns (`pp_exr`)
 
-This app works out a liquor store's excise return from the retailer's stock, and keeps each return as filed. A liquor store files an excise return every month or quarter: what stock it had and what moved, in volume, by duty class (spirits, wine, beer ...), and often the volume of pure alcohol too. For each store, period and duty class, the app works out the opening stock, what came in, what went out, what stock counts changed and the closing stock, each in units, volume and pure alcohol. The app keeps a filed return **as filed**: its figures are locked. Nothing changes at the till, and the worksheet prints one table per duty class.
+This app works out a liquor store's excise return from the retailer's stock, and keeps each return as filed. A liquor store files an excise return every month or quarter: what stock it had and what moved, in volume, by duty class (spirits, wine, beer ...), and often the volume of pure alcohol too. For each store, period and duty class, the app works out the opening stock, what came in, what went out, what stock counts changed and the closing stock, each in units, volume and pure alcohol. A return is worked out again at the press that files it, so what is filed is what the stock ledger says at that moment, and the app keeps it **as filed**: its figures are locked. Nothing changes at the till, and the worksheet prints one table per duty class.
 
 ![A return worked out: the summary and the first duty class's lines](screenshots/03_return.png)
 
@@ -32,7 +32,7 @@ More: the [recipe](../../recipes/liquor_excise_returns.md).
 
 - the retailer's duty classes, each with the authority's code;
 - on each liquor item, its **Duty class**, **Millilitres per stock unit** and **Alcohol by volume**. The app leaves an item with no duty class out of every return;
-- the roles: Stock Users make returns and work them out; the Stock Manager files them.
+- the roles: Stock Users make returns and work them out; the Stock Manager checks and files them.
 
 Close each till's last day of the period before midnight, so that day's sales fall in the right period.
 
@@ -47,9 +47,17 @@ ivn try
 
 - Sell a bottle of an item with a duty class.
 - In Desk, make a return for this store and month and press Work out the return; the bottle is under Sold.
+- Book a goods receipt for the store, then press Check and file as a Stock Manager: the return stays a draft and the message gives both figures. Press it again: it is Filed.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.0
+
+- **A return is checked before it is filed.** Before this version, **File** was a step under *Actions* that checked nothing: a return worked out before a late goods receipt, a count or a till day dated into its period was filed on the old figures, and one never worked out was filed with no lines (since 1.0.0). The Stock Manager now presses **Check and file**: a return whose figures did not move is filed at that one press; one that moved stays in *Draft* with the new figures, and the message gives both. It also says when an item has no millilitres or strength, so its volume is left out. Press it before the form goes to the authority.
+- **A till day still posting is named.** A closing of 50 sales or more posts in the background and can fail, and until it has posted its sales may be in no ledger. While a closing of the store, dated in the period, reads *Draft*, *Queued* or *Failed*, **Work out the return** says that the figures are not final, and **Check and file** waits: both name the closing, its till and its state, and say who does what next.
+- **Returns already filed** stay as they are. To check one, make a new return for the same store, period and unit, press **Work out the return** and compare. If they differ, press **Check and file** on the new return and send the authority its figures as a correction; if not, drop it.
+- A second service, `file` (`/exr/file`), so an update asks the retailer to agree to it once; `work` is unchanged and stays on. A hidden field on the return, `checked_move`. Two new rights, both *Read*: **POS Closing Entry** and **POS Profile** (a closing names its till's profile, the profile its store), in the same consent. A service you run for one retailer needs `PP_FILE_SECRET`, handed back at install as `pp_exr:sub:file`; without it, *Check and file* answers 401. Until a site updates, its **File** step stays as it was: press **Work out the return** right before you file. Manifest 0.3.0.
 
 ### 1.1.2
 
