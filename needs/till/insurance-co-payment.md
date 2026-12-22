@@ -17,7 +17,7 @@ A service for the *payer* extension point (`payer/1`). When the cashier presses 
 
 ## Limits
 - **Online only:** the Payer tile is not offered offline, and a payer's sale is never queued.
-- One payer per sale, and one payer service per POS Profile.
+- One payer per sale, and one payer service per POS Profile. No payment method that carries a discount of its own on a payer's sale.
 - On a sale split between a payer and the customer, the till names each medicine the plan does not pay, with the payer's reason (release 26.12.0).
 - A sale whose total carries a charge on the whole sale (a service mode's charge) is never asked about: the cashier is told to take the charge off.
 - The retailer picks the clearing mode, a mode of payment of its own; a manifest cannot carry it.

@@ -10,11 +10,11 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-related: blind-counts
-verified: read 2026-12-13 · the till's code in the December release; not run on a site
+related: blind-counts, drawer-counted-mid-day
+verified: read 2026-12-22 · release 26.12.0's code (POS 3.0.0.791); not run on a site
 ---
 ## What you build
-The till's *X-read* board shows every open till at the store with the expected amount per payment method, the till's total, drawer movements and cash counted against expected; *Print X report* prints one till's figures, worked out exactly as the close works them out. It counts, closes and posts nothing.
+The till's *X-read* board shows every open till at the store with the expected amount per payment method, the till's total, drawer movements and cash counted against expected; *Print X report* prints one till's figures, worked out exactly as the close works them out. It closes and posts nothing; on the same board someone with the right may count a drawer (the card *drawer-counted-mid-day*).
 
 ## Limits
 - Set the POS Profile's *X Report Format* (the engine ships *X Report 3"*); without it the till asks for an admin.

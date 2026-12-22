@@ -11,7 +11,7 @@ recipe: none
 sample: none
 request: -
 related: take-cash-in-another-currency, several-companies-one-site, invoices-on-payment-terms
-verified: run on a sandbox 2026-12-14 · POS 2.1.0.749 · a euro price list and a euro customer with a euro receivable account; a Desk invoice took the euro price and the latest exchange rate (1.1165) and posted in dollars; paid in full at 1.10, the invoice showed Paid and the 1.65 dollar difference was booked by itself · read 2026-12-18: release 26.12.0's notes (the store's drawer in its own currency)
+verified: run on a sandbox 2026-12-22 · release 26.12.0 (POS 3.0.0.791): a euro invoice for a euro customer took the euro price and the latest rate (1.1165) and posted in dollars; paid in full at 1.0965, it showed Paid and the 1.00 dollar difference was booked by itself (14 Dec, POS 2.1.0.749: the same at 1.10) · read 2026-12-18: the store's drawer in its own currency
 answer: standard
 ---
 ## What you build

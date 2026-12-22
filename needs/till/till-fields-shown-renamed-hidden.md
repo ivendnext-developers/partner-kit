@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/field_rules.md
 sample: samples/s21_field_rules
 request: -
-verified: carried 2026-10-16 · not re-run
+verified: read 2026-12-22 · release 26.12.0's code (POS 3.0.0.791): three more item fields, three more customer fields and four actions (hide, relabel, require, show), as the recipe says; not run on a site
 popular: yes
 ---
 ## What you build
