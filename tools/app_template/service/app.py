@@ -56,6 +56,7 @@ SKEW_S, ROUTE = 300, "/point/hello"
 KEY = "hello"           # the till key's name in your manifest (remote_keys[].key); its secret is "<app>:<key>"
 POINT = calllog.plain("remote_key", KEY)       # the till key in the words Logs shows
 LOCAL_PORT = 8000
+STOP_S = 8              # at SIGTERM, how long a call in hand is waited for: the platform kills at about 10
 CONNECT, DISCONNECT, SITE = shops.CONNECT, shops.DISCONNECT, shops.SITE_HEADER
 
 
@@ -189,10 +190,19 @@ def main(argv=None):
     if "--local" in argv:
         conf["host"] = "127.0.0.1"          # a laptop's test service answers this machine only
     srv = make_server(conf)
+    srv.daemon_threads = "--local" in argv      # False: server_close() waits for the calls in hand. On a laptop Ctrl-C stops at once
+
+    def stop(*_):
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+        limit = threading.Timer(STOP_S, os._exit, (0,))         # a caller that never finishes is not waited for past this
+        limit.daemon = True
+        limit.start()
+
     # A platform stops a container with SIGTERM: finish the call in hand, then exit 0.
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    signal.signal(signal.SIGTERM, stop)
     print(json.dumps({"listening": srv.server_address[1]}), flush=True)
     srv.serve_forever()
+    srv.server_close()
 
 
 # As a function on CitiXsys hosting (app.json "runs": "function", "handler": "service/app.lambda_handler"; chapter 1a).
