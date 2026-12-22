@@ -181,32 +181,28 @@ def _trails(changes: list[dict]) -> list[list[str]]:
     return out
 
 
-def orders_once(sales: list[dict], returns: list[dict], changes: list[dict],
-                outside: set[str]) -> tuple[list[dict], list[dict]]:
-    """The campaign's sales and returns with every order in them once, ready for ``entries_of``.
+def orders_once(sales: list[dict], changes: list[dict], outside: set[str]) -> list[dict]:
+    """The campaign's sales with every order in them once, ready for ``entries_of``.
 
-    ``sales``: every submitted till document of the campaign's days and tills; ``returns``: the returns since its first
-    day; ``changes``: the orders since then that replace another, on any till, on any day; ``outside``: those of
-    ``first_versions`` that are orders.
+    ``sales``: every submitted till document of the campaign's days and tills; ``changes``: the orders since its first
+    day that replace another, on any till, on any day; ``outside``: those of ``first_versions`` that are orders.
 
     A hand-over is left out: the order, or the sale paid in full, is the sale. Of a changed order the last version counts,
     on the day, at the time and on the till the order was first placed: an order placed before the campaign is not in it,
     however it is changed, and one placed in it stays in it when it is changed after the last day. A return or a cancel
-    names one version of the order; it is taken off the one that counts."""
+    needs nothing here: the till books it against the version that stands, and one booked before a change is already out
+    of the lines the change keeps."""
     kept = {s["name"]: s for s in sales if isinstance(s, dict) and s.get("name")
             and s.get("transaction_mode") not in NOT_A_SALE}
     versions = {c["name"]: c for c in changes if isinstance(c, dict) and c.get("name")}
-    stands: dict[str, str] = {}
     for trail in _trails(changes):
         # what the order began as: the order first placed, or the one made from a quote (trail[-1] is then the quote)
         placed = None if trail[-1] in outside else kept.get(trail[-1]) or kept.get(trail[-2])
         for n in trail:
             kept.pop(n, None)
-            stands[n] = trail[0]
         if placed:
             kept[trail[0]] = {**versions[trail[0]], **{k: placed.get(k) for k in ("posting_date", "posting_time", "pos_profile")}}
-    return list(kept.values()), [{**r, "return_against": stands.get(r.get("return_against"), r.get("return_against"))}
-                                 for r in returns if isinstance(r, dict)]
+    return list(kept.values())
 
 
 def entries_of(sales: list[dict], returns: list[dict], walk_ins: set[str], rules: Rules,
@@ -255,10 +251,14 @@ def seconds_of(t) -> float:
         return 0.0
 
 
-def fingerprint(entries: list[tuple[str, str, int]]) -> str:
+ONCE, ALONE = "an order once\n", ""       # which count a fingerprint names: this one, or the one before 1.2.0
+
+
+def fingerprint(entries: list[tuple[str, str, int]], count: str = ONCE) -> str:
     """SHA-256 of the entry list, one ``sale<TAB>customer<TAB>entries`` line each, in order: the same sales, counted
-    again, give the same fingerprint."""
-    return hashlib.sha256("\n".join(f"{s}\t{c}\t{n}" for s, c, n in entries).encode()).hexdigest()
+    again, give the same fingerprint. It opens with the count it is of, so a list counted as before 1.2.0 (``ALONE``, every
+    till document alone) can never pass for this one: that count does not see an order changed after the last day."""
+    return hashlib.sha256((count + "\n".join(f"{s}\t{c}\t{n}" for s, c, n in entries)).encode()).hexdigest()
 
 
 def draw(entries: list[tuple[str, str, int]], places: int, randbelow) -> list[dict]:
@@ -355,8 +355,8 @@ def drawn_answer(c: dict, same: bool) -> dict:
     body = f"Drawn on {str(c.get('drawn_on') or '')[:20]} from {_n(n if isinstance(n, int) else 0, 'entry', 'entries')}. "
     if same:
         return message(body + "Counted again now: the same sales, the same entries. Nothing was changed.", "info")
-    return message(body + "The sales are not the same now: one was brought back, changed, canceled or sent late since the "
-                   "draw, or a customer changed group. The draw stands, and nothing was changed.", "info")
+    return message(body + "The sales are not the same now: one was brought back, changed, canceled or sent late, or a "
+                   "customer changed group. The draw stands. Check each winner's sale before you hand over the prize.", "info")
 
 
 def already_answer(drawn_on, drawn_by) -> dict:

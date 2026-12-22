@@ -18,10 +18,10 @@ This recipe uses a **campaign** record that the app adds, and two buttons on it.
 
 ## What the manager sees
 
-1. The manager makes a campaign: its company, its first and last days, the spend for one entry, the most entries a sale may give, the tills and the customer groups that take part (none listed: all), the winners, the reserves, and the prize in the retailer's words. A walk-in sale is never an entry. On a site at release 27.1.0 or later, once the app's `earn` row is added (S44's README, *Say it at the till*), the service answers the extension point `earn` ([the earn page](../contracts/pages/earn.md)) and the till says after Pay and on the receipt how many entries the sale earned, or *No entries: no customer on this sale.*; keep the footer line on a register that prints at once or sells offline. On an older site the manager adds a line with the rule to each register's *Receipt Footer* on its POS Profile (*One entry in this month's draw for every 2,000 spent in one sale. Ask the cashier to add your name.*).
+1. The manager makes a campaign: its company, its first and last days, the spend for one entry, the most entries a sale may give, the tills and the customer groups that take part (none listed: all), the winners, the reserves, and the prize in the retailer's words. A walk-in sale is never an entry. On a site at release 27.1.0 or later, once the app's `earn` row is added (S44's README, *Say it at the till*), the service answers the extension point `earn` ([the earn page](../contracts/pages/earn.md)) and the till says after Pay and on the receipt how many entries the sale earned, or *No entries: no customer on this sale.* (an order or a layaway plan prints no line, though it counts); keep the footer line on a register that prints at once or sells offline. On an older site the manager adds a line with the rule to each register's *Receipt Footer* on its POS Profile (*One entry in this month's draw for every 2,000 spent in one sale. Ask the cashier to add your name.*).
 
    <a id="the-campaign"></a>
-2. **Count entries**, any time: *"412 sales by 297 customers: 1,036 entries so far."*, and while the campaign runs, *"Draw winners from 1 Jan 2027."* The counts are written on the campaign. Once it is drawn, the button writes nothing: it says whether the sales still give the same entries.
+2. **Count entries**, any time: *"412 sales by 297 customers: 1,036 entries so far."*, and while the campaign runs, *"Draw winners from 1 Jan 2027."* The counts are written on the campaign. Once it is drawn, the button writes nothing: it says whether the sales still give the same entries, and when they do not, to check each winner's sale before the prize is handed over.
 3. **Draw winners**, after the last day (by the campaign's *hours from UTC*): *"Drew 3 winners and 2 reserves from 1,036 entries. The results are on the campaign."* The campaign now reads *Drawn*; its results list each winner and reserve with their name, mobile and e-mail from the retailer's customer record, their entries, the entry number drawn and the sale that has it. Its rule can no longer change, and the button is gone. Desk asks *Draw the winners and reserves now? Only after the campaign's last day. …* before the service is asked (a button's conditions cannot read today's date), so a press before the end is answered *The campaign runs until 31 Dec 2026. Nothing was drawn. Draw winners from 1 Jan 2027, …*: write a date as *31 Dec 2026*, which reads the same in every date format.
 4. The manager calls the winners, hands over the prizes and ticks *Handed over* on each row.
 
@@ -78,12 +78,12 @@ An order at the till is more than one document, and each has real prices and a t
 | An order, with a deposit or without | *Order* at its whole total, then a *Delivery* for each visit | the order, on the day it is placed |
 | A changed order | a new *Order* that names the one it replaces in `custom_pos_recall_reference`; the old one stays submitted | the last version, on the day of the first |
 | An order made from a quote | *Order*, which names the quote in that same field (the quote is a draft in mode *Quotation*) | the order: check that the document it names is an order |
-| A layaway plan | *Order*, an *AR-SO* with no total for each instalment, then a *Delivery* | the order |
+| A layaway plan | *Order*, then a *Delivery*; a payment taken between the two is an *AR-SO* with no total | the order |
 | An order or a plan canceled | a return in mode *Order* against its last version, at the whole total | nothing: it nets to zero |
 | Goods brought back after the hand-over | a return against the order or the sale, never against the *Delivery* | taken off it |
 | An order the back office delivers | no till document | the order: nothing more to do |
 
-`draw.py` `orders_once` is that table. It leaves out *Delivery* and *Quotation*, follows each changed order back to its first version, and takes each return off the version that counts. An order first placed before the campaign is not in it, however it is changed later. The orders that replace another need a read of their own (any till, no last day), because a change can come after the campaign or at another till.
+`draw.py` `orders_once` is that table. It leaves out *Delivery* and *Quotation*, and follows each changed order back to its first version. A return needs nothing more: the till books it against the version that stands. An order first placed before the campaign is not in it, however it is changed later. The orders that replace another need a read of their own (any till, no last day), because a change can come after the campaign or at another till.
 
 ## Tell the winners
 
@@ -91,8 +91,8 @@ The app writes the winners, and the retailer calls them. A Notification that the
 
 ## Limits
 
-- **Each sale is counted alone.** What is left over is not carried to the customer's next sale: with 200 for one entry, two sales of 150 give none. To add up a customer's sales, add them by customer in `draw.py` `entries_of` before the division, and change the campaign's words.
-- **An order counts at its whole total**, a deposit paid or all of it, until it is canceled at the till. A layaway plan whose customer is paid nothing back leaves no cancel document, so it keeps its entries.
+- **Each sale is counted alone.** What is left over is not carried to the customer's next sale: with 200 for one entry, two sales of 150 give none. To add up a customer's sales, add them by customer in `draw.py` `entries_of` before the division, and change the campaign's words, the sale each result names and the till's line, which counts one sale.
+- **An order counts at its whole total**, a deposit paid or all of it, until it is canceled at the till. A layaway plan that is given up with nothing paid back, or closed to store credit, leaves no cancel document at the till, so it keeps its entries: check a winner's plan before the prize is handed over.
 - **Till sales only**: a Desk sale (Sales Invoice) or a web order does not count.
 - **Draw once every till has sent its sales**: a sale that reaches the retailer's iVendNext after the draw is not in it.
 - **One press reads the whole campaign.** On our test bench iVendNext answered 12,157 sales (2.7 MB) in under a fifth of a second to a service beside it. A press stops reading after 7 seconds and then writes nothing: split a campaign that large by till.

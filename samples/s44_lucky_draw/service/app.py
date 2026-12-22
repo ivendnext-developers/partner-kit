@@ -69,7 +69,7 @@ EARN_BUDGET_S = 4.5                  # the earn subscription's 5 seconds, less t
 EARN_READ_S = 2.0                    # one read inside the earn call
 EARN_CAMPAIGNS = 3                   # running campaigns read for one sale: the 5 seconds hold the sale and three
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
-NOT_SET_UP = ("Lucky draw is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
+NOT_SET_UP = ("Lucky draw is not set up yet: no key from your site has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
 REFUSED = ("Lucky draw may not read the sales or write the campaign. Ask your manager to check the app's user, its role "
            "and its API key.")
@@ -244,14 +244,16 @@ class Service:
             lambda: door.rows("Customer Group", ["name", "lft", "rgt"], [], timeout=self.left(t0)) if rules.groups else None,
             *[lambda f=f: door.rows("POS Invoice", SALE_FIELDS, ours + days + f, timeout=self.left(t0)) for f in till_lists]])
         sales = [s for part in parts for s in part]
+        changes = changes + [s for s in sales if s.get("transaction_mode") == "Order" and s.get(draw.PREVIOUS)]    # one booked
+        # between the two reads is in this one alone
         walk_ins = {r.get("customer") for r in tills if isinstance(r, dict) and r.get("customer")}
         groups = draw.groups_under(tree, rules.groups) if rules.groups else None
         outside = {r.get("name") for part in self.together([
             lambda c=c: door.rows("POS Invoice", ["name"], [["docstatus", "=", 1], ["transaction_mode", "=", "Order"],
                                                             ["name", "in", c]], timeout=self.left(t0))
             for c in chunks(draw.first_versions(sales, changes))]) for r in part}
-        once = draw.orders_once(sales, returns, changes, outside)
-        return draw.entries_of(*once, walk_ins, rules, groups), draw.entries_of(sales, returns, walk_ins, rules, groups)
+        once = draw.orders_once(sales, changes, outside)
+        return draw.entries_of(once, returns, walk_ins, rules, groups), draw.entries_of(sales, returns, walk_ins, rules, groups)
 
     def run(self, door, sub: str, name: str, user: str) -> dict:
         t0 = self.clock()
@@ -273,7 +275,8 @@ class Service:
             return _warning(too_soon(rules.end))
         entries, as_before = self.entries(door, rules, t0)
         if drawn:                       # the draw's record and its counts stay as the draw left them: nothing is written
-            return draw.drawn_answer(c, c["draw_fingerprint"] in (draw.fingerprint(entries), draw.fingerprint(as_before)))
+            return draw.drawn_answer(c, c["draw_fingerprint"] in (draw.fingerprint(entries),
+                                                                draw.fingerprint(as_before, draw.ALONE)))
         self.left(t0)                   # out of time after the reads: nothing is written
         sales, customers, n = len(entries), len({e[1] for e in entries}), sum(e[2] for e in entries)
         mark = draw.fingerprint(entries)

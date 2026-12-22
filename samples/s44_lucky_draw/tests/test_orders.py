@@ -60,7 +60,8 @@ CASES = {
     "an order handed over, part brought back": ([order("S", 650), handed("D", "S", 650), back("R", "S", 250)], 2, 5),
     "a changed order handed over, part brought back": (
         [order("S", 650), order("T", 850, previous="S"), handed("D", "T", 850), back("R", "T", 250)], 3, 10),
-    "a return that names the version a change replaced": ([order("S", 650), order("T", 850, previous="S"), back("R", "S", 250)], 3, 6),
+    "a line canceled, then the order changed: the change keeps only the lines left": (
+        [order("S", 650), back("R", "S", 250, "Order"), order("T", 600, previous="S")], 3, 5),
     "a layaway plan, an instalment on it, picked up": (
         [order("S", 650), doc("I", 0, "AR-SO"), handed("D", "S", 650)], 3, 6),
     "a quote made an order": ([dict(doc("Q", 650, "Quotation"), docstatus=0), order("S", 650, previous="Q")], 3, 3),
@@ -109,8 +110,8 @@ class Orders(unittest.TestCase):
         alone = draw.entries_of(docs, [], set(), rules, None)       # 6 entries, as it was drawn
         self.assertEqual(sum(e[2] for e in alone), 6)
         c = campaign(status="Drawn", drawn_on="2026-11-01 05:00 UTC", drawn_by="boss@shop.example", draw_entries=6,
-                     entries_counted=6, sales_counted=2, count_fingerprint=draw.fingerprint(alone),
-                     draw_fingerprint=draw.fingerprint(alone), drawn_numbers="5", results=[{"customer": "C1", "entries": 6}])
+                     entries_counted=6, sales_counted=2, count_fingerprint=draw.fingerprint(alone, draw.ALONE),
+                     draw_fingerprint=draw.fingerprint(alone, draw.ALONE), drawn_numbers="5", results=[{"customer": "C1", "entries": 6}])
         t = FakeTenant(dict(c))
         t.pos = docs
         svc = self.service(t)
@@ -119,6 +120,29 @@ class Orders(unittest.TestCase):
                              "Counted again now: the same sales, the same entries. Nothing was changed.")
             self.assertTrue(self.press(svc, "draw")["message"]["body"].startswith("Already drawn on 2026-11-01 05:00 UTC"))
         self.assertEqual((t.c, t.writes), (c, []))
+
+    def test_an_order_changed_or_canceled_after_the_draw_is_never_called_the_same(self):
+        # the count before 1.2.0 cannot see a change booked after the last day: a match with it must not pass here
+        for words, later in {"changed up": [order("T", 850, previous="S", day=LATE)], "cut": [order("T", 100, previous="S", day=LATE)],
+                             "canceled": [back("R", "S", 650, "Order", day=LATE)],
+                             "changed, then canceled": [order("T", 850, previous="S", day=LATE), back("R", "T", 850, "Order", day=LATE)]}.items():
+            with self.subTest(words):
+                t = FakeTenant(campaign())
+                t.pos = [order("S", 650), doc("X", 200, customer="C2")]
+                svc = self.service(t)
+                self.press(svc, "draw")
+                self.assertIn("the same sales, the same entries", self.press(svc, "count")["message"]["body"])
+                t.pos += later
+                self.assertIn("The sales are not the same now", self.press(svc, "count")["message"]["body"])
+                self.assertEqual(len(t.writes), 1)
+
+    def test_a_change_booked_between_the_two_reads_is_counted_once(self):
+        t = FakeTenant(campaign())
+        t.pos = [order("S", 650), order("T", 850, previous="S")]
+        rows = t.rows
+        t.rows = lambda dt, fields, filters, timeout=None: [] if [draw.PREVIOUS, "is", "set"] in filters else rows(dt, fields, filters)
+        self.press(self.service(t), "count")
+        self.assertEqual(t.c["entries_counted"], 4)
 
     def test_a_campaign_marked_drawn_with_no_proof_is_said_to_be_drawn_and_not_counted(self):
         t = FakeTenant(campaign(status="Drawn"))

@@ -273,8 +273,8 @@ class ServiceTest(unittest.TestCase):
         t.pos.append(sale("S12", "C9", 2000, day="2026-10-30"))   # a late till's sale arrives
         out = self.press(svc, "count")
         self.assertEqual(out["message"]["body"], "Drawn on 2026-11-01 06:00 UTC from 9 entries. The sales are not the same now: "
-                         "one was brought back, changed, canceled or sent late since the draw, or a customer changed group. The "
-                         "draw stands, and nothing was changed.")
+                         "one was brought back, changed, canceled or sent late, or a customer changed group. The draw stands. "
+                         "Check each winner's sale before you hand over the prize.")
         self.assertNotIn("refresh", out)
         self.assertEqual((t.c, len(t.writes)), (drawn, 1))
 
