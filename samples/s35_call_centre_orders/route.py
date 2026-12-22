@@ -11,7 +11,7 @@ The shop's Desk button on a draft Sales Order sends one signed POST per press (t
 first territory with a Serving store, and on to the first that says *Ship from* (version 1.2.0);
 ``need_of``, ``by_distance`` and ``choose`` pick the nearest store that holds every line, when *Ship from* asks for it;
 ``plan`` decides what changes on the order (the header's warehouse and every
-line's, as Desk's own Set Source Warehouse does); ``sent`` and ``already`` build the reply in the extension point's closed vocabulary
+line's, as Desk's own Set Source Warehouse does, and the new store's tax rows, version 1.3.0); ``sent`` and ``already`` build the reply in the extension point's closed vocabulary
 (a ``message``, and ``refresh`` once the order changed). ⛔ The answer never writes anything: the service writes the
 order itself, with its own API key and its own rights, BEFORE it answers.
 """
@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import time
 
 FIELD = "pp_cco_store"   # the Serving store on Territory: the manifest's own field
@@ -172,13 +173,88 @@ def _moved(row: dict, store: str) -> dict:
     return {**{k: v for k, v in row.items() if k not in OLD_STORE}, "warehouse": store}
 
 
-def plan(order: dict, store: str) -> dict:
+# ── the sales tax at the new store (1.3.0) ──────────────────────────────────
+# iVendNext keeps an order's tax in two places. Each line has its Item Tax Template and that template's rates by tax
+# account (``item_tax_rate``); the order has one tax row for each account, and an account with no row is not charged. The
+# save works out the amounts and moves the lines to the new store's templates, but it never adds a row: Desk's form does,
+# as each line is entered. So an order moved to a store with another tax account needs that account's row in the same write.
+
+
+def rates(line: dict) -> dict:
+    """{tax account: rate} of a line's template; an account the template marks *not applicable* is left out."""
+    try:
+        got = json.loads(line.get("item_tax_rate") or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return {a: float(v) for a, v in got.items() if isinstance(v, (int, float))} if isinstance(got, dict) else {}
+
+
+def unpaid(order: dict) -> list:
+    """The tax accounts that the order's lines are taxed on and that have no row on the order: tax nobody is charged."""
+    rows = {t.get("account_head") for t in order.get("taxes") or []}
+    out: list = []
+    for ln in order.get("items") or []:
+        out += [a for a, v in rates(ln).items() if v and a not in rows and a not in out]
+    return out
+
+
+def lost(order: dict) -> bool:
+    """The order lost tax in a move (this app did that before 1.3.0): a line's account has no row, though the order has the
+    rows Desk's form adds. An order with no tax row at all is another thing: someone took them off, so it is left alone."""
+    return bool(unpaid(order)) and any(t.get("set_by_item_tax_template") for t in order.get("taxes") or [])
+
+
+def tax_rows(order: dict, lines: list) -> list | None:
+    """The order's tax rows for ``lines`` (as they will be at the new store): every row it has, and one more for each account
+    that has none, as Desk's form adds it: at rate 0, so the save takes each line's own rate. Whether the price holds the
+    tax is copied from the rows of the accounts the lines are taxed on now, else from another percentage row; with none, the
+    site's own default fills it.
+    A rate typed on the old store's row would charge that store's tax for good: it goes to 0, the lines having their own
+    (a row of the chain's own tax table, ``taxes_and_charges``, is a tax of every store and stays). None: nothing to change,
+    or the order was already short of a row that nobody's form added: it is not for this app to charge tax on it."""
+    rows = order.get("taxes") or []
+    was, now = {a for ln in order.get("items") or [] for a in rates(ln)}, {a for ln in lines for a in rates(ln)}
+    mine = [t for t in rows if t.get("set_by_item_tax_template") or t.get("account_head") in was] or [
+        t for t in rows if t.get("charge_type") == "On Net Total"]
+    if unpaid(order) and not lost(order):
+        return None
+    old = [t for t in rows if _n(t.get("rate")) and t.get("account_head") in was - now and not order.get("taxes_and_charges")]
+    have, new = {t.get("account_head") for t in rows}, []
+    for ln in lines:
+        for account in rates(ln):
+            if account not in have:
+                have.add(account)
+                new.append({"charge_type": "On Net Total", "account_head": account, "description": account, "rate": 0,
+                            "category": "Total", "add_deduct_tax": "Add", "set_by_item_tax_template": 1,
+                            **({k: mine[0].get(k) for k in ("included_in_print_rate", "cost_center")} if mine else {})})
+    return [{**t, "rate": 0} if t in old else t for t in rows] + new if new or old else None
+
+
+def taxed(order: dict, line: dict) -> bool:
+    """The line is charged tax today: its template has a rate on an account the order has a row for."""
+    rows = {t.get("account_head") for t in order.get("taxes") or []}
+    return any(v and a in rows for a, v in rates(line).items())
+
+
+def untaxed(order: dict) -> dict | None:
+    """The first line sold with no tax set for it, on an order whose tax rows charge no rate of their own: Desk leaves it
+    untaxed, while a till falls back to the template on the store's Warehouse."""
+    if any(_n(t.get("rate")) for t in order.get("taxes") or []):
+        return None
+    return next((ln for ln in order.get("items") or [] if ln.get("item_code") and _n(ln.get("amount")) and not ln.get("item_tax_template")), None)
+
+
+def plan(order: dict, store: str, tax: dict | None = None) -> dict:
     """The write that sends ``order`` to ``store``: the header's warehouse, and every line as it was read with its
     warehouse changed (and the old store's stock figures left out: the save fills them only when empty). A table is
-    written whole (a row left out is deleted), so EVERY line goes back. ``modified`` as read makes the shop refuse the
-    write if the order changed since."""
-    lines = [_moved(ln, store) for ln in order.get("items") or []]
+    written whole (a row left out is deleted), so EVERY line goes back. ``tax`` is {line name: its Item Tax Template and
+    rates at the new store}, as iVendNext answers them; the tax rows the new store needs go in the same write.
+    ``modified`` as read makes the shop refuse the write if the order changed since."""
+    lines = [{**_moved(ln, store), **(tax or {}).get(ln.get("name"), {})} for ln in order.get("items") or []]
     out = {"set_warehouse": store, "items": lines, "modified": order["modified"]}
+    rows = tax_rows(order, lines)
+    if rows:
+        out["taxes"] = rows
     if order.get("packed_items"):   # a bundle's parts: the shop fills a packed row's warehouse only when it is empty,
         out["packed_items"] = [_moved(p, store) for p in order["packed_items"]]   # so they would stay behind
     return out
@@ -215,7 +291,30 @@ OWN_OUT = "own-out"     # ``why`` for a store chosen for its stock when its own 
 SHORT = "short"         # ``why`` when no store holds every line and the territory's own store is kept
 
 
-def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "") -> dict:
+NO_TAX = "This order carries no sales tax. If the customer owes tax, delete its lines and add them again before you submit it. "
+SHORT_OF_TAX = "Its sales tax is not complete. Do not submit it: press Send to store again. "
+
+
+def _tax_note(order: dict) -> str:
+    """What the agent must know about the tax of an order as saved: "" when each line's tax is on it."""
+    if lost(order):
+        return SHORT_OF_TAX
+    lines = order.get("items") or []
+    if unpaid(order) and not any(taxed(order, ln) for ln in lines):
+        return NO_TAX
+    named = {a for ln in lines for a in rates(ln)}      # a rate typed on a row of its own: another store's tax, or a fee
+    extra = next((t for t in order.get("taxes") or [] if _n(t.get("rate")) and t.get("account_head") not in named), None)
+    return (f"It charges {extra['account_head']} at {_n(extra['rate']):g}%, typed on the order. If that is another store's tax, correct it and "
+            "save. ") if extra and not order.get("taxes_and_charges") else ""
+
+
+def not_set(store: str, item: str) -> str:
+    """The note for an order with no tax on ``item`` at a store whose tills charge it."""
+    return (f"There is no sales tax on {item}: {store}'s tills charge it, but it is not set on the item or its item group. Ask your "
+            "manager before you submit this order. ")
+
+
+def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "", note: str = "") -> dict:
     """The reply once the order was written: the form reloads and shows the store. If the save changed the total (the
     store's own tax or prices), the agent is told before the customer hangs up. ``why``: STOCKED when the store was chosen
     for its stock (``named_by`` is then the territory whose store had not got it, or None), SHORT when no store holds
@@ -234,16 +333,28 @@ def sent(order: dict, store: str, named_by: str | None, saved: dict | None = Non
     moved = total_moved(order, saved or {})
     if moved:
         body = f"Its total is now {moved[1]} (was {moved[0]}): the store's own tax or prices apply. " + body
-    return {"refresh": True, "message": {"title": "Sent to store", "body": _fit(body),
-                                         "level": "warning" if moved or why in (SHORT, OWN_OUT) else "success"}}
+    note = note or _tax_note(saved or {})
+    return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Sent to store", "body": _fit(note + body),
+                                         "level": "warning" if note or moved or why in (SHORT, OWN_OUT) else "success"}}
 
 
-def already(store: str, named_by: str | None, why: str = "") -> dict:
+def put_right(order: dict, store: str, saved: dict) -> dict:
+    """The reply when an order that already ships from its store had lost its tax, and has it again."""
+    note, moved = _tax_note(saved), total_moved(order, saved)
+    body = note or "This store's sales tax was missing from the order, and it is on it now. "
+    body += (f"Its total is now {moved[1]} (was {moved[0]}). " if moved else "") + f"It ships from {store}, as before."
+    return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Sales tax added", "body": _fit(body),
+                                         "level": "warning"}}
+
+
+def already(store: str, named_by: str | None, why: str = "", order: dict | None = None, note: str = "") -> dict:
     """The reply when the order already ships from its store: nothing was written."""
+    note = note or _tax_note(order or {})
     if why in (STOCKED, OWN_OUT):
         body = f"This order already ships from {store}, the nearest store with every line in stock. Nothing changed."
     else:
         body = f"This order already ships from {store}, the store for {named_by}. Nothing changed."
         if why == SHORT:            # a call-back to see whether the stock came in: it has not
             body = "No store has every line in stock. " + body
-    return {"message": {"title": "Already with its store", "body": _fit(body), "level": "warning" if why == SHORT else "info"}}
+    return {"message": {"title": "Already with its store", "body": _fit(note + body),
+                        "level": "warning" if note or why == SHORT else "info"}}

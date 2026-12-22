@@ -28,6 +28,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((how["dt"], how["fieldname"], how["fieldtype"]), ("Territory", self.m["app"] + "_from", "Select"))
         self.assertEqual(how["options"].split("\n"), ["", "Its own store", "The nearest store with the stock"])  # route.py's
 
+    def test_a_user_permission_on_a_warehouse_never_hides_a_district(self):
+        store, how = self.m["custom_fields"]
+        self.assertEqual(store.get("ignore_user_permissions"), 1)
+
     def test_the_service_the_feed_and_the_button_are_as_listed(self):
         for k, v in LISTED.items():
             self.assertEqual(self.m[k], v, k)

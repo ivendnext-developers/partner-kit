@@ -55,7 +55,9 @@ class FakeTenant:
     """The shop's record API: orders, territories, and the shop's refusal of a write whose ``modified`` is stale."""
 
     def __init__(self, orders=None, tree=None, refuse=None, refuse_write=None, edit_before_write=0, warehouses=None,
-                 reprice=None, routed_before_write=None, reads=None, addressed=(), bins=None, nonstock=()):
+                 reprice=None, routed_before_write=None, reads=None, addressed=(), bins=None, nonstock=(), taxes=None):
+        self.taxes = taxes or {}    # {store: {item: (Item Tax Template, {account: rate})}}: what item details answers there
+        self.asked = []             # the item details asked: (item, store)
         self.reads_given = reads    # the record types the app's role may read; None: not modelled
         self.bins = bins or {}      # {(item, warehouse): (in stock, reserved for submitted orders)}: the shop's Bin
         self.lists = []             # the list reads made (1.2.0's stock path), by record type
@@ -108,6 +110,13 @@ class FakeTenant:
         self._list("Bin")
         return {(i, w): a - r for (i, w), (a, r) in self.bins.items() if i in items and w in stores}
 
+    def tax_at(self, order, line, store, template=""):
+        self.asked.append((line["item_code"], store))
+        if template:
+            return {"item_tax_rate": json.dumps(self.taxes.get(template, {}))}      # a template's own rates, by its name
+        got = self.taxes.get(store, {}).get(line["item_code"])
+        return {"item_tax_template": got[0], "item_tax_rate": json.dumps(got[1])} if got else {}
+
     def write(self, name, body):
         if self.routed_before_write:            # a double click: the other press's write lands first
             o = self.orders[name]
@@ -133,12 +142,24 @@ class FakeTenant:
             o["set_warehouse"] = None                                # clear the header (reset_default_field_value)
         if self.reprice and o["set_warehouse"] in self.reprice:
             o["grand_total"] = o["rounded_total"] = self.reprice[o["set_warehouse"]]
+        if self.taxes:
+            charge(o)
         self._touch(name)
         return copy.deepcopy(o)
 
     def _touch(self, name):
         self.clock += 1
         self.orders[name]["modified"] = f"2026-10-21 10:00:{self.clock:02d}.000001"
+
+
+def charge(o):
+    """The save's own sums, for lines priced without their tax: a line is charged a tax row's account at its own template's
+    rate, else at the row's; an account with no row is not charged."""
+    net = sum(ln["amount"] for ln in o["items"])
+    for t in o.get("taxes") or []:
+        t["tax_amount"] = round(sum(ln["amount"] * json.loads(ln.get("item_tax_rate") or "{}").get(t["account_head"], t.get("rate") or 0)
+                                    for ln in o["items"]) / 100, 2) if t["charge_type"] != "Actual" else t["tax_amount"]
+    o["grand_total"] = o["rounded_total"] = round(net + sum(t["tax_amount"] for t in o.get("taxes") or []), 2)
 
 
 def body(name="SO-0001", records=None, **extra):
