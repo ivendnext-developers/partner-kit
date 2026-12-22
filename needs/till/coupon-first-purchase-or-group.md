@@ -14,7 +14,9 @@ verified: 2026-10-18 · bench · read 2026-12-18: release 26.12.0's notes and th
 related: coupon-sale-needed-per-use
 ---
 ## What you build
-Your service answers the check before payment. iVendNext keeps one rule per coupon; the service refuses the coupon when the sale's customer has bought before (a first-purchase coupon) or is not in the coupon's customer group.
+**For one customer group, a setting may do:** with few groups, list the others in the coupon's *Coupon Exclusion List* and build nothing (it matches a group exactly; read, not run).
+
+**For a first purchase, or many groups:** your service answers the check before payment. iVendNext keeps one rule per coupon; the service refuses the coupon when the sale's customer has bought before (a first-purchase coupon) or is not in the coupon's customer group.
 
 ## Limits
 - Answered when the cashier presses Pay, not when the coupon is entered.

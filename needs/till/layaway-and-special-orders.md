@@ -26,6 +26,7 @@ A special order, such as glasses from the lab: the till's order takes a deposit 
 - A deposit is the customer's advance, not a sale: no revenue and no stock move until the goods go out.
 - A layaway cannot hold an order from another store, a gift card or a quote being converted; a quote converts on its own screen, not as an order.
 - From release 27.1.0 a *Not for layaway* tick on an item or an item group keeps it off a layaway (a catalog sync may set it); not run.
+- On 26.12.0 do not build a list of overdue instalments on the instalment's status: one paid in Desk still reads as owed until a till opens the plan (read, not run).
 - Not run on a site.
 
 ## Tell the customer

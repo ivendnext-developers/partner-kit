@@ -11,7 +11,7 @@ recipe: guide/04_configure_first.md
 sample: none
 request: -
 related: account-customers-and-credit-limits, overdue-reminders-and-receivables-ageing, finance-stays-in-your-erp
-verified: run on a sandbox 2026-12-14 · POS 2.1.0.749 · with the company's *Default Payment Discount Account* set, a 2/10 Net 30 invoice took its due and discount dates, and a payment made from it the same day took 2% off with the account filled by itself, posted the discount and left the invoice paid (13 Dec: one 45 days old was offered no discount)
+verified: run on a sandbox 2026-12-22 · release 26.12.0 (POS 3.0.0.791): a 2/10 Net 30 invoice took its due and discount dates, and a payment made from it the same day took 2% off with the company's discount account filled by itself, posted the discount and left the invoice paid (13 Dec: one 45 days old was offered no discount)
 answer: standard
 ---
 ## What you build

@@ -10,6 +10,7 @@ blocked-by: -
 recipe: recipes/field_rules.md
 sample: samples/s21_field_rules
 request: -
+app: none
 verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
 ---
 ## What you build

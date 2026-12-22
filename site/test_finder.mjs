@@ -74,8 +74,9 @@ const linkTitles = (p) => p.children.filter((n) => n.tag === "a").map((a) => a.t
 check("a need answered by a sample names the sample's App library app, linked", linkTitles(lineOf("require-new-customer-phone-or-email")).join() === "Till field rules" &&
   lineOf("require-new-customer-phone-or-email").children.find((n) => n.tag === "a").href === "https://library.ivendnext.app/apps/ivendnext_fld");
 check("its line starts In the App library:", lineOf("require-new-customer-phone-or-email").children[0].textContent === "In the App library: ");
-check("a need answered by a library app that is no sample names it (the app: line)", linkTitles(lineOf("erp-sap-business-one")).join() === "SAP Business One" &&
-  byId["erp-sap-business-one"].apps[0].url === "https://library.ivendnext.app/apps/ivendnext_sap_b1" && byId["erp-sap-business-one"].samples.length === 0);
+check("a need answered by a library app that is no sample names it (the app: line)", linkTitles(lineOf("erp-acumatica")).join() === "Acumatica" &&
+  byId["erp-acumatica"].apps[0].url === "https://library.ivendnext.app/apps/ivendnext_acumatica" && byId["erp-acumatica"].samples.length === 0);
+check("a connector that is Coming soon names no app", lineOf("erp-sap-business-one") === null && byId["erp-sap-business-one"].status === "not-yet");
 // the finder itself, on a stand-in document: the line reaches the row the partner reads (and none where no app answers)
 {
   const mk = (tag = "div", attrs = {}) => ({ tag, attrs, children: [], listeners: {}, hidden: false, value: "", className: "", _text: "", href: "",
@@ -95,9 +96,9 @@ check("a need answered by a library app that is no sample names it (the app: lin
     walk(ids["finder-out"], (n) => { if (n.tag === "a" && /library\.ivendnext\.app/.test(n.href)) found.push(n); });
     return found;
   };
-  const sap = await run("Our SAP Business One receives sales, returns and stock transfers");
-  check("the finder row for an ERP line links the App library app", sap.length === 1 && sap[0].href === "https://library.ivendnext.app/apps/ivendnext_sap_b1" && sap[0].textContent === "SAP Business One",
-    JSON.stringify(sap.map((n) => n.href)));
+  const erp = await run("Our Acumatica ERP receives sales, stock moves and purchasing");
+  check("the finder row for an ERP line links the App library app", erp.some((n) => n.href === "https://library.ivendnext.app/apps/ivendnext_acumatica" && n.textContent === "Acumatica"),
+    JSON.stringify(erp.map((n) => n.href)));
   check("a finder row for a need no app answers links no library app", (await run("A coded reason required when a cashier voids")).length === 0);
 }
 check("a need no app answers shows no line", lineOf("reason-codes") === null && lineOf("field-made-mandatory") === null);

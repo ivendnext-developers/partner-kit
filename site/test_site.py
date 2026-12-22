@@ -695,11 +695,11 @@ class SiteTests(unittest.TestCase):
         self.assertTrue(all((self.out / d["page"]).exists() for d in data))
         self.assertTrue(all(d["answer"]["code"] in "SCXFN" and d["answer"]["words"] for d in data))   # the RFP skill reads it
         by_id = {d["id"]: d for d in data}
-        self.assertEqual(by_id["erp-sap-business-one"]["answer"],
-                         {"source": "listed-app", "words": "listed app", "code": "C", "apps": ["SAP Business One"]})
-        page = (self.out / by_id["erp-sap-business-one"]["page"]).read_text("utf-8")
+        self.assertEqual(by_id["erp-acumatica"]["answer"],
+                         {"source": "listed-app", "words": "listed app", "code": "C", "apps": ["Acumatica"]})
+        page = (self.out / by_id["erp-acumatica"]["page"]).read_text("utf-8")
         self.assertIn("Where the answer comes from:", page)
-        self.assertIn("listed app (C): SAP Business One", page)
+        self.assertIn("listed app (C): Acumatica", page)
         self.assertEqual(by_id["erp-netsuite"]["answer"], {"source": "not-yet", "words": "not yet", "code": "F", "apps": []})
 
     # ── what next, related needs, Plan a project (SITENEXT) ─────────────────────────────────────────────────────────

@@ -10,14 +10,14 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-related: reason-codes
+related: reason-codes, returns-store-checked-and-sent-on
 verified: read 2026-12-13 · the till's and the engine's code in the December release; not run on a site
 ---
 ## What you build
 The till's profile names the store every return goes to: a returns or quarantine store someone checks, or none to put it back in stock.
 
 ## Limits
-- The cashier does not choose per item: every return from that till goes to the one store.
+- The cashier does not choose per item: every return from that till goes to the one store. To check each piece there and send it on, see the card *returns-store-checked-and-sent-on*.
 - Returns made in iVendNext Desk are not routed.
 - Back to the supplier is the card *return-to-supplier-on-handheld*; why it came back is the card *reason-codes*.
 
