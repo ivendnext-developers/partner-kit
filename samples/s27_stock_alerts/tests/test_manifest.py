@@ -60,7 +60,7 @@ class Manifest(unittest.TestCase):
             self.assertFalse(M.get(k), k)
 
     def test_the_setup_and_what_leaves_are_in_the_description(self):
-        for words in ("PP STK Integration", "read, create and write on Material Request", "Serial and Batch Bundle",
+        for words in ("PP STK Integration", "read, create and write on Material Request", "read on Warehouse, Item, Bin and Batch",
                       "PP STK Settings Default", "What leaves the shop", "never submits"):
             self.assertIn(words, M["description"])
 

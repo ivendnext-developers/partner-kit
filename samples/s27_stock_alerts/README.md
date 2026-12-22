@@ -41,6 +41,10 @@ Then, from `service/stk/` in the app you made, with the key of a user that has y
 
 ## Versions
 
+### 0.2.4
+
+- **A lot's quantity is now the shop's own count.** Before, a pick list and an invoice that moves no stock were taken off, so a store read less of a lot than it holds: the near-expiry alert said too few, or did not come, and the draft move was short. The app now asks iVendNext's published call `get_batch_qty`, and its role no longer reads lot records. Replace `service/stk/run.py` and the manifest; nothing to set.
+
 ### 0.2.3
 
 - *Try it at the till* names the settings record, the alert list and the draft request as your app has them (they start with your prefix), never the sample's `PP` names, which a tried or published app does not have. Words only.
