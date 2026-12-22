@@ -51,6 +51,7 @@ One record of your alert type for each alert, named by its key, with:
 
 ## Limits to tell the customer
 
+- **Sales since the last till close.** A till sale counts once the books have posted it, so a draft clearance move can include packs already sold. Submit it after the till day closes.
 - **Standard reorder submits.** The standard automatic reorder submits its request, never a draft (run on a sandbox: the card *A reminder for each store when stock is below its level*). This app lets a person check the request first.
 - **The alert record is what is announced.** It names the store, the item and the batch. The retailer's administrator can also set a plain notification on a batch in Desk (the card *A notification a number of days before a date on a retailer's record*).
 - **The Administrator is never told by role.** iVendNext leaves its built-in *Administrator* out of a role's recipients (read on a sandbox, 2026-10-16: no bell entry until the role went to a named user); give the role to named people.
@@ -68,5 +69,5 @@ You get an alert before stock runs low or a batch expires, and a draft transfer 
 
 ## Technical notes
 
-- Proven on a sandbox site (2026-10-16, POS 2.0.0.648, `samples/s27_stock_alerts/README.md`): install; a planted low stock and a batch expiring in 20 days gave 2 alerts and 1 draft with 2 lines, a second run nothing new, the next day's alerts joined the same draft, the bell reached the role's holder and the user named, a request submitted by a person was left as it was, and the uninstall removed the app's records. Not all the planted stock can go: iVendNext keeps a stock movement's history. So the canceled stock entries, their batch records and ledger rows stay, and the test batches and item stay disabled.
+- Proven on a sandbox site, before 0.2.4 changed how a batch's quantity is read (2026-10-16, POS 2.0.0.648, `samples/s27_stock_alerts/README.md`): install; a planted low stock and a batch expiring in 20 days gave 2 alerts and 1 draft with 2 lines, a second run nothing new, the next day's alerts joined the same draft, the bell reached the role's holder and the user named, a request submitted by a person was left as it was, and the uninstall removed the app's records. Not all the planted stock can go: iVendNext keeps a stock movement's history. So the canceled stock entries, their batch records and ledger rows stay, and the test batches and item stay disabled.
 - Everything is the record API (`/api/resource/…`) but one published call, `get_batch_qty`; no report is run.

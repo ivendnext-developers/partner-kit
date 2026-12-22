@@ -135,7 +135,7 @@ class Wire(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
         lines = [json.loads(x) for x in log.getvalue().splitlines()]
-        self.assertEqual([x["status"] for x in lines], [200, 401])
+        self.assertEqual(sorted(x["status"] for x in lines), [200, 401])   # one thread a call: either may write first
         self.assertNotIn("Acme", log.getvalue())
 
 

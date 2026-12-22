@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/stock_alerts.md
 sample: samples/s27_stock_alerts
 request: -
-verified: run on a sandbox 2026-10-16 · POS 2.0.0.648 · the sample: 2 alerts and 1 draft with 2 lines, a second run nothing new, the bell, a hand-submitted request left alone; not run: a Purchase row, no clearance warehouse
+verified: run on a sandbox 2026-10-16 · POS 2.0.0.648 · the sample: 2 alerts and 1 draft with 2 lines, a second run nothing new, the bell, a hand-submitted request left alone; not run: a Purchase row, no clearance warehouse, the batch quantity call of 0.2.4
 ---
 ## What you build
 An outside app on a schedule reads stock, reorder rows and batches over the record API, asks the shop each batch's quantity with a published call, writes each alert on a record type of your own (a manifest notification announces it), and makes one draft transfer request per store and day.

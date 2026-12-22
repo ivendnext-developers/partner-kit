@@ -4,6 +4,7 @@
 """
 
 import datetime as dt
+import json
 import os
 import sys
 import unittest
@@ -396,6 +397,9 @@ class ShopReads(unittest.TestCase):
             if body is not None:
                 self.bodies.append(body)
                 return {"data": {}}
+            if not path.endswith(".get_batch_qty"):     # the lot records themselves, as a record read returns them
+                skipped = [f[2] for f in json.loads(params["filters"]) if f[0] == "voucher_type"]
+                return {"data": [r for r in self.records if r["voucher_type"] not in skipped]}
             out = {}                                     # the call: the shop sums what its stock ledger names, for one batch
             for r in self.records:
                 if r["posted"] and r["batch_no"] == params["batch_no"]:
