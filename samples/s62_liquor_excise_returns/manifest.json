@@ -3,11 +3,12 @@
  "app": "pp_exr",
  "prefix": "PP EXR",
  "title": "Liquor excise returns",
- "version": "0.2.2",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "A liquor retailer's excise return figures from its own stock: per store and period, the volume and the volume of pure alcohol per duty class, kept as filed. A duty class (PP EXR Duty Class) holds its name and the authority's code; three fields on Item give an item's duty class, its millilitres per stock unit and its strength (alcohol by volume). A return (PP EXR Return) for one company, one store (a warehouse), a period and a unit (Litres or US gallons) has a Desk button while it is a draft: Work out the return (Stock User, Stock Manager) has the service read, from the store's stock ledger, each item's balance at the end of the day before From and at the end of To, and the period's movements, and write twelve lines per duty class: opening stock, received from suppliers, transferred in, returned by customers, other in, sold, transferred out, returned to suppliers, written off, other out, the count difference and closing stock, each in units, volume and pure alcohol. A return's company, store, period and unit are set once, so the lines the service writes are always of that period. The workflow's File step (Stock Manager only) moves a draft to Filed, and Drop (Stock User) puts aside a draft not wanted; a save rule keeps a filed or dropped return's figures as they were; the filing date and reference stay for the manager to fill. The Excise return worksheet prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on Stock Ledger Entry, Stock Entry, Item and Retail Save Rule (the press refuses while the lock is off); the feed is on from the install. No customer, price or money leaves the site: the service reads stock quantities, entries' purposes, items and the lock rule's state. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "A liquor retailer's excise return figures from its own stock: per store and period, the volume and the volume of pure alcohol per duty class, kept as filed. A duty class (PP EXR Duty Class) holds its name and the authority's code; three fields on Item give an item's duty class, its millilitres per stock unit and its strength (alcohol by volume). A return (PP EXR Return) for one company, one store (a warehouse), a period and a unit (Litres or US gallons) has a Desk button while it is a draft: Work out the return (Stock User, Stock Manager) has the service read, from the store's stock ledger, each item's balance at the end of the day before From and at the end of To, and the period's movements, and write twelve lines per duty class: opening stock, received from suppliers, transferred in, returned by customers, other in, sold, transferred out, returned to suppliers, written off, other out, the count difference and closing stock, each in units, volume and pure alcohol. A return's company, store, period and unit are set once, so the lines the service writes are always of that period. A second button, Check and file (Stock Manager), has the service work the return out again: the same figures are filed at that press; other figures (a late receipt, a count or a till day posted since) are written, the return stays a draft and the answer gives both, so what is filed is what the stock ledger says at that moment. Only the service takes the workflow's File step; Drop (Stock User) puts aside a draft not wanted; a save rule keeps a filed or dropped return's figures as they were; the filing date and reference stay for the manager to fill. The Excise return worksheet prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on Stock Ledger Entry, Stock Entry, Item and Retail Save Rule (the press refuses while the lock is off); the feed is on from the install. No customer, price or money leaves the site: the service reads stock quantities, entries' purposes, items and the lock rule's state. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
-  "https://host.docker.internal:8125/exr/work"
+  "https://host.docker.internal:8125/exr/work",
+  "https://host.docker.internal:8125/exr/file"
  ],
  "doctypes": [
   {
@@ -321,6 +322,15 @@
      "read_only": 1
     },
     {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "Checked move",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by the app's service after its check, just before it moves the return to Filed. The app's own step needs it."
+    },
+    {
      "fieldname": "filing_section",
      "fieldtype": "Section Break",
      "label": "Filing"
@@ -401,8 +411,10 @@
      "state": "PP EXR Draft",
      "action": "PP EXR File",
      "next_state": "PP EXR Filed",
-     "allowed": "Stock Manager",
+     "allowed": "PP EXR Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"File\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's service takes it, right after Check and file works the return out again: offered to no person",
      "workflow_builder_id": "action-1"
     },
     {
@@ -568,6 +580,13 @@
    "label": "Liquor excise returns work out",
    "endpoint_url": "https://host.docker.internal:8125/exr/work",
    "timeout_seconds": 10
+  },
+  {
+   "key": "file",
+   "point": "desk_action",
+   "label": "Liquor excise returns check and file",
+   "endpoint_url": "https://host.docker.internal:8125/exr/file",
+   "timeout_seconds": 10
   }
  ],
  "desk_actions": [
@@ -591,6 +610,25 @@
     }
    ],
    "confirm_text": "Replace this return's lines with the figures from the store's stock ledger now?"
+  },
+  {
+   "record_type": "PP EXR Return",
+   "label": "Check and file",
+   "placement": "form",
+   "service": "file",
+   "roles": [
+    "Stock Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP EXR Draft"
+    }
+   ]
   }
  ],
  "role_rights": [

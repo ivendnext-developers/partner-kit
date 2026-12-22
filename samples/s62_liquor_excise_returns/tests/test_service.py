@@ -23,7 +23,7 @@ import app  # noqa: E402
 import exr  # noqa: E402
 from fakeshop import FakeShop  # noqa: E402
 
-CONF = {"PP_WORK_SECRET": "w-secret"}
+CONF = {"PP_WORK_SECRET": "w-secret", "PP_FILE_SECRET": "f-secret"}
 ITEM = "pp_exr_"
 NAME = "EXR-R-00001"
 
@@ -296,6 +296,185 @@ class ServiceTest(unittest.TestCase):
         self.press()
         self.assertEqual(self.lines()[("Spirits", "Sold")], (10.0, 7.6, 2.99))
         self.assertNotIn("left out", self.s.returns[NAME]["summary"])
+
+
+class FileTest(unittest.TestCase):
+    """*Check and file*: what is filed is what the stock ledger says at that moment."""
+
+    def setUp(self):
+        self.s = shop()
+        self.at = [__import__("datetime").datetime(2026, 11, 2, 9, 30)]
+        self.svc = app.Service(CONF, self.s, now=lambda: self.at[0])
+
+    def press(self, sub="file", user="boss@shop.example", name=NAME):
+        raw = body(name, user)
+        code, out = self.svc.handle("POST", f"/exr/{sub}", signed(raw, CONF[f"PP_{sub.upper()}_SECRET"]), raw)
+        self.assertEqual(code, 200, out)
+        return out["message"]["body"], out["message"]["level"]
+
+    def ret(self):
+        return self.s.returns[NAME]
+
+    def figures(self):
+        return {(r["duty_class"], r["movement"]): (r["units"], r["volume"], r["pure_alcohol"]) for r in self.ret()["lines"]
+                if any((r["units"], r["volume"], r["pure_alcohol"]))}
+
+    def worked(self):
+        self.press("work", "stock@shop.example")
+        self.at[0] = self.at[0].replace(day=10)
+
+    def test_f1_nothing_changed_is_filed_at_one_press_and_the_mark_does_not_stay(self):
+        self.worked()
+        was = self.figures()
+        self.assertEqual(self.press(), (
+            f"Checked: {NAME} still matches the store's stock records. It is now Filed, and its figures are locked. Print it for your "
+            "authority, then fill Filed on and Filing reference.", "success"))
+        r = self.ret()
+        self.assertEqual((r["workflow_state"], r["checked_move"], self.figures()), (exr.FILED, None, was))
+        self.assertEqual((r["worked_out_by"], r["worked_out_at"]), ("boss@shop.example", "2026-11-10 09:30 UTC"))
+        self.assertEqual(len(self.s.writes), 3)            # the work-out, the mark, the step
+
+    def test_f2_a_return_never_worked_out_is_worked_out_and_stays_a_draft(self):
+        words, level = self.press()
+        self.assertTrue(words.startswith("Not filed yet: this return had not been worked out. It is now: look over the figures, "
+                                         "then press Check and file again. 3 duty classes, 5 items."), words)
+        self.assertEqual((level, self.ret()["workflow_state"], len(self.ret()["lines"])), ("warning", exr.DRAFT, 36))
+        self.assertTrue(self.press()[0].startswith("Checked: "))
+        self.assertEqual(self.ret()["workflow_state"], exr.FILED)
+
+    def test_f3_a_late_receipt_a_count_and_a_late_till_day_each_keep_the_draft_with_both_figures(self):
+        late = {
+            "receipt": (lambda: self.s.move("WINE", "2026-10-30 10:00:00", "Purchase Receipt", "PR-L", 6),
+                        "Wine, Received from suppliers: 4.500 litres, it was 0.000; Wine, Closing stock: 6.750 litres, it was 2.250."),
+            "count": (lambda: self.s.count("BEER6", "2026-10-30 18:00:00", 5, vno="SR-L"),
+                      "Beer, Count difference: -1.980 litres, it was 0.000; Beer, Closing stock: 9.900 litres, it was 11.880."),
+            "till day": (lambda: [self.s.move("GIN", "2026-10-31 21:00:00", "Sales Invoice", "SINV-L", -3),
+                                  self.s.move("WINE", "2026-10-31 21:00:00", "Sales Invoice", "SINV-L", -2)],
+                         "Spirits, Sold: 9.000 litres, it was 6.900; Wine, Sold: 4.500 litres, it was 3.000; and 3 more lines."),   # both closings, and a rounding thousandth
+        }
+        for what, (book, both) in late.items():
+            with self.subTest(what):
+                self.setUp()
+                self.worked()
+                book()
+                self.assertEqual(self.press(), ("Not filed yet: the store's stock records changed since this return was worked out. Look over the "
+                                                f"new figures, then press Check and file again. {both}", "warning"))
+                self.assertEqual((self.ret()["workflow_state"], self.ret()["checked_move"]), (exr.DRAFT, None))
+                now = self.figures()
+                self.assertTrue(self.press()[0].startswith("Checked: "))
+                self.assertEqual((self.ret()["workflow_state"], self.figures()), (exr.FILED, now))
+
+    def test_f4_a_corrected_strength_and_a_unit_with_no_volume_are_changes_too(self):
+        self.worked()
+        next(i for i in self.s.items if i["name"] == "WINE")[ITEM + "abv"] = 13
+        self.assertIn("Wine, Sold: 0.390 litres of pure alcohol, it was 0.375", self.press()[0])
+        self.s.move("RUM", "2026-10-30 10:00:00", "Purchase Receipt", "PR-R", 2)       # no millilitres: units alone
+        self.assertIn("Spirits, Received from suppliers: 14.000 units, it was 12.000", self.press()[0])
+        self.assertEqual(self.ret()["workflow_state"], exr.DRAFT)
+
+    def test_f5_a_return_with_nothing_in_it_is_filed_at_one_press_once_worked_out(self):
+        self.s.items = [i for i in self.s.items if i["name"] == "SODA"]
+        self.worked()
+        self.assertEqual(self.ret()["lines"], [])
+        self.assertTrue(self.press()[0].startswith(f"Checked: {NAME} still has nothing to return. It is now Filed"))
+
+    def test_f6_the_late_row_of_another_period_or_store_does_not_hold_the_filing(self):
+        self.worked()
+        self.s.move("GIN", "2026-11-01 09:00:00", "Purchase Receipt", "PR-N", 6)
+        self.s.move("GIN", "2026-10-30 09:00:00", "Purchase Receipt", "PR-B", 6, store="Store B")
+        self.assertTrue(self.press()[0].startswith("Checked: "))
+
+    def test_f7_filed_twice_says_so_and_writes_nothing(self):
+        self.worked()
+        self.press()
+        n = len(self.s.writes)
+        self.assertEqual(self.press(), (app.NOT_DRAFT_FILE, "warning"))
+        self.assertEqual(len(self.s.writes), n)
+
+    def test_f8_a_double_click_files_once_and_neither_answer_says_it_failed(self):
+        self.worked()
+        seen = []
+
+        def second(name, body):               # the other press lands whole between this one's read and its first save
+            if not seen:
+                seen.append(1)
+                self.s.before_write = None
+                one, self.svc = self.svc, app.Service(CONF, self.s)      # hosted, a press is a copy of its own
+                self.press()
+                self.svc = one
+        self.s.before_write = second
+        self.assertEqual(self.press(), (app.TWICE, "info"))
+        self.assertEqual(self.ret()["workflow_state"], exr.FILED)
+
+    def test_f9_a_person_who_saved_meanwhile_is_never_written_over(self):
+        self.worked()
+
+        def someone(name, body):
+            self.s.returns[name].update(modified="m-someone", modified_by="stock@shop.example")
+        self.s.before_write = someone
+        self.assertEqual(self.press(), (app.CHANGED, "warning"))
+        self.assertEqual(self.ret()["workflow_state"], exr.DRAFT)
+
+    def test_f10_a_press_cut_off_after_its_mark_files_nothing_and_the_next_one_files(self):
+        self.worked()
+
+        def cut(name, body):
+            if body.get("workflow_state"):
+                raise app.TenantError("PUT -> timed out")
+            if body == {"checked_move": None}:
+                raise app.TenantError("PUT -> timed out")
+        self.s.before_write = cut
+        raw = body(user="boss@shop.example")
+        code, _ = self.svc.handle("POST", "/exr/file", signed(raw, CONF["PP_FILE_SECRET"]), raw)
+        self.assertEqual((code, self.ret()["workflow_state"], self.ret()["checked_move"]), (502, exr.DRAFT, "File"))
+        self.s.before_write = None
+        self.assertTrue(self.press()[0].startswith("Checked: "))
+        self.assertEqual((self.ret()["workflow_state"], self.ret()["checked_move"]), (exr.FILED, None))
+
+    def test_f11_a_mark_left_behind_is_cleared_when_it_can_be_and_by_work_out_always(self):
+        self.worked()
+
+        def cut(name, body):
+            if body.get("workflow_state"):
+                raise app.TenantError("PUT -> timed out")
+        self.s.before_write = cut
+        raw = body(user="boss@shop.example")
+        self.svc.handle("POST", "/exr/file", signed(raw, CONF["PP_FILE_SECRET"]), raw)
+        self.assertIsNone(self.ret()["checked_move"])
+        self.s.before_write = None
+        self.ret()["checked_move"] = "File"
+        self.press("work")
+        self.assertIsNone(self.ret()["checked_move"])
+
+    def test_f12_a_workflow_the_retailer_changed_leaves_the_right_figures_and_says_whose_step_is_next(self):
+        self.worked()
+        self.s.own_workflow = True
+        self.assertEqual(self.press(), (app.OWN_STEPS, "warning"))
+        self.assertEqual((self.ret()["workflow_state"], self.ret()["checked_move"]), (exr.DRAFT, None))
+
+    def test_f13_the_same_refusals_as_work_out_and_nothing_is_filed(self):
+        self.worked()
+        n = len(self.s.writes)
+        self.s.rules = []
+        self.assertEqual(self.press(), (app.LOCK_OFF.format(exr.LOCK_RULE), "warning"))
+        self.s.rules = [{"name": "R1", "rule_name": exr.LOCK_RULE, "enabled": 1, "mode": "refuse"}]
+        self.ret()["store"] = "Store C"
+        self.assertEqual(self.press(), (app.EMPTY_STORE, "warning"))
+        self.assertEqual((len(self.s.writes), self.ret()["workflow_state"]), (n, exr.DRAFT))
+
+    def test_f14_out_of_time_after_the_reads_files_nothing(self):
+        self.worked()
+        n, base = len(self.s.writes), len(self.s.reads)
+        svc = app.Service(CONF, self.s, clock=lambda: 8.0 if len(self.s.reads) - base >= 11 else 0.1)
+        raw = body()
+        code, _ = svc.handle("POST", "/exr/file", signed(raw, CONF["PP_FILE_SECRET"]), raw)
+        self.assertEqual((code, len(self.s.writes), self.ret()["workflow_state"]), (502, n, exr.DRAFT))
+
+    def test_f15_work_outs_own_secret_does_not_file(self):
+        raw = body()
+        self.assertEqual(self.svc.handle("POST", "/exr/file", signed(raw, CONF["PP_WORK_SECRET"]), raw)[0], 401)
+        svc = app.Service({"PP_WORK_SECRET": "w-secret"}, self.s)      # a one-retailer copy whose settings lack the new secret
+        self.assertEqual(svc.handle("POST", "/exr/file", signed(raw, ""), raw)[0], 401)
 
 
 class TestCall(unittest.TestCase):

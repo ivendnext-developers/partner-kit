@@ -3,7 +3,9 @@ ledger and the Stock Entries. The ledger keeps its balances as the site's does: 
 ``creation``, each row's ``qty_after_transaction`` its item's balance in its warehouse after it, and a stock count
 (Stock Reconciliation of an item without batches) written with ``actual_qty`` 0 and the counted balance. Reads honour the
 filters the service sends (=, !=, <, <=, >, >=, in, not in, is set) and add up with ``group_by`` (``sum(f) as a``,
-``max(f) as a``) as the site's list API does; a write carrying a stale ``modified`` is refused as the site does.
+``max(f) as a``) as the site's list API does; a write carrying a stale ``modified`` is refused as the site does. The step
+to *Filed* is taken only on a record already saved with the service's mark, by the app's user last, and a filed return's
+figures are locked, as the manifest's workflow and save rule say.
 """
 
 from __future__ import annotations
@@ -42,7 +44,11 @@ def _match(row: dict, flt) -> bool:
 
 
 class FakeShop:
+    USER = "pp_exr@integration.invalid"       # the app's own user, the last saver of every write here
+
     def __init__(self):
+        self.before_write = None      # called with (name, body) before each write: another save, or an answer lost
+        self.own_workflow = False     # the retailer's administrator changed the workflow: the app has no step to Filed
         self.returns: dict[str, dict] = {}
         self.classes: list[dict] = []
         self.items: list[dict] = []
@@ -145,15 +151,23 @@ class FakeShop:
             res.append(row)
         return res
 
-    def update(self, doctype, name, body):
+    def update(self, doctype, name, body, timeout=None):
         self._tick(doctype)
         p = self.returns[name]
+        if self.before_write:
+            self.before_write(name, body)
         if "modified" in body and body["modified"] != p["modified"]:   # the site checks only a sent one
             from app import TenantError
             raise TenantError("stale", 417, "TimestampMismatchError")
         body = {k: v for k, v in body.items() if k != "modified"}
+        from app import TenantError
+        if body.get("workflow_state") == exr.FILED and (self.own_workflow or p.get("checked_move") != "File"
+                                                        or not p.get("modified_by", "").endswith("@integration.invalid")):
+            raise TenantError("no such step", 417, "WorkflowPermissionError")
+        if p["workflow_state"] == exr.FILED and {"lines", "summary", "worked_out_by", "worked_out_at"} & set(body):
+            raise TenantError("locked", 417, "ValidationError")
         self.writes.append((doctype, name, copy.deepcopy(body)))
-        p.update(body)
+        p.update(body, modified_by=self.USER)
         self._t += 1
         p["modified"] = f"m-{name}-{self._t}"
         return copy.deepcopy(p)

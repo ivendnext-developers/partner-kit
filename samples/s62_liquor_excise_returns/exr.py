@@ -38,6 +38,7 @@ CLASS, RETURN, LINE = "PP EXR Duty Class", "PP EXR Return", "PP EXR Return Line"
 FIELD = "pp_exr_"                       # the prefix of the three fields on Item: <FIELD>class, <FIELD>ml, <FIELD>abv
 DRAFT, FILED, DROPPED = "PP EXR Draft", "PP EXR Filed", "PP EXR Dropped"
 LOCK_RULE = "PP EXR return locked once filed"
+FILE_MOVE = "File"                      # the hidden mark the service leaves on a return it checked, for the step to Filed
 SKEW_S = 300                            # a request stamped further than this from our clock is refused (a replay window)
 MOST_DAYS = 366                         # one return covers at most a year
 GALLON = Decimal("3.785411784")         # litres in a US gallon
@@ -252,6 +253,32 @@ def _round(v: Decimal) -> Decimal:
 def as_written(lines: list[dict]) -> list[dict]:
     """The lines as the record API takes them (numbers as floats: each is exact to the 3 places it shows)."""
     return [{k: float(v) if isinstance(v, Decimal) else v for k, v in ln.items()} for ln in lines]
+
+
+def differences(have: list[dict], lines: list[dict]) -> list[tuple[str, str, dict, dict]]:
+    """The lines the return holds (``have``, as the site sent them) against the ones worked out now: (class, movement, the
+    old figures, the new ones) for each whose units, volume or pure alcohol is another at three places. A class that came
+    or went counts by its lines that are not zero. What moved comes first, the opening and the closing after it."""
+    figures = ("units", "volume", "pure_alcohol")
+
+    def by_line(rows):
+        return {(r.get("duty_class") or "", r.get("movement") or ""): {f: _round(number(r.get(f)) or Decimal(0)) for f in figures}
+                for r in rows if isinstance(r, dict)}
+    old, new, zero = by_line(have), by_line(as_written(lines)), dict.fromkeys(figures, Decimal("0.000"))
+    keys = [k for k in {**old, **new} if old.get(k, zero) != new.get(k, zero)]
+    keys.sort(key=lambda k: k[1] in (OPENING, CLOSING))        # a stable sort: the classes and movements keep their order
+    return [(*k, old.get(k, zero), new.get(k, zero)) for k in keys]
+
+
+def changed_words(diffs: list[tuple[str, str, dict, dict]], unit: str) -> str:
+    """Both figures of the first two lines that changed, and how many more did."""
+    u = "litres" if unit == "Litres" else "US gallons"
+    said = []
+    for cls, movement, was, now in diffs[:2]:
+        field, name = next((f, n) for f, n in (("volume", u), ("units", "units"), ("pure_alcohol", f"{u} of pure alcohol"))
+                           if was[f] != now[f])
+        said.append(f"{cls}, {movement}: {now[field]:,.3f} {name}, it was {was[field]:,.3f}")
+    return "; ".join(said) + (f"; and {_n(len(diffs) - 2, 'more line', 'more lines')}" if len(diffs) > 2 else "") + "."
 
 
 def _sum(lines: list[dict], movement: str, field: str) -> Decimal:

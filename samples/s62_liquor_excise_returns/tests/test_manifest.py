@@ -1,6 +1,6 @@
 """S62's manifest: the duty class, the return and its lines; the three Item fields; a workflow whose File step only the
-Stock Manager takes; a lock on a filed return covering every figure and what they were worked out from, the filing date
-and reference left for the manager; one button on a draft return sending only its name; nobody but a System Manager
+app's service takes, on a return it has just checked; a lock on a filed return covering every figure and what they were worked out from, the filing date
+and reference left for the manager; two buttons on a draft return sending only its name, *Check and file* the Stock Manager's; nobody but a System Manager
 deletes a return; the print grouping the lines by class; the address the service's.
 
     python3 -m unittest discover -s samples/s62_liquor_excise_returns/tests -p 'test_*.py'
@@ -48,10 +48,18 @@ class ManifestTest(unittest.TestCase):
         for f in ("units", "volume", "pure_alcohol"):
             self.assertEqual((self.line[f]["fieldtype"], self.line[f].get("precision")), ("Float", "3"), f)
 
-    def test_only_the_stock_manager_files_a_return_and_a_stock_user_drops_a_draft(self):
+    def test_only_the_service_takes_the_step_to_filed_and_a_stock_user_drops_a_draft(self):
         wf = self.m["workflows"][0]
         self.assertEqual([(t["state"], t["next_state"], t["allowed"]) for t in wf["transitions"]],
-                         [(f"{P} Draft", f"{P} Filed", "Stock Manager"), (f"{P} Draft", f"{P} Dropped", "Stock User")])
+                         [(f"{P} Draft", f"{P} Filed", INT), (f"{P} Draft", f"{P} Dropped", "Stock User")])
+        file = wf["transitions"][0]
+        # the mark the service writes, and an installed app's own user the last saver: a person who holds the app's role
+        # (the Administrator does) is not offered the step
+        self.assertEqual(file["condition"], 'doc.checked_move == "File" and (doc.modified_by or "").lower().endswith('
+                                            '("@integration.example", "@integration.invalid"))')
+        self.assertLessEqual(len(file["condition_words"]), 140)
+        mark = self.ret["checked_move"]
+        self.assertEqual([mark.get(k) for k in ("fieldtype", "hidden", "read_only", "no_copy")], ["Data", 1, 1, 1])
         self.assertEqual({s["state"]: s["allow_edit"] for s in wf["states"]},
                          {f"{P} Draft": "Stock User", f"{P} Filed": "Stock Manager", f"{P} Dropped": "System Manager"})
 
@@ -66,8 +74,11 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({f: self.ret[f].get("set_only_once") for f in ("company", "store", "unit", "from_date", "to_date")},
                          {"company": 1, "store": 1, "unit": 1, "from_date": 1, "to_date": 1})
 
-    def test_the_button_is_on_a_draft_return_and_sends_only_its_name(self):
-        (a,) = self.m["desk_actions"]
+    def test_the_buttons_are_on_a_draft_return_and_send_only_its_name(self):
+        a, b = self.m["desk_actions"]
+        self.assertEqual((b["label"], b["service"], b["roles"], b["record_type"], b["placement"], b["send_fields"]),
+                         ("Check and file", "file", ["Stock Manager"], f"{P} Return", "form", "name"))
+        self.assertEqual(b["conditions"], a["conditions"])
         self.assertEqual((a["label"], a["service"], a["roles"], a["record_type"], a["placement"], a["send_fields"]),
                          ("Work out the return", "work", ["Stock User", "Stock Manager"], f"{P} Return", "form", "name"))
         self.assertEqual(a["conditions"], [{"field": "workflow_state", "operator": "=", "value": f"{P} Draft"}])
@@ -99,8 +110,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_address_is_the_services_and_the_feed_says_leave_it_off(self):
         self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]])
-        (s,) = self.m["extension_subscriptions"]
-        self.assertEqual((s["key"], s["point"], s["timeout_seconds"]), ("work", "desk_action", 10))
+        self.assertEqual([(s["key"], s["point"], s["timeout_seconds"]) for s in self.m["extension_subscriptions"]],
+                         [("work", "desk_action", 10), ("file", "desk_action", 10)])
         (reg,) = self.m["registered_applications"]
         self.assertLessEqual(len(reg["description"]), 140)
 
