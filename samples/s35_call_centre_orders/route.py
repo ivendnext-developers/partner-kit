@@ -198,10 +198,16 @@ def unpaid(order: dict) -> list:
     return out
 
 
+def by_the_form(row: dict) -> bool:
+    """A tax row as Desk's form adds it: a percentage row at rate 0, so that each line's own rate is charged. The row's own
+    mark (``set_by_item_tax_template``) says nothing: the form sets it, and the saved row has it off."""
+    return row.get("charge_type") == "On Net Total" and not _n(row.get("rate"))
+
+
 def lost(order: dict) -> bool:
-    """The order lost tax in a move (this app did that before 1.3.0): a line's account has no row, though the order has the
-    rows Desk's form adds. An order with no tax row at all is another thing: someone took them off, so it is left alone."""
-    return bool(unpaid(order)) and any(t.get("set_by_item_tax_template") for t in order.get("taxes") or [])
+    """The order lost tax in a move (this app did that before 1.3.0): a line's account has no row, though the order has a
+    row that Desk's form added. An order with no such row is another thing: someone took them off, so it is left alone."""
+    return bool(unpaid(order)) and any(by_the_form(t) for t in order.get("taxes") or [])
 
 
 def tax_rows(order: dict, lines: list) -> list | None:
@@ -214,7 +220,7 @@ def tax_rows(order: dict, lines: list) -> list | None:
     or the order was already short of a row that nobody's form added: it is not for this app to charge tax on it."""
     rows = order.get("taxes") or []
     was, now = {a for ln in order.get("items") or [] for a in rates(ln)}, {a for ln in lines for a in rates(ln)}
-    mine = [t for t in rows if t.get("set_by_item_tax_template") or t.get("account_head") in was] or [
+    mine = [t for t in rows if by_the_form(t) or t.get("account_head") in was] or [
         t for t in rows if t.get("charge_type") == "On Net Total"]
     if unpaid(order) and not lost(order):
         return None

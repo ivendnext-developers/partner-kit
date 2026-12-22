@@ -41,6 +41,11 @@ ivn try
 
 ## Versions
 
+### 1.3.1
+
+- **A draft that an earlier version left without its tax is now mended on a real site.** 1.3.0 looked for the mark `set_by_item_tax_template` on the order's tax rows. Desk's form sets it, and the saved row has it off, so the draft was only named to the agent. The app now knows the form's row by what it is: a percentage row at rate 0. The service alone changed.
+- For a customer who pays no tax, use a tax category or remove every tax row. If one row at rate 0 is left on the order, the store's missing tax is added again, and the agent is told.
+
 ### 1.3.0
 
 - **An order takes its new store's sales tax.** iVendNext charges an order's tax account only when the order has a row for it, and its save never adds a row: Desk's form does that, as each line is entered. So an order moved to a store whose tax goes to another account lost its tax (since 1.0.0), and an order entered at a warehouse with no tax of its own never got any. With the tax in the price the total stayed the same, so nobody was told. The service now asks iVendNext for each item's tax at the new store (`get_item_details`, the read Desk's form makes) and writes the store, the lines' templates and the missing tax rows in one write. iVendNext works out every amount. On our test bench each order whose tax comes from its items matched, to the cent, an order made at that store.
