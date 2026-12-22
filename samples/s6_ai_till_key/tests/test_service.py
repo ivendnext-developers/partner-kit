@@ -49,6 +49,7 @@ class Running:
             url = f"http://127.0.0.1:{self.ai.server_address[1]}/v1/chat/completions"
             provider = providers.chat(url, AI_KEY, "stub-model", timeout=8)
         self.srv = service.make_server({"PP_POINT_SECRET": SECRET}, provider or providers.stub, 0, self.log)
+        self.srv.daemon_threads = False   # server_close() then waits for each call's thread, which writes its log line after answering
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.srv.server_address[1]}/point/ai_tip"
 

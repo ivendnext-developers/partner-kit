@@ -506,6 +506,7 @@ class OverTheWire(unittest.TestCase):
     def test_health_a_select_a_code_and_a_clean_log(self):
         log, api = io.StringIO(), Api()
         srv = app.make_server(app.Service(ONE, api=api), 0, log=log)
+        srv.daemon_threads = False   # server_close() then waits for each call's thread, which writes its log line after answering
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{srv.server_address[1]}"
 
