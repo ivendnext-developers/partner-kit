@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/lucky_draw.md
 sample: samples/s44_lucky_draw
 request: -
-verified: run on our test bench 2026-10-23 · the retailer's own till sales and a return counted, drawn once, the draw refused before the last day and not repeated, walked in a browser as the campaign's manager · run on our test bench 2026-12-22: 26 kinds of till sale, order, layaway, change, cancel and return counted against the entries worked out by hand · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
+verified: run on our test bench 2026-10-23 · the retailer's own till sales and a return counted, drawn once, the draw refused before the last day and not repeated, walked in a browser as the campaign's manager · run on our test bench 2026-12-22: 27 kinds of till sale, order, layaway, change, cancel and return counted against the entries worked out by hand · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
 ---
 ## What you build
 A campaign record and two buttons on it: *Count entries* and *Draw winners*. Your service reads the campaign's till sales, counts each sale's entries net of its returns, an order once however it is changed or handed over, draws the winners and reserves, and writes the results on the campaign.

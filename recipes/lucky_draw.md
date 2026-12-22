@@ -92,13 +92,13 @@ The app writes the winners, and the retailer calls them. A Notification that the
 ## Limits
 
 - **Each sale is counted alone.** What is left over is not carried to the customer's next sale: with 200 for one entry, two sales of 150 give none. To add up a customer's sales, add them by customer in `draw.py` `entries_of` before the division, and change the campaign's words, the sale each result names and the till's line, which counts one sale.
-- **An order counts at its whole total**, a deposit paid or all of it, until it is canceled at the till. A layaway plan that is given up with nothing paid back, or closed to store credit, leaves no cancel document at the till, so it keeps its entries: check a winner's plan before the prize is handed over.
+- **An order counts at its whole total**, a deposit paid or all of it, until it is canceled at the till. A layaway plan that is given up with nothing paid back, or closed to store credit, leaves no cancel document at the till, so it keeps its entries: check a winner's plan before the prize is handed over. The till refuses to change an order once part of it is handed over; one changed in that state at a Desk register counts at its new version alone, without the part already handed over.
 - **Till sales only**: a Desk sale (Sales Invoice) or a web order does not count.
 - **Draw once every till has sent its sales**: a sale that reaches the retailer's iVendNext after the draw is not in it.
 - **One press reads the whole campaign.** On our test bench iVendNext answered 12,157 sales (2.7 MB) in under a fifth of a second to a service beside it. A press stops reading after 7 seconds and then writes nothing: split a campaign that large by till.
-- **Returns** count only from the till. A credit note made in Desk against the day's closing invoice takes no entries off.
+- **Returns** count only from the till, and only against their sale: goods brought back without the receipt take no entries off. A credit note made in Desk against the day's closing invoice takes no entries off.
 - **The app never draws twice**; the manager role cannot delete a campaign. A person with write on campaigns can still add or remove a result row in the form, or change a drawn campaign through the API, and a System Manager can delete one and draw again; the campaign's history (its version log) shows every such change. Give the manager role only to people you trust.
-- **A customer's entries** are not shown at the till or on the receipt.
+- **A customer's entries** are not shown at the till or on the receipt before release 27.1.0 (step 1), nor for an order or a layaway plan.
 - **Removing the app removes its campaigns.**
 - **Blank hours from UTC** reads as UTC: a retailer west of UTC sets it.
 - **The law.** A draw for customers may need a permit where you sell (a promotion permit in the UAE, for example), and some countries require a free way to enter; both are the retailer's. The app counts sales only.
