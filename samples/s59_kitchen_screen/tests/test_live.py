@@ -63,7 +63,7 @@ class LiveTest(unittest.TestCase):
             self.addCleanup(r.__exit__, None, None, None)
         self.addCleanup(setattr, sitesocket, "BACKOFF", self._backoff)
 
-    def start(self, name=None, key=fakesite.KEY, screens=None, site_key=None, **site):
+    def start(self, name=None, key=fakesite.KEY, screens=None, site_key=None, life_s=4, **site):
         self.site = fakesite.FakeSite(name=name, key=key, **site)
         self.addCleanup(self.site.stop)
         grill = F.screen("KSC-SCREEN-00001", number=1)
@@ -80,7 +80,7 @@ class LiveTest(unittest.TestCase):
         svc = app.Service({"IVN_LIBRARY_APP": APP, "KSC_PREFIX": "PP KSC", "KSC_PAGE_URL": F.PAGE}, store=store,
                           tenants=lambda url, key: self.shop)
         self.hub = live.Hub(svc)
-        self.http = live.Server(("127.0.0.1", 0), live.handler(self.hub, F.PAGE, heartbeat_s=0.3, life_s=4))
+        self.http = live.Server(("127.0.0.1", 0), live.handler(self.hub, F.PAGE, heartbeat_s=0.3, life_s=life_s))
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         self.addCleanup(self.http.server_close)
         self.addCleanup(self.http.shutdown)
@@ -95,7 +95,7 @@ class LiveTest(unittest.TestCase):
     def events(self, resp, until, seconds=4.0):
         """The events read from a line until one matches ``until`` (name, data) or ``seconds`` pass."""
         got, end = [], time.monotonic() + seconds
-        resp.fp.raw._sock.settimeout(0.5)
+        resp.fp.raw._sock.settimeout(5)      # one read that times out refuses every later one
         name = data = None
         while time.monotonic() < end:
             try:
@@ -302,7 +302,7 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(self.hub.names[self.site.site], "shop-moved.example.com")
 
     def test_v16_a_socket_refusing_its_right_name_does_not_re_read_the_desk_page_each_time(self):
-        self.start(name="shop-internal.example.com")
+        self.start(name="shop-internal.example.com", life_s=30)          # the line outlives the wait below on a slow machine
         r = self.open_line(link_for(self.site.site, "KSC-SCREEN-00001"))
         self.up(r)
         pages = self.site.pages

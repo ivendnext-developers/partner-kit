@@ -4,10 +4,14 @@
 import base64
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import os
 import pathlib
+import signal
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -105,6 +109,60 @@ class Service(unittest.TestCase):
                 app.settings(env)
         self.assertEqual(app.settings({"IVN_POINT_SECRET": "s", "PORT": "9000"})["port"], 9000)
         self.assertEqual(len(app.settings({"IVN_POINT_SECRET": "s"})["secrets"]), 1)
+
+
+@unittest.skipIf(os.name == "nt", "a platform's SIGTERM is not a Windows signal")
+class Stop(unittest.TestCase):
+    """A platform stops a container with SIGTERM, and kills it about 10 seconds later."""
+
+    def start(self):
+        proc = subprocess.Popen([sys.executable, str(HERE.parent / "service" / "app.py")], stdout=subprocess.PIPE, text=True,
+                                env={**os.environ, "IVN_POINT_SECRET": SECRET, "PORT": "0", "IVN_LIBRARY_APP": ""})
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        return proc, json.loads(proc.stdout.readline())["listening"]
+
+    def taken(self, port):
+        """A later connection was answered, so the service has taken the earlier one."""
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as r:
+            r.read()
+
+    def test_a_call_in_hand_at_sigterm_is_answered_and_the_exit_is_0(self):
+        proc, port = self.start()
+        body, ts = json.dumps({"context": CONTEXT}).encode(), str(int(time.time()))
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.putrequest("POST", "/point/hello")
+        for name, value in (("X-iVendNext-Timestamp", ts), ("X-iVendNext-Signature", sign(SECRET, ts, body)),
+                            ("Content-Length", str(len(body)))):
+            conn.putheader(name, value)
+        conn.endheaders()
+        conn.send(body[:10])                        # the call is in hand: the service is reading it
+        self.taken(port)
+        proc.send_signal(signal.SIGTERM)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            proc.wait(1.5)                          # it waits for the call
+        conn.send(body[10:])
+        r = conn.getresponse()
+        self.assertEqual((r.status, list(json.loads(r.read()))), (200, ["message"]))
+        self.assertEqual(proc.wait(5), 0)
+
+    def test_a_caller_that_never_finishes_does_not_hold_the_exit_until_the_kill(self):
+        proc, port = self.start()
+        slow = socket.create_connection(("127.0.0.1", port), timeout=5)
+        self.addCleanup(slow.close)
+        slow.sendall(b"POST /point/hello HTTP/1.0\r\n")
+        self.taken(port)
+        proc.send_signal(signal.SIGTERM)
+        end = time.monotonic() + 9.5
+        while proc.poll() is None and time.monotonic() < end:
+            try:
+                slow.sendall(b"x")                  # a byte now and then, so the handler's own 10 s never runs out
+            except OSError:
+                break
+            time.sleep(1)
+        self.assertEqual(proc.wait(max(0.1, end - time.monotonic())), 0)
 
 
 class Core(unittest.TestCase):
