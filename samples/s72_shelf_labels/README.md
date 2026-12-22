@@ -6,9 +6,9 @@ The till charges a new price the moment it changes. Prices change in several way
 
 Every hour this app's service reads each store's price list and makes one new **Item Label Printing** list for each store that has changes:
 
-- **What it lists:** each item and unit whose price row changed since the store's last *Price changes* list, plus the dated rows that started or ended since then. A price on a variant's template lists its variants. A row for one customer, one supplier or one lot never counts. A row dated for a later day counts on its day. What the last list already holds at the same price is not listed again.
+- **What it lists:** each item and unit whose price row changed since the store's last *Price changes* list, plus the dated rows that started or ended since then. A price on a variant's template lists its variants. A row for one customer, one supplier or one lot never counts, and the service never asks for one. A row dated for a later day counts on its day. What the last list already holds at the same price is not listed again.
 - **Which items:** only items the store has a stock record for (even one now at zero).
-- **The price:** what that store's till charges today. For an item sold in one unit, the price comes from the till's own pricer. For any other unit, it is the newest row in force today for that unit, else a row with no unit, else the unit price times the unit's size; a variant with no row takes its template's.
+- **The price:** what that store's till charges its walk-in customer today, before promotions. The unit a tap at the till rings (the item's *Default Sales Unit of Measure*, else its stock unit) takes the till's own answer. An item that some customer has a price of its own for is asked at each store's own till, because a store's walk-in customer (**Cash Customer** on its warehouse) may be one. A store with no till takes the general price. For any other unit, it is the newest row in force today for that unit, else a row with no unit, else the unit price times the unit's size; a variant with no row takes its template's.
 - **Each row:** quantity 1, the item's barcode for that unit (else its barcode with no unit), and the item's name.
 - **The list:** the store's label format, and **Price changes up to**, the moment the list covers changes up to. The app never changes a list after it makes it, so a printed list never grows.
 
@@ -52,7 +52,7 @@ What the app's role may do, and no more (`role_rights`):
 - read Warehouse, POS Profile, Item, Item Price, Bin (whether a store stocks an item), Thermal Label and System Settings (the site's time zone);
 - read and create label lists.
 
-It writes no price and no stock, and reads no customer and no sale. *PP SLP Labels* may read and print the lists, and pick a store or a label format, but change nothing.
+It writes no price and no stock, and reads no customer and no sale. Every price row it asks for is a general one, never one for a customer, a supplier or a lot. Of customers' prices it asks one thing, which items have one, and the answer is item codes alone. The till's answer is what a store charges its walk-in customer, which is its shelf price. *PP SLP Labels* may read and print the lists, and pick a store or a label format, but change nothing.
 
 ## Run it
 
@@ -72,6 +72,11 @@ The tests: `python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 't
 ## What it does not do
 
 - A promotion is worked out at the till, so it is not on these labels.
+- A change to a price made for a store's own walk-in customer makes no list by itself: print that label from the till. The label carries that price when the item's general price changes.
+- A walk-in customer with a price list of its own (or its customer group's) rings that list at the till. The labels follow the POS Profile's list.
+- In a unit other than the one a tap rings, the label carries the general price, even where the store's walk-in customer has a price of its own for that unit.
+- A pass has 15 minutes and makes its lists at the end. On the test bench, 100 stores with 1,000 changed items that all had a customer's price took a minute and a half; a chain that changes far more than that in one hour should do it in parts.
+- An item sold in a pack that has no price of its own (the till rings the unit price times its size) is listed in its unit when the unit price changes, not in its pack: print the pack's label at the till.
 - A price row deleted by hand leaves nothing to read: print that one label from the till, which uses the till's own price.
 - A weighed item's label carries a plain barcode here: the label that carries its price is printed at the scale, as today.
 - With Selling Settings' fallback to the default price list switched on, a change on the default list reaches only the stores whose own list prices the item.
@@ -84,6 +89,14 @@ The tests: `python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 't
 The app's prefix is a setting (`SLP_PREFIX`). `tools/manifest/rename.py` makes your copy in one step. The app keeps nothing of its own between passes, so a copy moves no records.
 
 ## Versions
+
+### 0.3.0
+
+- The service asks for no price made for one customer, one supplier or one lot. Earlier versions asked for every price row on the list and dropped those after they had arrived.
+- Each store's labels carry what that store's own till charges. Earlier versions asked one store's till for the whole price list, so where stores' walk-in customers have prices of their own, one store's labels could carry another's price. Labels already printed are not corrected by themselves: the [recipe](../../recipes/shelf_labels.md#print-a-stores-labels-again) shows how to print them again.
+- An item sold in a pack takes the till's own answer for the pack too.
+- The names in a read are cut by the length of the address as sent, which a site limits to 4,094 bytes.
+- No new right, field or role; a list made by an earlier version is where a store's next one starts. The service brings all of it to a site on manifest 0.2.0 as well.
 
 ### 0.1.0
 

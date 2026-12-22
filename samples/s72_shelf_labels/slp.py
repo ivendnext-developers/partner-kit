@@ -5,8 +5,8 @@ receipt fills) holding the items whose price changed for that store, at the pric
 store prints it with the list's own *Print Labels*, as it prints labels from receiving. Nobody presses anything to make
 the list.
 
-What counts as a change for a store (``changes_for``), on the store's price list (``store_list``), a row for a customer,
-a supplier or a lot never counting:
+What counts as a change for a store (``changes_for``), on the store's price list (``store_list``). Only general rows are
+read (``GENERAL``): a row for one customer, one supplier or one lot never leaves the retailer's site.
   - a price row changed since the store's last *Price changes* list (``modified`` after its *Price changes up to*),
     unless it is dated to start on a later day (it counts on its day);
   - a dated row that started after that list's day and by today (``valid_from``);
@@ -15,9 +15,11 @@ A store with no earlier list looks back ``FIRST_LOOK_S`` (a day), so an install 
 change on a variant's template lists its variants. Only items the store has a stock record for are listed (``Bin``),
 and a row the store's last list already holds at the same price is not listed again.
 
-The price on a label (``price_of``): an item sold in one unit only (no *Default Sales Unit of Measure* other than its
-stock unit) in its stock unit takes the till's own answer (``item_prices``, the till's pricer: today's dated row, a
-variant's template, the default list). Any other unit takes the dated rule the till's pricer follows: the newest row
+The price on a label (``price_of``): the unit a tap at the till rings (``tap_unit``: the item's *Default Sales Unit of
+Measure*, else its stock unit) takes the till's own answer (``item_prices``, the till's pricer: today's dated row, a
+variant's template, the default list, the price of the store's own walk-in customer). An item that some customer has a
+price of its own for is asked at each store's own till; any other item rings the same at every store on the list, and is
+asked once. Any other unit takes the dated rule the till's pricer follows: the newest row
 whose *from* is today or earlier and whose *to* is blank or today or later, for the unit, else with no unit, else the
 stock unit's price times the unit's conversion factor; a variant with none takes its template's. No price today: no
 label.
@@ -30,6 +32,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import urllib.parse
 
 LIST = "Item Label Printing"
 ROWS = "table_printing_detail"
@@ -38,11 +41,13 @@ HH_FORMAT = "custom_hh_default_label_format"     # iVendNext Handheld's per-stor
 FIRST_LOOK_S = 86400
 OVERLAP_S = 120                                   # a change is read from this long before the last mark
 DESC_MAX = 140
-CHUNK_BYTES = 2000                                # an `in` list's JSON stays under this, so a request line stays small
+CHUNK_BYTES = 2800                                # an `in` list stays under this AS SENT: a site refuses a line over 4,094 bytes
 PRICES_MAX = 500                                  # the till's item_prices answers 1 to 500 items a call
-PRICE_FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "valid_from", "valid_upto", "customer",
-                "supplier", "batch_no", "modified"]
-ITEM_FIELDS = ["name", "item_name", "stock_uom", "sales_uom", "disabled", "variant_of", "has_variants"]
+PRICE_FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "valid_from", "valid_upto", "modified"]
+# every read of a price asks for general rows alone: a customer's, a supplier's or a lot's own price stays on the site
+GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
+ITEM_FIELDS = ["name", "item_name", "stock_uom", "sales_uom", "disabled", "variant_of", "has_variants", "has_serial_no",
+               "custom_is_weighted_item"]
 WAREHOUSE_FIELDS = ["name", "disabled", "custom_is_retail_store", "custom_selling_price_list"]   # + FORMAT_FIELD
 PROFILE_FIELDS = ["name", "warehouse", "selling_price_list", "disabled"]
 STAMP = "%Y-%m-%d %H:%M:%S.%f"          # to the microsecond, as the site keeps a time
@@ -87,14 +92,16 @@ def day(value) -> datetime.date | None:
 
 
 def chunks(codes: list, most: int | None = None, by_bytes: bool = True) -> list:
-    """``codes`` in groups whose JSON stays under ``CHUNK_BYTES`` (a request line) and at most ``most`` each; a POST
-    body is cut by count only (``by_bytes`` False)."""
-    out, cur = [], []
+    """``codes`` in groups that stay under ``CHUNK_BYTES`` as the address carries them (a quote is three bytes there)
+    and at most ``most`` each; a POST body is cut by count only (``by_bytes`` False)."""
+    out, cur, size = [], [], 0
     for c in codes:
-        if cur and ((by_bytes and len(json.dumps(cur + [c])) > CHUNK_BYTES) or (most and len(cur) >= most)):
+        more = len(urllib.parse.quote_plus(json.dumps(c) + ", "))
+        if cur and ((by_bytes and size + more > CHUNK_BYTES) or (most and len(cur) >= most)):
             out.append(cur)
-            cur = []
+            cur, size = [], 0
         cur.append(c)
+        size += more
     return out + ([cur] if cur else [])
 
 
@@ -142,11 +149,6 @@ def since_of(last, now: datetime.datetime) -> datetime.datetime:
     return when(last) or now - datetime.timedelta(seconds=FIRST_LOOK_S)
 
 
-def counts(row: dict) -> bool:
-    """A general price row of the list: never one for a customer, a supplier or a lot."""
-    return bool(row.get("item_code")) and not (row.get("customer") or row.get("supplier") or row.get("batch_no"))
-
-
 def changes_for(rows: list, since: datetime.datetime, today: datetime.date) -> set:
     """The (item, unit) pairs whose price on a label may now be wrong, from the list's price rows. A row's change is
     read from ``OVERLAP_S`` before the last list's mark: a save stamped just before a pass and kept just after it is
@@ -154,7 +156,7 @@ def changes_for(rows: list, since: datetime.datetime, today: datetime.date) -> s
     first, edge = since.date(), since - datetime.timedelta(seconds=OVERLAP_S)
     out = set()
     for r in rows:
-        if not counts(r):
+        if not r.get("item_code"):
             continue
         start, end = day(r.get("valid_from")), day(r.get("valid_upto"))
         # a row dated for a later day waits for its day: today's label would show a price the till does not charge yet
@@ -181,7 +183,7 @@ def with_variants(pairs: set, variants: dict) -> set:
 
 
 def _in_force(rows: list, today: datetime.date) -> list:
-    return [r for r in rows if counts(r) and (day(r.get("valid_from")) or datetime.date.min) <= today
+    return [r for r in rows if (day(r.get("valid_from")) or datetime.date.min) <= today
             and (day(r.get("valid_upto")) or datetime.date.max) >= today]
 
 
@@ -207,16 +209,26 @@ def dated_price(rows: list, uom: str, stock: str, factor, today: datetime.date):
     return None
 
 
-def one_unit(item: dict, uom: str) -> bool:
-    """The till's own answer prices it: sold in its stock unit only, and this is that unit."""
-    stock = item.get("stock_uom") or ""
-    return bool(stock) and uom in ("", stock) and (item.get("sales_uom") or stock) == stock
+def tap_unit(item: dict, factors: dict) -> str:
+    """The unit a tap at the till rings, which is the one ``item_prices`` prices: the item's *Default Sales Unit of
+    Measure* when the till sells in it (not weighed, not serial-numbered, in the item's own unit table), else its stock
+    unit. The till's rule, as S80's ``unit_of`` reads it (a set keeps its stock unit too, and has no stock record, so
+    it is never on a list)."""
+    stock, sales = item.get("stock_uom") or "", (item.get("sales_uom") or "").strip()
+    if not sales or int(item.get("has_serial_no") or 0) or int(item.get("custom_is_weighted_item") or 0):
+        return stock
+    return sales if (item["name"], sales) in factors else stock
+
+
+def rung(item: dict, uom: str, factors: dict) -> bool:
+    """The till's own answer prices this unit: it is the one a tap rings (a row with no unit is the stock unit's)."""
+    return bool(item.get("stock_uom")) and (uom or item["stock_uom"]) == tap_unit(item, factors)
 
 
 def price_of(item: dict, uom: str, till_prices: dict, rows: dict, factors: dict, today: datetime.date):
-    """The price on the label: the till's own for a one-unit item (0 there means no price), else the dated rule on the
-    item's rows, else on its template's rows (a variant priced at its template)."""
-    if one_unit(item, uom) and item["name"] in till_prices:
+    """The price on the label: the till's own for the unit a tap rings (0 there means no price), else the dated rule on
+    the item's rows, else on its template's rows (a variant priced at its template)."""
+    if rung(item, uom, factors) and item["name"] in till_prices:
         rate = till_prices[item["name"]]
         return rate if rate else None
     stock = item.get("stock_uom") or ""
