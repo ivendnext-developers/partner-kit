@@ -237,6 +237,11 @@ class OffAndOn(Base):
         self.assertEqual((self.shop.sells("A"), self.shop.sells("B")), ("7.80", "5.99"))        # 6 x 1.3 · the person's
         self.assertEqual(self.shop.said["R"], says("held", "B"))
 
+    def test_a_rule_that_was_off_before_this_version_says_so(self):
+        self.shop._rules.append({**rule("old", tgt="WHOLESALE", enabled=0), "service_note": DONE})
+        self.one_pass()
+        self.assertEqual(self.shop.said["old"], "Switched off.")
+
     def test_a_restart_while_off_says_the_same(self):
         self.switch(0)
         said, n = self.shop.said["R"], len(self.shop.writes)
@@ -352,15 +357,15 @@ class OneDay(Base):
         self.assertEqual({r["note"]: (r["name"], r["price_list_rate"]) for r in self.shop.at("SELL")},
                          {"PP-DPL new b1": (rows["b1"], "12.50"), "PP-DPL new b2": (rows["b2"], "15.00")})
 
-    def test_two_costs_that_swap_their_days(self):
-        self.shop.put("BUY", "A", 10.0, name="b1", valid_from=day(-10))
-        self.shop.put("BUY", "A", 12.0, name="b2", valid_from=day(-5))
-        self.one_pass("b1", "b2")
-        self.shop.person("b1", valid_from=day(-5))
-        self.shop.person("b2", valid_from=day(-3))
+    def test_costs_that_each_take_the_next_ones_day(self):
+        for n, d in (("b1", -10), ("b2", -5), ("b3", -3)):
+            self.shop.put("BUY", "A", 10.0, name=n, valid_from=day(d))
+        self.one_pass("b1", "b2", "b3")
+        for n, d in (("b1", -5), ("b2", -3), ("b3", -1)):
+            self.shop.person(n, valid_from=day(d))
         self.svc.load()
-        self.event("b1")                              # one event, once: the site refuses the first write until the second is made
-        self.assertEqual({r["note"]: r["valid_from"] for r in self.shop.at("SELL")}, {"PP-DPL R b1": day(-5), "PP-DPL R b2": day(-3)})
+        self.event("b1")                              # one event, once: the site refuses each write until the next row has moved
+        self.assertEqual({r["note"]: r["valid_from"] for r in self.shop.at("SELL")}, {f"PP-DPL R {n}": day(d) for n, d in (("b1", -5), ("b2", -3), ("b3", -1))})
 
     def test_next_months_cost_deleted_while_another_price_starts_yesterday(self):
         self.shop.put("BUY", "A", 10.0, name="b1", valid_from=day(-1))
@@ -481,6 +486,19 @@ class ByHand(Base):
         self.shop.person("b1", price_list_rate=11.0)
         self.one_pass("mine", "b1")
         self.assertEqual([self.shop.sells(on=d) for d in (0, 6, 7, 14, 15)], ["16.50", "16.50", "9.99", "9.99", "16.50"])
+
+    def test_next_weeks_price_is_named_from_the_day_it_starts(self):
+        self.shop.put("SELL", "A", 9.99, name="mine", valid_from=day(3))
+        self.one_pass("mine")
+        self.assertEqual(self.shop.said["R"], DONE)
+        self.svc.today = day(3)
+        self.one_pass()
+        self.assertEqual(self.shop.said["R"], says("held", "A"))
+
+    def test_our_price_deleted_by_hand_is_written_again(self):
+        del self.shop.data[self.ours["name"]]
+        self.one_pass(self.ours["name"])
+        self.assertEqual((self.shop.sells(), self.shop.said["R"]), ("15.00", DONE))
 
     def test_a_hand_price_with_no_end_holds_next_months_cost_too(self):
         self.shop.put("BUY", "A", 11.0, name="b2", valid_from=day(6))

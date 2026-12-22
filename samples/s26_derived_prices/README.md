@@ -60,7 +60,7 @@ At the bottom of each rule, *What the service says*:
 - **What the service says** is written after every pass, not only after a whole list. It names a price set by hand on an ordinary day, and says *Switched off* for a rule that is off.
 - The record type has a plain name in Desk: *Derived price rule*.
 - **A cost file of thousands keeps no other retailer waiting** (the hosted form): one retailer gets at most four minutes of a pass, its feed included, and the next pass goes on. The events of one save read its row once. Rules that share their two lists read the source list once, so 30,000 prices under 40 rules take about 1,500 reads after a restart, not 18,000.
-- When more than one copy of the service runs, a rule's names can lag until that copy restarts: each copy knows the events that it handled. The prices never depend on it.
+- When more than one copy of the service runs, a rule's names can lag until that copy restarts: each copy knows the events that it handled. In the same way, a price deleted by hand that another copy had noted goes back to its rule only at that item's next change, or when the rule is switched off and on again.
 - A long list of names is cut by its length in the address, so item codes in any script fit a customer's site (4,094 bytes).
 - If you run the service yourself, keep your state file: the first pass works every list out again and writes only what differs.
 

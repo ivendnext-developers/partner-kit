@@ -209,6 +209,8 @@ class Service:
                       "said (rule text primary key, words text)",
                       "saved (item text primary key, modified text)", "place (what text primary key, value text)"):
             db.execute(f"create table if not exists {table}")
+        db.execute("create index if not exists facts_item on facts (list, item)")
+        db.execute("create index if not exists facts_row on facts (row)")
         self.rules: dict[str, P.Rule] = {}
         self.refused: list[dict] = []
         self.parents: dict[str, str] = {}
@@ -313,8 +315,9 @@ class Service:
             if now and not self._over(s):
                 self._hold(rep, target, rule, s, now)
             for r in hand:
-                if r is not now and not self._over(r):          # kept in mind, not said: deleting it moves ours too
-                    self._fact(target, s["item_code"], r["name"], rule.name, "near")
+                if r is not now and not self._over(r):          # kept in mind, not said: deleting it moves ours too, and from
+                    since = _day(r.get("valid_from"))               # the day it starts it is named
+                    self._fact(target, s["item_code"], r["name"], rule.name, "near", _plus(since, -1) if since > self.today else None)
             if start and start <= (_day(s.get("valid_upto")) or FAR):
                 jobs.append([s, rule, own, start])
                 at.setdefault(start, _day(s.get("valid_upto")))
@@ -344,17 +347,21 @@ class Service:
                 name = self._put(target, *j, rows, rep)
                 used.add(name) if name else left.append(j)
             if len(left) == len(jobs):
-                for s, rule, _, _ in left:
-                    kind = "old" if self._sells(rows, s) else "none"
-                    self._fact(target, s["item_code"], s["name"], rule.name, kind, self.today)       # tried again tomorrow
-                    rep["refused"].append({"rule": rule.name, "item": s["item_code"], "uom": s["uom"], "list": target})
                 break
             jobs = left
 
+        for name in used & set(rows):               # ours too: deleted by hand, it is written again
+            if not self._over(rows[name]):
+                self._fact(target, rows[name]["item_code"], name, "", "near")
         spare = [r for r in rows.values() if self._ours(r) and r["name"] not in used and r["item_code"] in items]
         standing = self.shop.by_name({P.stamp_source(r["note"]) for r in spare}) if spare else {}
         for r in sorted(spare, key=lambda r: (_day(r.get("valid_from")), r["name"])):
             self._spare(target, r, rule_of[r["item_code"]], standing.get(P.stamp_source(r["note"])), rows, used, rep)
+        for job in jobs:                            # once more, now that a row nothing makes may have given up the day
+            s, rule = job[:2]
+            if not self._put(target, *job, rows, rep):
+                self._fact(target, s["item_code"], s["name"], rule.name, "old" if self._sells(rows, s) else "none", self.today)    # tried again tomorrow
+                rep["refused"].append({"rule": rule.name, "item": s["item_code"], "uom": s["uom"], "list": target})
         for lst in sorted({r.target for r in self.rules.values() if r.source == target}):
             self.settle(lst, items, rep, depth=depth + 1)      # our own writes make no event: carry them down the chain
         if self.dry is None:                        # last, when every price is written: a pass cut short finds the old facts again
@@ -644,7 +651,7 @@ class Service:
                     if note.startswith("Running"):          # still being worked out: it keeps its words until that is done
                         continue
                     first, tail = "Running.", ""
-            elif swept and (tail or last):                  # one never switched on is left alone: someone is filling it in
+            elif swept and (tail or last or note):          # one with nothing to say is left alone: someone is filling it in
                 first = "Switched off."
             else:
                 continue
