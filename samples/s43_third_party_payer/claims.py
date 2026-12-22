@@ -54,7 +54,7 @@ FLOW = {
     READY: (SUBMITTED, RESUBMITTED, INCOMPLETE, RETURNED),
     SUBMITTED: (ACCEPTED, REJECTED, PAID, SHORT),
     ACCEPTED: (PAID, SHORT, REJECTED),
-    REJECTED: (READY, BILLED),
+    REJECTED: (READY, BILLED, PAID),    # Paid: a payer that pays all of it after it had rejected it
     RESUBMITTED: (ACCEPTED, REJECTED, PAID, SHORT),
     SHORT: (BILLED, PAID),
     PAID: (),
@@ -63,6 +63,10 @@ FLOW = {
 }
 LINE_FIELDS = ("line_id", "line_no", "item_code", "gtin", "qty", "uom", "amount", "payer_share", "patient_share", "dose",
                "frequency")
+# what of a claim, beside its lines, a claims file and the marking of it need
+FILE_HEAD = ("name", "claim_ref", "status", "payer", "sale_doctype", "sale", "sale_date", "store", "member_number", "card_serial",
+             "policy_number", "prescription", "prescriber", "prescriber_licence", "payer_share", "received", "returns",
+             "resubmissions", "batch", "creation", "modified")
 FILE_COLUMNS = ("claim_ref", "sale_date", "store", "member_number", "card_serial", "policy_number", "prescription",
                 "prescriber", "prescriber_licence", "line", "item_code", "gtin", "qty", "uom", "dose", "frequency",
                 "amount", "payer_share", "patient_share")
@@ -141,7 +145,8 @@ def apply_return(claim: dict, split: dict) -> dict:
         l["returned_qty"] = str(D(l.get("returned_qty")) + D(b["qty"]))
         l["payer_back"] = str(D(l.get("payer_back")) + D(b["payer_back"]))
     claim["payer_share"] = str(sum((D(l["payer_share"]) - D(l.get("payer_back")) for l in claim["lines"]), ZERO))
-    if D(claim["payer_share"]) <= 0 and claim["status"] in (READY, INCOMPLETE):
+    if D(claim["payer_share"]) <= 0 and (claim["status"] in (READY, INCOMPLETE) or
+                                         claim["status"] == REJECTED and not D(claim.get("received"))):
         claim["status"] = RETURNED          # by what the payer is still owed, never by units (a return counts in its own)
     return claim
 
@@ -154,12 +159,15 @@ def move(claim: dict, to: str, **why) -> dict:
         raise ValueError(f"A claim that is {claim['status']} cannot become {to}.")
     if to == REJECTED and not why.get("reason"):
         raise ValueError("A rejected claim keeps the payer's reason.")
+    if to == READY and claim.get("lines") and D(claim.get("payer_share")) <= 0:
+        raise ValueError("Nothing is left to claim: all of it came back.")
     if to == READY and what_is_missing(claim, why.get("payer") or {}):
         raise ValueError("The claim still lacks: " + "; ".join(what_is_missing(claim, why["payer"])) + ".")
     if to == BILLED:
         due = D(claim["payer_share"]) - D(claim.get("received"))
         if due <= 0:
-            raise ValueError("Nothing is left to bill back to the patient.")
+            raise ValueError("Nothing is left to bill back to the patient." + (
+                " Press Settle as it stands to close the claim." if claim["status"] == SHORT else ""))
         claim["billed_back"] = str(due)
     if to == REJECTED:
         claim["rejection_reason"] = why["reason"]
@@ -298,11 +306,13 @@ def settle(claim: dict, paid, rejected: bool = False, reason: str | None = None)
     due = D(claim["payer_share"]) - D(claim["received"])
     to = REJECTED if rejected and D(paid) == 0 else (PAID if due <= 0 else SHORT)
     if to == claim["status"] == SHORT:
-        return f"{SHORT} (still {due} due)"
+        return f"{SHORT} (still {money(due)} due)"
     try:
         move(claim, to, reason=reason or "rejected by the payer")
     except ValueError:
         return f"{to} recorded on a claim that is {claim['status']}: check it"
+    if to == REJECTED and D(claim["payer_share"]) <= 0 and not D(claim["received"]):      # all of it came back meanwhile
+        claim["status"] = to = RETURNED
     return to + (" (paid more than was due)" if due < 0 else "")
 
 

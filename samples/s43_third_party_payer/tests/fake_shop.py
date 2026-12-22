@@ -68,9 +68,25 @@ class FakeShop:
         if self.fail:
             raise app.ShopUnreadable("down")
 
-    def get_list(self, url, key, doctype, fields, filters=None, limit=0):
+    def get_list(self, url, key, doctype, fields, filters=None, limit=0, order=None):
+        """A field of the lines (``lines.paid as paid``) answers a row for each line, and only the lines a filter on the
+        lines' own fields keeps, as the store's list read does."""
         self._down(("list", doctype, filters))
-        return [{f: copy.deepcopy(r.get(f)) for f in fields} for r in self.rows(doctype) if self._match(r, filters)]
+        have = [r for r in self.rows(doctype) if self._match(r, filters)]
+        if order:
+            f, _, way = order.partition(" ")
+            have.sort(key=lambda r: str(r.get(f) or ""), reverse=way == "desc")
+        own, of_lines = [f for f in fields if not f.startswith("lines.")], [f[6:].split(" as ") for f in fields if f.startswith("lines.")]
+        on_lines, out = [f[1:] for f in filters or [] if len(f) == 4], []
+        for r in have:
+            head = {f: copy.deepcopy(r.get(f)) for f in own}
+            if of_lines:
+                lines = [dict(l, idx=i) for i, l in enumerate(r.get("lines") or [], 1)]
+                out += [head | {name: copy.deepcopy(l.get(f)) for f, name in of_lines}
+                        for l in [l for l in lines if self._match(l, on_lines)] or [{}]]
+            else:
+                out.append(head)
+        return out[:limit] if limit else out
 
     def get_one(self, url, key, doctype, name):
         self._down(("one", doctype, name))
@@ -82,7 +98,7 @@ class FakeShop:
         name = doc.get("claim_ref") if doctype == f"{P} Claim" else doc.get("name") or f"{doctype[-5:]}-{next(self.seq)}"
         if self.find(doctype, name):
             return {"duplicate": True}
-        rec = dict(copy.deepcopy(doc), name=name, modified="2026-10-23 11:00:00.000000")
+        rec = dict(copy.deepcopy(doc), name=name, modified="2026-10-23 11:00:00.000000", creation=f"2026-10-23 11:00:00.{next(self.seq):06d}")
         for i, l in enumerate(rec.get("lines") or []):
             l.setdefault("name", f"{name}-row{i + 1}")
         self.rows(doctype).append(rec)

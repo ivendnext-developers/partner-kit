@@ -32,7 +32,7 @@ The page is the contract; this recipe is the order to build it in.
    - **the records the retailer fills:**
      - `<PREFIX> Payer`, each linked to the payer's Customer record: the door books what the payer owes against it;
      - `<PREFIX> Plan`: the co-pay rules, a price list, a formulary;
-     - `<PREFIX> Formulary`: rows by item or item group (covered, extra-item pay a unit, most units on a sale);
+     - `<PREFIX> Formulary`: rows by item or item group (covered, extra-item pay a unit, most units on a sale: count the item over all the sale's lines, because the till makes a line for each lot);
      - `<PREFIX> Member`: a customer's policy, member number and card serial;
    - **the records your service writes:** `<PREFIX> Claim`, named by its claim reference (`autoname:
      field:claim_ref`), so a sale is never claimed twice; `<PREFIX> Claim Batch` (the claims file);
@@ -89,10 +89,11 @@ The page is the contract; this recipe is the order to build it in.
 7. **Give your share back on a return**, never the customer's (payer page §4c): the till's Returns works out each
    returned line's share and books a `Return` journal. Read the return from the feed, then its payer record, and
    reduce the claim's lines by each record line's `back`, once.
-8. **Bill a rejected claim** back to the customer through `/api/method/ivendnext_mpos.api.v1.payer_bill_back` (`sale`, `claim_ref`, `amount` in the company's currency, `reason`). Call it as a user who has `bill_back_role`, or the retailer's accounts role. It answers `{"journal": …}`. The same sale, claim, reason and amount answer the same journal. iVendNext bills a till sale back only once the sale is posted (at the day's close, where the retailer posts then). The customer then owes it, and the till's *Take a payment* lists that invoice for them.
+8. **Bill a rejected claim** back to the customer. Before you work out the amount, read the claim's remittance lines as they are saved and the sale's returns as they are booked (`service/app.py`, `as_it_stands`): a clerk corrects a line and goes straight to the claim, and goods come back after the last *Build claims*. When something changed, bill nothing and say what to press first. Then call `/api/method/ivendnext_mpos.api.v1.payer_bill_back` (`sale`, `claim_ref`, `amount` in the company's currency, `reason`). Call it as a user who has `bill_back_role`, or the retailer's accounts role. It answers `{"journal": …}`. The same sale, claim, reason and amount answer the same journal. iVendNext bills a till sale back only once the sale is posted (at the day's close, where the retailer posts then). The customer then owes it, and the till's *Take a payment* lists that invoice for them.
 9. **File and follow:**
    - the claims file: one row for each claim line. Each claim is named by its sale's number, and each line by its position on the sale, with the line's dose and frequency from the till's line details *Dose* and *Frequency* where the store has them;
    - the remittance, matched line by line (paid, short paid, rejected, unmatched). The clerk types or scans the sale's number in the line's *Claim* box and picks the claim. Desk's search skips a *Dynamic Link* (a plain *Link* it reads), so the manifest shows the claim's *Sale* as text (`property_setters`: `fieldtype`, *Read Only*; both types are stored alike). Count each remittance once on a claim: keep what it paid on the claim, in the same save as what the claim has received (`claims.py`, `count`), because a clerk presses **Match** again after a slow press or a corrected line;
+   - the marking of a file's claims as sent, which a slow store can cut off: the next press finds the claims the last file already holds, marks them and makes no second file of them (`service/app.py`, `make_file`);
    - a claim's moves, refused in words when its flow does not allow them.
 10. **Write a payer's link** (a partner's work, for each market): read the same claims, and send them in the payer's
    format (NPHIES' FHIR, eClaimLink, Shafafiya, NHIA's form). The payer's data set says what a claim needs (GTIN,

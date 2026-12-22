@@ -176,7 +176,7 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
     limit = D(plan.get("invoice_upper_limit"))
     cap = D(plan.get("max_patient_amount"))
     every = plan.get("covers", FORMULARY_ONLY) == EVERY_ITEM
-    out, cov = [], []
+    out, cov, taken = [], [], {}        # taken: the stock units of each item the plan has covered so far on this sale
     for line in request.get("lines") or []:
         item = line.get("item_code")
         net = D(line.get("amount"))
@@ -199,18 +199,19 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
             res.update(reason="not_covered", message=WORDS["not_covered"].format(item=item, **names))
             out.append((res, net, ZERO, ZERO, ZERO))
             continue
-        max_qty = D((row or {}).get("max_qty"))
-        cqty = min(stock_qty, max_qty) if max_qty > 0 else stock_qty
+        max_qty = D((row or {}).get("max_qty"))     # over the whole sale: two lots, or two units, of an item are two lines
+        cqty = min(stock_qty, max(max_qty - taken.get(item, ZERO), ZERO)) if max_qty > 0 else stock_qty
+        taken[item] = taken.get(item, ZERO) + cqty
         if max_qty > 0:
             res["qty_limit"] = str(max_qty)
             if cqty < stock_qty:
                 res.update(reason="over_limit", message=WORDS["over_limit"].format(item=item, limit=max_qty, **names))
-        f = cqty / stock_qty
-        n, g = net * f, gross * f
+        n, g = net * cqty / stock_qty, gross * cqty / stock_qty
         x = min(D((row or {}).get("extra_pay")) * cqty, n)
-        res.update(covered=True, covered_qty=str(cqty), extra_pay=str(_q(x, places)))
+        res.update(covered=cqty > 0, covered_qty=str(cqty), extra_pay=str(_q(x, places)))
         out.append((res, net, n - x, g - x, x))
-        cov.append(len(out) - 1)
+        if cqty > 0:
+            cov.append(len(out) - 1)
 
     w_n = sum((o[2] for o in out), ZERO)          # covered amount, after the discount, extra-item pay out
     w_g = sum((o[3] for o in out), ZERO)          # the same before the discount

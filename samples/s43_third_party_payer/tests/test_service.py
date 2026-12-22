@@ -517,7 +517,7 @@ class Claims(Base):
         lists = [c for c in self.shop.calls if c[0] == "list" and c[1] in ("POS Invoice", "Sales Invoice")]
         self.assertEqual(len(lists), 6)                 # 250 POS names in three reads, 181 in two, one Desk invoice
         self.assertEqual(len([c for c in self.shop.calls if c == ("feed", "events")]), 2)
-        self.assertTrue(all(len(c[2][0][2]) <= app.NAMES_PER_READ for c in lists))
+        self.assertEqual(max(len(c[2][0][2]) for c in lists), 121)     # names of 23 bytes in the address
 
     def test_the_claim_carries_each_lines_position_dose_and_frequency_from_the_sales_line_details(self):
         # the walk's file had internal row ids in *line* and empty dose and frequency: the till's line details (rxc's
@@ -1187,6 +1187,9 @@ class CountedOnce(Base):
         self.match("R1")
         self.is_("A", "Paid", 100)
         self.assertEqual(r["lines"][0]["result"], "Paid")
+        r["lines"][0]["paid"] = 70                          # and paid in part, it is short paid, not rejected
+        self.match("R1")
+        self.is_("A", "Short paid", 70)
 
     def test_a_rejection_ticked_by_mistake_and_made_ready_is_put_right_whole(self):
         r = self.remit("R1", ("A", "ticked by mistake"))
@@ -1356,6 +1359,370 @@ class CountedOnce(Base):
         self.is_("A", "Short paid", 60)
         self.is_("B", "Short paid", 30)
         self.assertEqual(r["status"], "Matched")
+
+
+class AsTheyStand(Base):
+    """What a bill, a settlement and a claims file read when pressed: the remittances' lines as saved, and the returns
+    booked, whether or not **Match** or **Build claims** was pressed since. Each sale is 100.00 to claim, 50.00 a unit."""
+
+    remit, bill, settle, match = CountedOnce.remit, CountedOnce.bill, CountedOnce.settle, CountedOnce.match
+    claim, is_, build = CountedOnce.claim, CountedOnce.is_, Claims.build
+
+    def setUp(self):
+        super().setUp()
+        for n in "AB":
+            self.shop.book(n, [{"name": f"{n}1", "item_code": "PHD-AMOX-500", "qty": 2, "uom": "Nos", "payer_share": "100.00",
+                                "patient_share": "20.00", "payer_covered_qty": 2, "barcode": "0612345678901"}], payer_claim_ref=f"GEN-{n}")
+        self.build()
+
+    def give_back(self, n, name, qty=1, **kw):
+        self.shop.book(name, [{"name": f"{name}1", "item_code": "PHD-AMOX-500", "qty": -qty, "uom": "Nos", "pos_invoice_item": f"{n}1",
+                               "payer_back": f"-{50 * qty}.00"}], is_return=1, return_against=n, payer_claim_ref=f"GEN-{n}", **kw)
+
+    def file(self):
+        return self.call("/icp/press/file", press("PP ICP Payer", "GEN-INS"), "file")[1]["message"]["body"]
+
+    def rows(self, i=-1):
+        return {r["claim_ref"]: r["payer_share"] for r in csv.DictReader(io.StringIO(self.shop.rows("PP ICP Claim Batch")[i]["csv"]))}
+
+    def billed(self, n="A"):
+        return self.call("/icp/press/billback", press("PP ICP Claim", f"GEN-{n}"), "billback")[1]["message"]["body"]
+
+    def test_a_line_corrected_and_not_matched_is_not_billed_or_settled(self):
+        self.file()
+        for to, due in ((65, "35.00"), (75, "25.00"), (100, None)):
+            for press_it, done, to_do in ((self.billed, "billed", "bill"), (self.settle, "settled", "settle")):
+                with self.subTest(to=to, press=done):
+                    self.setUp()
+                    self.file()
+                    r = self.remit("R1", ("A", 70))
+                    self.match("R1")
+                    r["lines"][0]["paid"] = to
+                    want = (f"Nothing was {done}: R1 has a line for this claim that is not matched as it stands now. Open R1, press "
+                            f"Match, then press again if it is still to {to_do}.")
+                    self.assertEqual([press_it(), press_it()], [want, want])
+                    self.is_("A", "Short paid", 70)
+                    self.assertEqual(self.shop.billed, [])
+                    self.match("R1")
+                    self.assertEqual(self.bill() if done == "billed" else self.settle(),
+                                     due if done == "billed" else "A is Paid." if due else "Only a short-paid claim is settled as it stands.")
+                    self.assertEqual(Decimal(str(self.claim()["received"])), to)
+
+    def test_a_line_added_moved_or_rejected_since_waits_for_match_too(self):
+        self.file()
+        r = self.remit("R1", ("A", 60))
+        self.match("R1")
+        new = self.remit("R2", ("A", 40))
+        self.assertIn("R2 has a line for this claim", self.billed())
+        self.shop.rows("PP ICP Remittance").remove(new)
+        r["lines"][0]["claim_ref"] = "GEN-B"                        # it names this claim no more
+        self.assertIn("R1 has a line for this claim", self.billed())
+        r["lines"][0].update(claim_ref="GEN-A", paid=0, rejected=1)
+        self.assertIn("R1 has a line for this claim", self.settle())
+        r["lines"][0].update(paid=60, rejected=0)
+        self.remit("R3", ("A", 40), payer="OTHER")                 # another payer's is never counted, so never waited for
+        self.assertEqual(self.bill(), "40.00")
+
+    def test_a_line_corrected_after_the_bill_is_said_and_bills_nothing_more(self):
+        self.file()
+        r = self.remit("R1", ("A", 70))
+        self.match("R1")
+        self.assertEqual(self.billed(), "30.00 is owed by the customer again, on their own sale.")
+        r["lines"][0]["paid"] = 65
+        self.assertIn("R1 has a line for this claim", self.billed())
+        self.assertIn("Received was 70.00, now 65.00, already billed to the customer: check it", self.match("R1"))
+        self.assertEqual(self.billed(), "A claim that is Billed to patient cannot become Billed to patient.")
+        self.assertEqual(len(self.shop.billed), 1)
+
+    def test_goods_that_came_back_are_never_billed(self):
+        for back, paid, due in ((2, 0, None), (1, 0, "50.00"), (1, 30, "20.00"), (1, 70, None)):
+            for built in (0, 1):
+                with self.subTest(back=back, paid=paid, built=built):
+                    self.setUp()
+                    self.file()
+                    self.remit("R1", ("A", paid or "not covered"))
+                    self.match("R1")
+                    self.give_back("A", "A-RET", back)
+                    if built:
+                        self.build()
+                    else:
+                        self.assertEqual(self.billed(), f"Nothing was billed: A: the payer's share was 100.00, now {100 - 50 * back}.00. "
+                                         "Check the claim, then press again if it is still to bill.")
+                    self.assertEqual(self.bill(), due)
+                    self.assertEqual(self.claim()["payer_share"], f"{100 - 50 * back}.00")
+                    self.build()                                    # the feed brings the same return: it counts once
+                    self.assertEqual(self.claim()["payer_share"], f"{100 - 50 * back}.00")
+
+    def test_a_return_and_a_line_not_matched_are_both_put_right_before_the_bill(self):
+        self.file()
+        r = self.remit("R1", ("A", 20))
+        self.match("R1")
+        r["lines"][0]["paid"] = 30
+        self.give_back("A", "A-RET")
+        self.assertIn("the payer's share was 100.00, now 50.00", self.billed())
+        self.assertIn("press Match", self.billed())
+        self.match("R1")
+        self.assertEqual(self.bill(), "20.00")                      # 100 less 50 that came back, less 30 paid
+
+    def test_a_return_the_payer_paid_nothing_of_and_a_cancelled_one_hold_nothing_up(self):
+        self.file()
+        self.remit("R1", ("A", 70))
+        self.match("R1")
+        self.give_back("A", "A-RET1", 0)
+        self.give_back("A", "A-RET2", docstatus=2)
+        self.assertEqual(self.bill(), "30.00")
+
+    def test_the_file_never_asks_for_goods_that_came_back(self):
+        self.give_back("A", "A-RET")
+        self.give_back("B", "B-RET", 2)
+        self.assertIn("1 claims in ", self.file())
+        self.assertEqual(self.rows(), {"A": "50.00"})
+        self.assertEqual([self.claim(n)["status"] for n in "AB"], ["Submitted", "Returned"])
+        self.build()
+        self.assertEqual([self.claim(n)["payer_share"] for n in "AB"], ["50.00", "0.00"])
+
+    def test_the_file_never_asks_for_goods_that_came_back_and_says_none_when_none_did(self):
+        self.give_back("A", "A-RET")
+        self.build()                                                # already on its claim
+        self.assertNotIn("Returns", self.file())
+        self.assertEqual(self.rows(), {"A": "50.00", "B": "100.00"})
+
+    def test_a_sale_whose_booking_alone_was_cancelled_is_taken_out_of_the_file(self):
+        self.shop.record_of("B").update(journal=None)
+        self.assertIn("1 taken out: their sale was cancelled.", self.file())
+        self.assertEqual((self.rows(), self.claim("B")["status"]), ({"A": "100.00"}, "Returned"))
+
+    def test_only_the_newest_file_is_looked_at(self):
+        """An earlier file names a claim that was rejected and is sent again: it is not one a press left behind."""
+        self.shop.add("PP ICP Claim Batch", name="OLD", payer="GEN-INS", creation="2026-10-01 10:00:00", csv="claim_ref\nA\n")
+        self.shop.add("PP ICP Claim Batch", name="NEW", payer="GEN-INS", creation="2026-11-01 10:00:00", csv="claim_ref\nZ\n")
+        self.assertIn("2 claims in ", self.file())
+
+    def test_a_short_paid_claim_whose_return_covers_the_rest_says_how_to_close_it(self):
+        self.file()
+        self.remit("R1", ("A", 70))
+        self.match("R1")
+        self.give_back("A", "A-RET")
+        self.billed()
+        self.assertEqual(self.billed(), "Nothing is left to bill back to the patient. Press Settle as it stands to close the claim.")
+        self.assertEqual(self.settle(), "A is Paid.")
+
+    def test_a_normal_month_end_has_no_new_step(self):
+        self.assertRegex(self.file(), r"^2 claims in (\S+), 200\.00 to claim\. Download \1\.csv from its attachments and send it to the payer\.$")
+        self.assertEqual(self.file(), "No claim of Generic Insurer is ready.")
+        self.remit("R1", ("A", 100), ("B", 70))
+        self.assertEqual(self.match("R1"), "2 of 2 lines matched.")
+        self.assertEqual(self.bill("B"), "30.00")
+
+    def test_a_press_cut_off_after_the_file_was_made_is_finished_by_the_next_and_no_claim_is_filed_twice(self):
+        self.shop.add("PP ICP Claim Batch", name="LAST-MONTH", payer="GEN-INS", creation="2026-09-30 10:00:00", csv="claim_ref\nZ\n")
+        self.shop.add("PP ICP Claim Batch", name="ANOTHER-PAYER", payer="OTHER", creation="2027-01-01 10:00:00", csv="claim_ref\nZ\n")
+        self.shop.add("PP ICP Claim", name="OTHER-1", claim_ref="OTHER-1", sale="O1", sale_doctype="POS Invoice", payer="OTHER", status="Ready",
+                      payer_share="50", received="0", lines=[{"line_id": "o", "payer_share": "50"}])
+        save = self.shop.update
+
+        def cut(url, key, doctype, name, values, **k):
+            if name == "GEN-B":
+                raise app.ShopUnreadable("cut off")
+            return save(url, key, doctype, name, values, **k)
+        self.shop.update = cut
+        b = [self.file(), self.shop.rows("PP ICP Claim Batch")][1][-1]
+        self.assertEqual([self.claim(n)["status"] for n in "AB"], ["Submitted", "Ready"])
+        self.assertIn(f"1 claims of {b['name']} are not marked sent yet: press Make the claims file again before you send it.", self.file())
+        self.shop.update = save
+        self.shop.book("C", [{"name": "C1", "item_code": "PHD-AMOX-500", "qty": 1, "payer_share": "10.00", "patient_share": "0",
+                              "barcode": "0612345678901"}], payer_claim_ref="GEN-C")
+        self.build()                                                # a claim made since is not the cut-off file's
+        self.assertEqual(self.file(), f"{b['name']} is complete: its last 1 claims are marked sent. If you have not sent it, download "
+                                      f"{b['name']}.csv from its attachments, or copy The file (CSV), and send it. More claims are ready: press again.")
+        self.assertEqual([(self.claim(n)["status"], self.claim(n).get("batch")) for n in "AB"], [("Submitted", b["name"])] * 2)
+        self.file()
+        self.assertEqual([self.rows(i) for i in (-2, -1)], [{"A": "100.00", "B": "100.00"}, {"C": "10.00"}])
+        self.assertEqual(self.shop.find("PP ICP Claim", "OTHER-1")["status"], "Ready")         # another payer's, in no file of this one
+
+    def test_an_invoice_made_in_desk_and_its_return_go_through_the_file_too(self):
+        line = {"name": "D1", "item_code": "PHD-AMOX-500", "qty": 2, "payer_share": "80.00", "patient_share": "0", "barcode": "0612345678901"}
+        self.shop.book("SINV-1", [line], "Sales Invoice", payer_claim_ref="GEN-D")
+        self.build()
+        self.shop.book("SINV-2", [{"name": "D2", "item_code": "PHD-AMOX-500", "qty": -1, "sales_invoice_item": "D1", "payer_back": "-40.00"}],
+                       "Sales Invoice", is_return=1, return_against="SINV-1", payer_claim_ref="GEN-D")
+        self.file()
+        self.assertEqual(self.rows()["SINV-1"], "40.00")
+
+    def test_a_claim_the_payer_paid_before_it_was_sent_again_is_left_out(self):
+        self.file()
+        self.remit("R1", ("A", "wrong number"), ("B", "wrong number"))
+        self.match("R1")
+        for n in "AB":
+            self.call("/icp/press/ready", press("PP ICP Claim", f"GEN-{n}"), "ready")
+        self.remit("R2", ("A", 100))
+        self.match("R2")
+        self.assertIn(" 1 left out: the payer has paid them.", self.file())
+        self.assertEqual((self.rows(), self.claim()["status"]), ({"B": "100.00"}, "Paid"))
+
+    def test_a_claim_never_sent_that_reads_paid_waits_for_a_person(self):
+        self.remit("R1", ("A", 100))                                # perhaps another claim's, keyed by mistake
+        self.match("R1")
+        self.assertIn(" 1 left out: the payer has paid them.", self.file())
+        self.assertEqual((self.rows(), self.claim()["status"]), ({"B": "100.00"}, "Ready"))
+
+    def test_a_cancelled_sales_return_leaves_its_claim_at_nothing(self):
+        self.give_back("B", "B-RET")
+        self.shop.record_of("B").update(journal=None)
+        self.file()
+        self.assertEqual((self.claim("B")["status"], self.claim("B")["payer_share"]), ("Returned", "0"))
+
+    def test_a_file_holds_so_many_claims_and_says_when_more_are_ready(self):
+        self.addCleanup(setattr, app, "FILE_MOST", app.FILE_MOST)
+        app.FILE_MOST = 1
+        self.give_back("A", "A-RET")
+        self.assertIn("1 claims in ", (said := self.file()))
+        self.assertTrue(said.endswith(" More claims are ready: press again for the next file."), said)
+        self.assertNotIn("More claims", self.file())
+        self.assertEqual([self.rows(i) for i in (0, 1)], [{"A": "50.00"}, {"B": "100.00"}])
+
+    def test_a_store_on_an_older_manifest_with_no_line_position_gets_its_file(self):
+        read = self.shop.get_list
+
+        def older(url, key, doctype, fields, *a, **k):
+            if any("line_no" in f for f in fields):
+                raise app.ShopUnreadable("the shop answered 417")
+            return read(url, key, doctype, fields, *a, **k)
+        self.shop.get_list = lambda *a, **k: (_ for _ in ()).throw(app.ShopUnreadable("TimeoutError: timed out")) if "lines.line_no as l_line_no" in a[3] else read(*a, **k)
+        self.assertEqual(self.call("/icp/press/file", press("PP ICP Payer", "GEN-INS"), "file")[0], 503)      # slow, not refused: no file
+        self.shop.get_list = older
+        self.assertIn("2 claims in ", self.file())
+        self.assertEqual([r["line"] for r in csv.DictReader(io.StringIO(self.shop.rows("PP ICP Claim Batch")[-1]["csv"]))], ["A1", "B1"])
+
+    def test_a_claim_corrected_after_a_rejection_goes_in_a_second_file(self):
+        self.file()
+        self.remit("R1", ("A", "wrong number"))
+        self.match("R1")
+        self.call("/icp/press/ready", press("PP ICP Claim", "GEN-A"), "ready")
+        self.assertIn("1 claims in ", self.file())                  # the last file names it, and it is not that file's
+        self.assertEqual((self.rows(), self.claim()["status"]), ({"A": "100.00"}, "Resubmitted"))
+
+    def test_the_marking_stops_before_the_desk_does(self):
+        clock, real = [0.0], app.time.monotonic
+        app.time.monotonic = lambda: clock[0]
+        self.addCleanup(setattr, app.time, "monotonic", real)
+        insert = self.shop.insert
+
+        def slow(url, key, doctype, doc):
+            clock[0] += 5.0
+            return insert(url, key, doctype, doc)
+        self.shop.insert = slow
+        self.assertIn("2 claims of ", self.file())
+        self.assertEqual({self.claim(n)["status"] for n in "AB"}, {"Ready"})
+        self.assertIn("its last 2 claims are marked sent", self.file())
+        self.assertEqual(len(self.shop.rows("PP ICP Claim Batch")), 1)
+
+    def test_many_returns_wait_for_a_second_press_and_no_file_is_made_meanwhile(self):
+        clock, real, handle = [0.0], app.time.monotonic, self.svc.handle_sale
+        app.time.monotonic = lambda: clock[0]
+        self.addCleanup(setattr, app.time, "monotonic", real)
+        self.give_back("A", "A-RET")
+        self.give_back("B", "B-RET")
+
+        def slow(*a):
+            clock[0] += 4.0
+            return handle(*a)
+        self.svc.handle_sale, one = slow, self.shop.get_one
+
+        def late(*a):                                               # the reads before them can take the time as well: one is put on
+            clock[0] += 5.0 * (a[2] == "PP ICP Payer")
+            return one(*a)
+        self.shop.get_one = late
+        self.assertEqual(self.file(), "No file yet: 1 returns were put on their claims and 1 are left. Press again.")
+        self.assertEqual(self.shop.rows("PP ICP Claim Batch"), [])
+        self.assertIn("2 claims in ", self.file())
+        self.assertEqual(self.rows(), {"A": "50.00", "B": "50.00"})
+
+    def test_a_rejected_claim_the_payer_then_pays_whole_is_paid(self):
+        self.file()
+        self.remit("R1", ("A", "not covered"), ("B", "not covered"))
+        self.match("R1")
+        self.remit("R2", ("A", 100), ("B", 60))
+        self.match("R2")
+        self.is_("A", "Paid", 100)
+        self.is_("B", "Rejected", 60)                               # part of it: the clerk may still send it again, or bill the rest
+        self.assertEqual(self.bill("B"), "40.00")
+
+    def test_a_rejected_claim_whose_goods_all_came_back_is_returned_and_never_sent_again(self):
+        self.file()
+        self.remit("R1", ("A", "not covered"))
+        self.match("R1")
+        self.give_back("A", "A-RET", 2)
+        self.build()
+        self.assertEqual(self.claim()["status"], "Returned")
+        self.setUp()
+        self.file()
+        self.give_back("A", "A-RET", 2)
+        self.build()
+        self.remit("R1", ("A", "not covered"))
+        self.match("R1")
+        self.is_("A", "Returned", 0)                                # whichever came first
+        self.remit("R2", ("B", "not covered"), ("B", 60))
+        self.match("R2")
+        self.claim("B").update(status="Rejected")
+        self.give_back("B", "B-RET", 2)
+        self.build()
+        self.assertEqual(self.claim("B")["status"], "Rejected")     # the payer paid part of it: a person looks at it
+        self.claim().update(status="Rejected")                      # as an earlier version left it
+        out = self.call("/icp/press/ready", press("PP ICP Claim", "GEN-A"), "ready")[1]["message"]
+        self.assertEqual(out["body"], "Nothing is left to claim: all of it came back.")
+
+    def test_a_reads_address_fits_what_a_store_takes(self):
+        sent = []
+        api = app.ShopApi()
+        api._call = lambda url, key, method, path, query=None, **k: sent.append(f"{method} {path}?{app.urllib.parse.urlencode(query)} HTTP/1.1") or {"data": []}
+        svc = app.Service(conf(), api=api)
+        shop = {"url": "https://x", "key": "k"}
+        claims = [{"name": f"IVENDNEXT-PAYER-{i:04d}", "claim_ref": f"NORTHGATE-HEALTH-{i:032d}", "sale": f"WESTLANDS-2026-{i:06d}",
+                   "sale_doctype": "POS Invoice", "payer": "P"} for i in range(500)]
+        svc.booked(shop, claims)
+        svc.payer_legs(shop, [{"event": "sale.booked", "doc_type": "POS Invoice", "doc_name": c["sale"]} for c in claims])
+        svc.not_sent(shop, "NORTHGATE HEALTH INSURANCE")
+        svc.list_prices(shop, {"price_list": "A price list"}, [{"item_code": f"MEDICINE-{i:06d}"} for i in range(200)], "2026-12-22", "C1")
+        self.assertGreater(len(sent), 20)
+        self.assertLess(max(map(len, sent)), 4094)
+
+    def test_random_months_bill_exactly_what_the_payer_owes_and_file_each_claim_once(self):
+        """What is billed is always the sale's share less what came back, less what the remittances say, as they stand at
+        the press; and every file asks for each claim at its share as it stands, once."""
+        import random
+        for seed in range(150):
+            rnd = random.Random(seed)
+            self.setUp()
+            gave, filed, bills = {"A": 0, "B": 0}, {"A": 0, "B": 0}, 0
+            for step in range(rnd.randint(4, 14)):
+                n = rnd.choice("AB")
+                does = rnd.choice(("remit", "fix", "back", "build", "match", "bill", "bill", "file", "file", "delete"))
+                remits = self.shop.rows("PP ICP Remittance")
+                if does == "remit":
+                    self.remit(f"R{seed}-{step}", (n, rnd.choice((10, 20, 35.5, "no"))), (rnd.choice("AB"), rnd.choice((5, 15))))
+                elif does == "fix" and remits:
+                    rnd.choice(rnd.choice(remits)["lines"]).update(paid=rnd.choice((7, 12.25, 40)), rejected=0, claim_ref=f"GEN-{n}")
+                elif does == "delete" and remits:
+                    remits.remove(rnd.choice(remits))
+                elif does == "back" and gave[n] < 2 and self.claim(n)["status"] != "Billed to patient":
+                    gave[n] += 1
+                    self.give_back(n, f"{n}-RET{gave[n]}")
+                elif does == "build":
+                    self.build()
+                elif does == "match" and remits:
+                    self.match(rnd.choice(remits)["name"])
+                elif does == "file":
+                    k = len(self.shop.rows("PP ICP Claim Batch"))
+                    self.file()
+                    if len(self.shop.rows("PP ICP Claim Batch")) > k:
+                        for m, share in self.rows().items():
+                            filed[m] += 1
+                            self.assertEqual((filed[m], Decimal(share)), (1, 100 - 50 * gave[m]), seed)
+                elif does == "bill" and self.bill(n) and len(self.shop.billed) > bills:
+                    bills += 1
+                    paid = sum(Decimal(str(l["paid"])) for r in remits for l in r["lines"] if l["claim_ref"] == f"GEN-{n}")
+                    self.assertEqual(Decimal(self.shop.billed[-1]["amount"]), 100 - 50 * gave[n] - paid, (seed, step))
 
 
 class MixedSale(Base):

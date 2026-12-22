@@ -180,6 +180,47 @@ class EveryCombination(unittest.TestCase):
         self.assertEqual(line["payer_share"], "222.22")   # two of three units of 333.33
 
 
+class LimitOverTheWholeSale(unittest.TestCase):
+    """*Most units on a sale* is over the sale: two lots of a medicine, or two units of it, are two lines of the till."""
+
+    def answer(self, *lines, rows=None, **pkw):
+        """Each line (stock units, conversion factor, what it costs) of item A at 10.00 a unit, a limit of 3."""
+        req = shaped_sale(lines=[dict(line_id=str(i), item_code=code, item_group="Medicine", qty=Decimal(n) / cf, conversion_factor=cf,
+                                      amount=Decimal(n) * 10, discount=0) for i, (code, n, cf) in enumerate(lines, 1)])
+        a = C.coverage(req, plan(formulary=rows or [{"item_code": "A", "covered": 1, "max_qty": 3}], **pkw), MEMBER, False)
+        return a["totals"], [(l["covered"], l["covered_qty"], l["payer_share"], l["patient_share"], l["reason"]) for l in a["lines"]]
+
+    def test_two_lots_take_the_limit_once(self):
+        t, lines = self.answer(("A", 3, 1), ("A", 3, 1))
+        self.assertEqual((t["payer_share"], t["patient_share"]), ("30.00", "30.00"))
+        self.assertEqual(lines, [(True, "3", "30.00", "0.00", None), (False, "0", "0", "30.00", "over_limit")])
+
+    def test_the_limit_runs_out_inside_a_line_and_counts_stock_units(self):
+        t, lines = self.answer(("A", 2, 2), ("A", 2, 1), ("A", 1, 1))              # a box of two, two loose, one more
+        self.assertEqual((t["payer_share"], t["patient_share"]), ("30.00", "20.00"))
+        self.assertEqual([(l[1], l[2], l[3]) for l in lines], [("2", "20.00", "0.00"), ("1", "10.00", "10.00"), ("0", "0", "10.00")])
+
+    def test_with_a_copay_a_maximum_and_a_limit_on_the_amount(self):
+        sale = (("A", 3, 1), ("A", 3, 1))
+        self.assertEqual(self.answer(*sale, copay_percent=20)[0]["payer_share"], "24.00")                   # 30 less 6
+        self.assertEqual(self.answer(*sale, copay_percent=20, max_patient_amount=4)[0]["payer_share"], "26.00")
+        self.assertEqual(self.answer(*sale, copay_percent=20, invoice_upper_limit=20)[0]["payer_share"], "16.00")
+        row = [{"item_code": "A", "covered": 1, "max_qty": 3, "extra_pay": 2}]
+        self.assertEqual(self.answer(*sale, rows=row)[0]["payer_share"], "24.00")           # 2.00 on each of three units
+
+    def test_a_group_rows_limit_is_each_items_own(self):
+        rows = [{"item_group": "Medicine", "covered": 1, "max_qty": 3}]
+        t, lines = self.answer(("A", 3, 1), ("B", 4, 1), ("A", 1, 1), rows=rows)
+        self.assertEqual((t["payer_share"], [l[1] for l in lines]), ("60.00", ["3", "3", "0"]))
+
+    def test_however_the_till_splits_an_item_the_payer_pays_the_same(self):
+        for limit, copay, whole in itertools.product((0, 1, 3, 7), (0, 15), (1, 4, 6)):
+            rows = [{"item_code": "A", "covered": 1, "max_qty": limit}]
+            once = self.answer(("A", whole, 1), rows=rows, copay_percent=copay)[0]
+            for first in range(1, whole):
+                self.assertEqual(self.answer(("A", first, 1), ("A", whole - first, 1), rows=rows, copay_percent=copay)[0], once)
+
+
 class PriceList(unittest.TestCase):
     """A pharmacy's insurer rule: on a plan with a price list, an item off it or at zero on it is not the plan's: the
     customer pays it in full on the same sale, and the plan pays its share of the others."""
