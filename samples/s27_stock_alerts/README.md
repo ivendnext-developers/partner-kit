@@ -43,7 +43,7 @@ Then, from `service/stk/` in the app you made, with the key of a user that has y
 
 ### 0.2.4
 
-- **A lot's quantity is now the shop's own count.** Before, a pick list and an invoice that moves no stock were taken off, so a store read less of a lot than it holds: the near-expiry alert said too few, or did not come, and the draft move was short. The app now asks iVendNext's published call `get_batch_qty`, and its role no longer needs read on *Serial and Batch Bundle* (it keeps read on *Batch*). Replace `service/stk/run.py` first, then the manifest; nothing to set.
+- **A lot's quantity is now the shop's own count.** Before, lot records that move no stock were taken off too (a pick list's, and that of the till's invoice for a sale with something to collect later), so a store read less of a lot than it holds: the near-expiry alert said too few, or did not come, and the draft move was short. The app now asks iVendNext's published call `get_batch_qty`, and its role no longer needs read on *Serial and Batch Bundle* (it keeps read on *Batch*). Replace `service/stk/run.py` first, then the manifest; nothing to set.
 
 ### 0.2.3
 

@@ -88,10 +88,10 @@ class Shop:
                           ["name", "item", "batch_qty", "expiry_date", "stock_uom", "disabled"])
 
     def batch_stock(self, names: list[str]) -> dict[tuple[str, str], float] | None:
-        """Each batch's quantity per warehouse, as the shop counts it: only what its stock ledger moved. A pick list and an
-        invoice that moves no stock also name a batch, and the goods are still on the shelf; a till sale counts once the
-        books have posted it. One call for each batch, so no call adds up every batch the shop ever had. No item is sent:
-        with one, the shop also takes off what is reserved.
+        """Each batch's quantity per warehouse, as the shop counts it: only what its stock ledger moved. A pick list, and
+        the till's invoice for a sale with something to collect later, also name a batch and move no stock; a till sale
+        counts once the books have posted it. One call for each batch, so no call adds up every batch the shop ever had.
+        No item is sent: with one, the shop also takes off what is reserved.
         None when the key may not ask (the alert then says the batch's total)."""
         out: dict[tuple[str, str], float] = {}
         for name in names:
