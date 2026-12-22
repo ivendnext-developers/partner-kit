@@ -6,14 +6,14 @@ An optical store keeps each customer's eye prescription, sells lenses against it
 
 **When to use it.** The store sells frames, spectacle lenses and contact lenses, and its optometrists test eyes in the store or the customer brings another practice's prescription. Many markets require a fitted prescription in date before a store sells contact lenses, and a store wants the same for prescription spectacle lenses. For a medicine's prescription with fills and a pharmacist, see S39 (*Pharmacy counter rules*); for an age check, S37.
 
-**The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when the cashier presses Pay. The service reads two fields of a prescription (its kind and *Valid until*), never a lens value, and writes nothing. It never changes the money: it allows the sale or refuses it in the cashier's words.
+**The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when the cashier presses Checkout. The service reads two fields of a prescription (its kind and *Valid until*), never a lens value, and writes nothing. It never changes the money: it allows the sale or refuses it in the cashier's words.
 
 **Who needs a licence** for *Optical prescriptions and lab orders*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the optometrist, the staff and the cashier see
 
 1. The optometrist opens **Prescription**, picks the customer, chooses *Spectacles* or *Contact lenses*, and fills the test date, **Valid until** and each eye's values.
-2. The cashier rings frames and lenses for the customer and presses **Pay**. The till refuses a lens line for a customer with no prescription of its kind in date: *"Line 2: Single vision lens needs a spectacle prescription for this customer. Attach the customer or enter it in Desk, then try again."* One that ran out names its last day: *"…: the customer's contact lens prescription ran out on 18 Sep 2026. Enter the new one in Desk, then try again."* The till never asks about a frame alone, solutions, or plano lenses in a group marked *Not needed*.
+2. The cashier rings frames and lenses for the customer and presses **Checkout**. The till refuses a lens line for a customer with no prescription of its kind in date: *"Line 2: Single vision lens needs a spectacle prescription for this customer. Attach the customer or enter it in Desk, then try again."* One that ran out names its last day: *"…: the customer's contact lens prescription ran out on 18 Sep 2026. Enter the new one in Desk, then try again."* The till never asks about a frame alone, solutions, or plano lenses in a group marked *Not needed*.
 3. Staff open **Lab Order**, choose the prescription (its customer and lens values come with it, read only), and fill the lab, frame, lenses, coatings, fitting heights, the store to collect at, the sale and the due date. They print the **job sheet** for the lab.
 4. The order moves by its buttons: **Send to lab**, **Back from lab** (*Ready to collect* is ticked), **Hand over** (*Closed*), or **Cancel**; **Send back to lab** for a remake. **Lab orders to chase** lists every open order, the oldest due first.
 

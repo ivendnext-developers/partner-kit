@@ -16,7 +16,7 @@ verified: read 2026-12-13 · the till's and the engine's code in the December re
 Our Till guard rules app, from the App library (free), or your own app on the same door: the check before payment compares each line's price with the item's lowest price and asks for a manager's approval when one is below it. Selling below what the store paid for the item is refused by iVendNext itself, while Selling Settings *Validate Selling Price* is on.
 
 ## Limits
-- Answered when the cashier presses Pay, not when the line is entered.
+- Answered when the cashier presses Checkout, not when the line is entered.
 - A manager who is not the cashier approves on the till. Approval by e-mail has no door.
 - The check before payment needs a connection (not run).
 - A clearance below cost needs *Validate Selling Price* switched off; no approval lets one sale through.

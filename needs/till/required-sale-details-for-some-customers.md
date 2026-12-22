@@ -17,7 +17,7 @@ popular: yes
 A rule record per customer group naming the sale details it needs (Sale Attribute) and, optionally, the POS Profiles it holds on, and a service that answers the check before payment with `refuse` and the retailer's words while one of them is empty. A group with no rule takes the rule of the nearest group above it.
 
 ## Limits
-- Answered when the cashier presses Pay, not when the customer is chosen.
+- Answered when the cashier presses Checkout, not when the customer is chosen.
 - The detail must be filled, not checked: its shape is the Sale Attribute's own pattern.
 - The sale's details only, not a line's.
 - Refunds are not judged. An exchange's new items are, as a sale, except an exchange rung without its sale when nothing is owed.

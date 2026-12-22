@@ -1,6 +1,6 @@
 # S18: Members-only rule guard
 
-This sample is a check before payment. When the cashier presses **Pay**, the retailer's server prices the sale and asks this service. The service **refuses** a sale that has a members-only item when the customer is not a member, and says why in a sentence that the app writes. It **asks** the cashier for ID when the sale is at or above the retailer's limit. The service allows everything else. A refused sale books nothing.
+This sample is a check before payment. When the cashier presses **Checkout**, the retailer's server prices the sale and asks this service. The service **refuses** a sale that has a members-only item when the customer is not a member, and says why in a sentence that the app writes. It **asks** the cashier for ID when the sale is at or above the retailer's limit. The service allows everything else. A refused sale books nothing.
 
 ![A walk-in customer's sale with the members-only item](screenshots/01_walk_in_basket.png)
 
@@ -36,7 +36,7 @@ ivn try
 
 ## Try it at the till
 
-- Sell a members-only item to a walk-in customer; the till stops it at Pay.
+- Sell a members-only item to a walk-in customer; the till stops it at Checkout.
 - Go back to the basket, choose a member and tap **Checkout** again; the sale goes through.
 - Close the till day when you are done.
 

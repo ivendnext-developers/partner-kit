@@ -29,7 +29,7 @@ Some people call a chain's site a *tenant*. In this guide, it is **the chain's i
 ## 2. What your app is made of: data (records, fields, screens), plus an optional service
 
 - **The data part: your manifest.** A manifest is one JSON file that says what your app adds to the chain's iVendNext: record types and their fields, fields on existing records, roles, print formats, workflows, notifications, reports, till keys, a check at Pay, Desk buttons, and the event feed it reads. The chain's administrator installs it from Desk, and iVendNext creates each record from it. Nothing of yours runs inside the site ([chapter 7](07_manifests.md)).
-- **The service part (optional).** This is your web service, if you need one: a program that you write, in any language. iVendNext calls it when a cashier presses your till key or Pay, and it calls iVendNext's API to read and write records. **One service serves every chain** that installs your app.
+- **The service part (optional).** This is your web service, if you need one: a program that you write, in any language. iVendNext calls it when a cashier presses your till key or Checkout, and it calls iVendNext's API to read and write records. **One service serves every chain** that installs your app.
 - **Many apps need no service at all.** Settings and records, field rules, a print format or a workflow are only data.
 - **The one exception that runs inside:** a *sandboxed function*. This is a small sealed WebAssembly module that CitiXsys certifies. It runs inside the sale, and on an offline till, for two extension points: the check before payment, and pricing ([the Wasm kit](../tools/wasm_kit/README.md)).
 

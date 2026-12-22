@@ -16,7 +16,7 @@ verified: run on a sandbox 2026-12-22 · release 26.12.0 (POS 3.0.0.791), our li
 Our listed app Till guard rules (free) has it as a setting, *A line priced at or below this is refused*. In an app of your own, your service answers the check before payment and refuses a sale while any line carries the placeholder price, with your own sentence.
 
 ## Limits
-- Answered when the cashier presses Pay, not when the line is entered.
+- Answered when the cashier presses Checkout, not when the line is entered.
 - A line at or below the amount is refused, except a free line.
 - If our app's service does not answer, or the till is offline, the sale goes on unchecked and is flagged for review.
 

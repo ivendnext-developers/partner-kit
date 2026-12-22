@@ -11,7 +11,7 @@ The same rules apply when someone makes a sale in Desk.
 
 The app checks these rules at **Pay** on the till, when a cashier confirms a return, and when someone submits a sales order, delivery or sales invoice in Desk. Each rule is a record that the retailer fills in: their drug schedules, their pharmacists, the prescriptions that their pharmacists enter, and their patients' records. The app has no rules written in for any one country.
 
-In some pharmacies, the pharmacist rings up the prescription and a counter assistant takes the money at the dispensary's cash till. There, the pharmacist presses Pay, and the check reserves the fill: the quantity of the prescription that this sale dispenses. The pharmacist then sends the sale to the cash till, a POS Terminal with *Has Cash Drawer* ticked (the pharmacist's terminal does not have it ticked). Whoever rings the sale up at the cash till pays it with one press. The app judges the sale on the pharmacist who sent it, for no more than they sent, and the dispensing record names both people. If the cashier voids a sent sale at the cash till after pressing Pay, its fill comes back at once. If the cashier voids it before pressing Pay, or from Held sales, the fill stays reserved until the pharmacist's POS day closes or the pharmacist in charge releases it.
+In some pharmacies, the pharmacist rings up the prescription and a counter assistant takes the money at the dispensary's cash till. There, the pharmacist presses Checkout, and the check reserves the fill: the quantity of the prescription that this sale dispenses. The pharmacist then sends the sale to the cash till, a POS Terminal with *Has Cash Drawer* ticked (the pharmacist's terminal does not have it ticked). Whoever rings the sale up at the cash till pays it with one press. The app judges the sale on the pharmacist who sent it, for no more than they sent, and the dispensing record names both people. If the cashier voids a sent sale at the cash till after pressing Checkout, its fill comes back at once. If the cashier voids it before pressing Checkout, or from Held sales, the fill stays reserved until the pharmacist's POS day closes or the pharmacist in charge releases it.
 
 The app also does four things:
 
@@ -75,7 +75,7 @@ ivn try
 - Sell a prescription medicine with no prescription number; the till stops it at Pay.
 - Add the prescription number in Sale details and tap **Checkout** again: the prescription's date, the prescriber, the prescriber's license and (where the prescription has one) the prescriber's address fill themselves.
 - As a pharmacist, put the customer on the sale first, then scan the medicine once: the till shows *Directions from prescription ⟨number⟩ of ⟨date⟩, ⟨prescriber⟩* and the line's *Dose*. Check that number against the prescription in your hand, then press *Add with these details*. For more packs, press ＋ on that line: the till never merges a line that has a dose, so a second scan makes a second line. Press Print label on the line: the dispensing label prints the dose, in the line's unit. To give another dose, add the line and type over its *Dose*. A medicine on none of their prescriptions gets no dose: type it on the line. You can also ring the medicine first and put the customer on after. The till then lists *⟨medicine⟩ · Dose: ⟨directions⟩*, and *Add with these details* fills the dose on each rung line of that medicine that has no dose.
-- As the pharmacist, press Pay and send the sale to the cash till; sign in there as a cashier who is not a pharmacist, ring it up from Held sales and pay it.
+- As the pharmacist, press Checkout and send the sale to the cash till; sign in there as a cashier who is not a pharmacist, ring it up from Held sales and pay it.
 - Close the till day when you are done.
 
 ## Versions
@@ -137,7 +137,7 @@ ivn try
 
 ### 1.1.1
 
-- Its manifest is now 0.1.5. Whoever rings up a sale that the pharmacist sent to a cash till pays it there. The check judges it on the pharmacist who sent it, for no more than they sent, and takes over its reserved fill. The dispensing names both (*Sold by* the cashier, *Pharmacist* the one who sent it). If the cashier voids it there after Pay, its fill comes back at once.
+- Its manifest is now 0.1.5. Whoever rings up a sale that the pharmacist sent to a cash till pays it there. The check judges it on the pharmacist who sent it, for no more than they sent, and takes over its reserved fill. The dispensing names both (*Sold by* the cashier, *Pharmacist* the one who sent it). If the cashier voids it there after pressing Checkout, its fill comes back at once.
 - When the till refuses a cashier a pharmacist-only line, the cashier reads what to do (*Ask a pharmacist to ring it up; they can send it to this till.*). A fill that an unpaid sale has reserved says who frees it if someone voided that sale. The app records a walk-in sale paid this way under the walk-in customer, with no patient data.
 - **Updating to 0.1.5:** move the service first (it answers a 0.1.4 site as before). The update adds one field to the dispensing and asks nothing new.
 

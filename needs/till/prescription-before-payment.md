@@ -17,7 +17,7 @@ Drug schedules, pharmacists and prescriptions as the retailer's own records, and
 The prescription number typed in Sale details fills the prescription's date, the prescriber and the prescriber's licence (and address, where it has one); a pharmacist's scan puts the prescription's directions on the line as its Dose, and the dispensing label prints from the line.
 
 ## Limits
-- Answered when the cashier presses Pay, not when the line is entered.
+- Answered when the cashier presses Checkout, not when the line is entered.
 - The till cannot ask for the patient's identity when it adds a customer: it is entered on the Desk.
 - A sale booked outside the till (the API, the Desk form) is refused: ring it up on a till.
 - The install makes the line detail Dose; one the site already has must be active. Keep *Prescription date* shown on the till's Sale details.
