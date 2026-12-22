@@ -2,7 +2,7 @@
 
 This app works out one price list from another and keeps the two in sync. For example, the selling list is 1.5 times the buying list, or the wholesale list is 0.9 of the retail list. A rule may name an item group, so dairy takes one mark-up and bakery another on the same list. When someone changes a price on the source list, the app changes the derived price within seconds. Nothing changes at the till: the cashier sells at the list's price as before. The app keeps and lists a price that a person set on the target list, and never overwrites it. When someone moves an item to another item group, the item takes its new group's price at the next pass. When someone deletes a source price, the app ends its derived price from yesterday. A rule's target list can be another rule's source list.
 
-![A derived price rule in Desk, as the App library's copy shows it: from the cost list to the shelf list, every item, 1.65 times the cost, rounded up to the next 1](screenshots/01_a_rule_by_item_group.png)
+![A derived price rule in Desk, as the App library's copy shows it: from the supplier cost list to the retail list, for power tools, 1.5 times the cost, rounded up to the next 1](screenshots/01_a_rule_by_item_group.png)
 
 **Industries:** every industry
 
@@ -45,7 +45,7 @@ The service runs on your server with the integration user's key in the environme
 
 At the bottom of each rule, *What the service says*:
 
-![What the service says: Running, worked out over the whole list](screenshots/02_what_the_service_says.png)
+![What the service says: Running, worked out over the whole list, and an item whose price was set by hand](screenshots/02_what_the_service_says.png)
 
 ## Versions
 

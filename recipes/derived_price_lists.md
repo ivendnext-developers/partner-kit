@@ -37,7 +37,7 @@ Each rule is one record for a derived list and an item group, of your record typ
 
 The service refuses and reports three kinds of rule: a rule whose lists are in two currencies, a rule whose step or minimum is finer than its decimal places, and a rule whose target another rule writes for the same item group. It says why in the rule's *What the service says* field. The same field names the items whose price it kept as set by hand, no longer works out, ended, or could not write, ten names of each at most.
 
-![A derived price rule in Desk: from the cost list to the shelf list, every item, 1.65 times the cost, rounded up to the next 1](../samples/s26_derived_prices/screenshots/01_a_rule_by_item_group.png)
+![A derived price rule in Desk: from the supplier cost list to the retail list, for power tools, 1.5 times the cost, rounded up to the next 1](../samples/s26_derived_prices/screenshots/01_a_rule_by_item_group.png)
 
 ## What iVendNext needs from you
 
