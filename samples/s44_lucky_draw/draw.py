@@ -8,8 +8,9 @@ per press:
                                            "inputs": {}, "idempotency_key"}}
 
 ``verify`` checks the signature the shop puts on every call; ``campaign_of`` takes the press's one campaign;
-``rules_of`` reads the campaign's own rule (dates, spend per entry, winners, reserves); ``entries_of`` counts each
-qualifying till sale's entries, net of its returns; ``draw`` picks the winners and reserves, one prize per customer,
+``rules_of`` reads the campaign's own rule (dates, spend per entry, winners, reserves); ``orders_once`` makes one sale of
+each order (never its hand-over, never the version a change replaced); ``entries_of`` counts each qualifying till sale's
+entries, net of its returns; ``draw`` picks the winners and reserves, one prize per customer,
 each entry with the same chance; ``fingerprint`` names the entry list so a later count can prove it was the same; the
 ``*_answer`` functions build the reply in the extension point's closed vocabulary. ⛔ The answer never writes anything:
 the service writes the campaign itself, with its own API key and its own rights, BEFORE it answers.
@@ -30,6 +31,9 @@ CAMPAIGN = "PP LDW Campaign"
 SKEW_S = 300             # a request stamped further than this from our clock is refused (a replay window, not a clock)
 DRAWN = "Drawn"
 DRAW_RECORD = ("drawn_on", "draw_fingerprint", "drawn_numbers")
+NOT_A_SALE = ("Delivery", "Quotation")      # a till document's transaction_mode: a delivery hands over goods an order or a
+# sale already counted (it carries their prices again); a quotation sells nothing
+PREVIOUS = "custom_pos_recall_reference"    # on an order: the order it replaces (a change books a new one, and both stay)
 
 
 def already_drawn(c: dict) -> bool:
@@ -139,7 +143,8 @@ def rules_of(c: dict) -> Rules | str:
 
 
 def paid(sale: dict) -> Decimal | None:
-    """What the customer paid, in the company's currency: the rounded total when the shop rounds, else the total."""
+    """The sale's total, in the company's currency: the rounded total when the shop rounds, else the total. An order with
+    a deposit, and a sale on account, stand at their whole total."""
     rounded = _money(sale.get("base_rounded_total"))
     return rounded if rounded else _money(sale.get("base_grand_total"))
 
@@ -156,13 +161,62 @@ def groups_under(tree: list[dict], chosen: list[str]) -> set[str]:
     return out
 
 
+def first_versions(sales: list[dict], changes: list[dict]) -> list[str]:
+    """The documents a changed order's trail ends at that the campaign's own sales do not hold: an order first placed
+    outside the campaign's days or tills, or the quote an order was made from (which names its quote in the same field).
+    The service asks which are orders (``orders_once``'s ``outside``)."""
+    held = {s.get("name") for s in sales}
+    return sorted({trail[-1] for trail in _trails(changes) if trail[-1] not in held and trail[-2] in held})
+
+
+def _trails(changes: list[dict]) -> list[list[str]]:
+    """Each changed order as it stands today, back to the document it began as: ``[the last version, …, the first]``."""
+    before = {c["name"]: c[PREVIOUS] for c in changes if isinstance(c, dict) and c.get("name") and c.get(PREVIOUS)}
+    out = []
+    for name in sorted(set(before) - set(before.values())):
+        trail = [name]
+        while trail[-1] in before and before[trail[-1]] not in trail:
+            trail.append(before[trail[-1]])
+        out.append(trail)
+    return out
+
+
+def orders_once(sales: list[dict], returns: list[dict], changes: list[dict],
+                outside: set[str]) -> tuple[list[dict], list[dict]]:
+    """The campaign's sales and returns with every order in them once, ready for ``entries_of``.
+
+    ``sales``: every submitted till document of the campaign's days and tills; ``returns``: the returns since its first
+    day; ``changes``: the orders since then that replace another, on any till, on any day; ``outside``: those of
+    ``first_versions`` that are orders.
+
+    A hand-over is left out: the order, or the sale paid in full, is the sale. Of a changed order the last version counts,
+    on the day, at the time and on the till the order was first placed: an order placed before the campaign is not in it,
+    however it is changed, and one placed in it stays in it when it is changed after the last day. A return or a cancel
+    names one version of the order; it is taken off the one that counts."""
+    kept = {s["name"]: s for s in sales if isinstance(s, dict) and s.get("name")
+            and s.get("transaction_mode") not in NOT_A_SALE}
+    versions = {c["name"]: c for c in changes if isinstance(c, dict) and c.get("name")}
+    stands: dict[str, str] = {}
+    for trail in _trails(changes):
+        # what the order began as: the order first placed, or the one made from a quote (trail[-1] is then the quote)
+        placed = None if trail[-1] in outside else kept.get(trail[-1]) or kept.get(trail[-2])
+        for n in trail:
+            kept.pop(n, None)
+            stands[n] = trail[0]
+        if placed:
+            kept[trail[0]] = {**versions[trail[0]], **{k: placed.get(k) for k in ("posting_date", "posting_time", "pos_profile")}}
+    return list(kept.values()), [{**r, "return_against": stands.get(r.get("return_against"), r.get("return_against"))}
+                                 for r in returns if isinstance(r, dict)]
+
+
 def entries_of(sales: list[dict], returns: list[dict], walk_ins: set[str], rules: Rules,
                groups: set[str] | None) -> list[tuple[str, str, int]]:
     """Each qualifying sale's ``(sale, customer, entries)``, in sale order (date, time, name). A sale qualifies when it is
     inside the campaign's days, on one of its tills (all when none is listed), by a named customer (never a till's
     walk-in customer), in one of its groups or below one (all when none is listed). Its entries are its net total in the
     company's currency (less every return against it) divided by the spend for one entry, rounded down, at most the
-    campaign's most per sale. A sale with no whole entry is left out."""
+    campaign's most per sale. Each sale is counted alone: what is left over is never carried to the next one. A sale with
+    no whole entry is left out."""
     back: dict[str, Decimal] = {}
     for r in returns:
         amount = paid(r) if isinstance(r, dict) else None
@@ -294,6 +348,17 @@ def draw_answer(results: list[dict], winners: int, reserves: int, entries) -> di
     return message(body + " The results are on the campaign.", refresh=True)
 
 
+def drawn_answer(c: dict, same: bool) -> dict:
+    """*Count entries* on a drawn campaign: whether its sales still give the entries it was drawn from. Nothing is
+    written, so its counts, its results and the draw's record stay as the draw left them."""
+    n = c.get("draw_entries")
+    body = f"Drawn on {str(c.get('drawn_on') or '')[:20]} from {_n(n if isinstance(n, int) else 0, 'entry', 'entries')}. "
+    if same:
+        return message(body + "Counted again now: the same sales, the same entries. Nothing was changed.", "info")
+    return message(body + "The sales are not the same now: one was brought back, changed, canceled or sent late since the "
+                   "draw, or a customer changed group. The draw stands, and nothing was changed.", "info")
+
+
 def already_answer(drawn_on, drawn_by) -> dict:
     when = str(drawn_on or "")[:20] or "an earlier press"
     who = f" by {drawn_by}" if drawn_by else ""
@@ -318,6 +383,8 @@ def earn_answer(sale: dict | None, campaigns: list[tuple[dict, "Rules", set | No
     def takes(rules: "Rules") -> bool:      # the campaign's days and tills hold the sale, whoever the customer
         day = date_of((sale or {}).get("posting_date"))
         return bool(day and rules.start <= day <= rules.end and (not rules.tills or sale.get("pos_profile") in rules.tills))
+    if (sale or {}).get("transaction_mode") in NOT_A_SALE:      # goods handed over: their sale already said its entries
+        return {"verdict": "none"}
     if walk_in or not sale or not sale.get("customer"):
         return ({"verdict": "none", "lines": [EARN_WALK_IN]} if sale and any(takes(r) for _, r, _ in campaigns)
                 else {"verdict": "none"})

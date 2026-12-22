@@ -1,6 +1,6 @@
 # S44: Lucky draw (`pp_ldw`)
 
-This app runs a lucky draw: customers earn entries by what they spend, and the app draws the winners fairly. A retailer runs a *shop and win* campaign, where, for example, every 200 spent at its tills during the campaign is one entry. After the last day, the app draws the winners. The retailer makes a campaign in Desk: its days, its tills, the spend for one entry, the customer groups that take part, how many winners and reserves, and the prize. A manager presses **Count entries** to see how the campaign is going. After the last day, the manager presses **Draw winners** once. The app then draws the winners and reserves, one prize per customer, with the same chance for each entry, and writes the results on the campaign. A sale counts only when the cashier has added the customer; a till's walk-in customer is never an entry.
+This app runs a lucky draw: customers earn entries by what they spend, and the app draws the winners fairly. A retailer runs a *shop and win* campaign, where, for example, every 200 spent in one sale at its tills during the campaign is one entry. Each sale is counted alone: small sales do not add up. An order counts once, on the day it is placed; handing its goods over gives no entry. After the last day, the app draws the winners. The retailer makes a campaign in Desk: its days, its tills, the spend for one entry, the customer groups that take part, how many winners and reserves, and the prize. A manager presses **Count entries** to see how the campaign is going. After the last day, the manager presses **Draw winners** once. The app then draws the winners and reserves, one prize per customer, with the same chance for each entry, and writes the results on the campaign. A sale counts only when the cashier has added the customer; a till's walk-in customer is never an entry.
 
 ![What the install will change, read before you consent](screenshots/01_install.png)
 
@@ -41,9 +41,10 @@ ivn try
 ## Try it at the till
 
 - In Desk, make a campaign that runs today.
-- Tell the customer about the rule at every till: on each till's POS Profile, in *Receipt Footer*, add a line with the rule, such as *One entry in this month's draw for every 2,000 spent on your name.* A walk-in sale is never an entry, and the till does not say how many entries a sale earned. On a site at release 27.1.0 or later, see *Say it at the till* instead.
+- Tell the customer about the rule at every till: on each till's POS Profile, in *Receipt Footer*, add a line with the rule, such as *One entry in this month's draw for every 2,000 spent in one sale. Ask the cashier to add your name.* A walk-in sale is never an entry, and the till does not say how many entries a sale earned. On a site at release 27.1.0 or later, see *Say it at the till* instead.
 - Sell more than the spend for one entry to a customer in the campaign's group.
 - In Desk, press Count entries on the campaign; the sale is counted, and while the campaign runs the answer says from which day to draw.
+- Take an order for the same customer, hand it over, and press Count entries again: the order is counted once.
 - Close the till day when you are done.
 
 ## Say it at the till (release 27.1.0 or later)
@@ -59,6 +60,14 @@ The manifest does not ask for it yet, because a site before release 27.1.0 refus
 If you run the service yourself, it checks the call with the secret the install or the update gives that row: set it as `PP_EARN_SECRET`. A hosted copy is handed it at connect. To see it, ring a sale for a named customer in a running campaign: the line shows on the screen after Pay and prints in the receipt footer. With the line at the till the receipt-footer rule is optional; keep it on a register that prints the receipt at once or sells offline, because that paper is printed before the answer and lacks the line (a reprint carries it).
 
 ## Versions
+
+### 1.2.0
+
+- **An order counts once.** Before this version each till document counted alone, so goods paid for now and handed over later gave entries at the sale and again at the hand-over (also when they were bought before the campaign), a changed order counted again at each change, and a return took off one set only (since 1.0.0). Now an order, a layaway plan or a sale paid in full counts once, on the day it was placed, at its total as it stands now; its hand-over gives no entry, a changed order counts as it was last changed (also after the last day), and a canceled one for nothing. On our test bench an order of 650 changed to 850 and handed over gave 11 entries at 200 for one; it now gives 4. `draw.py` `orders_once`; the recipe's table says what the till books for each.
+- **A campaign still open** is counted by the new rule at its next press, so its entries can go down.
+- **A campaign already drawn stays as it is.** **Count entries** on it now writes nothing: it says whether its sales still give the entries it was drawn from, and a campaign an earlier version drew is checked by that version's own count.
+- The campaign's words, the install text and the receipt line say that each sale is counted alone. **Phone taken at the till** is a column of the results. A duplicated campaign starts empty: *Open*, with no counts and no results. *Hours from UTC at the shop* reads *at the store*.
+- The reads are made side by side, and a long list of tills is cut to a site's 4,094-byte request line (a campaign that listed some 100 tills could not be counted). No new right and no new service: a site on an earlier manifest gets the count from the service. Manifest 0.3.0.
 
 ### 1.1.5
 
