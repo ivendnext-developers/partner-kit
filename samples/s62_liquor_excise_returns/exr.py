@@ -44,6 +44,7 @@ MOST_DAYS = 366                         # one return covers at most a year
 GALLON = Decimal("3.785411784")         # litres in a US gallon
 PLACES = Decimal("0.001")
 UNITS = ("Litres", "US gallons")
+WAITS = ("Failed", "Queued", "Draft")     # a till closing in one of these has not posted its sales
 
 OPENING, CLOSING, COUNT = "Opening stock", "Closing stock", "Count difference"
 RECEIVED, TRANSFERRED_IN, RETURNED_IN, OTHER_IN = ("Received from suppliers", "Transferred in", "Returned by customers",
@@ -287,6 +288,33 @@ def changed_words(diffs: list[tuple[str, str, dict, dict]], unit: str, room: int
         return words(2)
     over = len(words(1)) - room
     return words(1, max(len(diffs[0][0]) - over, 8)) if over > 0 else words(1)
+
+
+def in_order(closings: list[dict]) -> list[dict]:
+    """The till closings that have not posted, the one that needs a person first."""
+    return sorted((c for c in closings if c.get("status") in WAITS),
+                  key=lambda c: (WAITS.index(c["status"]), str(c.get("posting_date") or ""), str(c.get("name") or "")))
+
+
+def closing_words(closings: list[dict], button: str) -> str:
+    """What waits, and who does what next. *May be missing*: a company that posts each sale as it is made has them already."""
+    c = closings[0]
+    do = {"Failed": "A Retail Manager opens it in the POS Closing Entry list, puts right the cause it shows and presses Retry.",
+          "Queued": "It posts by itself: wait until the POS Closing Entry list shows it Submitted.",
+          "Draft": "A Retail Manager finishes closing that till's day."}[c["status"]]
+    return f"{_closing(closings, 'is')}, so its sales may be missing. {do} Then press {button} again."
+
+
+def closing_note(closings: list[dict]) -> str:
+    """The start of the summary of a return worked out while a closing had not posted: kept, printed, until the next press."""
+    return f"Not final: {_closing(closings, 'was')} when this was worked out, so its sales may be missing. " if closings else ""
+
+
+def _closing(closings: list[dict], verb: str) -> str:
+    c, more = closings[0], len(closings) - 1
+    till = _fit(str(c.get("custom_pos_terminal") or c.get("pos_profile") or ""), 24)
+    return (f"till closing {c.get('name')} ({till}, {str(c.get('posting_date') or '')[:10]}) {verb} {c['status']}"
+            + (f" and {more:,} more not posted" if more else ""))
 
 
 def left_out(missing: list[str]) -> str:

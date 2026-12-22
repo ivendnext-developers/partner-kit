@@ -53,6 +53,8 @@ class FakeShop:
         self.classes: list[dict] = []
         self.items: list[dict] = []
         self.ledger: list[dict] = []
+        self.closings: list[dict] = []
+        self.profiles = [{"name": "Store A till", "warehouse": "Store A"}, {"name": "Store B till", "warehouse": "Store B"}]
         self.entries: dict[str, str] = {}      # Stock Entry name -> purpose
         self.rules = [{"name": "R1", "rule_name": exr.LOCK_RULE, "enabled": 1, "mode": "refuse"}]
         self.writes: list[tuple[str, str, dict]] = []
@@ -83,6 +85,10 @@ class FakeShop:
         self.move(item, when, "Stock Reconciliation", vno, 0, store)
         self.ledger[-1]["count_to"] = float(counted)
         self._balances()
+
+    def closing(self, name, status, day="2026-10-31", profile="Store A till", company="Shop Co", terminal=None, docstatus=1):
+        self.closings.append({"name": name, "status": status, "posting_date": day, "pos_profile": profile, "company": company,
+                              "custom_pos_terminal": terminal, "docstatus": docstatus})
 
     def entry(self, name, purpose):
         self.entries[name] = purpose
@@ -125,6 +131,10 @@ class FakeShop:
             src = [{"name": k, "purpose": v} for k, v in self.entries.items()]
         elif doctype == exr.RETURN:
             src = list(self.returns.values())
+        elif doctype == "POS Closing Entry":
+            src = self.closings
+        elif doctype == "POS Profile":
+            src = self.profiles
         elif doctype == "Retail Save Rule":
             src = self.rules
         else:

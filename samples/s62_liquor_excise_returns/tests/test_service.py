@@ -151,14 +151,14 @@ class ServiceTest(unittest.TestCase):
 
     def test_s2_the_reads_are_few_and_never_a_row_a_sale(self):
         self.press()
-        self.assertEqual(len(self.s.reads), 11, self.s.reads)       # the return, the lock, classes, items, 5 grouped, the balances, purposes
+        self.assertEqual(len(self.s.reads), 12, self.s.reads)       # the return, the closings waiting, the lock, classes, items, 5 grouped, the balances, purposes
         ledger = [r for r in self.s.reads if r[1] == "Stock Ledger Entry"]
         grouped = [r for r in ledger if r[3]]
         self.assertEqual(len(grouped), 5, ledger)                   # two last times, in, out, the entries
         self.assertEqual({r[2] for r in ledger if not r[3]},
                          {("name", "item_code", "posting_datetime", "creation", "qty_after_transaction")})
         self.assertNotIn("customer", json.dumps(self.s.reads))
-        self.assertEqual(self.s.reads[3][2], ("name", "item_name", ITEM + "class", ITEM + "ml", ITEM + "abv"))
+        self.assertEqual(next(r for r in self.s.reads if r[1] == "Item")[2], ("name", "item_name", ITEM + "class", ITEM + "ml", ITEM + "abv"))
 
     def test_s3_us_gallons(self):
         self.s.returns[NAME]["unit"] = "US gallons"
@@ -252,10 +252,10 @@ class ServiceTest(unittest.TestCase):
         self.assertIn("ran out of time", out["error"])
 
     def test_s7b_reads_done_but_the_time_gone_writes_nothing(self):
-        svc = app.Service(CONF, self.s, clock=lambda: 8.0 if len(self.s.reads) >= 11 else 0.1)
+        svc = app.Service(CONF, self.s, clock=lambda: 8.0 if len(self.s.reads) >= 12 else 0.1)
         raw = body()
         code, out = svc.handle("POST", "/exr/work", signed(raw, CONF["PP_WORK_SECRET"]), raw)
-        self.assertEqual((code, len(self.s.reads), self.s.writes), (502, 11, []))
+        self.assertEqual((code, len(self.s.reads), self.s.writes), (502, 12, []))
 
     def test_s8_the_apps_user_refused_by_the_site_is_said_in_words(self):
         for refuse in ((403, "PermissionError"), (417, "PermissionError")):
@@ -299,8 +299,8 @@ class ServiceTest(unittest.TestCase):
         self.assertNotIn("left out", self.s.returns[NAME]["summary"])
 
 
-class FileTest(unittest.TestCase):
-    """*Check and file*: what is filed is what the stock ledger says at that moment."""
+class Presses(unittest.TestCase):
+    """The helpers of the two classes below."""
 
     def setUp(self):
         self.s = shop()
@@ -323,6 +323,10 @@ class FileTest(unittest.TestCase):
     def worked(self):
         self.press("work", "stock@shop.example")
         self.at[0] = self.at[0].replace(day=10)
+
+
+class FileTest(Presses):
+    """*Check and file*: what is filed is what the stock ledger says at that moment."""
 
     def test_f1_nothing_changed_is_filed_at_one_press_and_the_mark_does_not_stay(self):
         self.worked()
@@ -489,7 +493,7 @@ class FileTest(unittest.TestCase):
             took.append(timeout)
             return orig(doctype, name, body)
         self.s.update = update
-        svc = app.Service(CONF, self.s, clock=lambda: 6.5 + len(took) if len(self.s.reads) - base >= 11 else 0.0)
+        svc = app.Service(CONF, self.s, clock=lambda: 6.5 + len(took) if len(self.s.reads) - base >= 12 else 0.0)
         raw = body(user="boss@shop.example")
         self.assertEqual(svc.handle("POST", "/exr/file", signed(raw, CONF["PP_FILE_SECRET"]), raw)[0], 200)
         self.assertEqual(took, [2.5, 1.5])
@@ -553,7 +557,7 @@ class FileTest(unittest.TestCase):
     def test_f14_out_of_time_after_the_reads_files_nothing(self):
         self.worked()
         n, base = len(self.s.writes), len(self.s.reads)
-        svc = app.Service(CONF, self.s, clock=lambda: 8.0 if len(self.s.reads) - base >= 11 else 0.1)
+        svc = app.Service(CONF, self.s, clock=lambda: 8.0 if len(self.s.reads) - base >= 12 else 0.1)
         raw = body()
         code, _ = svc.handle("POST", "/exr/file", signed(raw, CONF["PP_FILE_SECRET"]), raw)
         self.assertEqual((code, len(self.s.writes), self.ret()["workflow_state"]), (502, n, exr.DRAFT))
@@ -563,6 +567,77 @@ class FileTest(unittest.TestCase):
         self.assertEqual(self.svc.handle("POST", "/exr/file", signed(raw, CONF["PP_WORK_SECRET"]), raw)[0], 401)
         svc = app.Service({"PP_WORK_SECRET": "w-secret"}, self.s)      # a one-retailer copy whose settings lack the new secret
         self.assertEqual(svc.handle("POST", "/exr/file", signed(raw, ""), raw)[0], 401)
+
+
+class ClosingTest(Presses):
+    """A till closing dated in the period that has not posted: its sales may be in no ledger yet."""
+    FAILED = ("till closing CLO-1 (Austin Lane 1, 2026-10-31) is Failed, so its sales may be missing. A Retail Manager opens it in the "
+              "POS Closing Entry list, puts right the cause it shows and presses Retry. Then press {} again.")
+
+    def test_c1_failed_holds_the_filing_and_marks_the_figures_not_final_until_it_posts(self):
+        self.s.closing("CLO-1", "Failed", terminal="Austin Lane 1")
+        self.assertEqual(self.press("work"), ("Not final: " + self.FAILED.format("Work out the return"), "warning"))
+        self.assertEqual(self.ret()["summary"], "Not final: till closing CLO-1 (Austin Lane 1, 2026-10-31) was Failed when this was worked out, "
+                                                "so its sales may be missing. " + SUMMARY)
+        self.assertEqual(self.figures()[("Spirits", "Sold")], (10.0, 6.9, 2.71))            # the figures so far are written
+        n = len(self.s.writes)
+        for _ in (1, 2):                        # however often it is pressed
+            self.assertEqual(self.press(), ("Not filed: " + self.FAILED.format("Check and file"), "warning"))
+        self.assertEqual((len(self.s.writes), self.ret()["workflow_state"]), (n, exr.DRAFT))
+        self.s.closings[0]["status"] = "Submitted"                                           # put right: its sales post
+        self.s.move("GIN", "2026-10-31 22:00:00", "Sales Invoice", "SINV-F", -3)
+        self.assertIn("Spirits, Sold: 9.000 litres, it was 6.900", self.press()[0])
+        self.assertTrue(self.press()[0].startswith("Checked: "))
+        self.assertEqual((self.ret()["workflow_state"], self.ret()["summary"].startswith("3 duty classes")), (exr.FILED, True))
+
+    def test_c2_queued_and_draft_say_their_own_next_step_and_the_one_that_needs_a_person_is_named(self):
+        self.worked()
+        self.s.closing("CLO-3", "Draft", day="2026-10-30", docstatus=0)
+        self.assertEqual(self.press()[0], "Not filed: till closing CLO-3 (Store A till, 2026-10-30) is Draft, so its sales may be missing. A Retail "
+                                          "Manager finishes closing that till's day. Then press Check and file again.")
+        self.s.closing("CLO-2", "Queued")
+        self.assertEqual(self.press()[0], "Not filed: till closing CLO-2 (Store A till, 2026-10-31) is Queued and 1 more not posted, so its sales may "
+                                          "be missing. It posts by itself: wait until the POS Closing Entry list shows it Submitted. Then press "
+                                          "Check and file again.")
+        self.s.closing("CLO-1", "Failed", terminal="A till with a very long name indeed")
+        words = self.press()[0]
+        self.assertTrue(words.startswith("Not filed: till closing CLO-1 (") and "is Failed and 2 more not posted" in words, words)
+        self.assertTrue(words.endswith("Then press Check and file again."), words)
+        self.assertLessEqual(len(words), exr.MOST)
+
+    def test_c3_another_stores_another_companys_and_another_periods_closings_are_nobodys_business(self):
+        self.worked()
+        self.s.closing("CLO-B", "Failed", profile="Store B till")
+        self.s.closing("CLO-C", "Failed", company="Other Co")
+        self.s.closing("CLO-N", "Failed", day="2026-11-01")
+        self.s.closing("CLO-P", "Failed", day="2026-09-30")
+        self.s.closing("CLO-S", "Submitted")
+        self.s.closing("CLO-X", "Failed", docstatus=2)
+        self.assertNotIn("Not final", self.press("work")[0] + self.ret()["summary"])
+        self.assertTrue(self.press()[0].startswith("Checked: "))
+
+    def test_c4_the_first_and_the_last_day_of_the_period_are_in_it(self):
+        self.worked()
+        for day in ("2026-10-01", "2026-10-31"):
+            self.s.closings = []
+            self.s.closing("CLO-1", "Queued", day=day)
+            self.assertTrue(self.press()[0].startswith("Not filed: "), day)
+
+    def test_c5_a_site_not_updated_works_out_as_before_and_an_updated_one_without_the_right_does_not_file(self):
+        for refuse in ((403, "PermissionError"), (417, "PermissionError")):
+            self.setUp()
+            self.s.fail_on = ("POS Closing Entry",) + refuse
+            self.assertEqual(self.press("work"), (SUMMARY, "success"))
+            self.assertEqual(self.press(), (app.REFUSED, "warning"))
+            self.assertEqual(self.ret()["workflow_state"], exr.DRAFT)
+
+    def test_c6_a_closing_read_that_fails_files_nothing(self):
+        self.worked()
+        self.s.fail_on = ("POS Closing Entry", 500, "")
+        for sub in ("work", "file"):
+            raw = body()
+            self.assertEqual(self.svc.handle("POST", f"/exr/{sub}", signed(raw, CONF[f"PP_{sub.upper()}_SECRET"]), raw)[0], 502)
+        self.assertEqual(self.ret()["workflow_state"], exr.DRAFT)
 
 
 class TestCall(unittest.TestCase):

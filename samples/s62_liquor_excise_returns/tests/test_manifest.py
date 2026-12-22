@@ -74,6 +74,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({f: self.ret[f].get("set_only_once") for f in ("company", "store", "unit", "from_date", "to_date")},
                          {"company": 1, "store": 1, "unit": 1, "from_date": 1, "to_date": 1})
 
+    def test_the_apps_role_only_reads(self):
+        self.assertEqual({(r["doctype"], r["role"], *r["rights"]) for r in self.m["role_rights"]},
+                         {(d, INT, "read") for d in ("Stock Ledger Entry", "Stock Entry", "Item", "POS Closing Entry", "POS Profile", "Retail Save Rule")})
+
     def test_the_buttons_are_on_a_draft_return_and_send_only_its_name(self):
         a, b = self.m["desk_actions"]
         self.assertEqual((b["label"], b["service"], b["roles"], b["record_type"], b["placement"], b["send_fields"]),

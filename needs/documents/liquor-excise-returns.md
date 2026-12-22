@@ -13,7 +13,7 @@ request: -
 verified: 2026-10-31 · bench
 ---
 ## What you build
-A duty class as your manifest's own record type, and three fields on Item: the item's class, its millilitres per stock unit and its strength. A return per store and period with a Desk button whose service reads the store's own stock ledger with the list API's sums: each item's balance at both ends of the period, and the period's movements by kind. It writes twelve lines per duty class, from the opening stock through what came in, what went out and what counts changed to the closing stock, each in units, volume and pure alcohol. A return's store, period and unit are set once. A second button, the Stock Manager's, works the return out again and files it only when nothing changed since; a save rule then keeps its figures as filed.
+A duty class as your manifest's own record type, and three fields on Item: the item's class, its millilitres per stock unit and its strength. A return per store and period with a Desk button whose service reads the store's own stock ledger with the list API's sums: each item's balance at both ends of the period, and the period's movements by kind. It writes twelve lines per duty class, from the opening stock through what came in, what went out and what counts changed to the closing stock, each in units, volume and pure alcohol. A return's store, period and unit are set once. A second button, the Stock Manager's, works the return out again and files it only when nothing changed since and every till closing of the period has posted; a save rule then keeps its figures as filed.
 
 ## Limits
 - The figures are the books as they stand when the return is filed; a till sync or a back-dated entry after that changes the next return's opening, never a filed one.

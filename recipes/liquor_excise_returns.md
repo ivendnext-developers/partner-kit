@@ -6,7 +6,7 @@ An excise return is the report a liquor store files with the authority every mon
 
 **When to use it.** The store sells wine, spirits or beer and reports volumes to an excise or licensing authority. The sale, the receipt, the transfer and the count are ordinary: the app reads what iVendNext booked. The authority's form, codes and duty rates are yours to add for the market you serve.
 
-**The four rules, here.** No code runs inside the retailer's iVendNext. One service, a function paid per call, answers two Desk buttons and reads and writes through the record API as the app's user. It reads the store's stock ledger and items and never counts stock itself. It reads no customer, no price and no money, and it moves none.
+**The four rules, here.** No code runs inside the retailer's iVendNext. One service, a function paid per call, answers two Desk buttons and reads and writes through the record API as the app's user. It reads the store's stock ledger, items and till closings and never counts stock itself. It reads no customer, no price and no money, and it moves none.
 
 **Who needs a licence** for *Liquor excise returns*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
@@ -56,7 +56,8 @@ A workflow step that a person takes passes on a figure worked out earlier, and a
 2. `exr.differences` compares every line's units, volume and pure alcohol at three places with what the return holds.
 3. **The same:** the service writes the figures with `checked_move` = *File*, then takes the step to *Filed*. Both writes carry `modified`, so a press never writes over another save.
 4. **Not the same, or never worked out:** it writes the new figures without a mark; the return stays a draft, and the answer gives both figures of the first line that changed, of a second when it fits, and says how many more did.
-5. **Every write of `work` clears the mark**, so one that a cut-off press left behind files nothing later. A second press at the same moment is told that another press came first.
+5. **A closing that has not posted holds it.** The service reads the store's till closings dated in the period that are *Draft*, *Queued* or *Failed* (`POS Closing Entry`, its store by `POS Profile`): `work` marks the figures as not final, `file` waits and writes nothing. A store with none waiting sees nothing of this.
+6. **Every write of `work` clears the mark**, so one that a cut-off press left behind files nothing later. A second press at the same moment is told that another press came first.
 
 An administrator who changes this workflow leaves the step to *Filed* as it is. On release 26.12.0 an update writes the workflow as the app ships it; from 27.1.0 it keeps the administrator's, so a site whose administrator had changed it before this version sets that step's role to the app's own.
 
@@ -73,7 +74,7 @@ An administrator who changes this workflow leaves the step to *Filed* as it is. 
 
 1. **Install the app.** It adds the duty class, the return, the three Item fields, the workflow, the lock, the worksheet and the two buttons, and makes the role `PP EXR Integration` and a separate user for the app, with that role alone.
 2. **The lock is on from the install** (Desk › *Retail Save Rule* › *PP EXR return locked once filed*). Both presses refuse if someone switches it off (it reads the rule's `enabled` and `mode`).
-3. **The role's reads are in the manifest** (`role_rights`): Stock Ledger Entry, Stock Entry, Item and Retail Save Rule. The administrator gives none (POS build `2.1.0.691` or later).
+3. **The role's reads are in the manifest** (`role_rights`): Stock Ledger Entry, Stock Entry, Item, POS Closing Entry, POS Profile and Retail Save Rule. The administrator gives none (POS build `2.1.0.691` or later).
 4. **Read what the service sends** (Retail Extension Subscription); the two services and their buttons are on from the install.
 5. **Make the duty classes,** and fill the three fields on each liquor item. Write on Item decides what a return counts: give it to whom you trust with the return.
 
@@ -81,7 +82,7 @@ An administrator who changes this workflow leaves the step to *Filed* as it is. 
 
 - **The books at the time of filing:** a return is filed on the books as they stand at the press. A back-dated entry booked after that changes the earlier books, not a filed return. The next return's opening then differs from this return's closing by that entry.
 - **Not stopped:** two returns for one store and period (a correction is a new return); an item moved to another class (its stock moves with no line); a period not yet over. One return a warehouse.
-- **The date of a till's sales** follows the company's till posting setting. When sales post at the day's close, they take the closing's date. So close each till's last day of the period before midnight, or that day's sales count in the next period. When each sale posts as it is made, the sale keeps its date. A closing with 50 sales or more posts in the background: until it reads *Submitted*, its sales are in no ledger, and so on no return. Goods handed over later count on the day of the hand-over. The period's days run by the site's clock, not the store's.
+- **The date of a till's sales** follows the company's till posting setting. When sales post at the day's close, they take the closing's date. So close each till's last day of the period before midnight, or that day's sales count in the next period. When each sale posts as it is made, the sale keeps its date. A closing with 50 sales or more posts in the background: until it reads *Submitted*, no return of its period is filed. A till day with no closing yet is not seen: its sales count on the day it is closed. Goods handed over later count on the day of the hand-over. The period's days run by the site's clock, not the store's.
 - **By document type:** an internal (inter-company) delivery or receipt counts as *Sold* or *Received*; a *Material Receipt* as *Received from suppliers*; *Write-off (damaged)* as *Written off*. An item variant needs the three fields filled on the variant. Units add each item's stock unit; for US proof gallons, double the pure alcohol in US gallons (10 gallons of pure alcohol are 20 proof gallons). The count difference also carries the rounding (a few thousandths).
 - **An item with no millilitres or strength** is counted in units only for what it lacks; the summary says how many there are and names the first three.
 - **A count and a movement in one second:** the service cannot tell them apart, and the sum stands.

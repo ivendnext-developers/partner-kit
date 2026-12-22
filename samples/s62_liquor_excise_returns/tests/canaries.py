@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-F = "test_service.FileTest."
+F, Q = "test_service.FileTest.", "test_service.ClosingTest."
 T, M, R, S, C = "test_service.ServiceTest.", "test_many_shops.ManyShops.", "test_rules.", "service/app.py", "exr.py"
 J, MT = "manifest.json", "test_manifest.ManifestTest."
 S1 = T + "test_s1_work_out_writes_twelve_lines_per_class_from_the_stores_ledger"
@@ -74,6 +74,30 @@ CANARIES = [
      F + "test_f4_a_corrected_strength_and_a_unit_with_no_volume_are_changes_too"),
     ("what moved is said before the closing stock", C, "    keys.sort(key=lambda k: k[1] in (OPENING, CLOSING))", "    keys.sort(key=lambda k: k[1] not in (OPENING, CLOSING))",
      F + "test_f3_a_late_receipt_a_count_and_a_late_till_day_each_keep_the_draft_with_both_figures"),
+    ("a closing not posted holds the filing", S, "        if waits:\n            return _warning(\"Not filed: \"", "        if False:\n            return _warning(\"Not filed: \"",
+     Q + "test_c1_failed_holds_the_filing_and_marks_the_figures_not_final_until_it_posts"),
+    ("the summary says the figures are not final", S, "exr.closing_note(waits) + words", "words",
+     Q + "test_c1_failed_holds_the_filing_and_marks_the_figures_not_final_until_it_posts"),
+    ("only this store's closings", S, ' if stores.get(c.get("pos_profile")) == r["store"]])', "])",
+     Q + "test_c3_another_stores_another_companys_and_another_periods_closings_are_nobodys_business"),
+    ("only this company's closings", S, '[["company", "=", r["company"]], ["docstatus"', '[["docstatus"',
+     Q + "test_c3_another_stores_another_companys_and_another_periods_closings_are_nobodys_business"),
+    ("no closing after the period", S, ', ["posting_date", "<=", str(r["to_date"])[:10]]]', "]",
+     Q + "test_c3_another_stores_another_companys_and_another_periods_closings_are_nobodys_business"),
+    ("no closing before the period", S, '["posting_date", ">=", str(r["from_date"])[:10]], ', "",
+     Q + "test_c3_another_stores_another_companys_and_another_periods_closings_are_nobodys_business"),
+    ("no cancelled closing", S, '["docstatus", "<", 2], ', "",
+     Q + "test_c3_another_stores_another_companys_and_another_periods_closings_are_nobodys_business"),
+    ("the period's last day is in it", S, '["posting_date", "<=", str(r["to_date"])', '["posting_date", "<", str(r["to_date"])',
+     Q + "test_c4_the_first_and_the_last_day_of_the_period_are_in_it"),
+    ("a draft closing waits too", C, 'WAITS = ("Failed", "Queued", "Draft")', 'WAITS = ("Failed", "Queued")',
+     Q + "test_c2_queued_and_draft_say_their_own_next_step_and_the_one_that_needs_a_person_is_named"),
+    ("the closing that needs a person is named first", C, "key=lambda c: (WAITS.index", "key=lambda c: (-WAITS.index",
+     Q + "test_c2_queued_and_draft_say_their_own_next_step_and_the_one_that_needs_a_person_is_named"),
+    ("a site not updated works out as before", S, "            if sub == WORK and refused(e):", "            if False:",
+     Q + "test_c5_a_site_not_updated_works_out_as_before_and_an_updated_one_without_the_right_does_not_file"),
+    ("a site without the right does not file unseen", S, "            if sub == WORK and refused(e):", "            if refused(e):",
+     Q + "test_c5_a_site_not_updated_works_out_as_before_and_an_updated_one_without_the_right_does_not_file"),
     ("a class that went is a change", C, "    keys = [k for k in {**old, **new} if", "    keys = [k for k in new if",
      F + "test_f3b_a_class_that_goes_or_comes_after_the_work_out_is_a_change"),
     ("a class that came is a change", C, "    keys = [k for k in {**old, **new} if", "    keys = [k for k in old if",
@@ -117,8 +141,8 @@ CANARIES = [
      T + "test_s8b_another_417_is_not_called_a_rights_problem_and_a_long_timestamp_is_refused"),
     ("a 417 is a rights problem only by its kind", S, " or (e.code == 417 and e.kind in RIGHTS_KINDS)", " or e.code == 417",
      T + "test_s8b_another_417_is_not_called_a_rights_problem_and_a_long_timestamp_is_refused"),
-    ("a refused user is named in words", S, "            if e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS):",
-     "            if False:", T + "test_s8_the_apps_user_refused_by_the_site_is_said_in_words"),
+    ("a refused user is named in words", S, "            if refused(e):\n                return 200",
+     "            if False:\n                return 200", T + "test_s8_the_apps_user_refused_by_the_site_is_said_in_words"),
     ("a press before the site's key arrives is answered in words", S,
      "        if door is None:\n            return 200, _warning(NOT_SET_UP)\n", "",
      M + "test_a_press_before_connect_again_is_answered_in_words_and_writes_nothing"),

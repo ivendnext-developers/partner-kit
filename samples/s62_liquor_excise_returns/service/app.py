@@ -10,7 +10,8 @@ On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "func
 answers presses.
 
 For the pressed return it reads, with the app's own integration user's key (that user's rights, never the pressing
-user's): the return (company, store, period, unit), the lock rule's state (no lock, no figures), the duty classes and their return codes, the items that have a duty
+user's): the return (company, store, period, unit), the lock rule's state (no lock, no figures), the store's
+till closings of the period that have not posted, the duty classes and their return codes, the items that have a duty
 class (millilitres and strength), and from the store's stock ledger, never a row at a time: each item's last ledger time
 before the period and at its end (``max(posting_datetime)`` per item), the rows at those times (their balance), the
 period's totals per item and voucher type in and out, the Stock Entries' net movement per item and entry, and those
@@ -65,7 +66,7 @@ ROUTES = {"/exr/work": WORK, "/exr/file": FILE}       # the manifest's extension
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
 RIGHTS_KINDS = ("PermissionError",)  # a 417 that is a rights problem; any other 417 (a value the site refused) takes the
                                      # site's own did-not-answer words
-LEDGER = "Stock Ledger Entry"
+LEDGER, CLOSING = "Stock Ledger Entry", "POS Closing Entry"
 CHUNK_BYTES = 2000                   # the values' bytes a read, as sent: the request line stays under 4 KB (S23's
                                      # PRICE_CHUNK); 200 ledger times a read was 8.4 KB (the Tier-S review)
 AT_ONCE = 4                          # chunk reads run this many at a time: about 50 ledger times a read, so a store of
@@ -80,9 +81,9 @@ APP_USERS = ("@integration.example", "@integration.invalid")        # an install
 NOT_SET_UP = ("Liquor excise returns is not set up yet: no key from this site has reached it. Ask your manager to check "
               "that the app's user has its key and, if the site could not reach the app, or a key was lost or changed, "
               "to press Connect again on the app.")
-REFUSED = ("Liquor excise returns may not read the stock ledger, stock entries, items or the lock rule (Retail Save Rule), "
-           "or write the return. Ask your "
-           "manager to check the app's user, its role and its rights (the app's set-up names them).")
+REFUSED = ("Liquor excise returns may not read all it needs (stock ledger, stock entries, items, till closings, POS Profile, "
+           "the lock rule) or write the return. Ask a System Manager to check the rights of the app's role in Role Permissions "
+           "Manager.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 CHANGED = "The return was changed while this press read it. Open it again and press once more."
 GONE = "This return was not found. Open it again from the list."
@@ -107,6 +108,11 @@ class TenantError(Exception):
         super().__init__(msg)
         self.code = code            # the site's HTTP status, when it answered one
         self.kind = kind            # the site's error type (exc_type), never its message
+
+
+def refused(e: TenantError) -> bool:
+    """The site refused the app's user: a right it lacks, or its key."""
+    return e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -242,6 +248,25 @@ class Service:
             parts = list(pool.map(lambda f: door.rows(doctype, fields, f, timeout=self.left(t0)), reads))
         return [r for part in parts for r in part]
 
+    def waiting(self, door, r: dict, sub: str, t0: float) -> list[dict]:
+        """The store's till closings dated in the return's period that have not posted: a closing of 50 sales or more posts in
+        the background, and until it reads *Submitted* its sales may be in no ledger. A closing names its till's profile, and
+        the profile its store. A site that has not updated gave no right to read them: *Work out the return* then goes on as it
+        always did there."""
+        try:
+            rows = door.rows(CLOSING, ["name", "status", "posting_date", "pos_profile", "custom_pos_terminal"],
+                             [["company", "=", r["company"]], ["docstatus", "<", 2], ["status", "in", list(exr.WAITS)],
+                              ["posting_date", ">=", str(r["from_date"])[:10]], ["posting_date", "<=", str(r["to_date"])[:10]]],
+                             timeout=self.left(t0))
+            stores = {p["name"]: p.get("warehouse") for p in self._in(
+                door, "POS Profile", ["name", "warehouse"], "name", {c["pos_profile"] for c in rows if c.get("pos_profile")}, t0)
+                } if rows else {}
+        except TenantError as e:
+            if sub == WORK and refused(e):
+                return []
+            raise
+        return exr.in_order([c for c in rows if stores.get(c.get("pos_profile")) == r["store"]])
+
     def balances(self, door, store: str, start: str, end: str, items: dict, t0: float) -> tuple[dict, dict, int]:
         """(each item's balance in ``store`` at ``start`` and at ``end`` (each exclusive): its last ledger row's
         ``qty_after_transaction``, the number of items of any kind the store's ledger holds before ``end``). The rows at
@@ -298,17 +323,21 @@ class Service:
                 "worked_out_at": self.now().strftime("%Y-%m-%d %H:%M UTC"), "checked_move": None,
                 "modified": r.get("modified")}
 
-    def work(self, door, r: dict, user: str, t0: float) -> dict:
+    def work(self, door, r: dict, user: str, t0: float, waits: list[dict]) -> dict:
         got = self.figures(door, r, t0)
         if isinstance(got, dict):
             return got
         lines, words, _ = got
-        door.update(exr.RETURN, r["name"], self.written(r, lines, words, user))
+        door.update(exr.RETURN, r["name"], self.written(r, lines, exr.closing_note(waits) + words, user))
+        if waits:
+            return _warning("Not final: " + exr.closing_words(waits, "Work out the return"), refresh=True)
         return exr.message(words, "success" if lines else "info", refresh=True)
 
-    def file(self, door, r: dict, user: str, t0: float) -> dict:
+    def file(self, door, r: dict, user: str, t0: float, waits: list[dict]) -> dict:
         """The return worked out again: filed when its figures are still the stock ledger's, else brought up to date and
-        left a draft for the manager to look at."""
+        left a draft for the manager to look at. While a closing of its period has not posted, it waits and nothing is written."""
+        if waits:
+            return _warning("Not filed: " + exr.closing_words(waits, "Check and file"))
         got = self.figures(door, r, t0)
         if isinstance(got, dict):
             return got
@@ -373,12 +402,16 @@ class Service:
             return _warning(NO_STORE)
         if r.get("unit") not in exr.UNITS:
             return _warning(BAD_UNIT)
-        lock = door.rows("Retail Save Rule", ["name", "enabled", "mode"], [["rule_name", "=", exr.LOCK_RULE]],
-                         timeout=self.left(t0))
+        dated = not isinstance(exr.period(r.get("from_date"), r.get("to_date")), str)    # else the work-out says what is wrong
+        with ThreadPoolExecutor(max_workers=1) as pool:     # side by side with the lock's read: a far site pays one wait
+            closings = pool.submit(self.waiting, door, r, sub, t0) if dated else None
+            lock = door.rows("Retail Save Rule", ["name", "enabled", "mode"], [["rule_name", "=", exr.LOCK_RULE]],
+                             timeout=self.left(t0))
+            waits = closings.result() if closings else []
         if not lock or not lock[0].get("enabled") or lock[0].get("mode") != "refuse":   # S61's Pay guard
             return _warning(LOCK_OFF.format(exr.LOCK_RULE))
         try:
-            return (self.file if sub == FILE else self.work)(door, r, user, t0)
+            return (self.file if sub == FILE else self.work)(door, r, user, t0, waits)
         except TenantError as e:
             if e.kind == STALE:                 # someone saved the return, or another press wrote it, meanwhile
                 return self.stale(door, sub, name)
@@ -407,7 +440,7 @@ class Service:
                     return 200, self.run(door, sub, name, user)
             return 200, self.run(door, sub, name, user)
         except TenantError as e:
-            if e.code in (401, 403) or (e.code == 417 and e.kind in RIGHTS_KINDS):   # the site refused the app's user
+            if refused(e):
                 return 200, _warning(REFUSED + (CONNECT_AGAIN if self.app and e.code == 401 else ""))
             # the site tells the user "did not answer in time. Check the record before you try again": nothing was
             # written unless the one update landed, and the return then shows it

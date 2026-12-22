@@ -5,7 +5,7 @@
  "title": "Liquor excise returns",
  "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "A liquor retailer's excise return figures from its own stock: per store and period, the volume and the volume of pure alcohol per duty class, kept as filed. A duty class (PP EXR Duty Class) holds its name and the authority's code; three fields on Item give an item's duty class, its millilitres per stock unit and its strength (alcohol by volume). A return (PP EXR Return) for one company, one store (a warehouse), a period and a unit (Litres or US gallons) has a Desk button while it is a draft: Work out the return (Stock User, Stock Manager) has the service read, from the store's stock ledger, each item's balance at the end of the day before From and at the end of To, and the period's movements, and write twelve lines per duty class: opening stock, received from suppliers, transferred in, returned by customers, other in, sold, transferred out, returned to suppliers, written off, other out, the count difference and closing stock, each in units, volume and pure alcohol. A return's company, store, period and unit are set once, so the lines the service writes are always of that period. A second button, Check and file (Stock Manager), has the service work the return out again: the same figures are filed at that press; other figures (a late receipt, a count or a till day posted since) are written, the return stays a draft and the answer gives both, so what is filed is what the stock ledger says at that moment. Only the service takes the workflow's File step; Drop (Stock User) puts aside a draft not wanted; a save rule keeps a filed or dropped return's figures as they were; the filing date and reference stay for the manager to fill. The Excise return worksheet prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on Stock Ledger Entry, Stock Entry, Item and Retail Save Rule (the press refuses while the lock is off); the feed is on from the install. No customer, price or money leaves the site: the service reads stock quantities, entries' purposes, items and the lock rule's state. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "A liquor retailer's excise return figures from its own stock: per store and period, the volume and the volume of pure alcohol per duty class, kept as filed. A duty class (PP EXR Duty Class) holds its name and the authority's code; three fields on Item give an item's duty class, its millilitres per stock unit and its strength (alcohol by volume). A return (PP EXR Return) for one company, one store (a warehouse), a period and a unit (Litres or US gallons) has a Desk button while it is a draft: Work out the return (Stock User, Stock Manager) has the service read, from the store's stock ledger, each item's balance at the end of the day before From and at the end of To, and the period's movements, and write twelve lines per duty class: opening stock, received from suppliers, transferred in, returned by customers, other in, sold, transferred out, returned to suppliers, written off, other out, the count difference and closing stock, each in units, volume and pure alcohol. A return's company, store, period and unit are set once, so the lines the service writes are always of that period. A second button, Check and file (Stock Manager), has the service work the return out again: the same figures are filed at that press; other figures (a late receipt, a count or a till day posted since) are written, the return stays a draft and the answer gives both, so what is filed is what the stock ledger says at that moment. The service reads the store's till closings and their till profiles (POS Closing Entry, POS Profile) for one reason: to be sure the last day's sales are in. While a closing dated in the period has not posted, Work out the return says the figures are not final and Check and file waits. Only the service takes the workflow's File step; Drop (Stock User) puts aside a draft not wanted; a save rule keeps a filed or dropped return's figures as they were; the filing date and reference stay for the manager to fill. The Excise return worksheet prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on Stock Ledger Entry, Stock Entry, Item, POS Closing Entry, POS Profile and Retail Save Rule (the press refuses while the lock is off); the feed is on from the install. No customer, price or money leaves the site: the service reads stock quantities, entries' purposes, items, the state and day of till closings, and the lock rule's state. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/exr/work",
   "https://host.docker.internal:8125/exr/file"
@@ -648,6 +648,20 @@
   },
   {
    "doctype": "Item",
+   "role": "PP EXR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Closing Entry",
+   "role": "PP EXR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
    "role": "PP EXR Integration",
    "rights": [
     "read"
