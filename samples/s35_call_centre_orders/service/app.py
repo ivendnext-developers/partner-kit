@@ -33,6 +33,7 @@ CCO_PREFIX (default PP CCO; IVENDNEXT CCO for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import concurrent.futures
 import http.client
 import json
 import os
@@ -57,7 +58,7 @@ import testcall  # noqa: E402
 SUB = "route"           # the manifest's extension_subscriptions[].key; its secret is "<app>:sub:route"
 STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``modified`` is not the order's own
 APP_NAME = "Send to store"
-NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
+NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this iVendNext site has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
 REFUSED = f"{APP_NAME} may not read or change this order. Ask your manager to check the app's user, its role and its API key."
 CONNECT_AGAIN = " Then press Connect again on the app."    # many shops: a new key reaches the service only that way
@@ -68,7 +69,23 @@ SUBMITTED = ("This order is already submitted, so it was not changed. To send it
              "then press Send to store on the draft.")
 GONE = "This order is no longer there. Reload the page."
 CHANGED = "This order changed while it was being sent. Reload it and press Send to store again."
-NOT_SAVED = "The shop would not save this order. Open it and press Save to see why, then press Send to store again."
+NOT_SAVED = "iVendNext would not save this order. Open it and press Save to see why, then press Send to store again."
+
+
+def no_district(territory: str) -> str:
+    return route._fit(f"{territory} is not a district: no store can be set on it. Choose the customer's district in Territory "
+                      "(Address & Contact tab), save the order, and press Send to store again.")
+
+
+def no_rate(store: str, item: str) -> str:
+    return route._fit(f"This order was not sent: {store} has no sales tax set for {item}, so its tax cannot be worked out "
+                      "there. Ask your manager to add the store's row in Taxes on the item or its item group, then press "
+                      "Send to store again.")
+
+
+def typed_tax(account: str, store: str) -> str:
+    return route._fit(f"This order was not sent: the rate of {account} was typed on the order, so it would stay when the order "
+                      f"moves to {store}. Remove that row under Taxes and Charges, save, and press Send to store again.")
 
 
 def no_store(territory: str) -> str:
@@ -114,9 +131,12 @@ class Tenant:
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
 
     def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None) -> dict:
-        url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
+        url = "/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
         url += "?" + urllib.parse.urlencode(query) if query else ""     # a list read's; a record's name stays one segment
-        req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
+        return self._send(method, url, body, path.split("/")[0])
+
+    def _send(self, method: str, url: str, body: dict | None, what: str) -> dict:
+        req = urllib.request.Request(self.base + url, data=json.dumps(body).encode() if body is not None else None, method=method,
                                      headers={"Authorization": self._auth, "Accept": "application/json",
                                               "Content-Type": "application/json"})
         try:
@@ -125,9 +145,9 @@ class Tenant:
         except urllib.error.HTTPError as e:
             kind = _kind(e)
             e.close()
-            raise TenantError(f"{method} {path.split('/')[0]} -> HTTP {e.code}", e.code, kind) from None
+            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind) from None
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
-            raise TenantError(f"{method} {path.split('/')[0]} -> {type(e).__name__}") from None   # the outcome is unknown
+            raise TenantError(f"{method} {what} -> {type(e).__name__}") from None   # the outcome is unknown
 
     def _doc(self, method: str, doctype: str, name: str, body: dict | None = None) -> dict:
         try:
@@ -147,11 +167,13 @@ class Tenant:
     def warehouse(self, name: str) -> dict:
         return self._doc("GET", "Warehouse", name)
 
-    def rows(self, doctype: str, fields: list, filters: list | None = None) -> list:
+    def rows(self, doctype: str, fields: list, filters: list | None = None, group_by: str = "") -> list:
         """Every record of ``doctype`` (the list read, all pages), the named fields only."""
         q = {"fields": json.dumps(fields), "limit_page_length": "0"}
         if filters:
             q["filters"] = json.dumps(filters)
+        if group_by:
+            q["group_by"] = group_by
         try:
             data = self._call("GET", doctype, query=q)["data"]
         except (KeyError, TypeError):
@@ -170,28 +192,36 @@ class Tenant:
             "Warehouse", ["name", "company", "is_group", "disabled"], [["name", "in", part]]) if r.get("name")}
 
     def stock(self, items: list, stores: list) -> dict:
-        """{(item, warehouse): free stock}: the store's stock less what submitted orders reserve (Bin), less what its tills
-        sold today and the day's close has not yet booked (submitted till sales not yet consolidated, their lines and their
-        bundles' parts): the engine's own figure for a till's availability. No row is none."""
+        """{(item, warehouse): free stock}: what is on the store's shelf (Bin), less what submitted orders reserve, less what
+        its tills sold or hold for a customer (``held_by_tills``). No row is none. The reads are made side by side."""
+        few = stores if len(_chunks(stores)) == 1 else None     # a short list of stores is a filter; a chain's long one is applied here
+        parts = _chunks(items)
+        where = [["warehouse", "in", few]] if few else []
+        bins = [lambda its=its: self.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty"],
+                                          [["item_code", "in", its]] + where) for its in parts]
+        got = together(bins + [read for its in parts for read in held_by_tills(self.rows, its, few)])
         out: dict = {}
+        for r in (r for rows in got[:len(bins)] for r in rows):
+            out[(r.get("item_code"), r.get("warehouse"))] = route._n(r.get("actual_qty")) - route._n(r.get("reserved_qty"))
+        for r in (r for rows in got[len(bins):] for r in rows):
+            k = (r.get("item_code"), r.get("warehouse"))
+            out[k] = out.get(k, 0.0) - route._n(r.get("qty"))
         mine = set(stores)
-        few = len(_chunks(stores)) == 1     # a short list of stores is a filter; a chain's long one is applied here
-        for its in _chunks(items):          # 3 reads per part of the items, whatever the number of stores
-            for r in self.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty"],
-                               [["item_code", "in", its]] + ([["warehouse", "in", stores]] if few else [])):
-                k = (r.get("item_code"), r.get("warehouse"))
-                if k[1] in mine:
-                    out[k] = route._n(r.get("actual_qty")) - route._n(r.get("reserved_qty"))
-            for child, qty in (("POS Invoice Item", "stock_qty"), ("Packed Item", "qty")):
-                t = f"`tab{child}`"
-                for r in self.rows("POS Invoice", [f"{t}.item_code", f"{t}.warehouse", f"{t}.{qty}"],
-                                   [["POS Invoice", "docstatus", "=", 1],
-                                    ["POS Invoice", "consolidated_invoice", "is", "not set"],
-                                    [child, "item_code", "in", its]] + ([[child, "warehouse", "in", stores]] if few else [])):
-                    k = (r.get("item_code"), r.get("warehouse"))
-                    if k[1] in mine:
-                        out[k] = out.get(k, 0.0) - route._n(r.get(qty))
-        return out
+        return {k: v for k, v in out.items() if k[1] in mine}
+
+    def tax_at(self, order: dict, line: dict, store: str) -> dict:
+        """The line's Item Tax Template and rates at ``store``, worked out by iVendNext: its own *item details*, the read
+        Desk's form makes as a line is entered (the item's tax rows, else its item group's; by warehouse, tax category, date
+        and price). ``{}`` when it finds none there. Nothing is written by it."""
+        ask = {k: order.get(k) for k in ("company", "currency", "conversion_rate", "price_list_currency", "plc_conversion_rate",
+                                         "selling_price_list", "transaction_date", "tax_category")}
+        ask.update({k: line.get(k) for k in ("item_code", "qty", "uom", "conversion_factor", "rate", "net_rate", "item_tax_template")})
+        ask.update({"doctype": "Sales Order", "name": order.get("name"), "child_doctype": "Sales Order Item", "ignore_pricing_rule": 1,
+                    "set_warehouse": store, "warehouse": store})
+        got = self._send("POST", "/api/method/ivendnext_mpos.api.v1.get_item_details", {"args": ask}, "item details").get("message")
+        if not isinstance(got, dict):
+            raise TenantError("POST item details -> an answer with no details")
+        return {k: got[k] for k in ("item_tax_template", "item_tax_rate")} if got.get("item_tax_template") else {}
 
     def non_stock(self, items: list) -> set:
         """The named items that are not stock items (a service in a bundle): they need no stock anywhere."""
@@ -215,6 +245,52 @@ def _chunks(names: list) -> list:
             part = []
         part.append(n)
     return out + [part] if part else out
+
+
+READERS = 6         # list reads made side by side: a press waits for one round of them, not for each
+
+
+def together(calls: list) -> list:
+    """Each call's answer, in order, the calls made side by side; the first failure is raised."""
+    if not calls:
+        return []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(calls))) as pool:
+        return list(pool.map(lambda f: f(), calls))
+
+
+def held_by_tills(rows, items: list, stores: list | None = None) -> list:
+    """The reads (calls, each giving {item_code, warehouse, qty} rows) of what a store's tills hold of ``items``: the units on
+    the shelf that are no longer for sale. It is the engine's own rule for what a till may still sell (its
+    ``get_pos_reserved_qty``), in the record API's list reads. Copy it into any app that decides by a store's free stock.
+
+    A till sale holds its units until it is booked (its day's close, or at once), and after that only the lines paid for and
+    not collected yet. A till ORDER is not counted here: its Sales Order already reserves it (Bin's ``reserved_qty``). Its
+    hand-over (*Delivery*) has left the shelf. A return that is booked has its credit note's name in a field of its own and
+    ``consolidated_invoice`` empty, so it is left out by the credit note: read as not booked it would add its units for good.
+    A set holds its parts; a part's row does not say how its set was sold, so it is matched to its line.
+
+    ``rows(doctype, fields, filters, group_by="")`` is the app's list read; ``stores`` None reads every store."""
+    line, part = "`tabPOS Invoice Item`", "`tabPacked Item`"
+    sale = [["docstatus", "=", 1], ["custom_consolidated_credit_note", "is", "not set"], ["transaction_mode", "!=", "Delivery"]]
+    not_booked = [["consolidated_invoice", "is", "not set"], ["POS Invoice Item", "transaction_mode", "!=", "Order"]]
+    to_collect = [["consolidated_invoice", "is", "set"], ["POS Invoice Item", "transaction_mode", "=", "FulFillment"],
+                  ["POS Invoice Item", "custom_is_fulfillment_delivered", "=", 0],
+                  ["POS Invoice Item", "custom_is_fulfillment_returned", "=", 0]]
+
+    def of(child):
+        return [[child, "item_code", "in", items]] + ([[child, "warehouse", "in", stores]] if stores else [])
+
+    def lines(which):
+        return lambda: rows("POS Invoice", [f"{line}.item_code as item_code", f"{line}.warehouse as warehouse",
+                                            f"sum({line}.stock_qty) as qty"], sale + which + of("POS Invoice Item"),
+                            group_by=f"{line}.item_code, {line}.warehouse")
+
+    def parts(which):
+        return lambda: [r for r in rows("POS Invoice", [f"{part}.item_code as item_code", f"{part}.warehouse as warehouse",
+                                                        f"{part}.qty as qty", f"{part}.parent_detail_docname as of_line",
+                                                        f"{line}.name as line"], sale + which + of("Packed Item"))
+                        if r.get("of_line") == r.get("line")]
+    return [lines(not_booked), lines(to_collect), parts(not_booked), parts(to_collect)]
 
 
 def tenant_of(url: str, key: str) -> Tenant:
@@ -261,13 +337,16 @@ class Service:
         if not territory:
             return _warning(NO_TERRITORY)
 
+        above = {}
+
         def read(t):            # a territory up the tree that is gone ends the walk: nothing above it is named
             try:
-                return door.territory(t)
+                above[t] = door.territory(t)
             except TenantError as e:
                 if e.code == 404:
                     return {}
                 raise
+            return above[t]
 
         store, named_by, how = route.walk(territory, read)
         need = {}
@@ -276,10 +355,11 @@ class Service:
             need = route.need_of(order, door.non_stock(parts) if parts else set())
         if need:                # Ship from: the nearest store with the stock (an order with no stock line routes as 1.1)
             return self.route_by_stock(door, name, order, store, named_by, need)
-        if not store:
-            return _warning(no_store(territory))
+        if not store:           # the tree's top cannot be edited, so nobody can set a store on it: the order needs a district
+            top = territory in above and not above[territory].get("parent_territory")
+            return _warning(no_district(territory) if top else no_store(territory))
         if route.routed(order, store):
-            return route.already(store, named_by)
+            return self.there(door, name, order, store, named_by)
         try:            # the shop takes a group or another company's warehouse on a DRAFT and refuses it only at submit
             wh = door.warehouse(store)
         except TenantError as e:
@@ -302,29 +382,72 @@ class Service:
         pick = route.choose(home if home in ok else None, ok, need, stock)
         if pick is None:
             if not home:
-                return _warning(no_stock_no_store(order["territory"]))
+                top = not (tree.get(order["territory"]) or {"parent_territory": "?"}).get("parent_territory")
+                return _warning(no_district(order["territory"]) if top else no_stock_no_store(order["territory"]))
             if home not in ok:
                 return _warning(not_taken(home))
             pick, why = home, route.SHORT
         else:
             why = "" if pick == home else route.STOCKED if home in ok or not home else route.OWN_OUT
         if route.routed(order, pick):
-            return route.already(pick, named_by, why)
+            return self.there(door, name, order, pick, named_by, why)
         return self.write(door, name, order, pick, named_by, why)
 
+    def there(self, door, name: str, order: dict, store: str, named_by, why: str = "") -> dict:
+        """The order already ships from its store. Nothing is written, unless its tax was lost on the way there (this app did
+        that before 1.3.0, between two stores with different tax accounts): then its store's tax rows are added."""
+        if not route.lost(order):
+            return route.already(store, named_by, why, order)
+        return self.save(door, name, {"taxes": route.tax_rows(order, order["items"]), "modified": order["modified"]},
+                         lambda saved: route.put_right(order, store, saved), store, named_by, why)
+
+    def tax_there(self, door, order: dict, store: str) -> tuple[dict, str]:
+        """({line name: its tax at ``store``}, why the order may not go there). An order with no tax on it, on its rows or its
+        lines, still asks: the new store may tax what the first did not."""
+        lines = [ln for ln in order.get("items") or [] if ln.get("item_code") and ln.get("name")]
+        same = {}               # one question for each item at each price
+        for ln in lines:
+            same.setdefault((ln["item_code"], ln.get("item_tax_template"), ln.get("net_rate"), ln.get("rate")), ln)
+        got = dict(zip(same, together([lambda ln=ln: door.tax_at(order, ln, store) for ln in same.values()])))
+        out, own = {}, None
+        for ln in lines:
+            tax = got[(ln["item_code"], ln.get("item_tax_template"), ln.get("net_rate"), ln.get("rate"))]
+            if tax:
+                out[ln["name"]] = tax
+            elif route.taxed(order, ln):        # taxed where it is, and no tax found there: right only when that store's own
+                own = own if own is not None else door.warehouse(store).get("custom_item_tax_template") or ""    # template is on it
+                if ln["item_tax_template"] != own:
+                    return {}, no_rate(store, ln["item_code"])
+        account = route.typed(order, route.plan(order, store, out)["items"])
+        return out, typed_tax(account, store) if account else ""
+
     def write(self, door, name: str, order: dict, store: str, named_by, why: str = "") -> dict:
-        """Write the order to ``store`` once, carrying ``modified`` as read; a stale write is answered, never retried."""
+        """Write the order to ``store`` once, with that store's tax; an order whose tax cannot be told there is not sent."""
         try:
-            saved = door.write(name, route.plan(order, store))
+            tax, not_sent = self.tax_there(door, order, store)
+        except TenantError as e:
+            if e.code == 417:                   # an item disabled or past its end of life since: the save would refuse it too
+                return _warning(NOT_SAVED)
+            raise
+        if not_sent:
+            return _warning(not_sent)
+        return self.save(door, name, route.plan(order, store, tax),
+                         lambda saved: route.sent(order, store, named_by, saved, why), store, named_by, why)
+
+    def save(self, door, name: str, body: dict, say, store: str, named_by, why: str) -> dict:
+        """One write, carrying ``modified`` as read; a stale write is answered, never retried. ``say(saved)`` is the reply."""
+        try:
+            saved = door.write(name, body)
         except TenantError as e:
             if e.kind == STALE:                 # someone saved it meanwhile: never write over their edit, nor retry;
-                if route.routed(door.order(name), store):   # a second press (a double click, another copy) just routed it
-                    return route.already(store, named_by, why)
+                now = door.order(name)          # a second press (a double click, another copy) may just have routed it
+                if route.routed(now, store) and not route.lost(now):
+                    return route.already(store, named_by, why, now)
                 return _warning(CHANGED)
             if e.code == 417:                   # the order's own fault (a field the shop now requires): never its text
                 return _warning(NOT_SAVED)
             raise
-        return route.sent(order, store, named_by, saved, why)
+        return say(saved)
 
     def press(self, headers, raw: bytes) -> tuple[int, dict]:
         try:

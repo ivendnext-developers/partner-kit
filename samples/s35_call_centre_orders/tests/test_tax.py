@@ -1,0 +1,185 @@
+"""S35 1.3.0: an order takes its new store's sales tax. The shop's record API is stood in by test_service.FakeTenant, whose save
+charges a tax row's account at each line's own rate and charges nothing for an account with no row, as iVendNext's does.
+Our test bench proves the same on real orders, to the cent, beside an order made at the new store.
+
+    python3 -m unittest discover -s samples/s35_call_centre_orders/tests -p 'test_*.py'
+"""
+
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service")]
+import app  # noqa: E402
+import route  # noqa: E402
+import test_service as ts  # noqa: E402
+from test_service import F, FakeTenant, charge  # noqa: E402
+
+EAST, WEST = "East Store - S", "West Store - S"
+TREE = {"All": {"parent_territory": ""}, "East": {"parent_territory": "All", F: EAST}, "West": {"parent_territory": "All", F: WEST}}
+T10, T5, T52, T0 = ("East 10", {"East tax": 10.0}), ("West 5", {"West tax": 5.0}), ("West 5+2", {"West tax": 5.0, "City tax": 2.0}), ("Zero", {"East tax": 0.0})
+HOUSES = {EAST: {"company": "Shop", "custom_item_tax_template": "East 10"}, WEST: {"company": "Shop", "custom_item_tax_template": "West 5"}}
+BOTH = {EAST: {"A": T10, "B": T10}, WEST: {"A": T5, "B": T5}}
+
+
+def row(account, **k):
+    return {"name": f"tx-{account}", "charge_type": "On Net Total", "account_head": account, "description": account, "rate": 0,
+            "set_by_item_tax_template": 1, "included_in_print_rate": 0, "cost_center": "Main", **k}
+
+
+def order(at=EAST, to="West", tax=T10, rows=("East tax",), **k):
+    """2 of A at 100.00 and 1 of B at 33.33 (233.33), entered at ``at`` for the district ``to``."""
+    o = {"name": "SO-0001", "docstatus": 0, "company": "Shop", "territory": to, "set_warehouse": at, "modified": "2026-12-22 10:00:00.000001",
+         "items": [{"name": f"row-{i}", "item_code": c, "qty": q, "rate": r, "net_rate": r, "amount": q * r, "warehouse": at,
+                    "item_tax_template": tax[0] if tax else None, "item_tax_rate": json.dumps(tax[1]) if tax else "{}"}
+                   for i, (c, q, r) in enumerate((("A", 2, 100.0), ("B", 1, 33.33)))],
+         "taxes": [r if isinstance(r, dict) else row(r) for r in rows], **k}
+    charge(o)
+    return o
+
+
+class TaxTest(unittest.TestCase):
+    start, tearDown, use, post, press = (ts.ServiceTest.start, ts.ServiceTest.tearDown, ts.ServiceTest.use, ts.ServiceTest.post, ts.ServiceTest.press)
+
+    def setUp(self):
+        self.tenant = FakeTenant([order()], tree=TREE, warehouses=HOUSES, taxes=BOTH)
+        self.start()
+
+    def given(self, o, taxes=BOTH, **k):
+        self.use(FakeTenant([o], tree=TREE, warehouses=k.pop("w", HOUSES), taxes=taxes, **k))
+        return self.press()[1]["message"]
+
+    def now(self):
+        o = self.tenant.orders["SO-0001"]
+        return o["set_warehouse"], o["grand_total"], {t["account_head"]: t["tax_amount"] for t in o["taxes"]}
+
+    def test_t1_the_new_stores_tax_is_charged_and_the_old_ones_is_not(self):
+        self.assertEqual(self.tenant.orders["SO-0001"]["grand_total"], 256.66)      # 233.33 + 10%
+        m = self.given(order())
+        self.assertEqual(self.now(), (WEST, 245.0, {"East tax": 0.0, "West tax": 11.67}))
+        self.assertEqual((m["title"], m["level"]), ("Sent to store", "warning"))
+        self.assertTrue(m["body"].startswith("Its total is now 245.0 (was 256.66)"), m["body"])
+        self.assertEqual(len(self.tenant.writes), 1)                                # the store and its tax in one write
+
+    def test_t2_pressed_again_nothing_changes(self):
+        self.given(order())
+        m = self.press()[1]["message"]
+        self.assertEqual((m["title"], m["level"], len(self.tenant.writes)), ("Already with its store", "info", 1))
+
+    def test_t3_there_and_back_is_the_first_stores_tax_to_the_cent(self):
+        self.given(order())
+        self.tenant.orders["SO-0001"]["territory"] = "East"
+        self.press()
+        self.assertEqual(self.now(), (EAST, 256.66, {"East tax": 23.33, "West tax": 0.0}))
+
+    def test_t4_the_new_row_is_as_the_form_adds_it_and_keeps_how_the_price_holds_the_tax(self):
+        for included in (0, 1):
+            self.given(order(rows=[row("East tax", included_in_print_rate=included)]))
+            sent = self.tenant.writes[0][1]["taxes"]
+            self.assertEqual(sent[0]["name"], "tx-East tax")                        # the rows it had go back as they were
+            self.assertEqual({k: v for k, v in sent[1].items() if k != "tax_amount"}, {
+                "charge_type": "On Net Total", "account_head": "West tax", "description": "West tax", "rate": 0, "category": "Total",
+                "add_deduct_tax": "Add", "set_by_item_tax_template": 1, "included_in_print_rate": included, "cost_center": "Main"})
+
+    def test_t5_an_order_entered_where_there_is_no_tax_takes_the_stores_and_the_sites_default(self):
+        self.given(order(at="Warehouse - S", tax=None, rows=()))
+        self.assertEqual(self.now(), (WEST, 245.0, {"West tax": 11.67}))
+        self.assertNotIn("included_in_print_rate", self.tenant.writes[0][1]["taxes"][0])      # left out: the site's own default fills it
+
+    def test_t6_every_tax_of_the_new_store_has_its_row(self):
+        self.given(order(), taxes={WEST: {"A": T52, "B": T5}})
+        self.assertEqual(self.now(), (WEST, 249.0, {"East tax": 0.0, "West tax": 11.67, "City tax": 4.0}))
+
+    def test_t7_a_delivery_charge_stays(self):
+        self.given(order(rows=["East tax", row("Delivery", charge_type="Actual", tax_amount=12.5, set_by_item_tax_template=0)]))
+        self.assertEqual(self.now(), (WEST, 257.5, {"East tax": 0.0, "Delivery": 12.5, "West tax": 11.67}))
+
+    def test_t8_tax_rows_taken_off_by_a_person_are_never_put_back(self):
+        m = self.given(order(rows=()))
+        self.assertEqual(self.now(), (WEST, 233.33, {}))
+        self.assertEqual((m["title"], m["level"]), ("Check the sales tax", "warning"))
+        self.assertTrue(m["body"].startswith("This order carries no sales tax."))
+        m = self.press()[1]["message"]
+        self.assertEqual((m["title"], m["level"], len(self.tenant.writes)), ("Already with its store", "warning", 1))
+        self.assertIn("carries no sales tax", m["body"])
+
+    def test_t9_a_store_with_no_tax_for_an_item_is_refused_in_words(self):
+        m = self.given(order(), taxes={WEST: {"A": T5}})
+        self.assertEqual(self.tenant.writes, [])
+        self.assertIn(f"{WEST} has no sales tax set for B", m["body"])
+
+    def test_t10_a_template_picked_by_hand_stays_only_when_it_is_the_new_stores_own(self):
+        m = self.given(order(), taxes={"none": {}})                                 # neither item has a tax row anywhere
+        self.assertIn("no sales tax set for A", m["body"])
+        self.given(order(tax=T5, rows=("West tax",)), taxes={"none": {}})
+        self.assertEqual(self.now(), (WEST, 245.0, {"West tax": 11.67}))
+
+    def test_t11_no_tax_is_no_tax_at_the_new_store_too(self):
+        self.given(order(tax=T0), taxes={"none": {}})                               # an exempt order: its template's rate is 0
+        self.assertEqual(self.now(), (WEST, 233.33, {"East tax": 0.0}))
+
+    def test_t12_a_rate_typed_on_the_tax_row_is_refused_in_words(self):
+        m = self.given(order(rows=[row("East tax", rate=10, set_by_item_tax_template=0)]))
+        self.assertEqual(self.tenant.writes, [])
+        self.assertIn("the rate of East tax was typed on the order", m["body"])
+
+    def test_t13_the_chains_own_tax_table_is_left_as_it_is(self):
+        rows = [row("East tax", set_by_item_tax_template=0), row("West tax", set_by_item_tax_template=0), row("State tax", rate=1, set_by_item_tax_template=0)]
+        self.given(order(rows=rows, taxes_and_charges="By store"))
+        self.assertEqual(self.now(), (WEST, 247.33, {"East tax": 0.0, "West tax": 11.67, "State tax": 2.33}))
+        self.assertNotIn("taxes", self.tenant.writes[0][1])
+        self.given(order(rows=[row("East tax", rate=1, set_by_item_tax_template=0), rows[1]], taxes_and_charges="By store"))
+        self.assertEqual(self.now()[0], WEST)                                       # a rate of the chain's own table: sent, not refused
+
+    def test_t14_an_order_that_lost_its_tax_before_1_3_0_gets_it_at_the_next_press(self):
+        m = self.given(order(at=WEST, tax=T5, rows=("East tax",)))
+        self.assertEqual(self.now(), (WEST, 245.0, {"East tax": 0.0, "West tax": 11.67}))
+        self.assertEqual((m["title"], m["level"]), ("Sales tax added", "warning"))
+        self.assertIn("Its total is now 245.0 (was 233.33). It ships from West Store - S, as before.", m["body"])
+        self.assertEqual(set(self.tenant.writes[0][1]), {"taxes", "modified"})
+        self.assertEqual(self.press()[1]["message"]["title"], "Already with its store")
+
+    def test_t15_an_edit_saved_meanwhile_stands(self):
+        for o in (order(), order(at=WEST, tax=T5)):
+            m = self.given(o, edit_before_write=1)
+            self.assertEqual((m["body"], self.tenant.writes), (app.CHANGED, []))
+
+    def test_t16_an_account_the_save_still_leaves_out_is_never_called_sent(self):
+        class Narrow(FakeTenant):                                                   # a new price moved a line to a template of another account
+            def write(self, name, body):
+                for ln in body.get("items", []):
+                    ln["item_tax_rate"] = '{"Luxury tax": 20.0}'
+                return super().write(name, body)
+        self.use(Narrow([order()], tree=TREE, warehouses=HOUSES, taxes=BOTH))
+        m = self.press()[1]["message"]
+        self.assertEqual((m["title"], m["level"]), ("Check the sales tax", "warning"))
+        self.assertIn("Do not submit it: press Send to store again.", m["body"])
+
+    def test_t17_one_question_for_each_item_and_price(self):
+        o = order()
+        o["items"] += [dict(o["items"][0], name=f"more-{i}") for i in range(5)]
+        self.given(o)
+        self.assertEqual(sorted(self.tenant.asked), [("A", WEST), ("B", WEST)])
+        self.assertEqual({ln["item_tax_template"] for ln in self.tenant.orders["SO-0001"]["items"]}, {"West 5"})
+
+    def test_t18_the_top_of_the_tree_asks_for_a_district(self):
+        m = self.given(order(to="All"))
+        self.assertIn("All is not a district", m["body"])
+        self.assertEqual(self.tenant.writes, [])
+
+    def test_t20_an_item_disabled_since_is_said_as_the_save_would(self):
+        class Off(FakeTenant):
+            def tax_at(self, order, line, store):
+                raise app.TenantError("POST item details -> HTTP 417", 417, "ValidationError")
+        self.use(Off([order()], tree=TREE, warehouses=HOUSES, taxes=BOTH))
+        self.assertEqual((self.press()[1]["message"]["body"], self.tenant.writes), (app.NOT_SAVED, []))
+
+    def test_t19_an_account_marked_not_applicable_needs_no_row(self):
+        self.assertEqual(route.rates({"item_tax_rate": '{"X": "N/A", "Y": 5.0}'}), {"Y": 5.0})
+        self.assertEqual(route.rates({"item_tax_rate": "not json"}), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

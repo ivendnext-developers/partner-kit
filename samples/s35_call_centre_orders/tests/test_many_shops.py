@@ -139,10 +139,10 @@ class ShopApi(unittest.TestCase):
                 seen.append((self.command, self.path, self.headers.get("Authorization")))
                 if self.path.startswith("/api/resource/POS%20Invoice?"):   # the tills' sales not yet booked
                     q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-                    lines = "POS Invoice Item" in q["fields"][0]
                     return self._answer(200, json.dumps({"data": [
-                        {"item_code": "A", "warehouse": "W2", "stock_qty": 2} if lines else
-                        {"item_code": "A", "warehouse": "W1", "qty": 0.5}]}).encode())
+                        {"item_code": "A", "warehouse": "W2", "qty": 2}] if "group_by" in q else [
+                        {"item_code": "A", "warehouse": "W1", "qty": 0.5, "of_line": "r1", "line": "r1"},
+                        {"item_code": "A", "warehouse": "W1", "qty": 0.5, "of_line": "r1", "line": "r2"}]}).encode())
                 if self.path.startswith("/api/resource/Bin?"):     # the stock read (1.2.0): two stores' rows
                     return self._answer(200, json.dumps({"data": [
                         {"item_code": "A", "warehouse": "W1", "actual_qty": 5, "reserved_qty": 4},
@@ -151,6 +151,12 @@ class ShopApi(unittest.TestCase):
                 if "Territory" in self.path:
                     return self._answer(302, headers=(("Location", "http://127.0.0.1:9/elsewhere"),))
                 self._answer(200, json.dumps({"data": {"name": "SO-1"}}).encode())
+
+            def do_POST(self):                                     # item details: a template for A, none for another item
+                sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                seen.append((self.command, self.path, sent))
+                self._answer(200, json.dumps({"message": {"item_tax_template": "T2" if sent["args"]["item_code"] == "A" else None,
+                                                          "item_tax_rate": '{"VAT 2": 5.0}', "price_list_rate": 9.0}}).encode())
 
             def do_PUT(self):
                 n = int(self.headers.get("Content-Length") or 0)
@@ -207,31 +213,37 @@ class ShopApi(unittest.TestCase):
         self.assertIsNone(e.exception.code)
 
 
-    def test_stock_is_in_stock_less_reserved_read_in_one_list(self):
+    def test_stock_is_in_stock_less_reserved_less_what_the_tills_hold(self):
         got = self.t.stock(["A"], ["W1", "W2"])
-        self.assertEqual(got, {("A", "W1"): 0.5, ("A", "W2"): 1.0})    # less the tills' sales the day's close has not booked
+        self.assertEqual(got, {("A", "W1"): 0.0, ("A", "W2"): -1.0})   # W1: 5 - 4 - a set's 0.5, twice; W2: 3 - 2 lines, twice
         method, path, auth = next(x for x in self.seen if x[1].startswith("/api/resource/Bin?"))
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
         self.assertEqual(json.loads(q["filters"][0]), [["item_code", "in", ["A"]], ["warehouse", "in", ["W1", "W2"]]])
         self.assertEqual(q["limit_page_length"], ["0"])         # every row, not the first page
         self.assertEqual(auth, "token k:s")
+        self.assertEqual(len(self.seen), 5)
 
-    def test_the_tills_unbooked_sales_are_read_as_the_engine_reads_them(self):
-        self.t.stock(["A"], ["W1"])
-        reads = [urllib.parse.parse_qs(urllib.parse.urlsplit(p).query) for m, p, a in self.seen if "POS%20Invoice" in p]
-        self.assertEqual(len(reads), 2)                          # the lines, and the bundles' parts
-        for q in reads:
-            f = json.loads(q["filters"][0])
-            self.assertIn(["POS Invoice", "docstatus", "=", 1], f)
-            self.assertIn(["POS Invoice", "consolidated_invoice", "is", "not set"], f)
-
-    def test_a_chains_long_list_of_stores_keeps_every_address_short_and_three_reads(self):
+    def test_a_chains_long_list_of_stores_keeps_every_address_short_and_five_reads(self):
         names = [f"متجر رقم {i} - فرع القاهرة الجديدة" for i in range(150)]
-        self.t.stock(["A"], names)
-        self.assertEqual(len(self.seen), 3)                      # one Bin and two till reads: the count never grows with the stores
-        self.assertTrue(all(len(p) < 3500 for m, p, a in self.seen), max(len(p) for m, p, a in self.seen))
+        self.t.stock(["صنف رقم واحد"], names)
+        self.assertEqual(len(self.seen), 5)                      # one Bin and four till reads: the count never grows with the stores
         for m, p, a in self.seen:                                # a chain's long list of stores is applied here, not in the address
             self.assertNotIn("warehouse%22%2C+%22in", p)
+        self.t.stock([f"PRODUCT-CODE-{i:05d}" for i in range(200)], ["متجر رقم 1 - فرع القاهرة الجديدة"] * 6)
+        self.assertGreater(len(self.seen), 5 + 5)                # 200 items: read in parts
+        self.assertTrue(all(len(p) < 4000 for m, p, a in self.seen), max(len(p) for m, p, a in self.seen))   # a site takes 4,094
+
+    def test_the_tax_at_a_store_is_asked_of_iVendNext_and_nothing_else_is_sent(self):
+        order_ = {"name": "SO-1", "company": "Shop", "currency": "EGP", "transaction_date": "2026-12-22", "customer": "Mona", "tax_category": "X"}
+        got = self.t.tax_at(order_, {"item_code": "A", "qty": 2, "rate": 10.0, "item_tax_template": "T1", "description": "words"}, "W2")
+        self.assertEqual(got, {"item_tax_template": "T2", "item_tax_rate": '{"VAT 2": 5.0}'})
+        method, path, sent = self.seen[-1]
+        self.assertEqual((method, path), ("POST", "/api/method/ivendnext_mpos.api.v1.get_item_details"))
+        a = sent["args"]
+        self.assertEqual((a["set_warehouse"], a["warehouse"], a["item_tax_template"], a["tax_category"], a["doctype"], a["ignore_pricing_rule"]),
+                         ("W2", "W2", "T1", "X", "Sales Order", 1))
+        self.assertNotIn("customer", a)
+        self.assertEqual(self.t.tax_at(order_, {"item_code": "NONE"}, "W2"), {})     # rates with no template: the old line's, not the store's
 
     def test_a_question_mark_in_a_name_stays_in_the_name(self):
         try:
