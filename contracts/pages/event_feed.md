@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ a37bbf6b4183, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Event feed
 
 **Contract:** [`event_feed.v1.schema.json`](../extension_contracts/event_feed.v1.schema.json)
@@ -109,36 +109,10 @@ One event:
 | anything else | `<record type in lower case, spaces as _>.<raw event>` |
 | a record deleted since the event was written | `<record type in lower case, spaces as _>.deleted` (`pos_invoice.deleted`); a virtual record type's reads by its raw event |
 
-⚠ **What books a sale twice if missed.**
-
-- **The day's roll-up.** The Sales Invoices that combine the till's sales (`is_consolidated = 1`) produce events too and
-  read `invoice.booked`. If you follow both POS Invoice and Sales Invoice, skip them.
-- **A till order (a layaway too).** One order can be three submitted documents or more, each with the same goods on it and each with
-  `docstatus` 1: the order (a POS Invoice whose `transaction_mode` is `Order`), its hand-over (a POS Invoice in mode
-  `Delivery`) and the hand-over's own Sales Invoice (`is_consolidated` 0). An order the customer changed stays
-  submitted too: the new order names it in `custom_pos_recall_reference`. Each of these till documents reads
-  `sale.booked`, and a cancelled order reads `return.booked`: the event carries no payload, so read the document's
-  `transaction_mode` before you count it.
-- **A sale paid in full and handed over later.** The hand-over is a POS Invoice in mode `Delivery` here too, with the
-  sale's goods on it again and no Sales Invoice of its own.
-
-To count what sold, each line once, on the day it sold: take the POS Invoices whose `transaction_mode` is **not**
-`Order`, `Delivery` or `Quotation`, and the Sales Invoices with `is_consolidated` 0. An order then counts when it is
-handed over, as it was last changed; an order still waiting, or cancelled, does not count. In a list read:
-
-```
-/api/resource/POS Invoice?filters=[["docstatus","=",1],["transaction_mode","not in",["Order","Delivery","Quotation"]]]
-/api/resource/Sales Invoice?filters=[["docstatus","=",1],["is_consolidated","=",0]]
-```
-
-Reading the POS Invoices alone? Then an order has to count on one of its own documents: count the order, leaving out
-every order that a later order (`transaction_mode` `Order`, `is_return` 0) names in `custom_pos_recall_reference`, and
-skip `Delivery` (the sample `samples/s70_supplier_funding/` does this). An order's hand-over and its return name the
-order in that field too: never leave it out for those. A return is a document of its own with `is_return` 1 and its amounts below
-zero, and a cancelled order is such a return in mode `Order`.
-
-**`at` is when the change committed:** an offline sale's events appear when the till drains it, which can be hours after
-the customer left.
+⚠ **Two things that book sales twice if missed.** The day's roll-up Sales Invoices (`is_consolidated = 1`)
+produce events too and read `invoice.booked`: if you follow both POS Invoice and Sales Invoice, skip the
+roll-ups. And `at` is when the change committed: an offline sale's events appear when the till drains it,
+which can be hours after the customer left.
 
 ## 4. Every refusal, in the product's words
 
@@ -208,15 +182,19 @@ by your application's user, write no event.
 
 On v16 a flow (*Automation Flow*) on the site can start on one of these events, so a sale or a till's
 close can make your app's record or send a message with no service of your own. The flow is set up on
-the site, in Desk, by the shop's administrator or your consultant. The names are the feed's own, so a
-worker and a flow read the same word.
+the site, in Desk, by the shop's administrator or your consultant, or your app carries it (below). The
+names are the feed's own, so a worker and a flow read the same word.
 
 | *Custom Event* (type it exactly) | What it means | When | *Document Type* |
 |---|---|---|---|
 | `sale.booked` | A sale booked | a POS Invoice that is not a return is submitted: at a till, drained from one that sold offline, in Desk or through the API | POS Invoice |
-| `return.booked` | A return booked | a POS Invoice that is a return is submitted | POS Invoice |
+| `return.booked` | A return booked | a POS Invoice that is a return is submitted (an item returned without its sale is not one: it raises `sale.booked`) | POS Invoice |
 | `pos_closing_entry.on_submit` | A till's day closed | a POS Closing Entry is submitted (the day's counted takings booked) | POS Closing Entry |
 
+- **Only a sale.** `sale.booked` starts on every POS Invoice that is not a return, so also on an
+  order's or a layaway plan's deposit, an order's delivery, an account payment (total 0) and an
+  item returned without its sale; their *Transaction Mode* (`transaction_mode`) is not *Sale*. A flow meant only for a sale matches
+  `["transaction_mode", "=", "Sale"]` in its filters.
 - **On the flow's form:** *Trigger Type* *Custom Event*; *Custom Event* the name from the first column,
   typed exactly (it is a text box: a name typed wrong never starts the flow, and nothing says so);
   *Document Type* the record in the last column, so the flow reads that record as `doc`; at least one
@@ -238,4 +216,16 @@ worker and a flow read the same word.
   area manager. A day with no difference does not match.
 - The flow's payload carries `event_name`, `doc_type` and `doc_name` (`flow_event` in
   `event_feed.v1.schema.json`). Read anything else from the record.
+- **In your app's package (v16).** A manifest's `automation_flows` may carry the same flow:
+  `"trigger_type": "Custom Event"`, `"custom_event"` one of the three names, and `"document_type"` the
+  record in the last column; *Check* refuses any other pairing. Its steps are the ones *Check* takes
+  for any packaged flow: make or update one of your app's own records, or tell the record's owner
+  and the people it is assigned to. A *Set Field Value* or *Increment Field Value* step never writes
+  the sale, the close or another record the till writes (the sale's customer included). It runs as
+  your app's own user, never a *Run As* you name. The site asks that user for read on the record
+  that started the flow, and for write on it before each step that names no `target` (a *Create
+  Document* step included), so the install gives your app's role exactly those rights on POS Invoice
+  or POS Closing Entry, and the consent names them. If your app also has an event feed or till
+  rights, its service holds those rights through the user's key, as the consent says. Sample:
+  `accepted/24_a_flow_on_a_booked_sale.json` in `tests/extension_contracts/samples/package_manifest/`.
 - v15 has no flows: on a v15 site nothing is raised, and your app reads the feed (sections 1 to 9).

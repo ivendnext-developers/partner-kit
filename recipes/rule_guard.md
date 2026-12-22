@@ -66,15 +66,17 @@ A check before payment is the last decision on a sale before the till takes mone
    | Your answer | The till | The booking |
    |---|---|---|
    | `allow` | the payment sheet opens | books as always |
-   | `refuse` + `reason` | *"This sale can't be paid"* and your sentence; back to the sale | **nothing is paid**: the door before any money (the card push; a gift card, store credit or cash at the booking) refuses a sale without an allowing answer for exactly this sale, with *"The sale changed after the check. Press Pay again."* |
+   | `refuse` + `reason` | *"This sale can't be paid"* and your sentence; back to the sale | **nothing is paid**: the door before any money (the card push; a gift card, store credit or cash at the booking) refuses a sale without an allowing answer for exactly this sale, with *"The sale changed after the check. Go back to the basket and tap Checkout again."* |
    | `ask` + `question` | Yes / No; *No* goes back to the sale | paid only after the cashier's Yes |
    | `allow` + `exclude_tenders` + `reason` | those tenders drawn dimmed, *"Not for this sale: …"* | refused for an excluded tender |
 
-   If the sale changes after your answer (a line added, a price changed), the till refuses it before any money moves. The cashier presses Pay again, and the till asks you again. Once a card is charged, nothing is refused: the sale books, and iVendNext flags it.
+   If the sale changes after your answer (a line added, a price changed), the till refuses it before any money moves. The cashier goes back to the basket and taps **Checkout** again, and the till asks you again. At a split payment, a refund or an exchange the words are *Press Pay again.*, and at an order or a layaway plan *The check no longer fits this order. Try again.* ([every case](../contracts/pages/partner_check.md)). Once a card is charged, nothing is refused: the sale books, and iVendNext flags it.
 
    On the till: the refusal ![the sale cannot be paid](../samples/s18_rule_guard/screenshots/02_this_sale_cant_be_paid.png), the question ![asks for ID](../samples/s18_rule_guard/screenshots/04_asks_for_id.png), and the sale paid after *Yes* ![paid and booked](../samples/s18_rule_guard/screenshots/06_paid_and_booked.png). On the phone: the refusal ![phone: cannot be paid](../samples/s18_rule_guard/screenshots/07_phone_this_sale_cant_be_paid.png) and the question ![phone: asks for ID](../samples/s18_rule_guard/screenshots/08_phone_asks_for_id.png).
 
 6. **When your service is down or slow.** The till waits your timeout, then applies your declared down answer. With `refuse` the cashier reads *"⟨label⟩ did not answer. This sale can't be paid until it does. Try again, or get a manager."*; with `allow_and_flag` the sale books, and iVendNext flags the round on the *Extension Log*. Offline, the till applies the down answer from its start-of-day snapshot. iVendNext flags the sale when it syncs, and never refuses it.
+
+   **A sale or a refund sent to another till.** A sale parked to a till is not checked when it is parked: the till that rings it up asks you when it takes the payment, like any sale. A refund parked to a till never reaches you: that till does not pay it out while your check is on, and the cashier refunds the sale from Returns, where you are asked.
 
 7. **Test it.** Unit-test your rule and your service on your laptop with calls signed the way iVendNext signs them (`samples/s18_rule_guard/tests/`), and check every answer against the contract. Then press Pay on a sandbox. The money kit (`tools/moneykit/`) rings every test sale through your check: an allowed sale must book exactly as without it, and a refused one must book nothing.
 
@@ -126,7 +128,7 @@ Proven on our test bench on 2026-10-08 (iVendNext POS app at `577a8d41`), checks
 
   | Case | Result |
   |---|---|
-  | A walk-in buys the members-only item | the check returns the service's sentence; the till refuses the card push for the same sale before any money moves, with *"The sale changed after the check. Press Pay again."*; **0 POS Invoices** (counted before and after) |
+  | A walk-in buys the members-only item | the check returns the service's sentence; the till refuses the card push for the same sale before any money moves, with *"The sale changed after the check. Press Pay again."* (that build's words); **0 POS Invoices** (counted before and after) |
   | A member's sale of 300.00 ZAR (the ID limit 250) | the cashier is asked *"This sale is 250.00 ZAR or more. Has the customer shown ID?"*; before the Yes the push is refused and nothing books; after the Yes the push passes and **one** sale books |
   | A member buys the item | allowed; the push passes; it books |
   | What the service received | the sale as the server priced it, three calls, money in minor units (a 100.00 ZAR sale: `grand_minor` 10000, `tax_minor` 1304); every call matches the published contract (the sample's test replays them) |

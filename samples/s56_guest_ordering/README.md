@@ -59,7 +59,7 @@ The hosted service reserves 10 of the account's concurrent copies, shared by eve
 
 Manifest 0.2.7.
 
-- The manifest's description says *Is Device User*, the User record's check box for a till or a handheld (*Is POS User* before iVendNext release 27.1.0). No logic changed.
+- The manifest's description says *Is Device User*, the User record's check box for a till or a handheld (*Is POS User* before iVendNext release 26.12.0). No logic changed.
 
 ### 1.3.2
 

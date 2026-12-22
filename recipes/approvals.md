@@ -14,7 +14,7 @@ The fastest way to a workflow is to draw it on a sandbox, signed in as your user
 ivn capture --site <your sandbox>
 ```
 
-Capture writes the workflow into `manifest.json` with its picture: `workflow_data`, the Builder's list of boxes, and each state's and step's `workflow_builder_id`, the box it is drawn as. From release 27.1.0 the customer's administrator then opens it laid out, not as one row of boxes, on v15 and v16 alike; on 26.12.0 it opens as one row. Capture does not bring a step's tasks (v16): name them on the step manually ([A step that acts](#a-step-that-acts)). A later capture keeps them.
+Capture writes the workflow into `manifest.json` with its picture: `workflow_data`, the Builder's list of boxes, and each state's and step's `workflow_builder_id`, the box it is drawn as. From release 27.1.0 the customer's administrator then opens it laid out, not as one row of boxes, on v15 and v16 alike; on 26.12.0 it opens as one row. Capture does not bring a step's tasks (v16): name them on the step manually ([A step that acts](#a-step-that-acts)). A later capture keeps them. A workflow drawn on your own record type's status brings the name of that field with it.
 
 ![A workflow laid out in the Workflow Builder](../samples/s14_approvals_stores/screenshots/01_the_flow_in_the_builder.png)
 
@@ -69,6 +69,40 @@ From iVendNext release 27.1.0 a step can do something when it is taken, named un
 ```
 
 The step's roles decide who approves, never the task. Two steps that leave one state by one action (one for each approving role) carry the same tasks. On release 26.12.0, or on v15, the workflow **installs without its tasks**, with no message: the install still makes the `workflow_transition` webhook, but nothing sends it, so *Approve* sets no price and your service is not told. `ivn check` names any other rule that a step's tasks break, in the words of the retailer's site.
+
+## A workflow on a status your record already has
+
+Your record type may have a status of its own that your service or your people already move. From release 27.1.0 a workflow can move that status, so the record does not carry two. On the workflow, name the field:
+
+```json
+{"name": "ACME CLM Claim Review", "document_type": "ACME CLM Claim", "workflow_state_field": "status",
+ "states": [{"state": "Ready", "allow_edit": "Accounts User"},
+            {"state": "Submitted", "allow_edit": "Accounts User"},
+            {"state": "Accepted", "allow_edit": "Accounts Manager"}], "transitions": […]}
+```
+
+- The field is a `Select` of **your own** record type. Its options are exactly the workflow's states, and its default (with none, its first option) is the first state, where a new record starts. `ivn check` refuses anything else.
+- **From then on every change of that status is one of the workflow's steps.** iVendNext refuses a save that moves it any other way, your service's saves too. Give each move your service makes a step, with your app's role (`<PREFIX> Integration`) in `allowed`, and give that role *Read* and *Write* on the record type (in its `permissions`): `ivn check` does not say when they are missing. Your service takes the step by saving the new status: `PUT /api/resource/<record type>/<name>`.
+- **Before you add this in an update,** make sure that every existing record's status is one of the workflow's states.
+
+The whole manifest: the POS app's own sample [`25_a_workflow_on_the_apps_own_status.json`](../contracts/extension_contracts/samples/package_manifest/accepted/25_a_workflow_on_the_apps_own_status.json).
+
+## A step only your app takes
+
+Some steps are your service's alone: it checked a payment, or an answer came back. A role does not keep people out of such a step, because the Administrator holds every role. From release 27.1.0 write `by_the_app` in the step's `condition`, alone or with a test of your own, and your app's role in `allowed`:
+
+```json
+{"state": "Sent", "action": "Answer", "next_state": "Answered", "allowed": "ACME CLM Integration",
+ "condition": "by_the_app and doc.amount > 0", "condition_words": "the app's own service answers a claim with an amount"}
+```
+
+- The step is offered to your app's own user, never to a person or the Administrator. Your app has that user when its manifest has an event feed, `app_user_rights` or an automation flow.
+- **Two writes when the condition reads a figure.** A condition reads the record as it was before the save. In the example, your service saves the amount first, then changes the status in a second write.
+- Never write *not* `by_the_app` on a person's step. The site tests a condition as whoever saved the record last, so after your service's save the approver would get no to-do. A person's step is kept by its role.
+
+The whole manifest: [`26_a_step_only_the_app_takes.json`](../contracts/extension_contracts/samples/package_manifest/accepted/26_a_step_only_the_app_takes.json).
+
+**Wait for release 27.1.0 with both.** A site on release 26.12.0 installs the manifest with no warning, and then each goes wrong there. It leaves `workflow_state_field` out and moves a second field, *Workflow State*, while your status stands still. And it does not know the word `by_the_app`, so a save that brings a record to the state that the step leaves is refused, whoever saves it. A site that installed either early keeps the fault after it moves to 27.1.0, until your next version changes the workflow, and with `by_the_app` even after that: the site takes the workflow for one the customer changed, and leaves it. So publish the version that uses them once your customers' sites run 27.1.0. Until then, [Repeat purchase and refill reminders](repeat_reminders.md) shows a condition that works on both releases.
 
 ## When the customer's administrator changes it
 

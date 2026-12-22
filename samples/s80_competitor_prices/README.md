@@ -54,7 +54,7 @@ The tests: `python3 -m unittest discover -s samples/s80_competitor_prices/tests 
 ## Try it
 
 - In Desk, add a competitor (search *Competitor*, **Add Competitor**, *FreshMart*).
-- On iVendNext Handheld, tap **Apps**, then **Competitor prices**; or in Desk type *Partner page* in the search box at the top, open it, tap *Competitor prices* and pick the store (typing *Competitor prices* in the search box finds nothing). Pick *FreshMart*, scan an item with a price on the store's till, type a lower price and save: the list under the scan box says *we are … dearer*.
+- On iVendNext Handheld, tap **Apps**, then **Competitor prices**; or in Desk type *Competitor prices* in the search box at the top and pick the store (on release 26.12.0 the search finds only *Partner page*: open it and tap *Competitor prices*). Pick *FreshMart*, scan an item with a price on the store's till, type a lower price and save: the list under the scan box says *we are … dearer*.
 - Scan the same item again and type another price: only the newest check of the week counts.
 - Within the hour, *Price index by week* has a row for the store and one for the whole chain (its **Store** is blank).
 

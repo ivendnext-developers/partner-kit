@@ -72,6 +72,8 @@ Write your handler against the labels and both ways run it unchanged. Prefer the
 | Stock Entry / Purchase Receipt / Stock Reconciliation submitted | `stock.moved` / `goods.received` / `stock.counted` |
 | anything else | `<record type>.<raw event>` (lower case, spaces as `_`); a record deleted since reads `<record type>.deleted` |
 
+**`sale.booked` is every POS Invoice that is not a return**, so also the deposit of an order or a layaway plan, an order's hand-over, a payment to an account and an item returned without its sale. If your app counts, earns or registers something for a sale, read `transaction_mode` on the invoice first: a real sale reads *Sale* ([the event feed page, section 10](../contracts/pages/event_feed.md)). [S22](customer_owned_loyalty.md) and [S44](lucky_draw.md) show how to count an order once.
+
 ⚠ With `--transport engine` the client decides the label by reading the record with your key: a POS Invoice your key **cannot read** (a user permission, say) reads as `pos_invoice.deleted`, where the event feed itself, which decides on the server, says `sale.booked`. Give the key read on the whole record type you follow.
 
 **Expect several events per sale.** A till sale followed as POS Invoice produces several rows (inserted, updated, submitted, and more changes). Act on the label you need (`sale.booked`) and mark the rest done.
@@ -80,7 +82,22 @@ Write your handler against the labels and both ways run it unchanged. Prefer the
 
 **Offline sales arrive late.** A sale rung offline produces its events when the till's queue drains. The `at` time can be hours after the customer left. The day's close merges till sales into a back-office Sales Invoice: if you follow both, skip the merged roll-up (`is_consolidated = 1`) or you count every sale twice.
 
-**One till order is several documents.** The order, each change of it and its hand-over are all submitted POS Invoices with the same goods on them, and each reads `sale.booked`; the hand-over also makes a Sales Invoice of its own. To count what sold, each line once, skip the POS Invoices whose `transaction_mode` is `Order`, `Delivery` or `Quotation` and count the Sales Invoices with `is_consolidated` 0: an order then counts when it is handed over. The event carries no payload, so read the document before you count it. [What books a sale twice](../contracts/pages/event_feed.md) has the filters, and what to do when you follow POS Invoices alone.
+**One till order is several documents**, a layaway plan too, each submitted with the same goods on it:
+
+- the order, a POS Invoice whose `transaction_mode` is `Order`. An order the customer changed stays submitted, and the new order names it in `custom_pos_recall_reference`;
+- its hand-over, a POS Invoice in mode `Delivery`;
+- the hand-over's own Sales Invoice (`is_consolidated` 0).
+
+Each POS Invoice reads `sale.booked`, and a canceled order reads `return.booked`. A sale paid in full and handed over later has a `Delivery` invoice as well, and no Sales Invoice of its own. The event carries no payload, so read the document before you count it.
+
+**To count what sold, each line once, on the day it sold,** take the POS Invoices whose mode is not `Order`, `Delivery` or `Quotation`, and the Sales Invoices with `is_consolidated` 0. An order then counts when it is handed over, as it was last changed. An order still waiting, or canceled, does not count. In a list read:
+
+```text
+/api/resource/POS Invoice?filters=[["docstatus","=",1],["transaction_mode","not in",["Order","Delivery","Quotation"]]]
+/api/resource/Sales Invoice?filters=[["docstatus","=",1],["is_consolidated","=",0]]
+```
+
+**Reading the POS Invoices alone?** Then count an order on the order itself: leave out every order that a later order (`transaction_mode` `Order`, `is_return` 0) names in `custom_pos_recall_reference`, and skip `Delivery` ([S70](../samples/s70_supplier_funding/README.md) does this). An order's hand-over and its return name the order in that field too: never leave an order out for those. A return is a document of its own, with `is_return` 1 and its amounts below zero; a canceled order is such a return in mode `Order`.
 
 ## 5. The nightly reconciliation
 Once a night (and after any long outage), list the records booked in a window over the API and compare them with what your seen-set has:

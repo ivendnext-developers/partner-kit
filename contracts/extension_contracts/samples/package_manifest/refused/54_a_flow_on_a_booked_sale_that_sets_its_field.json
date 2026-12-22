@@ -1,0 +1,80 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A flow on the till's event sale.booked whose step sets a field on the sale itself: a save of the sale from the background can meet the till's own save of it.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_sbk",
+    "prefix": "PP SBK",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP SBK Sale Note",
+        "autoname": "hash",
+        "fields": [
+          {
+            "fieldname": "pos_invoice",
+            "fieldtype": "Link",
+            "options": "POS Invoice",
+            "label": "Sale",
+            "reqd": 1,
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "customer",
+            "fieldtype": "Link",
+            "options": "Customer",
+            "label": "Customer",
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "note",
+            "fieldtype": "Small Text",
+            "label": "Note",
+            "in_list_view": 1
+          }
+        ],
+        "permissions": [
+          {
+            "role": "Sales User",
+            "read": 1
+          }
+        ]
+      }
+    ],
+    "custom_fields": [
+      {
+        "dt": "POS Invoice",
+        "fieldname": "pp_sbk_noted",
+        "fieldtype": "Check",
+        "label": "Noted",
+        "read_only": 1,
+        "insert_after": "customer"
+      }
+    ],
+    "automation_flows": [
+      {
+        "name": "PP SBK Note a booked sale",
+        "document_type": "POS Invoice",
+        "trigger_type": "Custom Event",
+        "custom_event": "sale.booked",
+        "filters": [
+          [
+            "transaction_mode",
+            "=",
+            "Sale"
+          ]
+        ],
+        "actions": [
+          {
+            "action_type": "Set Field Value",
+            "field": "pp_sbk_noted",
+            "value": 1
+          }
+        ]
+      }
+    ]
+  },
+  "expect_refusal": "a step never aims at POS Invoice, one of the till's own records",
+  "beyond_schema": true
+}

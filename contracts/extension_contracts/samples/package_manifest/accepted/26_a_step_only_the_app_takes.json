@@ -1,0 +1,58 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A step only the app itself takes: by_the_app in a step's condition is true when an installed app's own user takes the step, so with allowed naming the app's own role the step is offered to this app's service alone, never to a person or the Administrator. A person's step is kept by its role. A site on a release before by_the_app installs the manifest, but the step fails there: ask for that release first.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_bta",
+    "prefix": "PP BTA",
+    "title": "Claims & credits",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP BTA Claim",
+        "autoname": "hash",
+        "fields": [
+          {"fieldname": "title", "fieldtype": "Data", "label": "Title", "in_list_view": 1},
+          {"fieldname": "amount", "fieldtype": "Float", "label": "Amount"},
+          {
+            "fieldname": "status",
+            "fieldtype": "Select",
+            "label": "Status",
+            "options": "Ready\nSent\nAnswered",
+            "default": "Ready",
+            "in_list_view": 1
+          }
+        ],
+        "permissions": [
+          {"role": "Accounts User", "read": 1, "write": 1, "create": 1},
+          {"role": "PP BTA Integration", "read": 1, "write": 1}
+        ]
+      }
+    ],
+    "workflows": [
+      {
+        "name": "PP BTA Claim Answer",
+        "document_type": "PP BTA Claim",
+        "workflow_state_field": "status",
+        "states": [
+          {"state": "Ready", "allow_edit": "Accounts User"},
+          {"state": "Sent", "allow_edit": "PP BTA Integration"},
+          {"state": "Answered", "allow_edit": "Accounts User"}
+        ],
+        "transitions": [
+          {"state": "Ready", "action": "Send", "next_state": "Sent", "allowed": "Accounts User"},
+          {
+            "state": "Sent",
+            "action": "Answer",
+            "next_state": "Answered",
+            "allowed": "PP BTA Integration",
+            "condition": "by_the_app and doc.amount > 0",
+            "condition_words": "the app's own service answers a claim with an amount"
+          }
+        ]
+      }
+    ],
+    "registered_applications": [{"name": "PP BTA Feed", "events": ["PP BTA Claim"]}]
+  }
+}

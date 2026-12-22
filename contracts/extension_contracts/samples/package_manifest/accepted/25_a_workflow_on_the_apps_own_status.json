@@ -1,0 +1,76 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A workflow on a status the app's record already has: workflow_state_field names the record type's own Select Status, whose options are exactly the workflow's states, so the workflow moves that status and no second state field is made. Every other change of Status (the app's service included) must then be one of the workflow's steps that its role may take.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_clm",
+    "prefix": "PP CLM",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP CLM Claim",
+        "autoname": "hash",
+        "fields": [
+          {
+            "fieldname": "title",
+            "fieldtype": "Data",
+            "label": "Title",
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "status",
+            "fieldtype": "Select",
+            "label": "Status",
+            "options": "Ready\nSubmitted\nAccepted",
+            "default": "Ready",
+            "in_list_view": 1
+          }
+        ],
+        "permissions": [
+          {
+            "role": "Accounts User",
+            "read": 1,
+            "write": 1,
+            "create": 1
+          }
+        ]
+      }
+    ],
+    "workflows": [
+      {
+        "name": "PP CLM Claim Review",
+        "document_type": "PP CLM Claim",
+        "workflow_state_field": "status",
+        "states": [
+          {
+            "state": "Ready",
+            "allow_edit": "Accounts User"
+          },
+          {
+            "state": "Submitted",
+            "allow_edit": "Accounts User"
+          },
+          {
+            "state": "Accepted",
+            "allow_edit": "Accounts Manager"
+          }
+        ],
+        "transitions": [
+          {
+            "state": "Ready",
+            "action": "Submit",
+            "next_state": "Submitted",
+            "allowed": "Accounts User"
+          },
+          {
+            "state": "Submitted",
+            "action": "Accept",
+            "next_state": "Accepted",
+            "allowed": "Accounts Manager"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A flow on the till's event sale.booked whose Document Type is POS Closing Entry: the event is about the sale, so the flow would never start.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_sbk",
+    "prefix": "PP SBK",
+    "version": "0.1.0",
+    "doctypes": [
+      {
+        "name": "PP SBK Sale Note",
+        "autoname": "hash",
+        "fields": [
+          {
+            "fieldname": "pos_invoice",
+            "fieldtype": "Link",
+            "options": "POS Invoice",
+            "label": "Sale",
+            "reqd": 1,
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "customer",
+            "fieldtype": "Link",
+            "options": "Customer",
+            "label": "Customer",
+            "in_list_view": 1
+          },
+          {
+            "fieldname": "note",
+            "fieldtype": "Small Text",
+            "label": "Note",
+            "in_list_view": 1
+          }
+        ],
+        "permissions": [
+          {
+            "role": "Sales User",
+            "read": 1
+          }
+        ]
+      }
+    ],
+    "automation_flows": [
+      {
+        "name": "PP SBK Note a booked sale",
+        "document_type": "POS Closing Entry",
+        "trigger_type": "Custom Event",
+        "custom_event": "sale.booked",
+        "actions": [
+          {
+            "action_type": "Create Document",
+            "doctype": "PP SBK Sale Note",
+            "values": {
+              "pos_invoice": "{{ doc.name }}",
+              "customer": "{{ doc.customer }}",
+              "note": "Booked at the till"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expect_refusal": "a flow on a till's event names its custom_event",
+  "beyond_schema": true
+}

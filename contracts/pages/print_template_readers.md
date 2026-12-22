@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/print_template_readers.md @ a37bbf6b4183, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/print_template_readers.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Print template readers — `ivn_rows` and `ivn_value`
 
 **Samples:** [`samples/package_manifest/`](../extension_contracts/samples/package_manifest/)
@@ -73,8 +73,21 @@ renders. A package's till receipt on POS Invoice, printed or previewed at the ti
 the cashier who prints it; a receipt sent from the queue reads nothing (section 2). On a site whose POS app
 predates this change, the readers answer nothing for a package's own record types.
 
-**Bounds:** another record's table rows are not served, a package's included; and the framework types prints often
-show — Address, Contact, File, Currency, Country — are refused with the rest.
+**A sale's sale details.** On POS Invoice, `filters` may hold one `"sale_detail": ["<sale detail>", "<value>"]`:
+the sales whose cashier picked that value in *Sale details*. A builder's project sheet lists its till sales with
+`ivn_rows("POS Invoice", fields=["name", "posting_date", "grand_total"], filters={"sale_detail": ["Project",
+doc.name], "docstatus": 1, "is_return": 0, "transaction_mode": ["in", ["Sale", "Order"]]}, limit=200)` (past 200,
+page on with `start`). It is read as the viewer, through the same list, and only narrows it: a viewer limited to one
+store sees that store's sales. The sale details themselves are not served. Anything but a pair of two plain values (text or a number,
+matched as text), or `sale_detail` on another record type, answers an empty list with one log line. Only POS
+Invoice takes the filter: an order or layaway placed at the till is a POS Invoice too (its `transaction_mode` reads
+*Order*), and so is its collection (*Delivery*), which carries the order's sale details, as a return of the sale
+does. So a sheet that counts each sale once takes *Sale* and *Order* and leaves out returns (`is_return`), as the
+example does. The Sales Order behind an order keeps none.
+
+**Bounds:** another record's table rows are not served, a package's included (the sale-detail filter returns no
+row); and the framework types prints often show — Address, Contact, File, Currency, Country — are refused with the
+rest.
 A secret a record type keeps in an ordinary field (a gift card's barcode) is printable to a viewer who may read
 it in Desk, and goes out with an e-mail sent in their request.
 

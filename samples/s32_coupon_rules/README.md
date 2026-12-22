@@ -6,7 +6,7 @@ This sample is a check before payment for coupons. The retailer adds rules to th
 - only for customers in one group;
 - a sale of a set amount, before its discounts, for each use.
 
-When a rule fails, the till refuses with *"This sale can't be paid"* and says why. The cashier removes the coupon, or adds the new customer, and presses Pay again. The check never refuses a coupon that has no rule.
+When a rule fails, the till refuses with *"This sale can't be paid"* and says why. The cashier removes the coupon, or adds the new customer, and taps **Checkout** again. The check never refuses a coupon that has no rule.
 
 ![A rule with Sale needed for each use set to 50.00](screenshots/coupon-rules-sale-needed-rule.png)
 

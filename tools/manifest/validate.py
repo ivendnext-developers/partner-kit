@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/business_logic/manifest_check.py,
-# at development a37bbf6b41838ace55125485e04a6cf6b6eda72e. The shop's own checker (the install screen runs it) is the source;
+# at development 46216aad2d31f5f0e8f137ef710eaae67fca6aeb. The shop's own checker (the install screen runs it) is the source;
 # this copy lets you check a manifest before you send it, and refuses the same manifests in the same words. Everything
 # below this header equals the source. A defect here is a defect there: report it with the Kit defect form (feedback/README.md).
 """The companion manifest — the VALIDATOR. Pure Python: no framework import, no network.
@@ -1225,6 +1225,40 @@ def _workflows(v: _V):
             continue
         own = _own_fields(v, dt) - STD_FIELDS
         states, trs, seen = wf.get("states"), wf.get("transitions"), {}
+        # packageflows: the workflow may move a status the app's record already has,
+        # as a Desk user's may; the framework then makes no state field of its own
+        if "workflow_state_field" in wf:
+            field = wf["workflow_state_field"]
+            row = next(
+                (
+                    x
+                    for x in _own_doctype(v, dt)
+                    if isinstance(field, str) and x.get("fieldname") == field
+                ),
+                {},
+            )
+            options = {x.strip() for x in str(row.get("options") or "").split("\n") if x.strip()}
+            order = [
+                st.get("state")
+                for st in (states if isinstance(states, list) else [])
+                if isinstance(st, dict)
+            ]
+            # a new record takes the default, else the first option, and the framework refuses
+            # one that does not start at the first state (an empty start is set to it)
+            start = str(row.get("default") or str(row.get("options") or "").split("\n")[0]).strip()
+            if (
+                row.get("fieldtype") != "Select"
+                or options != set(order)
+                or (start and order and start != order[0])
+            ):
+                v.refuse(
+                    w,
+                    name,
+                    "workflow_state_field names a Select field of the app's own record type whose "
+                    "options are exactly the workflow's states, and whose default (or, with none, "
+                    "first option) is the first state, where a new record starts: the workflow "
+                    "moves that field, and every other change of it must then be one of its steps",
+                )
         for j, st in enumerate(states if isinstance(states, list) else []):
             if not isinstance(st, dict):
                 continue
@@ -1649,13 +1683,24 @@ def _records(v: _V):
 # a background job, as the app's own user (``manifest_install.flow_values``). The four steps a
 # package may carry, by the words the flow's form shows, with the keys each takes and the engine's
 # own name for it (the installer writes that one).
+FLOW_EVENT = "Custom Event"
 FLOW_TRIGGERS = (
     "Doc Created",
     "Doc Updated",
     "Field Value Changed",
     "Doc Submitted",
     "Doc Cancelled",
+    FLOW_EVENT,
 )
+# packageflows: the till's events a flow may start on, each with the record it is about:
+# hooks.py ``automation_events``, raised after the commit by flow_events.py, so the match
+# runs in that job and never inside the till's save. Held here because this file runs without a
+# site (the kit's copy); test_packageflows pins it to the hook.
+FLOW_EVENTS = {
+    "sale.booked": "POS Invoice",
+    "return.booked": "POS Invoice",
+    "pos_closing_entry.on_submit": "POS Closing Entry",
+}
 FLOW_SET, FLOW_ADD = "Set Field Value", "Increment Field Value"
 FLOW_MAKE, FLOW_TELL = "Create Document", "Send Notification"
 FLOW_STEPS = {
@@ -1672,6 +1717,7 @@ FLOW_KEYS = {
     "trigger_field",
     "from_value",
     "to_value",
+    "custom_event",
     "filters",
     "actions",
 }
@@ -1787,7 +1833,22 @@ def _automation_flows(v: _V):
     }
     for i, f in enumerate(v.list_of("automation_flows")):
         w, name, dt = f"automation_flows[{i}]", f.get("name"), f.get("document_type")
-        if _within(dt, TILL_RECORDS):
+        event = f.get("trigger_type") == FLOW_EVENT
+        if (event or "custom_event" in f) and not (
+            event
+            and isinstance(f.get("custom_event"), str)
+            and FLOW_EVENTS.get(f["custom_event"]) == dt
+        ):
+            v.refuse(
+                w,
+                name,
+                "a flow on a till's event names its custom_event and, as document_type, the record "
+                "that event is about: "
+                + "; ".join(f"{k} on {x}" for k, x in FLOW_EVENTS.items())
+                + " (trigger_type Custom Event; no other trigger takes custom_event)",
+            )
+            continue
+        if not event and _within(dt, TILL_RECORDS):
             v.refuse(
                 w,
                 name,
@@ -1854,7 +1915,7 @@ def _automation_flows(v: _V):
             v.refuse(w, name, "actions is a list of steps, each an object with its action_type")
             continue
         for j, s in enumerate(steps):
-            _flow_step(v, f"{w}.actions[{j}]", name, dt, s, own_types)
+            _flow_step(v, f"{w}.actions[{j}]", name, dt, s, own_types)  # dt: a till's event's too
 
 
 def _flow_step(v: _V, w: str, name, dt, s: dict, own_types: dict):
@@ -1881,7 +1942,8 @@ def _flow_step(v: _V, w: str, name, dt, s: dict, own_types: dict):
             f"target_doctype: '{k}' is not read",
         )
     aimed = dt
-    if kind != FLOW_TELL and ("target" in s or "target_doctype" in s):
+    targeted = kind != FLOW_TELL and ("target" in s or "target_doctype" in s)
+    if targeted:
         aimed = s.get("target_doctype")
         if not (
             isinstance(s.get("target"), str)
@@ -1896,15 +1958,18 @@ def _flow_step(v: _V, w: str, name, dt, s: dict, own_types: dict):
                 "record type that field links to: the step then acts on that linked record",
             )
             return
-        if _within(aimed, TILL_RECORDS):
-            v.refuse(
-                w,
-                name,
-                f"a step never aims at {aimed}, one of the till's own records: a save there "
-                "from the background can meet the till's own save of the same record; keep the "
-                "count on a record of the app's own that links to it",
-            )
-            return
+    # packageflows: a flow on a till's event aims at the till's record when a write step names no
+    # target; making a record of the app's own, or telling the record's people, stays open
+    if (targeted or kind in FLOW_WRITES) and _within(aimed, TILL_RECORDS):
+        v.refuse(
+            w,
+            name,
+            f"a step never aims at {aimed}, one of the till's own records: a save there "
+            "from the background can meet the till's own save of the same record; keep the "
+            "count on a record of the app's own that links to it (on a till's event, make "
+            "one with a Create Document step)",
+        )
+        return
     texts = [s.get(k) for k in ("value", "subject", "message")]
     values = s.get("values")
     if (

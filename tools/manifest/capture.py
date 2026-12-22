@@ -307,7 +307,7 @@ def _doctype(r: dict) -> dict:
     return out
 
 
-def to_entries(records: dict, site: str = "") -> tuple[dict, list]:
+def to_entries(records: dict, site: str = "", base: dict | None = None) -> tuple[dict, list]:
     """({kind: [entries]}, [what cannot be carried, each {"type", "name", "reason"}])."""
     e, out = {}, []
 
@@ -337,6 +337,7 @@ def to_entries(records: dict, site: str = "") -> tuple[dict, list]:
                                             "states_order": "document states"}[r["property"]])})
             continue
         add("property_setters", _kept(r, KEEP["property_setters"]) | {"value": r.get("value")}, ("Property Setter", r["name"]))
+    own_types = {d.get("name") for d in [*records.get("DocType", []), *((base or {}).get("doctypes") or [])]}
     for r in records.get("Workflow", []):
         if not r.get("is_active"):
             out.append({"type": "Workflow", "name": r["name"], "reason": WORDS["off"].format(site=site or "the site")})
@@ -351,6 +352,10 @@ def to_entries(records: dict, site: str = "") -> tuple[dict, list]:
                           **({"send_email_alert": 1} if r.get("send_email_alert") else {}),
                           **({"override_status": 1} if r.get("override_status") else {}),
                           **({"enable_action_confirmation": 1} if r.get("enable_action_confirmation") else {}),
+                          # the app's own status (release 27.1.0); the checker takes one only on a record type made for the app
+                          **({"workflow_state_field": r["workflow_state_field"]}
+                             if r.get("workflow_state_field") not in (None, "", "workflow_state")
+                             and r.get("document_type") in own_types else {}),
                           **({"workflow_data": picture} if isinstance(picture, list) and picture else {}),
                           # a state that mails nobody says so: its mail is on unless switched off
                           "states": [{**row, **({"send_email": 0} if src.get("send_email") in (0, "0") else {})}
@@ -633,7 +638,7 @@ def capture(records: dict, installs: list, base: dict, site: str = "", others=No
     ``{"entries": {kind: [...]}, "items": [{"id", "kind", "type", "name"}], "left_out": [...], "renamed": [...]}``.
     Each entry and item carries an ``id`` (``Type/name``) to untick by. ``others``: the site's fields named like a person's
     (``others_of``), so a name the product or another app also uses stays theirs where it is theirs."""
-    raw, left = to_entries(made_by_person(records, installs), site)
+    raw, left = to_entries(made_by_person(records, installs), site, base)
     left = [*unread_lines(unread, site), *left]
     others = others_of(others, records)
     entries, renamed = rename_to(raw, base["prefix"], others)
