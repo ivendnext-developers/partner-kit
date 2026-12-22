@@ -41,7 +41,7 @@ DONE = ["Stopped", "Cancelled", "Transferred", "Issued", "Received"]
 
 
 class Shop:
-    """The shop over the record API. Nothing here decides anything."""
+    """The shop over the record API, and one published call. Nothing here decides anything."""
 
     def __init__(self, api: F.Api):
         self.api = api
@@ -88,20 +88,22 @@ class Shop:
                           ["name", "item", "batch_qty", "expiry_date", "stock_uom", "disabled"])
 
     def batch_stock(self, names: list[str]) -> dict[tuple[str, str], float] | None:
-        """Each batch's quantity per warehouse, as the shop counts it: only what its stock ledger moved. A pick list, an
-        invoice that moves no stock and a till sale not yet posted also name a batch, and the goods are still on the shelf.
-        No item is sent: with one, the shop also takes off what is reserved. One call for every batch and store.
+        """Each batch's quantity per warehouse, as the shop counts it: only what its stock ledger moved. A pick list and an
+        invoice that moves no stock also name a batch, and the goods are still on the shelf; a till sale counts once the
+        books have posted it. One call for each batch, so no call adds up every batch the shop ever had. No item is sent:
+        with one, the shop also takes off what is reserved.
         None when the key may not ask (the alert then says the batch's total)."""
-        if not names:
-            return {}
-        try:
-            rows = self.api.call("GET", "/api/method/ivendnext_mpos.api.v1.get_batch_qty", {"for_stock_levels": 1}).get("message")
-        except F.FeedError as e:
-            if str(e).startswith("403"):
-                return None
-            raise
-        asked = set(names)
-        return {(r["batch_no"], r["warehouse"]): float(r.get("qty") or 0) for r in rows or [] if r.get("batch_no") in asked}
+        out: dict[tuple[str, str], float] = {}
+        for name in names:
+            try:
+                rows = self.api.call("GET", "/api/method/ivendnext_mpos.api.v1.get_batch_qty",
+                                     {"batch_no": name, "for_stock_levels": 1}).get("message")
+            except F.FeedError as e:
+                if str(e).startswith("403"):
+                    return None
+                raise
+            out.update({(name, r["warehouse"]): float(r.get("qty") or 0) for r in rows or []})
+        return out
 
     def open_requests(self) -> list[dict]:
         """Every transfer request still open — a draft, or submitted and not yet transferred — the service's and people's

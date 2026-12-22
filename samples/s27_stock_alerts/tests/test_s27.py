@@ -4,7 +4,6 @@
 """
 
 import datetime as dt
-import json
 import os
 import sys
 import unittest
@@ -397,25 +396,23 @@ class ShopReads(unittest.TestCase):
             if body is not None:
                 self.bodies.append(body)
                 return {"data": {}}
-            if path.endswith(".get_batch_qty"):          # the shop sums the records its stock ledger names
-                out = {}
-                for r in self.records:
-                    if r["posted"]:
-                        k = (r["batch_no"], r["warehouse"])
-                        out[k] = out.get(k, 0) + r["qty"]
-                return {"message": [{"batch_no": b, "warehouse": w, "qty": q} for (b, w), q in out.items()]}
-            vt = [f[2] for f in json.loads(params["filters"]) if f[0] == "voucher_type"]
-            return {"data": [r for r in self.records if r["voucher_type"] not in vt]}
+            out = {}                                     # the call: the shop sums what its stock ledger names, for one batch
+            for r in self.records:
+                if r["posted"] and r["batch_no"] == params["batch_no"]:
+                    out[r["warehouse"]] = out.get(r["warehouse"], 0) + r["qty"]
+            return {"message": [{"batch_no": params["batch_no"], "warehouse": w, "qty": q} for w, q in out.items()]}
 
     def test_a_pick_list_and_an_invoice_that_moves_no_stock_leave_the_packs_on_the_shelf(self):
-        got = R.Shop(self.Api(self.RECORDS)).batch_stock(["B1"])
-        self.assertEqual(got, {("B1", S1): 7.0, ("B1", S2): 3.0})
+        got = R.Shop(self.Api(self.RECORDS)).batch_stock(["B1", "OTHER"])
+        self.assertEqual(got, {("B1", S1): 7.0, ("B1", S2): 3.0, ("OTHER", S1): 50.0})
 
-    def test_many_batches_are_one_call_to_the_shops_own_count(self):
+    def test_each_batch_is_asked_of_the_shops_own_count_with_no_item(self):
         api = self.Api()
-        R.Shop(api).batch_stock([f"B{i}" for i in range(250)])
-        # no item: with one the shop also takes off what is reserved, and reserved packs are still on the shelf
-        self.assertEqual(api.calls, [("GET", "/api/method/ivendnext_mpos.api.v1.get_batch_qty", {"for_stock_levels": 1})])
+        R.Shop(api).batch_stock(["B1", "B2"])
+        # one batch a call, so none adds up every batch the shop ever had; no item: with one the shop also takes off what
+        # is reserved, and reserved packs are still on the shelf
+        path = "/api/method/ivendnext_mpos.api.v1.get_batch_qty"
+        self.assertEqual(api.calls, [("GET", path, {"batch_no": b, "for_stock_levels": 1}) for b in ("B1", "B2")])
 
     def test_no_batch_to_ask_about_is_no_call(self):
         api = self.Api()
