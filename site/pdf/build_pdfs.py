@@ -504,7 +504,7 @@ def print_pdf(page_html: str, tmp: pathlib.Path) -> bytes:
     except subprocess.TimeoutExpired:
         print("Chrome did not finish printing in 120 s", file=sys.stderr)
         return b""                                                # reported as "Chrome wrote no PDF"
-    if pdf.is_file():
+    if pdf.is_file() and pdf.stat().st_size:
         return pdf.read_bytes()
     last = (run.stderr.strip().splitlines() or ["it said nothing"])[-1]
     print(f"Chrome wrote no PDF (exit {run.returncode}): {last}", file=sys.stderr)

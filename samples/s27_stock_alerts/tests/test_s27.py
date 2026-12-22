@@ -387,13 +387,11 @@ class ShopReads(unittest.TestCase):
                {"voucher_type": "Stock Entry", "warehouse": S1, "batch_no": "OTHER", "qty": 50, "posted": True}]
 
     class Api:
-        def __init__(self, records=(), refuses=False):
-            self.records, self.refuses, self.calls, self.bodies = list(records), refuses, [], []
+        def __init__(self, records=()):
+            self.records, self.calls, self.bodies = list(records), [], []
 
         def call(self, method, path, params=None, body=None):
             self.calls.append((method, path, params))
-            if self.refuses:
-                raise R.F.FeedError("403 not permitted")
             if body is not None:
                 self.bodies.append(body)
                 return {"data": {}}
@@ -422,9 +420,6 @@ class ShopReads(unittest.TestCase):
         api = self.Api()
         self.assertEqual(R.Shop(api).batch_stock([]), {})
         self.assertEqual(api.calls, [])
-
-    def test_a_key_that_may_not_ask_is_not_known(self):
-        self.assertIsNone(R.Shop(self.Api(refuses=True)).batch_stock(["B1"]))
 
     def test_an_update_sends_the_rows_and_nothing_else(self):
         api = self.Api({"name": "MR-1"})

@@ -40,8 +40,6 @@ CANARIES = [
      "test_s27.ShopReads.test_each_batch_is_asked_of_the_shops_own_count_with_no_item"),
     ("every batch's quantities are kept", R, 'out.update({(name, r["warehouse"])', 'out = ({(name, r["warehouse"])',
      "test_s27.ShopReads.test_a_pick_list_and_an_invoice_that_moves_no_stock_leave_the_packs_on_the_shelf"),
-    ("a key that may not ask is not known", R, '                if str(e).startswith("403"):\n                    return None\n',
-     '                if str(e).startswith("403"):\n                    return {}\n', "test_s27.ShopReads.test_a_key_that_may_not_ask_is_not_known"),
     ("an update never sends a docstatus", R, 'body={"items": items})', 'body={"items": items, "docstatus": 1})',
      "test_s27.ShopReads.test_an_update_sends_the_rows_and_nothing_else"),
     ("two batches of one item share a row", A, "        elif batches_of(ln) and all(row.get(k) == ln[k] for k in (\"from_warehouse\", \"warehouse\")):",

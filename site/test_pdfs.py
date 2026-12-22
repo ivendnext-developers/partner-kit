@@ -222,6 +222,9 @@ class PdfTests(unittest.TestCase):
 
         def nothing_written(args, **kw):
             ran.append(next(a for a in args if a.startswith("--user-data-dir=")))
+            for a in args:
+                if a.startswith("--print-to-pdf="):             # an empty file is nothing written too
+                    pathlib.Path(a.split("=", 1)[1]).write_bytes(b"")
             return subprocess.CompletedProcess(args, 21, "", "starting\nthe profile is in use\n")
 
         text = build_pdfs.page("A test", "<p>x</p>")                   # made first: the page asks git for the kit's commit

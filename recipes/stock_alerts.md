@@ -51,7 +51,7 @@ One record of your alert type for each alert, named by its key, with:
 
 ## Limits to tell the customer
 
-- **Sales since the last till close.** A till sale counts once the books have posted it, so a draft clearance move can include packs already sold. Submit it after the till day closes.
+- **Sales since the last till close.** A till sale counts once the books have posted it, so a draft clearance move can include packs already sold. Submit it after the till day closes. It can also include packs picked for an order, or paid for and not yet collected: lower the quantity first.
 - **Standard reorder submits.** The standard automatic reorder submits its request, never a draft (run on a sandbox: the card *A reminder for each store when stock is below its level*). This app lets a person check the request first.
 - **The alert record is what is announced.** It names the store, the item and the batch. The retailer's administrator can also set a plain notification on a batch in Desk (the card *A notification a number of days before a date on a retailer's record*).
 - **The Administrator is never told by role.** iVendNext leaves its built-in *Administrator* out of a role's recipients (read on a sandbox, 2026-10-16: no bell entry until the role went to a named user); give the role to named people.
