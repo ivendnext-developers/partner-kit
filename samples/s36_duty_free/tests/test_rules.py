@@ -37,7 +37,7 @@ GROUPS = [   # the tree: All > Liquor > Spirits > Whisky; All > Tobacco; All > F
     {"name": "Tobacco", "lft": 8, "rgt": 9, "pp_dfa_allowance": 400, "pp_dfa_unit": "cigarettes"},
     {"name": "Food", "lft": 10, "rgt": 11, "pp_dfa_allowance": None, "pp_dfa_unit": ""},
 ]
-SETTINGS = {"airports": "DXB, dwc", "direction": "departing", "hours_from_utc": 4, "count_earlier_sales": 1}
+SETTINGS = {"name": "Default", "airports": "DXB, dwc", "direction": "departing", "hours_from_utc": 4, "count_earlier_sales": 1}
 
 
 def context(lines=None, pass_text=PASS, stage="sale", prefix="PP DFA"):

@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parent / "service"), str(HERE)]
 import app  # noqa: E402
 import shops  # noqa: E402
+from test_counted import back, doc, hand_over, order  # noqa: E402
 from test_rules import GROUPS, NOW, PASS, SETTINGS, bcbp, context, leg, line  # noqa: E402
 
 CHECK = "check-secret-1"
@@ -56,11 +57,12 @@ class Api:
     """A stand-in for the shop's reads, keyed by the shop's address; records every call."""
 
     def __init__(self):
-        self.settings_by = {URL: SETTINGS}
+        self.settings_by = {URL: [SETTINGS]}
         self.groups_by = {URL: GROUPS}
         self.items_by = {URL: ITEMS}
         self.uoms_by = {"BEER": [{"uom": "Bottle", "conversion_factor": 1}, {"uom": "Case", "conversion_factor": 6}]}
-        self.sales = {}                     # pass key -> [(name, [rows])]
+        self.open = []                      # the customer's open orders
+        self.sales = []                     # the lines of the passenger's till documents (test_counted's ``doc``)
         self.calls, self.down, self.refuse, self.refuse_sales = [], False, False, False
 
     def _gate(self, what=""):
@@ -89,15 +91,15 @@ class Api:
         self._gate()
         return self.uoms_by.get(code, [])
 
-    def earlier(self, url, key, attribute, pass_text):
-        self.calls.append(("earlier", url, key, attribute, pass_text))
+    def open_orders(self, url, key, customer):
+        self.calls.append(("open_orders", url, key, customer))
         self._gate("sales")
-        return [n for n, _rows in self.sales.get(pass_text[:60], [])]
+        return self.open
 
-    def sale(self, url, key, name):
-        self.calls.append(("sale", url, key, name))
+    def earlier(self, url, key, attribute, like):
+        self.calls.append(("earlier", url, key, attribute, like))
         self._gate("sales")
-        return next(rows for runs in self.sales.values() for n, rows in runs if n == name)
+        return self.sales
 
 
 class Clock:
@@ -106,10 +108,6 @@ class Clock:
 
     def __call__(self):
         return self.t
-
-
-def row(code, group, qty):
-    return {"item_code": code, "item_group": group, "stock_qty": qty}
 
 
 class OneShop(unittest.TestCase):
@@ -160,25 +158,61 @@ class OneShop(unittest.TestCase):
         self.assertEqual([c[3] for c in self.api.calls if c[0] == "uoms"], ["BEER"])     # read only for the other unit
 
     def test_the_passengers_earlier_sales_on_the_same_pass_count(self):
-        self.api.sales = {PASS[:60]: [("POS-1", [row("WHISKY-1L", "Whisky", 3)]), ("POS-2", [row("BREAD", "Food", 9)])]}
+        self.api.sales = [doc("POS-1", "Sale", 3), doc("POS-2", "Sale", 9, item="BREAD", group="Food")]
         self.assertEqual(self.verdict(context([line("WHISKY-1L", "Whisky", 1)])), {"verdict": "allow"})
         self.assertIn("Spirits: 5 litres", self.verdict(context([line("WHISKY-1L", "Whisky", 2)]))["reason"])
         found = [c for c in self.api.calls if c[0] == "earlier"][0]
-        self.assertEqual((found[3], found[4]), ("PP DFA Boarding Pass", PASS))
+        self.assertEqual((found[3], found[4]), ("PP DFA Boarding Pass", app.dutyfree.same_passenger(PASS)))
 
     def test_an_earlier_return_takes_its_amount_back_and_an_earlier_items_measure_is_read(self):
-        self.api.sales = {PASS[:60]: [("POS-1", [row("VODKA-75", "Spirits", 4)]), ("POS-2", [row("VODKA-75", "Spirits", -4)])]}
+        self.api.sales = [doc("POS-1", "Sale", 4, item="VODKA-75", group="Spirits"), back("POS-2", "POS-1", 4, item="VODKA-75", group="Spirits")]
         self.assertEqual(self.verdict(context([line("WHISKY-1L", "Whisky", 4)])), {"verdict": "allow"})
         self.assertIn(("items", URL, "k:s", ("VODKA-75",)), self.api.calls)
 
+    def test_an_order_counts_once(self):
+        self.api.sales = [order("1", 3, status="Closed"), order("2", 2, "1", "Closed"), hand_over("3", "2", 2)]
+        self.assertEqual(self.verdict(context([line("WHISKY-1L", "Whisky", 2)])), {"verdict": "allow"})
+        self.assertIn("Spirits: 5 litres", self.verdict(context([line("WHISKY-1L", "Whisky", 3)]))["reason"])
+
+    def test_a_change_is_judged_without_the_order_as_it_was(self):
+        """The till asks before it saves the change, with a reference of its own for a change (``dutyfree.CHANGE``)."""
+        self.api.sales, self.api.open = [doc("9", "Sale", 1), order("1", 3)], ["1"]
+        change = dict(context([line("WHISKY-1L", "Whisky", 3)]), sale_ref="foc-0b7c")
+        self.assertEqual(self.verdict(change), {"verdict": "allow"})                                    # 1 and the order's 3
+        change["lines"][0]["qty_milli"] = 4000
+        self.assertIn("Spirits: 5 litres", self.verdict(change)["reason"])
+        self.assertEqual([c[3] for c in self.api.calls if c[0] == "open_orders"], ["Walk In", "Walk In"])
+        self.assertIn("Spirits: 5 litres", self.verdict(context([line("WHISKY-1L", "Whisky", 1)]))["reason"])    # a new sale: 1, 3 and 1
+        self.assertEqual(len([c for c in self.api.calls if c[0] == "open_orders"]), 2)                          # read for a change alone
+
+    def test_a_change_that_adds_the_pass_to_another_order_opens_no_room(self):
+        self.api.sales, self.api.open = [order("1", 3)], ["1", "7"]              # 7 was placed with no pass
+        change = dict(context([line("WHISKY-1L", "Whisky", 2)]), sale_ref="foc-0b7c")
+        self.assertIn("Spirits: 5 litres", self.verdict(change)["reason"])
+
+    def test_with_two_orders_that_can_change_the_change_must_fit_beside_either(self):
+        self.api.sales, self.api.open = [order("1", 1), order("2", 2)], ["1", "2"]
+        change = dict(context([line("WHISKY-1L", "Whisky", 3)]), sale_ref="foc-0b7c")
+        self.assertIn("Spirits: 5 litres", self.verdict(change)["reason"])
+        change["lines"][0]["qty_milli"] = 2000
+        self.assertEqual(self.verdict(change), {"verdict": "allow"})
+
+    def test_a_till_with_a_record_of_its_own_is_judged_by_it(self):
+        """A departures store and an arrivals store on one site: the record titled as the POS Profile, else *Default*."""
+        self.api.settings_by[URL] = [SETTINGS, dict(SETTINGS, name="arrivals hall", direction="arriving")]
+        landed, leaves = bcbp(leg("LHR", "DXB")), PASS
+        for profile, good, bad in (("Departures", leaves, landed), ("Arrivals Hall ", landed, leaves)):
+            self.assertEqual(self.verdict(dict(context(pass_text=good), pos_profile=profile)), {"verdict": "allow"})
+            self.assertEqual(self.verdict(dict(context(pass_text=bad), pos_profile=profile))["verdict"], "refuse")
+
     def test_earlier_sales_are_not_read_when_the_shop_says_so(self):
-        self.api.settings_by[URL] = dict(SETTINGS, count_earlier_sales=0)
-        self.api.sales = {PASS[:60]: [("POS-1", [row("WHISKY-1L", "Whisky", 4)])]}
+        self.api.settings_by[URL] = [dict(SETTINGS, count_earlier_sales=0)]
+        self.api.sales = [doc("POS-1", "Sale", 4)]
         self.assertEqual(self.verdict(context([line("WHISKY-1L", "Whisky", 1)])), {"verdict": "allow"})
-        self.assertFalse([c for c in self.api.calls if c[0] in ("earlier", "sale")])
+        self.assertFalse([c for c in self.api.calls if c[0] == "earlier"])
 
     def test_a_sale_with_no_limited_item_reads_no_items_and_no_earlier_sales(self):
-        self.api.sales = {PASS[:60]: [("POS-1", [row("WHISKY-1L", "Whisky", 9)])]}
+        self.api.sales = [doc("POS-1", "Sale", 9)]
         self.assertEqual(self.verdict(context([line("BREAD", "Food", 3)])), {"verdict": "allow"})
         self.assertEqual(sorted({c[0] for c in self.api.calls}), ["groups", "settings"])
 
@@ -187,7 +221,9 @@ class OneShop(unittest.TestCase):
                          {"verdict": "allow"})
         self.assertEqual(self.api.calls, [])
 
-    def test_an_exchange_is_judged_for_what_it_sells(self):
+    def test_a_basket_that_takes_goods_back_and_sells_others_is_judged_for_both(self):
+        """As the till asks about a no-receipt exchange with nothing owed. An exchange against its sale is asked about its new
+        goods alone (the README)."""
         ctx = context([line("WHISKY-1L", "Whisky", -1), line("WHISKY-1L", "Whisky", 5)], stage="return")
         self.assertEqual(self.verdict(ctx), {"verdict": "allow"})                          # 5 sold, 1 back: 4
         ctx["lines"][1]["qty_milli"] = 6000
@@ -228,11 +264,11 @@ class OneShop(unittest.TestCase):
 
     def test_items_and_earlier_sales_are_never_kept(self):
         self.check(context())
-        self.api.sales = {PASS[:60]: [("POS-1", [row("WHISKY-1L", "Whisky", 4)])]}
+        self.api.sales = [doc("POS-1", "Sale", 4)]
         self.assertEqual(self.verdict(context())["verdict"], "refuse")
 
     def test_no_settings_record_is_any_airport(self):
-        self.api.settings_by[URL] = None
+        self.api.settings_by[URL] = []
         self.assertEqual(self.verdict(context(pass_text=bcbp(leg("LHR", "JFK", day=295)))), {"verdict": "allow"})
 
     def test_the_shop_down_is_a_503_so_the_down_answer_applies(self):
@@ -285,7 +321,7 @@ class ManyShops(unittest.TestCase):
         self.api = Api()
         for site, airports in ((self.A, "DXB"), (self.B, "LHR")):
             u = f"https://{site}"
-            self.api.settings_by[u], self.api.groups_by[u], self.api.items_by[u] = dict(SETTINGS, airports=airports), GROUPS, ITEMS
+            self.api.settings_by[u], self.api.groups_by[u], self.api.items_by[u] = [dict(SETTINGS, airports=airports)], GROUPS, ITEMS
         self.svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_dfa"}, store=self.store, api=self.api, clock=Clock(),
                                now=lambda: NOW)
 
@@ -325,16 +361,17 @@ class ManyShops(unittest.TestCase):
 
 
 class ShopApi(unittest.TestCase):
-    """``ShopApi`` against a stand-in shop on a local port: the key, the paths and filters, a missing settings record, a
+    """``ShopApi`` against a stand-in shop on a local port: the key, the paths and filters, the pass in the body, a
     refusal, an error, a cut answer, no redirect."""
 
     @classmethod
     def setUpClass(cls):
-        cls.seen = []
+        cls.seen, cls.sales, cls.items = [], [], []
 
         class Shop(BaseHTTPRequestHandler):
             def do_GET(h):
-                cls.seen.append((h.path, h.headers.get("Authorization")))
+                n = int(h.headers.get("Content-Length") or 0)
+                cls.seen.append((h.path, h.headers.get("Authorization"), json.loads(h.rfile.read(n)) if n else None, h.headers.get("Content-Type")))
                 path, _, q = h.path.partition("?")
                 if "Redirect" in path:
                     h.send_response(302)
@@ -342,17 +379,14 @@ class ShopApi(unittest.TestCase):
                     h.end_headers()
                     return
                 code, body = {
-                    "/api/resource/PP%20DFA%20Settings/Default": (200, {"data": SETTINGS}),
-                    "/api/resource/NONE%20Settings/Default": (404, {"exc_type": "DoesNotExistError"}),
-                    "/api/resource/LOCKED%20Settings/Default": (403, {"exc_type": "PermissionError"}),
-                    "/api/resource/BROKEN%20Settings/Default": (500, {"exc_type": "x"}),
-                    "/api/resource/CUT%20Settings/Default": (200, None),
+                    "/api/resource/PP%20DFA%20Settings": (200, {"data": [SETTINGS]}),
+                    "/api/resource/LOCKED%20Settings": (403, {"exc_type": "PermissionError"}),
+                    "/api/resource/BROKEN%20Settings": (500, {"exc_type": "x"}),
+                    "/api/resource/CUT%20Settings": (200, None),
                     "/api/resource/Item%20Group": (200, {"data": GROUPS}),
-                    "/api/resource/Item": (200, {"data": ITEMS[:1]}),
+                    "/api/resource/Item": (200, {"data": cls.items}),
                     "/api/resource/Item/BEER%2FCASE": (200, {"data": {"name": "BEER/CASE", "uoms": [{"uom": "Case", "conversion_factor": 6}]}}),
-                    "/api/resource/POS%20Invoice": (200, {"data": [{"name": "POS-1"}, {"name": 7}]}),
-                    "/api/resource/POS%20Invoice/POS-1": (200, {"data": {"name": "POS-1", "items": [row("WHISKY-1L", "Whisky", 2)]}}),
-                    "/api/resource/POS%20Invoice/LIST": (200, {"data": []}),
+                    "/api/resource/POS%20Invoice": (200, {"data": cls.sales}),
                 }[path]
                 if body is None:                 # an answer cut short: more promised than sent
                     h.send_response(code)
@@ -381,13 +415,17 @@ class ShopApi(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
 
+    def setUp(self):
+        self.sales[:] = [doc("POS-1", "Sale", 2)]
+        self.items[:] = ITEMS[:1]
+
     def args(self):
         return dict(urllib.parse.parse_qsl(self.seen[-1][0].split("?", 1)[1]))
 
-    def test_reads_the_settings_record_with_the_token_and_none_when_missing(self):
-        self.assertEqual(self.api.settings(self.url, "k:s", "PP DFA"), SETTINGS)
+    def test_reads_every_settings_record_with_the_token(self):
+        self.assertEqual(self.api.settings(self.url, "k:s", "PP DFA"), [SETTINGS])
         self.assertEqual(self.seen[-1][1], "token k:s")
-        self.assertIsNone(self.api.settings(self.url, "k:s", "NONE"))
+        self.assertEqual(self.args(), {"fields": '["*"]', "limit_page_length": "0"})
 
     def test_reads_every_item_group_with_the_apps_two_fields(self):
         self.assertEqual(self.api.groups(self.url, "k:s", "PP DFA"), GROUPS)
@@ -396,26 +434,54 @@ class ShopApi(unittest.TestCase):
                          (["name", "lft", "rgt", "pp_dfa_allowance", "pp_dfa_unit"], "0"))
 
     def test_reads_the_named_items_measure(self):
-        self.api.items(self.url, "k:s", "PP DFA", ["WHISKY-1L"])
-        a = self.args()
-        self.assertEqual((json.loads(a["fields"]), json.loads(a["filters"])),
-                         (["name", "stock_uom", "pp_dfa_counts_as"], [["name", "in", ["WHISKY-1L"]]]))
+        """In the body: a shop refuses a request line over 4,094 bytes, which some 130 item codes fill."""
+        codes = [f"WHISKY-{n:04d}" for n in range(500)]
+        self.api.items(self.url, "k:s", "PP DFA", codes)
+        path, _, body, kind = self.seen[-1]
+        self.assertEqual((path, kind), ("/api/resource/Item", "application/json"))
+        self.assertEqual((json.loads(body["fields"]), json.loads(body["filters"]), body["limit_page_length"]),
+                         (["name", "stock_uom", "pp_dfa_counts_as"], [["name", "in", codes]], 0))
 
     def test_reads_an_items_units_by_its_encoded_name(self):
         self.assertEqual(self.api.uoms(self.url, "k:s", "BEER/CASE"), [{"uom": "Case", "conversion_factor": 6}])
 
-    def test_finds_earlier_sales_by_the_passs_first_60_characters_matched_as_written(self):
-        text = PASS[:30] + "%_" + PASS[32:]
-        self.assertEqual(self.api.earlier(self.url, "k:s", "PP DFA Boarding Pass", text), ["POS-1"])   # a name that is not text is dropped
-        a = self.args()
-        f = json.loads(a["filters"])
-        self.assertEqual(f[0], ["POS Invoice Sale Attribute", "sale_attribute", "=", "PP DFA Boarding Pass"])
-        self.assertEqual(f[1][:3], ["POS Invoice Sale Attribute", "attribute_value", "like"])
-        self.assertEqual(f[1][3], text[:30] + "\\%\\_" + text[32:60] + "%")
-        self.assertEqual((f[2], a["limit_page_length"]), (["docstatus", "=", 1], str(app.EARLIER_MAX)))
+    def test_reads_the_lines_on_the_passengers_pass_and_the_pass_is_never_in_the_address(self):
+        like = app.dutyfree.same_passenger(PASS)
+        self.assertEqual(self.api.earlier(self.url, "k:s", "PP DFA Boarding Pass", like), self.sales)
+        path, _, body, kind = self.seen[-1]
+        self.assertEqual((path, kind), ("/api/resource/POS%20Invoice", "application/json"))
+        self.assertEqual(json.loads(body["filters"]), [
+            ["POS Invoice Sale Attribute", "sale_attribute", "=", "PP DFA Boarding Pass"],
+            ["POS Invoice Sale Attribute", "attribute_value", "like", like], ["docstatus", "=", 1]])
+        self.assertEqual(body["limit_page_length"], 0)              # every line: a page would open room
 
-    def test_reads_an_earlier_sales_lines(self):
-        self.assertEqual(self.api.sale(self.url, "k:s", "POS-1"), [row("WHISKY-1L", "Whisky", 2)])
+    def test_asks_for_no_customer_no_payment_and_no_sale_detail(self):
+        self.api.earlier(self.url, "k:s", "PP DFA Boarding Pass", "M%")
+        self.assertEqual(json.loads(self.seen[-1][2]["fields"]), [
+            "name", "transaction_mode", "custom_pos_recall_reference", "custom_deliver_against", "return_against",
+            "items.name as line_name", "items.item_code as line_item_code", "items.item_group as line_item_group", "items.stock_qty as line_stock_qty"])
+
+    def test_a_line_counts_once_and_a_document_with_no_line_is_left_out(self):
+        self.sales[:] = [doc("POS-1", "Sale", 2), doc("POS-1", "Sale", 2), dict(doc("POS-2", "AR-SO", None), line_name=None)]
+        self.assertEqual(self.api.earlier(self.url, "k:s", "x", "M%"), [doc("POS-1", "Sale", 2)])
+
+    def test_the_customers_open_orders_are_read_by_name_with_the_customer_in_the_body(self):
+        self.sales[:] = [{"name": "POS-7", "transaction_mode": "Order"}]
+        self.assertEqual(self.api.open_orders(self.url, "k:s", "Jane Doe"), ["POS-7"])
+        path, _, body, _ = self.seen[-1]
+        self.assertEqual((path, body["fields"], body["limit_page_length"]), ("/api/resource/POS%20Invoice", '["name", "transaction_mode"]', 0))
+        self.assertEqual(json.loads(body["filters"]), [
+            ["customer", "=", "Jane Doe"], ["transaction_mode", "=", "Order"], ["is_return", "=", 0], ["docstatus", "=", 1],
+            ["status", "not in", ["Closed", "Cancelled"]]])
+
+    def test_an_answer_that_is_not_the_lines_asked_for_is_unreadable(self):
+        """What a shop answers when the body is lost on the way: names of any sales, never counted as this passenger's."""
+        self.sales[:] = [{"name": "POS-1"}, {"name": "POS-2"}]
+        with self.assertRaises(app.ShopUnreadable):
+            self.api.earlier(self.url, "k:s", "x", "M%")
+        self.items[:] = [{"name": "CIG-CARTON"}]                    # its 200 cigarettes would count as 1
+        with self.assertRaises(app.ShopUnreadable):
+            self.api.items(self.url, "k:s", "PP DFA", ["CIG-CARTON"])
 
     def test_a_refusal_is_key_refused_and_an_error_is_unreadable(self):
         with self.assertRaises(app.KeyRefused):
@@ -434,7 +500,7 @@ class ShopApi(unittest.TestCase):
 
     def test_an_answer_that_is_not_records_is_unreadable(self):
         with self.assertRaises(app.ShopUnreadable):
-            self.api.sale(self.url, "k:s", "LIST")
+            app.ShopApi._data({"data": {}}, list)
 
     def test_nothing_listening_is_unreadable(self):
         with self.assertRaises(app.ShopUnreadable):
