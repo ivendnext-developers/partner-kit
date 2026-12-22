@@ -38,10 +38,12 @@ ICP_PREFIX (default PP ICP; IVENDNEXT ICP for the library's app) · PORT (defaul
 from __future__ import annotations
 
 import base64
+import csv
 import datetime
 import hashlib
 import hmac
 import http.client
+import io
 import json
 import os
 import signal
@@ -72,14 +74,15 @@ SKEW_S = 300
 READ_TIMEOUT = 2.0      # the door waits at most 5 s for an answer; each read here waits at most this
 ANSWER_BY = 4.0         # past it the service answers 503 (the door says the payer cannot be reached) rather than late
 FEED_PAGE = 500         # events read at a time by *Build claims* (the feed's most); a press past PRESS_BY seconds stops
-PRESS_BY = 8.0          # and says so (a Desk button waits 10 s)
+PRESS_BY = 8.0          # and says so (a Desk button waits 10 s, and the hosted function stops then)
 MATCH_BY = 6.0          # *Match* starts no claim after this many seconds, less one for every 1,000 lines: the remittance's
 SAVE_BY = 9.0           # own save comes last, writes every line (2.2 s for 1,500 on a busy site) and has until this
-AT_ONCE = 4             # claims matched side by side
+AT_ONCE = 4             # claims matched or marked sent, and reads of many names, side by side
+FILE_MOST = 300         # claims in one file: what a press can read and write before the Desk stops waiting, on a store far away
 BILLED = ", already billed to the customer: check it"     # said first: only a person can put that right
 SAID_MAX = 230          # *Match*'s answer, which the door cuts at 280 characters
 WRITTEN = ("status", "received", "rejection_reason", "returns", "resubmissions")    # what *Match* writes on a claim, in one save
-NAMES_PER_READ = 100    # sales asked for by name in one list read (the names travel in the address)
+NAMES_BYTES = 2800      # names asked for in one list read, as they travel in the address: a store refuses a longer line
 LINES_MAX = 200
 #        route                   (secret key, point)
 ROUTES = {"/icp/payer": ("payer", "payer"),
@@ -129,6 +132,18 @@ def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str
     return "" if hmac.compare_digest(want, sig.encode()) else "the signature does not match"
 
 
+def parts(names) -> list[list[str]]:
+    """The names, in lists that each fit one read's address (``NAMES_BYTES``)."""
+    out, size = [], NAMES_BYTES + 1
+    for n in sorted(names):
+        b = len(urllib.parse.quote_plus(json.dumps(n) + ", "))
+        if size + b > NAMES_BYTES:
+            out, size = out + [[]], 0
+        out[-1].append(n)
+        size += b
+    return out
+
+
 def _message(body: str, level: str = "info") -> dict:
     return {"message": {"title": "Third-party payer", "body": body, "level": level}, "refresh": True}
 
@@ -159,8 +174,8 @@ class ShopApi:
         except (OSError, http.client.HTTPException, ValueError) as e:
             raise ShopUnreadable(f"{type(e).__name__}: {e}"[:200]) from None
 
-    def get_list(self, url, key, doctype, fields, filters=None, limit=0) -> list:
-        query = {"fields": json.dumps(fields), "limit_page_length": limit}
+    def get_list(self, url, key, doctype, fields, filters=None, limit=0, order=None) -> list:
+        query = {"fields": json.dumps(fields), "limit_page_length": limit} | ({"order_by": order} if order else {})
         if filters:
             query["filters"] = json.dumps(filters)
         out = self._call(url, key, "GET", "/api/resource/" + _q(doctype), query)
@@ -236,6 +251,13 @@ class Service:
     def _list(self, shop, *a, **k):
         self._late()
         return self.api.get_list(shop["url"], shop["key"], *a, **k)
+
+    def _among(self, shop, doctype, fields, field, names, *more) -> list:
+        """``_list`` where ``field`` is one of ``names``, in as many reads as their length needs."""
+        self._late()
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            got = list(pool.map(lambda some: self._list(shop, doctype, fields, [[field, "in", some], *more]), parts(names)))
+        return [r for rows in got for r in rows]
 
     def _one(self, shop, doctype, name):
         self._late()
@@ -318,8 +340,8 @@ class Service:
             missing_groups = [c for c in codes if not any(l.get("item_code") == c and l.get("item_group")
                                                           for l in lines)]
             if missing_groups:
-                groups = {r["name"]: r["item_group"] for r in self._list(
-                    shop, "Item", ["name", "item_group"], [["name", "in", missing_groups]])}
+                groups = {r["name"]: r["item_group"] for r in self._among(
+                    shop, "Item", ["name", "item_group"], "name", missing_groups)}
                 for l in lines:
                     if not l.get("item_group"):        # the door sends an empty group as ""
                         l["item_group"] = groups.get(l.get("item_code"))
@@ -332,11 +354,10 @@ class Service:
         batch (a batch's own price is not the list's), and in the line's unit, or else in the item's stock unit times
         the line's conversion factor, or in no unit."""
         codes = sorted({str(l.get("item_code")) for l in lines if l.get("item_code")})
-        stock = {r["name"]: r.get("stock_uom") for r in self._list(shop, "Item", ["name", "stock_uom"],
-                                                                     [["name", "in", codes]])}
-        rows = self._list(shop, "Item Price", ["item_code", "uom", "customer", "batch_no", "price_list_rate",
-                                               "valid_from", "valid_upto"],
-                          [["price_list", "=", plan["price_list"]], ["item_code", "in", codes]])
+        stock = {r["name"]: r.get("stock_uom") for r in self._among(shop, "Item", ["name", "stock_uom"], "name", codes)}
+        rows = self._among(shop, "Item Price", ["item_code", "uom", "customer", "batch_no", "price_list_rate",
+                                                "valid_from", "valid_upto"],
+                           "item_code", codes, ["price_list", "=", plan["price_list"]])
         out = {}
         for l in lines:
             best = None
@@ -434,12 +455,10 @@ class Service:
         chain's day is hundreds of sales and a handful on a payer, and only those are read whole."""
         out = set()
         for doctype in sorted(set(SALES.values())):
-            names = sorted({ev.get("doc_name") for ev in events if SALES.get(ev.get("event")) == doctype
-                            and ev.get("doc_type") == doctype and ev.get("doc_name")})
-            for i in range(0, len(names), NAMES_PER_READ):
-                some = names[i:i + NAMES_PER_READ]
-                rows = self._list(shop, doctype, ["name", LINK], [["name", "in", some]], limit=len(some))
-                out |= {(doctype, r.get("name")) for r in rows if r.get(LINK)}
+            names = {ev.get("doc_name") for ev in events if SALES.get(ev.get("event")) == doctype
+                     and ev.get("doc_type") == doctype and ev.get("doc_name")}
+            out |= {(doctype, r.get("name")) for r in self._among(shop, doctype, ["name", LINK], "name", names)
+                    if r.get(LINK)}
         return out
 
     def handle_sale(self, shop, doctype, name, ours) -> str:
@@ -482,22 +501,54 @@ class Service:
     # ── the claims file, and a remittance ────────────────────────────────────
 
     def make_file(self, shop, payer_name) -> dict:
+        """The Ready claims of a payer in one file (``FILE_MOST`` at most), then each marked sent. The sales' returns are put on their claims
+        first, so the file never asks for goods that came back. A press that ends before every claim is marked leaves
+        Ready claims the file already holds: the next press finds them by the file itself and marks them, and makes no
+        second file of them."""
+        t0, claim = time.monotonic(), self.dt("Claim")
         payer = self._one(shop, self.dt("Payer"), payer_name)
         if not payer:
             raise ValueError("no such payer")
-        names = [r["name"] for r in self._list(shop, self.dt("Claim"), ["name"],
-                                               [["payer", "=", payer_name], ["status", "in", [K.READY, K.INCOMPLETE]]])]
-        claims, gone = [], []
-        for c in filter(None, (self._one(shop, self.dt("Claim"), n) for n in names)):
-            (claims if self.sale_stands(shop, c) else gone).append(c)
-        for c in gone:          # its sale was cancelled since the claim was built: nothing is owed (payer.md §4b)
+        claims = self.not_sent(shop, payer_name)
+        last = next(iter(self._list(shop, self.dt("Claim Batch"), ["name", "csv"], [["payer", "=", payer_name]], limit=1,
+                                    order="creation desc")), {})
+        sent = {r.get("claim_ref") for r in csv.DictReader(io.StringIO(last.get("csv") or ""))}
+        cut = [c for c in claims if c["status"] == K.READY and K.file_ref(c) in sent and c.get("batch") != last["name"]]
+        if cut:
+            left = self.mark_sent(shop, cut, last["name"], t0)
+            more = any(c["status"] == K.READY for c in claims if c not in cut)
+            return {"text": self.unmarked(left, last["name"]) if left else
+                    f"{last['name']} is complete: its last {len(cut)} claims are marked sent. If you have not sent it, "
+                    f"download {last['name']}.csv from its attachments, or copy The file (CSV), and send it." + (" More claims are ready: press again." if more else ""),
+                    "batch": last["name"]}
+        waiting = sum(c["status"] == K.READY for c in claims) > FILE_MOST
+        claims = sorted(claims, key=lambda c: c["status"] != K.READY)[:FILE_MOST]
+        taken = {c["name"] for c in claims}
+        stands, back = self.booked(shop, claims)
+        gone = [c["name"] for c in claims if c["name"] not in stands]
+        for n in gone:          # its sale was cancelled since the claim was built: nothing is owed (payer.md §4b)
+            c = self._one(shop, claim, n)
             K.move(c, K.RETURNED)
             for l in c.get("lines") or []:
                 l["payer_back"], l["payer_share"] = l.get("payer_share"), "0"
-            self.api.update(shop["url"], shop["key"], self.dt("Claim"), c["name"],
+            self.api.update(shop["url"], shop["key"], claim, n,
                             {"status": c["status"], "payer_share": "0", "lines": K.rows(c.get("lines") or [])})
+        back = [b for b in back if b[0] in stands]
+        for i, (_, doctype, name) in enumerate(back):
+            if i and time.monotonic() - t0 >= PRESS_BY / 2:       # one at least, so every press goes on
+                return {"text": f"No file yet: {i} returns were put on their claims and {len(back) - i} are left. Press again."}
+            self.handle_sale(shop, doctype, name, {payer_name})
+        if gone or back:
+            claims = [c for c in self.not_sent(shop, payer_name) if c["name"] in taken]
         claims = [c for c in claims if c["status"] == K.READY]
-        out_text = f" {len(gone)} taken out: their sale was cancelled." if gone else ""
+        paid = [c for c in claims if C.D(c.get("received")) >= C.D(c["payer_share"])]     # the payer paid it before it was sent again
+        claims = [c for c in claims if c not in paid]
+        for c in paid:                      # one never sent stays Ready: its payment may be another claim's, keyed by mistake
+            if int(c.get("resubmissions") or 0):
+                self.save(shop, dict(c, status=K.PAID), ("status",))
+        out_text = (f" {len(gone)} taken out: their sale was cancelled." if gone else "") + \
+            (f" {len(paid)} left out: the payer has paid them." if paid else "") + \
+            (f" Returns put on their claims first: {len(back)}." if back else "")
         if not claims:
             return {"text": f"No claim of {payer.get('title') or payer_name} is ready.{out_text}"}
         text = K.claims_file(claims, {"code": payer_name})
@@ -506,9 +557,6 @@ class Service:
             "payer": payer_name, "made_on": self.today(), "claims": len(claims), "payer_share": str(total),
             "csv": text})
         bname = (batch.get("data") or {}).get("name")
-        for c in claims:
-            self.api.update(shop["url"], shop["key"], self.dt("Claim"), c["name"],
-                            {"status": K.filed_as(c), "batch": bname, "submitted_on": self.today()})
         send = f"Download {bname}.csv from its attachments and send it to the payer."
         try:        # the same text as a private file on the batch, so the clerk downloads it instead of copying it out
             self.api.insert(shop["url"], shop["key"], "File", {
@@ -516,12 +564,70 @@ class Service:
                 "is_private": 1, "content": text})
         except ShopUnreadable:      # e.g. the site's allowed file types leave out csv: the batch's own field still holds it
             send = "Copy its file from The file (CSV) and send it to the payer."
-        return {"text": f"{len(claims)} claims in {bname}, {total} to claim. {send}{out_text}", "batch": bname}
+        left = self.mark_sent(shop, claims, bname, t0)
+        out_text += " More claims are ready: press again for the next file." if waiting and not left else ""
+        return {"text": f"{len(claims)} claims in {bname}, {K.money(total)} to claim. {self.unmarked(left, bname) if left else send}{out_text}",
+                "batch": bname}
 
-    def sale_stands(self, shop, claim) -> bool:
-        """The claim's sale is still booked with its payer journal: cancelled since, it owes the payer nothing."""
-        doc = self._one(shop, claim.get("sale_doctype") or "POS Invoice", claim.get("sale"))
-        return bool(doc) and int(doc.get("docstatus") or 0) == 1 and bool(self.record(shop, doc).get(DOOR["journal"]))
+    @staticmethod
+    def unmarked(left, batch) -> str:
+        return f"{left} claims of {batch} are not marked sent yet: press Make the claims file again before you send it."
+
+    def mark_sent(self, shop, claims, batch, t0) -> int:
+        """Each claim of a file marked sent, side by side; how many are left for the next press."""
+        def one(c):
+            if time.monotonic() - t0 >= PRESS_BY:
+                return 1
+            try:
+                self.save(shop, dict(c, status=K.filed_as(c), batch=batch, submitted_on=self.today()),
+                          ("status", "batch", "submitted_on"))
+            except ShopUnreadable as e:
+                sys.stderr.write(json.dumps({"error": str(e)}) + "\n")
+                return 1
+            return 0
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            return sum(pool.map(one, claims))
+
+    def not_sent(self, shop, payer_name) -> list:
+        """The payer's claims not sent yet, each with its lines, in one read (a row a line): a month is hundreds of claims."""
+        line = {f"l_{f}": f for f in ("idx", *K.LINE_FIELDS, "payer_back")}
+
+        def read():
+            return self._list(shop, self.dt("Claim"), [*K.FILE_HEAD, *(f"lines.{f} as {k}" for k, f in line.items())],
+                              [["payer", "=", payer_name], ["status", "in", [K.READY, K.INCOMPLETE]]])
+        try:
+            rows = read()
+        except ShopUnreadable as e:     # a store on a manifest before 0.5.4 has no line_no, and refuses a read that names it
+            if "answered" not in str(e):        # not a refusal: a file never goes out with other line numbers for a slow read
+                raise
+            del line["l_line_no"]
+            rows = read()
+        out = {}
+        for r in sorted(rows, key=lambda r: (str(r.get("creation")), r["name"], r.get("l_idx") or 0)):
+            c = out.setdefault(r["name"], {f: r.get(f) for f in K.FILE_HEAD} | {"lines": []})
+            if r.get("l_idx"):
+                c["lines"].append({f: r.get(k) for k, f in line.items()})
+        return list(out.values())
+
+    def booked(self, shop, claims) -> tuple[set, list]:
+        """The claims' sales as they stand now: (the claims whose sale is still booked with its payer journal: cancelled
+        since, it owes the payer nothing; and each return booked on one that its claim has not counted, as (the claim,
+        the return's record type, its name)). Found by the claim's reference, which the sale's payer record and each
+        return's carry."""
+        stands, back, by_ref = set(), [], {c["claim_ref"]: c for c in claims}
+        recs = self._among(shop, RECORD, ["sale_doctype", "sale", DOOR["claim_ref"], DOOR["journal"]], DOOR["claim_ref"], by_ref)
+        for doctype in sorted({r["sale_doctype"] for r in recs}):
+            mine = {r["sale"]: r for r in recs if r["sale_doctype"] == doctype}
+            for d in self._among(shop, doctype, ["name", "docstatus", "is_return"], "name", mine):
+                r = mine[d["name"]]
+                c = by_ref.get(r[DOOR["claim_ref"]])
+                if not c or int(d.get("docstatus") or 0) != 1:
+                    continue
+                if d["name"] == c.get("sale"):
+                    stands |= {c["name"]} if r.get(DOOR["journal"]) else set()
+                elif int(d.get("is_return") or 0) and d["name"] not in (c.get("returns") or "").split("\n"):
+                    back.append((c["name"], doctype, d["name"]))
+        return stands, sorted(back)
 
     def match(self, shop, remit_name) -> dict:
         """A payer's remittance against its claims, each line counted once however often this is pressed. A claim keeps
@@ -569,7 +675,7 @@ class Service:
                 self.save(shop, c)
             for r in mine:
                 r.update(says)
-            return len(mine) if ours else 0, self.told(was, c) if changed else ""
+            return len(mine) if ours else 0, self.told(was, c) if changed or c["status"] == K.BILLED else ""
 
         def safe(ref):
             """``one``, or None when this claim waits for the next press: no time left, or the store refused its save
@@ -624,11 +730,12 @@ class Service:
     @staticmethod
     def told(was, c) -> str:
         """A claim that was put right, in words; nothing when it ends as it was."""
-        had, now = C.D(was.get("received")), C.D(c.get("received"))
-        if had == now and was["status"] == c["status"]:
+        moved = [f"{word} was {K.money(had)}, now {K.money(now)}" for word, had, now in (
+            (word, C.D(was.get(f)), C.D(c.get(f))) for word, f in (("the payer's share", "payer_share"), ("Received", "received")))
+            if had != now]
+        if not moved and was["status"] == c["status"]:
             return ""
-        text = f"{K.file_ref(c)}: Received was {K.money(had)}, now {K.money(now)}" if had != now else \
-            f"{K.file_ref(c)} is {c['status']}"
+        text = f"{K.file_ref(c)}: {' and '.join(moved)}" if moved else f"{K.file_ref(c)} is {c['status']}"
         return text + (BILLED if c["status"] == K.BILLED else "")
 
     def seen(self, shop, ref) -> dict:
@@ -652,15 +759,35 @@ class Service:
         have = {r["name"] for r in self._list(shop, self.dt("Remittance"), ["name"], [["name", "in", names]])}
         return [n for n in names if n not in have]
 
-    def received_first(self, shop, c, done, to_do) -> dict | None:
-        """The check before a claim is billed or settled from its *Received*: never from a payment counted twice, or taken
-        off since. None when it was right; else the claim is put right, nothing more is done, and the answer says so."""
-        was = dict(c)
-        if not self.put_right(shop, c, c["status"] == K.REJECTED):
-            return None
-        self.save(shop, c)
-        return {"text": f"Nothing was {done}: {self.told(was, c)}. Check the claim, then press again if it is still to "
-                        f"{to_do}.", "level": "warning"}
+    def not_matched(self, shop, c) -> list:
+        """The remittances whose lines for this claim, as they stand now, are not what the claim has counted from them:
+        a line corrected, added or taken out since the last **Match**."""
+        line, now = self.dt("Remittance Line"), {}
+        for r in self._list(shop, self.dt("Remittance"), ["name", "payer", "lines.paid as paid", "lines.rejected as rejected"],
+                            [[line, "claim_ref", "=", c["name"]]]):
+            if r.get("payer") == c.get("payer"):            # another payer's remittance is never counted
+                now.setdefault(r["name"], []).append(r)
+        have = K.counted(c)
+        return sorted(n for n in {*now, *have} if (K.said(now[n]) if n in now else None) != have.get(n))
+
+    def as_it_stands(self, shop, c, done, to_do) -> dict | None:
+        """The check before a claim is billed or settled: never from a payment counted twice or taken off since, a
+        remittance line saved and not matched, or a sale whose goods came back since the last *Build claims*. None when
+        all of it is right; else nothing is done, what can be put right on the claim is, and the answer says what to do."""
+        was, again = dict(c), f"then press again if it is still to {to_do}."
+        for _, doctype, name in self.booked(shop, [c])[1]:
+            self.handle_sale(shop, doctype, name, {c.get("payer")})
+            c.update(self._one(shop, self.dt("Claim"), c["name"]))
+        if self.put_right(shop, c, c["status"] == K.REJECTED):
+            self.save(shop, c)
+        said = self.told(was, c)
+        if said:
+            return {"text": f"Nothing was {done}: {said}. Check the claim, {again}", "level": "warning"}
+        late = self.not_matched(shop, c)
+        if late:
+            return {"text": f"Nothing was {done}: {late[0]} has a line for this claim that is not matched as it stands now. Open "
+                            f"{late[0]}, press Match, {again}", "level": "warning"}
+        return None
 
     def move_claim(self, shop, claim_name, to) -> dict:
         """The clerk's two moves (a claim's status is never typed): Ready once complete (a rejected one corrected goes
@@ -668,7 +795,7 @@ class Service:
         c = self._one(shop, self.dt("Claim"), claim_name)
         if not c:
             raise ValueError("no such claim")
-        wrong = self.received_first(shop, c, "settled", "settle") if to == K.PAID else None
+        wrong = self.as_it_stands(shop, c, "settled", "settle") if to == K.PAID else None
         if wrong:
             return wrong
         if to == K.PAID and c["status"] != K.SHORT:
@@ -688,7 +815,7 @@ class Service:
         c = self._one(shop, self.dt("Claim"), claim_name)
         if not c:
             raise ValueError("no such claim")
-        wrong = self.received_first(shop, c, "billed", "bill")
+        wrong = self.as_it_stands(shop, c, "billed", "bill")
         if wrong:
             return wrong
         try:
@@ -705,7 +832,7 @@ class Service:
             return {"text": "The payer door booked nothing: the claim is unchanged.", "level": "warning"}
         self.api.update(shop["url"], shop["key"], self.dt("Claim"), c["name"],
                         {"status": c["status"], "billed_back": c["billed_back"]})
-        return {"text": f"{c['billed_back']} is owed by the customer again, on their own sale."}
+        return {"text": f"{K.money(c['billed_back'])} is owed by the customer again, on their own sale."}
 
     # ── the calls ────────────────────────────────────────────────────────────
 
