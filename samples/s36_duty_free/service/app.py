@@ -64,8 +64,8 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 
 KEY, ROUTE = "allowance", "/dfa/check"   # the subscription's key in the manifest; its secret is "<app>:sub:<key>"
-KEPT_TTL, READ_TIMEOUT = 60, 0.9         # three steps of reads at most (settings and groups; items and earlier sales; the
-                                         # rest of the items), each read 0.9 s per wait on its connection, inside the
+KEPT_TTL, READ_TIMEOUT = 60, 1.3         # three steps of reads at most (settings and groups; items and earlier sales; the
+                                         # rest of the items), each read 1.3 s per wait on its connection, inside the
                                          # check's 5 s; a slower shop gets the down answer
 HEAD = ("name", "transaction_mode", "custom_pos_recall_reference", "custom_deliver_against", "return_against")
 LINE = ("name", "item_code", "item_group", "stock_qty")   # read as line_name, line_item_code …
