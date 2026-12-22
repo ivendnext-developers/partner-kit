@@ -22,7 +22,7 @@ Your service calls `/api/method/ivendnext_mpos.api.v1.run_report` with the repor
 - `prepare_report` checks your user's right to run the report.
 - On a version 15 site, three things differ: `run_report` reads as a `user` named in the call, a named run is read whole, and `prepare_report` checks no right. Never pass a user or a run name iVendNext did not give you.
 - An airport concession report (what the retailer owes the airport, in the airport's own form) is your service reading the stores' sales this way and laying them out as that airport asks. The form and the percentage are the airport's, not iVendNext's. Not run.
-- What a report shows depends on the key's user: a branch user's stock reports are fenced by some reports, not all (the card *branch-sees-own-stock*).
+- What a report shows depends on the key's user: a branch user's stock reports are fenced by some reports, not all (the card *branch-sees-own-stock*), and on release 26.12.0 *POS Sale Report* and *Tender Collection Report* show every store (the card *sales-and-takings-by-store*).
 
 ## Tell the customer
-Our service reads your own reports as the user you give it, with that user's rights and stores, and reads only the background runs it queued itself. Give our user only the reports and stores it needs.
+Our service reads your own reports as the user you give it, with that user's rights, and its stores where the report follows them, and reads only the background runs it queued itself. Give our user only the reports and stores it needs.

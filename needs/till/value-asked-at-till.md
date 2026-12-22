@@ -11,7 +11,7 @@ recipe: recipes/point_handler.md
 sample: samples/s1_warranty
 request: -
 app: none
-verified: carried 2026-10-16 · not re-run
+verified: read 2026-12-22 · the till key's recipe and contract in the kit's copy of the POS app's files; not run on a site
 popular: yes
 ---
 ## What you build

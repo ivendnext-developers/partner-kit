@@ -10,10 +10,11 @@ blocked-by: -
 recipe: recipes/capture.md
 sample: samples/s20_capture
 request: -
-verified: carried 2026-10-16 · not re-run
+app: ivendnext_tgr = Till guard rules
+verified: run on a sandbox 2026-12-22 · release 26.12.0 (POS 3.0.0.791), our listed app Till guard rules 1.3.4 through the till's own scan call: a ticked item came back with the question set in the app, an item not ticked with none; the beep and the offline answer read in the recipe
 ---
 ## What you build
-Your service is asked when an item your filter names is scanned; it answers with a beep and a question, a refusal, or values for the line.
+Our listed app Till guard rules (free) asks your question on each item you tick. In an app of your own, your service is asked when an item your filter names is scanned; it answers with a beep and a question, a refusal, or values for the line.
 
 ## Limits
 - Online, your service answers. Offline, the answer you declared applies to the items ticked at the start of the day.

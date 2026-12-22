@@ -11,7 +11,7 @@ recipe: recipes/partner_page.md
 sample: samples/s17_partner_page
 request: -
 related: question-on-flagged-scan, question-on-quantity-change
-verified: carried 2026-10-16 · not re-run; the moments table read against the product's notes 2026-10-27
+verified: read 2026-12-22 · release 26.12.0's code (POS 3.0.0.791: a sheet over the sale on the counter and the tablet, one answer a page, no money in it) and the partner page recipe; not run on a site
 ---
 ## What you build
 Today a partner can show something on the till at these moments:

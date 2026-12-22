@@ -20,6 +20,7 @@ A run as your manifest's own record type: the stores, a start date and the item 
 ## Limits
 - The figure is the item group's sales, set beside the donations of the same store and period: sales are not traced from a donation to its sale, and pieces bought from sellers or consigned that sit in the group count too. Tracing one needs a donation's goods to go into stock under their own item, batch or serial number.
 - Neither the donor receipt nor this report puts a value on a donation: a valuation for a donor's tax claim is a version of your own.
+- The group's sales are before any discount given on the whole sale, and include tax where your prices do.
 - Sales booked another way than the till (a Sales Invoice made in Desk) are not in the report.
 - A press has 10 seconds and S54 takes at most 20 stores a run. The retailer adds your app's role to *POS Sale Report* and gives it read on *PP DON Donation* (`role_rights`), as on the card *sell-through-by-size-and-colour*.
 - Not run: no sample adds up donations against sales yet.

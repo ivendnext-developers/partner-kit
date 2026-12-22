@@ -4,27 +4,25 @@ title: An ERP on SAP Business One
 area: integrations
 topic: erp
 asks: Our SAP Business One receives sales, returns and stock transfers, and keeps customers, products, warehouses and price lists in step
-status: ready-with-limits
-door: our-connector
-blocked-by: -
+status: not-yet
+door: request
+blocked-by: product-work
 recipe: guide/10_integrations.md
 sample: none
 request: -
-app: ivendnext_sap_b1 = SAP Business One
-verified: read 2026-12-18 · the help site's *Which systems connect today* (*Available*) and the App library's SAP Business One card; not run on a site
+related: erp-in-step-both-ways, finance-stays-in-your-erp
+verified: read 2026-12-22 · the help site's *Which systems connect today* (*Coming soon*, page checked 19 Dec) and the App library's SAP Business One card (*Coming soon*); not run on a site
 ---
 ## What you build
-Our SAP Business One connector, an App library app sold by key. It keeps customers, suppliers, products, price lists and warehouses in step between iVendNext and SAP Business One, and posts the stores' sales, returns and stock transfers to it; every sync shows in the connector's monitor, where a failed one is kept and can be retried. You add it to the site with its key.
+Nothing yet: our SAP Business One connector is *Coming soon* on the help site's *Which systems connect today*, with no date, and cannot be added to a site until that page marks it *Available*. As built today, it keeps customers, suppliers, products, price lists and warehouses in step between iVendNext and SAP Business One, and posts the stores' sales, returns and stock transfers to it; every sync shows in the connector's monitor, where a failed one is kept and can be retried.
 
 ## Limits
-- Ask us which release carries it for the customer's site before you set a go-live date: a site that starts on 26.12.0 needs the connector's build for that release.
-- Set it up on a fresh site: the first load takes master data from SAP Business One, so it comes before the customer's own customers, items and warehouses.
-- A store's warehouse needs a cash customer whose name is 15 characters or fewer (SAP Business One limits that code).
-- The customer's SAP administrator installs our add-on in SAP, makes the SAP user for it and opens five stock tables to queries in the Service Layer.
-- A connector licence is needed. The sales and stock go to the customer's own SAP Business One server, at the address it enters.
-- One ERP per company.
-- While the opening stock loads, nobody posts stock in SAP Business One (tick *Freeze Window Confirmed*).
-- While the connection is on, a till close or store expense it has sent cannot be cancelled in iVendNext.
+- **Ask us:** whether it will be released in time for the customer's go-live; what it does can still change before its release.
+- As built today: it is set up on a fresh site, because the first load takes master data from SAP Business One before the customer's own customers, items and warehouses.
+- As built today: a store's warehouse needs a cash customer whose name is 15 characters or fewer (SAP Business One limits that code).
+- As built today: the customer's SAP administrator installs our add-on in SAP, makes the SAP user for it and opens five stock tables to queries in the Service Layer.
+- As built today: one ERP per company, and nobody posts stock in SAP Business One while the opening stock loads.
+- As built today: while the connection is on, a till close or store expense it has sent cannot be cancelled in iVendNext.
 
 ## Tell the customer
-Our connector keeps your SAP Business One in step with your stores and books their sales into it; your SAP administrator installs our add-on first, and it is set up on a fresh site.
+Our SAP Business One connector is coming, with no date yet; until then a partner can build the link between your stores and SAP Business One.
