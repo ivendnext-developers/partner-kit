@@ -299,22 +299,22 @@ def in_order(closings: list[dict]) -> list[dict]:
 def closing_words(closings: list[dict], button: str) -> str:
     """What waits, and who does what next. *May be missing*: a company that posts each sale as it is made has them already."""
     c = closings[0]
-    do = {"Failed": "A Retail Manager opens it in the POS Closing Entry list, puts right the cause it shows and presses Retry.",
-          "Queued": "It posts by itself: wait until the POS Closing Entry list shows it Submitted.",
-          "Draft": "A Retail Manager finishes closing that till's day."}[c["status"]]
-    return f"{_closing(closings, 'is')}, so its sales may be missing. {do} Then press {button} again."
+    do = {"Failed": "A Retail Manager opens it in POS Closing Entry, fixes the cause shown and presses Retry.",
+          "Queued": "It posts by itself, usually within minutes.",
+          "Draft": "A Retail Manager opens it in POS Closing Entry and submits it."}[c["status"]]
+    return f"{_closing(closings, 'is')}. Its sales may be missing. {do} Then press {button} again."
 
 
 def closing_note(closings: list[dict]) -> str:
     """The start of the summary of a return worked out while a closing had not posted: kept, printed, until the next press."""
-    return f"Not final: {_closing(closings, 'was')} when this was worked out, so its sales may be missing. " if closings else ""
+    return f"Not final: {_closing(closings, 'was')} when this was worked out. Its sales may be missing. " if closings else ""
 
 
 def _closing(closings: list[dict], verb: str) -> str:
     c, more = closings[0], len(closings) - 1
     till = _fit(str(c.get("custom_pos_terminal") or c.get("pos_profile") or ""), 24)
     return (f"till closing {c.get('name')} ({till}, {str(c.get('posting_date') or '')[:10]}) {verb} {c['status']}"
-            + (f" and {more:,} more not posted" if more else ""))
+            + (f" ({more:,} more not posted)" if more else ""))
 
 
 def left_out(missing: list[str]) -> str:

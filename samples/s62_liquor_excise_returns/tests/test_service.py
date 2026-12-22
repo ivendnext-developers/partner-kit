@@ -571,14 +571,14 @@ class FileTest(Presses):
 
 class ClosingTest(Presses):
     """A till closing dated in the period that has not posted: its sales may be in no ledger yet."""
-    FAILED = ("till closing CLO-1 (Austin Lane 1, 2026-10-31) is Failed, so its sales may be missing. A Retail Manager opens it in the "
-              "POS Closing Entry list, puts right the cause it shows and presses Retry. Then press {} again.")
+    FAILED = ("till closing CLO-1 (Austin Lane 1, 2026-10-31) is Failed. Its sales may be missing. A Retail Manager opens it in "
+              "POS Closing Entry, fixes the cause shown and presses Retry. Then press {} again.")
 
     def test_c1_failed_holds_the_filing_and_marks_the_figures_not_final_until_it_posts(self):
         self.s.closing("CLO-1", "Failed", terminal="Austin Lane 1")
         self.assertEqual(self.press("work"), ("Not final: " + self.FAILED.format("Work out the return"), "warning"))
-        self.assertEqual(self.ret()["summary"], "Not final: till closing CLO-1 (Austin Lane 1, 2026-10-31) was Failed when this was worked out, "
-                                                "so its sales may be missing. " + SUMMARY)
+        self.assertEqual(self.ret()["summary"], "Not final: till closing CLO-1 (Austin Lane 1, 2026-10-31) was Failed when this was worked out. "
+                                                "Its sales may be missing. " + SUMMARY)
         self.assertEqual(self.figures()[("Spirits", "Sold")], (10.0, 6.9, 2.71))            # the figures so far are written
         n = len(self.s.writes)
         for _ in (1, 2):                        # however often it is pressed
@@ -593,17 +593,17 @@ class ClosingTest(Presses):
     def test_c2_queued_and_draft_say_their_own_next_step_and_the_one_that_needs_a_person_is_named(self):
         self.worked()
         self.s.closing("CLO-3", "Draft", day="2026-10-30", docstatus=0)
-        self.assertEqual(self.press()[0], "Not filed: till closing CLO-3 (Store A till, 2026-10-30) is Draft, so its sales may be missing. A Retail "
-                                          "Manager finishes closing that till's day. Then press Check and file again.")
+        self.assertEqual(self.press()[0], "Not filed: till closing CLO-3 (Store A till, 2026-10-30) is Draft. Its sales may be missing. A Retail "
+                                          "Manager opens it in POS Closing Entry and submits it. Then press Check and file again.")
         self.s.closing("CLO-2", "Queued")
-        self.assertEqual(self.press()[0], "Not filed: till closing CLO-2 (Store A till, 2026-10-31) is Queued and 1 more not posted, so its sales may "
-                                          "be missing. It posts by itself: wait until the POS Closing Entry list shows it Submitted. Then press "
-                                          "Check and file again.")
-        self.s.closing("CLO-1", "Failed", terminal="A till with a very long name indeed")
-        words = self.press()[0]
-        self.assertTrue(words.startswith("Not filed: till closing CLO-1 (") and "is Failed and 2 more not posted" in words, words)
-        self.assertTrue(words.endswith("Then press Check and file again."), words)
-        self.assertLessEqual(len(words), exr.MOST)
+        self.assertEqual(self.press()[0], "Not filed: till closing CLO-2 (Store A till, 2026-10-31) is Queued (1 more not posted). Its sales may "
+                                          "be missing. It posts by itself, usually within minutes. Then press Check and file again.")
+        self.s.closing("POS-CLO-2026-00067-1", "Failed", terminal="A till with a very long name indeed")     # a real number's length, amended
+        for sub, button in (("work", "Work out the return"), ("file", "Check and file")):
+            words = self.press(sub)[0]
+            self.assertTrue(": till closing POS-CLO-2026-00067-1 (A till with" in words and "is Failed (2 more not posted)." in words, words)
+            self.assertTrue(words.endswith(f"Then press {button} again."), words)
+            self.assertLessEqual(len(words), exr.MOST)
 
     def test_c3_another_stores_another_companys_and_another_periods_closings_are_nobodys_business(self):
         self.worked()
