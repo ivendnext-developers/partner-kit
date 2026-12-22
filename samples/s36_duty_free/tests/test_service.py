@@ -604,5 +604,12 @@ class TestCall(unittest.TestCase):
                 self.assertEqual(self.call(wrong, self.BAD, secret)[0], 404)
 
 
+
+class TestReadTime(unittest.TestCase):
+    def test_a_site_slow_for_a_second_is_waited_for_and_three_reads_fit_in_the_checks_time(self):
+        checks = json.loads((Path(app.__file__).resolve().parents[1] / "manifest.json").read_text())["extension_subscriptions"]
+        self.assertGreater(app.READ_TIMEOUT, 1.0)
+        self.assertLess(3 * app.READ_TIMEOUT, checks[0]["timeout_seconds"] - 0.5)
+
 if __name__ == "__main__":
     unittest.main()

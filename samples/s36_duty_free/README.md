@@ -61,6 +61,10 @@ The till asks about an exchange's new goods before it books the return, and does
 
 ## Versions
 
+### 1.2.1
+
+- **Each read of iVendNext may take 1.3 seconds, not 0.9.** A site that was slow for a moment made the check answer nothing in time, and the sale went on, flagged, without its allowance judged. The reads still fit in the check's 5 seconds.
+
 ### 1.2.0
 
 - **An order counts once.** Before this version each till document counted alone (since 1.0.0). Goods paid for or ordered now and handed over later counted at the sale and again at the hand-over. A changed order counted beside the order it replaced, and the change itself was refused, even when only its date changed. A return took off one of the two. Now an order, a layaway plan or a sale paid in full counts once, as it stands now. On our test bench an order of 3 litres, changed to 2 and handed over, counted 7; it now counts 2. `dutyfree.py` `counted`; the recipe's table says what the till books for each.
