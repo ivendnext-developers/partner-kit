@@ -118,6 +118,8 @@ class Wire(unittest.TestCase):
     def test_a_real_call_over_http_and_one_log_line_without_the_body(self):
         log = io.StringIO()
         srv = app.make_server(app.Service(ONE), 0, log=log)
+        # The server writes its line after it has sent the answer: server_close() below waits for each call's thread.
+        srv.daemon_threads = False
         import threading
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
@@ -131,8 +133,9 @@ class Wire(unittest.TestCase):
             self.assertEqual(e.exception.code, 401)
         finally:
             srv.shutdown()
+            srv.server_close()
         lines = [json.loads(x) for x in log.getvalue().splitlines()]
-        self.assertEqual([x["status"] for x in lines], [200, 401])
+        self.assertEqual(sorted(x["status"] for x in lines), [200, 401])   # one thread a call: either may write first
         self.assertNotIn("Acme", log.getvalue())
 
 

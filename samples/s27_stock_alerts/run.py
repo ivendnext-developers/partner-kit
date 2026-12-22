@@ -6,8 +6,8 @@
 One run, in order:
 
   READ     — the settings record ``Default``, the warehouses, the items' reorder rows, the stock of the watched stores,
-             the batches that expire within the settings' days, and each batch's quantity per store (from the batch
-             records of submitted stock movements). Records only: no report is run.
+             the batches that expire within the settings' days, and each batch's quantity per store (the shop's published
+             call ``ivendnext_mpos.api.v1.get_batch_qty``). Records and that one call: no report is run.
   ALERTS   — every low stock and every near expiry found, keyed by kind, store, item, batch and day. A key already
              written today is skipped, so a second run the same day writes nothing new.
   REQUEST  — the new alerts' lines go on ONE draft transfer request per store and day, titled ``PP-STK <store> <day>``
@@ -41,7 +41,7 @@ DONE = ["Stopped", "Cancelled", "Transferred", "Issued", "Received"]
 
 
 class Shop:
-    """The shop over the record API. Nothing here decides anything."""
+    """The shop over the record API, and one published call. Nothing here decides anything."""
 
     def __init__(self, api: F.Api):
         self.api = api
@@ -88,25 +88,21 @@ class Shop:
                           ["name", "item", "batch_qty", "expiry_date", "stock_uom", "disabled"])
 
     def batch_stock(self, names: list[str]) -> dict[tuple[str, str], float] | None:
-        """Each batch's quantity per warehouse: the sum of its rows (outward rows are below 0) in submitted, uncancelled
-        batch records, a till's sale not yet merged left out (its stock has not moved). Read 100 batches at a time.
-        None when the key may not read them (the alert then says the batch's total)."""
+        """Each batch's quantity per warehouse, as the shop counts it: only what its stock ledger moved. A pick list and an
+        invoice that moves no stock also name a batch, and the goods are still on the shelf; a till sale counts once the
+        books have posted it. One call for each batch, so no call adds up every batch the shop ever had. No item is sent:
+        with one, the shop also takes off what is reserved.
+        None when the key may not ask (the alert then says the batch's total)."""
         out: dict[tuple[str, str], float] = {}
-        for i in range(0, len(names), 100):
-            part = names[i:i + 100]
+        for name in names:
             try:
-                rows = self._list("Serial and Batch Bundle",
-                                  [["docstatus", "=", 1], ["is_cancelled", "=", 0], ["voucher_type", "!=", "POS Invoice"],
-                                   ["Serial and Batch Entry", "batch_no", "in", part]],
-                                  ["warehouse", "entries.batch_no", "entries.qty"], order_by=None)
+                rows = self.api.call("GET", "/api/method/ivendnext_mpos.api.v1.get_batch_qty",
+                                     {"batch_no": name, "for_stock_levels": 1}).get("message")
             except F.FeedError as e:
                 if str(e).startswith("403"):
                     return None
                 raise
-            for r in rows:
-                if r.get("batch_no") in part:
-                    k = (r["batch_no"], r["warehouse"])
-                    out[k] = out.get(k, 0.0) + float(r.get("qty") or 0)
+            out.update({(name, r["warehouse"]): float(r.get("qty") or 0) for r in rows or []})
         return out
 
     def open_requests(self) -> list[dict]:

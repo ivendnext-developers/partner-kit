@@ -4,6 +4,7 @@
 """
 
 import datetime as dt
+import json
 import os
 import sys
 import unittest
@@ -373,34 +374,57 @@ class Expiry(unittest.TestCase):
 
 
 class ShopReads(unittest.TestCase):
-    """The real Shop's per-store sum, over a stand-in for the record API."""
+    """The real Shop's per-store quantity, over a stand-in for the shop's API."""
+
+    # A grocery's lot records for one lot: what arrived and what really left are on the stock ledger (``posted``). A pick
+    # list and an invoice that moves no stock write a lot record too, and the packs stay on the shelf.
+    RECORDS = [{"voucher_type": "Purchase Receipt", "warehouse": S1, "batch_no": "B1", "qty": 12, "posted": True},
+               {"voucher_type": "Delivery Note", "warehouse": S1, "batch_no": "B1", "qty": -5, "posted": True},
+               {"voucher_type": "Pick List", "warehouse": S1, "batch_no": "B1", "qty": -4, "posted": False},
+               {"voucher_type": "Sales Invoice", "warehouse": S1, "batch_no": "B1", "qty": -2, "posted": False},
+               {"voucher_type": "POS Invoice", "warehouse": S1, "batch_no": "B1", "qty": -1, "posted": False},
+               {"voucher_type": "Stock Entry", "warehouse": S2, "batch_no": "B1", "qty": 3, "posted": True},
+               {"voucher_type": "Stock Entry", "warehouse": S1, "batch_no": "OTHER", "qty": 50, "posted": True}]
 
     class Api:
-        def __init__(self, rows):
-            self.rows, self.calls, self.bodies = rows, [], []
+        def __init__(self, records=()):
+            self.records, self.calls, self.bodies = list(records), [], []
 
         def call(self, method, path, params=None, body=None):
-            self.calls.append(params)
+            self.calls.append((method, path, params))
             if body is not None:
                 self.bodies.append(body)
-            return {"data": self.rows}
+                return {"data": {}}
+            if not path.endswith(".get_batch_qty"):     # the lot records themselves, as a record read returns them
+                skipped = [f[2] for f in json.loads(params["filters"]) if f[0] == "voucher_type"]
+                return {"data": [r for r in self.records if r["voucher_type"] not in skipped]}
+            out = {}                                     # the call: the shop sums what its stock ledger names, for one batch
+            for r in self.records:
+                if r["posted"] and r["batch_no"] == params["batch_no"]:
+                    out[r["warehouse"]] = out.get(r["warehouse"], 0) + r["qty"]
+            return {"message": [{"batch_no": params["batch_no"], "warehouse": w, "qty": q} for w, q in out.items()]}
 
-    def test_outward_rows_are_taken_off_and_each_store_is_apart(self):
-        api = self.Api([{"warehouse": S1, "batch_no": "B1", "qty": 12}, {"warehouse": S1, "batch_no": "B1", "qty": -5},
-                        {"warehouse": S2, "batch_no": "B1", "qty": 3}, {"warehouse": S1, "batch_no": "OTHER", "qty": 50}])
-        got = R.Shop(api).batch_stock(["B1"])
-        self.assertEqual(got, {("B1", S1): 7.0, ("B1", S2): 3.0})
-        self.assertIn('["voucher_type", "!=", "POS Invoice"]', api.calls[0]["filters"])
+    def test_a_pick_list_and_an_invoice_that_moves_no_stock_leave_the_packs_on_the_shelf(self):
+        got = R.Shop(self.Api(self.RECORDS)).batch_stock(["B1", "OTHER"])
+        self.assertEqual(got, {("B1", S1): 7.0, ("B1", S2): 3.0, ("OTHER", S1): 50.0})
+
+    def test_each_batch_is_asked_of_the_shops_own_count_with_no_item(self):
+        api = self.Api()
+        R.Shop(api).batch_stock(["B1", "B2"])
+        # one batch a call, so none adds up every batch the shop ever had; no item: with one the shop also takes off what
+        # is reserved, and reserved packs are still on the shelf
+        path = "/api/method/ivendnext_mpos.api.v1.get_batch_qty"
+        self.assertEqual(api.calls, [("GET", path, {"batch_no": b, "for_stock_levels": 1}) for b in ("B1", "B2")])
+
+    def test_no_batch_to_ask_about_is_no_call(self):
+        api = self.Api()
+        self.assertEqual(R.Shop(api).batch_stock([]), {})
+        self.assertEqual(api.calls, [])
 
     def test_an_update_sends_the_rows_and_nothing_else(self):
         api = self.Api({"name": "MR-1"})
         R.Shop(api).update_request("MR-1", [{"item_code": "A"}])
         self.assertEqual(api.bodies, [{"items": [{"item_code": "A"}]}])
-
-    def test_many_batches_are_read_in_parts(self):
-        api = self.Api([])
-        R.Shop(api).batch_stock([f"B{i}" for i in range(250)])
-        self.assertEqual(len(api.calls), 3)
 
 
 class Settings(unittest.TestCase):

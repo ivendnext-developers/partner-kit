@@ -5,9 +5,11 @@
 
 Each planted fault turns its check red; the real PDFs, built from the kit, pass every check."""
 import html
+import io
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -214,6 +216,24 @@ class PdfTests(unittest.TestCase):
         problems = build_pdfs.pdf_problems(self.pdf_of('<p style="font-family: serif">A system serif, not Inter.</p>'), 1)
         self.assertTrue(any("is not Inter" in p for p in problems), problems)
         self.assertEqual(build_pdfs.pdf_problems(self.pdf_of("<p>Inter, as everywhere.</p>"), 1), [])
+
+    def test_each_chrome_run_has_a_profile_of_its_own_and_a_run_that_writes_nothing_says_why(self):
+        ran = []
+
+        def nothing_written(args, **kw):
+            ran.append(next(a for a in args if a.startswith("--user-data-dir=")))
+            for a in args:
+                if a.startswith("--print-to-pdf="):             # an empty file is nothing written too
+                    pathlib.Path(a.split("=", 1)[1]).write_bytes(b"")
+            return subprocess.CompletedProcess(args, 21, "", "starting\nthe profile is in use\n")
+
+        text = build_pdfs.page("A test", "<p>x</p>")                   # made first: the page asks git for the kit's commit
+        with mock.patch.object(build_pdfs.subprocess, "run", nothing_written), mock.patch("sys.stderr", io.StringIO()) as said:
+            build_pdfs.measure(text, self.stage)
+            self.assertEqual(build_pdfs.print_pdf(text, self.stage), b"")
+            self.assertEqual(build_pdfs.print_pdf(text, self.stage), b"")
+        self.assertEqual(len(set(ran)), 3, ran)
+        self.assertIn("Chrome wrote no PDF (exit 21): the profile is in use", said.getvalue())
 
     def test_a_link_to_another_host_or_to_a_file_is_red_and_ours_are_green(self):
         bad = self.pdf_of('<p><a href="https://example.com/x">another host</a> · <a href="other.html">a relative link</a> · '

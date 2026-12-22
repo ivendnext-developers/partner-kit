@@ -109,7 +109,8 @@
     dlg._ivnWired = true;
     dlg.addEventListener("keydown", trapTab);
     dlg.addEventListener("close", function () {
-      if (dlg._ivnOpener && dlg._ivnOpener.focus) dlg._ivnOpener.focus();
+      var at = document.activeElement;   // "close" comes late: the page may have focused something else by now, so leave it
+      if (dlg._ivnOpener && dlg._ivnOpener.focus && (!at || at === document.body || dlg.contains(at))) dlg._ivnOpener.focus();
     });
     dlg.addEventListener("click", function (e) {
       if (e.target === dlg) closeDialog(dlg, "backdrop");             // click outside the box

@@ -78,8 +78,10 @@ python3 tools/contrast.py || FAILS=$((FAILS+1))
 
 echo; echo "== (d) ivn-kit.js behaviour (headless Chrome) =="
 if [ -x "$CHROME" ]; then
-  OUT=$("$CHROME" --headless=new --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$KIT/tools/test_kit_js.html" 2>/dev/null \
-        | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<[^>]*>//g' -e 's/&lt;/</g' -e 's/&gt;/>/g')
+  ERR=$(mktemp); DOM=$("$CHROME" --headless=new --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$KIT/tools/test_kit_js.html" 2>"$ERR"); RC=$?
+  OUT=$(printf '%s\n' "$DOM" | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<[^>]*>//g' -e 's/&lt;/</g' -e 's/&gt;/>/g')
+  [ -n "$OUT" ] || echo "FAIL Chrome gave no result (exit $RC): $(tail -n 1 "$ERR")"
+  rm -f "$ERR"
   echo "$OUT" | grep -E '^(FAIL|RESULT)'
   echo "$OUT" | grep -q '^RESULT: PASS' || FAILS=$((FAILS+1))
 else

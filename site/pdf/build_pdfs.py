@@ -474,14 +474,21 @@ PROBE = """<style>body{width:170mm}.wide{width:257mm}</style><script>(function (
 })();</script>"""
 
 
+def headless(args: list[str], tmp: pathlib.Path) -> subprocess.CompletedProcess:
+    """One headless Chrome run, in a new profile folder of its own. A folder used by the run before can still be held as
+    that Chrome closes, and the next one then writes nothing and stops."""
+    profile = tempfile.mkdtemp(prefix="profile-", dir=tmp)
+    return subprocess.run([chrome(), "--headless=new", "--disable-gpu", f"--user-data-dir={profile}",
+                           "--virtual-time-budget=5000", *args], capture_output=True, text=True, timeout=120)
+
+
 def measure(page_html: str, tmp: pathlib.Path) -> list[str]:
     """What runs past the content edge (170 mm, or 257 mm on the landscape page) or out of its cell, laid out on screen."""
     copy = tmp / "measure.html"
     copy.write_text(page_html.replace("</body>", PROBE + "</body>"), "utf-8")
     try:
-        out = subprocess.run([chrome(), "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
-                              f"--user-data-dir={tmp / 'profile'}", "--virtual-time-budget=5000", "--window-size=1200,1600",
-                              "--dump-dom", copy.as_uri()], capture_output=True, text=True, timeout=120).stdout
+        out = headless(["--hide-scrollbars", "--force-device-scale-factor=1", "--window-size=1200,1600", "--dump-dom",
+                        copy.as_uri()], tmp).stdout
     except subprocess.TimeoutExpired:
         return ["Chrome did not finish laying out the page in 120 s (the measure did not run)"]
     m = re.search(r'<pre id="ivn-probe">(.*?)</pre>', out, re.S)
@@ -492,13 +499,16 @@ def print_pdf(page_html: str, tmp: pathlib.Path) -> bytes:
     src, pdf = tmp / "print.html", tmp / "print.pdf"
     src.write_text(page_html, "utf-8")
     pdf.unlink(missing_ok=True)
-    try:                                                          # its own profile folder: no lock shared with another Chrome
-        subprocess.run([chrome(), "--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--virtual-time-budget=5000",
-                        f"--user-data-dir={tmp / 'profile'}", f"--print-to-pdf={pdf}", src.as_uri()],
-                       capture_output=True, text=True, timeout=120)
+    try:
+        run = headless(["--no-pdf-header-footer", f"--print-to-pdf={pdf}", src.as_uri()], tmp)
     except subprocess.TimeoutExpired:
+        print("Chrome did not finish printing in 120 s", file=sys.stderr)
         return b""                                                # reported as "Chrome wrote no PDF"
-    return pdf.read_bytes() if pdf.is_file() else b""
+    if pdf.is_file() and pdf.stat().st_size:
+        return pdf.read_bytes()
+    last = (run.stderr.strip().splitlines() or ["it said nothing"])[-1]
+    print(f"Chrome wrote no PDF (exit {run.returncode}): {last}", file=sys.stderr)
+    return b""
 
 
 # ── the PDF checks (standard library only) ────────────────────────────────────────────────────────────────────────

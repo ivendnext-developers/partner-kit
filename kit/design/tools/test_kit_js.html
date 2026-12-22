@@ -89,6 +89,12 @@
   check("data-ivn-close closes", !dlg.open && dlg.returnValue === "cancel");
   await wait(0);
   check("focus returns to the opener", document.activeElement === opener);
+  // The browser sends "close" a frame or more after close(), when the page may have focused something else (a scan box).
+  // One is sent here by hand, at that moment: when the browser sends its own is not ours to choose.
+  var other = document.getElementById("ls");
+  other.focus(); dlg.dispatchEvent(new Event("close"));
+  check("a field the page focused after closing keeps focus", document.activeElement === other);
+  other.blur();
 
   // link search — calls the page's function, keyboard works, out-of-order answers dropped
   var asked = [], answered = [], picked = null, input = document.getElementById("ls");

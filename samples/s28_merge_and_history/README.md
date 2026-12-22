@@ -40,6 +40,10 @@ ivn try
 
 ## Versions
 
+### 0.3.2
+
+- The page's copy of the design kit script is the kit's current one: a dialog that closes no longer takes the cursor back from a field the page has focused. No logic changed.
+
 ### 0.3.1
 
 - The manifest marks its event feed `"reads_events": false`. This app reads its records itself and follows the feed only to get its user. So the package's connection test, which `ivn try` and the hosting dashboard read, reports the feed as *Passed* on POS build 2.1.0.728 or later. No logic changed.
