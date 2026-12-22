@@ -49,7 +49,7 @@ CANARIES = [
      "            })", X + "test_t4_the_new_row_is_as_the_form_adds_it_and_keeps_how_the_price_holds_the_tax"),
     ("tax rows a person took off stay off", R, "    if unpaid(order) and not lost(order):", "    if False:",
      X + "test_t8_tax_rows_taken_off_by_a_person_are_never_put_back"),
-    ("an order with no tax row is not healed", R, 'return bool(unpaid(order)) and any(t.get("set_by_item_tax_template") for t in order.get("taxes") or [])',
+    ("an order with no tax row is not healed", R, 'return bool(unpaid(order)) and any(by_the_form(t) for t in order.get("taxes") or [])',
      "return bool(unpaid(order))", X + "test_t8_tax_rows_taken_off_by_a_person_are_never_put_back"),
     ("an order with no tax is said", R, "        return NO_TAX", "        return \"\"",
      X + "test_t8_tax_rows_taken_off_by_a_person_are_never_put_back"),
@@ -57,6 +57,8 @@ CANARIES = [
      X + "test_t21_a_tax_set_on_the_store_alone_is_said_and_a_store_that_charges_none_is_not"),
     ("a store that charges no tax says nothing", S, "own and any(route.rates(door.tax_at(order, line, store, own)).values())", "own",
      X + "test_t21_a_tax_set_on_the_store_alone_is_said_and_a_store_that_charges_none_is_not"),
+    ("the form's row is known by its rate, not its mark", R, 'return row.get("charge_type") == "On Net Total" and not _n(row.get("rate"))',
+     'return bool(row.get("set_by_item_tax_template"))', X + "test_t14_an_order_that_lost_its_tax_before_1_3_0_gets_it_at_the_next_press"),
     ("a new row holds the tax as the row beside it", R, """ or [
         t for t in rows if t.get("charge_type") == "On Net Total"]""", "",
      X + "test_t12b_a_rate_typed_where_there_was_no_tax_is_named_beside_the_new_stores"),
