@@ -120,10 +120,28 @@ class TaxTest(unittest.TestCase):
         self.given(order(tax=T0), taxes={"none": {}})                               # an exempt order: its template's rate is 0
         self.assertEqual(self.now(), (WEST, 233.33, {"East tax": 0.0}))
 
-    def test_t12_a_rate_typed_on_the_tax_row_is_refused_in_words(self):
-        m = self.given(order(rows=[row("East tax", rate=10, set_by_item_tax_template=0)]))
-        self.assertEqual(self.tenant.writes, [])
-        self.assertIn("the rate of East tax was typed on the order", m["body"])
+    def test_t12_a_rate_typed_on_the_old_stores_row_does_not_follow_the_order(self):
+        for included in (0, 1):
+            m = self.given(order(rows=[row("East tax", rate=10, set_by_item_tax_template=0, included_in_print_rate=included)]))
+            self.assertEqual(self.now(), (WEST, 245.0, {"East tax": 0.0, "West tax": 11.67}))        # never 268.33, both stores' tax
+            self.assertEqual(self.tenant.writes[0][1]["taxes"][1]["included_in_print_rate"], included)
+            self.assertEqual(m["title"], "Sent to store")
+        self.given(order(at=EAST, to="West", tax=T10, rows=[row("East tax", rate=10, set_by_item_tax_template=0)]), taxes={WEST: {"A": ("West on East's account", {"East tax": 5.0}), "B": ("West on East's account", {"East tax": 5.0})}})
+        self.assertEqual(self.now(), (WEST, 245.0, {"East tax": 11.67}))              # one account for both stores: its row stays as it is
+        self.assertNotIn("taxes", self.tenant.writes[0][1])
+
+    def test_t12b_a_rate_typed_where_there_was_no_tax_is_named_beside_the_new_stores(self):
+        m = self.given(order(at="Warehouse - S", tax=None, rows=[row("East tax", rate=10, set_by_item_tax_template=0)]))
+        self.assertEqual((m["title"], m["level"], self.now()[1]), ("Check the sales tax", "warning", 268.33))   # a fee or another store's tax: the agent knows
+        self.assertEqual(self.tenant.writes[0][1]["taxes"][1]["included_in_print_rate"], 0)      # as the row beside it, not the site's default
+        self.assertTrue(m["body"].startswith("It also charges East tax at 10%, typed on the order. If that is another store's tax, set its Rate to 0"), m["body"])
+
+    def test_t8b_a_missing_tax_is_said_with_a_delivery_charge_on_the_order(self):
+        ship = row("Delivery", charge_type="Actual", tax_amount=12.5, set_by_item_tax_template=0)
+        for o in (order(rows=[ship]), order(at=WEST, tax=T5, rows=[ship])):
+            m = self.given(o)
+            self.assertEqual((m["level"], self.now()[1:]), ("warning", (245.83, {"Delivery": 12.5})))
+            self.assertTrue(m["body"].startswith("This order carries no sales tax."), m["body"])
 
     def test_t13_the_chains_own_tax_table_is_left_as_it_is(self):
         rows = [row("East tax", set_by_item_tax_template=0), row("West tax", set_by_item_tax_template=0), row("State tax", rate=1, set_by_item_tax_template=0)]
@@ -131,7 +149,8 @@ class TaxTest(unittest.TestCase):
         self.assertEqual(self.now(), (WEST, 247.33, {"East tax": 0.0, "West tax": 11.67, "State tax": 2.33}))
         self.assertNotIn("taxes", self.tenant.writes[0][1])
         self.given(order(rows=[row("East tax", rate=1, set_by_item_tax_template=0), rows[1]], taxes_and_charges="By store"))
-        self.assertEqual(self.now()[0], WEST)                                       # a rate of the chain's own table: sent, not refused
+        self.assertEqual(self.now(), (WEST, 247.33, {"East tax": 2.33, "West tax": 11.67}))      # a rate of the chain's own table is every store's
+        self.assertEqual(self.press()[1]["message"]["title"], "Already with its store")
 
     def test_t14_an_order_that_lost_its_tax_before_1_3_0_gets_it_at_the_next_press(self):
         m = self.given(order(at=WEST, tax=T5, rows=("East tax",)))

@@ -69,7 +69,7 @@ SUBMITTED = ("This order is already submitted, so it was not changed. To send it
              "then press Send to store on the draft.")
 GONE = "This order is no longer there. Reload the page."
 CHANGED = "This order changed while it was being sent. Reload it and press Send to store again."
-NOT_SAVED = "iVendNext would not save this order. Open it and press Save to see why, then press Send to store again."
+NOT_SAVED = "iVendNext would not save this order. Open it, change a line and press Save to see why, then press Send to store again."
 
 
 def no_district(territory: str) -> str:
@@ -81,11 +81,6 @@ def no_rate(store: str, item: str) -> str:
     return route._fit(f"This order was not sent: {store} has no sales tax set for {item}, so its tax cannot be worked out "
                       "there. Ask your manager to add the store's row in Taxes on the item or its item group, then press "
                       "Send to store again.")
-
-
-def typed_tax(account: str, store: str) -> str:
-    return route._fit(f"This order was not sent: the rate of {account} was typed on the order, so it would stay when the order "
-                      f"moves to {store}. Remove that row under Taxes and Charges, save, and press Send to store again.")
 
 
 def no_store(territory: str) -> str:
@@ -188,8 +183,9 @@ class Tenant:
 
     def stores(self, names: list) -> dict:
         """{warehouse: its company, group and disabled flags} for the named warehouses that exist."""
-        return {r["name"]: r for part in _chunks(names) for r in self.rows(
-            "Warehouse", ["name", "company", "is_group", "disabled"], [["name", "in", part]]) if r.get("name")}
+        got = together([lambda part=part: self.rows("Warehouse", ["name", "company", "is_group", "disabled"], [["name", "in", part]])
+                        for part in _chunks(names)])
+        return {r["name"]: r for rows in got for r in rows if r.get("name")}
 
     def stock(self, items: list, stores: list) -> dict:
         """{(item, warehouse): free stock}: what is on the store's shelf (Bin), less what submitted orders reserve, less what
@@ -240,7 +236,7 @@ def _chunks(names: list) -> list:
     """``names`` in groups whose encoded list fits URL_PART, so no read's address is too long for the site."""
     out, part = [], []
     for n in names:
-        if part and len(urllib.parse.quote(json.dumps(part + [n]))) > URL_PART:
+        if part and len(urllib.parse.quote_plus(json.dumps(part + [n]))) > URL_PART:
             out.append(part)
             part = []
         part.append(n)
@@ -418,8 +414,7 @@ class Service:
                 own = own if own is not None else door.warehouse(store).get("custom_item_tax_template") or ""    # template is on it
                 if ln["item_tax_template"] != own:
                     return {}, no_rate(store, ln["item_code"])
-        account = route.typed(order, route.plan(order, store, out)["items"])
-        return out, typed_tax(account, store) if account else ""
+        return out, ""
 
     def write(self, door, name: str, order: dict, store: str, named_by, why: str = "") -> dict:
         """Write the order to ``store`` once, with that store's tax; an order whose tax cannot be told there is not sent."""

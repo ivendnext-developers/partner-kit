@@ -207,12 +207,18 @@ def lost(order: dict) -> bool:
 def tax_rows(order: dict, lines: list) -> list | None:
     """The order's tax rows for ``lines`` (as they will be at the new store): every row it has, and one more for each account
     that has none, as Desk's form adds it: at rate 0, so the save takes each line's own rate. Whether the price holds the
-    tax is copied from the rows the form added; with none, the site's own default fills it. None: nothing to add (or the
-    order was already short of a row that nobody's form added: it is not for this app to charge tax on it)."""
+    tax is copied from the rows of the accounts the lines are taxed on now, else from another percentage row; with none, the
+    site's own default fills it.
+    A rate typed on the old store's row would charge that store's tax for good: it goes to 0, the lines having their own
+    (a row of the chain's own tax table, ``taxes_and_charges``, is a tax of every store and stays). None: nothing to change,
+    or the order was already short of a row that nobody's form added: it is not for this app to charge tax on it."""
     rows = order.get("taxes") or []
-    mine = [t for t in rows if t.get("set_by_item_tax_template")]
-    if unpaid(order) and not mine:
+    was, now = {a for ln in order.get("items") or [] for a in rates(ln)}, {a for ln in lines for a in rates(ln)}
+    mine = [t for t in rows if t.get("set_by_item_tax_template") or t.get("account_head") in was] or [
+        t for t in rows if t.get("charge_type") == "On Net Total"]
+    if unpaid(order) and not lost(order):
         return None
+    old = [t for t in rows if _n(t.get("rate")) and t.get("account_head") in was - now and not order.get("taxes_and_charges")]
     have, new = {t.get("account_head") for t in rows}, []
     for ln in lines:
         for account in rates(ln):
@@ -221,16 +227,7 @@ def tax_rows(order: dict, lines: list) -> list | None:
                 new.append({"charge_type": "On Net Total", "account_head": account, "description": account, "rate": 0,
                             "category": "Total", "add_deduct_tax": "Add", "set_by_item_tax_template": 1,
                             **({k: mine[0].get(k) for k in ("included_in_print_rate", "cost_center")} if mine else {})})
-    return rows + new if new else None
-
-
-def typed(order: dict, lines: list) -> str:
-    """The account of a tax row that would keep charging the old store's tax: a rate typed on the row itself, on an account
-    the lines had and the new store's lines have not. ``""`` when there is none. A row of the order's own tax template (its
-    ``taxes_and_charges``) is a tax of every store, so it stays."""
-    was, now = {a for ln in order.get("items") or [] for a in rates(ln)}, {a for ln in lines for a in rates(ln)}
-    return "" if order.get("taxes_and_charges") else next(
-        (t["account_head"] for t in order.get("taxes") or [] if _n(t.get("rate")) and t.get("account_head") in was - now), "")
+    return [{**t, "rate": 0} if t in old else t for t in rows] + new if new or old else None
 
 
 def taxed(order: dict, line: dict) -> bool:
@@ -292,7 +289,15 @@ SHORT_OF_TAX = "Its sales tax is not complete. Do not submit it: press Send to s
 
 def _tax_note(order: dict) -> str:
     """What the agent must know about the tax of an order as saved: "" when each line's tax is on it."""
-    return "" if not unpaid(order) else SHORT_OF_TAX if lost(order) else NO_TAX if not order.get("taxes") else ""
+    if lost(order):
+        return SHORT_OF_TAX
+    lines = order.get("items") or []
+    if unpaid(order) and not any(taxed(order, ln) for ln in lines):
+        return NO_TAX
+    named = {a for ln in lines for a in rates(ln)}      # a rate typed on a row of its own, beside the store's tax: another store's, or a fee
+    extra = next((t for t in order.get("taxes") or [] if _n(t.get("rate")) and t.get("account_head") not in named), None)
+    return (f"It also charges {extra['account_head']} at {_n(extra['rate']):g}%, typed on the order. If that is another store's tax, set its Rate "
+            "to 0 and save. ") if named and extra and not order.get("taxes_and_charges") else ""
 
 
 def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "") -> dict:
