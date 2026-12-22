@@ -571,13 +571,13 @@ class FileTest(Presses):
 
 class ClosingTest(Presses):
     """A till closing dated in the period that has not posted: its sales may be in no ledger yet."""
-    FAILED = ("till closing CLO-1 (Austin Lane 1, 2026-10-31) is Failed. Its sales may be missing. A Retail Manager opens it in "
+    FAILED = ("till closing CLO-1 (Austin Till 1, 2026-10-31) is Failed. Its sales may be missing. A Retail Manager opens it in "
               "POS Closing Entry, fixes the cause shown and presses Retry. Then press {} again.")
 
     def test_c1_failed_holds_the_filing_and_marks_the_figures_not_final_until_it_posts(self):
-        self.s.closing("CLO-1", "Failed", terminal="Austin Lane 1")
+        self.s.closing("CLO-1", "Failed", terminal="Austin Till 1")
         self.assertEqual(self.press("work"), ("Not final: " + self.FAILED.format("Work out the return"), "warning"))
-        self.assertEqual(self.ret()["summary"], "Not final: till closing CLO-1 (Austin Lane 1, 2026-10-31) was Failed when this was worked out. "
+        self.assertEqual(self.ret()["summary"], "Not final: till closing CLO-1 (Austin Till 1, 2026-10-31) was Failed when this was worked out. "
                                                 "Its sales may be missing. " + SUMMARY)
         self.assertEqual(self.figures()[("Spirits", "Sold")], (10.0, 6.9, 2.71))            # the figures so far are written
         n = len(self.s.writes)
