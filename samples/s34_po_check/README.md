@@ -2,6 +2,8 @@
 
 This sample is a document check: a service that iVendNext asks before a document is submitted, and that can stop the submit. A distributor's ERP knows things that iVendNext does not: which suppliers are on hold, and how much of the company's monthly purchasing budget is left. This app asks the ERP before every purchase order is submitted, from Desk, an import or the API. If the supplier is on hold, iVendNext does not submit the order. The order stays a draft, with the ERP's reason. An order over the month's budget needs a Purchase Manager's approval. When the ERP finds nothing wrong, iVendNext submits the order with the ERP's order number filled in.
 
+![A draft Purchase Order the check stops at Submit, with the ERP's reason: the supplier has an unpaid invoice](screenshots/01_refused.png)
+
 **Industries:** every industry
 
 ## Start from it

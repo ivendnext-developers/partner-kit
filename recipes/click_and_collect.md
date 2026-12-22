@@ -46,7 +46,7 @@ This recipe gives every store two lists of web orders in iVendNext Desk. A store
 
 3. **Add the workspace**: a header, a line pointing at the report and naming the waiting list's filter, and shortcuts to the report and to the **Sales Order** and **Delivery Note** lists (iVendNext makes a manifest's workspaces after its reports, so a shortcut may open the app's report). The workspace opens for the roles that the manifest names and for the administrator, so the report's `roles` decide who opens it. Name every role that uses the lists. Naming roles replaces the record type's usual readers on the report, so keep the sales desk's roles in it.
 
-   ![The Click and collect workspace on a demo store: its line and the two lists](../samples/s33_click_and_collect/screenshots/01_workspace.png)
+   ![The Click and collect workspace on a demo store: its line, the report and the two lists](../samples/s33_click_and_collect/screenshots/01_workspace.png)
 
 4. **Check it:** `python3 tools/check/check.py samples/s33_click_and_collect`, and the sample's tests.
 
@@ -58,7 +58,7 @@ This recipe gives every store two lists of web orders in iVendNext Desk. A store
 
 2. When the customer comes, it opens the note, and on its **Details** tab, under **Is Return**, ticks **Handed over**, writes **Collected by** and saves. The note leaves the list, and its history (*Activity*) records who ticked it and when.
 
-   ![A delivery note's Customer PO Details: the web order number, Handed over ticked, Collected by filled in](../samples/s33_click_and_collect/screenshots/04_handed_over.png)
+   ![A delivery note's Details tab: Handed over ticked under Is Return, Collected by filled in](../samples/s33_click_and_collect/screenshots/04_handed_over.png)
 
    ![The note's Activity line naming the change](../samples/s33_click_and_collect/screenshots/05_handed_over_history.png)
 

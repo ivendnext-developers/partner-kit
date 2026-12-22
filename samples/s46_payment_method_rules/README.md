@@ -40,7 +40,7 @@ ivn try
 
 ## Try it at the till
 
-- Choose a customer in a group with a rule and press Pay; the methods it may not use are dimmed, with the reason.
+- Choose a customer in a group with a rule and press Checkout; the methods it may not use are dimmed, with the reason.
 - Close the till day when you are done.
 
 ## Versions

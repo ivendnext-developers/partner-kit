@@ -2,6 +2,8 @@
 
 This app is a payer service for any third party that pays part of a sale, such as an insurer. In many markets a pharmacy cannot sell to most of its patients without their insurer: the insurer pays part of the sale, and the patient pays the rest. An optical plan works the same way, and so does a company that pays for what its staff buy. The retailer fills in the app's payers, plans, formularies and members as records. At the till, the app answers the payer door, the extension point where a payer service splits a sale, line by line, so the customer pays only their share. The app then makes a claim from each sale, writes the claims to a file, and follows each claim until it is paid. The payer's share plus the customer's share always equals the sale, to the minor unit (the cent, or the currency's smallest unit).
 
+![The till after Payer: the health plan's share, 160.00, is one part, and the line says the customer pays 40.00](screenshots/01_payer_split.png)
+
 **Industries:** Optical, Pharmacy
 
 The first data set is one generic insurer, a sample and not a real insurer: a partner replaces it with each real payer's terms. A second data set, a company paying 70% of what its staff buy, loads with no code change.
@@ -63,7 +65,7 @@ ivn try
 
 ## Try it at the till
 
-- Choose an insured customer, press Pay, then press Payer on the payment screen.
+- Choose an insured customer, press Checkout, then press Payer on the payment screen.
 - The payer's share is taken as one line; the customer pays the rest.
 - Close the till day when you are done.
 

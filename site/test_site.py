@@ -1662,9 +1662,6 @@ The till cannot do this yet; it can stop the sale at Pay.
     # ── the samples index (samples/index.json) and the READMEs it is read from ──
     INDEX_FIELDS = {"name", "title", "short", "version", "versions", "when_to_use", "picture", "door", "needs", "recipe",
                     "recipe_title", "recipes", "industries", "till", "config_pack", "by_hand"}
-    # the samples with no screenshot of their own whose door no screenshot in the kit shows (site/door_pictures.json null)
-    NO_PICTURE = {"s34_po_check": "document-check", "s41_regulated_register": "register-books",
-                  "s43_third_party_payer": "payer"}
 
     # ── My apps' ways in (EASY3a): a sample's page, the roadmap's next list ──
     def test_a_samples_page_starts_an_app_from_it_and_one_that_cannot_be_ticked_has_no_button(self):  # spec J1-14, J1-08, §16
@@ -1759,9 +1756,7 @@ The till cannot do this yet; it can stop the sale at Pay.
             for path in (e["picture"], e["recipe"]):                     # a picture and a recipe are files of the built site
                 self.assertTrue(path is None or (self.out / path).is_file(), (name, path))
             own = list(folder.glob("screenshots/*.png")) + list(folder.glob("screenshots/*.jp*g"))
-            if name in self.NO_PICTURE:                                  # its door has no screenshot anywhere in the kit
-                self.assertEqual((e["picture"], pictures[key_of[e["door"]]], key_of[e["door"]]), (None, None, self.NO_PICTURE[name]))
-            elif not own:                                                # no screenshot of its own: its door's picture
+            if not own:                                                # no screenshot of its own: its door's picture
                 self.assertIsNone(gallery.own_still(f"samples/{name}", build.ROOT), name)
                 self.assertEqual(e["picture"], pictures[key_of[e["door"]]], name)
                 self.assertFalse(e["picture"].startswith(f"samples/{name}/"), name)
@@ -1794,8 +1789,6 @@ The till cannot do this yet; it can stop the sale at Pay.
                 line = gallery.DOOR_LINE.search((build.ROOT / folder / "README.md").read_text("utf-8"))
                 own = {by_name.get(line.group(1).strip().lower())} if line else set()
             self.assertIn(door, own, (door, path))
-        self.assertEqual([d for d, p in pictures.items() if p is None and d in self.NO_PICTURE.values()],
-                         [d for d in pictures if d in self.NO_PICTURE.values()])
 
     def test_canary_a_sample_with_no_screenshot_and_no_picture_fails_the_site_build(self):  # RED, then GREEN
         import gallery

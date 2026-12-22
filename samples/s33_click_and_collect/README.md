@@ -2,7 +2,7 @@
 
 This sample gives each store a Desk workspace for the web orders that the store must pick and hand over. It has no code. A report lists the web orders still to pick. Two fields on the delivery note record the hand-over, and the Delivery Note list shows the till's hand-over time beside them. Filtered on those fields, the same list shows the orders that are waiting for their customer. Nothing leaves the retailer's iVendNext: there is no service and no outside address.
 
-![The workspace: the line saying where the two lists are, and the two lists](screenshots/01_workspace.png)
+![The workspace: the line saying how to pick and how to find the orders still to collect, over Web orders to pick, Sales orders and Delivery notes](screenshots/01_workspace.png)
 
 **Industries:** every industry
 
