@@ -27,11 +27,11 @@ This recipe uses a **campaign** record that the app adds, and two buttons on it.
 
 ![A campaign made by its manager on a demo site](../samples/s44_lucky_draw/screenshots/03_campaign.png)
 
-![Count entries on a demo site: 3 sales by 2 customers, 6 entries so far](../samples/s44_lucky_draw/screenshots/04_count.png)
+![Count entries on a demo site: 5 sales by 5 customers, 10 entries so far](../samples/s44_lucky_draw/screenshots/04_count.png)
 
-![Draw winners on a demo site: one winner and one reserve from six entries](../samples/s44_lucky_draw/screenshots/07_drawn.png)
+![Draw winners on a demo site: two winners and one reserve from ten entries](../samples/s44_lucky_draw/screenshots/07_drawn.png)
 
-![The results on a demo site, the winner handed over](../samples/s44_lucky_draw/screenshots/08_handed-over.png)
+![The results on a demo site: two winners and a reserve with the phone taken at the till, the first prize handed over](../samples/s44_lucky_draw/screenshots/08_handed-over.png)
 
 ## Steps
 
