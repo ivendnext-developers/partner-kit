@@ -377,7 +377,7 @@ class ShopReads(unittest.TestCase):
     """The real Shop's per-store quantity, over a stand-in for the shop's API."""
 
     # A grocery's lot records for one lot: what arrived and what really left are on the stock ledger (``posted``). A pick
-    # list and an invoice that moves no stock write a lot record too, and the packs stay on the shelf.
+    # list, and the till's invoice for a sale with something to collect later, write a lot record too and move no stock.
     RECORDS = [{"voucher_type": "Purchase Receipt", "warehouse": S1, "batch_no": "B1", "qty": 12, "posted": True},
                {"voucher_type": "Delivery Note", "warehouse": S1, "batch_no": "B1", "qty": -5, "posted": True},
                {"voucher_type": "Pick List", "warehouse": S1, "batch_no": "B1", "qty": -4, "posted": False},
