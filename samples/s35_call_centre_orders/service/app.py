@@ -205,18 +205,20 @@ class Tenant:
         mine = set(stores)
         return {k: v for k, v in out.items() if k[1] in mine}
 
-    def tax_at(self, order: dict, line: dict, store: str) -> dict:
+    def tax_at(self, order: dict, line: dict, store: str, template: str = "") -> dict:
         """The line's Item Tax Template and rates at ``store``, worked out by iVendNext: its own *item details*, the read
         Desk's form makes as a line is entered (the item's tax rows, else its item group's; by warehouse, tax category, date
-        and price). ``{}`` when it finds none there. Nothing is written by it."""
+        and price). ``{}`` when it finds none there. With ``template``, that template's rates for the line. Nothing is written by it."""
         ask = {k: order.get(k) for k in ("company", "currency", "conversion_rate", "price_list_currency", "plc_conversion_rate",
                                          "selling_price_list", "transaction_date", "tax_category")}
         ask.update({k: line.get(k) for k in ("item_code", "qty", "uom", "conversion_factor", "rate", "net_rate", "item_tax_template")})
         ask.update({"doctype": "Sales Order", "name": order.get("name"), "child_doctype": "Sales Order Item", "ignore_pricing_rule": 1,
-                    "set_warehouse": store, "warehouse": store})
+                    "set_warehouse": store, "warehouse": store, **({"item_tax_template": template} if template else {})})
         got = self._send("POST", "/api/method/ivendnext_mpos.api.v1.get_item_details", {"args": ask}, "item details").get("message")
         if not isinstance(got, dict):
             raise TenantError("POST item details -> an answer with no details")
+        if template:            # with no template of its own the answer's rates are those of the template it was sent
+            return {"item_tax_rate": got.get("item_tax_rate")}
         return {k: got[k] for k in ("item_tax_template", "item_tax_rate")} if got.get("item_tax_template") else {}
 
     def non_stock(self, items: list) -> set:
@@ -393,9 +395,23 @@ class Service:
         """The order already ships from its store. Nothing is written, unless its tax was lost on the way there (this app did
         that before 1.3.0, between two stores with different tax accounts): then its store's tax rows are added."""
         if not route.lost(order):
-            return route.already(store, named_by, why, order)
+            return route.already(store, named_by, why, order, self.tills_tax(door, order, store))
         return self.save(door, name, {"taxes": route.tax_rows(order, order["items"]), "modified": order["modified"]},
                          lambda saved: route.put_right(order, store, saved), store, named_by, why)
+
+    @staticmethod
+    def tills_tax(door, order: dict, store: str) -> str:
+        """The note when an item of the order has no tax set and the store's tills charge it (its Warehouse's own template,
+        which Desk never reads); else "". The order is saved by now, so a read that fails says nothing."""
+        line = route.untaxed(order)
+        if not line:
+            return ""
+        try:
+            own = door.warehouse(store).get("custom_item_tax_template")
+            charged = own and any(route.rates(door.tax_at(order, line, store, own)).values())
+        except TenantError:
+            return ""
+        return route.not_set(store, line["item_code"]) if charged else ""
 
     def tax_there(self, door, order: dict, store: str) -> tuple[dict, str]:
         """({line name: its tax at ``store``}, why the order may not go there). An order with no tax on it, on its rows or its
@@ -427,7 +443,7 @@ class Service:
         if not_sent:
             return _warning(not_sent)
         return self.save(door, name, route.plan(order, store, tax),
-                         lambda saved: route.sent(order, store, named_by, saved, why), store, named_by, why)
+                         lambda saved: route.sent(order, store, named_by, saved, why, self.tills_tax(door, saved, store)), store, named_by, why)
 
     def save(self, door, name: str, body: dict, say, store: str, named_by, why: str) -> dict:
         """One write, carrying ``modified`` as read; a stale write is answered, never retried. ``say(saved)`` is the reply."""

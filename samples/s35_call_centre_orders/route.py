@@ -236,6 +236,14 @@ def taxed(order: dict, line: dict) -> bool:
     return any(v and a in rows for a, v in rates(line).items())
 
 
+def untaxed(order: dict) -> dict | None:
+    """The first line sold with no tax set for it, on an order whose tax rows charge no rate of their own: Desk leaves it
+    untaxed, while a till falls back to the template on the store's Warehouse."""
+    if any(_n(t.get("rate")) for t in order.get("taxes") or []):
+        return None
+    return next((ln for ln in order.get("items") or [] if ln.get("item_code") and _n(ln.get("amount")) and not ln.get("item_tax_template")), None)
+
+
 def plan(order: dict, store: str, tax: dict | None = None) -> dict:
     """The write that sends ``order`` to ``store``: the header's warehouse, and every line as it was read with its
     warehouse changed (and the old store's stock figures left out: the save fills them only when empty). A table is
@@ -294,13 +302,19 @@ def _tax_note(order: dict) -> str:
     lines = order.get("items") or []
     if unpaid(order) and not any(taxed(order, ln) for ln in lines):
         return NO_TAX
-    named = {a for ln in lines for a in rates(ln)}      # a rate typed on a row of its own, beside the store's tax: another store's, or a fee
+    named = {a for ln in lines for a in rates(ln)}      # a rate typed on a row of its own: another store's tax, or a fee
     extra = next((t for t in order.get("taxes") or [] if _n(t.get("rate")) and t.get("account_head") not in named), None)
-    return (f"It also charges {extra['account_head']} at {_n(extra['rate']):g}%, typed on the order. If that is another store's tax, set its Rate "
-            "to 0 and save. ") if named and extra and not order.get("taxes_and_charges") else ""
+    return (f"It charges {extra['account_head']} at {_n(extra['rate']):g}%, typed on the order. If that is another store's tax, correct it and "
+            "save. ") if extra and not order.get("taxes_and_charges") else ""
 
 
-def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "") -> dict:
+def not_set(store: str, item: str) -> str:
+    """The note for an order with no tax on ``item`` at a store whose tills charge it."""
+    return (f"There is no sales tax on {item}: {store}'s tills charge it, but it is not set on the item or its item group. Ask your "
+            "manager before you submit this order. ")
+
+
+def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "", note: str = "") -> dict:
     """The reply once the order was written: the form reloads and shows the store. If the save changed the total (the
     store's own tax or prices), the agent is told before the customer hangs up. ``why``: STOCKED when the store was chosen
     for its stock (``named_by`` is then the territory whose store had not got it, or None), SHORT when no store holds
@@ -319,7 +333,7 @@ def sent(order: dict, store: str, named_by: str | None, saved: dict | None = Non
     moved = total_moved(order, saved or {})
     if moved:
         body = f"Its total is now {moved[1]} (was {moved[0]}): the store's own tax or prices apply. " + body
-    note = _tax_note(saved or {})
+    note = note or _tax_note(saved or {})
     return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Sent to store", "body": _fit(note + body),
                                          "level": "warning" if note or moved or why in (SHORT, OWN_OUT) else "success"}}
 
@@ -333,9 +347,9 @@ def put_right(order: dict, store: str, saved: dict) -> dict:
                                          "level": "warning"}}
 
 
-def already(store: str, named_by: str | None, why: str = "", order: dict | None = None) -> dict:
+def already(store: str, named_by: str | None, why: str = "", order: dict | None = None, note: str = "") -> dict:
     """The reply when the order already ships from its store: nothing was written."""
-    note = _tax_note(order or {})
+    note = note or _tax_note(order or {})
     if why in (STOCKED, OWN_OUT):
         body = f"This order already ships from {store}, the nearest store with every line in stock. Nothing changed."
     else:

@@ -134,7 +134,18 @@ class TaxTest(unittest.TestCase):
         m = self.given(order(at="Warehouse - S", tax=None, rows=[row("East tax", rate=10, set_by_item_tax_template=0)]))
         self.assertEqual((m["title"], m["level"], self.now()[1]), ("Check the sales tax", "warning", 268.33))   # a fee or another store's tax: the agent knows
         self.assertEqual(self.tenant.writes[0][1]["taxes"][1]["included_in_print_rate"], 0)      # as the row beside it, not the site's default
-        self.assertTrue(m["body"].startswith("It also charges East tax at 10%, typed on the order. If that is another store's tax, set its Rate to 0"), m["body"])
+        self.assertTrue(m["body"].startswith("It charges East tax at 10%, typed on the order. If that is another store's tax, correct it"), m["body"])
+
+    def test_t21_a_tax_set_on_the_store_alone_is_said_and_a_store_that_charges_none_is_not(self):
+        plain = lambda **k: order(tax=None, rows=(), **k)  # noqa: E731
+        for at in (EAST, WEST):                                                     # sent there, and already there
+            m = self.given(plain(at=at), taxes={"West 5": {"West tax": 5.0}})
+            self.assertEqual((m["title"] if at == EAST else m["level"], m["level"], self.now()), ("Check the sales tax" if at == EAST else "warning", "warning", (WEST, 233.33, {})))
+            self.assertTrue(m["body"].startswith(f"There is no sales tax on A: {WEST}'s tills charge it"), m["body"])
+        m = self.given(plain(), taxes={"West 5": {"West tax": 0.0}})                # a store that charges no tax has a template of 0
+        self.assertEqual((m["title"], m["level"]), ("Sent to store", "success"))
+        m = self.given(order(tax=None, rows=[row("East tax", rate=10, set_by_item_tax_template=0)]), taxes={"West 5": {"West tax": 5.0}})
+        self.assertIn("It charges East tax at 10%, typed on the order.", m["body"])
 
     def test_t8b_a_missing_tax_is_said_with_a_delivery_charge_on_the_order(self):
         ship = row("Delivery", charge_type="Actual", tax_amount=12.5, set_by_item_tax_template=0)
@@ -190,7 +201,7 @@ class TaxTest(unittest.TestCase):
 
     def test_t20_an_item_disabled_since_is_said_as_the_save_would(self):
         class Off(FakeTenant):
-            def tax_at(self, order, line, store):
+            def tax_at(self, order, line, store, template=""):
                 raise app.TenantError("POST item details -> HTTP 417", 417, "ValidationError")
         self.use(Off([order()], tree=TREE, warehouses=HOUSES, taxes=BOTH))
         self.assertEqual((self.press()[1]["message"]["body"], self.tenant.writes), (app.NOT_SAVED, []))

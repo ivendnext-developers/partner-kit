@@ -110,8 +110,10 @@ class FakeTenant:
         self._list("Bin")
         return {(i, w): a - r for (i, w), (a, r) in self.bins.items() if i in items and w in stores}
 
-    def tax_at(self, order, line, store):
+    def tax_at(self, order, line, store, template=""):
         self.asked.append((line["item_code"], store))
+        if template:
+            return {"item_tax_rate": json.dumps(self.taxes.get(template, {}))}      # a template's own rates, by its name
         got = self.taxes.get(store, {}).get(line["item_code"])
         return {"item_tax_template": got[0], "item_tax_rate": json.dumps(got[1])} if got else {}
 
