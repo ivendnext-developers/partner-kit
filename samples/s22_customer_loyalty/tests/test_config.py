@@ -45,6 +45,7 @@ class Manifest(unittest.TestCase):
         # the feed's reads (Customer, POS Invoice, Purchase Receipt) are the install's: only Customer's write and two
         # reads the feed does not follow are the manifest's
         self.assertEqual(rights, {"Customer": ("PP LYL Integration", ("read", "write")),
+                                  "Delivery Note": ("PP LYL Integration", ("read",)),
                                   "Purchase Order": ("PP LYL Integration", ("read",)),
                                   "Supplier": ("PP LYL Integration", ("read",))})
         # what is per retailer stays out of the manifest

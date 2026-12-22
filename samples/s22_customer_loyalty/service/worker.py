@@ -61,6 +61,22 @@ def handle(t, fixed_today: str | None = None):
     return handler
 
 
+def daily(t, s, today: str) -> dict:
+    """A shop's daily jobs. The goods delivered without the till come first: they are new spend and cash back for the jobs after
+    them, and of a chain whose jobs outgrow the function's 15 minutes they are the ones that no later event would bring. A job
+    that fails never stops the ones after it: its error is raised at the end."""
+    out, failed = {}, None
+    for name, job in (("delivered", loyalty.earn_delivered), ("credited", loyalty.credit_due), ("moved", loyalty.evaluate_tiers),
+                      ("balances", loyalty.daily_balances)):
+        try:
+            out[name] = job(t, s, today)
+        except Exception as e:                   # noqa: BLE001 — raised below, once the others have run
+            failed = failed or e
+    if failed:
+        raise failed
+    return out
+
+
 def env(path: str) -> dict:
     out = {}
     for line in open(path):
@@ -111,10 +127,7 @@ def pass_all(store, state: str, last_daily: dict, now=None, log=sys.stdout, open
             today = now.date().isoformat()
             if now.hour >= HOUR_OF_DAILY and last_daily.get(site) != today:
                 last_daily[site] = today         # tried once a day: a job that fails is logged, never rerun every pass
-                s = loyalty.Settings.load(t)
-                result.update(credited=loyalty.credit_due(t, s, today), moved=loyalty.evaluate_tiers(t, s, today),
-                              balances=loyalty.daily_balances(t, s, today),
-                              delivered=loyalty.earn_delivered(t, s, today))
+                result.update(daily(t, loyalty.Settings.load(t), today))
             out[site] = result
         except F.FeedError as e:           # the feed could not be read: its text says why (status, error type, record type)
             out[site] = {"error": str(e)}
@@ -172,9 +185,7 @@ def main(argv=None):
     t = Shop(conf["PP_BASE"], conf["PP_KEY"], conf["PP_SECRET"])
     if a.command == "daily":
         today = datetime.date.today().isoformat()
-        s = loyalty.Settings.load(t)
-        print(json.dumps({"credited": loyalty.credit_due(t, s, today), "moved": loyalty.evaluate_tiers(t, s, today),
-                          "balances": loyalty.daily_balances(t, s, today), "delivered": loyalty.earn_delivered(t, s, today)}))
+        print(json.dumps(daily(t, loyalty.Settings.load(t), today)))
         return
     state = conf.get("PP_STATE") or os.path.join(HERE, "state")
     store = F.Store(os.path.join(state, "feed.sqlite"))
