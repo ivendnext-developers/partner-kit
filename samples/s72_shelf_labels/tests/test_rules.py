@@ -7,9 +7,11 @@ on a label, the barcode and the list.
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import sys
 import unittest
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import slp  # noqa: E402
@@ -77,11 +79,6 @@ class ChangeTest(unittest.TestCase):
         self.assertEqual(slp.changes_for([row(frm="2026-12-15"), row("B", upto="2026-12-14")], listed_today, TODAY),
                          set())
 
-    def test_a_customers_suppliers_or_lots_price_never_counts(self):
-        rows = [row(customer="C1", modified="2026-12-15 08:00:00"), row(supplier="SUP", modified="2026-12-15 08:00:00"),
-                row(batch_no="LOT1", modified="2026-12-15 08:00:00")]
-        self.assertEqual(slp.changes_for(rows, LAST, TODAY), set())
-
     def test_a_store_with_no_list_looks_back_a_day(self):
         self.assertEqual(slp.since_of(None, NOW), NOW - datetime.timedelta(days=1))
         self.assertEqual(slp.since_of("2026-12-14 18:00:00.000000", NOW), LAST)
@@ -90,7 +87,19 @@ class ChangeTest(unittest.TestCase):
 class PriceTest(unittest.TestCase):
     ITEM = {"name": "A", "stock_uom": "Nos", "sales_uom": None, "item_name": "Apple juice 1L"}
 
-    def test_a_one_unit_item_takes_the_tills_own_price_and_zero_there_is_no_price(self):
+    def test_the_unit_a_tap_rings_is_the_sales_unit_the_till_sells_in_else_the_stock_unit(self):
+        box, sized = dict(self.ITEM, sales_uom="Box"), {("A", "Box"): 6}
+        self.assertEqual(slp.tap_unit(box, sized), "Box")
+        self.assertEqual(slp.tap_unit(box, {}), "Nos")                       # not in the item's own unit table
+        self.assertEqual(slp.tap_unit(dict(box, has_serial_no=1), sized), "Nos")
+        self.assertEqual(slp.tap_unit(dict(box, custom_is_weighted_item=1), sized), "Nos")
+        self.assertEqual(slp.tap_unit(self.ITEM, {}), "Nos")
+        rows = slp.by_item([row(uom="Box", rate=22), row(rate=4)])
+        self.assertEqual(slp.price_of(box, "Box", {"A": 21}, rows, sized, TODAY), 21)      # the till's own answer
+        self.assertEqual(slp.price_of(box, "Nos", {"A": 21}, rows, sized, TODAY), 4)      # never a box's price on a unit
+        self.assertFalse(slp.rung(box, "", sized))                           # a row with no unit is the stock unit's
+
+    def test_the_tap_unit_takes_the_tills_own_price_and_zero_there_is_no_price(self):
         rows = slp.by_item([row(rate=9)])
         self.assertEqual(slp.price_of(self.ITEM, "Nos", {"A": 2.49}, rows, {}, TODAY), 2.49)
         self.assertIsNone(slp.price_of(self.ITEM, "Nos", {"A": 0}, rows, {}, TODAY))
@@ -99,10 +108,8 @@ class PriceTest(unittest.TestCase):
         item = dict(self.ITEM, sales_uom="Box")
         rows = slp.by_item([row(uom="Box", rate=20, frm="2026-12-01"), row(uom="Box", rate=22, frm="2026-12-10"),
                             row(uom="Box", rate=25, frm="2026-12-16"), row(uom="Box", rate=19, upto="2026-12-14"),
-                            row(uom="Box", rate=30, frm="2026-12-11", upto="2026-12-14"),
-                            row(uom="Box", rate=1, frm="2026-12-12", customer="C1")])
+                            row(uom="Box", rate=30, frm="2026-12-11", upto="2026-12-14")])
         self.assertEqual(slp.price_of(item, "Box", {"A": 2.49}, rows, {}, TODAY), 22)
-        self.assertFalse(slp.one_unit(item, "Nos"))      # sold in boxes: the till's tap rings a box, not a unit
 
     def test_a_row_with_no_unit_prices_any_unit_and_the_units_own_row_wins(self):
         item = dict(self.ITEM, sales_uom="Box")
@@ -175,7 +182,10 @@ class ListTest(unittest.TestCase):
         codes = [f"ITEM-{i:05d}" for i in range(1200)]
         parts = slp.chunks(codes, slp.PRICES_MAX)
         self.assertEqual(sum(parts, []), codes)
-        self.assertTrue(all(len(p) <= slp.PRICES_MAX and len(str(p)) <= slp.CHUNK_BYTES + 50 for p in parts))
+        self.assertTrue(all(len(p) <= slp.PRICES_MAX and len(urllib.parse.quote_plus(json.dumps(p))) <= slp.CHUNK_BYTES + 6
+                            for p in parts))
+        short = slp.chunks([f"{i:03d}" for i in range(999)])      # a short code costs its quotes and comma as sent
+        self.assertLessEqual(max(len(urllib.parse.quote_plus(json.dumps(p))) for p in short), slp.CHUNK_BYTES + 6)
         body = slp.chunks(codes, slp.PRICES_MAX, by_bytes=False)      # a POST body: by count only
         self.assertEqual([len(p) for p in body], [500, 500, 200])
 

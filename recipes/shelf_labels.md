@@ -28,6 +28,13 @@ It adds nothing to the till and no record type of its own.
 
    ![A list made by the app: the store, its label format, Price changes up to, and each item at its new price](../samples/s72_shelf_labels/screenshots/03_list.png)
 
+## Print a store's labels again
+
+For a few items, print each label at that store's till. For everything since a day:
+
+1. On **Item Label Printing**, filter by the store, and delete its lists marked *Price changes* that were made since that day, as an administrator (*System Manager*). Leave the last one made before it: the next pass starts where that list ended.
+2. Within the hour the store has one new list: every item whose price changed since then, at the price its till charges today. A store with no earlier list left gets the last day's changes only. If the store's very first list needs printing again too, keep that one, delete the later ones, and print the first list's items at the till.
+
 ## The pass
 
 Every hour, for each retailer, the service reads the following, side by side:
@@ -37,15 +44,15 @@ Every hour, for each retailer, the service reads the following, side by side:
 
 **The stores.** A store is a warehouse that an enabled POS Profile sells from, or one marked a retail store. Its price list is the one its POS Profiles sell from; the warehouse's own *Selling Price List* wins when a profile uses it.
 
-**The changes.** On each price list in use, the service reads the rows changed since its stores' last lists, plus the rows dated to start or end since then. A store's changes are:
-- the items and units whose general row (no customer, supplier or lot) changed since its last list, unless the row is dated to start on a later day;
+**The changes.** On each price list in use, the service reads the general rows changed since its stores' last lists, plus those dated to start or end since then. Every read of a price filters on *Customer*, *Supplier* and *Batch No* **not set** (`slp.GENERAL`), so the service never asks for a price made for one customer. Filter at the read, never after it: a row you drop in your service has already left the retailer. A store's changes are:
+- the items and units whose row changed since its last list, unless the row is dated to start on a later day;
 - the rows that started since that list's day;
 - the rows that ended before today.
 
 A store with no list yet looks back a day. A price on a variant's template lists the variants.
 
 **The price.** Only the items the store has a stock record for are listed. For each one, the service works out the price that store's till charges today:
-- for an item sold in one unit, the till's own `item_prices` (today's row, a variant's template, the default list);
+- for the unit a tap rings (the item's *Default Sales Unit of Measure*, else its stock unit), the till's own `item_prices` (today's row, a variant's template, the default list). It answers for one POS Profile: the price that store charges its walk-in customer, **Cash Customer** on its warehouse. So an item that some customer has a price of its own for is asked at each store's own till, and any other item once for the whole list. The service asks the site which items those are, and gets item codes alone;
 - for any other unit, the newest row in force today for the unit, else a row with no unit, else the unit price times the unit's size; a variant with no row takes its template's.
 
 An item with no price today is left out.
@@ -61,6 +68,8 @@ The app never changes a list after it makes it.
 
 - A promotion is the till's, so it is not on the label.
 - A store with no label format, because the site has several and the store has none set, gets no list: check its format first.
+- A change to a price made for a store's own walk-in customer makes no list by itself, and in a unit other than the one a tap rings the label carries the general price.
+- An item sold in a pack that has no price of its own (the till rings the unit price times its size) is listed in its unit when the unit price changes, not in its pack: print the pack's label at the till.
 - A price row deleted by hand leaves nothing to read; with Selling Settings' fallback to the default list on, a change on the default list reaches only stores whose own list prices the item.
 - The barcode is the item's own barcode: a barcode mask stays the till's.
 
