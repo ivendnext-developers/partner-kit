@@ -49,7 +49,7 @@ python3 standin/telecom_api.py
 ## Try it at the till
 
 - Scan a phone and press Plans; the till lists its plans.
-- Add a plan as a separate line and press Pay; the till confirms it with the telecom company.
+- Add a plan as a separate line and press Checkout; the till confirms it with the telecom company.
 - Close the till day when you are done.
 
 ## Versions
