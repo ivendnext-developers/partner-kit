@@ -8,7 +8,7 @@
 <text x="556" y="128" font-size="13.2" font-weight="500" fill="#59607a" text-anchor="start">(one app, several copies)</text>
 <rect x="16" y="146" width="220" height="112" rx="10" fill="#ffffff" stroke="#cfd6e4" stroke-width="1.3"/>
 <text x="28" y="172" font-size="15.5" font-weight="800" fill="#0b1029" text-anchor="start">Chain A's till</text>
-<text x="28" y="194" font-size="13.6" font-weight="500" fill="#3b4256" text-anchor="start">A cashier presses Pay</text>
+<text x="28" y="194" font-size="13.6" font-weight="500" fill="#3b4256" text-anchor="start">A cashier presses Checkout</text>
 <rect x="556" y="146" width="312" height="112" rx="10" fill="#ffffff" stroke="#13794a" stroke-width="1.5"/>
 <text x="568" y="207.5" font-size="15.5" font-weight="800" fill="#0b1029" text-anchor="start">Copy 1</text>
 <path d="M236,188 L548,188" stroke="#0067c7" stroke-width="3" fill="none"/>
@@ -19,7 +19,7 @@
 <text x="252" y="243" font-size="13.2" font-weight="500" fill="#3b4256" text-anchor="start">A's answer, from A's data only</text>
 <rect x="16" y="278" width="220" height="112" rx="10" fill="#ffffff" stroke="#cfd6e4" stroke-width="1.3"/>
 <text x="28" y="304" font-size="15.5" font-weight="800" fill="#0b1029" text-anchor="start">Chain B's till</text>
-<text x="28" y="326" font-size="13.6" font-weight="500" fill="#3b4256" text-anchor="start">A cashier presses Pay, the</text>
+<text x="28" y="326" font-size="13.6" font-weight="500" fill="#3b4256" text-anchor="start">A cashier presses Checkout, the</text>
 <text x="28" y="344.8" font-size="13.6" font-weight="500" fill="#3b4256" text-anchor="start">same second</text>
 <rect x="556" y="278" width="312" height="112" rx="10" fill="#ffffff" stroke="#13794a" stroke-width="1.5"/>
 <text x="568" y="339.5" font-size="15.5" font-weight="800" fill="#0b1029" text-anchor="start">Copy 2</text>

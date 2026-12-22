@@ -20,7 +20,7 @@ Your service answers the check before payment and refuses, or leaves out the pay
 **Configure first for loyalty points:** the Loyalty Level's *Maximum Redemption Percent Allowed Per Transaction* (help site, *Loyalty Level*) caps the share of a customer's loyalty points balance one sale may use, and the till keeps a redemption within it. Build a check only for a coupon's cap, or a loyalty cap that setting cannot say (a share of the sale itself).
 
 ## Limits
-- Answered when the cashier presses Pay, not when the line is entered.
+- Answered when the cashier presses Checkout, not when the line is entered.
 
 ## Tell the customer
 The till stops a coupon or a loyalty balance from paying more than the agreed share, at Pay.

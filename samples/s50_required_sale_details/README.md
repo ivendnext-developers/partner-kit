@@ -1,6 +1,6 @@
 # S50: Required sale details (`pp_rsd`)
 
-This app makes a customer group give some sale details before they pay. The retailer decides which details each group must give: an account customer's purchase order number, an insured patient's policy number, a contractor's project. When the cashier presses **Pay** and a detail the customer's group needs is empty, the till refuses the sale in the retailer's words. The cashier fills the detail under the sale's details and taps **Checkout** again.
+This app makes a customer group give some sale details before they pay. The retailer decides which details each group must give: an account customer's purchase order number, an insured patient's policy number, a contractor's project. When the cashier presses **Checkout** and a detail the customer's group needs is empty, the till refuses the sale in the retailer's words. The cashier fills the detail under the sale's details and taps **Checkout** again.
 
 ![The sale refused at Pay in the rule's words](screenshots/required-sale-details-refused.png)
 

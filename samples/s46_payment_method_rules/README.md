@@ -1,6 +1,6 @@
 # S46: Payment method rules (`pp_pmr`)
 
-This app decides which payment methods each customer group may use at the till. The retailer sets the rules. For example, customers who order through a delivery platform pay only by that platform's method, only account customers may buy on account, and a group that settles in dollars pays only in dollars. When the cashier presses **Pay**, the app dims every other method on that sale's payment screen and shows the retailer's reason beside it. A method can also pay only from a minimum sale, for example Loyalty Points from 2,000. The app never checks a refund.
+This app decides which payment methods each customer group may use at the till. The retailer sets the rules. For example, customers who order through a delivery platform pay only by that platform's method, only account customers may buy on account, and a group that settles in dollars pays only in dollars. When the cashier presses **Checkout**, the app dims every other method on that sale's payment screen and shows the retailer's reason beside it. A method can also pay only from a minimum sale, for example Loyalty Points from 2,000. The app never checks a refund.
 
 ![What the install will change, read before you consent](screenshots/01_install.png)
 

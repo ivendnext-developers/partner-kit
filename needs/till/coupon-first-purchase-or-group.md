@@ -19,7 +19,7 @@ related: coupon-sale-needed-per-use
 **For a first purchase, or many groups:** your service answers the check before payment. iVendNext keeps one rule per coupon; the service refuses the coupon when the sale's customer has bought before (a first-purchase coupon) or is not in the coupon's customer group.
 
 ## Limits
-- Answered when the cashier presses Pay, not when the coupon is entered.
+- Answered when the cashier presses Checkout, not when the coupon is entered.
 - Offline, the till does not ask the service: the coupon applies and the sale is flagged when it syncs.
 - The check runs on every sale the till takes payment for: a parked sale when a till pays it, and a layaway plan or an order at placement, before its deposit. An account collection is not checked; a sale booked outside the till is refused.
 - The count is taken at the check: a sale for the same customer booked after the check and before the money is not seen.

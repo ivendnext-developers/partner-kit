@@ -17,7 +17,7 @@ related: payment-methods-for-sale, coupon-or-loyalty-cap
 Your service answers the check before payment. iVendNext keeps the rule per customer group, and each payment method on it may name an amount, *From a sale of*: below it the method is left out of that sale, with the amount needed; from it the method is offered. Loyalty points pay through the payment method named *Loyalty Points*, so loyalty points only from a sale of 2,000 is one rule on the top customer group: *Every payment method but these*, *Loyalty Points*, from a sale of 2,000.
 
 ## Limits
-- Answered when the cashier presses Pay. The till's loyalty form still shows when the customer has loyalty points: a redemption below the amount is refused when the payment completes, in your words.
+- Answered when the cashier presses Checkout. The till's loyalty form still shows when the customer has loyalty points: a redemption below the amount is refused when the payment completes, in your words.
 - *Loyalty Points* must be one of the till's payment methods (on the POS Profile's Payment Template if it has one, else on the POS Profile), or the check cannot leave it out.
 - Once a card on the bank's own machine, a wallet or a split's earlier leg has taken money, a redemption below the amount books and the sale is flagged for review, never refused.
 - The Mode of Payment's own minimum amount is the least one payment by that method may be, not the sale's size.

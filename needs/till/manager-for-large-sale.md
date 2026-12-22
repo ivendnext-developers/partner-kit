@@ -17,7 +17,7 @@ popular: yes
 Our listed app Till guard rules (free) has it as a setting, *Sales of this amount or more need a manager*. In an app of your own, your service answers the check before payment with `approve` when the sale is over the amount; the till asks a manager before it takes payment.
 
 ## Limits
-- Answered when the cashier presses Pay, not when the line is entered.
+- Answered when the cashier presses Checkout, not when the line is entered.
 - A manager who is not the cashier signs in on the till to approve, with *May Approve a Partner's Check* on their Retail Permission: a cashier's own approval was refused (run). Approval by e-mail has no door.
 - If our app's service does not answer, or the till is offline, the sale goes on unchecked and is flagged for review: no manager is asked.
 

@@ -2,7 +2,7 @@
 
 ![A members-only sale refused at Pay, a member's larger sale asking for ID, then paid](../samples/s18_rule_guard/screenshots/s18_flow.gif)
 
-A check before payment is the last decision on a sale before the till takes money. When the cashier presses **Pay**, the iVendNext POS server prices the sale itself and asks your HTTPS service what to do. Your service can allow the sale, refuse it in your words, or ask the cashier a yes/no question. Examples: *members-only items*, *a prescription number for pharmacy items*, *ID above a sale amount*. This recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, building one.
+A check before payment is the last decision on a sale before the till takes money. When the cashier presses **Checkout**, the iVendNext POS server prices the sale itself and asks your HTTPS service what to do. Your service can allow the sale, refuse it in your words, or ask the cashier a yes/no question. Examples: *members-only items*, *a prescription number for pharmacy items*, *ID above a sale amount*. This recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, building one.
 
 **Reference implementation:** `samples/s18_rule_guard/` (*Members-only rule guard*). It refuses a sale that has a members-only item for a customer who is not a member. It asks the cashier for ID above the retailer's limit.
 
@@ -78,7 +78,7 @@ A check before payment is the last decision on a sale before the till takes mone
 
    **A sale or a refund sent to another till.** A sale parked to a till is not checked when it is parked: the till that rings it up asks you when it takes the payment, like any sale. A refund parked to a till never reaches you: that till does not pay it out while your check is on, and the cashier refunds the sale from Returns, where you are asked.
 
-7. **Test it.** Unit-test your rule and your service on your laptop with calls signed the way iVendNext signs them (`samples/s18_rule_guard/tests/`), and check every answer against the contract. Then press Pay on a sandbox. The money kit (`tools/moneykit/`) rings every test sale through your check: an allowed sale must book exactly as without it, and a refused one must book nothing.
+7. **Test it.** Unit-test your rule and your service on your laptop with calls signed the way iVendNext signs them (`samples/s18_rule_guard/tests/`), and check every answer against the contract. Then press Checkout on a sandbox. The money kit (`tools/moneykit/`) rings every test sale through your check: an allowed sale must book exactly as without it, and a refused one must book nothing.
 
 ## When more than one app checks the sale
 
@@ -119,7 +119,7 @@ S18's rule does not read coupons. **Sample S32** (*Coupon rules*, [recipe](coupo
 
 - The coupon section: read in the product at the heads of 2026-10-10 (the value `coupon_codes` carries; the engine's *Coupon is not setup* and single-use rules) and measured on a test site while building a loyalty service; re-read at the bench's pins of 2026-10-17 (the hidden *Apply Once Per Customer*). Run as a check on our bench by S32 on 2026-10-18 (its recipe).
 
-- **Screenshots** (our test bench, 2026-10-10, the iVendNext POS app `87812e141`, the kit's demo site *Demo Retail*). Frames: the till's counter frame, 1440 wide, light mode, and the phone frame, a 390 × 844 phone viewport. the cashier *Thabo Nkosi* pressed Pay for a walk-in (refused), then for the bench's member *PP SET5 Member* (asked, *Yes*, booked as `ACC-PSINV-2026-08670` on the simulated card); on the phone the same refusal and question. A real browser drove the till; the checks below drove its calls.
+- **Screenshots** (our test bench, 2026-10-10, the iVendNext POS app `87812e141`, the kit's demo site *Demo Retail*). Frames: the till's counter frame, 1440 wide, light mode, and the phone frame, a 390 × 844 phone viewport. the cashier *Thabo Nkosi* pressed Checkout for a walk-in (refused), then for the bench's member *PP SET5 Member* (asked, *Yes*, booked as `ACC-PSINV-2026-08670` on the simulated card); on the phone the same refusal and question. A real browser drove the till; the checks below drove its calls.
 
 Proven on our test bench on 2026-10-08 (iVendNext POS app at `577a8d41`), checks: install, the payment door and the failure cases, uninstall.
 

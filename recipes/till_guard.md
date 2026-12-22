@@ -51,7 +51,7 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
    For `approve`, first give each manager *May Approve a Partner's Check* on their Retail Permission, and write access to *Retail Override Request*. (The check refuses the next tick until someone other than the cashier can approve.) Then tick *May ask for a manager's approval* on the check. Without the tick, the till cannot use an `approve` answer and applies your down answer.
 
-7. **Test it.** The sample's tests: each rule, each route's secret, the record read and kept, one retailer and many, every answer against the contracts; `canaries.py` breaks each guarded rule and expects its test to fail. Then press Pay and scan on a sandbox.
+7. **Test it.** The sample's tests: each rule, each route's secret, the record read and kept, one retailer and many, every answer against the contracts; `canaries.py` breaks each guarded rule and expects its test to fail. Then press Checkout and scan on a sandbox.
 
 ### Settings
 
@@ -66,7 +66,7 @@ The retailer's record `Default` of `<PREFIX> Settings`. Each rule is off until s
   - From POS build 2.1.0.749 (every release from 26.12.0), *Yes button* and *No button* (such as *Pay as walk-in* and *Add club number*) come with the `ask` as `buttons`. The question can then say where the member goes: *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.*
   - With either blank, the till shows *Yes* / *No*, so the question names the answers: *Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*
   - The service never asks for a named customer, a return or an exchange.
-  - A walk-in sale that needs a manager (a large sale, or a line below its lowest price) gets that question instead, with one answer for each press of Pay.
+  - A walk-in sale that needs a manager (a large sale, or a line below its lowest price) gets that question instead, with one answer for each press of Checkout.
   - If the service cannot read the walk-in, the sale goes on, because the question is a reminder and not a check.
 - *how a sale needing a manager is checked*: `ask` or `approve`, for a large sale and a line below its lowest price.
 - *the question on a flagged item*.

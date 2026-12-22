@@ -1,6 +1,6 @@
 # S32: Coupon rules
 
-This sample is a check before payment for coupons. The retailer adds rules to their coupons, and the check runs when the cashier presses **Pay**. The retailer writes one rule record for each coupon in Desk. Each rule is off until the retailer ticks or sets it:
+This sample is a check before payment for coupons. The retailer adds rules to their coupons, and the check runs when the cashier presses **Checkout**. The retailer writes one rule record for each coupon in Desk. Each rule is off until the retailer ticks or sets it:
 
 - first purchase only;
 - only for customers in one group;
