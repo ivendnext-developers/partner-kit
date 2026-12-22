@@ -622,7 +622,7 @@ class Service:
             self._mark("", fp, after or "", int(after is None))
 
     # ---------- what each rule says on the retailer's own screen (0.3.0)
-    WORDS = (("held", "Kept as set by hand (to hand an item to this rule, delete that price)"),
+    WORDS = (("held", "Kept as set by hand (to hand an item to this rule from tomorrow, set today as that price's Valid Up To)"),
              ("last", "No rule gives these a new price now, and the last one stays on sale until you change it"),
              ("ended", "Ended, as no rule gives these a price now and the list has another one for them"),
              ("bare", "No price on the list now, as no rule gives these one"),

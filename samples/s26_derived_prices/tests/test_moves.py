@@ -475,6 +475,13 @@ class ByHand(Base):
         self.one_pass()
         self.assertEqual((len(self.shop.writes), self.shop.said["R"]), (n, DONE))        # nothing left to write that day
 
+    def test_a_hand_price_ended_today_gives_way_tomorrow_with_no_gap(self):
+        self.shop.person(self.ours["name"], price_list_rate=14.0)
+        self.one_pass(self.ours["name"])
+        self.shop.person(self.ours["name"], valid_upto=day(0))
+        self.one_pass(self.ours["name"])
+        self.assertEqual([self.shop.sells(on=d) for d in (0, 1, 2)], ["14.0", "15.00", "15.00"])
+
     def test_a_price_typed_over_ours_is_kept_when_a_new_cost_row_comes(self):
         self.shop.person(self.ours["name"], price_list_rate=14.0)
         self.shop.put("BUY", "A", 12.0, name="b2", valid_from=day(0))

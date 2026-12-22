@@ -43,7 +43,7 @@ The service refuses and reports three kinds of rule: a rule whose lists are in t
 
 - **The role's rights:** read on Price List, Item and Item Group; read, create and write on Item Price ([the integration user recipe](integration_user.md)). Say what they reach: the key can change **any** item price in the retailer's iVendNext.
 - **A separate user for the app** on the feed registration (from POS version 2.1.0.667 the install makes it, `<app>@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it), and names it; the manifest's `role_rights` give its role the rights above from 2.1.0.691, so the administrator gives none). A key registered to two applications is refused.
-- **The rule filled in and enabled**, after the service runs: its first pass writes every target price no person has set. A target list that already has prices keeps them (each is a person's price): to hand an item to the rule, delete the price a person set, or derive into a new list.
+- **The rule filled in and enabled**, after the service runs: its first pass writes every target price no person has set. A target list that already has prices keeps them (each is a person's price): to hand an item to the rule, give the price a person set an end date of today (yours takes over tomorrow, with no gap; deleting it leaves the item with no price until your next pass), or derive into a new list.
 
 ## Limits to tell the customer
 
@@ -52,7 +52,7 @@ The service refuses and reports three kinds of rule: a rule whose lists are in t
 - **Only the item price rows.** A promotion or a member discount still applies on top, as always.
 - **Prices for everyone only.** A price for one customer, one supplier or one batch is not derived.
 - **One copy of the service per retailer.** Two running at once can both write a new row before either sees the other's.
-- **A person's price is kept.** It is never silently replaced; the rule names it, and the retailer decides. Deleting it hands the item back to the rule.
+- **A person's price is kept.** It is never silently replaced; the rule names it, and the retailer decides. An end date, or deleting it, hands the item back to the rule.
 - **The decimal places are the rule's.** Set them to the retailer's currency precision.
 - **The minimum wins over the step.** A minimum (*never below*) of 4.99 with a step of 1 gives 4.99 when the worked-out price is lower.
 - **Following stops** when you switch a rule off, change its lists or uninstall the app. A price the rule made stays at its last value while it is the item's only price on that list, and the rule names it; where the item has another price there, it ends. After an uninstall nothing follows or checks them: end those prices or hand the list to a person.

@@ -510,7 +510,7 @@ class Says(Base):
         self.assertEqual(self.svc.say(), 3)
         said = self.shop.said
         self.assertTrue(said["dup1"].startswith("Not running: 2 rules write SELL for the item group Dairy"))
-        self.assertEqual(said["all"], "Running: worked out over the whole list. Kept as set by hand (to hand an item to this rule, delete that price): A.")
+        self.assertEqual(said["all"], "Running: worked out over the whole list. Kept as set by hand (to hand an item to this rule from tomorrow, set today as that price's Valid Up To): A.")
         self.svc.load()
         self.assertEqual(self.svc.say(), 0)                                # nothing new to say: nothing written
 
