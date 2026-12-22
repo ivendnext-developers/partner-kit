@@ -203,7 +203,8 @@ class Service:
         self.shop, self.db = shop, db
         self.today = str(today or _dt.date.today())
         self.stop_at = time.monotonic() + seconds if seconds else None
-        for table in ("backfill (rule text primary key, fingerprint text, after text, done integer)",
+        for table in ("backfill (rule text primary key, fingerprint text, after text, done integer)",     # the rules worked out
+                      "pages (lists text primary key, fingerprint text, after text)",                  # how far a list's pages got
                       "facts (list text, item text, row text, rule text, kind text, until text)",   # what the rules' notes say
                       "said (rule text primary key, words text)",
                       "saved (item text primary key, modified text)", "place (what text primary key, value text)"):
@@ -212,6 +213,8 @@ class Service:
         self.refused: list[dict] = []
         self.parents: dict[str, str] = {}
         self.group_of: dict[str, str] = {}
+        self._facts: list[tuple] = []
+        self._read: set[str] | None = None       # the rows read since the last page of events came
         self.dry: list[dict] | None = None       # reconcile: the writes it would make, in place of making them
 
     def load(self):
@@ -220,12 +223,13 @@ class Service:
         self.targets = {r.get("target_price_list") for r in self.raw}
         self.me = self.shop.me()
         self.group_of = {}                    # an item's group is read again each pass: an item may move group
-        self.parents = self.shop.groups() if any(r.group for r in self.rules.values()) else {}
+        off = {r["rule"] for r in self.refused}
+        self.stopped = [P.Rule(r) for r in self.raw if r["name"] in off]
+        self.parents = self.shop.groups() if any(r.group for r in [*self.rules.values(), *self.stopped]) else {}
         self.covers: dict[str, list[str]] = {}       # the item groups each rule prices, where its list has rules by group
-        for target in {r.target for r in self.rules.values() if r.group}:
-            writers = self._writers(target)
+        for target in {r.target for r in [*self.rules.values(), *self.stopped] if r.group}:
             for g in sorted(self.parents):
-                rule = P.pick(writers, P.lineage(g, self.parents))
+                rule = self._pick(target, g)
                 if rule:
                     self.covers.setdefault(rule.name, []).append(g)
 
@@ -244,12 +248,17 @@ class Service:
             self.group_of.update({i: "" for i in new})
             self.group_of.update(self.shop.item_groups(new))
 
+    def _pick(self, target: str, group: str | None) -> P.Rule | None:
+        """The rule of the nearest item group on a target list: one that cannot run counts too, so a slip in one group's rule
+        never hands the whole group to a wider rule."""
+        return P.pick([r for r in self.stopped if r.target == target] + self._writers(target), P.lineage(group, self.parents))
+
     def _rule_for(self, target: str, item: str) -> P.Rule | None:
-        """The rule that prices an item on a target list, or none."""
-        writers = self._writers(target)
-        if not any(w.group for w in writers):
-            return writers[0] if writers else None
-        return P.pick(writers, P.lineage(self.group_of.get(item), self.parents))
+        """The rule that prices an item on a target list, or none; one that cannot run is given as it is (``_runs``)."""
+        return self._pick(target, self.group_of.get(item))
+
+    def _runs(self, rule: P.Rule | None) -> bool:
+        return rule is None or self.rules.get(rule.name) is rule
 
     def _covers(self, rule: P.Rule) -> str:
         """The item groups a rule prices, in short: a group moved in the tree, merged, or given a rule of its own changes it."""
@@ -277,73 +286,99 @@ class Service:
             return
         self._groups(items)
         rule_of = {i: self._rule_for(target, i) for i in items}
+        items = [i for i in items if self._runs(rule_of[i])]        # an item whose rule cannot run now keeps what it has
+        if not items:
+            return
         srcs = []
         for lst in sorted({r.source for r in rule_of.values() if r}):
             srcs += self.shop.rows_for(lst, [i for i in items if rule_of[i] and rule_of[i].source == lst])
-        srcs.sort(key=lambda s: (_day(s.get("valid_from")), int(s.get("packing_unit") or 0), s["name"]))
+        single = {(s["item_code"], s["uom"]) for s in srcs if not s.get("packing_unit") and not self._over(s)}
+        srcs = [s for s in srcs if not s.get("packing_unit") or (s["item_code"], s["uom"]) not in single]     # a pack's cost only
+        srcs.sort(key=lambda s: (_day(s.get("valid_from")), -int(s.get("packing_unit") or 0), s["name"]))      # where it is alone
         rows = {r["name"]: r for r in [*self.shop.rows_for(target, items), *made] if r["price_list"] == target and P.general(r)}
-        wanted = {s["name"]: s["item_code"] for s in srcs}
         ours = {P.stamp_source(r["note"]): r for r in rows.values() if self._ours(r)}
-        typed = {P.stamp_source(r["note"]): r for r in rows.values() if not self._ours(r) and P.stamp_source(r.get("note")) not in ours
-                 and wanted.get(P.stamp_source(r.get("note"))) == r["item_code"]}      # ours, changed by a person since
-        for i in items:
-            self._db("delete from facts where list=? and item=?", target, i)
+        wanted = {s["name"] for s in srcs}
+        theirs: dict[tuple, list] = {}              # a person's prices for the single unit, by item and unit
+        for r in rows.values():
+            if not self._ours(r) and not r.get("packing_unit"):
+                theirs.setdefault((r["item_code"], r["uom"]), []).append(r)
+        facts = self._facts = []
 
-        used, jobs = set(), []                      # the rows of ours that a source price keeps; the prices to write
-        for s in srcs:                              # first: the row made from the same source row, whichever rule made it
-            rule, own = rule_of[s["item_code"]], ours.get(s["name"])
-            theirs = [r for r in rows.values() if (r["item_code"], r["uom"]) == (s["item_code"], s["uom"]) and not self._ours(r)
-                      and not self._over(r) and typed.get(P.stamp_source(r.get("note"))) is not r]
-            theirs = theirs or ([typed[s["name"]]] if s["name"] in typed else [])
-            used |= {own["name"]} if own else set()
-            if not theirs:
-                jobs.append([s, rule, own])
-            elif not self._over(s):
-                self._hold(rep, target, rule, s, theirs[0], "changed by a person since the service wrote it"
-                           if theirs[0] is typed.get(s["name"]) else self._why(theirs[0]))
+        jobs, idle, taken = [], {}, {}              # the prices to write; our rows that sell nothing now, and which must end
+        for s in reversed(srcs):                    # the newest cost first: it has the first word on each day
+            rule, own, hand = rule_of[s["item_code"]], ours.get(s["name"]), theirs.get((s["item_code"], s["uom"]), [])
+            at = taken.setdefault((s["item_code"], s["uom"]), {})
+            start = _day(own.get("valid_from")) if own and not s.get("valid_from") else self._start(s, hand, at)
+            now = next((r for r in hand if not self._over(r) and (_day(r.get("valid_from")) <= self.today or not start)), None)
+            if now and not self._over(s):
+                self._hold(rep, target, rule, s, now)
+            for r in hand:
+                if r is not now and not self._over(r):          # kept in mind, not said: deleting it moves ours too
+                    self._fact(target, s["item_code"], r["name"], rule.name, "near")
+            if start and start <= (_day(s.get("valid_upto")) or FAR):
+                jobs.append([s, rule, own, start])
+                at.setdefault(start, _day(s.get("valid_upto")))
+            elif own:                               # under a price of theirs that started later ours may stay, else it would win
+                idle[own["name"]] = bool(start) or any(_day(h.get("valid_from")) < _day(own.get("valid_from")) for h in hand)
+        jobs.reverse()
+        used = {j[2]["name"] for j in jobs if j[2]}
         for job in jobs:                            # then a row of ours that starts that day, then one nothing makes now
-            s, rule, own = job
-            job.append(_day(own.get("valid_from")) if own and not s.get("valid_from") else self._start(s, rows))
+            s, rule, own, start = job
             if own or self._over(s):
                 continue
-            free = [r for r in rows.values() if self._ours(r) and r["name"] not in used
-                    and P.stamp_source(r.get("note")) not in wanted and (r["item_code"], r["uom"]) == (s["item_code"], s["uom"])]
-            free = [r for r in free if _day(r.get("valid_from")) == job[3]] or \
-                   [r for r in free if job[3] <= self.today and not self._over(r)]
+            free = [r for r in rows.values() if self._ours(r) and r["name"] not in used and (r["item_code"], r["uom"]) == (s["item_code"], s["uom"])]
+            free = [r for r in free if _day(r.get("valid_from")) == start] or \
+                   [r for r in free if start <= self.today and not self._over(r) and r["name"] not in idle]
             if free:
                 job[2] = max(free, key=lambda r: _day(r.get("valid_from")))
                 used.add(job[2]["name"])
-        jobs = [j for j in jobs if j[2] or not self._over(j[0]) and j[3] <= (_day(j[0].get("valid_upto")) or FAR)]
+        for name, ends in idle.items():
+            if name not in used:
+                used.add(name)
+                if ends and not self._over(rows[name]):
+                    self._end(target, rows[name], P.stamp_rule(rows[name]["note"]), rows, rep, "a person's price, or a newer cost's, sells on its days")
+        jobs = [j for j in jobs if j[2] or not self._over(j[0])]
         while jobs:                                 # again while it helps: one row may hold the day another moves to
             left = []
             for j in jobs:
                 name = self._put(target, *j, rows, rep)
                 used.add(name) if name else left.append(j)
             if len(left) == len(jobs):
-                for s, rule, _, start in left:
-                    on_sale = start > self.today or self._sells(rows, s["item_code"], s["uom"])
-                    self._fact(target, s["item_code"], s["name"], rule.name, "old" if on_sale else "none")
+                for s, rule, _, _ in left:
+                    kind = "old" if self._sells(rows, s) else "none"
+                    self._fact(target, s["item_code"], s["name"], rule.name, kind, self.today)       # tried again tomorrow
                     rep["refused"].append({"rule": rule.name, "item": s["item_code"], "uom": s["uom"], "list": target})
                 break
             jobs = left
 
-        spare = [r for r in rows.values() if self._ours(r) and r["name"] not in used and r["item_code"] in rule_of]
+        spare = [r for r in rows.values() if self._ours(r) and r["name"] not in used and r["item_code"] in items]
         standing = self.shop.by_name({P.stamp_source(r["note"]) for r in spare}) if spare else {}
         for r in sorted(spare, key=lambda r: (_day(r.get("valid_from")), r["name"])):
-            self._spare(target, r, rule_of[r["item_code"]], standing.get(P.stamp_source(r["note"])), rows, rep)
+            self._spare(target, r, rule_of[r["item_code"]], standing.get(P.stamp_source(r["note"])), rows, used, rep)
         for lst in sorted({r.target for r in self.rules.values() if r.source == target}):
             self.settle(lst, items, rep, depth=depth + 1)      # our own writes make no event: carry them down the chain
+        if self.dry is None:                        # last, when every price is written: a pass cut short finds the old facts again
+            self.db.execute("savepoint facts")
+            self.db.executemany("delete from facts where list=? and item=?", [(target, i) for i in items])
+            self.db.executemany("insert into facts values (?,?,?,?,?,?)", facts)
+            self.db.execute("release facts")
 
-    def _start(self, s: dict, rows: dict) -> str:
-        """The day the target price starts: its source's; after a person's ended price that starts on that very day (the
-        site takes one price a day, and theirs is left as it is), the day after theirs ended."""
+    def _start(self, s: dict, hand: list[dict], taken: dict[str, str]) -> str:
+        """The day the target price starts: its source's own day; or, when a person's price (``hand``) with an end date sells on
+        that day, the day after it ends, so the site changes over at its own midnight; or, when a newer cost's price starts on
+        that day already (``taken``: start -> end), the day after that one ends. '' when theirs, or the newer one, has no end, and
+        ours would never sell. A price that starts later wins on its own days (the site takes the newest start)."""
         start = _day(s.get("valid_from")) or self.today
-        theirs = {_day(r.get("valid_from")): _day(r["valid_upto"]) for r in rows.values()
-                  if not self._ours(r) and self._over(r) and not r.get("packing_unit")
-                  and (r["item_code"], r["uom"]) == (s["item_code"], s["uom"])}
-        while start in theirs:
-            start = _plus(max(theirs[start], start), 1)
-        return start
+        if any(not r.get("valid_upto") and _day(r.get("valid_from")) <= max(self.today, start) for r in hand):
+            return ""
+        spans = {(_day(r.get("valid_from")), _day(r.get("valid_upto"))) for r in hand}
+        while True:
+            ends = [upto for since, upto in spans if since <= start <= (upto or FAR)] + ([taken[start]] if start in taken else [])
+            if not ends:
+                return start
+            if not all(ends):
+                return ""
+            start = _plus(max(ends), 1)
 
     def _put(self, target: str, s: dict, rule: P.Rule, own: dict | None, start: str, rows: dict, rep: dict) -> str:
         """Write one price, or leave it when it is right: its row's name, or '' when the site refused it."""
@@ -378,29 +413,35 @@ class Service:
         return name
 
     # ---------- a row of ours that no source price asks for now
-    def _spare(self, target: str, r: dict, rule: P.Rule | None, source: dict | None, rows: dict, rep: dict):
+    def _spare(self, target: str, r: dict, rule: P.Rule | None, source: dict | None, rows: dict, used: set, rep: dict):
         maker = P.stamp_rule(r["note"])
         if source is None:                          # its source price was deleted, or is for one customer now
             if not self._over(r):
                 self._end(target, r, maker, rows, rep, "its source is gone, and it still sells")
-        elif self._over(r):
-            if rule is None and not self._over(source):
-                self._fact(target, r["item_code"], r["name"], maker, "ended")
-        elif self._covered(r, rows):
-            if self._end(target, r, maker, rows, rep, "no rule makes it now, and the item has another price") and rule is None:
-                self._fact(target, r["item_code"], r["name"], maker, "ended")
-        else:                                       # the item's only price on this list: never leave the till with none
+            return
+        if self._over(r) and self._over(source):
+            return
+        same = [o for o in rows.values() if (o["item_code"], o["uom"]) == (r["item_code"], r["uom"]) and o["name"] != r["name"]]
+        if not self._over(r) and not self._covered(r, same, used):      # never leave the till with no price for the item
             self._fact(target, r["item_code"], r["name"], maker, "last")
+        elif (self._over(r) or self._end(target, r, maker, rows, rep, "no rule makes it now, and the item has another price")) \
+                and not any(o["name"] in used for o in same):           # its new rule's price took its place: nothing to say
+            now = self._sells(rows, r)              # the note follows that other price: it may be deleted
+            self._fact(target, r["item_code"], now or r["name"], maker, "ended" if now else "bare")
 
-    def _covered(self, r: dict, rows: dict) -> bool:
-        """True when, for every day ``r`` would still sell, the item has another price on the list in the same unit."""
+    def _covered(self, r: dict, same: list[dict], used: set) -> bool:
+        """True when the item has another price on the list, in the same unit, once ``r`` is gone: the price its rule makes
+        now, or a person's for every day ``r`` would sell. Another row that nothing makes any more is no cover."""
         since, until = max(self.today, _day(r.get("valid_from"))), _day(r.get("valid_upto")) or FAR
-        return any(o["name"] != r["name"] and (o["item_code"], o["uom"]) == (r["item_code"], r["uom"]) and not o.get("packing_unit")
-                   and _day(o.get("valid_from")) <= since and (_day(o.get("valid_upto")) or FAR) >= until for o in rows.values())
+        return any(not o.get("packing_unit") and _day(o.get("valid_from")) <= since
+                   and (_day(o.get("valid_upto")) or FAR) >= (since if o["name"] in used else until)
+                   and (o["name"] in used or not self._ours(o)) for o in same)
 
-    def _sells(self, rows: dict, item: str, uom: str) -> bool:
-        return any((r["item_code"], r["uom"]) == (item, uom) and _day(r.get("valid_from")) <= self.today and not self._over(r)
-                   for r in rows.values())
+    def _sells(self, rows: dict, like: dict) -> str:
+        """The row the item sells at on the list today, in the unit of ``like`` (the newest start), or ''."""
+        live = [r for r in rows.values() if (r["item_code"], r["uom"]) == (like["item_code"], like["uom"]) and not r.get("packing_unit")
+                and _day(r.get("valid_from")) <= self.today and not self._over(r)]
+        return max(live, key=lambda r: _day(r.get("valid_from")))["name"] if live else ""
 
     def _end(self, target: str, r: dict, maker: str, rows: dict, rep: dict, why: str) -> bool:
         """End a row of ours yesterday (never delete it). One that starts later moves its start back too, to a day no other
@@ -421,30 +462,30 @@ class Service:
         except F.FeedError as e:
             if not refused(e):
                 raise
-            self._fact(target, r["item_code"], r["name"], maker, "old")
+            self._fact(target, r["item_code"], r["name"], maker, "old", self.today)
             rep["refused"].append({"rule": maker, "item": r["item_code"], "uom": r["uom"], "list": target})
             return False
         rep["ended"].append(r["name"])
         return True
 
     # ---------- what the rules' notes will say: one row a fact, by list and item, put again each time the item is settled
-    def _db(self, sql: str, *args):
-        return self.db.execute(sql, args) if self.dry is None else None
-
     def _fact(self, target: str, item: str, row: str, rule: str, kind: str, until: str | None = None):
-        self._db("insert into facts values (?,?,?,?,?,?)", target, item, row, rule, kind, until)
+        self._facts.append((target, item, row, rule, kind, until))
 
-    def _hold(self, rep: dict, target: str, rule: P.Rule, s: dict, row: dict, why: str):
+    def _hold(self, rep: dict, target: str, rule: P.Rule, s: dict, row: dict):
+        why = "changed by a person since the service wrote it" if P.stamp_source(row.get("note")) == s["name"] else self._why(row)
         rep["held"].append({"rule": rule.name, "item": s["item_code"], "uom": s["uom"], "list": target, "row": row["name"], "why": why})
-        self._fact(target, s["item_code"], row["name"], rule.name, "held",
-                   None if self._over(row) else _day(row.get("valid_upto")) or None)
+        self._fact(target, s["item_code"], row["name"], rule.name, "held", _day(row.get("valid_upto")) or None)
 
     # ---------- the feed: every Item Price event, read again (one change writes several events; each is cheap)
     def handler(self, ev: dict, _db):
         if ev["doc_type"] != "Item Price":
             return None
         rep = report()
-        name, row = ev["doc_name"], self.shop.price(ev["doc_name"])
+        name = ev["doc_name"]
+        if self._read is not None and name in self._read:       # one save writes several events: read the row once for them all
+            return None
+        row = self.shop.price(name)
         made = self.shop.made_from(name)
         work: dict[str, set] = {}
         for lst, item in [(r["price_list"], r["item_code"]) for r in made] + \
@@ -458,6 +499,8 @@ class Service:
             self.settle(lst, work[lst], rep, made=made)
         if any(rep[k] for k in ("written", "ended", "held", "raised", "refused")):
             print(json.dumps({"event": ev["event"], "row": name, **rep}), flush=True)
+        if self._read is not None:
+            self._read.add(name)
         return rep
 
     # ---------- the items saved since the last pass: each may have moved to another item group
@@ -493,7 +536,7 @@ class Service:
         return str(_dt.datetime.fromisoformat(when) - OVERLAP)
 
     def expired(self, rep: dict):
-        """A person's price that a rule was held for has reached its end date: the item is worked out again."""
+        """A person's price that a note names has ended, or a price was refused on an earlier day: the item is worked out again."""
         due: dict[str, list] = {}
         for lst, item in self.db.execute("select distinct list, item from facts where until<?", (self.today,)):
             due.setdefault(lst, []).append(item)
@@ -517,31 +560,40 @@ class Service:
             off = f"not in ({','.join('?' * len(self.rules))})"
             self.db.execute(f"delete from backfill where rule<>'' and rule {off}", tuple(self.rules))
             self.db.execute(f"delete from facts where kind='held' and rule {off}", tuple(self.rules))
-        for rule in [r for r in self.rules.values() if only in (None, r.name)]:
-            fp = rule.fingerprint() + "|" + self._covers(rule)
-            after = self._at(rule.name, fp)
-            if after == "":
-                self.db.execute("delete from facts where kind='held' and rule=?", (rule.name,))
-            while after is not None:
+        prints = {r.name: r.fingerprint() + "|" + self._covers(r) for r in self.rules.values()}
+        new: dict[tuple, list] = {}           # the rules to work out, by their two lists: a list's pages are read once for all
+        for r in self.rules.values():
+            if only in (None, r.name) and self._at(r.name, prints[r.name]) is not None:
+                new.setdefault((r.source, r.target), []).append(r.name)
+        for (source, target), names in new.items():
+            lists, fp = json.dumps([source, target]), json.dumps([[n, prints[n]] for n in names])
+            got = self.db.execute("select after from pages where lists=? and fingerprint=?", (lists, fp)).fetchone()
+            after = got[0] if got else ""
+            if not after:
+                self.db.executemany("delete from facts where kind='held' and rule=?", [(n,) for n in names])
+            while True:
                 if self.late():
                     rep["more"] = True
                     return rep
-                page = self.shop.rows(rule.source, after=after, limit=PAGE)
+                page = self.shop.rows(source, after=after, limit=PAGE)
+                if not page:
+                    break
                 items = {r["item_code"] for r in page}
                 self._groups(items)
-                self.settle(rule.target, [i for i in items if self._rule_for(rule.target, i) is rule], rep)
-                after = page[-1]["name"] if page else None
-                self._mark(rule.name, fp, after or "", int(after is None))
-                if after is None:
-                    rep.setdefault("worked", []).append(rule.name)
+                self.settle(target, [i for i in items if getattr(self._rule_for(target, i), "name", None) in names], rep)
+                after = page[-1]["name"]
+                self.db.execute("insert or replace into pages values (?,?,?)", (lists, fp, after))
+            self.db.execute("delete from pages where lists=?", (lists,))
+            for n in names:
+                self._mark(n, prints[n], "", 1)
+            rep.setdefault("worked", []).extend(names)
         if only is None:
             self._made_before(rep)
         return rep
 
     def _made_before(self, rep: dict):
         """When the set of rules changed: every price the service made, once, for those their rule does not make now."""
-        fp = json.dumps(sorted([r.name, r.source, r.target, self._covers(r)] for r in self.rules.values())
-                        + sorted(r["name"] for r in self.raw if r["name"] not in self.rules))
+        fp = json.dumps(sorted([r.name, r.source, r.target, self._covers(r)] for r in self.rules.values()))
         after = self._at("", fp)
         while after is not None:
             if self.late():
@@ -563,10 +615,12 @@ class Service:
             self._mark("", fp, after or "", int(after is None))
 
     # ---------- what each rule says on the retailer's own screen (0.3.0)
-    WORDS = (("held", "Kept as set by hand"), ("last", "No rule works these out any more, and their last price stays on sale"),
-             ("ended", "Ended, because no rule works them out any more and the list has another price for them"),
-             ("none", "No price on this list, because the site refused it"),
-             ("old", "Not written, because the site refused it, so the earlier price stays"))
+    WORDS = (("held", "Kept as set by hand (to hand an item to this rule, delete that price)"),
+             ("last", "No rule gives these a new price now, and the last one stays on sale until you change it"),
+             ("ended", "Ended, as no rule gives these a price now and the list has another one for them"),
+             ("bare", "No price on the list now, as no rule gives these one"),
+             ("none", "No price on the list, as the site refused it (correct the item or set a price; the app tries again tomorrow)"),
+             ("old", "Still at the earlier price, as the site refused the new one (the app tries again tomorrow)"))
 
     def say(self) -> int:
         """Each rule's *What the service says*: why it does not run, or that it was worked out over its whole list; then the
@@ -575,11 +629,13 @@ class Service:
         why, n = {r["rule"]: r["why"] for r in self.refused}, 0
         for r in self.raw:
             name, note = r["name"], r.get("service_note") or ""
-            facts = {}
-            for kind, item in self.db.execute("select distinct kind, item from facts where rule=? order by item", (name,)):
-                facts.setdefault(kind, []).append(item)
-            tail = "".join(f" {words}: {', '.join(facts[k][:10])}{f' and {len(facts[k]) - 10} more' if len(facts[k]) > 10 else ''}."
-                           for k, words in self.WORDS if k in facts)
+            facts, tail = {}, ""
+            for kind, lst, item in self.db.execute("select distinct kind, list, item from facts where rule=? and kind<>'near' order by list, item", (name,)):
+                facts.setdefault((kind, lst), []).append(item)
+            for (kind, lst), got in sorted(facts.items(), key=lambda f: ([k for k, _ in self.WORDS].index(f[0][0]), f[0][1])):
+                tail += f" {dict(self.WORDS)[kind]}{'' if lst == r.get('target_price_list') else f', on {lst}'}: " \
+                        f"{', '.join(got[:10])}{f' and {len(got) - 10} more' if len(got) > 10 else ''}."
+            last = self.db.execute("select words from said where rule=?", (name,)).fetchone()
             if name in why:
                 first, tail = f"Not running: {why[name]}.", ""
             elif name in self.rules:
@@ -588,12 +644,11 @@ class Service:
                     if note.startswith("Running"):          # still being worked out: it keeps its words until that is done
                         continue
                     first, tail = "Running.", ""
-            elif swept and (note or tail):                  # a rule not switched on yet is left alone: someone is filling it in
+            elif swept and (tail or last):                  # one never switched on is left alone: someone is filling it in
                 first = "Switched off."
             else:
                 continue
             words = first + tail
-            last = self.db.execute("select words from said where rule=?", (name,)).fetchone()
             if words != note:
                 if last and last[0] == words and note.startswith(first):
                     continue                                # two copies of the service never write over each other's names
@@ -611,8 +666,14 @@ class Service:
     def work(self, feed, store) -> dict:
         """The rules, the feed first (a price changed now never waits for a backfill), the items, then any backfill."""
         self.load()
-        rep = report()
+        rep, events, self._read = report(), feed.events, set()
+
+        def in_time(limit=100, page=None):          # a cost file of thousands keeps no other retailer waiting past its share
+            self._read = set()
+            return ([], None, 0) if self.late() else events(limit, page)
+        feed.events = in_time
         out = {"refused": len(self.refused), "feed": F.poll(feed, store, self.handler)}
+        self._read = None
         self.expired(rep)
         self.moved(rep)
         out["backfill"] = self.backfill(rep=rep)

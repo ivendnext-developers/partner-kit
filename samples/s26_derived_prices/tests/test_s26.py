@@ -27,8 +27,8 @@ def rule(name="R", src="BUY", tgt="SELL", factor="1.5", offset="0", step="0.01",
 
 
 class FakeShop:
-    """Item prices, items, price lists and rules in memory, with the site's own check: two prices of one item that start on one
-    day are refused, ended or not. The service writes as "svc"; ``person`` edits as a person."""
+    """Item prices, items, price lists and rules in memory, with the site's own checks: two prices of one item that start on one
+    day are refused, ended or not, and so is a price that starts after its end. The service writes as "svc"; ``person`` edits as a person."""
 
     def __init__(self, rules, lists=None):
         self._rules = rules
@@ -91,7 +91,8 @@ class FakeShop:
         same = ("item_code", "uom", "price_list", "customer", "supplier", "batch_no", "packing_unit")
         if row["item_code"] in self.no or any(
                 o["name"] != row["name"] and all((o.get(k) or None) == (row.get(k) or None) for k in same)
-                and str(o["valid_from"]) == str(row["valid_from"]) for o in self.data.values()):
+                and str(o["valid_from"]) == str(row["valid_from"]) for o in self.data.values()) \
+                or row.get("valid_upto") and str(row["valid_from"]) > str(row["valid_upto"]):
             raise S.F.FeedError("417 ValidationError on Item Price")
 
     def say(self, rule, words):
@@ -324,7 +325,7 @@ class Folds(Base):
     """What the review found: an ended person's price, another rule's row, a re-enabled rule, a source row edited."""
 
     def test_an_ended_persons_price_does_not_block(self):
-        self.shop.put("SELL", "A", 13.0, name="s1", valid_upto="2026-10-01")
+        self.shop.put("SELL", "A", 13.0, name="s1", valid_from="2026-09-01", valid_upto="2026-10-01")
         self.shop.put("BUY", "A", 10.0, name="b1")
         self.event("b1")
         self.assertEqual({r["name"]: r["price_list_rate"] for r in self.shop.at("SELL")}, {"s1": 13.0, "ip003": "15.00"})
@@ -509,7 +510,7 @@ class Says(Base):
         self.assertEqual(self.svc.say(), 3)
         said = self.shop.said
         self.assertTrue(said["dup1"].startswith("Not running: 2 rules write SELL for the item group Dairy"))
-        self.assertEqual(said["all"], "Running: worked out over the whole list. Kept as set by hand: A.")
+        self.assertEqual(said["all"], "Running: worked out over the whole list. Kept as set by hand (to hand an item to this rule, delete that price): A.")
         self.svc.load()
         self.assertEqual(self.svc.say(), 0)                                # nothing new to say: nothing written
 

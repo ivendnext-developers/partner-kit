@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,6 +44,7 @@ import sync as S  # noqa: E402
 
 
 SHARE = 240       # seconds of one pass that one retailer's long work may take: the others wait for it
+SPARE = 120       # a page of work begun just before that share ends
 
 
 class NoUser(Exception):
@@ -89,8 +91,14 @@ class Service:
 
     def pass_all(self, seconds: float = 900) -> dict:
         """Every connected retailer this call claims (two copies never work one at once), each claim freed at its end."""
-        claimed, out = function.Claimed(self.store, seconds), {}
-        for site in claimed.sites():
+        claimed, out, ends = function.Claimed(self.store, seconds), {}, time.monotonic() + seconds
+        sites = claimed.sites()
+        random.shuffle(sites)               # so that no retailer always waits behind another's long work
+        for n, site in enumerate(sites):
+            if n and time.monotonic() > ends - min(SHARE + SPARE, seconds / 2):     # no time for one more: the next call's
+                for left in sites[n:]:
+                    claimed.release(left)
+                break
             try:
                 record = claimed.get(site)
                 out[site] = self.one(site, record) if record else {"state": "not_connected"}

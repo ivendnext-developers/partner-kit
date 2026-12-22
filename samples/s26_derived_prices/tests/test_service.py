@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "service"))
@@ -55,6 +56,20 @@ class Hosted(unittest.TestCase):
         self.assertEqual(sorted(out), ["a.example", "b.example"])
         self.assertEqual(seen, ["b.example"])
         self.assertFalse([k for k in json.load(open(os.path.join(self.tmp, "shops.json"))) if "|" in k])   # every claim freed
+
+    def test_no_retailer_is_begun_with_too_little_time_left_and_its_claim_is_freed(self):
+        for s in "abcd":
+            self.store.put(f"{s}.example", {"url": f"https://{s}.example", "secrets": {"user:x": "k:s"}})
+        svc, clock = A.Service(self.conf, store=self.store), [0.0]
+
+        def one(site, record):
+            clock[0] += A.SHARE                              # each has a share's worth of work
+            return {"refused": 0, "backfill": S.report(), "feed": {}}
+        svc.one = one
+        with mock.patch.object(A.time, "monotonic", lambda: clock[0]):
+            first = svc.pass_all(900)
+        self.assertEqual(len(first), 3)                      # 720 of 900 seconds: the fourth waits for the next call
+        self.assertFalse([k for k in json.load(open(os.path.join(self.tmp, "shops.json"))) if "|" in k])
 
 
 if __name__ == "__main__":
