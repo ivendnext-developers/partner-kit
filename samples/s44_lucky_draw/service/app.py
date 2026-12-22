@@ -10,11 +10,12 @@ On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "func
 answers presses.
 
 For the pressed campaign it reads, with the app's own integration user's key (that user's rights, never the pressing
-user's): the campaign, its days' submitted till sales (each sale's name, customer, customer group, total in the company's
-currency, date, time and till), the returns made against them, every till's walk-in customer and, when the campaign lists
-customer groups, the group tree. It counts each sale's entries (``draw.entries_of``). *Count entries* writes the counts on
-the campaign; *Draw winners* draws once, after the campaign's last day, and writes the results, the draw's record and
-*Drawn*. Every write carries the campaign's ``modified`` as read, so a press never writes over someone's edit, and a second
+user's): the campaign, its days' submitted till sales (each sale's name, kind, customer, customer group, total in the
+company's currency, date, time and till), the returns since its first day, the orders that replace another, every till's
+walk-in customer and, when the campaign lists customer groups, the group tree. It counts each sale's entries, an order
+once (``draw.orders_once``, ``draw.entries_of``). *Count entries* writes the counts on the campaign; *Draw winners* draws
+once, after the campaign's last day, and writes the results, the draw's record and *Drawn*. On a drawn campaign *Count
+entries* says whether the sales still give the entries it was drawn from, and writes nothing. Every write carries the campaign's ``modified`` as read, so a press never writes over someone's edit, and a second
 draw finds the campaign drawn (its status, or any part of a draw's record left on it) and writes nothing. A press reads for
 at most ``BUDGET_S`` seconds; past it, it writes nothing and the shop says the press did not answer in time.
 
@@ -30,6 +31,7 @@ LDW_PREFIX (default PP LDW; IVENDNEXT LDW for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import concurrent.futures
 import datetime
 import http.client
 import json
@@ -58,13 +60,16 @@ STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``mod
 READ_S = 6                           # one read may take this long, within BUDGET_S; the shop waits 10 seconds at most,
                                      # and a hosted function's cold start (about 2.5 s, APPF run 9) comes first
 SALE_FIELDS = ["name", "customer", "customer_group", "base_grand_total", "base_rounded_total", "posting_date",
-               "posting_time", "pos_profile"]
+               "posting_time", "pos_profile", "transaction_mode", draw.PREVIOUS]
+IN_BYTES = 2500                      # a long "in" list is cut by its bytes in the address: a site refuses a request line
+                                     # over 4,094 bytes, and the read's own fields and filters take about 1,000
+READERS = 6                          # reads at once
 EARN_PATH = "/ivendnext/earn"           # the till's line after Pay (extension point earn/1)
 EARN_BUDGET_S = 4.5                  # the earn subscription's 5 seconds, less the answer's way back
 EARN_READ_S = 2.0                    # one read inside the earn call
 EARN_CAMPAIGNS = 3                   # running campaigns read for one sale: the 5 seconds hold the sale and three
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
-NOT_SET_UP = ("Lucky draw is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
+NOT_SET_UP = ("Lucky draw is not set up yet: no key from your site has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
 REFUSED = ("Lucky draw may not read the sales or write the campaign. Ask your manager to check the app's user, its role "
            "and its API key.")
@@ -105,12 +110,16 @@ class Tenant:
     def __init__(self, base: str, key: str, secret: str, timeout: float = 3):
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
 
-    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None,
-              timeout: float | None = None) -> dict:
+    def url(self, path: str, query: dict | None = None) -> str:
         url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
         if query:
             url += "?" + urllib.parse.urlencode({k: json.dumps(v) if not isinstance(v, (str, int)) else v
                                                  for k, v in query.items()})
+        return url
+
+    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None,
+              timeout: float | None = None) -> dict:
+        url = self.url(path, query)
         req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
                                      headers={"Authorization": self._auth, "Accept": "application/json",
                                               "Content-Type": "application/json"})
@@ -149,6 +158,19 @@ def tenant_of(url: str, key: str) -> Tenant:
     """A shop's door from the key the shop's site handed over ("<api key>:<api secret>")."""
     api_key, _, api_secret = key.partition(":")
     return Tenant(url, api_key, api_secret)
+
+
+def chunks(names: list, size: int = IN_BYTES) -> list[list]:
+    """``names`` cut into lists that each take at most ``size`` bytes in an address (none: no list)."""
+    out, cur, n = [], [], 0
+    for v in names:
+        w = len(urllib.parse.quote_plus(json.dumps(v))) + 4         # the comma and the space after it
+        if cur and n + w > size:
+            out.append(cur)
+            cur, n = [], 0
+        cur.append(v)
+        n += w
+    return out + [cur] if cur else out
 
 
 def _warning(body: str) -> dict:
@@ -196,23 +218,42 @@ class Service:
             raise TenantError("the press ran out of time")
         return min(READ_S, rest)
 
-    def entries(self, door, rules: draw.Rules, t0: float) -> list:
-        """The campaign's entries, read from the shop as they stand now."""
-        sale_filters = [["docstatus", "=", 1], ["is_return", "=", 0], ["company", "=", rules.company],
-                        ["posting_date", "between", [rules.start.isoformat(), rules.end.isoformat()]]]
-        if rules.tills:
-            sale_filters.append(["pos_profile", "in", rules.tills])
-        sales = door.rows("POS Invoice", SALE_FIELDS, sale_filters, timeout=self.left(t0))
-        returns = door.rows("POS Invoice", ["return_against", "base_grand_total", "base_rounded_total"],
-                            [["docstatus", "=", 1], ["is_return", "=", 1], ["company", "=", rules.company],
-                             ["posting_date", ">=", rules.start.isoformat()]], timeout=self.left(t0))
-        walk_ins = {r.get("customer") for r in door.rows("POS Profile", ["name", "customer"], [], timeout=self.left(t0))
-                    if isinstance(r, dict) and r.get("customer")}
-        groups = None
-        if rules.groups:
-            groups = draw.groups_under(door.rows("Customer Group", ["name", "lft", "rgt"], [], timeout=self.left(t0)),
-                                       rules.groups)
-        return draw.entries_of(sales, returns, walk_ins, rules, groups)
+    @staticmethod
+    def together(calls: list) -> list:
+        """Each call's answer, in order, the calls made side by side; the first failure is raised."""
+        if not calls:
+            return []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(calls))) as pool:
+            return list(pool.map(lambda call: call(), calls))
+
+    def entries(self, door, rules: draw.Rules, t0: float) -> tuple[list, list]:
+        """(the campaign's entries, read from the shop as they stand now; the entries as the versions before 1.2.0 counted
+        them, every till document alone: a campaign they drew is still checked against its own count)."""
+        days = [["posting_date", "between", [rules.start.isoformat(), rules.end.isoformat()]]]
+        ours = [["docstatus", "=", 1], ["is_return", "=", 0], ["company", "=", rules.company]]
+        since = ["posting_date", ">=", rules.start.isoformat()]
+        till_lists = [[["pos_profile", "in", c]] for c in chunks(rules.tills)] or [[]]
+        returns, changes, tills, tree, *parts = self.together([
+            lambda: door.rows("POS Invoice", ["return_against", "base_grand_total", "base_rounded_total"],
+                              [["docstatus", "=", 1], ["is_return", "=", 1], ["company", "=", rules.company], since],
+                              timeout=self.left(t0)),
+            lambda: door.rows("POS Invoice", SALE_FIELDS,
+                              ours + [["transaction_mode", "=", "Order"], [draw.PREVIOUS, "is", "set"], since],
+                              timeout=self.left(t0)),
+            lambda: door.rows("POS Profile", ["name", "customer"], [], timeout=self.left(t0)),
+            lambda: door.rows("Customer Group", ["name", "lft", "rgt"], [], timeout=self.left(t0)) if rules.groups else None,
+            *[lambda f=f: door.rows("POS Invoice", SALE_FIELDS, ours + days + f, timeout=self.left(t0)) for f in till_lists]])
+        sales = [s for part in parts for s in part]
+        changes = changes + [s for s in sales if s.get("transaction_mode") == "Order" and s.get(draw.PREVIOUS)]    # one booked
+        # between the two reads is in this one alone
+        walk_ins = {r.get("customer") for r in tills if isinstance(r, dict) and r.get("customer")}
+        groups = draw.groups_under(tree, rules.groups) if rules.groups else None
+        outside = {r.get("name") for part in self.together([
+            lambda c=c: door.rows("POS Invoice", ["name"], [["docstatus", "=", 1], ["transaction_mode", "=", "Order"],
+                                                            ["name", "in", c]], timeout=self.left(t0))
+            for c in chunks(draw.first_versions(sales, changes))]) for r in part}
+        once = draw.orders_once(sales, changes, outside)
+        return draw.entries_of(once, returns, walk_ins, rules, groups), draw.entries_of(sales, returns, walk_ins, rules, groups)
 
     def run(self, door, sub: str, name: str, user: str) -> dict:
         t0 = self.clock()
@@ -223,7 +264,8 @@ class Service:
             if e.code == 404:
                 return _warning(GONE)
             raise
-        if sub == "draw" and draw.already_drawn(c):
+        drawn = draw.already_drawn(c)
+        if drawn and (sub == "draw" or not c.get("draw_fingerprint")):
             return draw.already_answer(c.get("drawn_on"), c.get("drawn_by"))
         rules = draw.rules_of(c)
         if isinstance(rules, str):
@@ -231,13 +273,16 @@ class Service:
         running = draw.today_at(c.get("hours_from_utc"), now) <= rules.end
         if sub == "draw" and running:
             return _warning(too_soon(rules.end))
-        entries = self.entries(door, rules, t0)
+        entries, as_before = self.entries(door, rules, t0)
+        if drawn:                       # the draw's record and its counts stay as the draw left them: nothing is written
+            return draw.drawn_answer(c, c["draw_fingerprint"] in (draw.fingerprint(entries),
+                                                                draw.fingerprint(as_before, draw.ALONE)))
         self.left(t0)                   # out of time after the reads: nothing is written
         sales, customers, n = len(entries), len({e[1] for e in entries}), sum(e[2] for e in entries)
         mark = draw.fingerprint(entries)
         body = {"counted_on": _now_text(now), "sales_counted": sales, "customers_counted": customers,
                 "entries_counted": n, "count_fingerprint": mark, "modified": c.get("modified")}
-        if sub == "count":              # a count after the draw writes the counts only: the draw's record stands
+        if sub == "count":
             answer = draw.count_answer(entries, rules.end if running else None)
         else:
             if not n:

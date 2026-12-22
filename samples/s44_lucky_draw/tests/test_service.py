@@ -74,6 +74,7 @@ def _match(row, filters):
     for f, op, v in filters:
         x = row.get(f)
         if op == "=" and x != v or op == "in" and x not in v or op == ">=" and not (x and x >= v) \
+                or op == "is" and v == "set" and not x \
                 or op == "between" and not (x and v[0] <= x <= v[1]):
             return False
     return True
@@ -100,6 +101,11 @@ class FakeTenant:
         if doctype != draw.CAMPAIGN or not self.c or name != self.c["name"]:
             raise app.TenantError("GET -> HTTP 404", 404)
         return copy.deepcopy(self.c)
+
+    def asked(self, *has):
+        """The one POS Invoice read whose filters hold every one of ``has`` (the reads are made side by side)."""
+        one, = [r for r in self.reads if r[0] == "POS Invoice" and all(f in r[2] for f in has)]
+        return one
 
     def rows(self, doctype, fields, filters, timeout=None):
         self._refused()
@@ -196,7 +202,7 @@ class ServiceTest(unittest.TestCase):
         t = FakeTenant(campaign(tills=[{"pos_profile": "POS-B"}]))
         self.press(self.service(t), "count")
         self.assertEqual((t.writes[0]["sales_counted"], t.writes[0]["entries_counted"]), (1, 3))
-        self.assertIn(["pos_profile", "in", ["POS-B"]], t.reads[0][2])
+        t.asked(["pos_profile", "in", ["POS-B"]])
 
     def test_s6_a_customer_group_takes_its_groups_below_it(self):
         t = FakeTenant(campaign(customer_groups=[{"customer_group": "Members"}]))
@@ -255,17 +261,22 @@ class ServiceTest(unittest.TestCase):
                                                  "one was drawn. The results are on the campaign.")
         self.assertEqual(sorted(r["customer"] for r in t.writes[0]["results"]), ["C1", "C5", "C6"])
 
-    def test_s12_a_count_after_the_draw_leaves_the_draws_record_as_it_was(self):
+    def test_s12_a_count_after_the_draw_changes_nothing_and_says_whether_the_sales_are_the_same(self):
         t = FakeTenant()
         svc = self.service(t)
         self.press(svc, "draw")
         drawn = copy.deepcopy(t.c)
+        out = self.press(svc, "count")
+        self.assertEqual((out["message"]["level"], out["message"]["body"]), ("info",
+                         "Drawn on 2026-11-01 06:00 UTC from 9 entries. Counted again now: the same sales, the same entries. "
+                         "Nothing was changed."))
         t.pos.append(sale("S12", "C9", 2000, day="2026-10-30"))   # a late till's sale arrives
-        self.press(svc, "count")
-        self.assertEqual(t.writes[1]["entries_counted"], 19)
-        for k in ("status", "drawn_on", "drawn_by", "draw_entries", "draw_fingerprint", "drawn_numbers", "results"):
-            self.assertEqual(t.c[k], drawn[k], k)
-        self.assertNotEqual(t.c["count_fingerprint"], t.c["draw_fingerprint"])
+        out = self.press(svc, "count")
+        self.assertEqual(out["message"]["body"], "Drawn on 2026-11-01 06:00 UTC from 9 entries. The sales are not the same now: "
+                         "one was brought back, changed, canceled or sent late, or a customer changed group. The draw stands. "
+                         "Check each winner's sale before you hand over the prize.")
+        self.assertNotIn("refresh", out)
+        self.assertEqual((t.c, len(t.writes)), (drawn, 1))
 
     def test_s13_a_rule_that_cannot_be_read_is_said_in_words_and_reads_no_sales(self):
         for c, words in ((campaign(spend_per_entry=0), "Fill the spend for one entry"),
@@ -317,12 +328,13 @@ class ServiceTest(unittest.TestCase):
     def test_s19_the_sales_read_asks_only_for_the_campaigns_submitted_till_sales(self):
         t = FakeTenant()
         self.press(self.service(t), "count")
-        (dt, fields, filters), (_, rfields, rfilters) = t.reads[0], t.reads[1]
-        self.assertEqual((dt, fields), ("POS Invoice", app.SALE_FIELDS))
+        _, fields, filters = t.asked(["posting_date", "between", ["2026-10-01", "2026-10-31"]])
+        self.assertEqual(fields, app.SALE_FIELDS)
         self.assertEqual(filters, [["docstatus", "=", 1], ["is_return", "=", 0], ["company", "=", "PP Co"],
                                    ["posting_date", "between", ["2026-10-01", "2026-10-31"]]])
-        self.assertEqual(rfields, ["return_against", "base_grand_total", "base_rounded_total"])
-        self.assertIn(["docstatus", "=", 1], rfilters)
+        _, fields, filters = t.asked(["is_return", "=", 1])
+        self.assertEqual(fields, ["return_against", "base_grand_total", "base_rounded_total"])
+        self.assertIn(["docstatus", "=", 1], filters)
 
     def test_s20_a_shop_that_does_not_answer_is_the_shops_timeout_sentence(self):
         class Down(FakeTenant):
@@ -342,7 +354,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(len(t.writes), 1)
 
     def test_s22_a_press_out_of_time_writes_nothing(self):
-        class Slow:                                             # every read takes 3 s on the press's own clock
+        class Slow:                                             # every read (four) takes 1.8 s on the press's own clock
             def __init__(self):
                 self.t = 0.0
 
@@ -353,7 +365,7 @@ class ServiceTest(unittest.TestCase):
 
         class SlowShop(FakeTenant):
             def rows(self, *a, **k):
-                clock.t += 3
+                clock.t += 1.8
                 return super().rows(*a, **k)
 
         t = SlowShop()
