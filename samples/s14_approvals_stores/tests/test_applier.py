@@ -45,6 +45,7 @@ class FakeDoor:
     def __init__(self, shape, listed=False):
         self.shape, self.n, self.writes, self.sales, self.listed, self.lose_next_step = shape, 0, [], [], listed, False
         self.taxed, self.item_taxes, self.asked = [], {}, []
+        self.left = []                                   # every answer that left the site
         self.data = {"Item": {"MILK": {"name": "MILK", "stock_uom": "Nos", "item_group": "Milk"}},
                      "Item Group": {g: {"name": g, "parent_item_group": p} for g, p in
                                     (("Milk", "Dairy"), ("Dairy", "Food"), ("Food", ""))},
@@ -59,6 +60,10 @@ class FakeDoor:
         for f in filters:
             field, op, value = f[-3:]
             v = row.get(field)
+            if op not in ("=", ">=", "<", "is"):
+                raise AssertionError(f"the stand-in does not answer {op}")
+            if op == "is" and bool(v) != (value == "set"):
+                return False
             if op == "=" and not (str(v if v is not None else "") == str(value)):
                 return False
             if op == ">=" and not (str(v or "") >= str(value)):
@@ -68,7 +73,9 @@ class FakeDoor:
         return True
 
     def doc(self, dt, name):
+        """The whole record, as the site answers it by name: every field it holds."""
         r = self.data.get(dt, {}).get(name)
+        self.left.append(dict(r) if r else None)
         return dict(r) if r else None
 
     def item_tax(self, item, rate, company, warehouse, category):
@@ -103,6 +110,11 @@ class FakeDoor:
         return out[:limit or None]
 
     def rows(self, dt, fields, filters, order=None, limit=0):
+        got = self._rows(dt, fields, filters, order, limit)
+        self.left.append(got)
+        return got
+
+    def _rows(self, dt, fields, filters, order, limit):
         if dt in ("POS Invoice", "Sales Invoice") and not fields[0].startswith("sum("):
             assert order == "creation desc"
             return self._tax_sales(dt, fields, filters, limit)
@@ -115,6 +127,10 @@ class FakeDoor:
         if self.listed and dt == self.shape.rule and "user_name" in fields:   # 1.3.0's rule has no such field: the site
             raise RuntimeError("417 Field not permitted in query: user_name")  # answers 417, as for any field it lacks
         got = [dict(r) for r in self.data.get(dt, {}).values() if self._ok(r, filters)]
+        assert all(f.startswith("uoms.") for f in fields if "." in f), fields       # a real site would send another table's values
+        if any(f.startswith("uoms.") for f in fields):    # a left join: one answer row a unit, one of blanks for an item with none
+            return [{f.split(".")[-1]: (u if f.startswith("uoms.") else r).get(f.split(".")[-1]) for f in fields}
+                    for r in got for u in r.get("uoms") or [{}]]
         return got if fields == ["*"] else [{k: r.get(k) for k in fields} for r in got]
 
     def insert(self, dt, body):
@@ -751,6 +767,181 @@ class Hosted(unittest.TestCase):
         out = self.H.Service(self.conf, store=self.store).pass_all(60)
         self.assertEqual(out, {"a.example": {"state": "no_user"}})
         self.assertEqual(self.store.sites(), ["a.example"])
+
+
+class _WhatLeaves:
+    """A price made for one customer, one supplier or one lot beside each general one: every figure as without them, and none
+    of them, and no customer's name, in any answer the service gets. A supplier's cost is a cost, without the supplier's name."""
+
+    NAMES = ("Acacia Hotel", "Baobab Cafe", "Coastal Dairies", "LOT-7", "Walk-in customer", "cashier@store.example", "ACACIA-REF")
+    THEIRS = (61.01, 62.02, 63.03, 41.01, 43.03)
+
+    def setUp(self):
+        super().setUp()
+        d = self.door
+        d.data["Item"]["MILK"].update(uoms=[{"uom": "Nos", "conversion_factor": 1}, {"uom": "Case", "conversion_factor": 12}],
+                                      customer_items=[{"customer_name": "Acacia Hotel", "ref_code": "ACACIA-REF"}],
+                                      supplier_items=[{"supplier": "Coastal Dairies"}])
+        d.data["POS Profile"]["Store A"].update(customer="Walk-in customer", applicable_for_users=[{"user": "cashier@store.example"}])
+
+    def theirs(self):
+        """Each one newer than the general price, so it would be the price in force if it were taken."""
+        d = self.door
+        return [d.price("SELL", 61.01, frm="2026-12-01", customer="Acacia Hotel"), d.price("SELL", 62.02, frm="2026-12-01", customer="Baobab Cafe"),
+                d.price("SELL", 63.03, frm="2026-12-01", batch_no="LOT-7"), d.price("SELL", 64.04, frm="2026-12-01", supplier="Coastal Dairies"),
+                d.price("BUY", 41.01, frm="2026-12-01", customer="Acacia Hotel"), d.price("BUY", 43.03, frm="2026-12-01", batch_no="LOT-7")]
+
+    def nothing_of_theirs_left(self):
+        said = json.dumps(self.door.left)
+        self.assertEqual([n for n in (*self.NAMES, *map(str, (*self.THEIRS, 64.04))) if n in said], [])
+
+    def raised(self, rate=110.0, **k):
+        r = self.door.request("Requested", rate, **k)
+        self.app.handle(r)
+        return {k: self.door.req(r).get(k) for k in (*A.FIGURES, "service_note")}
+
+    def test_every_figure_is_as_it_is_without_them_and_none_of_them_leaves(self):
+        before = self.raised()
+        self.assertEqual((before["price_now"], before["cost"], before["margin_pct"]), ("100.00", "70.00", "36.36"))
+        self.theirs()
+        self.door.left.clear()
+        self.assertEqual(self.raised(), before)
+        self.nothing_of_theirs_left()
+
+    def test_a_suppliers_cost_is_kept_and_the_supplier_is_not_named(self):
+        self.theirs()
+        self.door.price("BUY", 66.0, frm="2026-12-02", supplier="Coastal Dairies")
+        got = self.raised()
+        self.assertEqual((got["cost"], got["margin_pct"]), ("66.00", "40.00"))
+        self.nothing_of_theirs_left()
+
+    def test_only_a_customers_price_on_the_list_is_no_price_now(self):
+        del self.door.data["Item Price"]["p001"]
+        self.theirs()
+        self.assertIsNone(self.raised()["price_now"])
+        self.nothing_of_theirs_left()
+
+    def test_a_price_that_starts_later_or_has_ended_beside_theirs(self):
+        self.theirs()
+        self.door.price("SELL", 95.0, frm="2026-12-02", upto="2026-12-09")
+        self.door.price("SELL", 65.05, frm="2026-12-20", customer="Baobab Cafe")
+        self.door.price("SELL", 105.0, frm="2026-12-20")
+        self.assertEqual(self.raised()["price_now"], "100.00")
+        self.nothing_of_theirs_left()
+
+    def test_the_price_is_written_and_theirs_are_left_as_they_were(self):
+        theirs = self.theirs()
+        was = {n: dict(self.door.data["Item Price"][n]) for n in theirs}
+        r = self.door.request(self.YES, 110.0)
+        self.assertEqual(self.app.handle(r), "set")
+        self.assertEqual({n: self.door.data["Item Price"][n] for n in theirs}, was)
+        self.assertEqual([(x["price_list_rate"], x["valid_from"], x.get("valid_upto")) for x in self.door.rows_of("SELL")
+                          if x["name"] not in theirs], [(100.0, "2026-01-01", "2026-12-09"), ("110.00", TODAY, None)])
+        self.nothing_of_theirs_left()
+
+    def test_an_item_with_no_other_unit_and_one_the_site_does_not_give(self):
+        self.door.data["Item"]["MILK"]["uoms"] = []
+        self.assertEqual(self.app.item("MILK"), {"stock_uom": "Nos", "item_group": "Milk", "uoms": [{"uom": None, "conversion_factor": None}]})
+        self.assertEqual((self.app.item("GONE"), self.app.store(None), self.app.store("Gone")), ({}, {}, {}))
+        self.assertEqual(self.raised()["cost"], "70.00")
+
+
+class WhatLeavesInTheCompanyApp(_WhatLeaves, Base):
+    YES = "Approved"
+
+
+class WhatLeavesInTheStoreApp(_WhatLeaves, Base):
+    shape, YES = APS, "Store Approved"
+
+
+class _AStepOfTheRetailersOwn:
+    """The retailer's administrator adds a step before the app's own yes (*Area manager checked*), in the Workflow Builder: a
+    request waiting there is open and the retailer's, so the service leaves it alone; taken on, it ends as any other does."""
+
+    OWN = "Area manager checked"
+
+    def waiting(self, rate, **k):
+        r = self.door.request("Requested", rate, **k)
+        self.app.handle(r)
+        self.door.req(r).update(workflow_state=self.OWN, modified_by="area@x")
+        return r
+
+    def test_a_request_waiting_there_is_left_alone_and_the_next_one_is_worked_out(self):
+        r = self.waiting(110.0)
+        was, writes = dict(self.door.req(r)), len(self.door.writes)
+        for _ in range(3):
+            self.assertEqual(self.app.handle(r), "nothing")
+        self.app.rollout("2026-11-01")
+        self.assertEqual((self.door.req(r), len(self.door.writes)), (was, writes))
+        self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], 100.0)           # no price before the app's own yes
+        other = self.door.request("Requested", 120.0)
+        self.app.handle(other)
+        self.assertEqual((self.door.req(other)["price_now"], self.door.req(other)["margin_pct"]), ("100.00", "41.67"))
+
+    def test_a_step_after_the_last_one_keeps_the_tills_counted_and_the_price_as_it_is(self):
+        d = self.door
+        d.data["Retail Device Trust"]["T1"] = {"name": "T1", "status": "Enrolled", "device_label": "Till 1", "outlet_profile": "Store A",
+                                               "last_contact": "2026-12-01 08:00:00"}
+        r = d.request(self.YES, 110.0)
+        self.assertEqual(self.app.handle(r), "set")
+        self.app.rollout("2026-11-01")
+        self.assertEqual((d.req(r)["rollout_done"], d.req(r)["rollout_waiting"]), (0, 1))
+        d.req(r).update(workflow_state="Shelf label checked", modified_by="clerk@x")       # the retailer's own, after Price set
+        rows = d.rows_of("SELL")
+        self.assertEqual(self.app.handle(r), "nothing")
+        d.data["Retail Device Trust"]["T1"]["last_contact"] = f"{TODAY} 23:00:00"
+        self.app.rollout("2026-11-01")
+        self.assertEqual((d.req(r)["rollout_done"], d.req(r)["rollout_waiting"], d.req(r)["workflow_state"]), (1, 0, "Shelf label checked"))
+        self.assertEqual(d.rows_of("SELL"), rows)
+
+    def test_taken_on_it_ends_as_one_that_never_waited_there(self):
+        ends = []
+        for own in (False, True):
+            self.setUp()
+            r = self.waiting(110.0) if own else self.door.request("Requested", 110.0)
+            self.app.handle(r)
+            self.door.req(r).update(workflow_state=f"{self.shape.prefix} {self.YES}", modified_by="manager@x")
+            self.assertEqual(self.app.handle(r), "set")
+            ends.append(({k: self.door.req(r).get(k) for k in (*A.FIGURES, "workflow_state")},
+                         [(x["price_list_rate"], x["valid_from"], x.get("valid_upto")) for x in self.door.rows_of("SELL")]))
+        self.assertEqual(ends[0], ends[1])
+
+
+class AnOwnStepInTheCompanyApp(_AStepOfTheRetailersOwn, Base):
+    YES = "Approved"
+
+
+class AnOwnStepInTheStoreApp(_AStepOfTheRetailersOwn, Base):
+    shape, YES = APS, "Store Approved"
+
+    def test_its_yes_is_still_checked_for_the_floor(self):
+        self.door.data[APS.floor]["Milk"] = {"name": "Milk", "item_group": "Milk", "min_margin_pct": 40}
+        r = self.waiting(110.0)                                                             # 36.36%, under the 40% floor
+        self.door.req(r).update(workflow_state="IVENDNEXT APS Store Approved", modified_by="manager@x")
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertTrue(self.door.req(r)["service_note"].startswith(A.WAIT))
+        self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], 100.0)
+
+
+class Addresses(unittest.TestCase):
+    """The service's own reads, as sent: a retailer's site refuses a request line over 4,094 bytes."""
+
+    def test_the_longest_names_fit(self):
+        import app
+        sent = []
+
+        class Api:
+            def call(self, method, path, params=None, body=None):
+                sent.append(len(f"{method} {path}?{app.urllib.parse.urlencode(params or {})} HTTP/1.1"))
+                return {"data": []}
+        ap = A.Applier(app.Door(Api()), APS, "svc")
+        arabic, plain = "\u0633" * 70, "W" * 140
+        for name in (arabic, plain):
+            req = {"name": "R1", "item": name, "price_list": name, "store": name, "new_rate": 10, "workflow_state": APS.requested}
+            ap.figures(req, {"stock_uom": "Nos"}, TODAY)
+            ap.item(name), ap.other_stores(req)
+        self.assertGreater(len(sent), 10)
+        self.assertLess(max(sent), 4094)
 
 
 if __name__ == "__main__":

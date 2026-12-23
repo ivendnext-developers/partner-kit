@@ -18,7 +18,7 @@ What a partner usually changes:
 - **The layouts:** `layouts/layout_a.html`, `layout_b.html`, `layout_c.html`, and `layout_plain.html` for any other customer. Copy your market's tax lines and tax numbers into the plain one first.
 - **The logo:** replace `logo.png`.
 - **Which package:** install **one** of `branch_manifest.json` (the invoice picks the layout by customer) or `each_manifest.json` (a person picks it in the print dialog). They have the same app name, so a site can have only one of them. `price_list_manifest.json` installs beside either.
-- **The price list page:** `catalogue.py`, which reads general prices and each item's *Image* field; an item without one prints a gray box.
+- **The price list page:** `catalogue.py`, which reads general prices (never a price made for one customer, supplier or batch) and each item's *Image* field; an item without one prints a gray box.
 
 A changed layout needs a higher `version`.
 
