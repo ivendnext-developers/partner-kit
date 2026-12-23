@@ -19,7 +19,7 @@ Nothing to build: the Selling workspace in iVendNext Desk. The clerk or represen
 ## Limits
 - Each clerk or representative is a Desk user with the Sales User role: no starter profile carries it, so add it to the person.
 - A Desk quotation is not the till's quote: the till lists only the quotes it saved (the card *quote-at-the-till*).
-- An order ships from the warehouse it names; to send it to the store of the customer's district, add Call-centre orders by district (the card *call-centre-orders-by-district*).
+- An order ships from the warehouse it names; to send it to the store of the customer's district, add Call-centre orders (the card *call-centre-orders-by-district*).
 - Credit limits: the card *account-customers-and-credit-limits*.
 - Not run.
 

@@ -122,9 +122,10 @@ Limits to tell the customer:
 | `send_fields`, as small as the work allows | the consent text is built from it, and a change clears the consent |
 | roles that may press | re-checked on the server at every press, with the record's state and every condition |
 
-A service that **writes the pressed record** (S35, [Call-centre orders by district](call_centre_orders.md)) goes through iVendNext's save, which has four effects:
+A service that **writes the pressed record** (S35, [Call-centre orders](call_centre_orders.md)) goes through iVendNext's save, which has five effects:
 
 - The save replaces a table whole, so send every row back as you read it.
+- A record opened by its name, and the answer to a `PUT`, hold everything on it, the customer's phone and address too. To receive only what you use, [read and save it by name](call_centre_orders.md#read-and-save-an-order-without-receiving-its-customer).
 - A sales order's save reads its customer and the customer's addresses with a rights check, so the app's user needs read on Customer and Address.
 - iVendNext saves a draft whose lines name a group warehouse, and refuses it only at submit. Check a warehouse before you write it.
 - A bundle's parts (`packed_items`) keep their warehouse unless you write them too.

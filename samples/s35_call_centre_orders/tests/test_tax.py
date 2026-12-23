@@ -171,6 +171,10 @@ class TaxTest(unittest.TestCase):
         self.assertEqual(set(self.tenant.writes[0][1]), {"taxes", "modified"})
         self.assertEqual(self.press()[1]["message"]["title"], "Already with its store")
 
+    def test_t14b_a_repair_the_site_refuses_is_said_as_not_saved(self):
+        m = self.given(order(at=WEST, tax=T5, rows=("East tax",)), refuse_write=(417, "MandatoryError"))
+        self.assertEqual((m["body"], self.tenant.writes), (app.NOT_SAVED, []))      # never *press Send to store again*, for ever
+
     def test_t15_an_edit_saved_meanwhile_stands(self):
         for o in (order(), order(at=WEST, tax=T5)):
             m = self.given(o, edit_before_write=1)
