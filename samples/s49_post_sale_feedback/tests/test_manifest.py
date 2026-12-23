@@ -86,6 +86,7 @@ class ManifestTest(unittest.TestCase):
         for key in ("reports", "workspaces", "number_cards", "print_formats", "registered_applications"):
             seen |= {x["name"] for x in self.m.get(key) or []}
         seen |= {r for a in self.m.get("desk_actions") or [] for r in a.get("roles") or []} | set()
+        self.assertEqual(en.get(self.m["prefix"]), self.m["title"])        # the heading of the app's own side menu
         self.assertEqual(sorted(seen - set(en)), [])
         self.assertTrue(all(w and not w.startswith(self.m["prefix"]) for w in en.values()))
 
