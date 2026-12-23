@@ -84,6 +84,8 @@ CANARIES = [
      "test_copies.TwoCopies.test_a_hand_price_that_only_the_other_copy_knew_is_deleted"),
     ("a trade price places the deleted hand price it was made from", S, "                if rule.source in self.targets:", "                if False:",
      "test_copies.TwoCopies.test_a_deleted_hand_price_that_a_trade_price_was_made_from"),
+    ("a list being read is read to its end first", S, "                and all(self._at(n, prints[n]) is None for n in self.rules):", "                and (self.db.execute(\"delete from pages\") or True):",
+     "test_copies.TwoCopies.test_a_long_list_is_read_to_its_end_while_other_prices_are_deleted"),
     ("only one that it cannot place does", S, "        if set(deleted) - known - set(found):", "        if names:",
      "test_copies.TwoCopies.test_a_hand_price_that_only_the_other_copy_knew_is_deleted"),
     ("a page of events is worked at once", S, "return (self.page(got[0], store), *got[1:]) if limit > 1 else got", "return got",

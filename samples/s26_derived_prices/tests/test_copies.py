@@ -23,14 +23,15 @@ from test_s26 import TODAY, Base, Events, FakeShop, NoEvents, day, general, rule
 
 
 class Cut(S.Service):
-    """A pass whose time is up once it has written ``cut`` prices."""
-    cut = None
+    """A pass whose time is up once it has written ``cut`` prices, or read ``pages`` pages of a list."""
+    cut = pages = None
 
     def late(self):
-        return self.cut is not None and len(self.shop.writes) - self.began >= self.cut
+        return self.cut is not None and len(self.shop.writes) - self.began >= self.cut or \
+            self.pages is not None and len(self.shop.pages) - self.turned >= self.pages
 
     def work(self, feed, store):
-        self.began = len(self.shop.writes)
+        self.began, self.turned = len(self.shop.writes), len(self.shop.pages)
         return super().work(feed, store)
 
 
@@ -60,9 +61,9 @@ class TwoCopies(unittest.TestCase):
             self.go(c)
         self.right()
 
-    def go(self, copy, cut=None, at=None, do=None, marks=True, changed=()):
+    def go(self, copy, cut=None, at=None, do=None, marks=True, changed=(), pages=None):
         svc = Cut(self.shop, self.dbs[copy], today=TODAY, marks=self.table if marks else None)
-        svc.cut, real, n = cut, self.shop.update, [0]
+        svc.cut, svc.pages, real, n = cut, pages, self.shop.update, [0]
 
         def update(name, fields):
             n[0] += 1
@@ -192,6 +193,13 @@ class TwoCopies(unittest.TestCase):
         self.go("B", changed=["hand"])
         self.assertEqual((self.shop.sells("I007"), self.shop.sells("I007", "WHOLESALE")), ("15.00", "13.50"))
         self.assertLess(self.shop.reads - reads, 15)
+
+    def test_a_long_list_is_read_to_its_end_while_other_prices_are_deleted(self):
+        """A price deleted that no copy knew, a customer's perhaps, in every pass: the changed rule's list is right all the same."""
+        self.factor("1.6")
+        for n in range(4):                                       # a page a pass: 450 items are three
+            self.go("A", pages=1, changed=[f"gone{n}"])
+        self.assertEqual((self.wrong(right="16.00"), self.wrong("WHOLESALE", "14.40")), (0, 0))
 
     def test_an_ordinary_change_and_a_quiet_minute(self):
         self.factor("1.6")

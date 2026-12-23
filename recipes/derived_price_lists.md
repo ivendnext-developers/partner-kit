@@ -52,7 +52,7 @@ The service refuses and reports three kinds of rule: a rule whose lists are in t
 - **Tills take it at their next sync.** An offline till sells at the list it has.
 - **Only the item price rows.** A promotion or a member discount still applies on top, as always.
 - **Prices for everyone only.** A price for one customer, one supplier or one batch is not derived, and the service never reads it.
-- **One copy of the service per retailer.** Two running at once can both write a new row before either sees the other's.
+- **One copy of the service at a time per retailer.** Two at work at once can both write a new row before either sees the other's. If you run several copies, let one at a time claim a retailer, as S26's hosted form does.
 - **A person's price is kept.** It is never silently replaced; the rule names it, and the retailer decides. An end date, or deleting it, hands the item back to the rule.
 - **The decimal places are the rule's.** Set them to the retailer's currency precision.
 - **The minimum wins over the step.** A minimum (*never below*) of 4.99 with a step of 1 gives 4.99 when the worked-out price is lower.

@@ -528,7 +528,7 @@ class Service:
     def changed(self, names, deleted=()) -> dict:
         """Some price rows changed, or are gone (``deleted``): every item they touch, now or before, is worked out again. A deleted
         row names no item, and what this copy of the service has noted of it may be in another copy's folder: when nothing here
-        places it, every list is read again, as after a restart. It may have been a person's price, and its item waits for the rule."""
+        places it, every list is read once more (``backfill``), as after a restart. It may have been a person's price, and its item waits for the rule."""
         rep, names, known = self._rep or report(), sorted(set(names)), set()
         if not names:
             return rep
@@ -547,8 +547,7 @@ class Service:
                 known.add(row)
         found = self.shop.by_name(names)
         if set(deleted) - known - set(found):
-            self.db.execute("delete from backfill where rule<>''")
-            self.db.execute("delete from pages")
+            self.db.execute("insert or replace into place values ('again', '1')")
         for row in found.values():
             for lst in {r.target for r in self.rules.values() if r.source == row["price_list"]} | ({row["price_list"]} & self.targets):
                 work.setdefault(lst, set()).add(row["item_code"])
@@ -645,6 +644,10 @@ class Service:
         if only is None:      # a rule that is off or refused keeps no price as set by hand
             self.db.execute(f"delete from facts where kind='held' and rule not in ({','.join('?' * len(self.rules))})", tuple(self.rules))
         prints = self.prints
+        if only is None and self.db.execute("select 1 from place where what='again'").fetchone() \
+                and all(self._at(n, prints[n]) is None for n in self.rules):      # a list being read is read to its end first
+            self.db.execute("delete from backfill where rule<>''")
+            self.db.execute("delete from place where what='again'")
         new: dict[tuple, list] = {}           # the rules to work out, by their two lists: a list's pages are read once for all
         for r in self.rules.values():
             if only in (None, r.name) and self._at(r.name, prints[r.name]) is not None:
