@@ -173,6 +173,10 @@ class PageTest(unittest.TestCase):
         self.assertEqual([out["seen"][n]["focused"] for n in (2, 4, 5, 6)], ["scan"] * 4)
         self.assertEqual((out["seen"][6]["note"], out["seen"][6]["result"][0]), ("", "93.8% right"))        # a second tap says nothing new
 
+    def test_a_scan_with_the_cursor_nowhere_goes_to_the_scan_box(self):
+        out = page([["key", "4"], ["key", "4", "BUTTON"], ["key", "4", "INPUT"], ["key", " ", "BUTTON"], ["key", "Tab"]])
+        self.assertEqual([s["focused"] for s in out["seen"]], ["scan", "scan", "nowhere", "nowhere", "nowhere"])
+
     def test_a_store_with_no_label_format_keeps_its_round_until_it_has_one(self):
         none = dict(ROUND, labels=0, no_format=1, note="No label list was made.")
         out = page([["scan", "5000001"], ["tap", "right"], ["tap", "done"], ["tap", "done"]],

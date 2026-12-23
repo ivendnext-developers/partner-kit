@@ -417,6 +417,17 @@ class RoundTest(unittest.TestCase):
         self.assertEqual((self.done()["round"]["labels"], len(self.lists())), (1, 1))
         self.assertNotIn("|", "".join(store.sites()))
 
+    def test_a_call_that_names_no_site_is_refused_and_asks_the_store_for_none(self):
+        class Table(app.shops.FileStore):                       # the hosting's table refuses an empty name
+            def get(self, site):
+                assert site, "an empty name"
+                return super().get(site)
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_slp", "SLP_PREFIX": "PP SLP", "IVN_SHOPS_FILE": "x"},
+                          store=Table(os.path.join(tempfile.mkdtemp(), "shops.json")), now=lambda: self.now)
+        self.assertEqual(svc.handle("POST", "/slp/desk/", {"X-iVendNext-Test": "1"}, b"{}")[0], 401)
+        nobodys = app.session.make_session("x", "", "a", self.now)
+        self.assertEqual(json.loads(svc.handle("POST", "/slp/api/find", {}, json.dumps({"t": nobodys}).encode())[1])["state"], "late")
+
     def test_each_person_has_a_round_of_their_own(self):
         self.check("B", "Right")
         self.t = self.call("open", ctx=context(self.now, user="ben@chain.example.com"))["t"]

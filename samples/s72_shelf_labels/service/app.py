@@ -513,7 +513,7 @@ class Service:
         if not self.app:
             return ([self.secret] if self.secret else [], self.tenant) if site == self.site else ([], None)
         record = self.store.get(site) if shops.site_of(site) else None
-        door = self.door(site)
+        door = self.door(site) if record else None               # a site nobody connected is never looked up again
         if door is not None:
             door.timeout = PAGE_S
         return [k.decode() if isinstance(k, bytes) else k for k in shops.secrets_for(record, f"{self.app}:sub:desk")], door

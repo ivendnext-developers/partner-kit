@@ -31,6 +31,10 @@ It adds nothing to the till.
 
 5. **Check the labels on the shelf.** Open Desk, search *Partner page*, choose **Open Partner page** and open *Shelf price check* (bookmark it on each handheld). Scan a label, tap what you see, and tap **Done** at the end.
 
+   ![A label scanned on a phone: the item, its price before promotions with its unit, and the four answers](../samples/s72_shelf_labels/screenshots/04_check_scan.png)
+
+   ![What Done says: the share of labels that were right, and how many labels are on a list to print](../samples/s72_shelf_labels/screenshots/05_check_done.png)
+
 ## The check
 
 **The price beside the label is the hard part.** `price_check` is the call made for a scanned label, and on 26.12.0 it refuses an app's user. Two reads do work there:
@@ -50,6 +54,8 @@ Use one function for the lists and the check. With two, a label could be printed
 **What a round printed is a label too.** A price typed wrong, printed by a round and put right before the next pass leaves nothing among the changes. So the hourly pass counts a round's label as the item's newest where its price differs from the last one listed.
 
 **Every check has a key of its own,** made on the device before it is sent, and a unique field on the record: a check sent twice is kept once. A check made before **Done** and sent after it opens its round again.
+
+**Keep the cursor for the scanner.** A scanner types where the cursor is. Put it back in the scan box after every button, and send the first key typed outside a box there too: a second tap where a button stood takes the cursor away, and the next scan would go nowhere.
 
 **A round nobody ended** is ended by the hourly pass, two hours after its last check arrived. The pass does this before it looks at prices, so it happens on a day with no price change too.
 

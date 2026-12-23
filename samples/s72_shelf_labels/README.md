@@ -31,6 +31,10 @@ A page in iVendNext Desk, for any Desk user, on a handheld in its browser or on 
 2. **Tap one:** **Label is right**; **Label is wrong**, then type the price on the label and **Save**; **No label**; or **Promotion or markdown tag**. A label nobody answered waits under **Not answered**, and **Take back** undoes a slip.
 3. **Done**, once. The page says how many labels were compared, how many were right, how often the till charges more than the label, and how many labels are on a list to print.
 
+![A label scanned on a phone: the item, its price before promotions with its unit, and the four answers; under it the round's checks, each with Take back](screenshots/04_check_scan.png)
+
+![What Done says: the share of labels that were right, how often the till charges more, and how many labels are on a list to print](screenshots/05_check_done.png)
+
 What it counts, and what it does not:
 
 - **The rate** is right ÷ (right + wrong), of the labels they chose to check. It is not the rate of the store. Every scan is one label: an item on two shelves is two labels.
@@ -40,6 +44,8 @@ What it counts, and what it does not:
 - **The list** holds the wrong and missing labels that stand, at the till's price at **Done**. Done twice makes one list. It is marked **Shelf check** on the label list, and it leaves *Price changes up to* blank: that field is where the store's next hourly list starts, so a round never hides a price change.
 - **A round** is one person's, at one store. It ends at **Done**, or two hours after its last check reached iVendNext, when the hourly pass ends it and makes its list.
 - **With no signal** a check waits on the device. **Send again** sends it, and a check made before **Done** and sent after it is added up in its own round.
+
+![The label list of one store: the round's lists marked Shelf check, the hourly ones marked Price changes](screenshots/06_two_marks.png)
 
 Two reports read the checks: *Shelf price checks by store* (one line a round, with its rate) and *Shelf labels found wrong* (which items, where, by how much).
 
@@ -128,6 +134,11 @@ The tests: `python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 't
 The app's prefix is a setting (`SLP_PREFIX`). `tools/manifest/rename.py` makes your copy in one step. The app keeps its shelf price checks on the retailer's site; `tools/deploy/copy_records.py` moves them to a copy's record types.
 
 ## Versions
+
+### 0.5.1
+
+- A scan is never lost when the cursor is outside the scan box (after a second tap where a button stood): the first key typed goes to the box. The service alone; the manifest stays 0.5.0.
+- A call that names no site is refused (401) and no longer ends in an error.
 
 ### 0.5.0
 
