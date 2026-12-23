@@ -109,6 +109,7 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 - **A store's own walk-in customer is on no list.** Up to 0.2.0 only the customer named on a till's POS Profile was left out, and the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, everybody nobody knew was one customer with a great many visits, on every list of frequent visitors. The first night after the update takes that customer's activity and memberships away.
 - **An order cancelled whole at the till is no visit.** It counted as a visit of 0.00 and as the customer's last visit. The order and its cancel are now both left out, and the last visit is the one before; a customer with nothing else has no activity and leaves every list, a paused one too. A list by last visit can gain a customer that night: the cancelled order had made them look recent. This reaches a site not yet updated too, at the first night after the new service.
+- *Members now* on a paused segment follows whoever leaves it at night; it kept the old number. An erased customer's activity that the site was slow to delete is asked for again within the hour, not the next night.
 - **The app's role reads Warehouse.** That is a new right, so the retailer agrees to it once, at the update. On a site not updated, the tills' own customers alone are left out, as before.
 - The workflow did not change, so an update keeps the steps the retailer added. In a copy, take `seg.py` and `service/app.py` again and add the right to your manifest.
 
