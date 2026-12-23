@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_rpr",
  "prefix": "PP RPR",
- "title": "Repairs by serial number",
- "version": "0.1.4",
+ "title": "Repairs",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "An electronics or phone store's repairs and services, kept in Desk against each unit's serial number. Each PP RPR Repair holds the serial (its item and its warranty date read from the serial, read only), what kind of job it is (Repair, Service, Test only or Recall work), the customer with their phone (the customer's Phone Number, or the Mobile No set in Desk where the till holds none; read only), the store that took the unit in, the day, the date it is promised for, the fault the customer reports and the unit's condition and accessories at intake; then the tests run and their results, the work done, the technician and the parts fitted, each with its own serial where it has one. A workflow moves it Received, In repair, Ready to collect and Collected, or Cancelled; once Collected or Cancelled, a save rule stops its serial, customer, dates, fault, tests, work and parts from changing, so the unit's history holds. The repair slip prints under the retailer's own letter head, with a tag for the unit. Every repair shows under its serial number, its customer and the sale that paid for it; the report Open repairs lists the repairs not yet collected, by the date promised. A field on Stock Entry, Repair, names the repair whose parts a Material Issue takes out of stock. The lock is on from the install. The app moves no money and changes no stock, and calls nothing outside: no service, no outside address.",
+ "description": "A store's repairs and services, kept in Desk against each unit's serial number. Each repair holds the serial (its item and its warranty date read from the serial, read only), what kind of job it is (Repair, Service, Test only or Recall work), the customer with their phone (the customer's Phone Number, or the Mobile No set in Desk where the till holds none; read only), the store that took the unit in, the day, the date it is promised for, the fault the customer reports and the unit's condition and accessories at intake; then the tests run and their results, the work done, the technician and the parts fitted, each with its own serial where it has one. A workflow moves it Received, In repair, Ready to collect and Collected, or Cancelled. A unit sent on to its maker or a repair centre goes to At the repair centre and back: where it went, when, the day it is due back and their reference; the person who took it in gets one bell in Desk the day after it was due back, if it is still away. Once Collected or Cancelled, a save rule stops its serial, customer, dates, fault, tests, work and parts from changing, so the unit's history holds; the workflow marks it finished, so a step the retailer adds after that keeps it finished. The repair slip prints under the retailer's own letter head, with a tag for the unit. Every repair shows under its serial number, its customer and the sale that paid for it; the report Open repairs lists the repairs not yet collected, by the date promised, for store staff and for whoever keeps stock. A field on Stock Entry, Repair, names the repair whose parts a Material Issue takes out of stock. The lock is on from the install. The app moves no money and changes no stock, and calls nothing outside: no service, no outside address.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -117,7 +117,7 @@
      "write": 0,
      "create": 0,
      "delete": 0,
-     "report": 0,
+     "report": 1,
      "export": 0,
      "share": 0,
      "print": 0,
@@ -146,7 +146,8 @@
      "bold": 1,
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "The unit's serial number or IMEI, as iVendNext keeps it. Every repair of the unit shows under it."
+     "description": "The unit's serial number or IMEI, as iVendNext keeps it. Every repair of the unit shows under it.",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "item_code",
@@ -182,7 +183,8 @@
      "reqd": 1,
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "Recall work is a unit brought back because its maker recalled it."
+     "description": "Recall work is a unit brought back because its maker recalled it.",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "col1",
@@ -195,7 +197,8 @@
      "label": "Customer",
      "options": "Customer",
      "in_standard_filter": 1,
-     "description": "Whose unit it is. Leave it blank for a unit of your own stock."
+     "description": "Whose unit it is. Leave it blank for a unit of your own stock.",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "customer_name",
@@ -229,7 +232,8 @@
      "options": "Warehouse",
      "reqd": 1,
      "in_standard_filter": 1,
-     "description": "The store that took the unit in and hands it back."
+     "description": "The store that took the unit in and hands it back.",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "store_name",
@@ -244,13 +248,15 @@
      "label": "Received on",
      "default": "Today",
      "reqd": 1,
-     "in_list_view": 1
+     "in_list_view": 1,
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "ready_by",
      "fieldtype": "Date",
      "label": "Ready by",
-     "description": "The date promised to the customer."
+     "description": "The date promised to the customer.",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "intake_section",
@@ -262,13 +268,15 @@
      "fieldtype": "Small Text",
      "label": "Fault reported",
      "reqd": 1,
-     "description": "In the customer's words."
+     "description": "In the customer's words.",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "condition",
      "fieldtype": "Small Text",
      "label": "Condition and accessories",
-     "description": "What the unit came in with and how it looked: a cracked corner, with its charger, no SIM card."
+     "description": "What the unit came in with and how it looked: a cracked corner, with its charger, no SIM card.",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "tests_section",
@@ -279,7 +287,8 @@
      "fieldname": "tests",
      "fieldtype": "Table",
      "label": "Tests",
-     "options": "PP RPR Test"
+     "options": "PP RPR Test",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "work_section",
@@ -290,18 +299,21 @@
      "fieldname": "work_done",
      "fieldtype": "Small Text",
      "label": "Work done",
-     "description": "As the slip will tell the customer. When the unit could not be repaired, say so here."
+     "description": "As the slip will tell the customer. When the unit could not be repaired, say so here.",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "technician",
      "fieldtype": "Data",
-     "label": "Technician"
+     "label": "Technician",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "parts",
      "fieldtype": "Table",
      "label": "Parts fitted",
-     "options": "PP RPR Part"
+     "options": "PP RPR Part",
+     "read_only_depends_on": "eval:doc.finished_as"
     },
     {
      "fieldname": "handover_section",
@@ -326,6 +338,14 @@
      "fieldtype": "Small Text",
      "label": "Notes",
      "description": "For the store only: never printed."
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     }
    ]
   }
@@ -341,6 +361,55 @@
    "depends_on": "eval:doc.purpose == \"Material Issue\"",
    "allow_on_submit": 1,
    "description": "The repair whose parts this Material Issue takes out of stock. Optional."
+  },
+  {
+   "dt": "PP RPR Repair",
+   "fieldname": "sent_section",
+   "fieldtype": "Section Break",
+   "label": "Sent to a repair centre",
+   "insert_after": "parts"
+  },
+  {
+   "dt": "PP RPR Repair",
+   "fieldname": "sent_to",
+   "fieldtype": "Data",
+   "label": "Sent to",
+   "insert_after": "sent_section",
+   "description": "The maker or repair centre the unit goes on to. Fill this and Due back, save, then press Send away under Actions.",
+   "read_only_depends_on": "eval:doc.finished_as"
+  },
+  {
+   "dt": "PP RPR Repair",
+   "fieldname": "due_back",
+   "fieldtype": "Date",
+   "label": "Due back",
+   "insert_after": "sent_to",
+   "description": "The day they promised it back. If it is still away the day after, iVendNext Desk tells the person who took the unit in. For a second trip, type the new day before you press Send away.",
+   "read_only_depends_on": "eval:doc.finished_as"
+  },
+  {
+   "dt": "PP RPR Repair",
+   "fieldname": "sent_column",
+   "fieldtype": "Column Break",
+   "label": "",
+   "insert_after": "due_back"
+  },
+  {
+   "dt": "PP RPR Repair",
+   "fieldname": "sent_on",
+   "fieldtype": "Date",
+   "label": "Sent on",
+   "insert_after": "sent_column",
+   "read_only_depends_on": "eval:doc.finished_as"
+  },
+  {
+   "dt": "PP RPR Repair",
+   "fieldname": "their_reference",
+   "fieldtype": "Data",
+   "label": "Their reference",
+   "insert_after": "sent_on",
+   "description": "The repair centre's own number for this job.",
+   "read_only_depends_on": "eval:doc.finished_as"
   }
  ],
  "workflows": [
@@ -352,27 +421,40 @@
     {
      "state": "PP RPR Received",
      "allow_edit": "Sales User",
-     "workflow_builder_id": "1"
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
     },
     {
      "state": "PP RPR In repair",
      "allow_edit": "Sales User",
-     "workflow_builder_id": "2"
+     "workflow_builder_id": "2",
+     "update_field": "finished_as"
+    },
+    {
+     "state": "PP RPR At the repair centre",
+     "allow_edit": "Sales User",
+     "workflow_builder_id": "6",
+     "update_field": "finished_as"
     },
     {
      "state": "PP RPR Ready to collect",
      "allow_edit": "Sales User",
-     "workflow_builder_id": "3"
+     "workflow_builder_id": "3",
+     "update_field": "finished_as"
     },
     {
      "state": "PP RPR Collected",
      "allow_edit": "Sales User",
-     "workflow_builder_id": "4"
+     "workflow_builder_id": "4",
+     "update_field": "finished_as",
+     "update_value": "Collected"
     },
     {
      "state": "PP RPR Cancelled",
      "allow_edit": "System Manager",
-     "workflow_builder_id": "5"
+     "workflow_builder_id": "5",
+     "update_field": "finished_as",
+     "update_value": "Cancelled"
     }
    ],
    "transitions": [
@@ -423,6 +505,34 @@
      "allowed": "Sales Manager",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-6"
+    },
+    {
+     "state": "PP RPR Received",
+     "action": "PP RPR Send away",
+     "next_state": "PP RPR At the repair centre",
+     "allowed": "Sales User",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-7",
+     "condition": "doc.sent_to and doc.due_back",
+     "condition_words": "Sent to and Due back are filled"
+    },
+    {
+     "state": "PP RPR In repair",
+     "action": "PP RPR Send away",
+     "next_state": "PP RPR At the repair centre",
+     "allowed": "Sales User",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-8",
+     "condition": "doc.sent_to and doc.due_back",
+     "condition_words": "Sent to and Due back are filled"
+    },
+    {
+     "state": "PP RPR At the repair centre",
+     "action": "PP RPR Back from repair centre",
+     "next_state": "PP RPR In repair",
+     "allowed": "Sales User",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-9"
     }
    ],
    "workflow_data": [
@@ -464,6 +574,14 @@
      "position": {
       "x": 640,
       "y": 560
+     }
+    },
+    {
+     "id": "6",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": -460
      }
     },
     {
@@ -657,6 +775,102 @@
      "targetHandle": "top",
      "updatable": true,
      "animated": true
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 140,
+      "y": -200
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "6"
+     }
+    },
+    {
+     "id": "edge-1-action-7",
+     "type": "transition",
+     "source": "1",
+     "target": "action-7",
+     "sourceHandle": "top",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-7-6",
+     "type": "transition",
+     "source": "action-7",
+     "target": "6",
+     "sourceHandle": "top",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-8",
+     "type": "action",
+     "position": {
+      "x": 480,
+      "y": -200
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "6"
+     }
+    },
+    {
+     "id": "edge-2-action-8",
+     "type": "transition",
+     "source": "2",
+     "target": "action-8",
+     "sourceHandle": "top",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-8-6",
+     "type": "transition",
+     "source": "action-8",
+     "target": "6",
+     "sourceHandle": "top",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-9",
+     "type": "action",
+     "position": {
+      "x": 740,
+      "y": -200
+     },
+     "data": {
+      "from_id": "6",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-6-action-9",
+     "type": "transition",
+     "source": "6",
+     "target": "action-9",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-9-2",
+     "type": "transition",
+     "source": "action-9",
+     "target": "2",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
     }
    ]
   }
@@ -683,7 +897,11 @@
     "tests",
     "work_done",
     "technician",
-    "parts"
+    "parts",
+    "sent_to",
+    "sent_on",
+    "due_back",
+    "their_reference"
    ],
    "message": "This repair is closed: its unit, customer, fault, tests, work and parts stay as they were. Take a new repair for the serial instead."
   }
@@ -693,7 +911,25 @@
    "name": "PP RPR Repair slip",
    "doc_type": "PP RPR Repair",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}{% if state.endswith(\" Cancelled\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this repair was not done.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(doc.kind) }} · {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.item_name or doc.item_code or \"\" }} · {{ _(\"Serial number\") }} {{ doc.serial_no }}{% if doc.warranty_until %} · {{ _(\"Warranty until\") }} {{ doc.get_formatted(\"warranty_until\") }}{% endif %}</p>\n<p style=\"margin: 0 0 8px;\">{% if doc.customer_name %}{{ doc.customer_name }} · {% endif %}{{ _(\"Taken in at\") }} {{ doc.store_name or doc.store or \"\" }} · {{ doc.get_formatted(\"received_on\") }}{% if doc.ready_by %} · {{ _(\"Ready by\") }} {{ doc.get_formatted(\"ready_by\") }}{% endif %}</p>\n<p style=\"margin: 0;\"><b>{{ _(\"Fault reported\") }}:</b> {{ doc.fault or \"\" }}</p>\n{% if doc.condition %}<p style=\"margin: 0;\"><b>{{ _(\"Condition and accessories\") }}:</b> {{ doc.condition }}</p>{% endif %}\n{% if state.endswith(\" Ready to collect\") or state.endswith(\" Collected\") %}\n{% if doc.work_done %}<p style=\"margin: 8px 0 0;\"><b>{{ _(\"Work done\") }}:</b> {{ doc.work_done }}</p>{% endif %}\n{% if doc.tests %}<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Test\") }}</th><th style=\"text-align: start;\">{{ _(\"Result\") }}</th><th style=\"text-align: start;\">{{ _(\"Reading or note\") }}</th></tr>\n{% for t in doc.tests if t.test %}<tr><td>{{ t.test }}</td><td>{{ _(t.result) if t.result else \"\" }}</td><td>{{ t.reading or \"\" }}</td></tr>\n{% endfor %}</table>{% endif %}\n{% if doc.parts %}<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Parts fitted\") }}</th><th style=\"text-align: start;\">{{ _(\"Part's serial number\") }}</th><th style=\"text-align: start;\">{{ _(\"How many\") }}</th></tr>\n{% for p in doc.parts if p.part or p.item %}<tr><td>{{ p.part or p.item }}</td><td>{{ p.part_serial or \"\" }}</td><td>{{ p.quantity or 0 }}</td></tr>\n{% endfor %}</table>{% endif %}\n{% else %}<p style=\"margin: 8px 0 0;\">{{ _(\"Please bring this slip when you collect.\") }}</p>{% endif %}\n<div style=\"border-top: 1px dashed #000; margin: 16px 0 8px;\"></div>\n<p style=\"margin: 0; font-size: 9pt;\">{{ _(\"Unit tag\") }}</p>\n<p style=\"margin: 0; font-size: 22pt; font-weight: bold;\">{{ doc.name }}</p>\n<p style=\"margin: 0;\">{{ doc.serial_no }} · {{ doc.customer_name or \"\" }}{% if doc.ready_by %} · {{ _(\"Ready by\") }} {{ doc.get_formatted(\"ready_by\") }}{% endif %}</p>\n</div>"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}{% set cancelled = state.endswith(\" Cancelled\") or doc.finished_as == \"Cancelled\" %}{% set ready = not cancelled and (state.endswith(\" Ready to collect\") or state.endswith(\" Collected\") or doc.finished_as) %}{% set at_work = not state or state.endswith(\" Received\") or state.endswith(\" In repair\") or state.endswith(\" At the repair centre\") %}{% if cancelled %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this repair was not done.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(doc.kind) }} · {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.item_name or doc.item_code or \"\" }} · {{ _(\"Serial number\") }} {{ doc.serial_no }}{% if doc.warranty_until %} · {{ _(\"Warranty until\") }} {{ doc.get_formatted(\"warranty_until\") }}{% endif %}</p>\n<p style=\"margin: 0 0 8px;\">{% if doc.customer_name %}{{ doc.customer_name }} · {% endif %}{{ _(\"Taken in at\") }} {{ doc.store_name or doc.store or \"\" }} · {{ doc.get_formatted(\"received_on\") }}{% if doc.ready_by %} · {{ _(\"Ready by\") }} {{ doc.get_formatted(\"ready_by\") }}{% endif %}</p>\n<p style=\"margin: 0;\"><b>{{ _(\"Fault reported\") }}:</b> {{ doc.fault or \"\" }}</p>\n{% if doc.condition %}<p style=\"margin: 0;\"><b>{{ _(\"Condition and accessories\") }}:</b> {{ doc.condition }}</p>{% endif %}\n{% if not at_work and not cancelled %}\n{% if doc.work_done %}<p style=\"margin: 8px 0 0;\"><b>{{ _(\"Work done\") }}:</b> {{ doc.work_done }}</p>{% endif %}\n{% if doc.tests %}<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Test\") }}</th><th style=\"text-align: start;\">{{ _(\"Result\") }}</th><th style=\"text-align: start;\">{{ _(\"Reading or note\") }}</th></tr>\n{% for t in doc.tests if t.test %}<tr><td>{{ t.test }}</td><td>{{ _(t.result) if t.result else \"\" }}</td><td>{{ t.reading or \"\" }}</td></tr>\n{% endfor %}</table>{% endif %}\n{% if doc.parts %}<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Parts fitted\") }}</th><th style=\"text-align: start;\">{{ _(\"Part's serial number\") }}</th><th style=\"text-align: start;\">{{ _(\"How many\") }}</th></tr>\n{% for p in doc.parts if p.part or p.item %}<tr><td>{{ p.part or p.item }}</td><td>{{ p.part_serial or \"\" }}</td><td>{{ p.quantity or 0 }}</td></tr>\n{% endfor %}</table>{% endif %}\n{% endif %}{% if not ready %}<p style=\"margin: 8px 0 0;\">{{ _(\"Please bring this slip when you collect.\") }}</p>{% endif %}\n<div style=\"border-top: 1px dashed #000; margin: 16px 0 8px;\"></div>\n<p style=\"margin: 0; font-size: 9pt;\">{{ _(\"Unit tag\") }}</p>\n<p style=\"margin: 0; font-size: 22pt; font-weight: bold;\">{{ doc.name }}</p>\n<p style=\"margin: 0;\">{{ doc.serial_no }} · {{ doc.customer_name or \"\" }}{% if doc.ready_by %} · {{ _(\"Ready by\") }} {{ doc.get_formatted(\"ready_by\") }}{% endif %}</p>\n</div>"
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP RPR Repair overdue",
+   "document_type": "PP RPR Repair",
+   "event": "Days After",
+   "date_changed": "due_back",
+   "days_in_advance": 1,
+   "channel": "System Notification",
+   "condition": "doc.workflow_state != \"PP RPR Received\" and doc.workflow_state != \"PP RPR In repair\" and doc.workflow_state != \"PP RPR Ready to collect\" and doc.workflow_state != \"PP RPR Collected\" and doc.workflow_state != \"PP RPR Cancelled\" and not doc.finished_as",
+   "subject": "Repair {{ doc.name }} was due back from {{ doc.sent_to }} yesterday",
+   "message": "<p>{{ doc.item_name or doc.item_code }}, serial number {{ doc.serial_no }}{% if doc.their_reference %}, their reference {{ doc.their_reference }}{% endif %}.</p><p>Ring them, then change Due back. When the unit is here, press Back from repair centre.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "owner"
+    }
+   ]
   }
  ],
  "reports": [
@@ -709,7 +945,9 @@
     "customer_name",
     "store",
     "received_on",
-    "ready_by"
+    "ready_by",
+    "sent_to",
+    "due_back"
    ],
    "filters": [
     [
@@ -719,6 +957,11 @@
       "PP RPR Collected",
       "PP RPR Cancelled"
      ]
+    ],
+    [
+     "finished_as",
+     "is",
+     "not set"
     ]
    ],
    "order_by": "ready_by asc"
@@ -762,21 +1005,26 @@
   {
    "language": "en",
    "words": {
+    "PP RPR": "Repairs",
     "PP RPR Test": "Repair test",
     "PP RPR Part": "Repair part",
     "PP RPR Repair": "Repair",
     "PP RPR Received": "Received",
     "PP RPR In repair": "In repair",
+    "PP RPR At the repair centre": "At the repair centre",
     "PP RPR Ready to collect": "Ready to collect",
     "PP RPR Collected": "Collected",
     "PP RPR Cancelled": "Cancelled",
     "PP RPR Start work": "Start work",
     "PP RPR Ready": "Ready",
     "PP RPR Back to work": "Back to work",
+    "PP RPR Send away": "Send away",
+    "PP RPR Back from repair centre": "Back from repair centre",
     "PP RPR Hand over": "Hand over",
     "PP RPR Cancel": "Cancel",
     "PP RPR Open repairs": "Open repairs",
-    "PP RPR Repair slip": "Repair slip"
+    "PP RPR Repair slip": "Repair slip",
+    "PP RPR Repair overdue": "Repair overdue at the repair centre"
    }
   }
  ]
