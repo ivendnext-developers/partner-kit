@@ -4,6 +4,7 @@ placements of one page send the user and neither is limited to POS Profiles; the
     python3 -m unittest discover -s samples/s80_competitor_prices/tests -p 'test_*.py'
 """
 
+import importlib.util
 import json
 import os
 import sys
@@ -21,6 +22,9 @@ class ManifestTest(unittest.TestCase):
         with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as f:
             self.m = json.load(f)
         self.types = {d["name"]: d for d in self.m["doctypes"]}
+        spec = importlib.util.spec_from_file_location("svc", os.path.join(SAMPLE, "service", "app.py"))
+        self.svc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.svc)
         self.fields = {n: {f["fieldname"]: f for f in d["fields"]} for n, d in self.types.items()}
 
     def test_the_kits_copy_of_the_sites_checker_takes_the_whole_manifest(self):
@@ -30,14 +34,11 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.fields[cpc.CHECK]["competitor"]["options"], "Competitor")     # the engine's own list
 
     def test_the_check_holds_what_the_service_writes(self):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("svc", os.path.join(SAMPLE, "service", "app.py"))
-        svc = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(svc)
+        svc = self.svc
         check = self.fields[cpc.CHECK]
         written = set(svc.CHECK_OUT) | set(cpc.SUMS) | {"store", "competitor", "checked_by", "checked_at", "week",
                                                         "client_key", "source", "price_list", "cost", "our_margin",
-                                                        "margin_at_theirs", "worked_out"}
+                                                        "margin_at_theirs", "margin_known", "worked_out"}
         self.assertTrue(written - {"name"} <= set(check), written - set(check))
         self.assertEqual(check["client_key"]["unique"], 1)
         self.assertEqual(check["source"]["options"].split("\n"), list(cpc.SOURCES))
@@ -47,6 +48,19 @@ class ManifestTest(unittest.TestCase):
         self.assertFalse(any(d.get("is_submittable") for d in self.types.values()))
         for f in ("counted", "in_index", "their_promotion", "not_stocked"):    # a tick a report filters on stays off the
             self.assertNotIn("in_standard_filter", check[f])                    # standard filters (Desk drops it)
+
+    def test_what_was_checked_is_fixed_once_the_check_is_worked_out(self):
+        check = self.fields[cpc.CHECK]
+        for f in ("store", "competitor", "item", "scanned", "their_price", "their_promotion", "not_stocked", "source"):
+            self.assertEqual(check[f].get("read_only_depends_on"), "eval:doc.worked_out", f)
+        people = {n for n, f in check.items() if f["fieldtype"] not in ("Section Break", "Column Break")
+                  and not f.get("read_only") and not f.get("read_only_depends_on")}
+        self.assertEqual(people, set())                                       # nothing else on it is a person's to type
+
+    def test_the_names_a_person_reads(self):
+        words = self.m["translations"][0]["words"]
+        self.assertEqual((self.m["title"], words[cpc.PREFIX], words[cpc.PRICING]), ("Competitor prices", "Competitor prices", "Pricing"))
+        self.assertIn("whole_chain", self.m["reports"][0]["columns"])
 
     def test_one_page_in_two_places_neither_limited_to_pos_profiles(self):
         subs = {s["key"]: s for s in self.m["extension_subscriptions"]}
@@ -63,7 +77,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_rights_are_what_the_service_reads(self):
         rights = {(r["doctype"], r["role"]): set(r["rights"]) for r in self.m["role_rights"]}
-        want = {(d, cpc.INTEGRATION): {"read"} for d in ("Competitor", "Item", "POS Profile", "Bin", "System Settings")}
+        want = {(d, cpc.INTEGRATION): {"read"} for d in ("Competitor", "Item", "POS Profile", "Bin", "System Settings", *self.svc.TAX_READS)}
         want[("Competitor", cpc.PRICING)] = {"read", "write", "create"}       # the pricing team keeps the list
         self.assertEqual(rights, want)
         perms = {p["role"]: p for p in self.types[cpc.CHECK]["permissions"]}

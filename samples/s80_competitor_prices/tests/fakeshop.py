@@ -24,6 +24,8 @@ HANDHELD_SECRET, DESK_SECRET = "handheld-secret-for-tests", "desk-secret-for-tes
 STORE, STORE2, STORE3 = "Store 1 - QC", "Store 2 - QC", "Store 3 - QC"
 CLERK, CLERK2 = "ana@chain.example.com", "ben@chain.example.com"
 APP_USER = "pp_cpc@integration.example"
+COMPANY = "QC Stores"
+TILL = {"company": COMPANY, "taxes_and_charges": "Added on top - QC"}       # a store whose prices hold no tax
 SUM = re.compile(r"^sum\((\w+)\) as (\w+)$")
 
 
@@ -51,13 +53,20 @@ class Shop:
         self.prices: dict = {}           # (price list, item) -> the till's list price for a tap
         self.put("System Settings", "System Settings", time_zone=zone)
         self.put("POS Profile", "Till 1", warehouse=STORE, disabled=0, selling_price_list="Standard Selling",
-                 currency="KES")
+                 currency="KES", **TILL)
         self.put("POS Profile", "Till 1b", warehouse=STORE, disabled=0, selling_price_list="Standard Selling",
-                 currency="KES")
+                 currency="KES", **TILL)
         self.put("POS Profile", "Till 2", warehouse=STORE2, disabled=0, selling_price_list="Store 2 Prices",
-                 currency="KES")
+                 currency="KES", **TILL)
         self.put("POS Profile", "Old till", warehouse=STORE3, disabled=1, selling_price_list="Standard Selling",
-                 currency="KES")
+                 currency="KES", **TILL)
+        self.refused: set = set()        # record types the app's user may not read (a site not updated yet)
+        self.lacks: set = set()          # fields of a later version, which a site not updated yet refuses to filter by
+        for w in (STORE, STORE2, STORE3):
+            self.put("Warehouse", w)
+        self.put("Item Group", "All Item Groups")
+        self.put("Item Group", "Food", parent_item_group="All Item Groups")
+        self.head("Added on top - QC", ("Sales tax", 8, 0))
         for c in ("FreshMart", "ValueStore"):
             self.put(cpc.COMPETITOR, c, competitor_name=c)
         self.item("MILK-1L", "Milk 1 l", "Nos", barcode="5012345678900", price=120, cost=95)
@@ -81,7 +90,7 @@ class Shop:
 
     def item(self, code, name, stock_uom, sales_uom="", uoms=(), barcode="", price=None, cost=None):
         self.put("Item", code, item_name=name, stock_uom=stock_uom, sales_uom=sales_uom, disabled=0, is_sales_item=1,
-                 has_variants=0, has_serial_no=0, valuation_rate=0,
+                 has_variants=0, has_serial_no=0, valuation_rate=0, item_group="Food",
                  uoms=[{"uom": u, "conversion_factor": f} for u, f in (uoms or [(stock_uom, 1)])])
         if barcode:
             self.barcodes[barcode] = code
@@ -89,6 +98,16 @@ class Shop:
             self.prices[("Standard Selling", code)] = price
         if cost is not None:
             self.put("Bin", f"bin-{code}-{STORE}", item_code=code, warehouse=STORE, valuation_rate=cost)
+
+    # ── the retailer's tax set-up ──
+    def head(self, name, *rows, charge_type="On Net Total"):
+        """A Sales Taxes and Charges Template: (account, percent, whether it is in the price) a row."""
+        self.put("Sales Taxes and Charges Template", name, taxes=[{"account_head": a, "rate": pc, "charge_type": charge_type,
+                                                                   "included_in_print_rate": i} for a, pc, i in rows])
+
+    def item_tax(self, name, disabled=0, company=COMPANY, **accounts):
+        self.put("Item Tax Template", name, company=company, disabled=disabled,
+                 taxes=[{"tax_type": a, "tax_rate": pc or 0, "not_applicable": int(pc is None)} for a, pc in accounts.items()])
 
     # ── the record API ──
     def _hook(self, op):
@@ -104,22 +123,26 @@ class Shop:
     def doc(self, doctype, name):
         self.calls.append(("doc", doctype, name))
         self._hook(("doc", doctype))
+        if doctype in self.refused:
+            raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
         rec = self.db.get(doctype, {}).get(name)
         if rec is None:
             raise app.TenantError(f"GET {doctype} -> HTTP 404", 404, "DoesNotExistError")
-        return json.loads(json.dumps(rec))
+        return {k: v for k, v in json.loads(json.dumps(rec)).items() if v not in (None, "")}   # a record leaves its empty fields out
 
     def _match(self, rec, flt):
         field, op, value = flt
         got = rec.get(field)
         if op == "=":
             return (got or 0) == value if isinstance(value, int) and not isinstance(value, bool) else got == value
+        if op == ">":
+            return float(got or 0) > value
         if op == ">=":
             return got is not None and str(got) >= str(value)
         if op == "in":
             return got in value
         if op == "!=":
-            return got != value
+            return (got or 0) != value if isinstance(value, int) else got != value
         if op == "like":
             return value.strip("%").lower() in str(got or "").lower()
         raise AssertionError(op)
@@ -127,6 +150,8 @@ class Shop:
     def rows(self, doctype, fields, filters, limit=500, order_by="", group_by="", or_filters=None):
         self.calls.append(("rows", doctype, json.dumps(filters)))
         self._hook(("rows", doctype))
+        if self.lacks & {f[0] for f in filters}:
+            raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
         out = [r for r in self.db.get(doctype, {}).values() if all(self._match(r, f) for f in filters)]
         if or_filters:
             out = [r for r in out if any(self._match(r, f) for f in or_filters)]

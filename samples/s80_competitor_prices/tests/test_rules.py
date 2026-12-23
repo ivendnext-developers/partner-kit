@@ -40,14 +40,14 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(cpc.unit_of({"stock_uom": "Kg", "sales_uom": ""}), ("Kg", 1.0))
 
     def test_the_figures_of_a_check(self):
-        f = cpc.work_out(110, 120, 95, 1, promotion=False, not_stocked=False)
+        f = cpc.work_out(110, 120, 95, 1, promotion=False, not_stocked=False, taxes=(0, 0))
         self.assertEqual({k: f[k] for k in ("gap", "item_index", "our_margin", "margin_at_theirs", "counted",
                                             "dearer_here", "our_counted", "their_counted")},
                          {"gap": -10.0, "item_index": 109.1, "our_margin": 20.83, "margin_at_theirs": 13.64,
                           "counted": 1, "dearer_here": 1, "our_counted": 120.0, "their_counted": 110.0})
         promo = cpc.work_out(100, 120, 95, 1, promotion=True, not_stocked=False)
         self.assertEqual((promo["counted"], promo["gap"], promo["our_counted"]), (0, -20.0, 0))
-        nocost = cpc.work_out(110, 120, 0, 1, promotion=False, not_stocked=False)
+        nocost = cpc.work_out(110, 120, 0, 1, promotion=False, not_stocked=False, taxes=(0, 0))
         self.assertEqual((nocost["cost"], nocost["our_margin"], nocost["margin_at_theirs"]), (0, None, None))
         noprice = cpc.work_out(110, 0, 95, 1, promotion=False, not_stocked=False)
         self.assertEqual((noprice["no_price"], noprice["counted"], noprice["item_index"]), (1, 0, 0))

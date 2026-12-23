@@ -3,7 +3,7 @@
 A **check** is one item's shelf price at a competitor, seen by a person in the competitor's store (or online, written
 by a partner's data service over the record API). When it reaches iVendNext the service works it out: our own price
 for the same item at the person's store (the till's own list price, read with ``item_prices``), our cost there, the
-gap and both margins (``work_out``). Of one week's checks of an item at a store against a competitor, only the newest
+gap and both margins, without the tax in the price (``work_out``, ``tax_in``): the cost has none. Of one week's checks of an item at a store against a competitor, only the newest
 is **in the index** (``newest``). Each week's **index** (``index_rows``) is, for a store and a competitor, our total ÷
 their total × 100 over the checks in the index that have both prices, are stocked there and are not their promotion;
 the chain's row adds every store's of one currency. Above 100, we are dearer.
@@ -22,6 +22,8 @@ SOURCES = (IN_STORE, ONLINE)
 NO_PRICE = "No price of ours: the store's till has no price for this item."
 NO_TILL = "No price of ours: the store has no till profile."
 LATE_PRICE = "Our price is the one of the day this check reached iVendNext."
+NO_MARGIN = "No margin worked out"
+NET = "On Net Total"
 PRICE_RE = re.compile(r"^\s*(\d{1,9}([.,]\d{1,4})?)\s*$")
 SCAN_MAX = 64
 WARN_LOW, WARN_HIGH = 0.5, 2.0       # the page asks once when theirs is under half or over double ours
@@ -42,6 +44,10 @@ def use_prefix(prefix: str) -> None:
 
 
 use_prefix(PREFIX)
+
+
+class Unread(Exception):
+    """Why the tax in a price is not known for sure: the check then keeps no margin and says this."""
 
 
 class Refusal(Exception):
@@ -114,14 +120,61 @@ def unit_of(item: dict) -> tuple[str, float]:
     return stock, 1.0
 
 
-def _pct(price: float, cost: float):
+def _template(rows: list[dict], company: str, store: str, day: str, category: str, price: float, templates: dict) -> str | None:
+    """The Item Tax Template iVendNext takes from one item's (or one item group's) own tax rows: of the rows for this
+    company, store, day and price, the newest *Valid From*, a row with a price band before one without, the store's own
+    row before one for every store; and only a row of this tax category."""
+    ok = [r for r in rows if (templates.get(r.get("item_tax_template")) or {}).get("company") == company
+          and r.get("custom_warehouse") in (None, "", store) and str(r.get("valid_from") or "")[:10] <= day
+          and (not num(r.get("maximum_net_rate")) or num(r.get("minimum_net_rate")) <= price <= num(r["maximum_net_rate"]))
+          and (r.get("tax_category") or "") == category]
+    ok.sort(key=lambda r: not r.get("custom_warehouse"))
+    ok.sort(key=lambda r: (str(r.get("valid_from") or "")[:10], num(r.get("maximum_net_rate")) > 0), reverse=True)
+    return ok[0]["item_tax_template"] if ok else None
+
+
+def tax_in(price: float, place: dict, ladder: list[list[dict]], templates: dict, day: str) -> float:
+    """The percent of tax in ``price`` at a store, as its till taxes the line: the item's own tax, else its item groups'
+    up the tree (``ladder``), else the store warehouse's default, over the store's own template (``place["rows"]``).
+    ``templates``: each enabled Item Tax Template named, as {company, taxes: {account: percent}}. ``Unread`` when more
+    than one answer is possible: a tax that goes by the customer's tax category, or by a price the tax itself moves."""
+    heads = [r for r in place["rows"] if int(r.get("included_in_print_rate") or 0)]
+    if any(r.get("charge_type") != NET for r in heads):
+        raise Unread("a tax in the price is worked out on another tax")
+    accounts = {r.get("account_head") for r in place["rows"]}
+
+    def percent(category: str, at: float) -> float:
+        name = next((t for t in (_template(rows, place["company"], place["store"], day, category, at, templates)
+                                 for rows in ladder) if t), None) or place.get("fallback")
+        own = (templates.get(name) or {}).get("taxes") or {}
+        if any(pc and account not in accounts for account, pc in own.items()):
+            raise Unread("the item's tax is not among the store's own taxes")
+        return round(sum(own.get(r["account_head"], num(r.get("rate"))) for r in heads), 6)
+
+    category = place.get("tax_category") or ""
+    categories = {category} if category else {""} | {r.get("tax_category") or "" for rows in ladder for r in rows}
+    found = {percent(c, price) for c in categories}
+    if len(found) > 1:
+        raise Unread("the item's tax goes by the customer's tax category")
+    tax = found.pop()
+    if any(num(r.get("maximum_net_rate")) for rows in ladder for r in rows) and \
+            {percent(c, price / (1 + tax / 100)) for c in categories} != {tax}:
+        raise Unread("the item's tax goes by its price")
+    return tax
+
+
+def _pct(price: float, cost: float, tax: float | None):
+    """The margin on the price without the ``tax`` percent in it, or None: no price, no cost, or the tax not known."""
+    if tax is None:
+        return None
+    price = price / (1 + tax / 100)
     return round((price - cost) / price * 100, 2) if price > 0 and cost > 0 else None
 
 
 def work_out(theirs: float, ours: float, cost_per_stock_unit: float, factor: float, *, promotion: bool,
-             not_stocked: bool) -> dict:
+             not_stocked: bool, taxes: tuple = (None, None)) -> dict:
     """The figures a check keeps: ours and theirs for one unit, the gap (theirs − ours), the item index (ours ÷ theirs
-    × 100), both margins, and the counts the week's index sums. Nothing is a price of ours: ``ours`` is the till's."""
+    × 100), both margins without the tax in each price (``taxes``: ours, theirs; None, not known: no margin), and the counts the week's index sums. Nothing is a price of ours: ``ours`` is the till's."""
     ours = round(num(ours), 4)
     theirs = 0.0 if not_stocked else round(num(theirs), 4)
     cost = round(num(cost_per_stock_unit) * (factor or 1.0), 4)
@@ -131,7 +184,8 @@ def work_out(theirs: float, ours: float, cost_per_stock_unit: float, factor: flo
         "our_price": ours, "their_price": theirs, "cost": cost if cost > 0 else 0,
         "gap": round(theirs - ours, 4) if both else 0,
         "item_index": round(ours / theirs * 100, 1) if both else 0,
-        "our_margin": _pct(ours, cost), "margin_at_theirs": _pct(theirs, cost) if theirs > 0 else None,
+        "our_margin": _pct(ours, cost, taxes[0]), "margin_at_theirs": _pct(theirs, cost, taxes[1]),
+        "margin_known": int(cost > 0 and None not in taxes),
         "counted": int(counted), "dearer_here": int(counted and ours > theirs),
         "cheaper_here": int(counted and ours < theirs), "same_price": int(counted and ours == theirs),
         "no_price": int(ours <= 0 and not not_stocked),
