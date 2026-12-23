@@ -107,6 +107,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((a["answered_by_name"]["label"], a["answered_by_name"]["fetch_from"], a["answered_by_name"]["in_list_view"]),
                          ("Answered by", "answered_by.full_name", 1))
         self.assertEqual(a["answered_by"]["in_list_view"], 0)      # an update takes a column off by a 0, never by a missing line
+        f = self.fields[tsk.FINDING_DT]["answered_by_name"]
+        self.assertEqual((f["label"], f["fetch_from"]), ("Answered by", "answered_by.full_name"))
         self.assertLessEqual(sum(f.get("columns") or 0 for f in a.values() if f.get("in_list_view")), 10)
 
     def test_the_rights_are_what_the_service_needs(self):

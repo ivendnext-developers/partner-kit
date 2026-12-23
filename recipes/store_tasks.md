@@ -21,7 +21,7 @@ It changes no iVendNext Handheld screen: *Checklists* is the app's own page, fra
 3. **On each store's warehouse**, set *Checklist findings go to*: the person who fixes that store's findings, usually its manager. If the warehouse shows *Page warehouse not found*, the person lacks the role that may change warehouses on that site, often *Item Manager*: *System Manager* alone does not open one.
 4. **Write the templates** (below), tick *Opens every day*, and name the stores.
 5. **On each handheld**, nothing (iVendNext release 27.1.0 or later): **Apps** on the Handheld's home lists *Checklists*, and a tap opens it at the store the person chose there. In Desk, a person types *Checklists* in the search from release 27.1.0; on 26.12.0 they type *Partner page*, open it, then *Checklists* (a store colleague's Desk has no other link to it), and *Answer this checklist* on a run opens the page at that run.
-6. **Make a workspace of the retailer's own, *Checklists*,** with a link to *Checklist run* (a Workspace Manager: *+ New Workspace*, its **Module** the app's own): an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
+6. **Supervisors search Desk for *Checklist run*:** the side menu beside it, headed *Store checklists*, lists the templates, runs, findings and reports.
 
 ![Checklists in iVendNext Desk on a phone: the store opened by itself and today's checklist, 3 of 7 done with 1 not in order](../samples/s66_store_tasks/screenshots/01_checklists.png)
 
@@ -84,7 +84,7 @@ Both workflows are the retailer's to change. A state of their own, *Area manager
 - **A step the site refuses leaves the record where it is, and the pass goes on** (`moved`, which reads the refusal's `exc_type`, `WorkflowPermissionError`). A finding whose to-do was closed early waits for the retailer's check; the pass resolves it once the check is done.
 - **Only a record still at the first state is put in step** (`into_steps`), never every record that is not where you expect it.
 - **A name read from the last save is read only while the record is at your own state** (`sign_certified`): once it was moved on, the last save is somebody else's.
-- **What the app closed and finds open again was sent back** (`close_findings`): the to-do opens again, and the finding is not resolved a second time.
+- **What the app closed and finds open again was sent back** (`close_findings`): the to-do opens again, and the finding is not resolved a second time. A to-do the owner closed looks the same before and after, so whoever sends that finding back opens its to-do too.
 - **At a step of theirs a checklist takes no answers** (`at_step`), so nobody changes what was checked. The page names the step and says to have it sent back.
 
 To add a check before *Certified*: search Desk for **Workflow** and open the one for *Checklist run*. Under **Document States** add a row, type *Area manager checked* as its **State** and pick **Create a new Workflow State**, with *Checklist supervisor* under **Only Allow Edit For** (the person who still types the note). Under **Transitions**:
@@ -93,7 +93,7 @@ To add a check before *Certified*: search Desk for **Workflow** and open the one
 2. Add a row back: *Area manager checked*, **Reject**, *Open*, for the same role.
 3. On **both** rows that lead to *Certified*, change the **State** from *Open* to *Area manager checked*. One is the app's own; left as it is, it is a way round the check.
 
-For *Checklist finding*, the same with every row that leads to *Resolved* and *Cancelled*, and no condition. For a state after *Certified*, *Resolved* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it. On the row that leaves *Certified*, put the **Condition** `doc.certified_by`: the step is then offered once the pass has filled *Certified by*, which it does only while the run is at *Certified*. Never rename or delete the app's own states and actions.
+For *Checklist finding*, the same with every row that leads to *Resolved* and *Cancelled*, and no condition. Until that check is done the finding is open, so its overdue e-mail still goes to the owner. For a state after *Certified*, *Resolved* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it. On the row that leaves *Certified*, put the **Condition** `doc.certified_by`: the step is then offered once the pass has filled *Certified by*, which it does only while the run is at *Certified*. Never rename or delete the app's own states and actions.
 
 ## How the page knows who is answering
 

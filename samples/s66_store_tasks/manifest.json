@@ -634,9 +634,16 @@
      "read_only": 1
     },
     {
+     "fieldname": "answered_by_name",
+     "fieldtype": "Data",
+     "label": "Answered by",
+     "fetch_from": "answered_by.full_name",
+     "read_only": 1
+    },
+    {
      "fieldname": "answered_by",
      "fieldtype": "Link",
-     "label": "Answered by",
+     "label": "Answered by (login)",
      "options": "User",
      "read_only": 1
     },
