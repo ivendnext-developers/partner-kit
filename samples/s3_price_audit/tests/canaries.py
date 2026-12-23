@@ -73,11 +73,9 @@ CANARIES = [
     ("only named fields are asked for", S, "HEAD[doc_type], fields)", 'HEAD[doc_type] + ("customer_name",), fields)',
      T + "Writes.test_only_the_named_fields_of_a_sale_are_asked_for"),
     # an order is judged once
-    ("a hand-over is not judged again", S, 'NOT_SOLD = ("Delivery", "Quotation")', 'NOT_SOLD = ("Quotation",)',
+    ("a hand-over is not judged again", S, 'if sale.get("transaction_mode") == "Delivery" and', 'if False and',
      T + "Orders.test_an_order_its_hand_over_and_its_invoice_are_written_up_once"),
-    ("a quotation is not judged", S, 'NOT_SOLD = ("Delivery", "Quotation")', 'NOT_SOLD = ("Delivery",)',
-     T + "Orders.test_a_quotation_is_judged_when_it_is_sold"),
-    ("an exchange inside a hand-over's return is judged", S, 'in NOT_SOLD and not sale["is_return"]:', "in NOT_SOLD:",
+    ("an exchange inside a hand-over's return is judged", S, '== "Delivery" and not sale["is_return"]:', '== "Delivery":',
      T + "Orders.test_what_an_exchange_sells_is_judged_whatever_its_return_is_called"),
     ("an order's invoice is not judged again", S, "        found = [ln for ln in found if ln not in before]\n", "",
      T + "Orders.test_an_order_its_hand_over_and_its_invoice_are_written_up_once"),

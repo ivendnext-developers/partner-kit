@@ -11,8 +11,7 @@ It asks for named fields only (``HEAD``, ``LINE``), never the sale whole: that h
 address. A field its key may not read is left out of the answer without a word, so every field asked for must be there.
 
 A till order is judged when it is placed. Its hand-over at the till (mode *Delivery*) is not judged again, nor is a line of
-the invoice that bills it, nor a line of a changed order, while the item's price is still the order's (``judged_before``). A
-quotation sells nothing.
+the invoice that bills it, nor a line of a changed order, while the item's price is still the order's (``judged_before``).
 
 The threshold is the shop's own: its ``PP PDO Settings`` record ``Default``, read with the same key at the first sale of
 each pass, so a change applies on the next pass. A shop with no such record yet is judged at PP_THRESHOLD (10 unless
@@ -41,7 +40,6 @@ TILL, DESK = "POS Invoice", "Sales Invoice"
 HEAD = {TILL: ("name", "docstatus", "posting_date", "pos_profile", "transaction_mode", "is_return", "custom_pos_recall_reference"),
         DESK: ("name", "docstatus", "posting_date", "pos_profile", "is_consolidated")}
 LINE = ("name", "item_code", "qty", "price_list_rate", "rate", "pricing_rules")
-NOT_SOLD = ("Delivery", "Quotation")            # a till order's hand-over, and a quotation
 TILL_ORDER = "custom_sale_order_reference_number"       # on a till order: the Sales Order it made
 LIST_BYTES = 2000                               # a long ``in`` list is cut: a site refuses an address over about 4,000 bytes
 
@@ -138,9 +136,9 @@ def handler_for(api, threshold, trace=None):
         if sale["docstatus"] != 1 or sale.get("is_consolidated"):
             note(ev, f"skipped: roll-up {sale.get('is_consolidated')}, docstatus {sale['docstatus']}")
             return                                          # the day's roll-up of till sales already judged, or a draft
-        if sale.get("transaction_mode") in NOT_SOLD and not sale["is_return"]:
-            note(ev, f"skipped: {sale['transaction_mode']}")
-            return                                          # an order's hand-over (the order was judged), or a quotation
+        if sale.get("transaction_mode") == "Delivery" and not sale["is_return"]:
+            note(ev, "skipped: an order's hand-over")
+            return                                          # the order was judged when it was placed
         lines = [{f: r[f"line_{f}"] for f in fields} for r in rows
                  if float(r["line_qty"] or 0) > 0]          # an exchange's sold lines too
         threshold = limit()

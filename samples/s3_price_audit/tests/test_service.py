@@ -378,8 +378,7 @@ class Orders(unittest.TestCase):
         for mode in ("Order", "Sale"):
             with self.subTest(mode):
                 t = FakeShop(threshold=10)
-                t.sale("Q1", [CASE], transaction_mode="Quotation")
-                self.assertEqual(self.judge(t, ("Q1",)), [])
+                t.sale("Q1", [CASE], transaction_mode="Quotation", docstatus=0)     # the till keeps a quotation as a draft
                 t.sale("S1", [CASE], transaction_mode=mode, custom_pos_recall_reference="Q1")
                 self.assertEqual(self.judge(t, ("S1",)), ["S1-0"])
 
