@@ -91,7 +91,7 @@ API = ("open", "runs", "run", "answer", "photo", "certify")
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the record's own
 TWICE = ("UniqueValidationError", "DuplicateEntryError")   # a second run with one key (two passes at once)
 SET_UP = ("PermissionError",)
-NO_STEP = "WorkflowPermissionError"  # the site's refusal of a move its workflow does not have
+REFUSED_SAVE = 417                   # the site's refusal of a save: a step its workflow lacks, or a state no longer in it
 READ_S = 6.0
 WRITES = 4                           # a write refused as stale is read and written again, at most this many times
 CONTEXT_SKEW_S = 60
@@ -973,11 +973,12 @@ class Service:
 
 
 def moved(door, doctype: str, name: str, body: dict) -> int:
-    """1 when the site took the step, 0 when it refused it (its workflow has no such step from where the record is)."""
+    """1 when the site took the step, 0 when it refused the save: its workflow has no such step from where the record is, or
+    (on release 26.12.0, after an update that wrote the workflow again) no longer has the state the record is in."""
     try:
         door.update(doctype, name, body)
     except TenantError as e:
-        if e.kind != NO_STEP:
+        if e.code != REFUSED_SAVE:
             raise
         return 0
     return 1

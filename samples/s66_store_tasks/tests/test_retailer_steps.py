@@ -64,7 +64,11 @@ class Flow:
         return {"workflow_state": state, **({s["update_field"]: s["update_value"]} if s.get("update_field") else {})}
 
     def move(self, dt, rec, state):
-        """A move of the service's own: refused as the site refuses one its workflow does not have."""
+        """A move of the service's own: refused as the site refuses one its workflow does not have, and in other words when
+        the record's own state is no longer in it."""
+        if rec["workflow_state"] not in [s["state"] for s in self.states[dt]]:
+            self.refused += 1
+            raise app.TenantError(f"PUT {dt} -> HTTP 417", 417, "ValidationError")
         if not any(t["state"] == rec["workflow_state"] and t["next_state"] == state and t["allowed"] == SERVICE
                    and self._holds(t, rec) for t in self.steps[dt]):
             self.refused += 1
@@ -227,6 +231,14 @@ class FindingSteps(Steps):
         self.assertEqual(self.pass_()["resolved"], 1)                              # the check done, the pass finishes it
         self.assertEqual((self.row()["closed"], self.row()["closed_by_name"]), ("Resolved", "Mary Mwangi"))
         self.assertEqual(self.pass_(), QUIET)
+
+    def test_b2_a_finding_left_at_a_state_an_update_took_away_never_stops_the_pass(self):
+        self.say(0, "No")
+        other = next(f for f in self.findings() if f != self.f)
+        self.rec(tsk.FINDING_DT, self.f)["workflow_state"] = CHECKED               # 26.12.0 wrote the workflow again
+        self.todo(self.f).update(status="Closed", modified_by=fs.MANAGER)
+        self.flow.take(tsk.FINDING_DT, other, "Resolve", SUPER, fs.MANAGER)
+        self.assertEqual((self.pass_(), self.flow.refused), (dict(QUIET, closed=1), 1))
 
     def test_c_a_finding_moved_on_after_resolved_or_cancelled_stays_closed_and_is_asked_nothing(self):
         for end, action, word in ((tsk.FINDING_RESOLVED, "Resolve", "Resolved"), (tsk.FINDING_CANCELLED, "Cancel", "Cancelled")):

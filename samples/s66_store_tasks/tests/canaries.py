@@ -39,7 +39,7 @@ CANARIES = [
      RS + "RunSteps.test_c_a_run_moved_on_after_certified_stays_certified_and_is_asked_nothing"),
     ("no pass puts a record back from the retailer's step", S, '["workflow_state", "=", tsk.RUN_OPEN]], limit=500)\n            except',
      '["workflow_state", "!=", state]], limit=500)\n            except', RS + "FindingSteps.test_c_a_finding_moved_on_after_resolved_or_cancelled_stays_closed_and_is_asked_nothing"),
-    ("a refused step never stops the pass", S, "        if e.kind != NO_STEP:\n            raise\n        return 0", "        raise",
+    ("a refused step never stops the pass", S, "        if e.code != REFUSED_SAVE:\n            raise\n        return 0", "        raise",
      RS + "FindingSteps.test_b_a_finding_waits_for_the_retailers_step_and_the_pass_goes_on"),
     ("only a run still at Certified is signed", S, '                ["workflow_state", "=", tsk.RUN_CERTIFIED], ["certified_by"', '                ["status", "=", tsk.CERTIFIED], ["certified_by"',
      RS + "RunSteps.test_c2_a_run_moved_on_before_the_pass_is_never_signed_by_whoever_moved_it"),

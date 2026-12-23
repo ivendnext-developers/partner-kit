@@ -81,7 +81,7 @@ The owner needs *Checklist supervisor* to open a finding in Desk: give the role 
 
 Both workflows are the retailer's to change. A state of their own, *Area manager checked* for example, is one your service does not know, so S66 keeps to five rules (`service/app.py`):
 
-- **A step the site refuses leaves the record where it is, and the pass goes on** (`moved`, which reads the refusal's `exc_type`, `WorkflowPermissionError`). A finding whose to-do was closed early waits for the retailer's check; the pass resolves it once the check is done.
+- **A step the site refuses leaves the record where it is, and the pass goes on** (`moved`: iVendNext answers 417, for a step it does not have and for a state an update took away). A finding whose to-do was closed early waits for the retailer's check; the pass resolves it once the check is done.
 - **Only a record still at the first state is put in step** (`into_steps`), never every record that is not where you expect it.
 - **A name read from the last save is read only while the record is at your own state** (`sign_certified`): once it was moved on, the last save is somebody else's.
 - **What the app closed and finds open again was sent back** (`close_findings`): the to-do opens again, and the finding is not resolved a second time. A to-do the owner closed looks the same before and after, so whoever sends that finding back opens its to-do too.
@@ -93,7 +93,7 @@ To add a check before *Certified*: search Desk for **Workflow** and open the one
 2. Add a row back: *Area manager checked*, **Reject**, *Open*, for the same role.
 3. On **both** rows that lead to *Certified*, change the **State** from *Open* to *Area manager checked*. One is the app's own; left as it is, it is a way round the check.
 
-For *Checklist finding*, the same with every row that leads to *Resolved* and *Cancelled*, and no condition. Until that check is done the finding is open, so its overdue e-mail still goes to the owner. For a state after *Certified*, *Resolved* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it. On the row that leaves *Certified*, put the **Condition** `doc.certified_by`: the step is then offered once the pass has filled *Certified by*, which it does only while the run is at *Certified*. Never rename or delete the app's own states and actions.
+For *Checklist finding*, the same with every row that leads to *Resolved* and *Cancelled*, and no condition. Until that check is done the finding is open, so its overdue e-mail still goes to the owner. For a state after *Certified*, *Resolved* or *Cancelled*, give it the same **Only Allow Edit For**, **Update Field** and **Update Value** as the state before it. On the row that leaves *Certified*, put the **Condition** `doc.certified_by`: the step is then offered once the pass has filled *Certified by*, which it does only while the run is at *Certified*. Never rename or delete the app's own states and actions.
 
 ## How the page knows who is answering
 
