@@ -456,6 +456,18 @@
    "property": "in_list_view",
    "value": 1,
    "property_type": "Check"
+  },
+  {
+   "doc_type": "PP SLP Shelf check",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/shelf_labels.html#the-check"
+  },
+  {
+   "doc_type": "PP SLP Shelf check item",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/shelf_labels.html#the-check"
   }
  ],
  "reports": [

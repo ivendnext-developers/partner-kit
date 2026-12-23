@@ -49,7 +49,9 @@ class ManifestTest(unittest.TestCase):
         # the engine's own Store field, not on its list by itself; the app changes nothing else of the retailer's
         self.assertEqual(self.m["property_setters"], [
             {"doc_type": slp.LIST, "field_name": "warehouse", "property": "in_list_view", "value": 1,
-             "property_type": "Check"}])
+             "property_type": "Check"}] + [
+            {"doc_type": d, "property": "documentation", "property_type": "Data",
+             "value": "https://developer.ivendnext.com/recipes/shelf_labels.html#the-check"} for d in (shelf.ROUND, shelf.CHECK)])
 
     def test_the_role_people_are_given_has_a_plain_name(self):
         (en,) = self.m["translations"]
