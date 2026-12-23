@@ -29,7 +29,7 @@ A user who holds every role, such as the retailer's administrator, holds your ap
 - The number on the item is typed by hand, so it will be put right one day: 3 for 30 reminds a customer the day after buying. Each pass, compare the days each open record holds with the item's now (one grouped read), and date again the ones nobody was reminded of yet, from the sale and the units left. Never touch one already on a reminder.
 - The newest sale wins: compare the sale's date and time, never its name. A sale read twice moves nothing.
 - A return against the record's last sale takes its units off: read all the returns of that sale afresh each time, so a return read twice is counted once.
-- The till books a changed order as a new one that names the order it replaces (`custom_pos_recall_reference`), and both stay submitted. Leave the replaced ones out of the sales you follow, and close a record that still names one: the new order does not hold its item. Give each reason to close its own word in *Closed because*, so the store can tell why.
+- The till books a changed order as a new one that names the order it replaces (`custom_pos_recall_reference`), and both stay submitted. Leave the replaced ones out of the sales you follow, and close a record that still names one, unless a newer sale of the item is read and not written to the record yet: the new order does not hold its item. Give each reason to close its own word in *Closed because*, so the store can tell why.
 - Turn a record *Due* a few days before its date (never on the day it was bought), and close it a while after with no new sale.
 
 ## When the retailer changes the steps

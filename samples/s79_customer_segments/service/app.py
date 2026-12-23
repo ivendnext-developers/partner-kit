@@ -20,7 +20,8 @@ members and answers Count (standard library only).
 
 Every read and write is made with the app's own integration user's key (that user's rights): read on POS Invoice, POS
 Profile, Warehouse, Customer and System Settings, the Consent app's purposes and consents once the retailer gives the app's role
-Read on them, and the app's own records. It reads per-customer counts and net totals by customer ID (on a site that names
+Read on them, and the app's own records. It reads per-customer counts and net totals, and the days of the
+sales of a customer whose last visit was an order cancelled whole, by customer ID (on a site that names
 customers by their name, the ID is the name), never a phone, e-mail, item or sale line; the members' names and phones are
 fetched by the retailer's own site.
 
@@ -352,9 +353,9 @@ class Service:
                                           for p in parts(changed | {r.get("return_against") for r in back})]) for r in rows]
         void = [o for o in seg.cancelled(orders, back) if o["name"] not in changed]
         off = [o for o in orders if o["name"] in changed] + void
-        gone_orders, void_names = {o["name"] for o in off}, {o["name"] for o in void}
+        gone_orders = {o["name"] for o in off}
         worked = seg.activity({d: rows + seg.taken_off(off, since_of[d]) for d, rows in zip(seg.WINDOWS, reads[:n])},
-                              {d: rows + seg.cancels_off(back, void_names, since_of[d])
+                              {d: rows + seg.cancels_off(back, gone_orders, since_of[d])
                                for d, rows in zip(seg.WINDOWS, reads[n:2 * n])}, store_of)
         customers = {c["name"]: c for c in reads[2 * n] if c.get("name")}
         for w in walk_ins:                          # one with activity or on a list leaves both: a customer not looked for
@@ -365,7 +366,9 @@ class Service:
             for p in parts(asked)]) for r in rows]
         older = seg.seen_again(worked, asked, seen, gone_orders, since_of[max(seg.WINDOWS)])
         inserts, updates, deletes, kept = seg.plan_activity(worked, reads[2 * n + 1], customers, today, older)
-        left = self.writes(door, seg.ACTIVITY, deletes, updates, inserts, until, out, "activity")
+        left = self.writes(door, seg.ACTIVITY, deletes, [], [], until, out, "activity")
+        left += out["failed"]                       # a row that could not go is asked for again at the next pass, or ``keep`` lists it
+        left += self.writes(door, seg.ACTIVITY, [], updates, inserts, until, out, "activity")
         gone, saves = seg.plan_refresh(members, customers, kept)
         held, lost, unread = self.held(door, members)
         gone, failed = sorted({*gone, *lost}), out.get("failed", 0)
@@ -374,7 +377,7 @@ class Service:
             own = {m["name"] for m in members if m.get("segment") == doc["name"]}
             if own & lost and out["failed"] > failed:
                 note = NOT_TAKEN_OFF
-            self.mark(door, doc, len(own - set(gone)), 0, note, out, moved=bool(own & lost))
+            self.mark(door, doc, len(own - set(gone)), 0, note, out, moved=bool(own & set(gone)))
         left += unread
         mark = {"customers": len(kept), "still_to_write": left}
         if not left:
@@ -383,12 +386,11 @@ class Service:
         out["night"] = "done" if not left else f"{left} still to write"
 
     def held(self, door, members: list) -> tuple[list, set, int]:
-        """The segments whose list is kept (Paused, or at a step the retailer added: never Active or Draft) and that ask
-        for consent: ([(the segment, why its consent could not be read)], the members whose consent is not given, how many
+        """The segments whose list is kept (Paused, or at a step the retailer added: never Active or Draft): ([(the
+        segment, why the consent it asks for could not be read)], the members whose consent is not given, how many
         segments the next pass must ask again for because the site was slow). Each purpose and channel is read once."""
         out, lost, answers = [], set(), {}
-        for doc in door.rows(seg.SEGMENT, seg.HELD_FIELDS, [["workflow_state", "not in", [seg.ACTIVE, seg.DRAFT]],
-                                                            ["consent_purpose", "is", "set"]], "name asc"):
+        for doc in door.rows(seg.SEGMENT, seg.HELD_FIELDS, [["workflow_state", "not in", [seg.ACTIVE, seg.DRAFT]]], "name asc"):
             asked = (doc.get("consent_purpose"), doc.get("consent_channel"))
             if asked not in answers:
                 try:

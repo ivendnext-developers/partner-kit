@@ -104,7 +104,7 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 
 ## A store's walk-in customer
 
-A sale with no customer on it goes to the *Cash Customer* on the store's Warehouse; where a store has none, the till refuses the sale. A till's POS Profile may name a customer too, often the same one, and often another at a new store. The service follows neither. A record already open for one closes at the next pass, with *Walk-in customer* in **Closed because**; one already on a reminder stays as it is and lapses.
+A sale with no customer on it goes to the *Cash Customer* on the store's Warehouse; where a store has none, the till refuses the sale. A till's POS Profile may name a customer too, often the same one, and often another at a new store. The service follows neither. A record already open for one closes at the next pass, with *Walk-in customer* in **Closed because** (at a step the retailer added, at the night's pass); one already on a reminder stays as it is and lapses.
 
 ## Make it your own
 

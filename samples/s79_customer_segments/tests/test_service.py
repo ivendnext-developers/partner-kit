@@ -98,9 +98,22 @@ class ServiceTest(unittest.TestCase):
         self.next_night()
         self.assertEqual(sorted(s.activity()), ["C1", "C2", "C3"])
         self.assertEqual((s.members(active), s.members(paused)), (["C1", "C2", "C3"], ["C1", "C2", "C3"]))
+        self.assertEqual((s.records[paused]["size_now"], s.records[active]["size_now"]), (3, 3))       # what each list says it holds
         self.assertEqual(s.activity()["C3"]["visits_90"], 1)
         asked = [c for c in s.calls if c[1] == "Warehouse"]
         self.assertEqual([c[2] for c in asked], [[["custom_cash_customer", "is", "set"]]] * 2)
+
+    def test_an_activity_that_could_not_be_deleted_is_asked_for_again_at_the_next_pass(self):
+        s = self.shop
+        active = s.segment("Everyone")
+        self.run_pass()
+        s.customers["C2"]["disabled"] = 1                                   # the till's erase
+        row = s.activity()["C2"]["name"]
+        s.refuse.add(row)
+        self.assertEqual(self.next_night()["night"], "1 still to write")
+        s.refuse.clear()
+        self.assertEqual(self.run_pass()["night"], "done")
+        self.assertEqual((sorted(s.activity()), s.members(active)), (["C1", "C3"], ["C1", "C3"]))
 
     def test_a_warehouse_read_that_fails_stops_the_night_and_never_reads_as_no_walk_in(self):
         rows = self.shop.rows
@@ -151,6 +164,15 @@ class ServiceTest(unittest.TestCase):
         self.run_pass()
         act = s.activity()["C2"]
         self.assertEqual((act["visits_90"], act["spend_90"], act["last_visit"]), (3, 80.0, "2026-12-01"))
+
+    def test_an_order_with_a_line_cancelled_and_then_changed_counts_at_its_last_value(self):
+        s = self.shop
+        s.sale("O1", "C2", "2026-12-14", 100.0, mode="Order")
+        s.cancel("X1", "O1", "2026-12-14", 40.0)                              # one line, in Desk
+        s.sale("O2", "C2", "2026-12-15", 60.0, mode="Order", changes="O1")
+        self.run_pass()
+        act = s.activity()["C2"]
+        self.assertEqual((act["visits_90"], act["spend_90"], act["last_visit"]), (4, 140.0, "2026-12-15"))
 
     def test_an_order_from_before_the_period_and_cancelled_in_it_takes_nothing_off_the_period(self):
         s = self.shop

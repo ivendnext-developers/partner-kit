@@ -342,7 +342,9 @@ class Service:
             since = ((mark - datetime.timedelta(days=rpt.OVERLAP_DAYS)) if mark
                      else today - datetime.timedelta(days=rpt.FIRST_DAYS)).isoformat()
             sold, back = self.sales(door, days, since, {r.get("item") for r in followed}, today, walk_ins)
-            replaced = self.replaced(door, self.first(today) if clock.hour == NIGHT else since)
+            # an order is never older than the one it replaces: from the oldest sale read, an item marked today included
+            replaced = self.replaced(door, self.first(today) if clock.hour == NIGHT
+                                     else min([since] + [str(r.get("posting_date"))[:10] for r in sold]))
             last = rpt.newest_sales([r for r in sold if r.get("name") not in replaced], walk_ins, days)
             customers = {c for c, _ in last} | {r.get("customer") for r in back if r.get("customer")}
             rows = self.batched(lambda b: self.due_rows(door, [["customer", "in", b]], marks), customers)
@@ -377,8 +379,9 @@ class Service:
                                      [r["last_sale"] for r in touched])
                 self.write(door, rpt.DUE, rpt.plan_returns(touched, every), out, "returned", self.marked(marks))
             if stores is not None and replaced:
-                rows = self.batched(lambda b: self.due_rows(door, [["last_sale", "in", b]] + still, marks), replaced)
-                self.write(door, rpt.DUE, rpt.plan_changed([r for r in rows if r.get("item") in days], replaced, last), out,
+                rows = self.together([lambda b=b: self.due_rows(door, [["last_sale", "in", b]] + still, marks)
+                                      for b in parts(replaced)])
+                self.write(door, rpt.DUE, rpt.plan_changed([r for g in rows for r in g if r.get("item") in days], replaced, last), out,
                            "changed", self.marked(marks))
             self.redate(door, days, today, out, marks)
 
@@ -400,7 +403,7 @@ class Service:
         self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue + added, today), out, "dated", self.marked(marks))
 
         if rpt.in_hours(clock.hour):
-            self.remind(door, days, today, out, marks)
+            self.remind(door, days, today, out, marks, walk_ins)
         else:
             out["reminders"] = "not_the_hours"
         return out
@@ -415,11 +418,13 @@ class Service:
             rows = self.batched(lambda b: self.due_rows(door, [["item", "in", b]] + fresh, marks), stale)
             self.write(door, rpt.DUE, rpt.plan_lasts(rows, days, today)[:REDATED], out, "redated", self.marked(marks))
 
-    def remind(self, door, days: dict, today: datetime.date, out: dict, marks: dict) -> None:
+    def remind(self, door, days: dict, today: datetime.date, out: dict, marks: dict, walk_ins: set) -> None:
         """The day's reminders: one per customer with a Due record not yet on one, where their consent allows it, and whose
-        item is still a repeat item (*Lasts* emptied: typed on the wrong item)."""
+        item is still a repeat item (*Lasts* emptied: typed on the wrong item). Never a walk-in customer, whose record may
+        still be open because the site refused to close it."""
         due = [r for r in self.due_rows(door, [["workflow_state", "=", rpt.DUE_STATE], ["reminder", "is", "not set"],
-                                               ["due_on", ">=", today.isoformat()]], marks) if r.get("item") in days]
+                                               ["due_on", ">=", today.isoformat()]], marks)
+               if r.get("item") in days and r.get("customer") not in walk_ins]
         who = sorted({r["customer"] for r in due if r.get("customer")})
         if not who:
             return

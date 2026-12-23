@@ -84,6 +84,18 @@ class ServiceTest(unittest.TestCase):
         self.run_pass("2026-12-15", 14)
         self.assertEqual((s.due()[("Cash B", "PILLS")], len(s.reminders())), (was, 1))
 
+    def test_a_walk_in_whose_record_the_site_would_not_close_gets_no_reminder(self):
+        s = self.shop
+        s.not_updated = True
+        s.sale("S1", "Cash B", "2026-11-17", [("PILLS", 1)], store="Store B")
+        s.customer("Cash B", phone="+1 555 0199")
+        s.consent("Cash B", "SMS")
+        self.run_pass("2026-12-15", 6)                                        # Due, before the reminders' hours
+        s.not_updated = False
+        s.refuse.add(s.due()[("Cash B", "PILLS")]["name"])
+        self.assertEqual(self.run_pass("2026-12-15", 10)["failed"], 1)
+        self.assertEqual(s.reminders(), [])
+
     def test_a_warehouse_read_that_fails_stops_the_pass_and_never_reads_as_no_walk_in(self):
         rows = self.shop.rows
 
@@ -118,6 +130,19 @@ class ServiceTest(unittest.TestCase):
         s.sale("O2", "C1", "2026-12-14", [("LENS-2.00", 1)], time="12:00:00", mode="Order", changes="O1")
         self.run_pass("2026-12-14", 14)
         self.assertEqual({k: r["last_sale"] for k, r in s.due().items()}, {("C1", "LENS-2.00"): "O2"})
+
+    def test_an_item_marked_today_makes_no_record_of_an_order_changed_weeks_ago_on_a_site_not_updated_too(self):
+        s = self.shop
+        s.not_updated = True
+        s.consent("C1", "SMS")
+        s.sale("S0", "C1", "2026-12-14", [("PILLS", 1)])                     # the reads of the changes start a week before this one
+        self.run_pass("2026-12-15", 10)
+        s.item("SALVE", 0)
+        s.sale("O1", "C1", "2026-11-17", [("SALVE", 1)], mode="Order")
+        s.sale("O2", "C1", "2026-11-17", [("SOAP", 1)], time="12:00:00", mode="Order", changes="O1")
+        s.items[-1][rpt.field()] = 30
+        self.run_pass("2026-12-15", 11)
+        self.assertEqual((sorted(s.due()), s.reminders()), ([("C1", "PILLS")], []))
 
     def test_an_order_changed_long_ago_is_found_by_the_nights_pass_once_the_site_is_updated(self):
         s = self.shop
