@@ -1,6 +1,6 @@
 {
  "app": "production-station",
- "version": "0.5.0",
+ "version": "0.6.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -17,6 +17,7 @@
   "tools/app_template/service/ed25519.py",
   "samples/s64_production_station/pst.py",
   "samples/s64_production_station/service/app.py",
+  "samples/s64_production_station/service/without_till.py",
   "samples/s64_production_station/service/page.html",
   "samples/s64_production_station/service/page.js",
   "samples/s64_production_station/service/code128.js",

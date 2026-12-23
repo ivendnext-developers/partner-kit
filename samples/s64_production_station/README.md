@@ -12,7 +12,7 @@ This app runs a production station: a screen where workers tag donated goods, or
 - **Wasted**: what was thrown away, how much and why. The app posts a Material Issue whose Stock Entry Type is the reason the retailer named.
 - **Cut**: a carcass, its weight and each cut's weight.
 
-In Desk, the section head's **Production day** works out the day's plan from the sales of the last four same weekdays, and raises the requisition from the main store.
+In Desk, the section head's **Production day** works out the day's plan from what left the counter's store on the last four same weekdays, and raises the requisition from the main store.
 
 **Industries:** Grocery, Thrift and resale
 
@@ -51,7 +51,7 @@ The manifest's `role_rights` give the app's role what its service needs:
 
 - read on Item, Warehouse and System Settings (the site's time zone, for today's color);
 - read, write, create and submit on Stock Entry (the carts' two entries), and the lookups those need;
-- for sell-through and the day's plan, Read on POS Invoice (the till's sales). The role still holds *Report* on it and the retailer's *POS Sale Report*, which the service ran until 0.5.0.
+- for sell-through and the day's plan, Read on POS Invoice (the till's sales) and, from 0.6.0, for the plan, on Delivery Note (what the back office or a Handheld delivered of the till's orders: the order, the item, the quantity, the store and the day, never the customer or the address). The role still holds *Report* on it and the retailer's *POS Sale Report*, which the service ran until 0.5.0.
 
 From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM. It creates and submits Material Request, makes and submits a lot-tracked item's Serial and Batch Bundle (read on Batch), and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no customer and sends nothing elsewhere.
 
@@ -66,7 +66,7 @@ From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selli
 3. **The counters.** In **PP PST Settings**, a row of **Fresh counters** for each counter: its name (*Store 12 Bakery*), its item group, its store (the warehouse it draws from, puts what it makes into and sells from), its **main store** (the store it requests stock from) and its **staff**, one name a line (blank: the settings' workers).
 4. **Lots.** An item the counter makes or cuts that is tracked by lot needs *Automatically Create New Batch*. Stock Settings' *Auto Create Serial and Batch Bundle For Outward* (on by default) picks the lots drawn, oldest first.
 5. **The station.** A **PP PST Station** with its **Fresh counter** set to the counter's name, and **Make link** pressed. On v15 each cut needs its selling price on the default selling price list: a cut's rate is its share of weight x price of the carcass's cost, and a cut with no price (bone and trim) is at no value.
-6. **The day.** The section head makes a **PP PST Production Day** for the counter, presses **Work out the day**, then **Raise requisition** with the day it is needed by. The plan is the average that left the counter's store on the last four same weekdays: a customer's order counts on the day it is handed over, never on the day it is placed, and an order still waiting is not in it, and the summary says so. **Raise requisition** works the day out again first, so what was made since is taken off. It asks for a carcass by its main cut alone: the other cuts are planned on their own lines, for the butcher to judge. The main store sends what the requisition asks for with its usual stock transfer, as it does today. Until that stock arrives, the counter's store may not have enough to post a batch, and the station says so. A third service, *Production day service*, answers the two buttons: an update from 0.1.0 keeps the two services you have, switched on and consented.
+6. **The day.** The section head makes a **PP PST Production Day** for the counter, presses **Work out the day**, then **Raise requisition** with the day it is needed by. The plan is the average that left the counter's store on the last four same weekdays: a customer's order counts on the day it is handed over at the till, or delivered by the back office or a Handheld, never on the day it is placed. An order still waiting is not in it, and the summary says so. The four weekdays are the last four that are over. **Raise requisition** works the day out again first, so what was made since is taken off. It asks for a carcass by its main cut alone: the other cuts are planned on their own lines, for the butcher to judge. The main store sends what the requisition asks for with its usual stock transfer, as it does today. Until that stock arrives, the counter's store may not have enough to post a batch, and the station says so. A third service, *Production day service*, answers the two buttons: an update from 0.1.0 keeps the two services you have, switched on and consented.
 
 **The engine it needs.** A site whose price labels carry the price their scan reads back: the engine's label fix of 12 October 2026, in every iVendNext release from 26.12.0 (17 December 2026). The app checks every price before it prints it the first time: the engine reads back the barcode it made, and the tag prints only when it reads as the same item at the same price. On an earlier site, the app refuses a price it cannot carry with *This price cannot be printed on a tag yet. Tell your lead: iVendNext needs an update.*, and prices it can carry still print.
 
@@ -77,7 +77,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (209 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (231 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -94,6 +94,16 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 - A price at the station is always one of the settings' price points: the store prices one-off pieces.
 
 ## Versions
+
+### 0.6.0
+
+- **An order the back office delivers is in the plan and its requisition.** Goods a customer ordered at the till, or paid for in full, and that left with a delivery note made in Desk or on iVendNext Handheld were not counted, so **Work out the day** planned too little and **Raise requisition** asked the main store for too little (since 0.5.0). They now count once, on the note's day and at its store; a till's own hand-over makes a delivery note too, and it is never counted a second time. Goods brought back to the back office come off on the day they came back. The rule is S22's, copied as it is (`service/without_till.py`, `without_the_till`), and `no_till` in `service/app.py` reads the notes. A production report's *Sold* still counts the till's own lines alone: a tagged piece leaves by a till.
+- **A day planned a week or more ahead** reads the last four of its weekdays that are over. It took today as one of them, still selling, so its plan was too low (since 0.2.0).
+- A day whose requisition was canceled no longer names it when the next press raises none.
+- On v15, a cut's selling price is the item's own: a price made for one customer, one supplier or one lot could pass for it (since 0.2.0), and it no longer leaves the site.
+- An update from 0.5.0 asks for one new right, *Read* on Delivery Note. The services, the feed registration and the buttons are unchanged. A site on an earlier version keeps its plan as it was until it updates; the week-ahead plan and the price come from the service, so it gets those at once.
+- Not counted: goods delivered by a Sales Invoice with *Update Stock*, which makes no delivery note; an order typed in Desk that no till took; and a sale paid in full more than 92 days before its delivery (a site keeps no index on a sale's invoice, so the lookup is held to those days). Goods the till handed over and the back office took back stay counted.
+- In a copy of S64: take `service/app.py`, `service/without_till.py`, `pst.py`, the manifest and `app.json` (its package names the new file).
 
 ### 0.5.0
 
