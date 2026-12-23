@@ -70,28 +70,30 @@ KINDS = (("against_sales_order", "so_detail", "custom_sale_order_reference_numbe
          ("against_sales_invoice", "si_detail", "consolidated_invoice", [["transaction_mode", "not in", ["Order", "Delivery", "Quotation"]]]))
 
 
-def delivered(read, named: dict, since: str = "", sales: list | None = None) -> list[dict]:
+def delivered(read, named: dict, sales: list | None = None) -> list[dict]:
     """The lines of ``without_the_till`` for the Sales Orders and invoices ``named``: ``{"against_sales_order": the Sales Orders,
     "against_sales_invoice": the invoices}``. One that no till sale names is left out: it is not the till's. In every line
     ``sales_order`` is the Sales Order or the invoice, and ``line`` the note's own line.
 
-    ``read(record type, fields, filters)`` reads the site. ``since``: no sale booked before this day is looked up by its
-    invoice: a site keeps no index on that field, so on a chain's site the read must be held to its days. ``sales``: the till
-    sales, when the caller knows them (``name``, and ``key``: the invoice). The notes are read before the hand-overs, so a
-    hand-over booked meanwhile is never missed for its note."""
+    ``read(record type, fields, filters)`` reads the site. ``sales``: the till sales, when the caller knows them (``name``, and
+    ``key``: the invoice). The notes are read before the hand-overs, so a hand-over booked meanwhile is never missed for its note.
+
+    A site keeps no index on a sale's invoice, so that field alone reads every sale the chain ever rang: 7 seconds at a million,
+    whatever days the read is held to. It keeps one on the customer, and iVendNext saves no note whose customer is not its
+    invoice's: so an invoice's notes are read first, with their customer, and its sale is looked up by both."""
     def side_by_side(jobs: list) -> list:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(AT_ONCE, len(jobs) or 1)) as pool:
             return list(pool.map(lambda job: job(), jobs))
 
-    def sales_of(by, field, mode, some):
-        held = [["posting_date", ">=", since]] if since and by == KINDS[1][0] else []
+    def sales_of(by, field, mode, some, buyer=None):
+        who = [["customer", "in", sorted({buyer[k] for k in some})]] if buyer else []
         return [dict(o, by=by, key=o[field]) for o in read(
-            TILL, ["name", field], [[field, "in", some], ["docstatus", "=", 1], ["is_return", "=", 0]] + held + mode)]
+            TILL, ["name", field], who + [[field, "in", some], ["docstatus", "=", 1], ["is_return", "=", 0]] + mode)]
 
-    def notes_of(by, detail, some):
+    def notes_of(by, detail, some, more=()):
         rows = read(NOTE, ["name", "creation", "is_return", "return_against", "items.name as line", f"items.{by} as sales_order",
                            f"items.{detail} as so_detail", "items.item_code as item_code", "items.stock_qty as stock_qty"]
-                    + (["items.against_sales_order as its_order"] if by != KINDS[0][0] else []),
+                    + (["items.against_sales_order as its_order"] if by != KINDS[0][0] else []) + list(more),
                     [[NOTE_LINE, by, "in", some], ["docstatus", "=", 1]])
         return [n for n in rows if not n.get("its_order")]      # billed first, then delivered: the line names both, and it is the order's
 
@@ -105,24 +107,34 @@ def delivered(read, named: dict, since: str = "", sales: list | None = None) -> 
         return [dict(g, sales_order=of[g["name"]], so_detail=None) for g in read(       # the one taken now, at once
             TILL, ["name", "creation", "items.name as line", "items.transaction_mode as mode", "items.item_code as item_code",
                    "items.stock_qty as stock_qty"], [["name", "in", some]]) if (g.get("mode") or "Sale") == "Sale"]
-    ask = [(by, detail, field, mode, some) for by, detail, field, mode in KINDS for some in parts(named.get(by) or ())]
-    got = side_by_side([lambda a=a: notes_of(a[0], a[1], a[4]) for a in ask]
-                       + ([lambda a=a: sales_of(a[0], *a[2:]) for a in ask] if sales is None else []))
-    notes = [n for some in got[:len(ask)] for n in some]
-    sales = [dict(o, by=KINDS[1][0]) for o in sales] if sales is not None else [o for some in got[len(ask):] for o in some]
+
+    (by, detail, field, mode), (by_paid, detail_paid, field_paid, mode_paid) = KINDS
+
+    def paid_of(some):          # the invoices' notes, then their sales
+        if sales is not None:
+            return notes_of(by_paid, detail_paid, some), []
+        rows = notes_of(by_paid, detail_paid, some, ["customer"])
+        buyer = {n["sales_order"]: n["customer"] for n in rows}
+        return rows, [o for part in parts(buyer, beside=buyer) for o in sales_of(by_paid, field_paid, mode_paid, part, buyer)]
+    orders = list(parts(named.get(by) or ()))
+    got = side_by_side([lambda some=some: (notes_of(by, detail, some), []) for some in orders]
+                       + ([lambda some=some: ([], sales_of(by, field, mode, some)) for some in orders] if sales is None else [])
+                       + [lambda some=some: paid_of(some) for some in parts(named.get(by_paid) or ())])
+    notes = [n for some, _ in got for n in some]
+    sales = [dict(o, by=by_paid) for o in sales] if sales is not None else [o for _, some in got for o in some]
     known, noted = {o["key"] for o in sales}, {n["sales_order"] for n in notes}
     of = {o["name"]: o["key"] for o in sales if o["key"] in noted}      # a changed order keeps its Sales Order: all of them
-    paid = [o["name"] for o in sales if o["name"] in of and o["by"] == KINDS[1][0]]
+    paid = [o["name"] for o in sales if o["name"] in of and o["by"] == by_paid]
     hands = side_by_side([lambda some=some: hands_of(some) for some in parts(of)] + [lambda some=some: taken_now(some) for some in parts(paid)])
     return without_the_till([n for n in notes if n["sales_order"] in known], [h for some in hands for h in some])
 
 
-def parts(names, room: int = ROOM):
+def parts(names, room: int = ROOM, beside: dict | None = None):
     """The names in lists that fit an address, measured as they are sent (a quote is three bytes, a letter with an accent six
-    or more)."""
+    or more). ``beside``: {name: another name sent with it}."""
     some, size = [], 0
     for n in sorted(set(names)):
-        n_size = len(urllib.parse.quote_plus(json.dumps(n) + ", "))
+        n_size = sum(len(urllib.parse.quote_plus(json.dumps(x) + ", ")) for x in ([n, beside[n]] if beside else [n]))
         if some and size + n_size > room:
             yield some
             some, size = [], 0

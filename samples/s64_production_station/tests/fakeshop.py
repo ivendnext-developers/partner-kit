@@ -38,6 +38,7 @@ class Shop:
         self.db: dict = {}
         self.seq: dict = {}
         self.calls: list = []
+        self.asked: list = []            # (record type, fields) of each read of one: a cost must never be among a recipe's or a stock entry's
         self.stock: dict = {}            # (item, warehouse) -> qty
         self.values: dict = {}           # (item, warehouse) -> stock value
         self.sales: list = []            # (day, warehouse, item, qty[, the till line's other fields]) the till booked;
@@ -164,7 +165,7 @@ class Shop:
             box = own.pop("box", 1)
             mode = own.get("transaction_mode", "Sale")
             sale = {"name": f"SALE-{i}", "creation": f"{day} 10:00:00", "is_return": 0, "custom_sale_order_reference_number": None,
-                    "consolidated_invoice": None, "custom_deliver_against": None, "return_against": None,
+                    "consolidated_invoice": None, "custom_deliver_against": None, "return_against": None, "customer": "Ada",
                     "posting_date": day, "docstatus": 1, "transaction_mode": "Sale" if mode == "FulFillment" else mode,
                     **own.pop("header", {})}                    # the till's own: a sale paid now for later is headed *Sale*
             r = {"warehouse": wh, "item_code": item, "qty": qty / box, "stock_qty": qty, "name": f"row-{i}",
@@ -181,6 +182,23 @@ class Shop:
             for r in out:
                 by[r["item_code"]] = by.get(r["item_code"], 0) + r[m.group(1)]
             return [{"item": k, "units": v} for k, v in sorted(by.items())]
+
+    TABLES = ("items", "secondary_items", "scrap_items")
+
+    def _rows_of(self, doctype, fields, filters):
+        """A record's own fields and one of its tables', a row a table row (a record with none answers one row, the table's
+        fields blank), as the record API answers. A table the site's record type does not have is refused."""
+        table = next(f.split(".")[0] for f in fields if f.split(".")[0] in self.TABLES)
+        out = []
+        for rec in self.db.get(doctype, {}).values():
+            if self._match(rec, filters):
+                if table not in rec:
+                    raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
+                for i, r in enumerate(rec[table] or [{}]):
+                    r = dict({"idx": i + 1, "name": f"{rec['name']}-{table}-{i}"} if rec[table] else {}, **r)
+                    pick = [f.partition(" as ")[::2] for f in fields]
+                    out.append({alias or f: (r.get(f.split(".")[1]) if "." in f else rec.get(f)) for f, alias in pick})
+        return out[::-1]        # in no order of the record's own: the reader sorts them
 
     @staticmethod
     def _picked(pairs, fields):
@@ -199,12 +217,15 @@ class Shop:
 
     def rows(self, doctype, fields, filters, limit=500, start=0, order_by="", group_by=""):
         self.calls.append(("rows", doctype, json.loads(json.dumps(filters)), group_by))
+        self.asked.append((doctype, tuple(fields)))
         self._address(doctype, fields, filters, limit, group_by)
         self._before("rows:" + doctype)
         if doctype == app.TILL:
             return self._till(fields, filters, group_by)[start:start + limit]
         if doctype == "Delivery Note":
             return self._notes(fields, filters)[start:start + limit]
+        if any(f.split(".")[0] in self.TABLES for f in fields):
+            return self._rows_of(doctype, fields, filters)[start:start + limit]
         if limit == 20 and doctype != "PP PST Cart":
             raise AssertionError("a read with the record API's default page of 20")
         recs = [r for r in self.db.get(doctype, {}).values() if self._match(r, filters)]

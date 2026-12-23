@@ -23,9 +23,9 @@ The App library's Production station answers it as listed; sample S64 is the sam
 - The station prints through the browser's own print: set Chrome or Edge to print without asking (`--kiosk-printing`) and the tag's size in the label printer's driver, then print one tag, or post one batch, on the chain's own printer and stock before the first shift.
 - A price is one of the prices the settings list for its category: one-off pieces are priced in the store.
 - A cart holds at most 5,000 tags; a report covers at most 92 days. Sold counts every unit of a colour's items in the week's window.
-- A fresh counter needs a default recipe (BOM) on each item it makes, a carcass recipe with each cut's share (on today's engine each cut needs a selling price on the default price list instead), and each waste reason as a Stock Entry Type with the purpose Material Issue. The plan holds no order still waiting, none delivered by a Sales Invoice with *Update Stock*, no order typed in Desk that no till took, and no sale paid in full more than 92 days before its delivery; goods the till handed over and the back office took back stay counted.
+- A fresh counter needs a default recipe (BOM) on each item it makes, a carcass recipe with each cut's share (on today's engine each cut needs a selling price on the default price list instead), and each waste reason as a Stock Entry Type with the purpose Material Issue. The plan holds no order still waiting, none delivered by a Sales Invoice with *Update Stock* and no order typed in Desk that no till took; goods the till handed over and the back office took back stay counted.
 - A site whose labels do not carry the price their scan reads back (before the engine's label fix of 12 October 2026, in every iVendNext release from 26.12.0) refuses the prices it cannot carry, and says so.
-- The service runs on CitiXsys hosting in the United States; it reads no customer.
+- The service runs on CitiXsys hosting in the United States; the only thing it reads of a customer is the name on the delivery note of a sale paid in full, to find that sale.
 - Not in the app, so each is a version of your own: a condition or grade on each piece, more than one level of category, raw printer commands through an agent on each station.
 
 ## Tell the customer
