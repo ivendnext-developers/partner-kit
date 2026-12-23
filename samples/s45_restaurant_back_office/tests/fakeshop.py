@@ -114,12 +114,16 @@ class FakeTenant:
             if self.notes is None:
                 raise app.TenantError("LIST Delivery Note -> HTTP 403", 403, "PermissionError")
             return with_items(self.notes, fields, filters, "Delivery Note Item")
+        if doctype == "POS Invoice" and "consolidated_invoice" in (own := [f[0] for f in filters]) and "customer" not in own:
+            raise app.TenantError("LIST POS Invoice -> TimeoutError")   # no index on a sale's invoice: 7 seconds at a million sales
         if doctype == "POS Invoice" and any(f.startswith("items.") for f in fields):
             return with_items(self.sales, fields, filters, "POS Invoice Item")
         if doctype == "POS Invoice":
             return [{k: s.get(k) for k in fields} for s in self.sales if asked(dict({"is_return": 0}, **s), filters)]
         if doctype == "POS Invoice Item":
             assert parent == "POS Invoice", "a table is read through its record type"
+            if not {"name", "parent"} & {f[0] for f in filters}:
+                raise app.TenantError("LIST POS Invoice Item -> TimeoutError")      # no index: the same, for every line ever sold
             lines = [dict({"transaction_mode": "Sale"}, **ln, parent=s["name"], docstatus=s["docstatus"])
                      for s in self.sales for ln in s["items"]]
             return [{k: ln.get(k) for k in fields} for ln in lines if asked(ln, filters)]    # only the fields asked for

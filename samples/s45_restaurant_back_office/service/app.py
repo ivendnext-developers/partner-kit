@@ -641,10 +641,10 @@ class Service:
         """Marks the returned lines of goods that never left the store (an order or a paid sale given back before its
         hand-over) to be left out, as the line they give back is, unless an earlier version's issue counted that one."""
         back = bo.unreturned(lines)
-        if back:
-            left = {r["pos_invoice_item"] for r in door.rows_in(
-                TILL_LINE, ["pos_invoice_item"], "pos_invoice_item", back,
-                [["docstatus", "=", 1], ["transaction_mode", "=", "Delivery"]], parent=TILL)}
+        if back:        # by the sale that holds the row: a site keeps no index on the row itself, and would read every line ever sold
+            sales = {r["parent"] for r in door.rows_in(TILL_LINE, ["parent"], "name", back, parent=TILL)}
+            left = {r["row"] for r in door.rows_in(TILL, ["name", "items.pos_invoice_item as row"], "custom_deliver_against", sales,
+                                                   [["docstatus", "=", 1], [TILL_LINE, "transaction_mode", "=", "Delivery"]])}
             left |= {r["row"] for r in self._counted(door, "row", set(back) - left)}
             for row in set(back) - left:
                 for ln in back[row]:
