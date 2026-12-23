@@ -368,11 +368,17 @@ ACTIONS = ("", "To check", "Marked down", "Returned to supplier", "Moved to quar
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
+# the read of the lots' prices asks for the shop's general rows alone: a price made for one customer or one supplier stays on
+# the site, and is not the lot's price for everyone else
+GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"]]
+
+
 def lot_prices(rows: list[dict], today: datetime.date, home: str | None = None, currency: str | None = None) -> dict:
     """lot → its own selling price valid ``today`` (an Item Price naming the lot: ``batch_no``, ``price_list``,
     ``price_list_rate``, ``currency``, ``valid_from``, ``valid_upto``): the one on ``home``, the shop's default selling
     list, else the lowest of the lists in ``currency`` (the home list's; any, when the shop's default is unknown).
-    Whoever wrote it (a markdown app, or a person on the item's prices), a lot with a price of its own is marked down."""
+    Whoever wrote it (a markdown app, or a person on the item's prices), a lot with a price of its own is marked down.
+    ``rows`` hold no price made for one customer or one supplier: the read leaves those out (``GENERAL``)."""
     out = {}
     for r in rows if isinstance(rows, list) else []:
         rate, lot = r.get("price_list_rate") if isinstance(r, dict) else None, (r or {}).get("batch_no")

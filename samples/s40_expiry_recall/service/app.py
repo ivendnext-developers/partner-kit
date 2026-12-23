@@ -546,9 +546,9 @@ class Service:
         kept = {(r.get("batch"), r.get("store") or ""): r.get("action") for r in doc.get("near") or []
                 if isinstance(r, dict) and r.get("action") in recall.ACTIONS[1:]}
         shown = {s.get("batch_no") for s in stock if (batches.get(s.get("batch_no")) or {}).get("expiry_date")}
-        # each lot's own selling price: engine data, whoever marked it down
-        prices = _in(door, "Item Price", ["name", "batch_no", "price_list", "price_list_rate", "currency", "valid_from",
-                                          "valid_upto"], shown, [["selling", "=", 1]], ["batch_no"])
+        # each lot's own selling price: engine data, whoever marked it down; never a price made for one customer or supplier
+        prices = _in(door, "Item Price", ["batch_no", "price_list", "price_list_rate", "currency", "valid_from", "valid_upto"],
+                     shown, [["selling", "=", 1], *recall.GENERAL], ["batch_no"])
         home, currency = self.home_list(door) if prices else (None, None)
         rows, missing = recall.worklist([s for s in stock if s.get("batch_no") in batches], batches, items, store,
                                         window, today, kept, recall.lot_prices(prices, today, home, currency))

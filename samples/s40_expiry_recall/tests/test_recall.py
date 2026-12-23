@@ -712,7 +712,8 @@ class Worklist(unittest.TestCase):
         self.assertEqual((rows["PARA-A"]["price"], rows["PARA-A"]["action"]),
                          (f"KES 680.00 until {end.day} {mon[end.month - 1]}", "Marked down"))
         self.assertEqual((rows["TRAM-X"]["price"], rows["TRAM-X"]["action"]), ("", "To check"))
-        self.assertIn(("rows", "Item Price", '[["batch_no", "in", ["PARA-A", "TRAM-X"]], ["selling", "=", 1]]'),
+        self.assertIn(("rows", "Item Price", '[["batch_no", "in", ["PARA-A", "TRAM-X"]], ["selling", "=", 1], '
+                       '["customer", "is", "not set"], ["supplier", "is", "not set"]]'),
                       self.shop.reads)
 
     def test_w6b_the_shops_own_selling_list_first_then_the_lowest_in_its_currency(self):
@@ -725,6 +726,39 @@ class Worklist(unittest.TestCase):
         self.shop.prices = [p for p in self.shop.prices if p["price_list"] != "Standard Selling"]
         self.press()
         self.assertTrue({r["batch"]: r for r in self.doc()["near"]}["PARA-A"]["price"].startswith("KES 650.00"))
+
+    def near(self):
+        self.shop.received.clear()
+        self.press()
+        return {r["batch"]: (r["price"].split(" until")[0], r["action"]) for r in self.doc()["near"]}
+
+    def test_w8_a_price_made_for_one_customer_never_leaves_the_site_and_is_not_the_lots(self):
+        """A lot one customer has a price for read *Marked down*, where everyone else pays the full price."""
+        self.price(5, customer="Weaverbird Clinic")
+        self.assertEqual(self.near(), {"PARA-A": ("", "To check"), "TRAM-X": ("", "To check")})
+        self.assertEqual(self.shop.received, [])
+        self.price(680)                                         # beside the store's own price for the lot: that one is shown
+        self.assertEqual(self.near()["PARA-A"], ("KES 680.00", "Marked down"))
+        self.assertEqual([r["price_list_rate"] for r in self.shop.received], [680])
+
+    def test_w8b_a_price_made_with_one_supplier_the_same(self):
+        self.price(4, supplier="Dairy Co", buying=1)             # a list kept for buying and selling holds both
+        self.assertEqual(self.near()["PARA-A"], ("", "To check"))
+        self.price(680)
+        self.assertEqual(self.near()["PARA-A"], ("KES 680.00", "Marked down"))
+        self.assertEqual([r["price_list_rate"] for r in self.shop.received], [680])
+
+    def test_w8c_a_row_that_read_marked_down_for_one_customers_price_goes_back_at_the_next_refresh(self):
+        self.price(5, customer="Weaverbird Clinic")
+        self.press()
+        self.shop.get_own("Expiry Worklist", "EXW-00001")["near"][1].update(price="KES 5.00", action="Marked down")
+        self.assertEqual(self.near()["PARA-A"], ("", "To check"))
+
+    def test_w8d_only_what_the_worklist_uses_is_asked_for(self):
+        self.price(680, customer="", supplier="", note="a person's words")     # an emptied field reads as not set
+        self.near()
+        self.assertEqual([sorted(r) for r in self.shop.received],
+                         [["batch_no", "currency", "price_list", "price_list_rate", "valid_from", "valid_upto"]])
 
     def test_w7_marked_down_by_hand_with_no_price_goes_back_to_to_check(self):
         """The walk: the Action could be set to *Marked down* with no price changed."""
