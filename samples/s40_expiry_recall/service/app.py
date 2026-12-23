@@ -619,16 +619,17 @@ class Service:
 
     def schedules(self, door, field: str, codes: set) -> dict:
         """item → its schedule field and nothing else of its record (its costs, suppliers and customers' codes stay on the
-        site); nothing where items have no such field, or it is a table that names no schedule. iVendNext leaves a table out of a
-        list read, so its rows are asked for by their own columns, and it refuses (417) a column that is not there: a table
-        may have no ``effective_from``."""
+        site); nothing where items have no such field, the app's role may not read it, or it is a table that names no schedule:
+        each is refused in words, never let through. iVendNext leaves a table, and a field the role may not read, out of a
+        list read, so a table's rows are asked for by their own columns. It refuses (417, or 404 below a plain field) a
+        column that is not there: a table may have no ``effective_from``."""
         if not codes or not field.isidentifier():       # "a_table.its_column" would bring another field's values
             return {}
         for columns in ([field], [f"{field}.schedule", f"{field}.effective_from"], [f"{field}.schedule"]):
             try:
                 rows = _in(door, "Item", ["name", *columns], codes)
             except TenantError as e:
-                if e.code != 417:
+                if e.code not in (404, 417):
                     raise
                 if columns == [field]:
                     return {}
@@ -639,6 +640,8 @@ class Service:
                 if any(field in r for r in rows):
                     return {r["name"]: {field: r.get(field)} for r in rows}
                 continue
+            if not all("schedule" in r for r in rows):
+                return {}
             docs = {}
             for r in rows:                              # one row a schedule; an item with none comes once, blank
                 docs.setdefault(r["name"], {field: []})[field].append({k: r.get(k) for k in ("schedule", "effective_from")})

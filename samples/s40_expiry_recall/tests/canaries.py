@@ -120,8 +120,12 @@ CANARIES = [
     ("a table with no first day is read", S, ', [f"{field}.schedule"]):', "):", CK + "OnlyTheSchedule.test_s4b_a_table_with_no_first_day_lists_its_schedules"),
     ("every schedule row of an item counts", S, "docs.setdefault(r[\"name\"], {field: []})[field].append({k: r.get(k) for k in (\"schedule\", \"effective_from\")})", "docs.setdefault(r[\"name\"], {field: [{k: r.get(k) for k in (\"schedule\", \"effective_from\")}]})",
      CK + "OnlyTheSchedule.test_s6_a_schedule_not_yet_in_force_and_two_on_one_item"),
-    ("a site that does not answer is no missing field", S, "                if e.code != 417:\n                    raise\n                if columns", "                if columns",
+    ("a site that does not answer is no missing field", S, "                if e.code not in (404, 417):\n                    raise\n                if columns", "                if columns",
      CK + "OnlyTheSchedule.test_s8_a_site_that_does_not_answer_the_second_read_is_no_missing_field"),
+    ("a hidden schedule is never no schedule", S, "            if not all(\"schedule\" in r for r in rows):\n                return {}\n", "",
+     CK + "OnlyTheSchedule.test_s4c_a_field_the_apps_role_may_not_read_is_refused_in_words_never_let_through"),
+    ("a hidden plain field is no error", S, "not in (404, 417):", "!= 417:",
+     CK + "OnlyTheSchedule.test_s4c_a_field_the_apps_role_may_not_read_is_refused_in_words_never_let_through"),
     ("an item that may not be read is said", S, "            if not codes <= {r[\"name\"] for r in rows}:", "            if False:",
      CK + "OnlyTheSchedule.test_s5_an_item_the_app_may_not_read_is_refused_in_words"),
     # a step the customer added to the workflow

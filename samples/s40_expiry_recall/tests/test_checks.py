@@ -501,6 +501,14 @@ class OnlyTheSchedule(unittest.TestCase):
         self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
         self.assertEqual(self.both(svc, [{"item_code": "PARA", "batch_no": "PARA-A"}]), ({"verdict": "allow"},) * 2)
 
+    def test_s4c_a_field_the_apps_role_may_not_read_is_refused_in_words_never_let_through(self):
+        for kind, columns in (("table", None), ("plain", 404)):
+            with self.subTest(kind):
+                shop, svc = self.shop_with(kind)
+                shop.hidden = {"pp_rxc_schedules": columns}
+                for out in self.both(svc, [{}]):
+                    self.assertIn("cannot read TRAM's schedules (no field pp_rxc_schedules)", out["reason"])
+
     def test_s5_an_item_the_app_may_not_read_is_refused_in_words(self):
         shop, svc = self.shop_with("table")
         for out in self.both(svc, [{}, {"item_code": "GONE", "batch_no": None}]):

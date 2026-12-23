@@ -134,6 +134,7 @@ class FakeTenant:
         self.received = []              # the price rows that left the site
         self.item_answers = []          # what left the site of its items
         self.tables, self.columns = set(), {}       # item tables with no row anywhere · a table's own columns
+        self.hidden = {}                # an item field the app's role may not read -> what a read of its columns does (404, or leaves them out)
         self.issue_check = None         # the shop's disposal check, run on the app's own issue before it books
         self.issue_times_out = False    # the issue books, but its answer never reaches the app
         self.negative_stock = False     # the shop allows negative stock: the engine then skips its lot check
@@ -216,6 +217,9 @@ class FakeTenant:
         has = {f for v in self.items.values() for f in v} | {"has_expiry_date", "has_batch_no", "stock_uom", f"{self.p}_min_shelf_days",
                                                              f"{self.p}_shelf_life_exempt"}
         tables = {f for v in self.items.values() for f, x in v.items() if isinstance(x, list)} | self.tables
+        for f in self.hidden:
+            if any(x.startswith(f + ".") for x in fields) and self.hidden[f]:
+                raise app.TenantError("GET Item -> HTTP 404", 404, "DoesNotExistError")
         if any("." not in f and f not in has for f in fields):
             raise app.TenantError("GET Item -> HTTP 417", 417, "ValidationError")
         out = []
@@ -225,6 +229,9 @@ class FakeTenant:
             if any(t not in tables or c not in self.columns.get(t, ("schedule", "effective_from")) for t, c in deep):
                 raise app.TenantError("GET Item -> HTTP 417", 417, "ValidationError")
             cols = [c for _, c in deep]
+            row = {k: x for k, x in row.items() if k not in self.hidden}
+            if any(t in self.hidden for t, _ in deep):
+                cols = []
             for r in (v.get(deep[0][0]) if deep else None) or [{}]:
                 out.append(dict(row, **{c: r.get(c) for c in cols}))
         return out
