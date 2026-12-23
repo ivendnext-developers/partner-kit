@@ -53,7 +53,7 @@ def _fit(*options: str) -> str:
 
 def answer(t, context: dict) -> dict:
     """The ``earn`` answer for the sale the context names, read fresh from shop ``t``."""
-    s = cards.load_settings(t)
+    s = cards.load_settings(t, frozenset)      # the till itself says whose sale is nobody's: no read of the stores here
     if s.why_not_ready():
         return NONE
     if context.get("walk_in"):        # the till's own anonymous customer: no named customer could claim a card

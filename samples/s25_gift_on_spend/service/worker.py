@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import functools
 import hashlib
 import json
 import os
@@ -35,6 +36,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path[:0] = [HERE, os.path.join(KIT, "tools", "feed_client")]
 import cards  # noqa: E402
 import feed_client as F  # noqa: E402
+import sales  # noqa: E402
 from shop import Shop  # noqa: E402
 
 PASS_DEADLINE_S = 25
@@ -51,13 +53,14 @@ PROGRESS: dict = {}    # site → when its worker last took up an event or a rel
 
 def handle(t, clock=now_utc, site: str | None = None):
     """One event → its rule; every other event (one change writes several) is marked done unread."""
+    stores = functools.cache(lambda: sales.store_walk_ins(t))       # read once a pass, not at every sale
 
     def handler(ev: dict, _db):
         if site is not None:
             PROGRESS[site] = time.monotonic()
         label, name = ev["event"], ev["doc_name"]
         if label == "sale.booked":
-            return cards.on_sale(t, cards.load_settings(t), name, clock())
+            return cards.on_sale(t, cards.load_settings(t, stores), name, clock())
         if label == "return.booked":
             return cards.on_return(t, name, clock())
         if label == "sale.cancelled":

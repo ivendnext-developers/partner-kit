@@ -59,6 +59,7 @@ class Settings:
         self.hold_hours = int(raw["hold_hours"]) if raw.get("hold_hours") is not None else 24
         self.walk_in = lines(raw.get("walk_in_customers"))
         self.excluded_groups = lines(raw.get("excluded_customer_groups"))
+        self.stores = lambda: ()                              # each store's own walk-in customer (cards.load_settings)
         self.since = str(raw.get("creation") or "")[:10]      # an order invoiced before the app was set up earns nothing
 
     def why_not_ready(self) -> str:
@@ -161,7 +162,7 @@ def why_no_card(sale: dict, s: Settings, customer_group: str | None, mode: str =
         return "a walk-in"
     if customer_group and customer_group in s.excluded_groups:
         return "an excluded customer group"
-    return ""
+    return "a walk-in" if customer in s.stores() else ""       # asked last: it may be a read of the shop's
 
 
 def card_key(sale: str, position: int) -> str:

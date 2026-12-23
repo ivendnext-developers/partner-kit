@@ -17,6 +17,7 @@ import urllib.parse
 
 import gcs
 from gcs import D
+from shop import ShopError
 
 SALE, INVOICE, ORDER, HAND_OVER = "POS Invoice", "Sales Invoice", "Order", "Delivery"
 PAYMENT = "AR-SO"           # money taken on an order or a layaway by itself: a till document with no goods, naming the same Sales Order
@@ -45,6 +46,17 @@ def read_sale(t, name: str, s: gcs.Settings | None = None) -> dict | None:
         doc["item_wise_tax_details"] = t.list(SALE, [["name", "=", name]], ["item_wise_tax_details.item_row as item_row",
                                                                             "item_wise_tax_details.amount as amount"])
     return doc
+
+
+def store_walk_ins(t) -> frozenset:
+    """The customer that the till puts on a sale nobody is named on: the *Cash Customer* of each store, that one field of its Warehouse
+    (S22's ``_store_walk_ins``). None on a site whose app has no *Read* on Warehouse yet: the settings' list is then all there is."""
+    try:
+        return frozenset(r["custom_cash_customer"] for r in t.list("Warehouse", [["custom_cash_customer", "is", "set"]], ["custom_cash_customer"]))
+    except ShopError as e:
+        if e.status != 403:
+            raise
+        return frozenset()
 
 
 def order_of(t, doc: dict | None) -> str:

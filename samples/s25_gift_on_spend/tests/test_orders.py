@@ -347,13 +347,54 @@ class PlainSale(unittest.TestCase):
 
 
     def test_a_sale_that_can_earn_nothing_is_read_no_further(self):
-        for kw, reads in (({"customer": "Walk-in — Demo"}, 1), ({}, 2)):
+        for kw, reads in (({"customer": "Walk-in — Demo"}, 1), ({}, 3)):       # the third: each store's walk-in customer, once a pass
             t = shop()
             sale(t, "S1", grand_total=500, **kw)
             s = cards.load_settings(t)
             t.read.clear()
             sales.read_sale(t, "S1", s)
             self.assertEqual(len(t.read), reads, kw)
+
+
+class StoresOwnWalkIn(unittest.TestCase):
+    """Two stores, one with none; nobody wrote either walk-in customer in the settings."""
+
+    def setUp(self):
+        self.t = shop(creation="2026-10-01 09:00:00")
+        for w, c in (("Store 1", "W1"), ("Store 2", "W2"), ("Back room", None)):
+            self.t.put("Warehouse", w, custom_cash_customer=c)
+
+    def pass_of(self, *customers):
+        h = worker.handle(self.t, lambda: T0)
+        for c in customers:
+            sale(self.t, f"S-{c}", customer=c, grand_total=1200)
+            h({"event": "sale.booked", "doc_name": f"S-{c}", "doc_type": "POS Invoice"}, None)
+        return sorted(self.t.db.get("PP GCS Card") or {})
+
+    def test_no_stores_own_walk_in_customer_earns_and_a_named_customer_does(self):
+        self.assertEqual(self.pass_of("W1", "W2", "C1", "Walk-in — Demo"), ["S-C1:1"])
+        self.assertEqual([r for r in self.t.read if r[0] == "Warehouse"], [("Warehouse", ("custom_cash_customer",))])       # once a pass
+
+    def test_nor_on_an_order_the_back_office_bills(self):
+        sale(self.t, "O1", customer="W1", grand_total=1200, transaction_mode="Order", **{SO: "SO1"})
+        self.t.put("Sales Invoice", "I1", docstatus=1, is_consolidated=0, is_return=0, modified="2026-10-15 10:00:00", posting_date="2026-10-15",
+                   grand_total=1200, outstanding_amount=0, items=[{"sales_order": "SO1", "net_amount": 1200, "transaction_mode": "Sale"}])
+        self.assertEqual(cards.orders_due(self.t, cards.load_settings(self.t), T0), {})
+
+    def test_a_site_not_updated_goes_by_the_list(self):
+        self.t.refused.add("Warehouse")
+        self.assertEqual(self.pass_of("W1", "Walk-in — Demo", "C1"), ["S-C1:1", "S-W1:1"])
+
+    def test_a_shop_that_does_not_answer_is_not_a_shop_with_none(self):
+        real = self.t.list
+        self.t.list = lambda d, *a, **k: (_ for _ in ()).throw(ShopError(500, "x")) if d == "Warehouse" else real(d, *a, **k)
+        with self.assertRaises(ShopError):
+            self.pass_of("W1")
+
+    def test_the_tills_line_waits_for_no_list_of_stores(self):
+        sale(self.t, "S1", grand_total=1200)
+        self.assertEqual(earn.answer(self.t, {"invoice": "S1"})["verdict"], "earned")
+        self.assertNotIn("Warehouse", {d for d, _f in self.t.read})
 
 
 class OneRefused(unittest.TestCase):
@@ -408,7 +449,8 @@ class WhatLeaves(unittest.TestCase):
         o.event("S2", "sale.cancelled")
         self.assertEqual(t.whole, [])
         asked = {(d, f.split(" as ")[0]) for d, fields in t.read for f in fields}
-        allowed = {("POS Invoice", "customer"), ("POS Invoice", "customer_name"), ("POS Invoice", "customer_group"), ("Customer", "customer_group")}
+        allowed = {("POS Invoice", "customer"), ("POS Invoice", "customer_name"), ("POS Invoice", "customer_group"), ("Customer", "customer_group"),
+                   ("Warehouse", "custom_cash_customer")}
         told = {(d, f) for d, f in asked if any(w in f for w in ("customer", "contact", "address", "mobile", "email", "phone", "tax_id", "first_name",
                                                                 "valuation", "cost", "supplier", "ref_code", "rate"))}
         self.assertEqual(told - allowed - {("POS Invoice", "conversion_rate")}, set())

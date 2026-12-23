@@ -25,6 +25,7 @@ Handlers take ``t`` (the shop: ``get``, ``list``, ``insert``, ``update``, ``meth
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import json
 import secrets
 
@@ -46,8 +47,11 @@ def use_prefix(prefix: str):
     CARD, SETTINGS = f"{prefix} Card", f"{prefix} Settings"
 
 
-def load_settings(t) -> gcs.Settings:
-    return gcs.Settings(t.get(SETTINGS, "Default"))
+def load_settings(t, stores=None) -> gcs.Settings:
+    """``stores``: how the walk-in customers of the stores are known (``worker.handle`` reads them once a pass)."""
+    s = gcs.Settings(t.get(SETTINGS, "Default"))
+    s.stores = stores or functools.cache(lambda: sales.store_walk_ins(t))
+    return s
 
 
 def utc(now: _dt.datetime) -> str:
