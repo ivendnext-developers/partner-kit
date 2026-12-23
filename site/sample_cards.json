@@ -390,10 +390,10 @@
    "title": "Store groups"
   }
  ],
- "s86_compare_items": [
+ "s85_tool_rental": [
   {
-   "app": "ivendnext_cmp",
-   "title": "Compare items"
+   "app": "ivendnext_rnt",
+   "title": "Tool rental"
   }
  ]
 }
