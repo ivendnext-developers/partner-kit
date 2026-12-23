@@ -1,6 +1,6 @@
 """S79 — *Customer segments*: the pure core (no network), shared by the service and its tests.
 
-For each named customer who buys at the iVendNext POS (never a till's walk-in customer) the app keeps one *Customer
+For each named customer who buys at the iVendNext POS (never a store's walk-in customer) the app keeps one *Customer
 activity*: the customer group, the home store (the store with most visits in the last 365 days), the last visit, and
 visits and net spend in the last 90 and 365 days. The service works it out once a night from the till's sales.
 
@@ -44,7 +44,9 @@ CUSTOMER_FIELDS = ["name", "customer_group", "disabled", "modified"]
 # one grouped read per period (kit recipes/bulk_reads.md): never an alias that is one of the database's own words
 SALE_FIELDS = ["customer", "pos_profile", "count(name) as sale_count", "sum(base_net_total) as net_total",
                "max(posting_date) as last_day"]
-REPLACED_FIELDS = ["customer", "pos_profile", "posting_date", "base_net_total"]
+ORDER_FIELDS = ["name", "customer", "pos_profile", "posting_date", "base_net_total"]
+CANCEL_FIELDS = ["return_against", "customer", "posting_date", "base_net_total"]
+SEEN_FIELDS = ["name", "customer", "posting_date"]
 RETURN_FIELDS = ["customer", "sum(base_net_total) as net_total"]
 
 PREFIX = "PP SEG"
@@ -95,11 +97,51 @@ def period_of(v) -> int:
 
 # ---- the night's work: one activity per customer -------------------------------------------------------------------
 
-def taken_off(replaced: list, since: str) -> list:
-    """The orders a later one replaced, as rows of ``activity``'s sales that take them off again. The till books a
-    changed order as a new one and both stay submitted: one purchase, at its last value, on the day of the change."""
+def cancelled(orders: list, cancels: list) -> list:
+    """The orders cancelled whole. The till books a cancel as a return in the mode *Order* that names the order, and the
+    order stays submitted. One cancelled in part (the rest was handed over) is still a visit, at what is left of it."""
+    back: dict = {}
+    for r in cancels:
+        back[r.get("return_against")] = back.get(r.get("return_against"), 0.0) + num(r.get("base_net_total"))
+    return [o for o in orders if o.get("name") in back and abs(num(o.get("base_net_total")) + back[o["name"]]) < 0.015]
+
+
+def taken_off(orders: list, since: str) -> list:
+    """The orders that are no visit, as rows of ``activity``'s sales that take them off again: those a later one replaced
+    (the till books a changed order as a new one and both stay submitted: one purchase, at its last value, on the day
+    of the change) and those cancelled whole."""
     return [{"customer": r.get("customer"), "pos_profile": r.get("pos_profile"), "sale_count": -1,
-             "net_total": -num(r.get("base_net_total"))} for r in replaced if str(r.get("posting_date") or "")[:10] > since]
+             "net_total": -num(r.get("base_net_total"))} for r in orders if str(r.get("posting_date") or "")[:10] > since]
+
+
+def cancels_off(cancels: list, gone: set, since: str) -> list:
+    """The cancels of the orders ``gone``, as rows of ``activity``'s returns that take them off again with their order."""
+    return [{"customer": r.get("customer"), "net_total": -num(r.get("base_net_total"))} for r in cancels
+            if r.get("return_against") in gone and str(r.get("posting_date") or "")[:10] > since]
+
+
+def in_doubt(worked: dict, orders: list) -> set:
+    """The customers whose last visit, as the grouped reads gave it, is the day of an order cancelled whole."""
+    return {o["customer"] for o in orders if (worked.get(o.get("customer")) or {}).get("last_visit")
+            == str(o.get("posting_date") or "")[:10]}
+
+
+def seen_again(worked: dict, asked: set, sales: list, gone: set, since: str) -> dict:
+    """Puts right the last visit of the customers ``asked`` from every sale of theirs, without the orders ``gone``.
+    Answers {customer: the day} for those with no visit since ``since``, taken out of ``worked``: the day of an older
+    sale, or None for a customer whose cancelled order is all there is."""
+    last: dict = {}
+    for r in sales:
+        if r.get("name") not in gone:
+            last[r.get("customer")] = max(last.get(r.get("customer"), ""), str(r.get("posting_date") or "")[:10])
+    older = {}
+    for c in asked:
+        if last.get(c, "") > since:
+            worked[c]["last_visit"] = last[c]
+        else:
+            older[c] = last.get(c)
+            worked.pop(c)
+    return older
 
 
 def activity(sales: dict, returns: dict, store_of: dict) -> dict:
@@ -131,7 +173,7 @@ def activity(sales: dict, returns: dict, store_of: dict) -> dict:
             if c in out:
                 out[c][f"spend_{days}"] += num(r.get("net_total"))
     for a in out.values():
-        stores = a.pop("stores")
+        stores = {s: v for s, v in a.pop("stores").items() if v[0] > 0}     # not a store whose only order was taken off
         a["home_store"] = max(stores, key=lambda s: (stores[s][0], stores[s][1], s)) if stores else None
         for d in WINDOWS:
             a[f"spend_{d}"] = round(a[f"spend_{d}"], 2)
@@ -144,11 +186,13 @@ def _same(k: str, old, new) -> bool:
     return (str(old or "")[:10] if k == "last_visit" else (old or "")) == (new or "")
 
 
-def plan_activity(worked: dict, existing: list, customers: dict, today: datetime.date) -> tuple[list, list, list, set]:
+def plan_activity(worked: dict, existing: list, customers: dict, today: datetime.date,
+                  older: dict | None = None) -> tuple[list, list, list, set]:
     """(inserts, updates, deletes, kept): a row for each customer worked out with none; only the changed fields of a
-    row that has one; the rows of a customer disabled (the till's erase) or gone, and a second row of one customer (a
-    merge moves one customer's rows onto another's); ``kept`` the customers left with a row. A customer with no sale
-    in the year keeps their row, their last visit and home store, with their counts at 0."""
+    row that has one; the rows of a customer disabled (the till's erase), gone or left out of ``customers`` (a store's
+    walk-in customer), and a second row of one customer (a merge moves one customer's rows onto another's); ``kept``
+    the customers left with a row. A customer with no sale in the year keeps their row, their last visit and home
+    store, with their counts at 0; ``older`` (``seen_again``) puts that last visit right, or takes the row away."""
     rows: dict = {}
     deletes = []
     for r in sorted(existing, key=lambda r: str(r.get("name") or "")):
@@ -161,13 +205,15 @@ def plan_activity(worked: dict, existing: list, customers: dict, today: datetime
     zero = {**{f"visits_{d}": 0 for d in WINDOWS}, **{f"spend_{d}": 0.0 for d in WINDOWS}}
     for c in sorted(set(worked) | set(rows)):
         cust = customers.get(c)
-        if cust is None or tick(cust.get("disabled")):
+        if cust is None or tick(cust.get("disabled")) or (older or {}).get(c, "") is None:
             if c in rows:
                 deletes.append(rows[c]["name"])
             continue
         kept.add(c)
         old = rows.get(c)
         new = dict(worked.get(c) or zero, customer_group=cust.get("customer_group") or None)
+        if c in (older or {}):
+            new["last_visit"] = older[c]
         if old is None:
             inserts.append(dict(new, customer=c, worked_out_on=today.isoformat()))
             continue

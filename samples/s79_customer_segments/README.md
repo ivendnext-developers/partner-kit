@@ -2,7 +2,7 @@
 
 This app keeps lists of the retailer's customers by when they last came in, how often they come and what they spend, sizes a list before it is used, and keeps it up to date by itself. Nothing changes at the till: the cashier sells as always.
 
-Each night the app's service reads the till's sales of the last 90 and 365 days, added up by customer and till (never a till's walk-in customer), and keeps one *Customer activity* per named customer who bought at a till: the last visit, visits (each sale is one visit; an order changed at the till is one, at its last value) and net spend (sales less returns, before tax) in the last 90 and 365 days, the home store (the store whose tills the customer visited most in the year) and the customer group.
+Each night the app's service reads the till's sales of the last 90 and 365 days, added up by customer and till (never a store's walk-in customer), and keeps one *Customer activity* per named customer who bought at a till: the last visit, visits (each sale is one visit; an order changed at the till is one, at its last value; one cancelled whole is none) and net spend (sales less returns, before tax) in the last 90 and 365 days, the home store (the store whose tills the customer visited most in the year) and the customer group.
 
 A *Customer segment* is a rule from a short list of conditions; a customer fits when every ticked condition holds:
 
@@ -59,7 +59,7 @@ The first pass works out every named customer's activity at once; after that the
 What the app's role may do, and no more:
 
 - on the record types the app adds, read, write and create its records and delete its activity rows and members (`permissions` in `manifest.json`);
-- from `role_rights`, read POS Invoice (the till's sales and returns, added up by customer, and each order a later one replaced), POS Profile (each till's walk-in customer and store), Customer (the group, the disabled tick and when it changed) and System Settings (the site's time zone);
+- from `role_rights`, read POS Invoice (the till's sales and returns, added up by customer, and each order changed or cancelled), POS Profile (each till's store and its own customer), Warehouse (the store's *Cash Customer*, one field asked for by name), Customer (the group, the disabled tick and when it changed) and System Settings (the site's time zone);
 - read the Consent app's purposes and consents, once the retailer gives the role Read on them (setup step 2).
 
 It reads customers by their ID (on a site that names customers by their name, the ID is the name), never their phone or e-mail, an item or a sale's lines, and it changes no sale, no customer, no price and no customer group. *PP SEG Manager* writes segments and reads and exports the activity and the members, which only the app writes.
@@ -88,17 +88,29 @@ The tests: `python3 -m unittest discover -s samples/s79_customer_segments/tests 
 - It never writes a customer group or a price: an offer for a segment is a partner's version.
 - Only customers who bought at a till have activity: a customer imported, signed up elsewhere or buying only on a web store is in no segment.
 - Sales made in iVendNext Desk or on a web store are not read: only the till's (*Sale* and *Order* modes).
-- An order cancelled at the till still counts as a visit; its value comes off the spend.
+- An order cancelled in part is still a visit, at what is left of it. A sale brought back stays a visit, and its value comes off the spend.
+- A retailer who names a real customer as a store's *Cash Customer* takes that customer off every list.
 - A customer who withdraws consent leaves an Active list within the hour and a paused one at the night's work: a list exported before that still names them, so export it again on the day it is sent.
 - Count is the number before consent: once a segment is Active, its members are only those who gave it.
 - A customer changed during the day keeps their old figures on the activity until the night's work; a member's phone follows the customer within a day.
 - To erase a customer, use the till's *Erase personal data* (version 16 sites): the next night deletes their activity and every membership, a paused segment's too. Each deleted record leaves a copy in **Deleted Document**, the member's phone included: a System Manager deletes those rows, as Consent's guide says.
+
+## A store's walk-in customer
+
+A sale with no customer on it goes to the *Cash Customer* on the store's Warehouse; where a store has none, the till refuses the sale. A till's POS Profile may name a customer too, often the same one, and often another at a new store. The night's work leaves out both. One that was already counted loses its activity and leaves every list that night, a paused one too.
 
 ## Make it your own
 
 The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The activity and the members are worked out from the sales again, so a copy moves only its segments: copy them with `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.3.0
+
+- **A store's own walk-in customer is on no list.** Up to 0.2.0 only the customer named on a till's POS Profile was left out, and the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, everybody nobody knew was one customer with a great many visits, on every list of frequent visitors. The first night after the update takes that customer's activity and memberships away.
+- **An order cancelled whole at the till is no visit.** It counted as a visit of 0.00 and as the customer's last visit. The order and its cancel are now both left out, and the last visit is the one before; a customer with nothing else has no activity. This reaches a site not yet updated too, at the first night after the new service.
+- **The app's role reads Warehouse.** That is a new right, so the retailer agrees to it once, at the update. On a site not updated, the tills' own customers alone are left out, as before.
+- The workflow did not change, so an update keeps the steps the retailer added. In a copy, take `seg.py` and `service/app.py` again and add the right to your manifest.
 
 ### 0.2.0
 

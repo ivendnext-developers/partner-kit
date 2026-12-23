@@ -3,9 +3,9 @@
  "app": "pp_rpt",
  "prefix": "PP RPT",
  "title": "Refill reminders",
- "version": "0.3.0",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. On each item bought again (a monthly medicine, a box of daily lenses) the retailer sets Lasts (days per unit), a field the app adds on Item; on a variant's template it covers the variants. The service's hourly pass reads the till's sales of those items (never the walk-in customer) and keeps one refill due per customer and item, due on the sale's date plus units times days; when Lasts is put right on the item, the records that wait, or are due and on no reminder yet, follow it. The records move by a workflow you can change: Waiting; Due within 3 days of the date; Done, the staff's own step once they have put stock aside or spoken to the customer; Closed when 30 days pass with no new sale (Lapsed) or every unit of the sale is returned (Returned). A newer sale moves a record back to Waiting. Only the service moves a record to Due, back to Waiting or to Closed: no person, the Administrator included, is offered those steps. Between 09:00 and 18:00 on the site's clock it makes one refill reminder a day for each customer with an item due who agreed to Repeat purchase reminders in the Consent app, on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store, never the item: the retailer's own Notification on it sends the message. The service reads the repeat items, the till's sales and returns of them, the tills' walk-in customers, customers' phone and e-mail, and their consents, with the app's own user, keeps nothing, and writes only its own records.",
+ "description": "Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. On each item bought again (a monthly medicine, a box of daily lenses) the retailer sets Lasts (days per unit), a field the app adds on Item; on a variant's template it covers the variants. The service's hourly pass reads the till's sales of those items (never a store's walk-in customer) and keeps one refill due per customer and item, due on the sale's date plus units times days; when Lasts is put right on the item, the records that wait, or are due and on no reminder yet, follow it. The records move by a workflow you can change: Waiting; Due within 3 days of the date; Done, the staff's own step once they have put stock aside or spoken to the customer; Closed when 30 days pass with no new sale (Lapsed), every unit of the sale is returned (Returned), the order is changed at the till to one without the item (Order changed) or the record is a store's walk-in customer's (Walk-in customer). A newer sale moves a record back to Waiting. Only the service moves a record to Due, back to Waiting or to Closed: no person, the Administrator included, is offered those steps. Between 09:00 and 18:00 on the site's clock it makes one refill reminder a day for each customer with an item due who agreed to Repeat purchase reminders in the Consent app, on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store, never the item: the retailer's own Notification on it sends the message. The service reads the repeat items, the till's sales and returns of them, each store's walk-in customer (the Cash Customer on its Warehouse, and the till's own), customers' phone and e-mail, and their consents, with the app's own user, keeps nothing, and writes only its own records.",
  "doctypes": [
   {
    "name": "PP RPT Item Due",
@@ -188,7 +188,7 @@
      "fieldtype": "Select",
      "label": "Closed because",
      "read_only": 1,
-     "options": "\nLapsed\nReturned"
+     "options": "\nLapsed\nReturned\nOrder changed\nWalk-in customer"
     },
     {
      "fieldname": "checked_move",
@@ -601,6 +601,13 @@
   },
   {
    "doctype": "POS Profile",
+   "role": "PP RPT Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
    "role": "PP RPT Integration",
    "rights": [
     "read"

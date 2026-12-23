@@ -18,8 +18,8 @@ import seg  # noqa: E402
 SUM = re.compile(r"(count|sum|max)\((\w+)\) as (\w+)")
 # the fields each retailer record type the service reads has here: any other answers 417, as the site does
 THEIRS = {"POS Invoice": {"name", "customer", "pos_profile", "posting_date", "docstatus", "is_return", "transaction_mode",
-                          "base_net_total", "custom_pos_recall_reference"},
-          "POS Profile": {"name", "customer", "warehouse"}, "Customer": {"name", "customer_group", "disabled", "modified"},
+                          "base_net_total", "custom_pos_recall_reference", "return_against"},
+          "Warehouse": {"name", "custom_cash_customer"}, "POS Profile": {"name", "customer", "warehouse"}, "Customer": {"name", "customer_group", "disabled", "modified"},
           "Purpose": {"name", "purpose_name", "needs_no_consent"},
           "Consent": {"name", "customer", "purpose", "channel", "status", "modified"}}
 
@@ -55,6 +55,11 @@ class Shop:
         self.zone = zone
         self.profiles = [{"name": "Till A", "customer": "Walk-in", "warehouse": "Store A"},
                          {"name": "Till B", "customer": "Walk-in B", "warehouse": "Store B"}]
+        # the till puts a sale nobody is named on, on its store's Cash Customer: Store A's is the till's own too, Store D's
+        # is on no till, Store E has none
+        self.warehouses = [{"name": "Store A", "custom_cash_customer": "Walk-in"}, {"name": "Store D", "custom_cash_customer": "Cash D"},
+                           {"name": "Store E", "custom_cash_customer": None}]
+        self.no_warehouse_right = False              # a site not updated: the app's role has no Read on Warehouse
         self.invoices, self.customers, self.records = [], {}, {}
         self.purposes = {"Offers and news": {"name": "Offers and news", "needs_no_consent": 0},
                          "Service messages": {"name": "Service messages", "needs_no_consent": 1}}
@@ -71,7 +76,14 @@ class Shop:
         """``changes``: the order (or quotation) this one was made from; a changed order stays submitted beside it."""
         self.invoices.append({"name": name, "customer": customer, "posting_date": day, "pos_profile": till,
                               "base_net_total": -abs(net) if ret else net, "docstatus": docstatus,
-                              "is_return": 1 if ret else 0, "transaction_mode": "Return" if ret else mode, "custom_pos_recall_reference": changes})
+                              "is_return": 1 if ret else 0, "transaction_mode": "Return" if ret else mode, "custom_pos_recall_reference": changes,
+                              "return_against": None})
+
+    def cancel(self, name, order, day, net):
+        """An order's cancel, whole or in part (``net``), as the till books it: a return in the mode *Order* that names it."""
+        o = next(i for i in self.invoices if i["name"] == order)
+        self.sale(name, o["customer"], day, net, till=o["pos_profile"], ret=True)
+        self.invoices[-1].update(transaction_mode="Order", return_against=order)
 
     def segment(self, name, state=None, stores=(), groups=(), **conds):
         doc = dict({"segment_name": name, "workflow_state": state or seg.ACTIVE, "size_now": 0, "still_to_come": 0,
@@ -99,6 +111,8 @@ class Shop:
     def _source(self, doctype):
         if doctype == "POS Profile":
             return [dict(p) for p in self.profiles]
+        if doctype == "Warehouse" and not self.no_warehouse_right:
+            return [dict(w) for w in self.warehouses]
         if doctype == "Customer":
             return [dict(c) for c in self.customers.values()]
         if doctype in (seg.ACTIVITY, seg.MEMBER, seg.SEGMENT):
