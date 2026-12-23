@@ -14,7 +14,7 @@ verified: run on a bench 2026-12-15
 related: call-centre-orders-by-district
 ---
 ## What you build
-The App library's Call-centre orders by district answers it from version 1.1. The retailer sets *Ship from* to *The nearest store with the stock* once, on the top of its Territory tree. *Send to store* on a draft sales order then keeps the district's own Serving store when it holds every line, and otherwise writes the nearest Serving store that does, on the order and every line. Sample S35 is the same app to copy and change.
+The App library's Call-centre orders answers it from version 1.1. The retailer sets *Ship from* to *The nearest store with the stock* once, on the top of its Territory tree. *Send to store* on a draft sales order then keeps the district's own Serving store when it holds every line, and otherwise writes the nearest Serving store that does, on the order and every line. Sample S35 is the same app to copy and change.
 
 ## Limits
 - An agent presses the button on a draft. An order a web-shop or marketplace connector brings in is submitted with the warehouse the connector's settings name, so it is not routed by this app.

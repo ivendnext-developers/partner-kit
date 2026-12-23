@@ -55,7 +55,9 @@ class FakeTenant:
     """The shop's record API: orders, territories, and the shop's refusal of a write whose ``modified`` is stale."""
 
     def __init__(self, orders=None, tree=None, refuse=None, refuse_write=None, edit_before_write=0, warehouses=None,
-                 reprice=None, routed_before_write=None, reads=None, addressed=(), bins=None, nonstock=(), taxes=None):
+                 reprice=None, routed_before_write=None, reads=None, addressed=(), bins=None, nonstock=(), taxes=None,
+                 refuse_after=None, mute_after=None):
+        self.refuse_after, self.mute_after = refuse_after, mute_after      # a refusal after the write · no read of the order after it
         self.taxes = taxes or {}    # {store: {item: (Item Tax Template, {account: rate})}}: what item details answers there
         self.asked = []             # the item details asked: (item, store)
         self.reads_given = reads    # the record types the app's role may read; None: not modelled
@@ -71,13 +73,18 @@ class FakeTenant:
         self.edit_before_write, self.writes, self.reads = edit_before_write, [], []
         self.clock = 0
 
-    def order(self, name):
+    def order(self, name, saved=False):
+        """The order whole, or ``saved``: the fields the reply is worked out from and nothing else."""
         if self.refuse:
             raise app.TenantError("GET -> HTTP %d" % self.refuse, self.refuse)
         if name not in self.orders:
             raise app.TenantError("GET -> HTTP 404", 404)
         self.reads.append(name)
-        return copy.deepcopy(self.orders[name])
+        o = copy.deepcopy(self.orders[name])
+        if not saved:           # the header by its named fields, as the site answers; the tables whole
+            return {k: v for k, v in o.items() if k in app.HEADER or k in app.TABLES}
+        return {**{k: v for k, v in o.items() if k in app.HEADER},
+                **{t: [{k: v for k, v in r.items() if k in named} for r in o.get(t) or []] for t, (_, named) in app.TABLES.items()}}
 
     def territory(self, name):
         if name not in self.terr:
@@ -145,7 +152,10 @@ class FakeTenant:
         if self.taxes:
             charge(o)
         self._touch(name)
-        return copy.deepcopy(o)
+        if self.refuse_after:                   # a step after the write refused it: the write stands (``bulk_update``)
+            raise app.TenantError("POST save -> refused", *self.refuse_after)
+        if self.mute_after:
+            self.refuse = self.mute_after
 
     def _touch(self, name):
         self.clock += 1
@@ -298,6 +308,19 @@ class ServiceTest(unittest.TestCase):
         self.use(FakeTenant(refuse_write=(417, "ValidationError")))
         code, out = self.press()
         self.assertEqual((code, out["message"]["body"]), (200, app.NOT_SAVED))
+
+    def test_s8c_a_refusal_after_the_write_is_answered_from_the_order_as_it_stands(self):
+        for refusal in ((417, "ValidationError"), (403, "PermissionError"), (500, "KeyError")):
+            self.use(FakeTenant(refuse_after=refusal, reprice={"Maadi Store - S": 251.04}))
+            code, out = self.press()
+            self.assertEqual((code, out["message"]["title"]), (200, "Sent to store"), refusal)      # it was: never *would not save this order*
+            self.assertTrue(out["message"]["body"].startswith("Its total is now 251.04 (was 230.46)"), out["message"]["body"])
+
+    def test_s8d_a_save_that_cannot_be_read_again_says_what_to_check(self):
+        self.use(FakeTenant(mute_after=500, reprice={"Maadi Store - S": 251.04}))
+        code, out = self.press()
+        self.assertEqual((code, out["message"]["level"], out["refresh"]), (200, "warning", True))
+        self.assertEqual(out["message"]["body"], app.unread("Maadi Store - S"))    # a second press would say *Nothing changed*, and no new total
 
     def test_s8b_a_group_a_disabled_or_another_companys_store_is_never_written(self):
         for wh in ("All Warehouses - S", "Old Store - S", "Other Co Store - O", "Gone Store - S"):
