@@ -25,7 +25,7 @@ It adds nothing to the till.
 
 ## The flash
 
-![A daily flash in Draft on a demo site: the day, its company and version, and the day's sales against target and last year](../samples/s68_daily_flash/screenshots/01_flash.png)
+![The day on a flash, on a demo site: the sales before tax, the till and the invoices, the takings, the target and last year](../samples/s68_daily_flash/screenshots/01_flash.png)
 
 
 Each *PP FLS Report* covers one company and one day, and is named by them. Every morning the service makes yesterday's flash for each company that sold, in its first state, *Draft*. Every hour it works out each draft of the last four days again, so a till closed late is in the flash by the morning. The *Work out again* button does the same for one flash at once. The service writes, in one save:
