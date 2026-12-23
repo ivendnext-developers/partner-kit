@@ -1,4 +1,4 @@
-"""S36 — *Duty-free allowance and boarding pass*: the pure core (no framework, no network), shared by the service and its
+"""S36 — *Duty-free allowance*: the pure core (no framework, no network), shared by the service and its
 tests.
 
 A **check before payment** (``check/1``) for an airport shop. The cashier scans the customer's boarding pass into the sale

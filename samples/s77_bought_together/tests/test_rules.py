@@ -110,6 +110,12 @@ class SuggestTest(unittest.TestCase):
         fresh, _ = btg.plan("GRILL", self.f, self.lines_of, 1000, existing, {"COAL"}, items)
         self.assertEqual([s["companion"] for s in fresh], ["LIGHTER"])
 
+    def test_one_at_a_step_the_retailer_added_is_left_alone_and_never_suggested_again(self):
+        waiting = [{"name": "BTG-1", "companion": "COAL", "workflow_state": "Area manager checked", "together": 1}]
+        fresh, changes = btg.plan("GRILL", self.f, self.lines_of, 1000, waiting, set(), self.items)
+        self.assertNotIn("COAL", [s["companion"] for s in fresh])
+        self.assertEqual(changes, [])
+
     def test_an_open_one_takes_a_place_and_its_figures_are_kept_current(self):
         existing = [{"name": "BTG-1", "companion": "COVER", "workflow_state": btg.SUGGESTED, "together": 9,
                      "baskets": 40, "share": 22.5, "times": 7.2},

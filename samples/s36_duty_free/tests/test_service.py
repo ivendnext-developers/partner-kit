@@ -60,7 +60,7 @@ class Api:
         self.settings_by = {URL: [SETTINGS]}
         self.groups_by = {URL: GROUPS}
         self.items_by = {URL: ITEMS}
-        self.uoms_by = {"BEER": [{"uom": "Bottle", "conversion_factor": 1}, {"uom": "Case", "conversion_factor": 6}]}
+        self.uoms_by = {"BEER": [("Bottle", 1), ("Case", 6)]}
         self.open = []                      # the customer's open orders
         self.sales = []                     # the lines of the passenger's till documents (test_counted's ``doc``)
         self.calls, self.down, self.refuse, self.refuse_sales = [], False, False, False
@@ -86,10 +86,10 @@ class Api:
         self._gate()
         return [i for i in self.items_by.get(url, []) if i["name"] in codes]
 
-    def uoms(self, url, key, code):
-        self.calls.append(("uoms", url, key, code))
+    def uoms(self, url, key, codes):
+        self.calls.append(("uoms", url, key, tuple(codes)))
         self._gate()
-        return self.uoms_by.get(code, [])
+        return [{"name": c, "unit": u, "holds": n} for c in codes for u, n in self.uoms_by.get(c, [(None, None)])]     # no unit: one blank row
 
     def open_orders(self, url, key, customer):
         self.calls.append(("open_orders", url, key, customer))
@@ -155,7 +155,17 @@ class OneShop(unittest.TestCase):
         self.api.groups_by[URL] = GROUPS + [{"name": "Beer", "lft": 13, "rgt": 14, "pp_dfa_allowance": 4, "pp_dfa_unit": "litres"}]
         self.assertIn("Beer: 6 litres", self.verdict(context([line("BEER", "Beer", 2, uom="Case")]))["reason"])
         self.assertEqual(self.verdict(context([line("BEER", "Beer", 8, uom="Bottle")])), {"verdict": "allow"})
-        self.assertEqual([c[3] for c in self.api.calls if c[0] == "uoms"], ["BEER"])     # read only for the other unit
+        self.assertEqual([c[3] for c in self.api.calls if c[0] == "uoms"], [("BEER",)])     # read only for the other unit
+
+    def test_the_units_of_every_such_item_are_read_once_and_a_unit_that_is_not_the_items_is_a_503(self):
+        self.api.groups_by[URL] = GROUPS + [{"name": "Beer", "lft": 13, "rgt": 14, "pp_dfa_allowance": 30, "pp_dfa_unit": "litres"}]
+        self.api.items_by[URL] = ITEMS + [{"name": "ALE", "stock_uom": "Bottle"}, {"name": "CIDER", "stock_uom": "Bottle"}]
+        self.api.uoms_by["ALE"] = [("Bottle", 1), ("Case", 12)]
+        both = [line("BEER", "Beer", 2, uom="Case"), line("ALE", "Beer", 2, uom="Case"), line("ALE", "Beer", 5, uom="Bottle")]
+        self.assertIn("Beer: 35 litres", self.verdict(context(both))["reason"])                 # 6, 24 and 5
+        self.assertEqual([c[3] for c in self.api.calls if c[0] == "uoms"], [("ALE", "BEER")])
+        for code, uom in (("BEER", "Pallet"), ("CIDER", "Case")):                # another item's unit; an item with no unit at all
+            self.assertEqual(self.check(context([line(code, "Beer", 1, uom=uom)]))[0], 503)
 
     def test_the_passengers_earlier_sales_on_the_same_pass_count(self):
         self.api.sales = [doc("POS-1", "Sale", 3), doc("POS-2", "Sale", 9, item="BREAD", group="Food")]
@@ -385,7 +395,6 @@ class ShopApi(unittest.TestCase):
                     "/api/resource/CUT%20Settings": (200, None),
                     "/api/resource/Item%20Group": (200, {"data": GROUPS}),
                     "/api/resource/Item": (200, {"data": cls.items}),
-                    "/api/resource/Item/BEER%2FCASE": (200, {"data": {"name": "BEER/CASE", "uoms": [{"uom": "Case", "conversion_factor": 6}]}}),
                     "/api/resource/POS%20Invoice": (200, {"data": cls.sales}),
                 }[path]
                 if body is None:                 # an answer cut short: more promised than sent
@@ -442,8 +451,17 @@ class ShopApi(unittest.TestCase):
         self.assertEqual((json.loads(body["fields"]), json.loads(body["filters"]), body["limit_page_length"]),
                          (["name", "stock_uom", "pp_dfa_counts_as"], [["name", "in", codes]], 0))
 
-    def test_reads_an_items_units_by_its_encoded_name(self):
-        self.assertEqual(self.api.uoms(self.url, "k:s", "BEER/CASE"), [{"uom": "Case", "conversion_factor": 6}])
+    def test_reads_the_named_items_units_and_nothing_else_of_an_item(self):
+        """An item's own record holds its cost, its suppliers and customers' own codes: it is never asked for."""
+        self.items[:] = [{"name": "BEER/CASE", "unit": "Case", "holds": 6.0}, {"name": "ALE", "unit": None, "holds": None}]
+        self.assertEqual(self.api.uoms(self.url, "k:s", ["BEER/CASE", "ALE"]), self.items)
+        path, _, body, kind = self.seen[-1]
+        self.assertEqual((path, kind), ("/api/resource/Item", "application/json"))
+        self.assertEqual((json.loads(body["fields"]), json.loads(body["filters"]), body["limit_page_length"]),
+                         (["name", "uoms.uom as unit", "uoms.conversion_factor as holds"], [["name", "in", ["BEER/CASE", "ALE"]]], 0))
+        self.items[:] = [{"name": "ANY"}]                                       # the request lost its body on the way
+        with self.assertRaises(app.ShopUnreadable):
+            self.api.uoms(self.url, "k:s", ["BEER/CASE"])
 
     def test_reads_the_lines_on_the_passengers_pass_and_the_pass_is_never_in_the_address(self):
         like = app.dutyfree.same_passenger(PASS)

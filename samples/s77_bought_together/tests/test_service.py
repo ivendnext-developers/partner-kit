@@ -73,6 +73,7 @@ class Shop:
         # who saves (the app's own user, as the site names it), the suggestion writes made, a write to fail once, and a
         # site still on the listed 0.1.0 (no checked_move field, no conditions on the steps)
         self.user, self.writes, self.fail_write, self.listed = "pp_btg@integration.example", [], None, False
+        self.saves, self.half_saved = 0, False         # a refusal that came after the item was written
 
     def sell(self, items, made: str, mode="Sale", is_return=0):
         self.n += 1
@@ -89,8 +90,13 @@ class Shop:
                     out.append(dict(s, item_code=it))
         return out
 
-    def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
+    def rows(self, doctype, fields, filters, order_by="", limit=0, group_by="", parent=""):
         self.calls.append((doctype, fields, [list(f) for f in filters], group_by))
+        assert "*" not in fields or doctype == btg.ROW, (doctype, fields)       # no record of the retailer's is read whole
+        if doctype == btg.ROW:
+            assert (parent, order_by, filters[1:]) == ("Item", "idx asc", [["parenttype", "=", "Item"],
+                                                                           ["parentfield", "=", btg.ROWS]]), (parent, filters)
+            return [dict(r) for r in self.items[filters[0][2]]["rows"]]
         if self.fail_read == doctype or (self.fail_read == "companion rows" and doctype == "Item"
                                          and any("Cross Selling" in f for f in fields)):
             raise app.TenantError(f"GET {doctype} -> HTTP 500", 500)
@@ -137,11 +143,6 @@ class Shop:
             if self.fail_read == doctype:
                 raise app.TenantError("GET System Settings -> HTTP 502", 502)
             return {"time_zone": ZONE}
-        if doctype == "Item":
-            if name not in self.items:
-                raise app.TenantError("GET Item -> HTTP 404", 404, "DoesNotExistError")
-            it = self.items[name]
-            return {"name": name, "modified": it.get("modified"), btg.ROWS: [dict(r) for r in it["rows"]]}
         if doctype == btg.TALLY:
             return dict(self.tallies[name], lines=[dict(x) for x in self.tallies[name]["lines"]])
         raise AssertionError(doctype)
@@ -161,17 +162,23 @@ class Shop:
         return rec
 
     def update(self, doctype, name, body):
-        if doctype == "Item":
-            if self.refuse_item:
-                raise self.refuse_item
-            assert body["modified"] == self.items[name]["modified"]
-            self.items[name]["rows"] = body[btg.ROWS]
-            self.items[name]["modified"] = "2026-12-16 01:06:00.000000"
-            return {}
         if doctype == btg.SUGGESTION:
             return self.save_suggestion(name, body)
+        assert doctype == btg.TALLY, doctype            # a PUT is answered with the whole record: never an item's
         self.tallies[name].update(body)
         return {}
+
+    def save(self, doctype, name, body):
+        assert doctype == "Item", doctype
+        self.saves += 1
+        if self.refuse_item and not self.half_saved:
+            raise self.refuse_item
+        assert body["modified"] == self.items[name]["modified"]
+        self.items[name]["rows"] = body[btg.ROWS]
+        self.n += 1
+        self.items[name]["modified"] = f"2026-12-16 01:06:00.{self.n:06d}"
+        if self.refuse_item:
+            raise self.refuse_item
 
     def save_suggestion(self, name, body):
         """A suggestion's save as the site makes it: a stale ``modified`` refused, a state move checked against the
@@ -408,12 +415,86 @@ class AcceptTest(unittest.TestCase):
         self.assertEqual((self.shop.sugg["BTG-1"]["workflow_state"], self.shop.sugg["BTG-2"]["workflow_state"]),
                          (btg.OFFERED, btg.NOT_ADDED))
 
+    def test_a_refusal_that_came_after_the_write_leaves_the_item_as_it_was(self):
+        """The save's door keeps what was written before a late refusal: the rows added come off again, and only those."""
+        was = [dict(r) for r in self.shop.items["GRILL"]["rows"]]
+        self.shop.refuse_item, self.shop.half_saved = app.TenantError("SAVE Item -> refused", 417, "ValidationError", "Too late"), True
+        out = service(self.shop, self.later).pass_all(900)["shop.example"]
+        self.assertEqual(out["added"], {"offered": 0, "not_added": 2, "later": 0})
+        self.assertEqual(self.shop.items["GRILL"]["rows"], was)
+        self.assertEqual({s["why_not"] for s in self.shop.sugg.values()}, {"Too late"})
+
+    def test_a_row_someone_typed_after_a_late_refusal_stays(self):
+        self.shop.refuse_item, self.shop.half_saved = app.TenantError("SAVE Item -> refused", 417, "ValidationError", "Too late"), True
+        save = self.shop.save
+
+        def then_typed(*a):
+            try:
+                save(*a)
+            finally:
+                if self.shop.saves == 1:
+                    self.shop.items["GRILL"]["rows"] = [*self.shop.items["GRILL"]["rows"], {"name": "r9", "item_code": "MILK"}]
+                    self.shop.items["GRILL"]["modified"] = "2026-12-16 01:07:00.000000"
+        self.shop.save = then_typed
+        service(self.shop, self.later).pass_all(900)
+        self.assertEqual([r["item_code"] for r in self.shop.items["GRILL"]["rows"]], ["BRUSH", "MILK"])
+
+    def test_a_step_the_retailer_added_is_never_gone_round(self):
+        """*Area manager checked* before *Accepted*, *Filed* after *Offered* or *Rejected* (the recipe): what waits is left alone, and what was
+        decided stays decided."""
+        self.shop.sugg["BTG-1"]["workflow_state"] = "Area manager checked"
+        self.shop.sugg["BTG-2"]["workflow_state"] = "Filed"
+        for _ in range(6):
+            self.shop.sell(["GRILL", "COAL"], "2026-12-16 00:58:00.000000")
+        out = service(self.shop, self.later).pass_all(900, by_hand=True)["shop.example"]
+        self.assertEqual((out["added"], out["count"]["baskets"]), ({"offered": 0, "not_added": 0, "later": 0}, 6))
+        self.assertEqual([r["item_code"] for r in self.shop.items["GRILL"]["rows"]], ["BRUSH"])
+        self.assertEqual(self.shop.writes, [])
+        self.assertEqual(sorted(s["companion"] for s in self.shop.sugg.values()), ["COAL", "COVER"])       # none suggested twice
+        self.shop.sugg["BTG-1"]["workflow_state"] = btg.ACCEPTED                            # the area manager approves
+        service(self.shop, self.later).pass_all(900)
+        self.assertEqual([r["item_code"] for r in self.shop.items["GRILL"]["rows"]], ["BRUSH", "COAL"])
+
+    def test_the_items_are_saved_one_at_a_time(self):
+        """Two saves that each add a companion row at once can deadlock on the site, and one is refused."""
+        import threading
+        import time
+        save, busy = self.shop.save, threading.Lock()
+
+        def alone(*a):
+            self.assertTrue(busy.acquire(blocking=False), "two items saved at once")
+            time.sleep(0.02)
+            busy.release()
+            return save(*a)
+        self.shop.save = alone
+        for n, m in enumerate(("MILK", "BAG", "BRUSH")):
+            self.shop.items[m]["modified"] = "2026-12-01 09:00:00.000000"
+            self.shop.sugg[f"M-{n}"] = {"name": f"M-{n}", "main_item": m, "companion": "COAL", "workflow_state": btg.ACCEPTED}
+        out = service(self.shop, self.later).pass_all(900)["shop.example"]
+        self.assertEqual(out["added"], {"offered": 5, "not_added": 0, "later": 0})
+
+    def test_the_item_is_read_by_name_and_its_companion_rows_whole(self):
+        service(self.shop, self.later).pass_all(900)
+        items = [c for c in self.shop.calls if c[0] in ("Item", btg.ROW)]
+        self.assertEqual([(c[0], c[1]) for c in items], [("Item", btg.OFFER_FIELDS), ("Item", ["name", "modified"]), (btg.ROW, ["*"])])
+        self.assertEqual(items[2][2][0], ["parent", "=", "GRILL"])
+
+    def test_no_read_of_an_item_asks_for_more_than_these(self):
+        """An item's cost, its suppliers and customers' own codes stay on the site: whoever adds a field here says why."""
+        for _ in range(6):
+            self.shop.sell(["GRILL", "MILK"], "2026-12-16 00:58:00.000000")
+        service(self.shop, self.later).pass_all(900, by_hand=True)
+        asked = {f for c in self.shop.calls if c[0] == "Item" for f in c[1]}
+        self.assertEqual(asked, {"name", "modified", "disabled", "is_sales_item", "has_variants", "has_serial_no", "has_batch_no", "custom_is_gift_card",
+                                 "custom_is_product_bundle", "custom_is_weighted_item", "`tabCross Selling Product Detail`.item_code as companion"})
+
     def test_a_refused_item_says_why_in_the_sites_own_words(self):
         self.shop.refuse_item = app.TenantError("PUT Item -> HTTP 417", 417, "ValidationError",
                                                 "Row 2: Template, Gift card, Batch and Serial Items are not allowed")
         service(self.shop, self.later).pass_all(900)
         self.assertEqual({(s["workflow_state"], s["why_not"]) for s in self.shop.sugg.values()},
                          {(btg.NOT_ADDED, "Row 2: Template, Gift card, Batch and Serial Items are not allowed")})
+        self.assertEqual(self.shop.saves, 1)            # nothing was written, so nothing is put back
 
     def test_a_companion_the_till_will_not_offer_is_not_added_and_says_why(self):
         self.shop.items["COVER"]["disabled"] = 1
@@ -525,6 +606,66 @@ class SettingsTest(unittest.TestCase):
         e = urllib.error.HTTPError("u", 417, "x", {}, io.BytesIO(body))
         self.assertEqual(app._answer(e), ("ValidationError", "Row 1: Template items are not allowed"))
         e.close()
+
+
+class DoorTest(unittest.TestCase):
+    """``Tenant``'s own calls: what it asks for, and what a save answers."""
+
+    def setUp(self):
+        self.door, self.sent, self.says = app.Tenant("https://shop.example", "k", "s"), [], {}
+
+        def answer(method, url, what, body):
+            self.sent.append((method, url, json.loads(body) if body else None))
+            return self.says
+        self.door._open = answer
+
+    def refused(self, exc, *messages):
+        said = {"_server_messages": json.dumps([json.dumps({"message": m}) for m in messages])} if messages else {}
+        self.says = {"message": {"failed_docs": [{"doc": {}, "exc": exc}]}, **said}
+        with self.assertRaises(app.TenantError) as e:
+            self.door.save("Item", "GRILL", {"modified": "m"})
+        return e.exception.code, e.exception.kind, e.exception.words
+
+    def test_a_save_asks_for_nothing_back(self):
+        self.says = {"message": {"failed_docs": []}}
+        self.assertIsNone(self.door.save("Item", "GRILL/1", {btg.ROWS: [{"item_code": "COAL"}], "modified": "m"}))
+        method, url, body = self.sent[0]
+        self.assertEqual((method, url), ("POST", "https://shop.example/api/method/ivendnext_mpos.api.v1.bulk_update"))
+        self.assertEqual(json.loads(body["docs"]), [{btg.ROWS: [{"item_code": "COAL"}], "modified": "m", "doctype": "Item", "docname": "GRILL/1"}])
+
+    def test_a_refusal_answered_200_is_a_refusal_with_its_kind_and_the_last_words(self):
+        trace = 'Traceback (most recent call last):\n  File "x.py", line 1, in save\n    raise ValueError\n'
+        self.assertEqual(self.refused(trace + "app.exceptions.ValidationError: Row 1: no", "An image was removed", "Row 1: <b>no</b>"),
+                         (417, "ValidationError", "Row 1: no"))
+        self.assertEqual(self.refused(trace + "app.exceptions.TimestampMismatchError: Error: modified\nPlease refresh", "Please refresh"),
+                         (417, "TimestampMismatchError", "Please refresh"))
+        self.assertEqual(self.refused(trace + "app.exceptions.QueryDeadlockError: (1213, 'Deadlock')"), (500, "QueryDeadlockError", ""))
+        self.assertEqual(self.refused(trace + "app.exceptions.QueryTimeoutError: (1205, 'Lock wait')", "Enable auto re-order")[0], 500)     # a warning
+
+    def test_a_save_with_no_such_answer_is_not_taken_for_saved(self):
+        for self.says in ({}, {"message": None}, {"message": {}}, []):
+            with self.assertRaises(app.TenantError):
+                self.door.save("Item", "GRILL", {})
+
+    def test_no_address_is_longer_than_a_site_takes(self):
+        """Every read by names, with names a chain has: long ones, and ones in another script."""
+        self.says = {"data": []}
+        svc = service(Shop())
+        for names in ([f"Charcoal briquettes, restaurant grade, slow burning, {n:03d} x 10 kg" for n in range(120)],
+                      [f"\u0623\u062f\u0648\u0627\u062a \u0627\u0644\u0634\u0648\u0627\u0621 {n:03d}" for n in range(120)], ["\u0634" * 140] * 1 + ["\u0634" * 139]):
+            asked = []
+            for fields, dt, more in ((btg.OFFER_FIELDS, "Item", []),
+                                     (["name"], "POS Invoice", app.sale_filters([["creation", ">=", app.STAMP], ["creation", "<", app.STAMP]]))):
+                asked.append(set())
+                svc.batched(lambda b: asked[-1].update(b) or self.door.rows(dt, fields, more + [["POS Invoice Item", "item_code", "in", b]]), names)
+                self.assertEqual(asked[-1], set(names))
+        self.assertLess(max(len(u) - len("https://shop.example") for _, u, _ in self.sent) + len("GET  HTTP/1.1"), 4094)
+
+    def test_the_companion_rows_are_asked_for_with_the_items_rights(self):
+        self.says = {"data": [{"item_code": "COAL"}]}
+        self.assertEqual(self.door.rows(btg.ROW, ["*"], [["parent", "=", "GRILL"]], order_by="idx asc", parent="Item"), [{"item_code": "COAL"}])
+        import urllib.parse
+        self.assertEqual(dict(urllib.parse.parse_qsl(self.sent[0][1].split("?", 1)[1]))["parent"], "Item")
 
 
 if __name__ == "__main__":

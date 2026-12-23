@@ -1,10 +1,10 @@
-# Bought-together suggestions
+# Bought together
 
 Work out companion items from what customers buy together at the iVendNext POS, and let the retailer's merchandisers put the ones they accept on the till's *Goes well with* offer. Sample: [S77](../samples/s77_bought_together/README.md).
 
 The till offers an item's companions when it is scanned: rows in the item's *Cross Selling Product Details* (`custom_cross_selling_product_details`: `item_code`, `qty`, `price_type`, `discount_type`, `discount`, `auto_add_to_transaction`). A merchandiser types them by hand. This app counts the till's sales and suggests them; the rows it writes are the same rows, so the till changes nothing.
 
-**Who needs a licence** for *Bought-together suggestions*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Bought together*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
@@ -32,7 +32,12 @@ Once a day, at an hour on the site's own clock (System Settings' time zone), or 
 The suggestion's list in Desk is the merchandiser's screen: filter *Suggested*, tick, **Actions** → **Accept**.
 
 ![The merchandiser's list on a demo site: three suggestions for a grill, with their sales, share and times](../samples/s77_bought_together/screenshots/01_suggested.png)
- Each pass reads the *Accepted* ones, reads each item, appends a companion row after the rows already there (sent back as they were, the till's option rows included), and saves the item with the `modified` it read: a save someone made meanwhile is refused (`TimestampMismatchError`) and the suggestion waits for the next pass. A companion the till would not offer, or one the item refuses, goes to *Not added* with the reason; the merchandiser fixes it and takes *Accept* again.
+ Each pass reads the *Accepted* ones, reads each item's `modified` and its companion rows, appends a companion row after the rows already there (sent back as they were, the till's option rows included), and saves the item with the `modified` it read: a save someone made meanwhile is refused (`TimestampMismatchError`) and the suggestion waits for the next pass. A companion the till would not offer, or one the item refuses, goes to *Not added* with the reason; the merchandiser fixes it and takes *Accept* again.
+
+**Read and save an item without receiving it.** An item's own record holds its cost, its suppliers and customers' own codes for it. Two calls bring all of that to your service: a read of the record (`GET /api/resource/Item/<code>`), and a save of it (`PUT`), which iVendNext answers with the whole record. So:
+
+- read the item from its list, `fields` `name` and `modified`; then its companion rows from their own record type, `GET /api/resource/Cross Selling Product Detail` with `parent` *Item*, `fields` `["*"]` (a save sends every row back, so it needs them whole), `filters` on `parent`, `parenttype` and `parentfield`, and `order_by` `idx asc`. Read `modified` first: a save someone makes between the two reads then refuses yours;
+- save it with `POST /api/method/ivendnext_mpos.api.v1.bulk_update`, `docs` the JSON text of a list of one: the rows, `modified`, `doctype` and `docname`. The answer holds `failed_docs` alone. ⚠ It is 200 for a refusal too: `failed_docs` then holds the reason (`exc`, whose last line names it), and the words for a person are the last of `_server_messages`; with no words there, or when the reason is `QueryDeadlockError` or `QueryTimeoutError` (another save held the item), try again at the next pass. ⚠ A refusal that comes after the item was written leaves the write in place (an item that is a choice in an option group and is no longer sold gives one), so after a refusal read `modified` and the companion rows again, and if yours is there, save the others without it.
 
 ## Limits
 

@@ -1,4 +1,4 @@
-# S36: Duty-free allowance and boarding pass
+# S36: Duty-free allowance
 
 This sample is a check before payment for an airport store. The store sells only to passengers with a valid boarding pass, and only up to each passenger's customs allowance. The cashier scans the boarding pass into **Sale details** on the sale. When the cashier presses **Checkout**, the app reads the pass and the sale. It refuses these sales, in words that the cashier can act on:
 
@@ -60,6 +60,11 @@ ivn try
 The till asks about an exchange's new goods before it books the return, and does not say that goods are coming back. So the original sale still counts in full, and a passenger at the allowance is refused a fair swap. The way round: return the items first, then ring the new ones as a new sale with the same pass.
 
 ## Versions
+
+### 1.2.2
+
+- **An item's cost, its suppliers and customers' own codes for it stay on the retailer's site.** For each item on the sale that was rung in another unit than its stock unit (a case, a pair), the service read the item's whole record and used two columns of its units table. Now it asks for those two columns by name, for all such items in one read. It kept nothing of what it received, and no answer changes. In a copy of this sample, take `service/app.py` and `tests/` again.
+- The app is called *Duty-free allowance*. Manifest 0.2.6: the title, the description and the heading of the app's menu.
 
 ### 1.2.1
 

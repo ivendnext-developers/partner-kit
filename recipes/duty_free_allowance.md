@@ -1,12 +1,12 @@
-# Duty-free allowance and boarding pass
+# Duty-free allowance
 
 An airport store sells only to passengers, and only up to what customs lets each passenger carry: so much spirits, so many cigarettes. This recipe adds both checks from outside, through the check before payment (an extension point that asks your service about a sale when the cashier presses **Checkout**). The cashier scans the boarding pass into the sale's **Sale details**. When the cashier presses **Checkout**, your service reads the pass: is it a boarding pass, from this airport, for today's flight? Then it adds up each limited item group on this sale and on what the passenger already bought for the same flight. It is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
-**Reference implementation:** `samples/s36_duty_free/` (*Duty-free allowance and boarding pass*).
+**Reference implementation:** `samples/s36_duty_free/` (*Duty-free allowance*).
 
 **When to use it.** A sale needs a document the customer shows (a boarding pass, a ticket, a permit), and what it allows depends on what that customer bought before. If you only need the value recorded on the sale, a sale detail alone does it (a manifest's `sale_attributes`), with no service.
 
-**Who needs a licence** for *Duty-free allowance and boarding pass*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Duty-free allowance*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
@@ -42,7 +42,7 @@ An airport store sells only to passengers, and only up to what customs lets each
    The airport's day is UTC plus the retailer's hours from UTC; compare days of the year, so a flight on 1 January is tomorrow on 31 December.
 
 7. **Add up the allowance.** Read the item groups once a minute (`GET /api/resource/Item Group`, `fields` `name`, `lft`, `rgt` and your two fields, `limit_page_length` 0): a line's group falls under every group whose `lft` and `rgt` contain the line group's `lft` and `rgt`. If no line of the sale falls under a group with an allowance, allow. Otherwise read, at the same time:
-   - the sale's items (`GET /api/resource/Item`, `filters` `[["name","in",codes]]`, `fields` `name`, `stock_uom` and your measure). Convert a line rung in another unit with the item's units (`GET /api/resource/Item/<code>`, its `uoms`);
+   - the sale's items (`GET /api/resource/Item`, `filters` `[["name","in",codes]]`, `fields` `name`, `stock_uom` and your measure). Convert a line rung in another unit with the item's units, in one more read of the same list: `fields` `name`, `uoms.uom as unit` and `uoms.conversion_factor as holds` (a row for each unit). ⛔ Never read an item's own record (`GET /api/resource/Item/<code>`) for it: that brings the item's cost, its suppliers and customers' own codes to your service;
    - what the passenger already bought: the lines of the submitted POS Invoices on this passenger's pass, in one read. `GET /api/resource/POS Invoice` with `fields` `name`, `transaction_mode`, `custom_pos_recall_reference`, `custom_deliver_against`, `return_against` and `items.name as line_name`, `items.item_code as line_item_code`, `items.item_group as line_item_group`, `items.stock_qty as line_stock_qty`; `filters` `[["POS Invoice Sale Attribute","sale_attribute","=","<PREFIX> Boarding Pass"], ["POS Invoice Sale Attribute","attribute_value","like","<the passenger, below>"], ["docstatus","=",1]]`; `limit_page_length` 0. ⛔ **Send this read's parameters as JSON in the request's body, never in its address:** the pass names a person, and web servers keep addresses in their logs. The site reads the body in place of the address (each parameter as text, with `Content-Type: application/json`). Check that each row carries `line_name`: a body lost on the way is answered with names of any sales. The site's own front (a web firewall or a content network the retailer puts before it) must pass the body of a GET; the fronts of four of iVendNext's demo sites were measured, and do.
 
    **Which passes are the same passenger.** Match the name (20 characters) and the first leg's booking, airports, airline, flight and day (24 characters). Match the check-in number too (5 characters): it tells apart two passengers of one name on one booking. Leave the number of legs, the character after the name, the cabin and the seat open, and what follows the number, because a pass printed again changes them: `M_<name>_<booking to day>_____<check-in number>%`, where `_` is any one character. Write a `%`, `_` or `\` in the pass as `\%`, `\_`, `\\`.

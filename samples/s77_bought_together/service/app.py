@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S77 — *Bought-together suggestions*: the service that counts what customers buy together and adds the companions
+"""S77 — *Bought together*: the service that counts what customers buy together and adds the companions
 a merchandiser accepts (standard library only).
 
     a schedule ``pass`` (every 15 minutes): for each connected retailer,
@@ -16,8 +16,9 @@ a merchandiser accepts (standard library only).
 There is nothing to press: the merchandiser opens the suggestions in iVendNext Desk and takes Accept or Reject. Every
 read and write is made with the app's own integration user's key (that user's rights): read on POS Invoice, Item Group
 and System Settings (the site's time zone), read and write on Item (its companion rows), and the app's own tallies,
-suggestions and runs. It reads no customer, price or amount, and keeps nothing between passes: the tallies are on the
-retailer's site.
+suggestions and runs. It reads no customer, price or amount of a sale. An item's own record holds its cost, its
+suppliers and customers' own codes: it is never read, nor received back from a save (``Tenant.save``). The service keeps
+nothing between passes: the tallies are on the retailer's site.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user)
@@ -42,6 +43,7 @@ import datetime
 import http.client
 import json
 import os
+import re
 import signal
 import sys
 import threading
@@ -65,7 +67,8 @@ import shops  # noqa: E402
 READ_S = 30.0                        # one read in the pass, where nobody waits
 READERS = 8                          # reads at once
 WRITERS = 4                          # writes at once
-BATCH = 50                           # names in one read's filter (the address stays short)
+BATCH, NAMES_BYTES = 50, 2600        # names in one read's filter, and their length in its address: a site refuses a
+                                     # request line over 4,094 bytes, and one letter of a non-Latin name takes 8
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (S71's)
 KEEP_S = 120                         # a count stops reading this long before the pass's time runs out, for its writes
 STAMP = "%Y-%m-%d %H:%M:%S.%f"
@@ -91,17 +94,21 @@ def _answer(e: urllib.error.HTTPError) -> tuple[str, str]:
     except (OSError, ValueError, http.client.HTTPException, AttributeError):
         return "", ""
     kind = body.get("exc_type") if isinstance(body, dict) else None
-    kind = kind if isinstance(kind, str) and kind.isidentifier() else ""
+    return kind if isinstance(kind, str) and kind.isidentifier() else "", _words(body, 0)
+
+
+def _words(body, which: int) -> str:
+    """One of an answer's messages to a person (0 the first, -1 the last), without its markup."""
     words = ""
     try:
-        first = json.loads(json.loads(body.get("_server_messages") or "[]")[0])
-        words = first.get("message", "") if isinstance(first, dict) else str(first)
+        said = json.loads(json.loads(body.get("_server_messages") or "[]")[which])
+        words = said.get("message", "") if isinstance(said, dict) else str(said)
     except (ValueError, IndexError, TypeError, AttributeError):
         pass
     while "<" in words and ">" in words.split("<", 1)[1]:
         head, rest = words.split("<", 1)
         words = head + rest.split(">", 1)[1]
-    return kind, " ".join(words.split())[:300]
+    return " ".join(words.split())[:300]
 
 
 class Tenant:
@@ -146,8 +153,11 @@ class Tenant:
         return self._data("GET", f"{doctype}/{name}")
 
     def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", limit: int = 0,
-             group_by: str = "") -> list:
+             group_by: str = "", parent: str = "") -> list:
+        """``parent``: the record type whose rows ``doctype`` holds; its rights are the ones asked for."""
         query = {"fields": fields, "filters": filters, "limit_page_length": limit}
+        if parent:
+            query["parent"] = parent
         if order_by:
             query["order_by"] = order_by
         if group_by:
@@ -158,7 +168,25 @@ class Tenant:
         return self._data("POST", doctype, body)
 
     def update(self, doctype: str, name: str, body: dict) -> dict:
+        """Save one of the app's own records. A PUT is answered with the whole record, so a record of the retailer's is
+        saved with ``save``."""
         return self._data("PUT", f"{doctype}/{name}", body)
+
+    def save(self, doctype: str, name: str, body: dict) -> None:
+        """Save a record of the retailer's and receive nothing of it: the answer holds only what the site refused, as this
+        call sent it, and why. The site answers 200 to a refusal: 417 here when it said why to a person, else 500 (nothing
+        said, or the item was held by another save), which the next pass tries again."""
+        what = f"SAVE {doctype}"
+        out = self._open("POST", f"{self.base}/api/method/ivendnext_mpos.api.v1.bulk_update", doctype,
+                         json.dumps({"docs": json.dumps([{**body, "doctype": doctype, "docname": name}])}).encode())
+        failed = (out.get("message") or {}).get("failed_docs") if isinstance(out, dict) else None
+        if not isinstance(failed, list):
+            raise TenantError(f"{what} -> an answer with no data")
+        if failed:
+            kinds = re.findall(r"^(?:\w+\.)*(\w+Error)\b", str(failed[0].get("exc") or ""), re.M)
+            kind, words = kinds[-1] if kinds else "", _words(out, -1)
+            busy = kind in ("QueryDeadlockError", "QueryTimeoutError")      # the words are then an earlier warning's
+            raise TenantError(f"{what} -> refused", 417 if words and not busy else 500, kind, words)
 
     def delete(self, doctype: str, name: str) -> None:
         self._open("DELETE", self._url(f"{doctype}/{name}"), doctype, None)
@@ -207,9 +235,16 @@ class Service:
             return list(pool.map(lambda f: f(), calls))
 
     def batched(self, read, names) -> list:
-        """One read per BATCH names (a filter's list stays short), several at once, the rows together."""
-        names = sorted(n for n in set(names) if n)
-        parts = self.together([lambda b=names[i:i + BATCH]: read(b) for i in range(0, len(names), BATCH)])
+        """One read per BATCH names or NAMES_BYTES of them, several at once, the rows together."""
+        batches, room = [], 0
+        for n in sorted(n for n in set(names) if n):
+            size = len(urllib.parse.quote_plus(json.dumps(n))) + 4          # and the comma before it
+            if not batches or len(batches[-1]) == BATCH or size > room:
+                batches.append([])
+                room = NAMES_BYTES
+            batches[-1].append(n)
+            room -= size
+        parts = self.together([lambda b=b: read(b) for b in batches])
         return [r for p in parts for r in p]
 
     def local(self, door) -> datetime.datetime:
@@ -251,29 +286,57 @@ class Service:
             door.update(btg.SUGGESTION, s["name"], {"workflow_state": state, "checked_move": None,
                                                     "modified": (marked or {}).get("modified") or s.get("modified")})
 
+        def on_item(main):
+            """The item's companion rows, whole (a save sends back every row), and nothing else of the item."""
+            return door.rows(btg.ROW, ["*"], [["parent", "=", main], ["parenttype", "=", "Item"],
+                                              ["parentfield", "=", btg.ROWS]], order_by="idx asc", parent="Item")
+
+        alone = threading.Lock()        # one item saved at a time: two saves that each add a companion row at once can block
+                                        # each other, and the refused one waits for the next pass
+
+        def save(main, rows, modified):
+            with alone:
+                door.save("Item", main, {btg.ROWS: rows, "modified": modified})
+
+        def stamp(main):
+            return next(iter(door.rows("Item", ["name", "modified"], [["name", "=", main]])), None)
+
+        def take_off(main, new):
+            """iVendNext keeps what it wrote before a refusal that comes last (an item that is a choice in an option group
+            and is no longer sold): the rows this pass added come off again, and nothing else. This save meets the same
+            refusal, and is kept as well."""
+            now = stamp(main) or {}
+            rows = on_item(main)
+            left = [r for r in rows if r.get("item_code") not in new]
+            if len(left) < len(rows):
+                try:
+                    save(main, left, now.get("modified"))
+                except TenantError:
+                    pass
+
         def one(main, mine):
             def run():
                 done = {"offered": 0, "not_added": 0, "later": 0}
                 try:
-                    try:
-                        item = door.doc("Item", main)
-                    except TenantError as e:
-                        if e.code != 404:
-                            raise
+                    # ``modified`` before the rows: a save someone makes between the two reads refuses ours
+                    item = stamp(main)
+                    if item is None:
                         for s in mine:
                             move(s, btg.NOT_ADDED, "The main item is no longer an item in iVendNext.")
                         done["not_added"] += len(mine)
                         return done
-                    rows, offered, refused = btg.additions(item.get(btg.ROWS) or [], mine, items)
+                    there = on_item(main)
+                    rows, offered, refused = btg.additions(there, mine, items)
                     if rows is not None:
                         try:
-                            door.update("Item", main, {btg.ROWS: rows, "modified": item.get("modified")})
+                            save(main, rows, item.get("modified"))
                         except TenantError as e:
                             if e.code is None or e.code >= 500 or e.kind == "TimestampMismatchError":
                                 done["later"] += len(mine)      # saved by someone meanwhile, or no answer: next pass
                                 return done
                             why = e.words or "iVendNext refused the companion row on the item."
-                            new = {r.get("item_code") for r in rows} - {r.get("item_code") for r in item.get(btg.ROWS) or []}
+                            new = {r.get("item_code") for r in rows} - {r.get("item_code") for r in there}
+                            take_off(main, new)
                             refused += [(s, why) for s in offered if s["companion"] in new]
                             offered = [s for s in offered if s["companion"] not in new]
                     for s in offered:
