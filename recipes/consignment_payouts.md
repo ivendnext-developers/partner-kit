@@ -91,7 +91,7 @@ What the service does for it, to copy into your own app:
 - **It never dates anything by a payout's last save.** A step after *Paid* rewrites `modified`. The reads start at the day that the last paid payout settled. They start earlier where a payout canceled on or after that day, or the payout in hand, has older lines. So a payout that waited while an earlier version paid a second one is still paid, or worked out again, in full.
 - **The site's refusal of the move is the answer.** The site refuses a step that the workflow does not have (HTTP 417, `WorkflowPermissionError`): the service says that another step comes first, not that a right is missing.
 
-A state after *Paid*: add it to the lock rule (**Retail Save Rule**, *From these workflow states on*), and give it a *Cancel* row of its own if a payout there may still be canceled. Add none after *Cancelled*. Every step back goes to *Draft*, never to the added check. Never put a state between *Paying* and *Paid*: the app moves a payout from one to the other itself.
+A state after *Paid*: add it to the lock rule (**Retail Save Rule**, *From these workflow states on*), and give it a *Cancel* row of its own if a payout there may still be canceled. Add none after *Cancelled*: the service cannot tell a canceled payout that was moved on, so a dropped one would count as open and a paid one as paid. Every step back goes to *Draft*, never to the added check. Never put a state between *Paying* and *Paid*: the app moves a payout from one to the other itself.
 
 ## Limits
 
