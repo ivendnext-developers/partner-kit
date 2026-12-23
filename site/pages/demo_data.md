@@ -244,11 +244,7 @@ Larkspur Lane Thrift is a thrift and resale chain with stores in Columbus and Da
 | Priyanka Sandoval | `priyanka` | `priyanka.sandoval@larkspur-lane.example` | Accounts user, Desk |
 | Hollis Beaumont | `hollis` | `hollis.beaumont@larkspur-lane.example` | Accounts manager, Desk |
 
-<<<<<<< HEAD
-Its apps: donation intake, consignment payouts, coupon rules, till guard rules, refund rules, price approvals, lucky draw, post-sale feedback. Load takes about 4 minutes; Remove about 2 minutes.
-=======
-Its apps: donation intake, consignment payouts, coupon rules, checkout limits, refund rules, price change approvals, lucky draw, post-sale feedback. Load takes about 4 minutes; Remove about 2 minutes.
->>>>>>> origin/main
+Its apps: donation intake, consignment payouts, coupon rules, checkout limits, refund rules, price approvals, lucky draw, post-sale feedback. Load takes about 4 minutes; Remove about 2 minutes.
 
 ## Distribution and warehousing
 
