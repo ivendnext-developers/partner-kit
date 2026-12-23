@@ -12,7 +12,7 @@ library only).
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
 On a press it reads, with the app's own integration user's key (that user's rights, never the pressing user's): the
-pressed rules, every POS Profile's walk-in customer and store, each rule's submitted till sales of its last days
+pressed rules, every store's walk-in customer (the *Cash Customer* of its Warehouse, and each POS Profile's own), each POS Profile's store, each rule's submitted till sales of its last days
 received since its last press (oldest first; an order once, never its hand-over, a payment on it or a change of it), the requests already made for those days, the customers who asked to
 stop, and the mobile number and e-mail of the customers whose sale carries neither. It writes one request per sale to
 ask, each holding the customer's signed link, several at once, until ``WRITE_UNTIL`` seconds into the press; then it
@@ -216,6 +216,17 @@ class Service:
 
     # ---- the press -------------------------------------------------------------------------------------------------
 
+    def store_walk_ins(self, door, t0: float) -> set:
+        """The customer the till puts on a sale nobody is named on: the *Cash Customer* of the store's Warehouse. None on a
+        site whose app has no *Read* on Warehouse yet (not updated to 1.2.0): the tills' own customers are then all there is."""
+        try:
+            return {r["custom_cash_customer"] for r in door.rows("Warehouse", ["custom_cash_customer"],
+                                                                 [["custom_cash_customer", "is", "set"]], timeout=self.left(t0))}
+        except TenantError as e:
+            if e.code != 403:
+                raise
+            return set()
+
     def run(self, door, names: list[str], site: str, secret: bytes) -> dict:
         t0 = self.clock()
         today = fb.today_utc(self.now)
@@ -243,10 +254,11 @@ class Service:
             [lambda: door.rows("POS Profile", ["name", "customer", "warehouse"], [], timeout=self.left(t0)),
              lambda: door.rows(fb.REQUEST, ["name", "customer"], [["sale_date", ">=", first.isoformat()]], timeout=self.left(t0)),
              lambda: door.rows(fb.REQUEST, ["customer", "mobile", "email"], [["asked_to_stop", "=", 1]],
-                               timeout=self.left(t0))]
+                               timeout=self.left(t0)),
+             lambda: self.store_walk_ins(door, t0)]
             + [lambda r=r: sales(r) for r in rules])
-        tills, done, stops, sales_of = got[0], got[1], got[2], {r.name: s for r, s in zip(rules, got[3:])}
-        walk_ins = {t.get("customer") for t in tills if isinstance(t, dict) and t.get("customer")}
+        tills, done, stops, sales_of = got[0], got[1], got[2], {r.name: s for r, s in zip(rules, got[4:])}
+        walk_ins = {t.get("customer") for t in tills if isinstance(t, dict) and t.get("customer")} | got[3]
         store = {t.get("name"): t.get("warehouse") or "" for t in tills if isinstance(t, dict)}
         asked = set()                                   # the sales, and the customers, already asked in these days
         for q in done:

@@ -398,6 +398,87 @@ class People(Base):
                                                        rx="RX1"))[1]
         self.assertIn("walk-in", out["reason"])
 
+    def cold_relief(self):
+        """A medicine sold by itself, two a month to one customer; store B's own walk-in customer is on no till's profile."""
+        self.shop.add(f"{P} Drug Schedule", name="CODEINE", axis="Pharmacy", freq_qty=2, freq_days=30, returnable=1, return_gives_back=1)
+        self.shop.add("Item", name="COLD", stock_uom="Nos", variant_of=None, pp_rxc_directions="")
+        self.shop.add(f"{P} Item Schedule", parent="COLD", schedule="CODEINE", effective_from=None)
+        self.shop.add("Customer", name="Store B Walk-in")
+        self.shop.add("Warehouse", name="Store B", custom_cash_customer="Store B Walk-in")
+        self.shop.add("Warehouse", name="Store C", custom_cash_customer="")
+
+    def cold(self, customer, sale_ref="sale-1", n=1, route="/rxc/dispensary"):
+        return self.sell(("COLD", "Food", n), customer=customer, sale_ref=sale_ref, route=route)
+
+    def test_a_stores_own_cash_customer_is_a_walk_in_at_the_till_and_on_the_desk(self):
+        self.cold_relief()
+        for route in ("/rxc/dispensary", "/rxc/front"):
+            code, out = self.cold("Store B Walk-in", route=route)
+            self.assertEqual((code, out["verdict"]), (200, "refuse"))
+            self.assertIn("needs a named customer, not a walk-in sale.", out["reason"])
+        out = self.call("/rxc/desk/invoice", desk_body("Sales Invoice", "SI-1", [{"item_code": "COLD", "item_group": "Food", "stock_qty": 1000}],
+                                                       customer="Store B Walk-in"))[1]
+        self.assertIn("needs a named customer", out["reason"])
+        self.assertFalse(self.shop.dispensings())
+        self.assertEqual(self.cold("Ann"), (200, {"verdict": "allow"}))         # a real customer beside them
+        self.assertEqual(self.sell(("PARA", "OTC", 2), customer="Store B Walk-in", sale_ref="sale-2"), (200, {"verdict": "allow"}))   # needs no name
+
+    def test_the_stores_are_asked_for_the_one_field_alone(self):
+        self.cold_relief()
+        self.cold("Ann")
+        self.assertEqual([c[2:] for c in self.shop.calls if c[1] == "Warehouse"], [([["custom_cash_customer", "is", "set"]], ["custom_cash_customer"])])
+
+    def test_a_site_not_updated_is_judged_as_before(self):
+        self.cold_relief()
+        self.shop.refuses["Warehouse"] = 403
+        self.assertEqual(self.cold("Store B Walk-in"), (200, {"verdict": "allow"}))
+        self.assertIn("walk-in", self.cold("Walk-in")[1]["reason"])              # the profile's own, as before
+        self.assertEqual(self.cold("Ann"), (200, {"verdict": "allow"}))
+        self.assertEqual(len([c for c in self.shop.calls if c[1] == "Warehouse"]), 1)      # asked once, then kept
+
+    def test_stores_that_cannot_be_read_never_let_a_sale_through_that_may_be_to_nobody(self):
+        self.cold_relief()
+        for status in (500, 417, 401):
+            self.shop.refuses["Warehouse"] = status
+            self.assertEqual(self.cold("Store B Walk-in")[0], 503)
+            self.assertEqual(self.cold("Ann")[0], 503)                           # nobody knows yet whether she is a store's walk-in
+        self.assertFalse(self.shop.dispensings())                                # nothing was reserved
+        self.assertIn("walk-in", self.cold("Walk-in")[1]["reason"])              # what is known is said
+        self.assertEqual(self.sell(("PARA", "OTC", 2)), (200, {"verdict": "allow"}))      # a sale that needs no name goes on
+        self.assertIn("No more than 2", self.sell(("PARA", "OTC", 3))[1]["reason"])
+        self.assertIn("at the dispensary", self.sell(("AMOX", "Rx", 21), route="/rxc/front")[1]["reason"])     # still refused, never flagged on
+        self.shop.refuses.clear()
+        self.assertEqual(self.cold("Ann"), (200, {"verdict": "allow"}))          # the failure was not kept
+
+    def test_the_minutes_sweep_reads_the_walk_ins_ahead_of_the_sale(self):
+        self.cold_relief()
+        tick = [0.0]
+        self.svc.clock = lambda: tick[0]
+        shop = {"url": self.svc.shop["url"], "key": self.svc.shop["key"]}
+        asked = lambda: [c for c in self.shop.calls if c[1] in ("Warehouse", "POS Profile")]      # noqa: E731
+        self.svc.sweep("-", shop)
+        self.assertEqual(len(asked()), 2)
+        tick[0] = 100.0                                                          # the next sweep is late
+        self.assertIn("walk-in", self.cold("Store B Walk-in")[1]["reason"])
+        self.assertEqual(len(asked()), 2)                                        # the sale read neither
+        self.shop.rows("Warehouse").append({"name": "Store D", "custom_cash_customer": "Bob"})
+        self.svc.sweep("-", shop)
+        self.assertIn("walk-in", self.cold("Bob")[1]["reason"])                  # each sweep reads them afresh
+        self.shop.refuses["Warehouse"] = 500                                     # a sweep that cannot read them still does its own work
+        self.shop.add(f"{P} Dispensing", name="Ann~0001", key="Ann~0001", seq=1, customer="Ann", status="Reserved", source="till", sale_ref="sold",
+                      pos_opening="DAY-1", day="2026-10-22", lines_json="{}")
+        self.shop.booked("sold")
+        self.assertEqual(self.svc.sweep("-", shop), 1)
+
+    def test_a_medicine_sold_to_nobody_before_is_taken_back(self):
+        self.cold_relief()
+        self.shop.refuses["Warehouse"] = 403
+        self.cold("Store B Walk-in", sale_ref="old-sale")
+        self.shop.booked("old-sale", name="INV-OLD")
+        self.shop.refuses.clear()
+        self.svc.nobody.clear()
+        self.assertEqual(self.sell(("COLD", "Food", -1), customer="Store B Walk-in", sale_ref="back", stage="return", return_of="INV-OLD"), (200, {"verdict": "allow"}))
+
     def test_the_identity_values_never_leave_the_shop_only_whether_they_are_set(self):
         self.shop.prescription("RX1", "Ann", "TRAM", 10)
         self.assertEqual(self.sell(("TRAM", "CD", 10), rx="RX1")[1], {"verdict": "allow"})

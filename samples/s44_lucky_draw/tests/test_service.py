@@ -89,6 +89,7 @@ class FakeTenant:
         self.pos = sales() + returns()
         self.profiles = [{"name": "POS-A", "customer": "WALK-IN"}, {"name": "POS-B", "customer": "WALK-IN"},
                          {"name": "POS-C", "customer": None}]
+        self.stores = []                # the Cash Customers of its Warehouses; None: a site not updated to 1.3.0 (no right)
         self.refuse, self.edit_before_update = refuse, edit_before_update
         self.reads, self.writes = [], []
 
@@ -116,6 +117,9 @@ class FakeTenant:
             return copy.deepcopy(self.profiles)
         if doctype == "Customer Group":
             return copy.deepcopy(GROUPS)
+        if doctype == "Warehouse" and self.stores is not None:
+            assert (fields, filters) == (["custom_cash_customer"], [["custom_cash_customer", "is", "set"]]), "one field of a store, by name"
+            return [{"custom_cash_customer": c} for c in self.stores]
         raise app.TenantError("GET -> HTTP 403", 403)
 
     def update(self, doctype, name, body):
@@ -186,6 +190,44 @@ class ServiceTest(unittest.TestCase):
         t.profiles = [{"name": "POS-A", "customer": None}]       # no till names WALK-IN: its 1000 counts
         self.press(self.service(t), "count")
         self.assertEqual(t.writes[0]["entries_counted"], 14)
+
+    def test_s2b_a_sale_on_a_stores_own_cash_customer_is_never_an_entry(self):
+        t = FakeTenant()
+        t.profiles = [{"name": "POS-A", "customer": None}]       # no till names WALK-IN: its store does
+        t.stores = ["WALK-IN", "ANOTHER"]
+        self.press(self.service(t), "count")
+        self.assertEqual((t.writes[0]["sales_counted"], t.writes[0]["entries_counted"]), (4, 9))
+        self.press(self.service(t, picks=Picks(3, 1, 0)), "draw")
+        self.assertNotIn("WALK-IN", [r["customer"] for r in t.c["results"]])
+
+    def test_s2c_a_site_not_updated_counts_as_before_and_is_checked_by_that_count_after_its_update(self):
+        t = FakeTenant()
+        t.profiles, t.stores = [{"name": "POS-A", "customer": None}], None
+        svc = self.service(t)
+        self.press(svc, "count")
+        self.assertEqual(t.writes[0]["entries_counted"], 14)
+        self.press(svc, "draw")
+        drawn = copy.deepcopy(t.c)
+        t.stores = ["WALK-IN"]                                    # the update: the draw stands, and its own count still agrees
+        self.assertIn("the same sales, the same entries", self.press(svc, "count")["message"]["body"])
+        self.assertEqual(t.c, drawn)
+        t.pos.append(sale("S12", "C9", 2000, day="2026-10-30"))
+        self.assertIn("The sales are not the same now", self.press(svc, "count")["message"]["body"])
+        self.assertEqual(t.c, drawn)
+
+    def test_s2d_stores_that_cannot_be_read_stop_the_press_and_nothing_is_written(self):
+        t = FakeTenant()
+        rows = t.rows
+
+        def slow(doctype, *a, **k):
+            if doctype == "Warehouse":
+                raise app.TenantError("GET Warehouse -> TimeoutError")
+            return rows(doctype, *a, **k)
+        t.rows = slow
+        for sub in ("count", "draw"):
+            raw = body()
+            self.assertEqual(self.service(t).handle("POST", f"/press/{sub}", signed(raw, SECRETS[sub]), raw)[0], 502)
+        self.assertEqual(t.writes, [])
 
     def test_s3_a_return_against_a_sale_takes_its_entries_off(self):
         t = FakeTenant()
@@ -354,7 +396,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(len(t.writes), 1)
 
     def test_s22_a_press_out_of_time_writes_nothing(self):
-        class Slow:                                             # every read (four) takes 1.8 s on the press's own clock
+        class Slow:                                             # every read (five) takes 1.45 s on the press's own clock
             def __init__(self):
                 self.t = 0.0
 
@@ -365,7 +407,7 @@ class ServiceTest(unittest.TestCase):
 
         class SlowShop(FakeTenant):
             def rows(self, *a, **k):
-                clock.t += 1.8
+                clock.t += 1.45
                 return super().rows(*a, **k)
 
         t = SlowShop()

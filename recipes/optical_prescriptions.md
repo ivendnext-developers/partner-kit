@@ -4,7 +4,7 @@ An optical store keeps each customer's eye prescription, sells lenses against it
 
 **Reference implementation:** `samples/s42_optical_prescriptions/`.
 
-**When to use it.** The store sells frames, spectacle lenses and contact lenses, and its optometrists test eyes in the store or the customer brings another practice's prescription. Many markets require a fitted prescription in date before a store sells contact lenses, and a store wants the same for prescription spectacle lenses. For a medicine's prescription with fills and a pharmacist, see S39 (*Pharmacy counter rules*); for an age check, S37.
+**When to use it.** The store sells frames, spectacle lenses and contact lenses, and its optometrists test eyes in the store or the customer brings another practice's prescription. Many markets require a fitted prescription in date before a store sells contact lenses, and a store wants the same for prescription spectacle lenses. For a medicine's prescription with fills and a pharmacist, see S39 (*Pharmacy counter*); for an age check, S37.
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when the cashier presses Checkout. The service reads two fields of a prescription (its kind and *Valid until*), never a lens value, and writes nothing. It never changes the money: it allows the sale or refuses it in the cashier's words.
 

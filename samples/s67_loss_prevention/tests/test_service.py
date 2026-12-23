@@ -204,6 +204,30 @@ class PassTest(Base):
         self.run_pass()
         self.assertFalse(self.shop.events()[0].get("customer"))
 
+    def cash_customer(self, customer="Store B counter"):
+        """Store 2's own walk-in customer, named on its Warehouse and on no till's profile."""
+        self.shop.put("Warehouse", fs.STORE2, custom_cash_customer=customer)
+        return customer
+
+    def test_a_sale_on_a_stores_own_cash_customer_names_no_customer(self):
+        nobody = self.cash_customer()
+        self.shop.rule("Two refunds by one customer", "Refund", per="Customer", at_least=2)
+        for i, c in enumerate((nobody, nobody, "Ann", "Ann")):
+            self.shop.refund(f"RET-{i}", till=fs.TILL2, store=fs.STORE2, at=self.at(1 - i * 0.1), against="S", customer=c)
+        self.run_pass()
+        self.assertEqual(sorted(e.get("customer") or "" for e in self.shop.events()), ["", "", "Ann", "Ann"])
+        self.assertEqual([c["customer"] for c in self.shop.cases() if c["per"] == "Customer"], ["Ann"])
+
+    def test_a_site_not_updated_is_read_as_before_and_a_slow_one_stops_the_pass(self):
+        nobody = self.cash_customer()
+        self.shop.refund("RET-1", store=fs.STORE2, at=self.at(1), against="S", customer=nobody)
+        self.shop.fail[("rows", "Warehouse")] = "lose"
+        self.assertEqual(list(self.run_pass()), ["error"])
+        self.assertEqual(self.shop.events(), [])            # never written with nobody's name on it
+        self.shop.fail[("rows", "Warehouse")] = "refuse"
+        self.run_pass()
+        self.assertEqual(self.shop.events()[0]["customer"], nobody)
+
     def test_one_refused_event_never_stops_the_rest(self):
         for i in range(3):
             self.shop.refund(f"RET-{i}", at=self.at(1 - i * 0.1), against="S")
@@ -357,6 +381,15 @@ class PressTest(Base):
         code, _ = self.press(fs.press_body("SALE-7"), secret="wrong")
         self.assertEqual(code, 401)
         self.assertEqual(self.shop.cases(), [])
+
+    def test_open_a_case_on_a_stores_own_cash_customers_sale_names_no_customer(self):
+        self.shop.put("Warehouse", fs.STORE2, custom_cash_customer="Store B counter")
+        for sale, customer in (("SALE-7", "Store B counter"), ("SALE-8", "Ann")):
+            self.shop.sale(sale, till=fs.TILL2, store=fs.STORE2, customer=customer)
+            self.assertEqual(self.press(fs.press_body(sale, key=sale))[0], 200)
+        self.assertEqual([e.get("customer") or "" for e in self.shop.events()], ["", "Ann"])
+        asked = [json.loads(c[2]) for c in self.shop.calls if c[:2] == ("rows", "Warehouse")]
+        self.assertEqual(asked, [[["custom_cash_customer", "=", "Store B counter"]], [["custom_cash_customer", "=", "Ann"]]])
 
     def test_open_a_case_asks_for_the_named_fields_alone(self):
         self.shop.sale("SALE-7", cashier=fs.BEN, contact_mobile="+254 1", contact_email="c@chain.example.com")

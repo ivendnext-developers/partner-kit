@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S39 — *Pharmacy counter rules*: the service behind the till's check before payment (two subscriptions) and the Desk's
+"""S39 — *Pharmacy counter*: the service behind the till's check before payment (two subscriptions) and the Desk's
 document checks (three), standard library only.
 
     POST /rxc/dispensary/fill  the dispensary's check from 0.1.4 (``check/1``; refuse): it also fills the prescription's date
@@ -18,8 +18,8 @@ document checks (three), standard library only.
     POST /ivendnext/connect · /ivendnext/disconnect   many shops: the app template's handshake (shops.py)
 
 On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json ``"runs": "function"``): it only answers presses, and
-it keeps nothing between them but a one-minute copy of the shop's settings, schedules, item groups and POS Profiles'
-default customers. Every prescription, pharmacist, patient field and dispensing is a record in the shop, read with the
+it keeps nothing between them but a short copy of the shop's settings, schedules, item groups and its stores' walk-in
+customers. Every prescription, pharmacist, patient field and dispensing is a record in the shop, read with the
 app's integration key; the one record the service writes is its own ``<prefix> Dispensing``.
 
 Each route is checked with ITS OWN secret, the one the install made for that subscription (``<app>:sub:<key>``).
@@ -30,6 +30,7 @@ How a sale is decided (``Service.decide``):
    same sale made on an earlier press of Pay;
 3. otherwise the operator's Pharmacist record, whether the patient's record holds each identity field, the named
    prescriptions and the patient's dispensings, each dispensing's status read back from the shop (``rxrules.resolve``);
+   A customer who stands for nobody (``Service.walk_ins``) has none of these: a line that needs a named one is refused;
 4. ``rxrules.decide``; on allow, the reservation is inserted as the patient's next number. The name is unique: an insert
    another till made first fails, and the decision is made again from a fresh read (at most ``TRIES`` times);
 5. this sale's earlier reservation, and every status the shop gave back, are written (best effort).
@@ -79,7 +80,8 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-KEPT_TTL = 60          # the shop's settings, schedules, item groups and profiles' customers, kept a minute per shop
+KEPT_TTL = 60          # the shop's settings, schedules and item groups, kept a minute per shop
+WALK_INS_TTL = 150     # 1.4.0: its walk-in customers: the sweep reads them each minute, so a sale finds them read already
 RESERVE_BY = 4.0       # seconds from the call's arrival: past it the service answers 503 rather than reserve a fill the
                        # till may already have given up on (its 5 s), which would hold the fill until the day closes
 READ_TIMEOUT = 2.0     # each read waits at most this (1.0 timed out once on our test bench, a read queued behind
@@ -200,7 +202,7 @@ class Service:
         self.p = rxrules.field_prefix(self.prefix)
         self.app = oneshop.value(conf, oneshop.MANY)
         self.api, self.clock, self.now, self.lock = api or ShopApi(), clock, now, threading.Lock()
-        self.kept, self.profiles = {}, {}
+        self.kept, self.nobody = {}, {}
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one shop, from the settings
@@ -266,20 +268,31 @@ class Service:
                 raise
             return self._list(shop, self.dt("Drug Schedule"), self.SCHEDULE_FIELDS)
 
-    def profile_customers(self, name: str, shop: dict) -> set:
-        """Every POS Profile's own default customer (each stands for an unnamed sale, at the till and on the Desk), kept
-        KEPT_TTL seconds for this shop and this key."""
+    def walk_ins(self, name: str, shop: dict, ahead: bool = False) -> tuple[set, bool]:
+        """(the customers that stand for nobody, whether every store's was read). The till puts a sale nobody is named on
+        on the *Cash Customer* of its store's Warehouse; a POS Profile's own default customer stands for nobody either.
+        Both lists are read side by side and kept WALK_INS_TTL seconds for this shop and this key; the sweep reads them
+        ``ahead`` of the sales. A site not updated to 1.4.0 gives the app no right on Warehouse (403): the profiles' are
+        then all there is, as before. Any other failure is said, and never kept: ``decide`` then judges what it can."""
         now, k = self.clock(), (name, shop["key"])
         with self.lock:
-            hit = self.profiles.get(k)
-        if hit and now - hit[0] < KEPT_TTL:
-            return hit[1]
-        custs = {r.get("customer") for r in self._list(shop, "POS Profile", ["name", "customer"]) if r.get("customer")}
+            hit = self.nobody.get(k)
+        if hit and not ahead and now - hit[0] < WALK_INS_TTL:
+            return hit[1], True
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            profiles = pool.submit(self._list, shop, "POS Profile", ["name", "customer"])
+            stores = pool.submit(self._list, shop, "Warehouse", ["custom_cash_customer"], [["custom_cash_customer", "is", "set"]])
+            custs = {r.get("customer") for r in profiles.result() if r.get("customer")}
+            try:
+                custs |= {r["custom_cash_customer"] for r in stores.result() if r.get("custom_cash_customer")}
+            except ShopUnreadable as e:
+                if str(e) != "the shop answered 403":
+                    return custs, False
         with self.lock:
-            if len(self.profiles) > 5000:
-                self.profiles.clear()
-            self.profiles[k] = (now, custs)
-        return custs
+            if len(self.nobody) > 5000:
+                self.nobody.clear()
+            self.nobody[k] = (now, custs)
+        return custs, True
 
     def item_data(self, shop: dict, codes: list, with_units: bool, today) -> tuple[dict, dict, dict]:
         """(items, their schedule rows, their units): one step for the items, a second for the templates of variants."""
@@ -546,6 +559,10 @@ class Service:
 
     def sweep(self, name: str, shop: dict) -> int:
         try:
+            self.walk_ins(name, shop, ahead=True)
+        except ShopUnreadable:
+            pass                        # the next sale reads them itself
+        try:
             settings, _, _ = self.basics(name, shop)
             today = rxrules.today_at(settings["hours"], self.now())
             since = (today - datetime.timedelta(days=SWEEP_DAYS)).isoformat()
@@ -587,8 +604,10 @@ class Service:
         if not any(rules) and not any(directions):
             self.release_earlier(shop, ctx, keep=None)
             return {"verdict": "allow"}
-        walk = (not ctx["customer"] or ctx["customer"] in settings["walk_ins"]
-                or ctx["customer"] in self.profile_customers(name, shop))
+        walk, sure = not ctx["customer"] or ctx["customer"] in settings["walk_ins"], True
+        if not walk:
+            nobody, sure = self.walk_ins(name, shop)
+            walk = ctx["customer"] in nobody
         ids = sorted({f for r, x in zip(rules, ctx["lines"]) if r and x["qty"] > 0 for f in r["ids"]})
         refs = rxrules.refs_of(ctx["details"].get(f"{self.prefix} {rxrules.RX}", ""))
         qty = [rxrules.to_stock(x, items, units) for x in ctx["lines"]]
@@ -632,6 +651,9 @@ class Service:
                     "rxs": rxrules.prescriptions_of(pat["rx_headers"], rx_items), "dispensings": dispensings,
                     "returned_from": returned_from, "sent": pat.get("sent") or []}
             answer = rxrules.decide(ctx, route, data, today, self.prefix)
+            if not walk and not sure and answer["verdict"] != "refuse" and any(
+                    rxrules.needs_name(r) and x["qty"] > 0 for r, x in zip(rules, ctx["lines"])):
+                raise ShopUnreadable("whether the customer is a store's walk-in")    # nothing is reserved
             ph = pat["pharmacist"] or {}
             if answer.get("record"):     # the register's pharmacist (0.1.3): a licensed pharmacist's own name, else none;
                 rec = answer["record"]   # 0.1.5: on a sent sale a cashier pays, the pharmacist who sent it

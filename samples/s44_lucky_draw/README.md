@@ -1,6 +1,6 @@
 # S44: Lucky draw (`pp_ldw`)
 
-This app runs a lucky draw: customers earn entries by what they spend, and the app draws the winners fairly. A retailer runs a *shop and win* campaign, where, for example, every 200 spent in one sale at its tills during the campaign is one entry. Each sale is counted alone: small sales do not add up. An order counts once, on the day it is placed; handing its goods over gives no entry. After the last day, the app draws the winners. The retailer makes a campaign in Desk: its days, its tills, the spend for one entry, the customer groups that take part, how many winners and reserves, and the prize. A manager presses **Count entries** to see how the campaign is going. After the last day, the manager presses **Draw winners** once. The app then draws the winners and reserves, one prize per customer, with the same chance for each entry, and writes the results on the campaign. A sale counts only when the cashier has added the customer; a till's walk-in customer is never an entry.
+This app runs a lucky draw: customers earn entries by what they spend, and the app draws the winners fairly. A retailer runs a *shop and win* campaign, where, for example, every 200 spent in one sale at its tills during the campaign is one entry. Each sale is counted alone: small sales do not add up. An order counts once, on the day it is placed; handing its goods over gives no entry. After the last day, the app draws the winners. The retailer makes a campaign in Desk: its days, its tills, the spend for one entry, the customer groups that take part, how many winners and reserves, and the prize. A manager presses **Count entries** to see how the campaign is going. After the last day, the manager presses **Draw winners** once. The app then draws the winners and reserves, one prize per customer, with the same chance for each entry, and writes the results on the campaign. A sale counts only when the cashier has added the customer; a store's walk-in customer (the *Cash Customer* of its Warehouse, or the customer a till's POS Profile names) is never an entry.
 
 ![What the install will change, read before you consent](screenshots/01_install.png)
 
@@ -60,6 +60,13 @@ The manifest does not ask for it yet, because a site before release 27.1.0 refus
 If you run the service yourself, it checks the call with the secret the install or the update gives that row: set it as `PP_EARN_SECRET`. A hosted copy is handed it at connect. To see it, ring a sale for a named customer in a running campaign: the line shows on the screen after Pay and prints in the receipt footer. With the line at the till the receipt-footer rule is optional; keep it on a register that prints the receipt at once or sells offline, because that paper is printed before the answer and lacks the line (a reprint carries it).
 
 ## Versions
+
+### 1.3.0
+
+- **A sale to nobody no longer gives entries, and nobody can win.** Up to 1.2.0 only the customer named on a till's POS Profile was left out, but the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, every anonymous sale gave its entries to that one customer, who could win a prize. Both are now left out.
+- **A campaign still open** loses those entries at its next press. **A campaign already drawn stays as it is,** and **Count entries** still checks it by the count it was drawn from (`NAMED`, `ONCE` and `ALONE` in `draw.py`). If a result names a store's walk-in customer, the prize goes to a reserve.
+- **The app's role reads Warehouse** (that one field, asked for by name). That is a new right, so the retailer agrees to it once, at the update. On a site not updated, the count is as before.
+- The install text and the left menu use plain names. Manifest 0.4.0. In a copy, take `draw.py` and `service/app.py` again and add the right to your manifest.
 
 ### 1.2.0
 
