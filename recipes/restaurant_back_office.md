@@ -1,4 +1,4 @@
-# Restaurant back office: recipes, allergens and food cost
+# Recipes and food cost: a restaurant's back office
 
 A café, a restaurant, a bakery or a cloud kitchen sells dishes, not the bun, the patty and the coffee beans in them. The retailer wants three things:
 
@@ -14,17 +14,17 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The app calls one address, your service, and only when someone presses one of the buttons. The service books stock only through a Material Issue in the retailer's name. iVendNext checks it as it checks any issue (stock, units, periods, accounts). The app takes up each sale once: the app's issue names the sale before any stock moves. The allergen check only reads.
 
-**Who needs a licence** for *Restaurant back office*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Recipes and food cost*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the manager and the cashier see
 
 1. The cashier rings the dishes as today. If the retailer has added the field rules, each line shows its allergens (*Allergens: Cereals containing gluten, Milk, Eggs*) and the receipt prints them under the item.
 2. After the day's close the manager opens the company's **PP RBO Settings** record and presses **Issue ingredients**, then confirms: *"Take the ingredients of this company's new till sales off stock, one stock issue per store and day?"*
-3. *Restaurant back office — Issued the ingredients of 1 store-day. 3 sales taken up.* The **PP RBO Issue** list shows the store-day *Issued*, with its Material Issue, the ingredients it took and every line of its sales. Pressed again: *Nothing new to issue.*
+3. *Recipes and food cost — Issued the ingredients of 1 store-day. 3 sales taken up.* The **PP RBO Issue** list shows the store-day *Issued*, with its Material Issue, the ingredients it took and every line of its sales. Pressed again: *Nothing new to issue.*
 4. When the store is short of a part: *1 store-day is short of stock: open the issues marked Short.* The issue names it: *Not issued: Café is short of HK4-BEANS (needs 1.908, has 1.866). Receive or count them, then press Issue ingredients again.* After the delivery, the next press books it.
 5. At the month's end, after the stock count, the manager makes a **PP RBO Food Cost** record for the kitchen's store and the month and presses **Work out food cost**: *Food cost at Café: 31.4% by recipe and sales, 33.9% actual, on sales of 48,210.00.* The record lists each ingredient: used by recipe, sold as it is, other issues, missing at the count, and the difference in cost.
-6. The manager opens the **PP RBO Covers, turns and tips** report, which opens on yesterday. It has one row for each issue (a store's day) and a *Totals* row. Each row shows the day's sales, covers, table turns (each check counts on its first sale), tips taken at Pay, and sales net of tax. Each issue lists its checks with the table, the server, the covers and the tip. The *Sales by item* report names each check's server, not the till that took the payment.
-7. The menu's owner ticks the dishes in the Item list and presses **Check allergens**: *2 dishes miss an allergen of their recipe. Open the check for every finding.* Desk opens the **PP RBO Allergen Check** record: HK4-BURGER misses *Sesame, Mustard (from HK4-BUN, HK4-MUSTARD)*, HK4-COMBO misses its burger's, HK4-COFFEE has *Diary*, not on the list.
+6. The manager opens the **PP RBO Covers, turns and tips** report, which opens on today and the seven days before it, the newest first. It has one row for each issue (a store's day) and a *Totals* row. Each row shows the day's sales, covers, table turns (each check counts on its first sale), the average time at the table (from opening a table's check to paying it), tips taken at Pay, and sales net of tax. Each issue lists its checks with the table, the server, the covers and the tip. The *Sales by item* report names each check's server, not the till that took the payment.
+7. The menu's owner opens the *Allergen check* list, presses *Add*, saves (an item group is optional: blank checks the whole menu) and presses **Check allergens**. Or they tick the dishes in the Item list and press it there: *2 dishes miss an allergen of their recipe. Open the check for every finding.* Desk opens the **PP RBO Allergen Check** record: HK4-BURGER misses *Sesame, Mustard (from HK4-BUN, HK4-MUSTARD)*, HK4-COMBO misses its burger's, HK4-COFFEE has *Diary*, not on the list.
 
 ![A dish rung at the till on a demo site, its allergens under the line](../samples/s45_restaurant_back_office/screenshots/01_till_line.png)
 
@@ -40,6 +40,7 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
 1. **A settings record type**, one record for each company (see the sample's `manifest.json`). Its fields:
    - *Issue sales booked from* (a moment, required: the service never issues sales before it);
    - *Look back (days)* (7);
+   - *Count deliveries from* (a moment, filled in: the delivery notes before it are never counted, because until then people took those ingredients off by hand);
    - an optional *Kitchen store* (one kitchen cooking for several stores or brands);
    - a table of *Day parts* (a name, from, to; an end before the start runs past midnight);
    - a table of *Holds*: a hold is a choice the till rings to leave something out, like *No Onion*, and the row names the ingredient it leaves out;
@@ -52,7 +53,7 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
    - a status (*Pending*, *Issued*, *Short*, *Refused*, *Nothing to issue*);
    - the Material Issue, and why it is not issued;
    - the sales it names;
-   - the day's figures that your service works out (*Number of sales*, covers, table turns, tips and sales net of tax);
+   - the day's figures that your service works out (*Number of sales*, covers, table turns, the minutes at tables and their average, tips and sales net of tax);
    - a table of the ingredients;
    - a table of every line sold, each with its till row and the dish row that a choice is rung under;
    - a table of its sales, with each check's place, covers, table turn, server, opening time, service mode and tip.
@@ -62,7 +63,7 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
    ```json
    "custom_fields": [
      {"dt": "Item", "fieldname": "pp_rbo_allergens", "fieldtype": "Data", "label": "Allergens", "insert_after": "item_group"},
-     {"dt": "Stock Entry", "fieldname": "pp_rbo_issue", "fieldtype": "Link", "options": "PP RBO Issue", "label": "Restaurant back office issue", "insert_after": "stock_entry_type", "read_only": 1}]
+     {"dt": "Stock Entry", "fieldname": "pp_rbo_issue", "fieldtype": "Link", "options": "PP RBO Issue", "label": "Ingredient issue", "insert_after": "stock_entry_type", "read_only": 1}]
    ```
 
 3. **The button on the settings record**, for Stock Manager and Stock User (they read the record: iVendNext re-checks it at every press), sending its name and company, and the service that answers it ([Desk action recipe](desk_action.md)).
@@ -91,7 +92,16 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
    | `Item Return` | a return with no receipt | yes |
    | `Quotation` | a quote | no |
 
-   In the sample's `backoffice.py`, `handed_over` is the rule for a line and `unreturned` finds the returns to check: copy both into any app that counts goods when they leave the store. Two more things to know: a hand-over's choice (*No Onion*) still names the **order's** row of its dish, so match it through `pos_invoice_item`; and a site refuses a request line over 4,094 bytes, so cut a long list of names by its length in the address, never by a count.
+   In the sample's `backoffice.py`, `handed_over` is the rule for a line and `unreturned` finds the returns to check: copy both into any app that counts goods when they leave the store. <a id="without-the-till"></a>
+   **An order delivered without the till.** The back office can deliver a till's order in Desk, and staff can on iVendNext Handheld. That makes a Delivery Note and no hand-over at a till, so the table above never sees it. A till's own hand-over makes a Delivery Note too, and nothing on a note says who made it. So take, for each line of the Sales Order, what its notes delivered less what the till handed over: the rest is the back office's. The sample's `service/without_till.py` is that rule. Copy it with its test, and give your role *Read* on Delivery Note. Then:
+   - treat each note, for each order on it, as a sale of its own: claim it by the note's and the order's names, on the note's day and at its line's store;
+   - find a paid sale's note by its invoice (`against_sales_invoice`, the till sale's `consolidated_invoice`), an order's by its Sales Order;
+   - a note canceled after its issue, and the goods delivered again, on another note or at the till: take only what the canceled one did not;
+   - never take a note older than your look-back: the issue that took it may be older than the issues you read;
+   - a return to the back office (`is_return`) gives back the sale, not the food;
+   - match a choice (*No Onion*) to its dish through the till order's own lines: the note does not carry the link.
+
+   Two more things to know: a hand-over's choice (*No Onion*) still names the **order's** row of its dish, so match it through `pos_invoice_item`; and a site refuses a request line over 4,094 bytes, so cut a long list of names by its length in the address, never by a count.
 
 <a id="food-cost"></a>
 5. **A food cost record type** (a company, a store, from, to; the totals and a table for each ingredient, read only) with a **Work out food cost** button. The button's service:
@@ -102,13 +112,13 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
    - writes the lines and totals with the record's `modified`, so it never writes over an edit made in the meantime.
 
 <a id="allergens"></a>
-6. **The allergen check** on Item (list and form), for Item Manager. Read the ticked items, their recipes at every depth, the parts' *Allergens* and each variant's template. Include a stocked sauce's recipe too, because its ingredients' allergens are in the dish; read a row's sub-recipe first. Write every finding to a check record: a dish missing an allergen and from which part, a variant with none of its template's, a dish with none typed, and a word not on the list. Answer with `open_record` to that record: a message has room for 280 characters, and a menu's findings need more. Nothing on an item changes.
+6. **The allergen check** on Item (list and form), and on the check record itself (form), for Item Manager. A check made from its own list names an item group, or none for every item sold that has a recipe (a cake baked in batches and kept in stock too): the service finds the dishes and writes what it found into that record. Give that button a service of its own: iVendNext clears a service's consent when a button is added to it, so your old button would stop at every retailer's update. Read the ticked items, their recipes at every depth, the parts' *Allergens* and each variant's template. Include a stocked sauce's recipe too, because its ingredients' allergens are in the dish; read a row's sub-recipe first. Write every finding to a check record: a dish missing an allergen and from which part, a variant with none of its template's, a dish with none typed, and a word not on the list. Answer with `open_record` to that record: a message has room for 280 characters, and a menu's findings need more. Nothing on an item changes.
 
 7. **The field rules** on each till theme that the retailer's tills use (POS Studio, *Fields*): `cart_line` and `receipt_preview`, `show` `pp_rbo_allergens` labeled *Allergens* ([field rules recipe](field_rules.md)). They name the retailer's theme, so the retailer adds them; your manifest can carry them only when you know the theme. The till shows the field of the item sold, so a variant needs a value too. Type it, or let **Item Variant Settings** copy it where every variant shares the template's allergens (a template's save then writes over each variant's value). The shipped receipt prints it. A receipt layout that the retailer made prints it only if it calls the till's item-fields reader.
 
-8. **Three reports** in your manifest: the issues' lines (*Sales by item*: date, store, sale, item, quantity, amount, who rang it: the check's server, else whoever booked the sale, day part), the issues themselves (*Covers, turns and tips*: one row per store's day, with its number of sales, covers, table turns, tips and sales net of tax) and the food cost lines. Desk's *Totals* row adds up only the rows it has loaded (20 at first), so only *Covers, turns and tips* has one (`add_total_row`), over one row per store's day: a chain with more than 20 stores picks 100 or 500 at the report's foot first. *Sales by item* and the food cost lines have none. The first two open on yesterday (a `Timespan` filter). The tips by server are on each issue, under *Checks, covers and tips*.
+8. **Three reports** in your manifest: the issues' lines (*Sales by item*: date, store, sale, item, quantity, amount, who rang it: the check's server, else whoever booked the sale, day part), the issues themselves (*Covers, turns and tips*: one row per store's day, with its number of sales, covers, table turns, average time at the table, tips and sales net of tax) and the food cost lines. Desk's *Totals* row adds up the rows it has loaded, up to 2500 (POS build `2.1.0.717` or later). So *Sales by item*, a row for each line sold, opens on yesterday, because a week of lines can be more; *Covers, turns and tips*, a row for each issue, opens on today and the seven days before it (both a `Timespan` filter). The food cost lines have no *Totals* row. An average is text, so the *Totals* row does not add it up. The tips by server are on each issue, under *Checks, covers and tips*.
 
-9. **Plain names in Desk:** the manifest's `translations` block, language `en`, gives each record type and report a plain name (*Ingredient issue*, *Restaurant back office settings*), so Desk never shows the app's code. Your prefix stays the record types' real names.
+9. **Plain names in Desk:** the manifest's `translations` block, language `en`, gives each record type and report a plain name (*Ingredient issue*, *Recipes and food cost settings*), and the prefix itself the app's title (it heads the app's own menu), so Desk never shows the app's code. Your prefix stays the record types' real names.
 
 ## What the retailer does
 
@@ -126,7 +136,10 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
 - An issue booked at the press after a delivery is dated that day, not the sales' day.
 - Only till sales; a returned dish takes nothing back; a dish that is itself a stock item is never opened.
 - An order's ingredients leave at its hand-over, whole, on that day: an order cooked the day before and collected today comes off today. A sale paid in full and collected later is in *Number of sales* on both days, with its food sales on the second.
-- An order the back office delivers in Desk, with a Delivery Note and no hand-over at a till, takes nothing: its ingredients are booked by hand. (Counting it needs *Read* on Delivery Note.)
+- An order or a paid sale counts when a till hands it over or a delivery note delivers it. Delivered by a Sales Invoice with *Update Stock* ticked, it has no note and takes nothing: take those ingredients off by hand.
+- An order taken in Desk, never at a till, is not counted.
+- A delivery note canceled for good after its issue keeps its issue, as a canceled till sale does.
+- The time at the table runs from opening the check to its last payment. Where guests pay as they order, that is a minute or two. A check left open for more than ten hours, and a tab, are not timed.
 - The site needs the standard Stock Entry Type *Material Issue*. Where it is missing (a site set up in another language has it under its own name), every issue is *Refused* with *Could not find Stock Entry Type*: make one with that name and that purpose, then press again.
 - An ingredient counted in whole units takes whole quantities: a recipe using half a bun is refused by iVendNext and named on the issue.
 - The kitchen ticket does not print the allergens. The till shows at most three extra item fields for each theme, and the field has room for 140 characters.
