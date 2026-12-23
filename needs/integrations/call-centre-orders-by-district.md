@@ -10,11 +10,11 @@ blocked-by: -
 recipe: recipes/call_centre_orders.md
 sample: samples/s35_call_centre_orders
 request: -
-verified: read 2026-12-13 · the help site's *What iVendNext offers a restaurant*, the App library's Call-centre orders by district card and the till's code in the December release, for the install's rights and Send to kitchen (not run on a site); run on a bench 2026-10-21 · the rest
+verified: read 2026-12-13 · the help site's *What iVendNext offers a restaurant*, the App library's Call-centre orders card and the till's code in the December release, for the install's rights and Send to kitchen (not run on a site); run on a bench 2026-10-21 · the rest
 related: kitchen-screen-reads-station-tickets
 ---
 ## What you build
-The App library's Call-centre orders by district answers it as listed. A Serving store on each district of the retailer's Territory tree (an empty district takes the store above it), and *Send to store* on a draft sales order: the app's service walks the order's territory up the tree and writes that store's warehouse on the order and every line. The store sees the order in its own list. Sample S35 is the same app to copy and change.
+The App library's Call-centre orders answers it as listed. A Serving store on each district of the retailer's Territory tree (an empty district takes the store above it), and *Send to store* on a draft sales order: the app's service walks the order's territory up the tree and writes that store's warehouse on the order and every line. The store sees the order in its own list. Sample S35 is the same app to copy and change.
 
 For a restaurant, once the order is submitted, Desk shows *Send to kitchen* where the store has a register with Kitchen Printers: each station gets its ticket on its printer, its kitchen screen, or both.
 
