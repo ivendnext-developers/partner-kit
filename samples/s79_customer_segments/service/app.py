@@ -8,7 +8,9 @@ members and answers Count (standard library only).
                         customer), every customer's group, disabled tick and change time, the activity rows and every
                         segment's members; writes only the activity rows that changed (``seg.plan_activity``), deletes an
                         erased customer's activity and memberships, and saves again a member whose customer changed
-                        (``seg.plan_refresh``); marks the night done on the settings record when nothing is left;
+                        (``seg.plan_refresh``), and takes a customer who withdrew consent off a Paused segment that
+                        asks for it (``seg.plan_withdrawn``); marks the night done on the settings record when nothing
+                        is left;
                         every pass: each Active segment's members kept equal to the activity rows its conditions filter
                         (and, where it names one, the customers who gave consent in the Consent app); a segment taken
                         back to Draft loses its members. Writes stop before the pass's time is up; the next pass goes on.
@@ -74,6 +76,8 @@ PRESS_READ_S = 3.0                   # one read in a press: the retailer waits 1
 PASS_SPARE_S = 60.0                  # the pass stops writing this long before the function's own time is up
 READERS = 8                          # reads at once
 WRITERS = 4                          # record writes at once
+NAMES_BYTES = 1500                   # the names in one read's filter, as its address carries them: a site refuses a
+                                     # request line over 4,094 bytes, and one letter of a non-Latin name takes 8
 PAGE = int(os.environ.get("SEG_PAGE") or 5000)   # rows in one page of a long read (SEG_PAGE: a test bench only)
 NOT_SET_UP = ("Customer segments is not set up yet: no key from this site has reached it. Ask whoever looks after "
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
@@ -194,6 +198,32 @@ def paged(read) -> list:
         start += PAGE
 
 
+def length(name: str) -> int:
+    """A name's length in a read's address, with the comma before it."""
+    return len(urllib.parse.quote_plus(json.dumps(name))) + 4
+
+
+def parts(names) -> list:
+    """The names, sorted, in lists of at most NAMES_BYTES in an address (S77's rule)."""
+    out, room = [], 0
+    for n in sorted({n for n in names if n}):
+        if not out or length(n) > room:
+            out.append([])
+            room = NAMES_BYTES
+        out[-1].append(n)
+        room -= length(n)
+    return out
+
+
+def in_parts(filters: list) -> list:
+    """The same conditions as one read or several that share no row: the longest list of names cut to an address's length."""
+    lists = [f for f in filters if f[1] == "in"]
+    if not lists:
+        return [filters]
+    most = max(lists, key=lambda f: sum(length(n) for n in f[2]))
+    return [[[f[0], "in", p] if f is most else f for f in filters] for p in parts(most[2])]
+
+
 class Service:
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time, clock=time.monotonic):
         self.app = oneshop.value(conf, oneshop.MANY)
@@ -277,11 +307,12 @@ class Service:
         tills = door.rows("POS Profile", ["name", "customer", "warehouse"], [])
         walk_ins = sorted({t["customer"] for t in tills if t.get("customer")})
         store_of = {t["name"]: t.get("warehouse") for t in tills if t.get("name")}
-        outside = [["customer", "not in", walk_ins]] if walk_ins else []
+        # the site leaves the walk-ins out while their names fit in the address; a chain with more has them dropped below
+        outside = [["customer", "not in", walk_ins]] if len(parts(walk_ins)) == 1 else []
+        since_of = {d: (today - datetime.timedelta(days=d)).isoformat() for d in seg.WINDOWS}
 
         def sales(days, ret):
-            since = (today - datetime.timedelta(days=days)).isoformat()
-            flt = [["docstatus", "=", 1], ["customer", "is", "set"], ["posting_date", ">", since]] + outside
+            flt = [["docstatus", "=", 1], ["customer", "is", "set"], ["posting_date", ">", since_of[days]]] + outside
             if ret:
                 flt += [["is_return", "=", 1]]
                 return lambda: paged(lambda s: door.rows("POS Invoice", seg.RETURN_FIELDS, flt, "customer asc", PAGE,
@@ -293,47 +324,77 @@ class Service:
         def every(doctype, fields):
             return lambda: paged(lambda s: door.rows(doctype, fields, [], "name asc", PAGE, "", s))
 
+        def changes():                              # the orders that replace another (or were made from a quotation)
+            flt = [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "=", "Order"],
+                   [seg.PREVIOUS, "is", "set"], ["posting_date", ">", since_of[max(seg.WINDOWS)]]]
+            return paged(lambda s: door.rows("POS Invoice", [seg.PREVIOUS], flt, "name asc", PAGE, "", s))
+
         reads = together([sales(d, False) for d in seg.WINDOWS] + [sales(d, True) for d in seg.WINDOWS] + [
             every("Customer", seg.CUSTOMER_FIELDS), every(seg.ACTIVITY, seg.ACTIVITY_FIELDS),
-            every(seg.MEMBER, seg.MEMBER_FIELDS)])
+            every(seg.MEMBER, seg.MEMBER_FIELDS), changes])
         n = len(seg.WINDOWS)
-        worked = seg.activity(dict(zip(seg.WINDOWS, reads[:n])), dict(zip(seg.WINDOWS, reads[n:2 * n])), store_of)
+        members = reads[2 * n + 2]
+        replaced = [r for rows in together([lambda p=p: door.rows("POS Invoice", seg.REPLACED_FIELDS, [
+            ["name", "in", p], ["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "in", seg.SALE_MODES]])
+            for p in parts(r.get(seg.PREVIOUS) for r in reads[2 * n + 3])]) for r in rows]
+        worked = seg.activity({d: rows + seg.taken_off(replaced, since_of[d]) for d, rows in zip(seg.WINDOWS, reads[:n])},
+                              dict(zip(seg.WINDOWS, reads[n:2 * n])), store_of)
+        for w in walk_ins:
+            worked.pop(w, None)
         customers = {c["name"]: c for c in reads[2 * n] if c.get("name")}
         inserts, updates, deletes, kept = seg.plan_activity(worked, reads[2 * n + 1], customers, today)
         left = self.writes(door, seg.ACTIVITY, deletes, updates, inserts, until, out, "activity")
-        gone, saves = seg.plan_refresh(reads[2 * n + 2], customers, kept)
-        left += self.writes(door, seg.MEMBER, gone, saves, [], until, out, "members")
+        gone, saves = seg.plan_refresh(members, customers, kept)
+        held, lost = self.held(door, members)
+        gone = sorted({*gone, *lost})
+        left += self.writes(door, seg.MEMBER, gone, [(m, c) for m, c in saves if m not in lost], [], until, out, "members")
+        for doc, note in held if not left else []:
+            own = {m["name"] for m in members if m.get("segment") == doc["name"]}
+            self.mark(door, doc, len(own - set(gone)), 0, note, out, moved=bool(own & lost))
         mark = {"customers": len(kept), "still_to_write": left}
         if not left:
             mark["worked_out_on"] = today.isoformat()
         door.update(seg.SETTINGS, seg.SETTINGS, mark)
         out["night"] = "done" if not left else f"{left} still to write"
 
+    def held(self, door, members: list) -> tuple[list, set]:
+        """The segments whose list is kept (Paused, or at a step the retailer added: never Active or Draft) and that ask
+        for consent: ([(the segment, why its consent could not be read)], the members whose consent is no longer given)."""
+        out, lost = [], set()
+        for doc in door.rows(seg.SEGMENT, seg.HELD_FIELDS, [["workflow_state", "not in", [seg.ACTIVE, seg.DRAFT]],
+                                                            ["consent_purpose", "is", "set"]], "name asc"):
+            yes, note = self.consenting(door, doc)
+            lost |= set() if note else seg.plan_withdrawn(members, doc["name"], yes)
+            out.append((doc, note))
+        return out, lost
+
     # ---- the members ---------------------------------------------------------------------------------------------
+
+    def consenting(self, door, doc: dict) -> tuple[set | None, str]:
+        """(the customers who gave the consent the segment asks for, None for everyone; why it could not be read)."""
+        purpose = (doc.get("consent_purpose") or "").strip()
+        channel = (doc.get("consent_channel") or "").strip()
+        if not purpose:
+            return None, ""
+        if not channel:
+            return None, NO_CHANNEL
+        try:
+            found = door.rows(f"{self.consent} Purpose", ["name", "needs_no_consent"], [["name", "=", purpose]])
+            flt = [["purpose", "=", purpose], ["channel", "=", channel]]
+            rows = [] if not found or str(found[0].get("needs_no_consent")) == "1" else paged(
+                lambda s: door.rows(f"{self.consent} Consent", ["customer", "channel", "status"], flt,
+                                    "customer asc, modified desc", PAGE, "", s))
+        except TenantError as e:                # Consent not installed, or the app's role not given Read on it
+            return None, CONSENT_UNREAD.format(e.code or e.kind or "no answer")
+        return (seg.consented(found[0], rows), "") if found else (None, NO_PURPOSE.format(purpose))
 
     def keep(self, door, name: str, today: datetime.date, until: float, out: dict) -> None:
         """One Active segment's members kept equal to the customers who fit."""
         doc = door.doc(seg.SEGMENT, name)
-        fit = paged(lambda s: door.rows(seg.ACTIVITY, ["customer"], seg.filters_of(doc, today), "name asc", PAGE, "", s))
-        want, note = {r["customer"] for r in fit if r.get("customer")}, ""
-        purpose = (doc.get("consent_purpose") or "").strip()
-        channel = (doc.get("consent_channel") or "").strip()
-        if purpose and not channel:
-            note = NO_CHANNEL
-        elif purpose:
-            try:
-                found = door.rows(f"{self.consent} Purpose", ["name", "needs_no_consent"], [["name", "=", purpose]])
-                flt = [["purpose", "=", purpose], ["channel", "=", channel]]
-                rows = [] if not found or str(found[0].get("needs_no_consent")) == "1" else paged(
-                    lambda s: door.rows(f"{self.consent} Consent", ["customer", "channel", "status"], flt,
-                                        "customer asc, modified desc", PAGE, "", s))
-            except TenantError as e:            # Consent not installed, or the app's role not given Read on it
-                found, note = None, CONSENT_UNREAD.format(e.code or e.kind or "no answer")
-            if found == []:
-                note = NO_PURPOSE.format(purpose)
-            if not note:
-                yes = seg.consented(found[0], rows)
-                want = want if yes is None else want & yes
+        want = {r["customer"] for flt in in_parts(seg.filters_of(doc, today)) for r in paged(
+            lambda s: door.rows(seg.ACTIVITY, ["customer"], flt, "name asc", PAGE, "", s)) if r.get("customer")}
+        yes, note = self.consenting(door, doc)
+        want = want if yes is None else want & yes
         if note:
             self.mark(door, doc, int(doc.get("size_now") or 0), int(doc.get("still_to_come") or 0), note, out)
             return
@@ -436,14 +497,15 @@ class Service:
             doc, settings, clock = together([lambda: door.doc(seg.SEGMENT, name),
                                              lambda: door.doc(seg.SETTINGS, seg.SETTINGS),
                                              lambda: self.local(door)])
-            got = door.rows(seg.ACTIVITY, ["count(name) as customer_count"], seg.filters_of(doc, clock.date()))
+            got = together([lambda f=f: door.rows(seg.ACTIVITY, ["count(name) as customer_count"], f)
+                            for f in in_parts(seg.filters_of(doc, clock.date()))])
         except TenantError as e:
             if e.code in (401, 403):    # the retailer refused the app's user: say so
                 return 200, seg.message(REFUSED, "warning")
             if e.code == 404:
                 return 200, seg.message(f"{name} was not found. Save the segment, then press Count.", "warning")
             return 200, seg.message(SLOW, "warning")
-        n = int((got[0] if got else {}).get("customer_count") or 0)
+        n = sum(int((rows[0] if rows else {}).get("customer_count") or 0) for rows in got)
         return 200, seg.message(seg.count_words(name, n, doc, (settings or {}).get("worked_out_on")))
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, bytes, dict]:

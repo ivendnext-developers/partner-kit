@@ -71,7 +71,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_the_night_reads_its_windows_and_a_second_pass_the_same_day_writes_no_activity(self):
         self.run_pass()
-        sales = [c for c in self.shop.calls if c[0] == "rows" and c[1] == "POS Invoice"]
+        sales = [c for c in self.shop.calls if c[0] == "rows" and c[1] == "POS Invoice" and c[3]]
         self.assertEqual(len(sales), 4)
         for c in sales:
             self.assertIn(["customer", "not in", ["Walk-in", "Walk-in B"]], c[2])
@@ -125,6 +125,94 @@ class ServiceTest(unittest.TestCase):
         self.run_pass()
         self.assertEqual((self.shop.members(s), self.shop.records[s]["note"]), (["C1", "C3"], ""))
 
+    def next_night(self):
+        self.shop.settings["worked_out_on"] = "2026-12-15"
+        return self.run_pass()
+
+    def consent_list(self, name="Offers", state=None):
+        """An Active segment on a consent condition with C1, C2 and C3 its members, then moved to ``state``."""
+        s = self.shop.segment(name, consent_purpose="Offers and news", consent_channel="SMS")
+        for c in ("C1", "C2", "C3"):
+            self.shop.consent(c, "SMS")
+        self.run_pass()
+        self.assertEqual(self.shop.members(s), ["C1", "C2", "C3"])
+        self.shop.records[s]["workflow_state"] = state or seg.PAUSED
+        return s
+
+    def test_a_paused_list_drops_a_customer_who_withdrew_consent_at_the_nights_pass_and_keeps_every_other(self):
+        s, plain = self.consent_list(), self.shop.segment("No condition")
+        self.run_pass()
+        self.shop.records[plain]["workflow_state"] = seg.PAUSED
+        self.shop.records[s].update(by_visits=1, visits_min=99)      # no other change of the rule moves a paused list
+        self.shop.consent("C2", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        self.shop.consent("C1", "Email", "Withdrawn", modified="2026-12-02 00:00:00")      # another channel's
+        self.run_pass()                                              # the same day: a paused list is not read
+        self.assertEqual(self.shop.members(s), ["C1", "C2", "C3"])
+        self.next_night()
+        self.assertEqual(self.shop.members(s), ["C1", "C3"])
+        self.assertEqual((self.shop.records[s]["size_now"], self.shop.records[s]["note"]), (2, ""))
+        self.assertEqual(self.shop.members(plain), ["C1", "C2", "C3"])
+        before = len([w for w in self.shop.writes if w[1] in (seg.MEMBER, seg.SEGMENT)])
+        self.next_night()                                            # nothing withdrawn since: nothing written
+        self.assertEqual(len([w for w in self.shop.writes if w[1] in (seg.MEMBER, seg.SEGMENT)]), before)
+
+    def test_a_paused_list_whose_consent_cannot_be_read_is_left_and_says_so_until_it_can(self):
+        s = self.consent_list()
+        self.shop.consent("C2", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        self.shop.consent_missing = True
+        self.assertEqual(self.next_night()["night"], "done")
+        self.assertEqual(self.shop.members(s), ["C1", "C2", "C3"])
+        self.assertIn("Consent could not be read (403)", self.shop.records[s]["note"])
+        self.shop.consent_missing = False
+        self.next_night()
+        self.assertEqual((self.shop.members(s), self.shop.records[s]["note"]), (["C1", "C3"], ""))
+
+    def test_a_paused_list_of_a_purpose_that_needs_no_consent_keeps_everyone(self):
+        s = self.shop.segment("Service", consent_purpose="Service messages", consent_channel="SMS")
+        self.run_pass()
+        self.shop.records[s]["workflow_state"] = seg.PAUSED
+        self.next_night()
+        self.assertEqual(self.shop.members(s), ["C1", "C2", "C3"])
+
+    def test_an_erased_customer_and_a_withdrawn_one_leave_a_paused_list_in_one_night(self):
+        s = self.consent_list()
+        self.shop.customers["C1"]["disabled"] = 1
+        self.shop.consent("C1", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        self.shop.consent("C2", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        out = self.next_night()
+        self.assertEqual((self.shop.members(s), out["failed"], self.shop.records[s]["size_now"]), (["C3"], 0, 1))
+
+    def test_a_member_withdrawn_and_changed_the_same_day_is_deleted_and_not_saved(self):
+        s = self.consent_list()
+        self.shop.consent("C2", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        self.shop.customers["C2"]["modified"] = "2026-12-16 09:00:00"
+        out = self.next_night()
+        self.assertEqual((self.shop.members(s), out["failed"], out["members_changed"]), (["C1", "C3"], 0, 0))
+
+    def test_a_night_out_of_time_leaves_the_withdrawn_for_the_next_pass(self):
+        s = self.consent_list()
+        self.shop.consent("C2", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        self.shop.settings["worked_out_on"] = "2026-12-15"
+        ticks = iter(range(0, 10_000, 200))
+        service(self.shop, NOW, clock=lambda: next(ticks)).pass_all(150)      # no time for one write
+        self.assertEqual((self.shop.members(s), self.shop.settings["worked_out_on"]), (["C1", "C2", "C3"], "2026-12-15"))
+        self.run_pass()
+        self.assertEqual((self.shop.members(s), self.shop.settings["worked_out_on"]), (["C1", "C3"], "2026-12-16"))
+
+    def test_a_step_the_retailer_added_makes_no_member_before_active_and_keeps_the_list_after_it(self):
+        before = self.shop.segment("Waiting for a yes", state="Head office checked")
+        s = self.consent_list(state="Sent to the agency")
+        self.shop.consent("C2", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        self.next_night()
+        self.assertEqual(self.shop.members(before), [])
+        self.assertEqual(self.shop.members(s), ["C1", "C3"])         # kept as a paused list is
+        self.shop.records[before]["workflow_state"] = seg.ACTIVE
+        self.run_pass()
+        self.assertEqual(self.shop.members(before), ["C1", "C2", "C3"])
+        self.shop.records[s]["workflow_state"] = seg.DRAFT
+        self.run_pass()
+        self.assertEqual(self.shop.members(s), [])
+
     def test_a_consent_purpose_needs_its_channel_and_one_needing_no_consent_takes_everyone(self):
         s = self.shop.segment("Any channel", consent_purpose="Offers and news")
         t = self.shop.segment("Service", consent_purpose="Service messages", consent_channel="SMS")
@@ -135,11 +223,30 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.shop.members(t), ["C1", "C2", "C3"])
         self.assertFalse([c for c in self.shop.calls if c[0] == "rows" and c[1].endswith(" Consent")])
 
-    def test_a_fulfilment_sale_is_a_visit_as_the_engine_counts_it(self):
-        self.shop.customer("C6")
-        self.shop.sale("F1", "C6", "2026-12-14", 40.0, mode="FulFillment")
+    def test_an_order_changed_twice_is_one_visit_at_its_last_value_and_one_made_from_a_quotation_counts(self):
+        s = self.shop
+        for c in ("C6", "C7"):
+            s.customer(c)
+        s.sale("O1", "C6", "2026-08-01", 100.0, mode="Order")                                   # before the 90 days
+        s.sale("O2", "C6", "2026-12-10", 130.0, till="Till B", mode="Order", changes="O1")
+        s.sale("O3", "C6", "2026-12-11", 120.0, till="Till B", mode="Order", changes="O2")
+        s.sale("O4", "C6", "2026-12-01", 40.0, mode="Order")                                    # an order nobody changed
+        s.sale("QT-1", "C7", "2026-12-09", 75.0, mode="Quote")
+        s.sale("O5", "C7", "2026-12-12", 75.0, mode="Order", changes="QT-1")
         self.run_pass()
-        self.assertEqual((self.shop.activity()["C6"]["visits_90"], self.shop.activity()["C6"]["spend_90"]), (1, 40.0))
+        got = {c: {k: s.activity()[c][k] for k in ("visits_90", "visits_365", "spend_90", "spend_365", "last_visit", "home_store")}
+               for c in ("C6", "C7")}
+        self.assertEqual(got["C6"], {"visits_90": 2, "visits_365": 2, "spend_90": 160.0, "spend_365": 160.0,
+                                     "last_visit": "2026-12-11", "home_store": "Store B"})
+        self.assertEqual((got["C7"]["visits_365"], got["C7"]["spend_365"]), (1, 75.0))
+
+    def test_a_changed_order_leaves_its_first_store_when_the_change_was_booked_at_another(self):
+        s = self.shop
+        s.customer("C6")
+        s.sale("O1", "C6", "2026-12-10", 100.0, till="Till B", mode="Order")
+        s.sale("O2", "C6", "2026-12-10", 100.0, till="Till A", mode="Order", changes="O1")
+        self.run_pass()
+        self.assertEqual((s.activity()["C6"]["home_store"], s.activity()["C6"]["visits_365"]), ("Store A", 1))
 
     def test_the_night_and_the_stamp_follow_the_sites_own_clock(self):
         self.shop.zone = "Pacific/Auckland"            # 13:00 UTC on 16 Dec is 02:00 on 17 Dec there
@@ -216,6 +323,42 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.shop.members(s), ["C1", "C2", "C3"])
         self.assertEqual(len(self.shop.activity()), 3)
         self.assertTrue([c for c in self.shop.calls if c[0] == "rows" and c[4] == 2])
+
+    def test_no_request_line_is_over_what_a_site_takes(self):
+        """A chain of 300 stores, each till with a walk-in customer of its own, 200 changed orders and a segment that
+        names 150 stores: every read stays under 4,094 bytes and the answers are the same."""
+        s, sent = self.shop, []
+        s.profiles += [{"name": f"Till {i:03}", "customer": f"Walk-in customer {i:03}", "warehouse": f"Store number {i:03} — R1"}
+                       for i in range(300)]
+        for i in range(0, 300, 30):
+            s.customer(f"Walk-in customer {i:03}")
+            s.sale(f"W-{i}", f"Walk-in customer {i:03}", "2026-12-10", 9.0, till=f"Till {i:03}")
+        s.customer("C6")
+        for i in range(200):
+            s.sale(f"ACC-PSINV-2026-{i:05}", "C6", "2026-12-10", 1.0, till="Till 007", mode="Order")
+            s.sale(f"ACC-PSINV-2026-{i + 500:05}", "C6", "2026-12-11", 2.0, till="Till 007", mode="Order",
+                   changes=f"ACC-PSINV-2026-{i:05}")
+        door, read = app.Tenant("https://shop.example", "k", "s"), s.rows
+
+        def rows(doctype, fields, filters, order_by="", limit=0, group_by="", start=0):
+            real, got = door._data, []
+            door._data = lambda m, path, body=None, query=None, kind=dict: got.append(door._url(path, query)) or []
+            door.rows(doctype, fields, filters, order_by, limit, group_by, start)
+            door._data = real
+            sent.extend(got)
+            return read(doctype, fields, filters, order_by, limit, group_by, start)
+        s.rows = rows
+        name = s.segment("Far stores", stores=[f"Store number {i:03} — R1" for i in range(150)])
+        old, app.READERS = app.READERS, 1          # one at a time: the measuring door is shared
+        try:
+            self.run_pass()
+        finally:
+            app.READERS = old
+        self.assertEqual({k: s.activity()["C6"][k] for k in ("visits_365", "spend_365")}, {"visits_365": 200, "spend_365": 400.0})
+        self.assertFalse([c for c in s.activity() if c.startswith("Walk-in")])
+        self.assertEqual(s.members(name), ["C6"])
+        self.assertTrue(self.press(press_body(name))[1]["message"]["body"].startswith("1 customer fits"))
+        self.assertLess(max(len(u) - len("https://shop.example") for u in sent) + len("GET  HTTP/1.1"), 4094)
 
     # ---- Count -----------------------------------------------------------------------------------------------------
 

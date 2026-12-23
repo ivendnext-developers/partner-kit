@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_rpt",
  "prefix": "PP RPT",
- "title": "Repeat purchase and refill reminders",
- "version": "0.2.0",
+ "title": "Refill reminders",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. On each item bought again (a monthly medicine, a box of daily lenses) the retailer sets Lasts (days per unit), a field the app adds on Item; on a variant's template it covers the variants. The service's hourly pass reads the till's sales of those items (never the walk-in customer) and keeps one PP RPT Item Due per customer and item, due on the sale's date plus units times days. The records move by a workflow: Waiting; Due within 3 days of the date; Done, the staff's own step once they have put stock aside or spoken to the customer; Closed when 30 days pass with no new sale (Lapsed) or every unit of the sale is returned (Returned). A newer sale moves a record back to Waiting. Only the service moves a record to Due, back to Waiting or to Closed: no person, the Administrator included, is offered those steps. Between 09:00 and 18:00 on the site's clock it makes one PP RPT Reminder a day for each customer with an item due who agreed to Repeat purchase reminders in the Consent app, on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store, never the item: the retailer's own Notification on it sends the message. The service reads the repeat items, the till's sales and returns of them, the tills' walk-in customers, customers' phone and e-mail, and their consents, with the app's own user, keeps nothing, and writes only its own records.",
+ "description": "Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. On each item bought again (a monthly medicine, a box of daily lenses) the retailer sets Lasts (days per unit), a field the app adds on Item; on a variant's template it covers the variants. The service's hourly pass reads the till's sales of those items (never the walk-in customer) and keeps one refill due per customer and item, due on the sale's date plus units times days; when Lasts is put right on the item, the records nobody was reminded of yet follow it. The records move by a workflow you can change: Waiting; Due within 3 days of the date; Done, the staff's own step once they have put stock aside or spoken to the customer; Closed when 30 days pass with no new sale (Lapsed) or every unit of the sale is returned (Returned). A newer sale moves a record back to Waiting. Only the service moves a record to Due, back to Waiting or to Closed: no person, the Administrator included, is offered those steps. Between 09:00 and 18:00 on the site's clock it makes one refill reminder a day for each customer with an item due who agreed to Repeat purchase reminders in the Consent app, on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store, never the item: the retailer's own Notification on it sends the message. The service reads the repeat items, the till's sales and returns of them, the tills' walk-in customers, customers' phone and e-mail, and their consents, with the app's own user, keeps nothing, and writes only its own records.",
  "doctypes": [
   {
    "name": "PP RPT Item Due",
@@ -173,7 +173,7 @@
      "fieldtype": "Float",
      "label": "Days per unit",
      "read_only": 1,
-     "description": "The item's Lasts (days per unit) when it was sold."
+     "description": "The item's Lasts (days per unit). When it is put right on the item, a record nobody was reminded of yet follows it."
     },
     {
      "fieldname": "reminder",
@@ -331,7 +331,7 @@
    "label": "Lasts (days per unit)",
    "insert_after": "stock_uom",
    "non_negative": 1,
-   "description": "For an item customers buy again on a cycle: how many days one unit of its stock unit lasts (30 for a monthly pack; 0.5 for a tablet taken twice a day: the due date is rounded to the nearest day, a half day up). Blank or 0: not a repeat item. On a template, it covers the variants that leave it blank."
+   "description": "For an item customers buy again on a cycle: how many days one unit of its stock unit lasts (30 for a monthly pack; 0.5 for a tablet taken twice a day: the due date is rounded to the nearest day, a half day up). Blank or 0: not a repeat item. On a template, it covers the variants that leave it blank. Changed later, it dates again the records nobody was reminded of yet."
   }
  ],
  "workflows": [
@@ -653,8 +653,8 @@
   {
    "language": "en",
    "words": {
-    "PP RPT Item Due": "Repeat item due",
-    "PP RPT Reminder": "Repeat reminder",
+    "PP RPT Item Due": "Refill due",
+    "PP RPT Reminder": "Refill reminder",
     "PP RPT Waiting": "Waiting",
     "PP RPT Due": "Due",
     "PP RPT Done": "Done",
@@ -662,8 +662,8 @@
     "PP RPT Due soon": "Due soon",
     "PP RPT Bought again": "Bought again",
     "PP RPT Close": "Close",
-    "PP RPT Staff": "Repeat reminders staff",
-    "PP RPT Integration": "Repeat reminders service"
+    "PP RPT Staff": "Refill reminders staff",
+    "PP RPT Integration": "Refill reminders service"
    }
   }
  ],

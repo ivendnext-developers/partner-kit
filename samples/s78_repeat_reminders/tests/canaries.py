@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """S78's canaries: each test that guards a repeat item's days, a variant's template, the walk-in left out, the newest
 sale, units in the stock unit, the due date, a record made once, an older sale ignored, the reminder cleared on a new
-sale, a return counted once, the date's moves, the lapse, the working hours, one reminder a day, the consent's answer,
+sale, a return counted once, a corrected *Lasts*, a step the retailer added, names cut to an address, the date's moves, the lapse, the working hours, one reminder a day, the consent's answer,
 an address for each channel, a disabled customer, no item on the reminder, the staff's one step, the reads' windows and
 the library copy's names, must go RED when that check is removed. For each mutation this copies the sample (and the kit
 folders it uses) to a temporary folder, runs the one test named on the unmutated copy (it must pass, else BROKEN),
@@ -34,7 +34,7 @@ CANARIES = [
      "            out[v[\"name\"]] = own", T + "test_a_variant_takes_its_templates_days"),
     ("the walk-in is left out", R, "        if not cust or cust in walk_ins or item not in days", "        if not cust or item not in days",
      RU + "SalesTest.test_the_newest_sale_wins_and_its_lines_of_one_item_add_up"),
-    ("the walk-in is left out of the read", S, '        outside = [["customer", "not in", sorted(walk_ins)]] if walk_ins else []',
+    ("the walk-in is left out of the read", S, '        outside = [["customer", "not in", sorted(walk_ins)]] if len(parts(walk_ins)) == 1 else []',
      "        outside = []", T + "test_the_reads_windows_a_week_before_the_newest_followed_else_180_days_and_never_the_walk_in"),
     ("a sale's lines of one item add up", R, '        s["units"] = round(s["units"] + num(r.get("stock_qty")), 6)',
      '        s["units"] = num(r.get("stock_qty"))', RU + "SalesTest.test_the_newest_sale_wins_and_its_lines_of_one_item_add_up"),
@@ -61,9 +61,25 @@ CANARIES = [
      RU + "DatesTest.test_due_within_three_days_never_the_day_bought_and_lapsed_after_thirty"),
     ("never due the day it was bought", R, " and due <= soon and bought and bought < today:", " and due <= soon:",
      RU + "DatesTest.test_due_within_three_days_never_the_day_bought_and_lapsed_after_thirty"),
-    ("thirty days to lapse", R, "        if r.get(\"workflow_state\") in (DUE_STATE, DONE) and due and due + datetime.timedelta(days=LAPSE_AFTER) < today:",
-     "        if r.get(\"workflow_state\") in (DUE_STATE, DONE) and due and due < today:",
+    ("thirty days to lapse", R, "        if (ours or not r.get(\"closed_why\")) and due and due + datetime.timedelta(days=LAPSE_AFTER) < today:",
+     "        if (ours or not r.get(\"closed_why\")) and due and due < today:",
      RU + "DatesTest.test_due_within_three_days_never_the_day_bought_and_lapsed_after_thirty"),
+    # 0.3.0: a corrected Lasts, a step the retailer added, the address's length
+    ("a corrected Lasts reaches a record already made", S, "            self.redate(door, days, today, out, marks)\n", "",
+     T + "test_a_mistyped_lasts_put_right_dates_a_waiting_record_again_and_reminds_on_the_right_day"),
+    ("the units left are dated", R, 'round(num(r.get("units")) - num(r.get("returned")), 6)\n        if not d', 'num(r.get("units"))\n        if not d',
+     T + "test_a_mistyped_lasts_put_right_dates_a_waiting_record_again_and_reminds_on_the_right_day"),
+    ("one no longer due soon waits again", R, '        if r["workflow_state"] == DUE_STATE and day_of(change["due_on"]) > soon:', "        if False:",
+     T + "test_a_record_due_too_soon_and_not_reminded_goes_back_to_waiting_and_is_reminded_when_it_is_due"),
+    ("a record reminded never changes", R, ' or left <= 0 or r.get("reminder") \\', ' or left <= 0 \\',
+     RU + "DatesTest.test_a_corrected_lasts_dates_again_what_nobody_was_reminded_of"),
+    ("a record at an added step lapses", S, "rpt.plan_dates(waiting, overdue + added, today)", "rpt.plan_dates(waiting, overdue, today)",
+     T + "test_a_record_at_a_step_the_retailer_added_lapses_and_a_new_sale_moves_it_on_as_any_other"),
+    ("one moved on after Closed stays finished", R, '        if (ours or not r.get("closed_why")) and due', '        if due',
+     RU + "DatesTest.test_a_record_at_an_added_step_lapses_unless_it_says_why_it_closed"),
+    ("a reopened one lapses again", R, '        ours = r.get("workflow_state") in (DUE_STATE, DONE)', "        ours = False",
+     T + "test_a_record_the_retailer_moves_on_after_closed_stays_finished_and_a_reopened_one_lapses_again"),
+    ("names are cut to an address", S, "        if not out or size > room:", "        if not out:", T + "test_no_request_line_is_over_what_a_site_takes"),
     ("the working hours", S, "        if rpt.in_hours(clock.hour):", "        if True:", T + "test_reminders_wait_for_the_sites_working_hours"),
     ("the site's own clock", S, '            zone = zoneinfo.ZoneInfo(name)', "            zone = datetime.timezone.utc",
      T + "test_reminders_wait_for_the_sites_working_hours"),

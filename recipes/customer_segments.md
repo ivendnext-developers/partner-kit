@@ -16,7 +16,7 @@ A customer group in iVendNext is a static list, and it carries prices, tax and c
 
 ## Customer activity
 
-Read the till's sales with the record API's own sums, one grouped read per period: `count(name)`, `sum(base_net_total)` and `max(posting_date)` grouped by `customer, pos_profile`, never a till's walk-in customer (each POS Profile's *Customer*), only *Sale*, *Order* and *FulFillment* modes (as the engine counts a sale), submitted sales only. Returns are a second read (`is_return` 1) whose negative totals come off the spend and are no visit. The home store is the warehouse of the POS Profile the customer visited most in the year. Page long reads (`limit_start`, ordered by the grouped fields) and write only the rows that changed.
+Read the till's sales with the record API's own sums, one grouped read per period: `count(name)`, `sum(base_net_total)` and `max(posting_date)` grouped by `customer, pos_profile`, never a till's walk-in customer (each POS Profile's *Customer*), only *Sale* and *Order* modes (as the engine counts a sale), submitted sales only. Returns are a second read (`is_return` 1) whose negative totals come off the spend and are no visit. The till books a changed order as a new one that names the order it replaces (`custom_pos_recall_reference`), and both stay submitted: read those names, then the replaced orders, and take each off, or one purchase is two visits (S79's `taken_off`). The home store is the warehouse of the POS Profile the customer visited most in the year. Page long reads (`limit_start`, ordered by the grouped fields), cut a list of names in a filter by its length (a site refuses a request line over 4,094 bytes; S79's `parts`), and write only the rows that changed.
 
 ## The night
 
@@ -30,15 +30,21 @@ Turn each ticked condition into a list filter on the activity rows, so the site 
 
 ## The members
 
-Every pass, for each *Active* segment, read the customers who fit and its members, and add and delete the difference. Where the segment names a Consent purpose, read Consent as its own sender does ([S69's `ask.py`](../samples/s69_consent/ask.py)): the newest consent per customer on the segment's channel decides, *Given* is yes. Make the channel required once a purpose is named: a list exported for e-mail must not hold a customer who gave consent by SMS only. Your app's own user keeps the one role its install gave it, so the retailer gives that role Read on Consent's two record types; a read Consent refuses leaves the members as they were and says so on the segment. A *Paused* segment keeps its members; one back in *Draft* loses them, so it can be deleted. Each night, save again a member whose customer changed after it: the site fetches the new phone. Fetch the contact's mobile and e-mail too, for customers the till kept none for, and show them as columns in the members' list.
+Every pass, for each *Active* segment, read the customers who fit and its members, and add and delete the difference. Where the segment names a Consent purpose, read Consent as its own sender does ([S69's `ask.py`](../samples/s69_consent/ask.py)): the newest consent per customer on the segment's channel decides, *Given* is yes. Make the channel required once a purpose is named: a list exported for e-mail must not hold a customer who gave consent by SMS only. Your app's own user keeps the one role its install gave it, so the retailer gives that role Read on Consent's two record types; a read Consent refuses leaves the members as they were and says so on the segment. A *Paused* segment keeps its members, with one exception: each night, a customer whose consent is no longer given leaves it, or a list paused before a campaign would still name people who said no. One back in *Draft* loses its members, so it can be deleted. Each night, save again a member whose customer changed after it: the site fetches the new phone. Fetch the contact's mobile and e-mail too, for customers the till kept none for, and show them as columns in the members' list.
 
 ![A member (release 26.12.0): the customer's name, and the mobile from their contact where the till kept no phone](../samples/s79_customer_segments/screenshots/02_member.png)
 
+## When the retailer changes the steps
+
+The retailer's administrator can add a step to the workflow, for example *Head office checked* between *Draft* and *Active*. The service acts on two states only: it keeps the members of *Active* and empties *Draft*. It treats every other state, one the retailer added included, as *Paused*: it makes no member there and keeps the ones it finds, but for a consent withdrawn. So a segment that waits for a yes has no members until it is *Active*, and a list that moves on after *Paused* is still kept. The service takes no step itself, so no button goes round one.
+
+To add the check: search Desk for **Workflow** and open the one for *Customer segment*. Under **Document States** add *Head office checked*, with the role that checks under **Only Allow Edit For**. Under **Transition Rules**, change the **Next State** of the *Draft* row from *Active* to *Head office checked*, then add two rows from *Head office checked*: **Approve** to *Active* and **Back to draft** to *Draft*, each with that role under **Allowed**. Give a role that is new to segments *Read* and *Write* on *Customer segment* in **Role Permissions Manager**. Never rename or delete the app's own states and actions.
+
 ## Limits
 
-- Only the till's sales are read (*Sale*, *Order* and *FulFillment* modes): a customer who never bought at a till is in no segment.
+- Only the till's sales are read (*Sale* and *Order* modes): a customer who never bought at a till is in no segment.
 - Count is before consent; an Active segment's members are only those who gave it.
-- The activity changes once a night; a member's phone follows the customer within a day.
+- The activity changes once a night; a member's phone follows the customer within a day, and a paused list follows a consent withdrawn within a day.
 
 ## Make it your own
 

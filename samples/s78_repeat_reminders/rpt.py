@@ -1,4 +1,4 @@
-"""S78 — *Repeat purchase and refill reminders*: the pure core (no network), shared by the service and its tests.
+"""S78 — *Refill reminders*: the pure core (no network), shared by the service and its tests.
 
 An item the retailer marks with *Lasts (days per unit)* (a field the app adds on Item; on a variant's template it covers
 the variants that leave it blank; 0.5 for a tablet taken twice a day) is a repeat item. For each customer who buys one at the iVendNext POS (never the till's
@@ -14,8 +14,10 @@ is offered to them under **Actions**: each needs ``checked_move`` naming it and 
 app's own user. The site reads a condition on the record as it was before the save, so the service moves a record in two
 writes (``writes``): the mark, then the step with every other change, which clears it.
 
-A newer sale of the item to the customer moves the record back to Waiting from any state, with its new date. The
-service makes one *Repeat reminder* per customer a day, carrying no item, on the channels the customer's consent allows
+A newer sale of the item to the customer moves the record back to Waiting from any state, with its new date. A changed
+*Lasts* dates again every record nobody was reminded of yet (``plan_lasts``). A record at a step the retailer added is
+open like any other: it lapses and moves on where the retailer gave that step the app's own *Close* and *Bought again*.
+The service makes one *Repeat reminder* per customer a day, carrying no item, on the channels the customer's consent allows
 (the Consent app, kit S69: its rule, ``answer`` below, decides, newest first); the retailer's own Notification sends it.
 
 The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP RPT``; the App library's app is
@@ -213,9 +215,32 @@ def plan_returns(records: list, returns: list) -> list:
     return out
 
 
+def plan_lasts(records: list, days: dict, today: datetime.date) -> list:
+    """[(name, change)]: the item's *Lasts* was changed after the sale (a mistype put right): a Waiting record, or a Due
+    one on no reminder yet, is dated again from its own sale and the units left. One no longer due soon goes back to
+    Waiting. A record already on a reminder, Done or Closed never changes."""
+    out = []
+    soon = today + datetime.timedelta(days=REMIND_BEFORE)
+    for r in records:
+        d, left = days.get(r.get("item")), round(num(r.get("units")) - num(r.get("returned")), 6)
+        if not d or same_days(d, r.get("days_per_unit")) or left <= 0 or r.get("reminder") \
+                or r.get("workflow_state") not in (WAITING, DUE_STATE):
+            continue
+        change = {"days_per_unit": d, "due_on": due_on(str(r.get("bought_at") or ""), left, d)}
+        if r["workflow_state"] == DUE_STATE and day_of(change["due_on"]) > soon:
+            change["workflow_state"] = WAITING
+        out.append((r["name"], change))
+    return out
+
+
+def same_days(a, b) -> bool:
+    return round(num(a), 6) == round(num(b), 6)
+
+
 def plan_dates(waiting: list, overdue: list, today: datetime.date) -> list:
     """[(name, change)]: a Waiting record due within REMIND_BEFORE days turns Due (never on the day it was bought);
-    a Due or Done record LAPSE_AFTER days past its date closes (Lapsed)."""
+    a record LAPSE_AFTER days past its date closes (Lapsed): Due, Done or at a step the retailer added, but not one the
+    retailer moved on after it was closed (it keeps why it closed)."""
     out = []
     soon = today + datetime.timedelta(days=REMIND_BEFORE)
     for r in waiting:
@@ -224,7 +249,8 @@ def plan_dates(waiting: list, overdue: list, today: datetime.date) -> list:
             out.append((r["name"], {"workflow_state": DUE_STATE}))
     for r in overdue:
         due = day_of(r.get("due_on"))
-        if r.get("workflow_state") in (DUE_STATE, DONE) and due and due + datetime.timedelta(days=LAPSE_AFTER) < today:
+        ours = r.get("workflow_state") in (DUE_STATE, DONE)
+        if (ours or not r.get("closed_why")) and due and due + datetime.timedelta(days=LAPSE_AFTER) < today:
             out.append((r["name"], {"workflow_state": CLOSED, "closed_why": LAPSED}))
     return out
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S78 — *Repeat purchase and refill reminders*: the service that keeps the due list and makes the reminders (standard
+"""S78 — *Refill reminders*: the service that keeps the due list and makes the reminders (standard
 library only).
 
     a schedule ``pass`` (hourly): for each connected retailer, reads the repeat items (the app's field on Item, and the
@@ -67,7 +67,8 @@ SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when i
 READ_S = 30.0                        # one read in the pass, where nobody waits
 READERS = 8                          # reads at once
 WRITERS = 4                          # record writes at once
-BATCH = 50                           # names in one read's filter (the address stays short)
+NAMES_BYTES = 1200                   # the names in one read's filter, as its address carries them: a site refuses a
+                                     # request line over 4,094 bytes, and one letter of a non-Latin name takes 8
 
 
 class TenantError(Exception):
@@ -156,6 +157,19 @@ def tenant_of(url: str, key: str) -> Tenant:
     return Tenant(url, api_key, api_secret)
 
 
+def parts(names) -> list:
+    """The names, sorted, in lists of at most NAMES_BYTES in an address (S77's rule)."""
+    out, room = [], 0
+    for n in sorted({n for n in names if n}):
+        size = len(urllib.parse.quote_plus(json.dumps(n))) + 4          # and the comma before it
+        if not out or size > room:
+            out.append([])
+            room = NAMES_BYTES
+        out[-1].append(n)
+        room -= size
+    return out
+
+
 class Service:
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
@@ -196,12 +210,8 @@ class Service:
 
     @staticmethod
     def batched(read, names) -> list:
-        """One read per BATCH names (a filter's list stays short), the rows together."""
-        names = sorted(n for n in set(names) if n)
-        out = []
-        for i in range(0, len(names), BATCH):
-            out += read(names[i:i + BATCH])
-        return out
+        """One read per list of names an address takes (``parts``), the rows together."""
+        return [r for b in parts(names) for r in read(b)]
 
     def local(self, door) -> datetime.datetime:
         """The site's own clock (its time zone in System Settings), else UTC."""
@@ -238,7 +248,8 @@ class Service:
         others FIRST_DAYS back. ([sale lines], [return lines])."""
         first = (today - datetime.timedelta(days=rpt.FIRST_DAYS)).isoformat()
         groups = [(sorted(i for i in days if i in known), since_known), (sorted(i for i in days if i not in known), first)]
-        outside = [["customer", "not in", sorted(walk_ins)]] if walk_ins else []
+        # the site leaves the walk-ins out while their names fit in the address; ``rpt.newest_sales`` drops them always
+        outside = [["customer", "not in", sorted(walk_ins)]] if len(parts(walk_ins)) == 1 else []
 
         def read(fields, filters, since):
             return lambda b: door.rows("POS Invoice", fields, [["docstatus", "=", 1], ["customer", "is", "set"],
@@ -292,7 +303,8 @@ class Service:
                                 templates)
         days = rpt.days_of(items, variants)
         walk_ins = {t["customer"] for t in tills if t.get("customer")}
-        out = {"repeat_items": len(days), "made": 0, "moved": 0, "returned": 0, "dated": 0, "reminders": 0, "failed": 0}
+        out = {"repeat_items": len(days), "made": 0, "moved": 0, "returned": 0, "redated": 0, "dated": 0,
+               "reminders": 0, "failed": 0}
 
         if days:
             mark = rpt.day_of((newest[0] or {}).get("bought_at")) if newest else None
@@ -332,20 +344,34 @@ class Service:
                                                           ["return_against", "in", b]]),
                                      [r["last_sale"] for r in touched])
                 self.write(door, rpt.DUE, rpt.plan_returns(touched, every), out, "returned", self.marked(marks))
+            self.redate(door, days, today, out, marks)
 
         soon = (today + datetime.timedelta(days=rpt.REMIND_BEFORE)).isoformat()
         gone = (today - datetime.timedelta(days=rpt.LAPSE_AFTER)).isoformat()
-        waiting, overdue = self.together([
+        waiting, overdue, added = self.together([
             lambda: self.due_rows(door, [["workflow_state", "=", rpt.WAITING], ["due_on", "<=", soon]], marks),
             lambda: self.due_rows(door, [["workflow_state", "in", [rpt.DUE_STATE, rpt.DONE]], ["due_on", "<", gone]], marks),
+            # a step the retailer added: open until the record says why it closed
+            lambda: self.due_rows(door, [["workflow_state", "not in", [rpt.WAITING, rpt.DUE_STATE, rpt.DONE, rpt.CLOSED]],
+                                         ["closed_why", "is", "not set"], ["due_on", "<", gone]], marks),
         ])
-        self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue, today), out, "dated", self.marked(marks))
+        self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue + added, today), out, "dated", self.marked(marks))
 
         if rpt.in_hours(clock.hour):
             self.remind(door, today, out, marks)
         else:
             out["reminders"] = "not_the_hours"
         return out
+
+    def redate(self, door, days: dict, today: datetime.date, out: dict, marks: dict) -> None:
+        """The records nobody was reminded of yet, dated again where the item's *Lasts* is no longer the one they hold: one
+        grouped read of the figures in use, then the records of the items that differ."""
+        fresh = [["workflow_state", "in", [rpt.WAITING, rpt.DUE_STATE]], ["reminder", "is", "not set"]]
+        held = door.rows(rpt.DUE, ["item", "days_per_unit"], fresh, group_by="item, days_per_unit")
+        stale = {r["item"] for r in held if r.get("item") in days and not rpt.same_days(r.get("days_per_unit"), days[r["item"]])}
+        if stale:
+            rows = self.batched(lambda b: self.due_rows(door, [["item", "in", b]] + fresh, marks), stale)
+            self.write(door, rpt.DUE, rpt.plan_lasts(rows, days, today), out, "redated", self.marked(marks))
 
     def remind(self, door, today: datetime.date, out: dict, marks: dict) -> None:
         """The day's reminders: one per customer with a Due record not yet on one, where their consent allows it."""

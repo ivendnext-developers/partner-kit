@@ -79,6 +79,14 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((reg["reads_events"], len(reg["description"]) <= 140), (False, True))
 
 
+    def test_every_record_type_role_state_and_step_has_a_plain_name_and_the_description_names_no_code(self):
+        words = self.m["translations"][0]["words"]
+        coded = [*self.types, rpt.STAFF, rpt.INTEGRATION, *(s["state"] for s in self.wf["states"]),
+                 *(t["action"] for t in self.wf["transitions"])]
+        self.assertEqual([c for c in coded if not words.get(c) or rpt.PREFIX in words[c]], [])
+        self.assertNotIn(rpt.PREFIX, self.m["description"])
+        self.assertEqual((self.m["title"], words[rpt.DUE], words[rpt.REMINDER]), ("Refill reminders", "Refill due", "Refill reminder"))
+
     def test_the_mark_is_hidden_last_and_the_list_shows_the_items_name(self):
         f = self.types[rpt.DUE]["fields"]
         mark = f[-1]

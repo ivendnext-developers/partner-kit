@@ -3,9 +3,9 @@
  "app": "pp_seg",
  "prefix": "PP SEG",
  "title": "Customer segments",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Lists of your customers by when they last came in, how often they come and what they spend, sized before you use them and kept up to date by themselves. Each night the service works out, from the till's sales of the last 90 and 365 days (never a till's walk-in customer), one PP SEG Activity per named customer who bought at a till: visits, net spend, last visit, home store and customer group. A PP SEG Segment is a rule from a short list of conditions (last visit, visits, net spend, home store, customer group, consent given in the Consent app); Count shows how many customers fit. The segment moves by a workflow: Draft, Active, Paused. Every hour the service keeps an Active segment's PP SEG Member records, one per customer who fits; a Paused segment keeps its list; Back to draft empties it. The members' names, phones and e-mails are fetched by this site. The service reads sales totals by customer id, the customers' group, disabled tick and change time, and their consents where a segment names a purpose, with the app's own user, and writes only its own records.",
+ "description": "Lists of your customers by when they last came in, how often they come and what they spend, sized before you use them and kept up to date by themselves. Each night the service works out, from the till's sales of the last 90 and 365 days (never a till's walk-in customer), one customer activity per named customer who bought at a till: visits, net spend, last visit, home store and customer group. An order changed at the till counts once, at its last value. A customer segment is a rule from a short list of conditions (last visit, visits, net spend, home store, customer group, consent given in the Consent app); Count shows how many customers fit. The segment moves by a workflow you can change: Draft, Active, Paused. Every hour the service keeps an Active segment's members, one per customer who fits; a Paused segment keeps its list, but for a customer who withdraws the consent it asks for, who leaves it that night; Back to draft empties it. The members' names, phones and e-mails are fetched by this site. The service reads sales totals by customer id, the orders that were changed, the customers' group, disabled tick and change time, and their consents where a segment names a purpose, with the app's own user, and writes only its own records.",
  "allowed_urls": [
   "https://host.docker.internal:8125/seg/count"
  ],
@@ -34,7 +34,6 @@
      "label": "Customer",
      "options": "Customer",
      "read_only": 1,
-     "in_list_view": 1,
      "columns": 2
     },
     {
@@ -68,6 +67,8 @@
      "options": "Phone",
      "read_only": 1,
      "fetch_from": "customer.mobile_no",
+     "in_list_view": 1,
+     "columns": 2,
      "description": "The customer's mobile from their contact: where the till kept no phone, use this one."
     },
     {
@@ -88,6 +89,8 @@
      "options": "Email",
      "read_only": 1,
      "fetch_from": "customer.email_id",
+     "in_list_view": 1,
+     "columns": 2,
      "description": "The customer's e-mail from their contact: where the till kept none, use this one."
     }
    ],
@@ -409,7 +412,7 @@
      "fieldtype": "Select",
      "label": "On the channel",
      "options": "\nEmail\nSMS\nWhatsApp\nPhone call\nPost\nApp notification\nData sharing",
-     "description": "The channel the list will be sent on: a customer is a member only if they gave consent on it.",
+     "description": "The channel the list will be sent on: a customer is a member only if they gave consent on it. A customer who withdraws it leaves the list, a paused list too (that night).",
      "depends_on": "eval:doc.consent_purpose"
     },
     {
