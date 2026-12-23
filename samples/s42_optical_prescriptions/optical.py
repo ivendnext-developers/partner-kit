@@ -1,9 +1,9 @@
-"""S42 — *Optical prescriptions and lab orders*: the pure core of its check before payment (no framework, no network),
+"""S42 — *Glasses and lenses*: the pure core of its check before payment (no framework, no network),
 shared by the service and its tests.
 
 The shop keeps prescriptions and lab orders as its own records (the manifest). One extension point needs a service:
 
-- **a check before payment** (``check/1``): when the cashier presses Pay, ``on_check`` refuses the sale when a line it
+- **a check before payment** (``check/1``): when the cashier presses Checkout, ``on_check`` refuses the sale when a line it
   sells is marked *Spectacles* or *Contact lenses* and the sale's customer has no prescription of that kind in date
   (its *Valid until* the shop's today or later). A walk-in customer has none, so the cashier adds the customer. The test
   date is not judged: Desk stamps it by the site's time zone and the service's day is the shop's settings', so a bound on
@@ -17,7 +17,7 @@ return is judged only for what it sells (an exchange's new lines).
 *Valid until*), never a lens value, a note or a scan, and keeps none of them.
 
 ``verify`` and ``plain`` are S23's (``samples/s23_till_guard/guard.py``), copied: a defect there is a defect here.
-``groups_of``, ``items_of`` and the nearest-group rule are S37's (``samples/s37_age_check/agecheck.py``), copied the same way.
+``groups_of`` and the nearest-group rule are S37's (``samples/s37_age_check/agecheck.py``), copied the same way.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ SKEW_S = 300          # a request stamped further than this from our clock is re
 TEXT_MAX = 140        # every sentence the till shows: plain text, 1 to 140 characters (the extension points' rule)
 KINDS = ("Spectacles", "Contact lenses")    # a prescription's kind, and the marks that need one
 NOT_NEEDED = "Not needed"
+TEMPLATE = "template_needs"     # the items' read brings each variant's template's mark under this name
 WORDS = {"Spectacles": "spectacle", "Contact lenses": "contact lens"}
 
 
@@ -107,23 +108,22 @@ def groups_of(records, prefix: str) -> dict:
 
 
 def items_of(records, prefix: str) -> dict:
-    """The items' own marks and templates: ``{item_code: (mark, template or "")}``. A variant does not inherit a field
-    its template gained later (the shop copies only the fields its Item Variant Settings list), so ``need_of`` falls back
-    to the template's own mark. A record without the mark's field (an app user with a bare SELECT right gets names only)
-    is ``ValueError``: a 503, never an item read as unmarked (run 11's review)."""
+    """The items: ``{item_code: (mark, item name)}``, the mark its own, else its template's: a variant does not inherit a
+    field its template gained later (the shop copies only the fields its Item Variant Settings list). A record without
+    either mark's field (an app user with a bare SELECT right gets names only) is ``ValueError``: a 503, never an item read
+    as unmarked (run 11's review)."""
     field = field_of(prefix)
     if not isinstance(records, list) or not all(
-            isinstance(r, dict) and isinstance(r.get("name"), str) and field in r for r in records):
+            isinstance(r, dict) and isinstance(r.get("name"), str) and field in r and TEMPLATE in r for r in records):
         raise ValueError("the shop's items are not a list of records")
-    return {r["name"]: (_mark(r.get(field)), r.get("variant_of") if isinstance(r.get("variant_of"), str) else "")
+    return {r["name"]: (_mark(r[field]) or _mark(r[TEMPLATE]), r.get("item_name") if isinstance(r.get("item_name"), str) else "")
             for r in records}
 
 
 def need_of(item_code: str, item_group: str, items: dict, groups: dict) -> str:
-    """The kind of prescription this item needs, or ``""``: its own mark, else its template's (a variant), else the
+    """The kind of prescription this item needs, or ``""``: its own mark or its template's (``items_of``), else the
     nearest group with one (the group itself, then each group above it). *Not needed* anywhere on that path is ``""``."""
-    own, template = items.get(item_code) or ("", "")
-    own = own or (items.get(template) or ("", ""))[0]
+    own = (items.get(item_code) or ("", ""))[0]
     if not own:
         g = groups.get(item_group)
         above = [(lft, mark) for lft, rgt, mark in groups.values() if g and mark and lft <= g[0] and g[1] <= rgt]
@@ -170,7 +170,7 @@ def on_check(ctx: dict, needs: list, rxs: list, today: datetime.date, name_of=No
         if line["qty_milli"] <= 0 or not kind or any(in_date(rx, kind, today) for rx in rxs):
             continue
         # 20: the whole sentence fits the till's 140 on line 500
-        shown = (name_of(line["item_code"]) if name_of else None) or line["item_code"]
+        shown = (plain(name_of(line["item_code"]) or "") if name_of else "") or line["item_code"]
         n, item, word = line.get("line_no") or i + 1, plain(shown, 20), WORDS[kind]
         ended = [u for k, u in rxs if k == kind and u is not None and u < today]
         if ended:

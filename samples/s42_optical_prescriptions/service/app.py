@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S42 — *Optical prescriptions and lab orders*: the service behind the shop's check before payment (standard library
+"""S42 — *Glasses and lenses*: the service behind the shop's check before payment (standard library
 only).
 
     POST /opt/check   the shop's signed check (``check/1``)   →  200 {"verdict": "allow" | "refuse", ...}
@@ -10,14 +10,18 @@ On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "func
 answers presses.
 
 The route is checked with the secret the install made for it, ``<app>:sub:check``. A sale that sells nothing (a refund) is
-allowed at once, without reading the shop. Otherwise the shop's settings (``<prefix> Settings``, the record ``Default``)
-and its item groups (with their ``<prefix>_needs``) are read with the app's integration key and kept one minute
-(``KEPT_TTL``), and the items' own marks are read for the codes not already kept (kept one minute), then the templates of
-variants with no mark of their own. Only when a sold line needs a prescription are the sale customer's prescriptions read:
-their kind and *Valid until*, never a lens value, a note or a scan, and never kept. The service writes nothing
-to the shop.
+allowed at once, without reading the shop. Otherwise two steps at most, with the app's integration key:
 
-When the shop cannot be read, refuses the key, or has not handed over its integration user's key yet, the service
+1. side by side, what is not kept from the last minute (``KEPT_TTL``): the shop's settings (``<prefix> Settings``, the
+   record ``Default``), its item groups (with their ``<prefix>_needs``) and the sold items (their name, their own mark and
+   their template's, one read);
+2. only when a sold line needs a prescription, the sale customer's prescriptions: their kind and *Valid until*, never a
+   lens value, a note or a scan, and never kept.
+
+The two steps share one time, ``BUDGET``, counted from the call's arrival: a read that is slow for a moment may use what the
+others left, and past it the answer goes out at once. The service writes nothing to the shop.
+
+When the shop cannot be read in that time, refuses the key, or has not handed over its integration user's key yet, the service
 answers 503 and the till applies the subscription's down answer (``allow_and_flag`` in this manifest: the sale is paid,
 and it is flagged on *Sales to review*).
 
@@ -40,13 +44,14 @@ import http.client
 import json
 import os
 import signal
+import ssl
 import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as TooLate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,11 +65,15 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-KEPT_TTL, READ_TIMEOUT = 60, 0.45    # four steps of reads at most (settings and groups; the items; their templates; the
-                                     # customer's prescriptions), each 0.45 s per wait on its connection, inside the check's
-                                     # 3 s (4 s in the library's copy, a function's cold start); a slower shop gets the down answer
+KEPT_TTL = 60
+BUDGET = 3.0                         # seconds from the call's arrival to the answer, for every read together. The till waits
+                                     # the manifest's 4 for the whole call: 1 is left for the way there and back and for a
+                                     # function's cold start. Past it: the down answer
 ITEMS_MAX = 20000                    # item marks kept per running copy; past it the copy forgets them all and reads again
 ROUTES = {"/opt/check": "check"}
+STOP_S = 8                           # at SIGTERM, how long a call in hand is waited for: the platform kills at about 10
+TLS = ssl.create_default_context()   # one for every read: making it for each costs more than the read
+TLS.set_alpn_protocols(["http/1.1"])
 
 
 class ShopUnreadable(Exception):
@@ -79,12 +88,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 class ShopApi:
     """The reads the service makes, with the shop's own key. Swapped for a stand-in in the tests."""
 
-    def _get(self, url: str, key: str, path: str, query: dict | None = None, missing=False):
+    def _get(self, url: str, key: str, path: str, query: dict | None = None, body: dict | None = None, missing=False):
+        """``query`` goes in the address; ``body`` in the request's body, which the shop reads in its place: for a customer's
+        name, and for a list of codes of any length (a shop refuses a request line over 4,094 bytes). There too ``fields`` and
+        ``filters`` are JSON as text: a shop answers 500 to a list."""
         q = f"?{urllib.parse.urlencode(query)}" if query else ""
-        req = urllib.request.Request(f"{url.rstrip('/')}{path}{q}",
-                                     headers={"Authorization": f"token {key}", "Accept": "application/json"})
+        req = urllib.request.Request(f"{url.rstrip('/')}{path}{q}", method="GET", data=json.dumps(body).encode() if body else None,
+                                     headers={"Authorization": f"token {key}", "Accept": "application/json",
+                                              **({"Content-Type": "application/json"} if body else {})})
+        opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=TLS))
         try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=READ_TIMEOUT) as r:
+            with opener.open(req, timeout=BUDGET) as r:      # one wait on the connection; the caller holds the whole time
                 return json.loads(r.read() or b"{}") or {}
         except urllib.error.HTTPError as e:
             e.close()
@@ -112,27 +126,19 @@ class ShopApi:
             "fields": json.dumps(["name", "lft", "rgt", optical.field_of(prefix)]), "limit_page_length": 0}), list)
 
     def items(self, url: str, key: str, prefix: str, codes: list) -> list:
-        """The named items' own marks, and the template each variant is made from."""
-        return self._data(self._get(url, key, "/api/resource/Item", {
-            "fields": json.dumps(["name", optical.field_of(prefix), "variant_of"]),
+        """The named items: their name, their own mark, and the mark of the template a variant is made from. A shop whose
+        request lost its body on the way answers any items' codes alone: ``optical.items_of`` refuses them."""
+        field = optical.field_of(prefix)
+        return self._data(self._get(url, key, "/api/resource/Item", body={
+            "fields": json.dumps(["name", "item_name", field, f"variant_of.{field} as {optical.TEMPLATE}"]),
             "filters": json.dumps([["name", "in", codes]]), "limit_page_length": 0}), list)
 
-    def item_name(self, url: str, key: str, code: str) -> str | None:
-        """The refused item's name, read once at a refusal; any failure leaves the code to show."""
-        try:
-            out = self._get(url, key, "/api/resource/Item", {"fields": json.dumps(["item_name"]),
-                                                              "filters": json.dumps([["name", "=", code]])})
-            rows = self._data(out, list)
-            name = rows[0].get("item_name") if rows and isinstance(rows[0], dict) else None
-            return name if isinstance(name, str) and name.strip() else None
-        except Exception:
-            return None
-
     def prescriptions(self, url: str, key: str, prefix: str, customer: str) -> list:
-        """The customer's prescriptions: their kind and *Valid until* only."""
-        return self._data(self._get(url, key, "/api/resource/" + urllib.parse.quote(f"{prefix} Prescription"), {
-            "fields": json.dumps(["kind", "valid_until"]),
-            "filters": json.dumps([["customer", "=", customer]]), "limit_page_length": 0}), list)
+        """The customer's prescriptions: their kind and *Valid until* only (``optical.prescriptions_of`` refuses rows
+        without both, a lost body's among them)."""
+        return self._data(self._get(url, key, "/api/resource/" + urllib.parse.quote(f"{prefix} Prescription"), body={
+            "fields": json.dumps(["kind", "valid_until"]), "filters": json.dumps([["customer", "=", customer]]),
+            "limit_page_length": 0}), list)
 
 
 class Service:
@@ -159,55 +165,68 @@ class Service:
         shop = {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
         return site or "", secrets, shop
 
-    def marks(self, name: str, shop: dict | None, codes: list) -> tuple[dict, dict, dict]:
-        """(the shop's settings, its item groups, the named items' own marks and templates), each kept KEPT_TTL seconds for
-        that shop and that key: one step for the settings and the groups, one for the items not already kept, and one for
-        the templates of variants with no mark of their own."""
+    @staticmethod
+    def side_by_side(until: float, reads: dict) -> dict:
+        """Every read's answer, all started at once, or ``ShopUnreadable`` as soon as ``until`` has passed: a read still
+        waiting then is left behind (it ends once the shop has been silent for ``BUDGET``) and never holds the answer back."""
+        if not reads:
+            return {}
+        pool = ThreadPoolExecutor(max_workers=len(reads))
+        try:
+            jobs = {k: pool.submit(*call) for k, call in reads.items()}
+            return {k: job.result(max(0.0, until - time.monotonic())) for k, job in jobs.items()}
+        except TooLate:
+            raise ShopUnreadable("the shop did not answer in time") from None
+        finally:
+            pool.shutdown(wait=False)
+
+    def marks(self, name: str, shop: dict | None, codes: list, until: float) -> tuple[dict, dict, dict]:
+        """(the shop's settings, its item groups, the named items' marks and names), each kept KEPT_TTL seconds for that shop
+        and that key, and read in one step."""
         if not shop:
             raise ShopUnreadable("the shop has not handed over its integration user's key")
         url, key, now = shop["url"], shop["key"], self.clock()
         mine = (name, key)                              # an item's mark is kept for this shop and this key only
-        items = {}
         with self.lock:
             hit = self.kept.get(name)
+            items = {c: v[1] for c in codes if (v := self.item_marks.get((*mine, c))) and now - v[0] < KEPT_TTL}
+        missing, reads = sorted(set(codes) - set(items)), {}
         if not (hit and hit[1] == key and now - hit[0] < KEPT_TTL):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                s = pool.submit(self.api.settings, url, key, self.prefix)
-                g = pool.submit(self.api.groups, url, key, self.prefix)
-                hit = (now, key, (optical.settings_of(s.result()), optical.groups_of(g.result(), self.prefix)))
+            hit, reads = None, {"settings": (self.api.settings, url, key, self.prefix), "groups": (self.api.groups, url, key, self.prefix)}
+        if missing:
+            reads["items"] = (self.api.items, url, key, self.prefix, missing)
+        got = self.side_by_side(until, reads)
+        if not hit:
+            hit = (now, key, (optical.settings_of(got["settings"]), optical.groups_of(got["groups"], self.prefix)))
             with self.lock:
                 self.kept[name] = hit
-        for _step in range(2):                          # the items, then the templates of those with no mark of their own
+        if missing:
+            read = optical.items_of(got["items"], self.prefix)
+            if set(missing) - set(read):
+                raise ShopUnreadable("an item could not be read")
             with self.lock:
-                items.update({c: v[1] for c in codes if (v := self.item_marks.get((*mine, c))) and now - v[0] < KEPT_TTL})
-            missing = sorted(set(codes) - set(items))
-            if missing:
-                read = optical.items_of(self.api.items(url, key, self.prefix, missing), self.prefix)
-                if set(missing) - set(read):
-                    raise ShopUnreadable("an item could not be read")
-                with self.lock:
-                    if len(self.item_marks) >= ITEMS_MAX:
-                        self.item_marks.clear()
-                    self.item_marks.update({(*mine, c): (now, read[c]) for c in missing})
-                items.update(read)
-            codes = sorted({t for mark, t in items.values() if t and not mark})
+                if len(self.item_marks) >= ITEMS_MAX:
+                    self.item_marks.clear()
+                self.item_marks.update({(*mine, c): (now, read[c]) for c in missing})
+            items.update(read)
         return hit[2][0], hit[2][1], items
 
-    def check(self, name: str, shop: dict | None, ctx: dict) -> dict:
+    def check(self, name: str, shop: dict | None, ctx: dict, until: float) -> dict:
         if not optical.sells(ctx):
             return {"verdict": "allow"}                 # a refund: nothing leaves the shop, nothing to read
-        settings, groups, items = self.marks(name, shop, sorted({x["item_code"] for x in ctx["lines"]}))
+        settings, groups, items = self.marks(name, shop, sorted({x["item_code"] for x in ctx["lines"]}), until)
         needs = [optical.need_of(x["item_code"], x["item_group"], items, groups) if x["qty_milli"] > 0 else ""
                  for x in ctx["lines"]]
         if not any(needs):
             return {"verdict": "allow"}                 # nothing on the sale needs a prescription: none is read
-        rxs = optical.prescriptions_of(self.api.prescriptions(shop["url"], shop["key"], self.prefix, ctx["customer"]))
-        return optical.on_check(ctx, needs, rxs, optical.today_at(settings["hours"], self.now()),
-                                lambda code: self.api.item_name(shop["url"], shop["key"], code))
+        got = self.side_by_side(until, {"rx": (self.api.prescriptions, shop["url"], shop["key"], self.prefix, ctx["customer"])})
+        return optical.on_check(ctx, needs, optical.prescriptions_of(got["rx"]), optical.today_at(settings["hours"], self.now()),
+                                lambda code: items[code][1])
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path not in ROUTES:
             return 404, {"error": "not found"}
+        until = time.monotonic() + BUDGET
         try:
             name, secrets, shop = self.caller(ROUTES[path], headers)
         except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was checked
@@ -222,7 +241,7 @@ class Service:
         except ValueError as e:         # json's own errors are ValueErrors too
             return 400, {"error": str(e)}
         try:
-            return 200, self.check(name, shop, ctx)
+            return 200, self.check(name, shop, ctx, until)
         except (ShopUnreadable, ValueError) as e:       # the shop did not answer, or not with records: nothing was judged
             print(json.dumps({"error": type(e).__name__}), file=sys.stderr, flush=True)   # the class only: no shop data
             return 503, {"error": "the shop cannot be read"}
@@ -299,9 +318,19 @@ def main():
         raise SystemExit("set IVN_CHECK_SECRET, IVN_SHOP_URL and IVN_SHOP_KEY (one shop), "
                          "or IVN_LIBRARY_APP with a store (many shops): the app does not start without a way to check a call")
     srv = make_server(Service(conf), int(conf.get("PORT") or 8080))
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    srv.daemon_threads = False                  # server_close() waits for the calls in hand
+
+    def stop(*_):
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+        limit = threading.Timer(STOP_S, os._exit, (0,))         # a caller that never finishes is not waited for past this
+        limit.daemon = True
+        limit.start()
+
+    # A platform stops a container with SIGTERM: finish the call in hand, then exit 0 (the app template's main()).
+    signal.signal(signal.SIGTERM, stop)
     print(json.dumps({"listening": srv.server_address[1]}), flush=True)
     srv.serve_forever()
+    srv.server_close()
 
 
 if __name__ == "__main__":

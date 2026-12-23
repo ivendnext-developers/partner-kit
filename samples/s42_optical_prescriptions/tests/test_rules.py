@@ -27,12 +27,13 @@ GROUPS = [   # All > Eyewear > Lenses > Spectacle lenses (Spectacles) > Plano le
     {"name": "Frames", "lft": 14, "rgt": 15, "pp_opt_needs": ""},
     {"name": "Solutions", "lft": 16, "rgt": 17, "pp_opt_needs": "Something else"},
 ]
-ITEMS = [{"name": "SV-LENS", "pp_opt_needs": ""}, {"name": "PLANO", "pp_opt_needs": None},
-         {"name": "ACUVUE-30", "pp_opt_needs": ""}, {"name": "FRAME-1", "pp_opt_needs": ""},
-         {"name": "SUN-RX", "pp_opt_needs": "Spectacles"},                   # its own mark, in a group of none
-         {"name": "DEMO-CL", "pp_opt_needs": "Not needed"},                  # its own Not needed, in Contact lenses
-         {"name": "TORIC", "pp_opt_needs": "Contact lenses", "variant_of": None},       # a template in Frames
-         {"name": "TORIC-2", "pp_opt_needs": "", "variant_of": "TORIC"}]     # its variant: the field was not copied
+ITEMS = [{"item_name": None, "template_needs": None, **i} for i in (        # as the shop answers the one read of the items
+    {"name": "SV-LENS", "pp_opt_needs": "", "item_name": "Single vision lens"}, {"name": "PLANO", "pp_opt_needs": None},
+    {"name": "ACUVUE-30", "pp_opt_needs": ""}, {"name": "FRAME-1", "pp_opt_needs": ""},
+    {"name": "SUN-RX", "pp_opt_needs": "Spectacles"},                       # its own mark, in a group of none
+    {"name": "DEMO-CL", "pp_opt_needs": "Not needed"},                      # its own Not needed, in Contact lenses
+    {"name": "TORIC-2", "pp_opt_needs": "", "template_needs": "Contact lenses"},      # a variant: the field was not copied
+    {"name": "TORIC-3", "pp_opt_needs": "Not needed", "template_needs": "Contact lenses"})]     # a variant freed by its own
 SETTINGS = {"hours_from_utc": 4}
 G, I = optical.groups_of(GROUPS, "PP OPT"), optical.items_of(ITEMS, "PP OPT")
 RX_SPECS = {"kind": "Spectacles", "test_date": "2025-11-01", "valid_until": "2027-11-01"}
@@ -78,7 +79,8 @@ class Marks(unittest.TestCase):
 
     def test_a_variant_with_no_mark_of_its_own_takes_its_templates(self):
         self.assertEqual(optical.need_of("TORIC-2", "Frames", I, G), "Contact lenses")
-        self.assertEqual(I["TORIC-2"], ("", "TORIC"))
+        self.assertEqual(I["TORIC-2"], ("Contact lenses", ""))
+        self.assertEqual(optical.need_of("TORIC-3", "Contact lenses", I, G), "")        # its own mark before its template's
 
     def test_an_unmarked_item_or_an_unknown_group_needs_nothing(self):
         self.assertEqual(optical.need_of("FRAME-1", "Frames", I, G), "")
@@ -212,8 +214,9 @@ class Context(unittest.TestCase):
     def test_a_group_or_item_without_the_marks_field_is_refused(self):     # a bare SELECT right: names only, with a 200
         with self.assertRaises(ValueError):
             optical.groups_of([{"name": "A", "lft": 1, "rgt": 2}], "PP OPT")
-        with self.assertRaises(ValueError):
-            optical.items_of([{"name": "SV-LENS", "variant_of": ""}], "PP OPT")
+        for bad in ({}, {"pp_opt_needs": ""}, {"template_needs": ""}):
+            with self.assertRaises(ValueError):
+                optical.items_of([{"name": "SV-LENS", **bad}], "PP OPT")
 
 
 class Signature(unittest.TestCase):
