@@ -255,6 +255,7 @@ class Carts(Base):
                          [("SHIRT-BLU", 1, F.ROOM, F.STORE), ("TOPS-BLU", 4, F.ROOM, F.STORE)])
         self.assertEqual((self.stock("TOPS-BLU", F.STORE), self.stock("SHIRT-BLU", F.STORE), self.stock("TOPS-BLU", F.ROOM)), (4, 1, 0))
         self.assertEqual(self.shop.values.get(("TOPS-BLU", F.ROOM)), 0)
+        self.assertEqual(sum(c[:2] == ("doc", "Stock Entry") for c in self.shop.calls), 2)      # the two inserts' own answers: neither is opened
         cart = self.shop.db["PP PST Cart"][a["cart"]]
         self.assertEqual((cart["state"], cart["receipt"], cart["transfer"], cart["open_for"], cart["pieces"]),
                          ("Sent", rc["name"], tr["name"], None, 5))
