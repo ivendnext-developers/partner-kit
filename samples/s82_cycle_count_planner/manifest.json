@@ -1,0 +1,462 @@
+{
+ "manifest_version": 2,
+ "app": "pp_ccp",
+ "prefix": "PP CCP",
+ "title": "Cycle count planner",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Every week each store that names its counters gets a short list of items to count: items with negative stock first, up to half the list, then the items with the most stock value that have gone longest without being asked for or counted. A stock controller checks the count list and takes Release, or makes a list of chosen items by hand. Within about 15 minutes the service makes the released list a count request, which iVendNext Handheld shows to the store's counters under Stock Take. The request is a draft Stock Reconciliation with a rate of 0 on every line, so it can't be submitted as it stands: a count is made on iVendNext Handheld as usual. The service deletes the request after seven days, or once the store's next weekly list is sent, and shows on the list which items had a difference and by how many units. Items tracked by serial number or batch, disabled, past their end of life or provided by a customer are left out. Fields on Warehouse (Counts go to, Items to count a week) and on Stock Reconciliation (Count list). The service reads stores, stock and submitted counts, and writes count lists, requests and to-dos; it submits nothing, reads no customer, supplier or sale, and keeps nothing between its runs.",
+ "doctypes": [
+  {
+   "name": "PP CCP Counter",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "user",
+     "fieldtype": "Link",
+     "label": "User",
+     "options": "User",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP CCP Count List Item",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "reqd": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "link_filters": "[[\"Item\", \"is_stock_item\", \"=\", 1], [\"Item\", \"disabled\", \"=\", 0], [\"Item\", \"has_serial_no\", \"=\", 0], [\"Item\", \"has_batch_no\", \"=\", 0], [\"Item\", \"has_variants\", \"=\", 0]]"
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Data",
+     "label": "Why",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "Negative stock, or the most stock value not asked for or counted for longest. Blank on an item added by hand."
+    },
+    {
+     "fieldname": "stock_value",
+     "fieldtype": "Float",
+     "label": "Stock value",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "In the company's currency, when the list was made."
+    },
+    {
+     "fieldname": "last_asked",
+     "fieldtype": "Date",
+     "label": "Last asked or counted",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "In the last 26 weeks. Blank: neither. A count that matched the books leaves no record, so it does not show here."
+    },
+    {
+     "fieldname": "result",
+     "fieldtype": "Data",
+     "label": "Result",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "difference",
+     "fieldtype": "Data",
+     "label": "Difference",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Units, over every count of the item at the store in the list's seven days: -3 is three fewer than the books said."
+    }
+   ]
+  },
+  {
+   "name": "PP CCP Count List",
+   "autoname": "CCP-.#####",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "search_fields": "store,week_of",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP CCP Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP CCP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "set_only_once": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2,
+     "link_filters": "[[\"Warehouse\", \"is_group\", \"=\", 0], [\"Warehouse\", \"disabled\", \"=\", 0]]"
+    },
+    {
+     "fieldname": "week_of",
+     "fieldtype": "Date",
+     "label": "Week of",
+     "default": "Today",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "items_sent",
+     "fieldtype": "Int",
+     "label": "Items sent",
+     "read_only": 1,
+     "no_copy": 1,
+     "columns": 1,
+     "depends_on": "sent_on"
+    },
+    {
+     "fieldname": "column_sent",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "sent_on",
+     "fieldtype": "Datetime",
+     "label": "Sent on",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "When the list went to the store's iVendNext Handheld."
+    },
+    {
+     "fieldname": "differences",
+     "fieldtype": "Int",
+     "label": "Differences posted",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "depends_on": "sent_on",
+     "description": "How many of the items a count changed. The others matched or were not counted: the app can't tell which."
+    },
+    {
+     "fieldname": "problem",
+     "fieldtype": "Small Text",
+     "label": "Problem",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "depends_on": "problem",
+     "description": "Why this released list is not on iVendNext Handheld yet. It is tried again every 15 minutes."
+    },
+    {
+     "fieldname": "section_items",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "items",
+     "fieldtype": "Table",
+     "label": "Items",
+     "options": "PP CCP Count List Item",
+     "reqd": 1
+    },
+    {
+     "fieldname": "weekly",
+     "fieldtype": "Check",
+     "label": "Weekly list",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "released",
+     "fieldtype": "Data",
+     "label": "Released",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_ccp_counters",
+   "fieldtype": "Table MultiSelect",
+   "label": "Counts go to",
+   "options": "PP CCP Counter",
+   "insert_after": "company",
+   "description": "Who counts at this store on iVendNext Handheld. The store then gets a list of items to count each week. Blank: it gets none."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_ccp_items",
+   "fieldtype": "Int",
+   "label": "Items to count a week",
+   "insert_after": "pp_ccp_counters",
+   "description": "How many items the store's weekly list has. 0 or blank: 25."
+  },
+  {
+   "dt": "Stock Reconciliation",
+   "fieldname": "pp_ccp_list",
+   "fieldtype": "Link",
+   "label": "Count list",
+   "options": "PP CCP Count List",
+   "insert_after": "purpose",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "pp_ccp_list",
+   "description": "A count request for iVendNext Handheld, not a count. To count in iVendNext Desk, make a new one. This one is cleared by the app."
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP CCP Count List",
+   "document_type": "PP CCP Count List",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP CCP Proposed",
+     "allow_edit": "PP CCP Planner",
+     "update_field": "released",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP CCP Released",
+     "allow_edit": "PP CCP Integration",
+     "update_field": "released",
+     "update_value": "Released",
+     "workflow_builder_id": "2"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP CCP Proposed",
+     "action": "PP CCP Release",
+     "next_state": "PP CCP Released",
+     "allowed": "PP CCP Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 800,
+      "y": 80
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 440,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP CCP List not sent",
+   "document_type": "PP CCP Count List",
+   "event": "Value Change",
+   "value_changed": "problem",
+   "channel": "Email",
+   "condition": "doc.problem",
+   "subject": "Count list for {{ doc.store }} is not on the Handheld",
+   "message": "<p>The count list {{ doc.name }} for {{ doc.store }} was released, and iVendNext Handheld does not show it yet: {{ doc.problem }}</p><p>The list is tried again every 15 minutes, so it goes out by itself once the reason is gone. A list that will never go can be deleted: a store's weekly list comes again the next night.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP CCP Planner"
+    }
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP CCP Count List",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/cycle_count_planner.html#the-count-list"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP CCP Count planner feed",
+   "description": "the count planner service reads stores, stock and counts and writes count lists and requests",
+   "events": [
+    "PP CCP Count List"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Warehouse",
+   "role": "PP CCP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP CCP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP CCP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP CCP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Reconciliation",
+   "role": "PP CCP Integration",
+   "rights": [
+    "read",
+    "create",
+    "write",
+    "delete"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP CCP Planner",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP CCP Planner",
+   "rights": [
+    "read",
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP CCP": "Cycle count planner",
+    "PP CCP Count List": "Count list",
+    "PP CCP Count List Item": "Count list item",
+    "PP CCP Counter": "Counter",
+    "PP CCP Planner": "Count planner",
+    "PP CCP Proposed": "Proposed",
+    "PP CCP Released": "Released",
+    "PP CCP Release": "Release",
+    "PP CCP List not sent": "Count list not sent",
+    "PP CCP Count planner feed": "Cycle count planner feed",
+    "PP CCP Integration": "Count planner app"
+   }
+  }
+ ],
+ "allowed_urls": []
+}
