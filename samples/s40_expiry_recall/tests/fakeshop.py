@@ -130,7 +130,8 @@ class FakeTenant:
         self.refuse_transfer = None     # a store whose transfer the shop refuses
         self.fail_reblock = set()       # lots the shop will not let the app block again
         self.lock_rule_edit = {}
-        self.prices = []                # Item Price rows, as the record API lists them
+        self.prices = []                # Item Price rows, as the site holds them
+        self.received = []              # the price rows that left the site
         self.issue_check = None         # the shop's disposal check, run on the app's own issue before it books
         self.issue_times_out = False    # the issue books, but its answer never reaches the app
         self.negative_stock = False     # the shop allows negative stock: the engine then skips its lot check
@@ -200,6 +201,9 @@ class FakeTenant:
             out = [copy.deepcopy(r) for (dt, _), r in self.own.items() if dt == doctype]
         for flt in filters:
             out = [r for r in out if _match(r, flt)]
+        if doctype == "Item Price":     # a list read answers with the fields it was asked for, no more
+            out = [{f: r.get(f) for f in fields} for r in out]
+            self.received += out
         return copy.deepcopy(out)
 
     def create(self, doctype, body, timeout=None):

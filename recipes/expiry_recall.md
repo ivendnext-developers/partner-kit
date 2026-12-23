@@ -15,7 +15,7 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
 | Recall Officer | a **Recall Notice**: the regulator's reference, class, depth, when it was received, the lots | **Block these batches**: the lots switched off at every till at once; each store's stock found; the customers supplied listed; a **Store Progress** record per store; the clock filled from the class, and again when the class or the time received is corrected (a date typed by hand stays). Then **Move to quarantine**: every store's stock of the lots moved into its quarantine store. Then **Prepare the disposal** (where every recall's disposal starts): a **Disposal Record** per quarantine store, filled with the store, *Recalled* and each lot with its count, opened |
 | each store's stock keeper | its **Store Progress** | the quantity found and what *Move to quarantine* moved (*Done* when the store has none); what it moves manually, it writes there |
 | Recall Officer | a **Disposal Record**, then the regulator's visit | the record locks once the visit is recorded; **Make stock entry** then takes its lines off the store's stock, by one issue naming the record |
-| pharmacist | an **Expiry Worklist** | **Refresh**: lots near expiry per store, each lot price and its last day where it has one (the retailer's default selling list first; the row then reads *Marked down*), and medicine lots with no expiry date |
+| pharmacist | an **Expiry Worklist** | **Refresh**: lots near expiry per store, each lot price and its last day where it has one (the retailer's default selling list first, never a price made for one customer or supplier; the row then reads *Marked down*), and medicine lots with no expiry date |
 | goods-in clerk | a **Purchase Receipt** | the lot, *Pack expiry* and the Letter of Undertaking's days in the grid; refused when short-dated, unless the line carries the letter's days |
 
 ## Steps
@@ -65,7 +65,13 @@ A regulator recalls a batch; a delivery arrives with six weeks of shelf life; ex
    - its workflow state is *Visit recorded*, with the officer, authority, date (not after the posting date) and signed form;
    - its lines still cover the lot and quantity, in the stock unit, after the earlier submitted issues that name the same record. If the item has no field for its schedules, refuse loudly. Subscribe a third check on Stock Reconciliation: a count may not lower such stock.
 8. **Lock the record, and check the lock.** A workflow's *allow edit* does not stop a save; the `locked_in_state` save rule does, and it is on from the install. The disposal check reads that rule and refuses every disposal if someone switches it off.
-9. **Test it** on your laptop (S40's tests and canaries), then on a sandbox: install, the app's user and its rights, the consent, then the scenario below.
+9. **Leave out a price made for one customer or one supplier.** An Item Price that names a lot (`batch_no`) can be one customer's alone. It is not the lot's own price, and a worklist that reads it says *Marked down* for a lot that nobody marked down. Leave such rows out in the read itself (`GENERAL` in `recall.py`): a row that your service drops has already left the retailer's site. A whole price list that the retailer keeps for one customer is a selling list like the others, and this read still returns its prices.
+
+   ```python
+   rows("Item Price", ["batch_no", "price_list", "price_list_rate", "currency", "valid_from", "valid_upto"],
+        [["batch_no", "in", lots], ["selling", "=", 1], ["customer", "is", "not set"], ["supplier", "is", "not set"]])
+   ```
+10. **Test it** on your laptop (S40's tests and canaries), then on a sandbox: install, the app's user and its rights, the consent, then the scenario below.
 
 ## Limits to tell the customer
 
@@ -91,7 +97,7 @@ In the one settings record, *Default*: the hours from UTC at the store, the mini
 
 ### What was proven where
 
-- **Laptop:** S40's 179 tests and 117 canaries.
+- **Laptop:** S40's 183 tests and 120 canaries.
 - **Our Pharmacy test bench** (2026-10-22, POS app at `84185344`), two full runs, each green: the install; a recall of two lots across two stores and three customers (a till sale whose day closed, a Desk invoice, a delivery); the till then offering no blocked lot and booking a good one; the quarantine move, a disposal refused without a record and with an unrecorded visit, and submitted once the visit was recorded, the record then locked; short-dated receipts refused and passed with a Letter of Undertaking; a worked-out expiry refused until the pack's was typed; the ERP's receipt flagged; both checks with the service down.
 - **Our partner test bench** (2026-12-03, the App library's copy, update 1.0.9 → 1.0.10): the update keeps the receipt grid's new columns and *Letter of Undertaking (days)* shown; *Move to quarantine*, as the app's user, moved 16 packs from two stores into a quarantine store not ticked *Is Rejected Warehouse* in one transfer (2.5 s), the lot blocked again after, both stores *Done*; the same move typed manually was refused by the POS app's lot fence.
 - **Not proven:** Handheld's receiving path (not installed on the bench).

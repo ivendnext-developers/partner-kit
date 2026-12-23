@@ -63,6 +63,12 @@ ivn try
 
 ## Versions
 
+### 1.3.7
+
+- **A price made for one customer or one supplier never leaves the site.** Since 1.3.0, *Refresh* on the expiry worklist asked for every selling price of the store's near-expiry lots, those made for one customer or one supplier included. It did not ask whose price it was, and the service kept none. Now the read itself leaves them out (`GENERAL` in `recall.py`), and asks for no field that the worklist does not use. A whole price list that a retailer keeps for one customer is a selling list like the others, so its lots' prices are still read.
+- **A lot with only a customer's or a supplier's price no longer reads *Marked down*.** The worklist took that price for the lot's own and showed it as the price for everyone. When the lot had the store's own price too, the customer's or supplier's could be shown in its place. Press *Refresh* on a worklist to correct its lines.
+- In a copy of S40, take `recall.py`, `service/app.py` and `tests/` again. Of the manifest only the description changed (0.4.7).
+
 ### 1.3.6
 
 - **Packs of a recalled lot stayed on the shelf** (*Move to quarantine* since 1.2.0; the lists since 1.0.0). Some till sales keep a lot record that moves no stock, beside the one that does, and the app took each for a sale on a till day still open, or for packs gone:
