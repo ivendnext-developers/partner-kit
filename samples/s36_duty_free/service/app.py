@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S36 — *Duty-free allowance and boarding pass*: the service behind the shop's check before payment (standard library
+"""S36 — *Duty-free allowance*: the service behind the shop's check before payment (standard library
 only).
 
     POST /dfa/check   the shop's signed check (``check/1``)   →  200 {"verdict": "allow" | "refuse", ...}
@@ -14,7 +14,7 @@ refund) is allowed at once, and a sale with no boarding pass is refused, both wi
 shop's settings (``<prefix> Settings``: the record titled as the till's POS Profile, else ``Default``) and its item groups (with their allowance fields) are read
 with the app's integration key and kept one minute (``KEPT_TTL``). The pass is judged (``dutyfree.pass_problem``); then, if
 the sale holds an item of a limited group, the basket's items are read (their stock unit and *Counts toward the allowance
-as*), and what the passenger already bought: the lines of every submitted POS Invoice whose pass is this passenger's for this
+as*; the units of those rung in another one; never an item's own record), and what the passenger already bought: the lines of every submitted POS Invoice whose pass is this passenger's for this
 flight (``dutyfree.same_passenger``), in one read that asks for no customer and no payment. The pass goes in that read's body,
 never in its address: web servers keep addresses in their logs. Before an order's change is saved, the names of the customer's open
 orders are read too. ``dutyfree.counted`` makes one sale of each order. The service writes nothing to the shop.
@@ -139,10 +139,12 @@ class ShopApi:
             "fields": json.dumps(["name", "stock_uom", f"{p}_counts_as"]), "filters": json.dumps([["name", "in", codes]]),
             "limit_page_length": 0}), list), "stock_uom")
 
-    def uoms(self, url: str, key: str, code: str) -> list:
-        """One item's units and how many stock units each holds."""
-        doc = self._data(self._get(url, key, "/api/resource/Item/" + urllib.parse.quote(code, safe="")), dict)
-        return doc.get("uoms") or []
+    def uoms(self, url: str, key: str, codes: list) -> list:
+        """The named items' units, a row for each, and how many stock units one holds: those two columns by name, never an
+        item's own record, which carries its cost, its suppliers and customers' own codes for it."""
+        return self._asked(self._data(self._get(url, key, "/api/resource/Item", body={
+            "fields": json.dumps(["name", "uoms.uom as unit", "uoms.conversion_factor as holds"]),
+            "filters": json.dumps([["name", "in", codes]]), "limit_page_length": 0}), list), "holds")
 
     def earlier(self, url: str, key: str, attribute: str, like: str) -> list:
         """The lines of the submitted POS Invoices whose boarding pass is ``like`` this one, each with its document's head."""
@@ -232,7 +234,8 @@ class Service:
             more = sorted({r["line_item_code"] for rows in bought for r in rows} - set(items))
             other_units = sorted({x["item_code"] for x in mine if x["uom"] != items[x["item_code"]].get("stock_uom")})
             more_f = pool.submit(self.api.items, url, key, self.prefix, more) if more else None
-            units = dict(zip(other_units, pool.map(lambda c: self.api.uoms(url, key, c), other_units)))
+            units_f = pool.submit(self.api.uoms, url, key, other_units) if other_units else None
+            holds = {(r.get("name"), r.get("unit")): _num(r["holds"]) for r in units_f.result()} if units_f else {}
             if more_f:
                 items.update({r.get("name"): r for r in more_f.result() if isinstance(r, dict)})
 
@@ -242,9 +245,8 @@ class Service:
         rows = []
         for x in mine:
             factor = 1.0
-            if x["item_code"] in units:
-                factor = next((_num(u.get("conversion_factor")) for u in units[x["item_code"]]
-                               if isinstance(u, dict) and u.get("uom") == x["uom"]), 0.0)
+            if x["uom"] != items[x["item_code"]].get("stock_uom"):
+                factor = holds.get((x["item_code"], x["uom"]), 0.0)
                 if not factor:
                     raise ShopUnreadable("a line's unit is not one of its item's")
             rows.append((x["item_group"], x["qty_milli"] / 1000 * factor * per_unit(x["item_code"])))

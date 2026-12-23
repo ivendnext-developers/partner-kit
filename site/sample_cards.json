@@ -105,7 +105,7 @@
  "s36_duty_free": [
   {
    "app": "ivendnext_dfa",
-   "title": "Duty-free allowance and boarding pass"
+   "title": "Duty-free allowance"
   }
  ],
  "s37_age_check": [
@@ -345,7 +345,7 @@
  "s77_bought_together": [
   {
    "app": "ivendnext_btg",
-   "title": "Bought-together suggestions"
+   "title": "Bought together"
   }
  ],
  "s78_repeat_reminders": [

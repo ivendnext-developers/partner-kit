@@ -1,4 +1,4 @@
-"""S77 — *Bought-together suggestions*: the pure core (no network), shared by the service and its tests.
+"""S77 — *Bought together*: the pure core (no network), shared by the service and its tests.
 
 A **main item** is an enabled item in an item group ticked *Suggest companions for its items* (``pp_btg_main``), or in
 a group under one. A **basket** is a submitted till sale (POS Invoice) in *Sale* or *Order* mode that is not a return.
@@ -37,6 +37,7 @@ BEHIND_DAYS = 2            # ...and at any pass while the last count read up to 
 MARGIN_MINUTES = 10        # a count reads sales made up to this long ago (a sale is saved whole by then)
 MODES = ["Sale", "Order"]  # a quote and an order's delivery visit are not baskets
 ROWS = "custom_cross_selling_product_details"      # the item's companion rows (the engine's field on Item)
+ROW = "Cross Selling Product Detail"               # ...and the record type of one row
 OFFER_FIELDS = ["name", "disabled", "is_sales_item", "has_variants", "has_serial_no", "has_batch_no",
                 "custom_is_gift_card", "custom_is_product_bundle", "custom_is_weighted_item"]
 DONE, FAILED = "Done", "Failed"
