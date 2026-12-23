@@ -128,7 +128,7 @@
    "read_only": 1,
    "in_list_view": 1,
    "ignore_user_permissions": 1,
-   "description": "Filled when this store follows one of the store groups."
+   "description": "The same store again while this row follows a store group. Blank, or another store: the row is yours."
   },
   {
    "dt": "Coupon Applicability Detail",
@@ -140,7 +140,7 @@
    "read_only": 1,
    "in_list_view": 1,
    "ignore_user_permissions": 1,
-   "description": "Filled when this store follows one of the store groups."
+   "description": "The same store again while this row follows a store group. Blank, or another store: the row is yours."
   }
  ],
  "property_setters": [
