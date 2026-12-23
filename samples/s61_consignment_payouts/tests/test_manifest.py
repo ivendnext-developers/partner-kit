@@ -42,6 +42,26 @@ class ManifestTest(unittest.TestCase):
                   "currency"):
             self.assertEqual(self.pay[f].get("read_only"), 1, f)
 
+    def test_a_copy_of_a_paid_payout_starts_unpaid(self):
+        """1.6.0: the service knows a paid payout moved on by these fields, so a copy never carries them."""
+        for f in ("paid_by", "lines_paid", "settled_to", "checked_move"):
+            self.assertEqual(self.pay[f].get("no_copy"), 1, f)
+
+    def test_the_statement_says_paid_only_for_a_paid_payout(self):
+        """1.6.0: the app's own states by their whole names (a retailer's *Not Paid* is not Paid), and a state of the
+        retailer's as paid once the service counted its lines."""
+        html = self.m["print_formats"][0]["html"]
+        self.assertIn('{% set cancelled = state == "PP CSG Cancelled" %}{% set paid = not cancelled and (state == "PP CSG Paid" or '
+                      '(doc.lines_paid and not doc.checked_move and state not in ("PP CSG Draft", "PP CSG Paying"))) %}', html)
+        for part in ("{% if cancelled %}", "{% elif not paid %}", "{% if paid %}"):
+            self.assertEqual(html.count(part), 1, part)
+
+    def test_no_code_name_where_a_person_reads(self):
+        """The menu's heading in Desk is the prefix's own word, and the description names no code."""
+        self.assertNotIn(P, self.m["description"])
+        (en,) = [t["words"] for t in self.m["translations"] if t["language"] == "en"]
+        self.assertEqual(en[P], self.m["title"])
+
     def test_only_the_apps_role_moves_a_payout_to_paid(self):
         wf = self.m["workflows"][0]
         to_paid = [t for t in wf["transitions"] if t["next_state"] == f"{P} Paid"]

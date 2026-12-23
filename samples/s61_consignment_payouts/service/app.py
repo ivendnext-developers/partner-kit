@@ -73,7 +73,8 @@ HOOK_PATH = "/csg/paying"            # 1.3.0: the Pay step's webhook (manifest `
 HOOK_HEADER, HOOK_SUFFIX = "X-iVendNext-Webhook-Signature", "-webhook-signature"
 APP_USERS = ("@integration.example", "@integration.invalid")   # an installed app's own user: never a person
 STALE = "TimestampMismatchError"     # the site's refusal of a write whose ``modified`` is not the row's own
-RIGHTS_KINDS = ("PermissionError", "WorkflowPermissionError")   # a 417 that is a rights problem;
+NO_STEP = "WorkflowPermissionError"  # its refusal of a step the workflow does not have from the payout's state
+RIGHTS_KINDS = ("PermissionError", NO_STEP)   # a 417 that is a rights problem;
                                      # any other 417 (a value the site refused) takes the site's own did-not-answer words
 CHUNK_BYTES = 2400                   # a long "in" list is cut by its bytes in the address: a retailer's site refuses a
                                      # request line over 4,094 bytes, and every press would then fail
@@ -105,6 +106,7 @@ CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a n
 CHANGED = "The payout was changed while this press read it. Open it again and press once more."
 GONE = "This payout was not found. Open it again from the list."
 NOT_DRAFT = "Only a draft payout can be worked out. This one is already paid or cancelled."
+FINISHED = "This payout is already paid or cancelled: nothing was paid again."
 NO_CONSIGNOR = "Choose the consignor and the company first, then save the payout."
 CHANGED_SINCE_PAID = ("Paid payout {} no longer has the lines it was paid with. Nothing is worked out or paid until it is "
                       "put back as it was paid (its history shows the change).")
@@ -113,6 +115,14 @@ NO_COMPANY = ("Your site has no default company, so the payout cannot be made he
               "choose its company.")
 OTHER_DRAFT = ("Payout {} for this consignor is not paid yet. Pay it, work it out again, or drop it (Actions, Drop) "
                "first: a consignor has one open payout at a time.")
+WAITS_FIRST = ("Payout {} for this consignor is at {} and not paid yet. Whoever has its next step takes it from Actions, or "
+               "sends it back to Draft to be dropped, first: a consignor has one open payout at a time.")
+WAITS = ("Payout {} for this consignor is at {} and not paid yet, so no second one is made. Whoever has its next step takes "
+         "it from Actions on the payout. Once it is paid, or back at Draft, press Work out a payout again.")
+SEND_BACK = "Only a draft payout can be worked out. This one is at {}: have it sent back to Draft first (Actions)."
+IF_IT_CHANGES = " This payout is at {}: to change it, have it sent back to Draft first."
+NEXT_STEP = ("Nothing was paid: in your workflow a payout at {} does not go straight to Paid. Take its next step from Actions; if "
+             "Actions offers you none, it is another person's step.")
 PAYING_NOW = ("Payout {} for this consignor is being paid. Open it: once it reads Paid, press Work out a payout again. If it "
               "stays Paying, an Accounts Manager presses Pay this payout on it.")
 
@@ -264,6 +274,13 @@ class Service:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(parts))) as pool:
             return [r for got in pool.map(read, parts) for r in got]
 
+    def payouts_of(self, door, consignor: str, t0: float) -> list[dict]:
+        """The consignor's payouts, each ``workflow_state`` said as where it stands (``consign.stands``): one the retailer
+        moved on after *Paid* counts as Paid, so what it settled is never owed again and what it must give back is. Every
+        field is read (a site on an earlier version refuses a field it lacks by name)."""
+        return [dict(r, workflow_state=consign.stands(r), moved_on=consign.stands(r) != (r.get("workflow_state") or consign.DRAFT))
+                for r in door.rows(consign.PAYOUT, ["*"], [["consignor", "=", consignor]], timeout=self.left(t0))]
+
     def orders_paid(self, door, recent: list[dict], t0: float) -> set:
         """The till orders and deliveries among the sales these paid lines name: a version before 1.5.0 paid them beside
         the invoice. Read by the lines' items, so a consignor's months of payouts take a read or two, not one a sale."""
@@ -332,12 +349,12 @@ class Service:
         if not found:
             return [], NO_CONSIGNOR, {}
         con = found[0]
-        mine = door.rows(consign.PAYOUT, ["*"], [["consignor", "=", p["consignor"]]], timeout=self.left(t0))
-        drafts = sorted(r["name"] for r in mine if r.get("name") != p.get("name")
-                        and (r.get("workflow_state") or consign.DRAFT) in (consign.DRAFT, consign.PAYING))
-        if drafts:                      # one open payout a consignor (a draft, or one Paying: 1.3.0): a second would hide the
+        mine = self.payouts_of(door, p["consignor"], t0)
+        others = sorted((r["name"], r["workflow_state"]) for r in mine if r.get("name") != p.get("name") and consign.is_open(r))
+        if others:                      # one open payout a consignor, in whatever state it waits (1.6.0): a second would hide the
             # first one's lines from it, and paid first it would move the reads' window past them: they would never be owed
-            return [], OTHER_DRAFT.format(drafts[0]), {}
+            name, st = others[0]
+            return [], (OTHER_DRAFT.format(name) if st == consign.DRAFT else WAITS_FIRST.format(name, consign.step_name(st))), {}
         today = datetime.date.today()
         recent = today - datetime.timedelta(days=consign.SETTLE_DAYS)
         all_paid = {r["name"] for r in mine if r.get("workflow_state") == consign.PAID
@@ -350,10 +367,16 @@ class Service:
         since_last = min(today, last) - datetime.timedelta(days=consign.SETTLE_DAYS)
         read_back = [r["name"] for r in mine if r["name"] in all_paid
                      and (consign.date_of(r.get("paid_on")) or today) >= since_last]
-        undone = [r["name"] for r in mine if r.get("workflow_state") == consign.CANCELLED and (r.get("lines_paid") or 0)]
-        since_lines = self._in(door, consign.LINE, ["parent", "posting_date"], "parent", undone, t0,
-                               parent=consign.PAYOUT) if undone and any(r.get("settled_to") for r in mine) else []
-        start = consign.window_from([r for r in mine if r.get("company") == p.get("company")], since_lines)
+        ours = [r for r in mine if r.get("company") == p.get("company")]
+        start = consign.window_from(ours, [])
+        undone = [r["name"] for r in ours if start and r["workflow_state"] == consign.CANCELLED
+                  and str(r.get("modified") or "")[:10] >= start.isoformat()]
+        if undone:
+            start = consign.window_from(ours, self._in(door, consign.LINE, ["parent", "posting_date"], "parent", undone, t0,
+                                                       parent=consign.PAYOUT))
+        if start:                       # 1.6.0: and never after this payout's own lines: one that waited while a second was
+            # paid, or that the retailer took back from Paid, still holds what no other payout does
+            start = min([start] + [d for d in (consign.date_of(r.get("posting_date")) for r in p.get("lines") or []) if d])
         # nothing before Consigned since is ever owed: every read is bounded by it, so a first payout fits the press too
         since = consign.date_of(con.get("since"))
         floor = max(d for d in (start, since) if d) if (start or since) else None
@@ -377,11 +400,17 @@ class Service:
         # a sale cancelled since the window began (a complete paid payout carried every take-back owed before it) that a
         # paid payout of this consignor holds is settled by EVERY paid line of the consignor on it, found by the payout
         # line's own indexed ``sale``; with no window yet, every cancelled sale is looked at, as before 1.2.0
+        # 1.6.0: a payout moved on after Paid was not counted as paid before, so what was cancelled on it may still be owed
+        # back: its own sales are looked at from the first day the paid ones are read back to
         cancelled = {}
-        since_cancel = [["modified", ">=", floor.isoformat()]] if floor else []
+        moved = {r["name"] for r in mine if r["name"] in read_back and r["moved_on"]}
+        early = min(floor, since_last) if floor and moved else floor
         for typ in consign.SALE_TYPES:
-            cancelled[typ] = {r.get("name") for r in door.rows(typ, ["name"], [["docstatus", "=", 2]] + since_cancel,
-                                                                 timeout=self.left(t0)) if r.get("name")}
+            on_moved = {r.get("sale") for r in recent_lines if r.get("parent") in moved and r.get("sale_type") == typ}
+            cancelled[typ] = {r["name"] for r in door.rows(
+                typ, ["name"] + (["modified"] if early != floor else []), [["docstatus", "=", 2]] + ([["modified", ">=", early.isoformat()]] if early else []),
+                timeout=self.left(t0)) if r.get("name") and (early == floor or r["name"] in on_moved
+                                                               or str(r.get("modified") or "")[:10] >= floor.isoformat())}
         # 1.5.0: and a till order or its delivery that an earlier version paid: never a sale, so its balance is settled too
         orders = self.orders_paid(door, recent_lines, t0)
         names = sorted(set().union(orders, *cancelled.values()))
@@ -465,8 +494,10 @@ class Service:
                                                 "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
                                                 "tax_total": float(tax), "modified": p.get("modified"),
                                                 **({"pay_refused": None} if "pay_refused" in p else {}),
-                                                **({"checked_move": None, "paid_by": None, "lines_paid": 0, "settled_to": None}
-                                                   if p.get("checked_move") else {})})
+                                                # 1.6.0: a draft copied from a paid payout carries who paid that one
+                                                **({"paid_by": None, "lines_paid": 0, "settled_to": None}
+                                                   if p.get("checked_move") or p.get("paid_by") or p.get("lines_paid") else {}),
+                                                **({"checked_move": None} if p.get("checked_move") else {})})
         self.fill_shares(door, t0)
         return consign.message(words, "success" if kept else "info", refresh=True)
 
@@ -484,7 +515,8 @@ class Service:
                 return _warning(why, refresh=True)
             if p.get("checked_move"):           # a mark left behind by a failed write: cleared, so no person is offered Paid
                 self.unmark(door, p, p.get("modified"))
-            return _warning(why)
+            st = consign.stands(p)
+            return _warning(why if st == consign.DRAFT else why + IF_IT_CHANGES.format(consign.step_name(st)))
         self.left(t0)
         held = {consign._key(r) for r in p.get("lines") or [] if isinstance(r, dict)}
         complete = all(r["sale_line"] in held for r in rows)     # nothing owed is left off: the next reads start later
@@ -508,7 +540,8 @@ class Service:
         and the site reads it on the payout as it was before the save. So a checked move is two writes: the mark, then
         the step, each carrying the payout's ``modified`` as read, so a press never writes over someone's edit. A person
         who saves the payout is its last saver from then on, so no person ever meets the condition. On a site still on
-        1.2.0 the payout has no such field and its steps no condition: the mark changes nothing and the step moves it.
+        1.2.0 the payout has no such field and its steps no condition: the mark writes only who pays and the counts, and
+        the step moves it.
         A mark left behind (a write whose answer was lost) would let a person holding the app's role take the step, so
         whenever a write fails the mark is cleared (best effort), and the next press or work-out clears one it finds. The
         Paid mark carries who pays, so a second delivery that finds the mark still pays as that person."""
@@ -561,12 +594,12 @@ class Service:
         t0 = self.clock()
         if not door.rows(consign.CONSIGNOR, ["name"], [["name", "=", consignor]], timeout=self.left(t0)):
             return _warning(GONE_CONSIGNOR)
-        mine = door.rows(consign.PAYOUT, ["name", "workflow_state", "company", "creation"],
-                         [["consignor", "=", consignor]], timeout=self.left(t0))
-        drafts = sorted(r["name"] for r in mine if (r.get("workflow_state") or consign.DRAFT) == consign.DRAFT)
-        paying = sorted(r["name"] for r in mine if r.get("workflow_state") == consign.PAYING)
-        if paying:                      # 1.3.0: being paid now: no second payout, and nothing written on it
-            return _warning(PAYING_NOW.format(paying[0]))
+        mine = self.payouts_of(door, consignor, t0)
+        drafts = sorted(r["name"] for r in mine if r["workflow_state"] == consign.DRAFT)
+        waiting = sorted((r["name"], r["workflow_state"]) for r in mine if r["workflow_state"] != consign.DRAFT and consign.is_open(r))
+        if waiting:                     # being paid now (1.3.0), or in a step the retailer added: no second payout is made,
+            name, st = waiting[0]       # and nothing is written on it
+            return _warning(PAYING_NOW.format(name) if st == consign.PAYING else WAITS.format(name, consign.step_name(st)))
         if drafts:
             name = drafts[0]
         else:
@@ -620,9 +653,11 @@ class Service:
             if e.code == 404:
                 return _warning(GONE)
             raise
-        state = p.get("workflow_state") or consign.DRAFT
-        if state != consign.DRAFT and not (sub == "pay" and state == consign.PAYING):   # Pay this payout finishes a Paying
-            return _warning(NOT_DRAFT, refresh=True)
+        state = consign.stands(p)
+        if not consign.is_open(p):
+            return _warning(NOT_DRAFT if sub == "work" else FINISHED, refresh=True)
+        if sub == "work" and state != consign.DRAFT:    # what a person has checked, or is being paid, is not worked out anew
+            return _warning(SEND_BACK.format(consign.step_name(state)), refresh=True)
         if not p.get("consignor") or not p.get("company"):
             return _warning(NO_CONSIGNOR)
         try:
@@ -630,6 +665,8 @@ class Service:
         except TenantError as e:
             if e.kind == STALE:                 # someone saved the payout, or another press wrote it, meanwhile
                 return _warning(CHANGED)
+            if sub == "pay" and e.kind == NO_STEP:      # 1.6.0: the retailer's own step comes before Paid: never gone round
+                return _warning(NEXT_STEP.format(consign.step_name(state)), refresh=True)
             raise
 
     def press(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:

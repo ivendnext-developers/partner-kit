@@ -80,6 +80,25 @@ def use_prefix(prefix: str):
     LOCK_RULE = f"{prefix} payout locked once paid"
 
 
+def stands(payout: dict) -> str:
+    """Where a payout stands, whatever steps the retailer added to the workflow (1.6.0). A state of theirs after *Paid* is
+    still Paid: the payout carries what the service wrote as it paid it (*Lines paid*), with no check under way (``checked_move`` empty). Any other state of theirs comes back by its name: that payout is open."""
+    st = payout.get("workflow_state") or DRAFT
+    if st not in (DRAFT, PAYING, PAID, CANCELLED) and payout.get("lines_paid") and not payout.get("checked_move"):
+        return PAID
+    return st
+
+
+def is_open(payout: dict) -> bool:
+    """Not finished: never a list of the open states, so a payout in a state the app does not know keeps its place."""
+    return stands(payout) not in (PAID, CANCELLED)
+
+
+def step_name(state: str) -> str:
+    """A state as Desk shows it: *Paying*, or the retailer's own name."""
+    return state.removeprefix(PREFIX + " ")
+
+
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
     """``""`` when the request is the retailer's site's, else why not. The signature is base64 HMAC-SHA256 of
     ``<timestamp>.<raw body>`` with the subscription's secret (the installer handed it back once)."""
@@ -353,15 +372,16 @@ def handed_over(line: dict, days: list, returned) -> str | None:
 
 def window_from(mine: list[dict], cancelled_lines: list[dict]) -> datetime.date | None:
     """The day from which sale lines can still be owed, or None (read them all, as before 1.2.0). The latest PAID payout
-    that held every owed line (``settled_to``, written by *Pay*) settles every line made before that day. A paid payout
-    cancelled after it frees its lines again: the window then starts at their oldest date too."""
+    that held every owed line (``settled_to``, written by *Pay*) settles every line made before that day. A payout cancelled
+    on or after that day, paid or dropped, may free lines that one never saw: the window then starts at their oldest date
+    too. (By its day, never by the last payout's own ``modified``, which a step after *Paid* rewrites: 1.6.0.)"""
     done = [p for p in mine if p.get("workflow_state") == PAID and date_of(p.get("settled_to"))]
     if not done:
         return None
     last = max(done, key=lambda p: (date_of(p.get("settled_to")), str(p.get("modified") or "")))
     start = date_of(last["settled_to"])
-    later = {p.get("name") for p in mine if p.get("workflow_state") == CANCELLED and (p.get("lines_paid") or 0)
-             and str(p.get("modified") or "") > str(last.get("modified") or "")}
+    later = {p.get("name") for p in mine if p.get("workflow_state") == CANCELLED
+             and str(p.get("modified") or "")[:10] >= start.isoformat()}
     for r in cancelled_lines:
         d = date_of(r.get("posting_date"))
         if r.get("parent") in later and d and d < start:
@@ -390,13 +410,13 @@ def as_written(rows: list[dict]) -> list[dict]:
 def check_to_pay(payout: dict, owed: list[dict], holds: dict, lock: dict | None) -> str:
     """``""`` when the payout may be marked paid, else the words saying why not. ``owed`` is what a work-out gives now
     (every line, uncapped); ``holds`` the lines other payouts hold; ``lock`` the payout lock's row or None."""
-    if payout.get("workflow_state") not in (DRAFT, PAYING, None, ""):
+    if not is_open(payout):
         return "Only a draft payout can be paid. This one is already paid or cancelled."
     rows = [r for r in payout.get("lines") or [] if isinstance(r, dict)]
     if not rows:
         return "This payout has no lines. Work it out first."
     if not payout.get("paid_with") or not date_of(payout.get("paid_on")):
-        return "Fill Paid with and Paid on first, then press Pay this payout again."
+        return "Fill Paid with and Paid on first."
     if not lock or not lock.get("enabled") or lock.get("mode") != "refuse":
         return (f"Switch on the rule {LOCK_RULE} (Retail Save Rule, refuse) first: it keeps a paid payout as it was paid.")
     keys = [_key(r) for r in rows]

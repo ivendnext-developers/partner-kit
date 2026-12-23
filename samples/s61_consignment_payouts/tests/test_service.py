@@ -574,7 +574,7 @@ class PayStepTest(unittest.TestCase):
         self.s.payout("CSG-P-00002")
         raw = body("CSG-P-00002")
         out = self.svc.handle("POST", "/csg/work", signed(raw, "w-secret"), raw)[1]
-        self.assertIn("Payout CSG-P-00001 for this consignor is not paid yet", out["message"]["body"])
+        self.assertIn("Payout CSG-P-00001 for this consignor is at Paying and not paid yet", out["message"]["body"])
         self.assertEqual(self.s.payouts["CSG-P-00002"]["lines"], [])
         raw = json.dumps({"point": "desk_action/1", "context": {"v": 1, "action": "x", "label": "x", "user": "u", "lang": "en",
                           "inputs": {}, "idempotency_key": "k", "records": [{"doctype": consign.CONSIGNOR, "name": "C1",
