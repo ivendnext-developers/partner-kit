@@ -180,9 +180,11 @@ class Service:
         shop = {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
         return site or "", secrets, shop
 
-    def ages(self, name: str, shop: dict | None, codes: list, store: str, until: float) -> tuple[dict, dict, dict, str]:
+    def ages(self, name: str, shop: dict | None, codes: list, store: str, until: float,
+             dated: bool) -> tuple[dict, dict, dict, str]:
         """(the shop's settings, its item groups, the named items' ages, the store's time zone), each kept KEPT_TTL seconds
-        for that shop and that key. What is not kept is read side by side, and nothing is waited for past ``until``."""
+        for that shop and that key. What is not kept is read side by side, and nothing is waited for past ``until``. The time
+        zone is waited for only where it counts: when the answer shows a date (``dated``), or the shop has selling hours."""
         if not shop:
             raise ShopUnreadable("the shop has not handed over its integration user's key")
         url, key, now = shop["url"], shop["key"], self.clock()
@@ -196,14 +198,15 @@ class Service:
             fresh = hit and now - hit[0] < KEPT_TTL
             s, g = (None, None) if fresh else (pool.submit(self.api.settings, url, key, self.prefix),
                                                pool.submit(self.api.groups, url, key, self.prefix))
-            z = pool.submit(self.api.store_zone, url, key, store) if store and not (zone and now - zone[0] < KEPT_TTL) else None
+            timed = dated or not fresh or hit[1][0]["selling"]
+            z = pool.submit(self.api.store_zone, url, key, store) if store and timed and not (zone and now - zone[0] < KEPT_TTL) else None
             reads = [pool.submit(self.api.items, url, key, self.prefix, some) for some in in_reads(missing)] if missing else []
             if not fresh:
                 hit = (now, (agecheck.settings_of(self.result(s, until)), agecheck.groups_of(self.result(g, until), self.prefix)))
                 with self.lock:
                     self.kept[mine] = hit
             if missing:
-                read = agecheck.items_of([row for r in reads for row in self.result(r, until, list)], self.prefix)
+                read = agecheck.items_of([row for r in reads for row in self.result(r, until)], self.prefix)
                 if set(missing) - set(read):
                     raise ShopUnreadable("an item could not be read")
                 with self.lock:
@@ -211,7 +214,7 @@ class Service:
                         self.item_ages.clear()
                     self.item_ages.update({(*mine, c): (now, read[c]) for c in missing})
                 items.update(read)
-            if z:
+            if z and (dated or hit[1][0]["selling"]):
                 try:
                     zone = (now, self.result(z, until))
                     with self.lock:
@@ -224,19 +227,16 @@ class Service:
             pool.shutdown(wait=False, cancel_futures=True)      # a read still out is not waited for
         return *hit[1], items, zone[1] if zone else ""
 
-    def result(self, read, until: float, kind=None):
+    def result(self, read, until: float):
         """A read's answer, waited for until the call's deadline and no longer."""
         try:
-            out = read.result(timeout=max(0, until - self.clock()))
+            return read.result(timeout=max(0, until - self.clock()))
         except TooLate:
             raise ShopUnreadable("the shop took too long") from None
-        if kind and not isinstance(out, kind):
-            raise ShopUnreadable("the shop's answer is not records")
-        return out
 
     def scan(self, name: str, shop: dict | None, ctx: dict, until: float) -> dict:
         line, ref, store = ctx["line"], ctx.get("sale_ref") or "", ctx.get("store") or ""
-        settings, groups, items, zone = self.ages(name, shop, [line["item_code"]], store, until)
+        settings, groups, items, zone = self.ages(name, shop, [line["item_code"]], store, until, dated=True)
         local = agecheck.local_now(settings, zone, self.now())
         shut = agecheck.closed(line.get("item_group") or "", groups, settings, store, local)
         if shut:
@@ -251,7 +251,8 @@ class Service:
         if not agecheck.sells(ctx):
             return {"verdict": "allow"}                 # a refund: nothing leaves the shop, nothing to read
         store = ctx.get("store") or ""
-        settings, groups, items, zone = self.ages(name, shop, sorted({x["item_code"] for x in ctx["lines"]}), store, until)
+        settings, groups, items, zone = self.ages(name, shop, sorted({x["item_code"] for x in ctx["lines"]}), store, until,
+                                                  dated=False)
         if settings["selling"]:
             local = agecheck.local_now(settings, zone, self.now())
             shut = agecheck.on_check_closed(ctx, [agecheck.closed(x["item_group"], groups, settings, store, local)

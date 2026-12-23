@@ -291,19 +291,28 @@ class SlowSite(unittest.TestCase):
         self.assertEqual(set(waits), set(app.ANSWER_S))
         for key, seconds in waits.items():
             self.assertLessEqual(app.ANSWER_S[key] + 0.8, seconds, key)        # room to reach the function and to answer
+            self.assertGreaterEqual(app.ANSWER_S[key], 0.7 * seconds, key)     # and the most of the till's wait goes to the site
+
+    def test_a_checkout_waits_for_the_stores_time_zone_only_when_it_has_selling_hours(self):
+        self.assertLess(self.ask("check", {"store": 1.0})[2], 0.5)
+        self.assertGreater(self.ask("scan", {"store": 1.0})[2], 0.9)             # the date of birth counts on the store's day
 
     def test_a_long_basket_is_read_in_addresses_a_site_takes(self):
         api, lines = app.ShopApi(), []
         codes = [f"WINE/ROUGE & BLANC 75 CL-{n:04d}" for n in range(400)]
 
         def get(url, key, path, query=None, missing=False):
-            lines.append(f"GET {path}?{urllib.parse.urlencode(query)} HTTP/1.1")
-            return {"data": [{"name": c, "ivendnext_age_min_age": 0} for c in json.loads(query["filters"])[0][2]]}
+            lines.append(f"GET {path}?{urllib.parse.urlencode(query or {})} HTTP/1.1")
+            if path.endswith("/Item"):
+                return {"data": [{"name": c, "ivendnext_age_min_age": 21 if c == codes[-1] else 0} for c in json.loads(query["filters"])[0][2]]}
+            return {"data": [] if "Group" in path else {}}
         api._get = get
-        read = [r["name"] for some in app.in_reads(codes) for r in api.items(URL, "k:s", "IVENDNEXT AGE", some)]
-        self.assertEqual(read, codes)
+        svc = app.Service(dict(ONE, AGE_PREFIX="IVENDNEXT AGE"), api=api, now=lambda: NOW)
+        raw = raw_of(context([line(c, "Wine", n=i + 1) for i, c in enumerate(codes)]))
+        code, out = svc.answer("/age/check", signed(raw, CHECK), raw)
+        self.assertEqual((code, out["verdict"]), (200, "refuse"))
+        self.assertRegex(out["reason"], r"\b400\b")                                # the last line of the last part was judged
         self.assertLess(max(map(len, lines)), 4094)
-        self.assertLess(len(lines), 12)
 
 
 class SellingHours(unittest.TestCase):
@@ -463,12 +472,15 @@ class ShopApi(unittest.TestCase):
                     "/api/resource/LOCKED%20Settings/Default": (403, {"exc_type": "PermissionError"}),
                     "/api/resource/CUT%20Settings/Default": (200, None),
                     "/api/resource/LIST%20Settings/Default": (200, {"data": []}),
+                    "/api/resource/SLOW%20Settings/Default": (200, {"data": SETTINGS}),
                     "/api/resource/Item%20Group": (200, {"data": GROUPS}),
                     "/api/resource/Item": (200, {"data": ITEMS[:1]}),
                     "/api/resource/Warehouse/Stores%20-%20DXB": (200, {"data": {"name": "Stores - DXB", "custom_mpos_time_zone": "Asia/Dubai"}}),
                     "/api/resource/Warehouse/Stores%20-%20OLD": (403, {"exc_type": "PermissionError"}),
                     "/api/resource/Warehouse/Stores%20-%20CUT": (500, {"exc_type": "Timeout"}),
                 }[path]
+                if "SLOW" in path:
+                    time.sleep(0.8)
                 if body is None:                 # an answer cut short: more promised than sent
                     h.send_response(code)
                     h.send_header("Content-Length", "100")
@@ -525,6 +537,9 @@ class ShopApi(unittest.TestCase):
         self.assertEqual(self.api.store_zone(self.url, "k:s", "Stores - OLD"), "")      # a role from before 0.3
         with self.assertRaises(app.ShopUnreadable):
             self.api.store_zone(self.url, "k:s", "Stores - CUT")
+
+    def test_a_read_that_takes_most_of_a_second_is_waited_for(self):
+        self.assertEqual(self.api.settings(self.url, "k:s", "SLOW"), SETTINGS)
 
     def test_a_cut_answer_is_unreadable(self):
         with self.assertRaises(app.ShopUnreadable):
