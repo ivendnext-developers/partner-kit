@@ -300,6 +300,10 @@ SKIP = {
     "Error Log": "the site's own error log, which the sign-in tool reads for a failed sign-in",
     "Competitor": "the engine's list of competitors (CRM), which S80 reads for its page and the retailer keeps in Desk; a "
                   "master with a name and a website, not a business record",
+    "Sales Taxes and Charges Template": "a store's tax rates and whether each is in the price, set up once in Desk (S80 reads its "
+                                        "rows to take the tax out of a shelf price); a setting, not a business record",
+    "Item Tax Template": "the tax an item or an item group carries, set up once in Desk (S80 reads its rates for the same reason); "
+                         "a setting, not a business record",
     "Deleted Document": "a housekeeping step for the retailer's administrator in a sample's walk; no app reads or writes it",
     "Data Export": "a Desk tool named as one more way a register's columns are read",
     "Retail Drawer Spot Count": "the till's own record of a manager's count of a drawer during its day (S65 reads it for a cash "

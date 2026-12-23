@@ -72,6 +72,7 @@ class PageTest(unittest.TestCase):
         out = page(case="save", item=MILK, price="110", answers={"save": "hang"})
         self.assertEqual(out["focused"][-1], "scan")
         self.assertEqual(len(out["unsent"]), 1)                    # kept on the device meanwhile
+        self.assertEqual((out["bar"], out["done"]), ("", [{"cls": "", "text": "Sending: Milk 1 l: theirs 110.00 · ours 120.00 · we are 10.00 dearer"}]))
 
     def test_send_again_sends_only_this_persons_checks_oldest_first_and_stops_at_no_signal(self):
         mine = lambda k, at: {"key": k, "user": "ana@chain.example.com", "item_name": k, "at": at, "their_price": 1}  # noqa: E731
@@ -84,6 +85,11 @@ class PageTest(unittest.TestCase):
         self.assertEqual(sorted(out["unsent"]), ["k2", "k3"])
         self.assertIn("kb", out["all_kept"])                        # another person's check is never sent as this one's
         self.assertEqual(out["note"], "iVendNext did not answer. Tap Send again.")
+
+    def test_send_again_leaves_a_check_already_on_its_way_and_takes_one_tap(self):
+        one = {"key": "k1", "user": "ana@chain.example.com", "item_name": "k1", "at": "x", "their_price": 1}
+        out = page(case="resend", unsent={"k1": one}, taps=2, answers={"save": "hang"})
+        self.assertEqual((out["sent"], out["disabled"]), (["k1"], True))
 
     def test_a_page_that_ran_out_says_to_open_it_again_not_send_again(self):
         unsent = {"k1": {"key": "k1", "user": "ana@chain.example.com", "item_name": "k1", "at": "x", "their_price": 1}}
@@ -102,7 +108,7 @@ class PageTest(unittest.TestCase):
     def test_a_scanned_code_of_another_unit_says_which_unit_to_price(self):
         tea = {"item": "TEA", "item_name": "Tea", "unit": "Pack", "our_price": 480, "scanned_unit": "Nos", "note": ""}
         out = page(case="find", code="6001-NOS", answers={"find": {"state": "ok", "item": tea}})
-        self.assertEqual(out["ours"], "Ours: 480.00 a Pack. The code you scanned is a Nos: type their price for one Pack.")
+        self.assertEqual(out["ours"], "Ours: 480.00 (Pack). The code you scanned is for another unit (Nos). Type their price for: Pack.")
 
     def test_not_stocked_then_the_next_item_gives_the_price_box_back(self):
         out = page(case="not_stocked_then_scan", item=MILK)

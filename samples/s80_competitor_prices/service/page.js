@@ -184,9 +184,9 @@
   function drawItem(item, scanned, why) {
     state.item = item; state.scanned = item ? "" : scanned; state.warned = false;
     text($("item-name"), item ? item.item_name : "Code " + scanned);
-    var ours = item && +item.our_price > 0 ? "Ours: " + money(item.our_price) + (item.unit ? " a " + item.unit : "") :
+    var ours = item && +item.our_price > 0 ? "Ours: " + money(item.our_price) + (item.unit ? " (" + item.unit + ")" : "") :
       (item && item.note ? item.note : (why || ""));
-    if (item && item.scanned_unit) ours += ". The code you scanned is a " + item.scanned_unit + ": type their price for one " + item.unit + ".";
+    if (item && item.scanned_unit) ours += ". The code you scanned is for another unit (" + item.scanned_unit + "). Type their price for: " + item.unit + ".";
     text($("ours"), ours);
     show("item", true); show("ask", false);
     if (why && item) note(why);
@@ -219,10 +219,13 @@
     send(c);
   });
 
+  var sending = {};     /* the checks whose answer is on its way: not "not sent yet" until it fails to come */
   function send(c) {
+    sending[c.key] = 1; unsentBar(); drawDone();
     return post("save", { key: c.key, store: c.store, competitor: c.competitor, item: c.item, scanned: c.scanned,
                           price: c.price, promotion: c.promotion, not_stocked: c.not_stocked, at: c.at })
       .then(function (a) {
+        delete sending[c.key];
         if (a.state === "saved") { dropUnsent(c.key); addDone(said(a.check || c), false); return true; }
         if (a.state === "refused") { dropUnsent(c.key); addDone("Not kept: " + (c.item_name || c.scanned) + ". " + a.why, true); return true; }
         unsentBar(); drawDone();
@@ -237,19 +240,21 @@
     Object.keys(u).forEach(function (k) { if (u[k].user === state.user) out[k] = u[k]; });
     return out;
   }
-  function keepUnsent(c) { var u = stored(); u[c.key] = c; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); unsentBar(); drawDone(); }
+  function keepUnsent(c) { var u = stored(); u[c.key] = c; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); }
   function dropUnsent(key) { var u = stored(); delete u[key]; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); unsentBar(); }
   function unsentBar() {
-    var n = Object.keys(unsentAll()).length;
+    var n = Object.keys(unsentAll()).filter(function (k) { return !sending[k]; }).length;
     text($("unsent-words"), n === 1 ? "1 check is not sent yet." : n + " checks are not sent yet.");
     show("unsent", n > 0);
   }
   $("resend").addEventListener("click", function () {
-    var u = unsentAll(), keys = Object.keys(u).sort(function (a, b) { return (u[a].at || "") < (u[b].at || "") ? -1 : 1; });
+    $("resend").disabled = true;      /* one run at a time: a second tap would send the waiting ones twice */
+    var u = unsentAll(), keys = Object.keys(u).filter(function (k) { return !sending[k]; }).sort(function (a, b) { return (u[a].at || "") < (u[b].at || "") ? -1 : 1; });
     note("");
     keys.reduce(function (p, k) {
       return p.then(function (ok) { return ok === false ? false : send(u[k]); });
     }, Promise.resolve(true)).then(function (ok) {
+      $("resend").disabled = false;
       if (ok === false) { if ($("note").hidden) note("iVendNext did not answer. Tap Send again."); }
       else if (keys.length) note(keys.length === 1 ? "1 check sent." : keys.length + " checks sent.", true);
     });
@@ -261,7 +266,7 @@
   function drawDone() {
     var box = $("done"); box.textContent = "";
     var u = unsentAll();
-    Object.keys(u).forEach(function (k) { box.appendChild(make("li", "is-unsent", "Not sent yet: " + said(Object.assign({ unsent: 1 }, u[k])))); });
+    Object.keys(u).forEach(function (k) { box.appendChild(make("li", sending[k] ? "" : "is-unsent", (sending[k] ? "Sending: " : "Not sent yet: ") + said(Object.assign({ unsent: 1 }, u[k])))); });
     done.forEach(function (d) { box.appendChild(make("li", d.bad ? "is-unsent" : "", d.words)); });
   }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S80 — *Competitor price checks*: the service behind the checker's page and the hourly pass that keeps the weekly
+"""S80 — *Competitor prices*: the service behind the checker's page and the hourly pass that keeps the weekly
 price index (standard library only).
 
     GET  /cpc/hh/ · /cpc/desk/       the page (iVendNext Handheld or Desk opens it with #ctx=<payload>.<signature>)
@@ -21,7 +21,7 @@ no secret.
 
 **Our price** is the till's own list price for the unit a tap rings, at the store's till profile, for its walk-in
 customer, with no pricing rule and no price row written: ``ivendnext_mpos.api.v1.item_prices``. ⛔ The service never
-writes a price: it reads Competitor, Item, POS Profile, Bin and System Settings and writes only the app's own checks and index.
+writes a price: it reads Competitor, Item, POS Profile, Bin, System Settings and the tax set-up (TAX_READS) and writes only the app's own checks and index.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the app's user), IVN_HANDHELD_SECRET and IVN_DESK_SECRET
@@ -84,7 +84,7 @@ READ_S = 6.0
 CONTEXT_SKEW_S = 60
 SESSION_S = 12 * 3600                # the page's own session: a shift, so checks kept on the device still go
 SESSION_TAG = b"cpc-session|"        # what a session's signature covers besides its body: never a context's bytes
-KEEP_S = 300                         # a store's till profile, the competitor list
+KEEP_S = 300                         # a store's till profile and its tax set-up, the competitor list
 ZONE_KEEP_S = 3600
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 SEARCH_MAX = 20
@@ -102,6 +102,18 @@ NO_STORE = "Pick your store first."
 NO_COMPETITOR = "Pick the competitor first."
 GONE_COMPETITOR = "This competitor is no longer on the list. Pick the competitor again."
 NOT_FOUND = "No item with this code. Search for it by name, or type their price: the code is kept."
+MODES = "custom_mpos_service_modes"     # a POS Profile's service modes
+TAX_READS = ("Sales Taxes and Charges Template", "Item Tax Template", "Item Group", "Warehouse")
+# what the service asks for of each record, by name, so nothing else of it leaves the site (an item's suppliers and customers'
+# own codes, a warehouse's address and phone): (its fields, its table, the table's fields)
+ITEM = (("item_name", "stock_uom", "sales_uom", "has_serial_no", "custom_is_weighted_item", "item_group", "valuation_rate"),
+        "uoms", ("uom", "conversion_factor"))
+OWN_TAX = ("item_tax_template", "tax_category", "valid_from", "minimum_net_rate", "maximum_net_rate", "custom_warehouse")
+ASKED = {"Item": ((), "taxes", OWN_TAX), "Item Group": (("parent_item_group",), "taxes", OWN_TAX),
+         "Warehouse": (("custom_item_tax_template",), "", ()),
+         "Item Tax Template": (("company", "disabled"), "taxes", ("tax_type", "tax_rate", "not_applicable")),
+         "Sales Taxes and Charges Template": ((), "taxes", ("charge_type", "account_head", "rate", "included_in_print_rate"))}
+NO_TAX_READ = "the app may not read your taxes yet: update it in the App library"
 NOT_FOUND_KEPT = "No item with this code in iVendNext: the check is kept with the code, for head office."
 
 
@@ -402,18 +414,111 @@ class Service:
             self._keep(("competitors", site), kept)
         return kept
 
-    def profiles(self, door, site: str) -> dict:
-        """{store: its till profile}: each warehouse an enabled POS Profile sells from (S72's rule: a store is such a
-        warehouse), the first profile by name where a store has several (they share the store's price list)."""
-        kept = self._kept(("profiles", site), KEEP_S)
+    def stores(self, door, site: str) -> dict:
+        """{store: its till profile, and how its till profiles tax a sale}: each warehouse an enabled POS Profile sells from
+        (S72's rule: a store is such a warehouse), the first profile by name where a store has several (they share the
+        store's price list). A tax: (company, its tax template, the tax categories a sale there can have)."""
+        kept = self._kept(("stores", site), KEEP_S)
         if kept is None:
-            rows = door.rows("POS Profile", ["name", "warehouse"], [["disabled", "=", 0]], limit=2000, order_by="name asc")
+            rows = door.rows("POS Profile", ["name", "warehouse", "company", "taxes_and_charges", "tax_category"],
+                             [["disabled", "=", 0]], limit=2000, order_by="name asc")
+            modes: dict = {}
+            try:                                      # eat in, take away: a mode may have a tax category of its own
+                for r in door.rows("POS Profile", ["name", f"{MODES}.tax_category as line_tax_category"], [["disabled", "=", 0]], limit=5000):
+                    modes.setdefault(r["name"], set()).add(r.get("line_tax_category") or "")
+            except TenantError as e:
+                if e.code != 417:                     # a site whose till has no service modes
+                    raise
             kept = {}
             for r in rows:
                 if isinstance(r.get("warehouse"), str) and r["warehouse"]:
-                    kept.setdefault(r["warehouse"], r["name"])
-            self._keep(("profiles", site), kept)
+                    own = r.get("tax_category") or ""
+                    kept.setdefault(r["warehouse"], (r["name"], set()))[1].add(
+                        (r.get("company") or "", r.get("taxes_and_charges") or "", frozenset({own} | (modes.get(r["name"], set()) - {""}))))
+            self._keep(("stores", site), kept)
         return kept
+
+    def profiles(self, door, site: str) -> dict:
+        """{store: its till profile}."""
+        return {store: name for store, (name, _) in self.stores(door, site).items()}
+
+    @staticmethod
+    def record(door, doctype: str, name: str, fields: tuple, table: str = "", columns: tuple = (), every: bool = False) -> dict | None:
+        """``name``'s ``fields``, and its ``table``'s rows with ``columns``, each asked for by name; None when there is none.
+        A site can leave a field the role may not read out of its answer without a word: with ``every``, that is a refusal."""
+        got = door.rows(doctype, ["name", *fields, *(f"{table}.{c} as line_{c}" for c in ("idx", *columns) if table)], [["name", "=", name]])
+        if not got:
+            return None
+        if every and not {*fields, *(f"line_{c}" for c in ("idx", *columns) if table)} <= set(got[0]):
+            raise TenantError(f"GET {doctype} -> a field left out", 403, "PermissionError")
+        lines = sorted((r for r in got if r.get("line_idx")), key=lambda r: r["line_idx"])     # a record with no line comes once
+        return dict({f: got[0].get(f) for f in ("name", *fields)}, **({table: [{c: r.get(f"line_{c}") for c in columns} for r in lines]} if table else {}))
+
+    def _tax_doc(self, door, site: str, doctype: str, name: str) -> dict:
+        """One record of the retailer's tax set-up, kept a few minutes."""
+        kept = self._kept((doctype, site, name), KEEP_S)
+        if kept is None:
+            try:
+                kept = self.record(door, doctype, name, *ASKED[doctype], every=True)
+            except TenantError as e:
+                if e.code in (403, 417):
+                    raise cpc.Unread(NO_TAX_READ) from None
+                raise
+            if kept is None:
+                raise cpc.Unread(f"{name} is not there any more")
+            self._keep((doctype, site, name), kept)
+        return kept
+
+    def heads(self, door, site: str, company: str) -> list:
+        """The rows of the company's own tax template for a till profile that names none: a Tax Rule may still bring one. When
+        none of the company's templates puts a tax in the price, whichever comes adds nothing to take out; else ``Unread``."""
+        kept = self._kept(("in the price", site, company), KEEP_S)
+        if kept is None:
+            try:
+                kept = door.rows("Sales Taxes and Charges Template", ["name"], [["company", "=", company], ["disabled", "=", 0],
+                                 ["Sales Taxes and Charges", "included_in_print_rate", "=", 1]], limit=1)
+            except TenantError as e:
+                if e.code in (403, 417):
+                    raise cpc.Unread(NO_TAX_READ) from None
+                raise
+            self._keep(("in the price", site, company), kept)
+        if kept:
+            raise cpc.Unread("the store's till profile names no tax template")
+        return []
+
+    def tax(self, door, site: str, store: str, item: dict, price: float, day: str = "") -> float:
+        """The percent of tax in ``price`` at the store on ``day`` (else today), read as its till picks it (``cpc.tax_in``),
+        else ``Unread``."""
+        tills = self.stores(door, site).get(store, ("", ()))[1]
+        ladder, group = [self._tax_doc(door, site, "Item", item["name"])["taxes"]], item.get("item_group")
+        while group and len(ladder) < 20:
+            g = self._tax_doc(door, site, "Item Group", group)
+            ladder.append(g["taxes"])
+            group = g.get("parent_item_group")
+        fallback = self._tax_doc(door, site, "Warehouse", store).get("custom_item_tax_template")
+        templates = {}
+        for name in {r.get("item_tax_template") for rows in ladder for r in rows} | {fallback}:
+            t = self._tax_doc(door, site, "Item Tax Template", name) if name else {}
+            if name and (name == fallback or not int(t.get("disabled") or 0)):
+                templates[name] = {"company": t.get("company"), "taxes": {
+                    r["tax_type"]: 0 if int(r.get("not_applicable") or 0) else cpc.num(r.get("tax_rate")) for r in t["taxes"]}}
+        day, found = day or self.site_now(door, site).date().isoformat(), set()
+        for company, head, categories in tills:
+            rows = self._tax_doc(door, site, "Sales Taxes and Charges Template", head)["taxes"] if head else self.heads(door, site, company)
+            found.add(cpc.tax_in(price, {"company": company, "store": store, "categories": categories, "rows": rows,
+                                         "fallback": fallback}, ladder, templates, day))
+        if len(found) != 1:
+            raise cpc.Unread("the store's tills are taxed differently" if found else "the store has no till profile")
+        return found.pop()
+
+    def margins(self, door, site: str, store: str, item: dict, ours: float, theirs: float, day: str = "") -> tuple[tuple, str]:
+        """(the tax in our price and in theirs, what the check says of it). Their price carries the tax ours does."""
+        try:
+            taxes = tuple(self.tax(door, site, store, item, p, day) if p > 0 else 0.0 for p in (ours, theirs))
+        except cpc.Unread as e:
+            return (None, None), f"{cpc.NO_MARGIN}: {e}."
+        top = max(taxes)
+        return taxes, f"The margins are without the {top:g}% tax in the price." if top and len({t for t in taxes if t}) == 1 else ""
 
     def item(self, door, code: str, units: dict | None = None) -> dict | None:
         """The item a scanned code names (a barcode, a serial number or a batch: the site's own lookup; else the code as an
@@ -422,12 +527,7 @@ class Service:
         name = (hit.get("item_code") if isinstance(hit, dict) else None) or code   # the lookup reads no item code: try it as one
         if units is not None and isinstance(hit, dict) and isinstance(hit.get("uom"), str):
             units["scanned"] = hit["uom"]         # a barcode of its own unit (a 6-pack's code on the item)
-        try:
-            return door.doc("Item", name)
-        except TenantError as e:
-            if e.code == 404:
-                return None
-            raise
+        return self.record(door, "Item", name, *ITEM)
 
     def our(self, door, site: str, store: str, item: dict) -> dict:
         """Our side of a check for one item at one store: the till's own list price for the unit a tap rings, the price
@@ -478,10 +578,13 @@ class Service:
             return dict(cpc.work_out(check.get("their_price"), 0, 0, 1, promotion=promo, not_stocked=none),
                         no_price=0, note=NOT_FOUND_KEPT, worked_out=1)
         o = self.our(door, site, store, item)
+        taxes, says = (None, None), ""
+        if o["cost_unit"] > 0:                       # with no cost there is no margin to speak of
+            taxes, says = self.margins(door, site, store, item, o["our_price"], 0.0 if none else cpc.num(check.get("their_price")))
         f = cpc.work_out(check.get("their_price"), o["our_price"], o["cost_unit"], o["factor"], promotion=promo,
-                         not_stocked=none)
+                         not_stocked=none, taxes=taxes)
         f.update(item=o["item"], item_name=o["item_name"], unit=o["unit"], price_list=o["price_list"],
-                 currency=o["currency"], note=o["note"], worked_out=1)
+                 currency=o["currency"], note=" ".join(x for x in (o["note"], says) if x), worked_out=1)
         return f
 
     def settle(self, door, rec: dict) -> bool:
@@ -517,13 +620,7 @@ class Service:
             return _refused(str(e))
         code = cpc.scan_text(body.get("item")) or ""
         scanned = cpc.scan_text(body.get("scanned")) or ""
-        item = None
-        if code:
-            try:
-                item = door.doc("Item", code)
-            except TenantError as e:
-                if e.code != 404:
-                    raise
+        item = self.record(door, "Item", code, *ITEM) if code else None
         if item is None and (scanned or code):
             item = self.item(door, scanned or code)
         now = self.site_now(door, site)
@@ -585,11 +682,7 @@ class Service:
         for r in rows:
             item = None
             if r.get("item"):
-                try:
-                    item = door.doc("Item", r["item"])
-                except TenantError as e:
-                    if e.code != 404:
-                        raise
+                item = self.record(door, "Item", r["item"], *ITEM)
             elif r.get("scanned"):
                 item = self.item(door, r["scanned"])
             stamp = str(r.get("checked_at") or "")[:19]
@@ -605,6 +698,36 @@ class Service:
             self.settle(door, rec)
             done += 1
         return done
+
+    def work_out_margins(self, door, site: str) -> int:
+        """Checks of a version before 0.2, whose margins counted the tax in the price, and those saved since then before the
+        site gave the app its tax reads: their margins worked out again from
+        the prices and cost they keep, with the tax of the day they arrived. A site not updated yet has no *Margin worked out* to ask by (417): left alone."""
+        try:
+            rows = door.rows(cpc.CHECK, ["name", "store", "item", "our_price", "their_price", "cost", "note", "creation", "modified"],
+                             [["margin_known", "=", 0], ["cost", ">", 0]], limit=WORK_MAX, order_by="creation asc",
+                             or_filters=[["our_margin", "!=", 0], ["margin_at_theirs", "!=", 0], ["note", "like", f"%{NO_TAX_READ}%"]])
+        except TenantError as e:
+            if e.code == 417:
+                return 0
+            raise
+        for r in rows:
+            item = self.record(door, "Item", r["item"], *ITEM)
+            (ours, theirs), says = self.margins(door, site, r["store"], item, cpc.num(r["our_price"]), cpc.num(r["their_price"]),
+                                                  str(r.get("creation") or "")[:10]) \
+                if item else ((None, None), f"{cpc.NO_MARGIN}: the item is not there any more.")
+            if NO_TAX_READ in says:                               # still refused: every one would be, each hour
+                return 0
+            noted = (r.get("note") or "").replace(f"{cpc.NO_MARGIN}: {NO_TAX_READ}.", "").strip()
+            f = cpc.work_out(r["their_price"], r["our_price"], r["cost"], 1, promotion=False, not_stocked=False, taxes=(ours, theirs))
+            try:
+                door.update(cpc.CHECK, r["name"], {"our_margin": f["our_margin"] or 0, "margin_at_theirs": f["margin_at_theirs"] or 0,
+                                                   "margin_known": f["margin_known"], "modified": r["modified"],
+                                                   "note": " ".join(x for x in (noted, says) if x)})
+            except TenantError as e:
+                if e.kind != "TimestampMismatchError":
+                    raise
+        return len(rows)
 
     def weeks(self, door, site: str) -> list[str]:
         since = (self.site_now(door, site) - datetime.timedelta(hours=LOOK_BACK_H)).strftime("%Y-%m-%d %H:%M:%S")
@@ -640,7 +763,7 @@ class Service:
     def pass_all(self, seconds: float = 900) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
         out = {}
-        claimed = function.Claimed(self.store, seconds) if self.app else None
+        claimed, end = function.Claimed(self.store, seconds) if self.app else None, self.clock() + seconds * 0.8   # the rest is for the indexes
         for site in (claimed.sites() if claimed else [self.site]):
             try:
                 _, door = self.retailer(site, "handheld")
@@ -648,14 +771,19 @@ class Service:
                     out[site] = {"state": "not_set_up"}
                     continue
                 worked, rounds = 0, 0
-                while rounds < WORK_ROUNDS:            # a partner's feed of a whole catalogue: WORK_MAX at a time
+                while rounds < WORK_ROUNDS and self.clock() < end:            # a partner's feed of a whole catalogue: WORK_MAX at a time
                     n = self.work_out_others(door, site)
                     worked, rounds = worked + n, rounds + 1
                     if n < WORK_MAX:
                         break
                 weeks = self.weeks(door, site)
-                out[site] = {"worked_out": worked, "weeks": len(weeks),
-                             "index_rows": sum(self.index_week(door, w) for w in weeks)}
+                out[site] = {"worked_out": worked, "weeks": len(weeks), "index_rows": sum(self.index_week(door, w) for w in weeks),
+                             "margins_again": 0}
+                for _ in range(WORK_ROUNDS):               # after the index: an old check that will not save holds nothing up
+                    n = self.work_out_margins(door, site)
+                    out[site]["margins_again"] += n
+                    if n < WORK_MAX or self.clock() > end:
+                        break
             except TenantError as e:
                 out[site] = {"error": str(e)}
             finally:
