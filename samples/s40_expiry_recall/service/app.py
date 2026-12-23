@@ -619,23 +619,31 @@ class Service:
 
     def schedules(self, door, field: str, codes: set) -> dict:
         """item → its schedule field and nothing else of its record (its costs, suppliers and customers' codes stay on the
-        site); ``{}`` for an item with no such field. iVendNext leaves a table, or a field it does not have, out of a list
-        read; a table's rows are asked for by their own two fields, which it refuses (417) where there is no such table."""
+        site); nothing where items have no such field, or it is a table that names no schedule. iVendNext leaves a table out of a
+        list read, so its rows are asked for by their own columns, and it refuses (417) a column that is not there: a table
+        may have no ``effective_from``."""
         if not codes or not field.isidentifier():       # "a_table.its_column" would bring another field's values
             return {}
-        docs = {r["name"]: {field: r[field]} if field in r else {} for r in _in(door, "Item", ["name", field], codes)}
-        if not codes <= set(docs):
-            raise TenantError("GET Item -> not every item may be read", 403)
-        if not any(docs.values()):
+        for columns in ([field], [f"{field}.schedule", f"{field}.effective_from"], [f"{field}.schedule"]):
             try:
-                rows = _in(door, "Item", ["name", f"{field}.schedule", f"{field}.effective_from"], codes)
+                rows = _in(door, "Item", ["name", *columns], codes)
             except TenantError as e:
                 if e.code != 417:
                     raise
-                return docs
+                if columns == [field]:
+                    return {}
+                continue
+            if not codes <= {r["name"] for r in rows}:
+                raise TenantError("GET Item -> not every item may be read", 403)
+            if columns == [field]:
+                if any(field in r for r in rows):
+                    return {r["name"]: {field: r.get(field)} for r in rows}
+                continue
+            docs = {}
             for r in rows:                              # one row a schedule; an item with none comes once, blank
-                docs[r["name"]].setdefault(field, []).append({k: r.get(k) for k in ("schedule", "effective_from")})
-        return docs
+                docs.setdefault(r["name"], {field: []})[field].append({k: r.get(k) for k in ("schedule", "effective_from")})
+            return docs
+        return {}
 
     def check_disposal(self, door, ctx: dict) -> dict:
         fields = ctx["fields"]
@@ -649,7 +657,7 @@ class Service:
         today = recall.today_at(settings.get("hours_from_utc"), self.now)
         rec_name = fields.get(recall.f("disposal_record"))
         bl, got, docs = self._witness_reads(door, settings, lines)
-        record, used, locked, states = None, {}, True, set()
+        record, used, locked = None, {}, True
         if rec_name:
             try:
                 record = door.doc(recall.t("Disposal Record"), rec_name)
@@ -670,8 +678,7 @@ class Service:
             rule = door.rows("Retail Save Rule", ["name", "enabled", "mode", "states", "locked_fields", "bypass_roles"],
                              [["rule_name", "=", f"{recall.PREFIX} {recall.LOCK_RULE}"]])
             locked = any(recall.lock_holds(r) for r in rule)
-            states = {s for r in rule for s in recall.lines(r.get("states"))}
-        problems = recall.judge_disposal(fields, docs, got, bl, record, settings, today, used, locked, states)
+        problems = recall.judge_disposal(fields, docs, got, bl, record, settings, today, used, locked)
         if not erp:
             return recall.disposal_answer(problems)
         # the ERP connector's own entry (SAP's receipts and disposals arrive as stock entries, in the background): its

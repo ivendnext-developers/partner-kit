@@ -661,11 +661,9 @@ def lock_holds(rule: dict | None) -> bool:
         and not lines(rule.get("bypass_roles"))
 
 
-def visit_recorded(rec: dict | None, states=()) -> bool:
-    """The regulator's visit is on the record, in *Visit recorded* or in a later state of the customer's own that the save
-    rule locks too (``states``: the rule's)."""
-    return isinstance(rec, dict) and (rec.get("workflow_state") == f"{PREFIX} Visit recorded" or rec.get("workflow_state") in states) \
-        and all(str(rec.get(k) or "").strip() for k in ("officer_name", "authority", "visit_date", "signed_form"))
+def visit_recorded(rec: dict | None) -> bool:
+    return isinstance(rec, dict) and rec.get("workflow_state") == f"{PREFIX} Visit recorded" and all(
+        str(rec.get(k) or "").strip() for k in ("officer_name", "authority", "visit_date", "signed_form"))
 
 
 def stage(rec: dict | None) -> str:
@@ -686,8 +684,7 @@ def bad_lots(lots, batches: dict, on: datetime.date) -> list[str]:
 
 
 def judge_disposal(fields: dict, item_docs: dict, batches: dict, bundle_lots: dict, record: dict | None,
-                   settings: dict, today: datetime.date, used: dict | None = None, locked: bool = True,
-                   states=()) -> list[str]:
+                   settings: dict, today: datetime.date, used: dict | None = None, locked: bool = True) -> list[str]:
     """The stock entry's problems (empty: it may submit). A line of a witnessed item is a DISPOSAL when the entry is a
     Material Issue, or when it takes stock out of a quarantine store, or a lot that is blocked or past its date, to
     anywhere but a quarantine store (a transfer to a scrap store, a repack, a consumption). A disposal names a Disposal
@@ -744,7 +741,7 @@ def judge_disposal(fields: dict, item_docs: dict, batches: dict, bundle_lots: di
         if not rec_name:
             out.append(f"Row {i}: {code} is disposed of only with the regulator's visit. Name its Disposal Record.")
             continue
-        if not visit_recorded(record, states):
+        if not visit_recorded(record):
             own = stage(record) not in ("", VISIT)         # a step the customer added: its people take the next one
             out.append(f"Row {i}: Disposal Record {rec_name} " + (f"is at {stage(record)}: stock leaves only at {VISIT}." if own else
                                                                   "has no regulator's visit recorded yet."))
@@ -843,12 +840,12 @@ def prepare_answer(records: list, record_type: str) -> dict:
     holds says both, and says when its visit is recorded."""
     first = records[0][0]
     words = [f"{first} is open: its visit is recorded, so press Make stock entry." if records[0][6] == VISIT else
-             f"{first} is open, at {records[0][6]}: take its next step under Actions." if records[0][6] else
+             f"{first} is open, at {records[0][6]}: Make stock entry shows only at {VISIT}." if records[0][6] else
              f"{first} is open: set each line's count to what was destroyed (the counts lock at Record the visit), "
              "record the regulator's visit, then press Make stock entry."]
     made = [f"{n} ({s}: {_lots_words(ls)})" for n, s, ls, new, *_ in records if new]
     kept = [f"{n} ({s}" + (f": lists {units(a)}, the store now holds {units(b)}" if abs(a - b) > 1e-9 else "")
-            + (f"; {seen[0].lower()}{seen[1:]}" if seen else "") + ")"
+            + (f"; {'visit recorded' if seen == VISIT else f'at {seen}'}" if seen else "") + ")"
             for n, s, _, new, a, b, seen in records if not new]
     if made:
         words.append("Prepared " + ", ".join(made) + ".")

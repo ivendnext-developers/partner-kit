@@ -481,16 +481,25 @@ class OnlyTheSchedule(unittest.TestCase):
             with self.subTest(name):
                 shop, svc = self.shop_with("table")
                 shop.settings["schedule_field"] = name
+                shop.columns = {"customer_items": ("customer_name", "ref_code")}
                 for out in self.both(svc, [{}]):
                     self.assertIn(f"cannot read TRAM's schedules (no field {name})", out["reason"])
                 self.assertNotIn("Weaverbird", str(shop.item_answers))
 
-    def test_s4_a_table_that_names_no_schedule_lists_nothing(self):
+    def test_s4_a_table_that_names_no_schedule_is_refused_in_words(self):
         shop, svc = self.shop_with("table")
         shop.settings["schedule_field"] = "customer_items"
         shop.columns = {"customer_items": ("customer_name", "ref_code")}
-        self.assertEqual(self.both(svc, [{}]), ({"verdict": "allow"},) * 2)
+        for out in self.both(svc, [{}]):
+            self.assertIn("cannot read TRAM's schedules (no field customer_items)", out["reason"])
         self.assertNotIn("Weaverbird", str(shop.item_answers))
+
+    def test_s4b_a_table_with_no_first_day_lists_its_schedules(self):
+        shop, svc = self.shop_with("table")
+        shop.items["TRAM"]["pp_rxc_schedules"] = [{"schedule": "CD Schedule 2"}]
+        shop.columns = {"pp_rxc_schedules": ("schedule",)}
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+        self.assertEqual(self.both(svc, [{"item_code": "PARA", "batch_no": "PARA-A"}]), ({"verdict": "allow"},) * 2)
 
     def test_s5_an_item_the_app_may_not_read_is_refused_in_words(self):
         shop, svc = self.shop_with("table")
@@ -504,6 +513,19 @@ class OnlyTheSchedule(unittest.TestCase):
         self.assertEqual(self.both(svc, [{}]), ({"verdict": "allow"},) * 2)
         shop.settings["witness_schedules"] = "CD\nPOM"
         self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+        shop.items["TRAM"]["pp_rxc_schedules"][1]["effective_from"] = day(-1)       # the second row of the item, in force
+        shop.settings["witness_schedules"] = "CD"
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+
+    def test_s8_a_site_that_does_not_answer_the_second_read_is_no_missing_field(self):
+        shop, svc = self.shop_with("table")
+        rows = shop.rows
+        def slow(dt, fields, filters):
+            if any("." in f for f in fields) and dt == "Item":
+                raise app.TenantError("GET Item -> TimeoutError")
+            return rows(dt, fields, filters)
+        shop.rows = slow
+        self.assertEqual(call(svc, "/check/count", check_body("Stock Reconciliation", count([{}])))[0], 502)     # the check's down answer
 
     def test_s7_a_long_entry_is_read_in_pieces_a_site_accepts(self):
         shop, svc = self.shop_with("table")
@@ -515,8 +537,7 @@ class OnlyTheSchedule(unittest.TestCase):
 
 
 class ARetailersOwnStep(unittest.TestCase):
-    """The workflow is the customer's to change: a state of their own before the visit holds the stock, and one after it does
-    not undo the visit where the save rule locks that state too."""
+    """The workflow is the customer's to change: stock leaves only at *Visit recorded*, never from a state of their own."""
     OWN = "Area manager checked"
 
     def setUp(self):
@@ -533,14 +554,9 @@ class ARetailersOwnStep(unittest.TestCase):
         self.assertEqual(self.check(), {"verdict": "refuse", "reason": "Row 1: Disposal Record DSP-00001 is at Area manager "
                                                                        "checked: stock leaves only at Visit recorded."})
 
-    def test_o2_a_state_after_the_visit_that_the_rule_locks_too_keeps_the_visit(self):
+    def test_o2_nor_when_the_save_rule_locks_that_state_too(self):
+        """Its counts may not change while it waits, and still nothing leaves before the customer's own people have agreed."""
         self.shop.lock_rule_edit = {"states": f"PP RCL Visit recorded\n{self.OWN}"}
-        self.assertEqual(self.check(), {"verdict": "allow"})
-        self.shop.get_own("Disposal Record", "DSP-00001")["signed_form"] = ""       # the visit itself is still needed
-        self.assertEqual(self.check()["verdict"], "refuse")
-
-    def test_o3_a_rule_switched_off_locks_no_state(self):
-        self.shop.lock_rule_edit = {"states": f"PP RCL Visit recorded\n{self.OWN}", "enabled": 0}
         self.assertEqual(self.check()["verdict"], "refuse")
 
 

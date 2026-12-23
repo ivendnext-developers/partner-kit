@@ -167,7 +167,7 @@ class FakeTenant:
         if doctype == "Item":
             if name not in self.items:
                 raise app.TenantError("GET -> HTTP 404", 404)
-            return dict(copy.deepcopy(self.items[name]), name=name)
+            return {"name": name, **{k: copy.deepcopy(v) for k, v in self.items[name].items() if v is not None}}
         if (doctype, name) in self.own:         # a record read leaves empty fields out
             return {k: copy.deepcopy(v) for k, v in self.own[(doctype, name)].items() if v is not None}
         raise app.TenantError("GET -> HTTP 404", 404)
@@ -210,19 +210,21 @@ class FakeTenant:
         return copy.deepcopy(out)
 
     def _item_rows(self, fields):
-        """A list read of items as release 26.12.0 answers it (measured): a field asked for that is a table, or that no item
-        has, is left out; a table's columns (``table.column``) come one row a table row, blank for an item with none, a column
-        the table does not have left out; ``x.column`` where ``x`` is no table is refused (417)."""
-        has = {f for v in self.items.values() for f in v} | {"has_expiry_date", "has_batch_no", "stock_uom", "pp_rcl_min_shelf_days",
-                                                             "pp_rcl_shelf_life_exempt"}
+        """A list read of items as release 26.12.0 answers the app's own user (measured): a field asked for that is a table is left
+        out, and one that no item has is refused (417); a table's columns (``table.column``) come one row a table row, blank for an item with none; a column
+        the table does not have, and ``x.column`` where ``x`` is no table, are refused (417)."""
+        has = {f for v in self.items.values() for f in v} | {"has_expiry_date", "has_batch_no", "stock_uom", f"{self.p}_min_shelf_days",
+                                                             f"{self.p}_shelf_life_exempt"}
         tables = {f for v in self.items.values() for f, x in v.items() if isinstance(x, list)} | self.tables
+        if any("." not in f and f not in has for f in fields):
+            raise app.TenantError("GET Item -> HTTP 417", 417, "ValidationError")
         out = []
         for name, v in self.items.items():
             row = {"name": name, **{f: v.get(f) for f in fields if "." not in f and f in has and f not in tables}}
             deep = [f.split(".") for f in fields if "." in f]
-            if any(t not in tables for t, _ in deep):
+            if any(t not in tables or c not in self.columns.get(t, ("schedule", "effective_from")) for t, c in deep):
                 raise app.TenantError("GET Item -> HTTP 417", 417, "ValidationError")
-            cols = [c for t, c in deep if c in self.columns.get(t, ("schedule", "effective_from"))]
+            cols = [c for _, c in deep]
             for r in (v.get(deep[0][0]) if deep else None) or [{}]:
                 out.append(dict(row, **{c: r.get(c) for c in cols}))
         return out

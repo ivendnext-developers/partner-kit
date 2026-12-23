@@ -435,9 +435,9 @@ class Disposal(unittest.TestCase):
         self.shop.get_own("Disposal Record", "DSP-00001")["workflow_state"] = "Area manager checked"
         code, out = self.prepare()
         self.assertEqual(sum(1 for dt, _ in self.shop.own if dt == DISPOSAL), 1)
-        self.assertEqual(out["message"]["body"], "DSP-00001 is open, at Area manager checked: take its next step under Actions. "
-                                                 f"Already prepared, its stock entry not yet made: DSP-00001 ({QUAR}; "
-                                                 "area manager checked).")
+        self.assertEqual(out["message"]["body"], "DSP-00001 is open, at Area manager checked: Make stock entry shows only at "
+                                                 f"Visit recorded. Already prepared, its stock entry not yet made: DSP-00001 ({QUAR}; "
+                                                 "at Area manager checked).")
 
     def test_p3_each_quarantine_store_gets_its_own_record_for_its_own_stores_disposal_check(self):
         self.shop.warehouses["Quarantine 2 - ICG"] = "iStore"
