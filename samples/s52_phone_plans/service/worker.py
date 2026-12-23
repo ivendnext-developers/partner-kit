@@ -38,19 +38,7 @@ from shop import Duplicate, ShopError  # noqa: E402
 PASS_DEADLINE_S = 25
 
 
-def catalogue_of(tel, kept: dict) -> list[dict]:
-    """The telecom company's plans, asked once a pass (``kept``). When it does not answer, each sale of the pass waits."""
-    if "plans" not in kept:
-        try:
-            kept["plans"] = tel.plans()
-        except telecom.TelecomDown as e:
-            kept["plans"] = e
-    if isinstance(kept["plans"], Exception):
-        raise kept["plans"]
-    return kept["plans"]
-
-
-def activate_sale(svc, t, s: dict, sale: str, site: str = "-", kept: dict | None = None) -> list[dict]:
+def activate_sale(svc, t, s: dict, sale: str, site: str = "-", catalogue: list | None = None) -> list[dict]:
     """Activate every plan line the customer took with one paid sale or hand-over; returns what happened to each. The telecom company's idempotency key is
     the retailer's site and the sale line, so two retailers' sales of the same name are never one activation, whatever
     way a real telecom company scopes its keys."""
@@ -58,8 +46,12 @@ def activate_sale(svc, t, s: dict, sale: str, site: str = "-", kept: dict | None
     if not inv or not plans.handed_over(inv):
         return []
     tel = svc.telecom(s, timeout=float(svc.conf.get("TEL_ACTIVATE_TIMEOUT") or 10))
-    work = plans.activation_work(inv, s, catalogue_of(tel, {} if kept is None else kept))
+    work = plans.activation_work(inv, s, tel.plans() if catalogue is None else catalogue)
     act, done = f"{svc.prefix} Activation", []
+    # a hand-over names its order, or the sale it was paid for on: versions before 0.3.0 activated the plan there
+    first = [inv[f] for f in ("custom_pos_recall_reference", "custom_deliver_against") if inv.get(f)]
+    before = {r["plan"] for r in t.list(act, [["sale", "in", first], ["status", "=", "Activated"]], ["plan"])} if work and first else set()
+    work = [w for w in work if w["plan"] not in before]
     for w in work:
         row = t.get(act, w["key"])
         if row and row.get("status") in ("Activated", "Failed"):
@@ -89,11 +81,11 @@ def activate_sale(svc, t, s: dict, sale: str, site: str = "-", kept: dict | None
     return done
 
 
-def sync_prices(svc, t, s: dict) -> dict:
+def sync_prices(svc, t, s: dict, catalogue: list | None = None) -> dict:
     """The plans' prices on the retailer's price list, from the telecom company's catalogue for this account."""
     if not s["price_list"]:
         return {"skipped": "no price list in the settings"}
-    catalogue = svc.telecom(s, timeout=10).plans()
+    catalogue = svc.telecom(s, timeout=10).plans() if catalogue is None else catalogue
     ours = {r["name"] for r in t.list("Item", [["item_group", "=", s["plan_group"]]], ["name"])} if s["plan_group"] else set()
     catalogue = [p for p in catalogue if p["code"] in ours]   # only the retailer's plan items: never another price on its list
     codes = [p["code"] for p in catalogue]
@@ -116,12 +108,10 @@ def sync_prices(svc, t, s: dict) -> dict:
     return {"prices_written": wrote, "prices_refused": refused}
 
 
-def handler(svc, t, site: str = "-"):
-    kept: dict = {}
-
+def handler(svc, t, site: str = "-", catalogue: list | None = None):
     def handle(ev: dict, _db):
         if ev.get("doc_type") == "POS Invoice" and ev.get("event") == "sale.booked":
-            return activate_sale(svc, t, svc.settings(t), ev["doc_name"], site, kept)
+            return activate_sale(svc, t, svc.settings(t), ev["doc_name"], site, catalogue)
         return None                      # every other event: marked done unread
     return handle
 
@@ -134,13 +124,16 @@ def state_dir(svc, site: str) -> str:
 
 
 def one_pass(svc, who: dict) -> dict:
-    """One retailer: its feed, then its prices."""
+    """One retailer: its feed, then its prices. The telecom company's plans are asked for once, first: while it does not
+    answer, the pass ends here and the sales wait in the feed."""
     t = svc.shop(who, timeout=20)
+    s = svc.settings(t)
+    catalogue = svc.telecom(s, timeout=10).plans()
     feed = F.DoorFeed(F.Api(who["url"], who["key"], who["secret"]))
     seen = F.Store(os.path.join(state_dir(svc, who["site"]), "feed.sqlite"))
     site = who["site"] if who["site"] != "-" else who["url"].split("://", 1)[-1]     # one retailer: its address's host
-    out = {"feed": F.poll(feed, seen, handler(svc, t, site))}
-    out.update(sync_prices(svc, t, svc.settings(t)))
+    out = {"feed": F.poll(feed, seen, handler(svc, t, site, catalogue))}
+    out.update(sync_prices(svc, t, s, catalogue))
     return out
 
 

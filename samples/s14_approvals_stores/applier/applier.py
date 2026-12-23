@@ -53,6 +53,7 @@ FOUR_WEEKS = 28
 ROLLOUT_DAYS = 30
 NET = "On Net Total"
 UNREAD = "The margin could not be worked out without tax"
+NO_COST = "The item has no cost on a buying price list, so it has no margin."
 NO_SALE = "no sale yet shows whether these prices include tax"
 # A sale's own tax rows, one answer row each: no customer's name, no amount
 TAX_ROWS = ["name", "company", "tax_category", "set_warehouse", "taxes.charge_type", "taxes.account_head", "taxes.rate",
@@ -360,8 +361,8 @@ class Applier:
 
     def figures(self, req: dict, item: dict, today: str, approved: bool = False) -> tuple[dict, str]:
         """Price now, cost, margin, units in the last four weeks and the margin change at those units, both margins
-        without the tax in the price, and which of the two is not known; and what the request says of that tax ("" when
-        the price holds none)."""
+        without the tax in the price, and which of the two is not known; and what the request says of that tax, or of a
+        missing cost ("" when there is nothing to say)."""
         rate = D(req.get("new_rate"))
         plist = req["price_list"]
         currency = (self.door.doc("Price List", plist) or {}).get("currency")
@@ -382,8 +383,8 @@ class Applier:
                 says = f"The margin is without the {pct(tax)}% tax in the price." if tax else ""
             except Unread as e:
                 says = f"{UNREAD}: {e}. Check it by hand before you approve."
-            if cost is None:                                     # no margin to speak of: the item has no cost
-                says = ""
+        if cost is None:
+            says = NO_COST
         out = {"price_now": money(now), "cost": money(cost), "margin_pct": money(margin_pct(net, cost)),
                "units_4w": money(units, 3),
                "margin_change": money((net - net_now) * units) if net is not None and net_now is not None else None}
@@ -410,43 +411,39 @@ class Applier:
 
     def ordered(self, req: dict, since: str, today: str) -> Decimal:
         """Units of the item on the orders placed at the request's store's till in those days, each order once: as it stands
-        now, on the day it was first placed, less what was cancelled. An order changed or cancelled today is read too."""
+        now, on the day it was first placed, less what was cancelled (at any till: a store's other counter may cancel it). An
+        order changed or cancelled today is read too."""
         def orders(fields: list, where: list) -> list[dict]:
             return self.door.rows("POS Invoice", fields, [["docstatus", "=", 1], ["transaction_mode", "=", "Order"], *where])
 
         def named(fields: list, field: str, names, *where) -> list[dict]:
-            return [r for part in parts(names) for r in orders(fields, [[field, "in", part], ["is_return", "=", 0], *where])]
+            return [r for part in parts(names) for r in orders(fields, [[field, "in", part], *where])]
+
+        item, lately = ["POS Invoice Item", "item_code", "=", req["item"]], ["posting_date", ">=", since]
 
         units: dict[str, Decimal] = {}
         placed: dict[str, str] = {}
         before: dict[str, str] = {}                      # the order one replaced (or its quotation) -> the order as it is now
-        cancelled: list[tuple[str, Decimal]] = []
-        for r in orders(["name", "posting_date", PREVIOUS, "is_return", "return_against", "items.stock_qty"],
-                        [["POS Invoice Item", "item_code", "=", req["item"]], ["pos_profile", "=", req["store"]],
-                         ["posting_date", ">=", since]]):
-            qty = D(r.get("stock_qty")) or Decimal(0)
-            if int(r.get("is_return") or 0):
-                cancelled.append((r.get("return_against") or "", qty))
-                continue
-            units[r["name"]] = units.get(r["name"], Decimal(0)) + qty
+        for r in orders(["name", "posting_date", PREVIOUS, "items.stock_qty"],
+                        [item, ["pos_profile", "=", req["store"]], ["is_return", "=", 0], lately]):
+            units[r["name"]] = units.get(r["name"], Decimal(0)) + (D(r.get("stock_qty")) or Decimal(0))
             placed[r["name"]] = day(r.get("posting_date"))
             if r.get(PREVIOUS):
                 before[r[PREVIOUS]] = r["name"]
         # a later order took its place, with or without this item (its day keeps the site from reading every sale ever rung)
-        for r in named([PREVIOUS], PREVIOUS, units, ["posting_date", ">=", since]):
+        for r in named([PREVIOUS], PREVIOUS, units, ["is_return", "=", 0], lately):
             units.pop(r[PREVIOUS], None)
         before = {old: now for old, now in before.items() if now in units}
         while before:                                    # back to the day each was first placed
             earlier = {}
-            for r in named(["name", "posting_date", PREVIOUS], "name", before):
+            for r in named(["name", "posting_date", PREVIOUS], "name", before, ["is_return", "=", 0]):
                 now = before[r["name"]]
                 placed[now] = day(r.get("posting_date"))
                 if r.get(PREVIOUS):
                     earlier[r[PREVIOUS]] = now
             before = earlier
-        for order, qty in cancelled:                     # below 0
-            if order in units:
-                units[order] += qty
+        for r in named(["return_against", "items.stock_qty"], "return_against", units, item, ["is_return", "=", 1], lately):
+            units[r["return_against"]] += D(r.get("stock_qty")) or Decimal(0)                                      # below 0
         return sum((q for n, q in units.items() if since <= placed[n] < today), Decimal(0))
 
     def below_floor(self, req: dict, item: dict, figures: dict) -> str | None:

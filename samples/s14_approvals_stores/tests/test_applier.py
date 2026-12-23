@@ -327,9 +327,11 @@ class StoreUnits(CountedOnce, Base):
     def test_a_cancel_comes_off_its_own_order_only(self):
         self.door.sales.clear()
         s = self.door.sold
-        s("O1", 5, "2026-12-08", "Order"), s("C1", -5, TODAY, "Order", return_against="O1")
+        s("O1", 5, "2026-12-08", "Order"), s("C1", -3, TODAY, "Order", return_against="O1")
+        s("C3", -2, TODAY, "Order", store="Store A, counter 2", return_against="O1", **{self.PREV: "O1"})      # the store's other counter
+        s("O2", 4, "2026-12-08", "Order"), s("C4", -1, TODAY, "Order", return_against="O2", **{self.PREV: "O2"})     # in part: it replaces nothing
         s("X1", 40, "2026-11-01", "Order"), s("C2", -40, "2026-12-01", "Order", return_against="X1")   # its order was never counted
-        self.assertEqual(self.units(), 0)
+        self.assertEqual(self.units(), 3)
 
     def test_an_order_with_the_item_on_two_lines_counts_both(self):
         self.door.sales.clear()
@@ -778,11 +780,11 @@ class TaxInThePrice(Base):
         self.door.item_taxes["MILK"] = {"OTHER": 15}
         self.assertIn(unread + "some of the store's taxes are in the price and some are added to it.", self.raised()[2])
 
-    def test_an_item_with_no_cost_says_nothing_of_a_margin(self):
+    def test_an_item_with_no_cost_says_it_has_no_margin(self):
         self.door.data["Item Price"] = {k: r for k, r in self.door.data["Item Price"].items() if r["price_list"] != "BUY"}
-        self.assertEqual(self.raised(), (None, None, "A change of 8.03% from 24.90."))
+        self.assertEqual(self.raised(), (None, None, "A change of 8.03% from 24.90. " + A.NO_COST))
         self.door.sale([("VAT", 15.0, 1, 0)])
-        self.assertEqual(self.raised(), (None, "78.26", "A change of 8.03% from 24.90."))
+        self.assertEqual(self.raised(), (None, "78.26", "A change of 8.03% from 24.90. " + A.NO_COST))
 
     def test_a_tax_read_at_one_price_only_shows_no_margin(self):
         self.door.sale([("VAT", 15.0, 1, 0)])

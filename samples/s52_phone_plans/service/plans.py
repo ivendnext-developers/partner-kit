@@ -137,14 +137,16 @@ def handed_over(invoice: dict) -> list[dict]:
 
 def activation_work(invoice: dict, s: dict, catalogue: list[dict]) -> list[dict]:
     """One piece of work per plan line the customer took with this document: the plan, the phone it goes on, and the line's
-    own key. A plan is a line the telecom company's catalogue names, or one in the settings' item group: a sale rung while
-    that group is blank or wrong is activated all the same."""
+    own key. A plan is a line the telecom company's catalogue names, or one in the settings' item group (but never one of its
+    phones): a sale rung while that group is blank or wrong is activated all the same."""
     taken = handed_over(invoice)
     if not taken:
         return []
     items = invoice.get("items") or []
     plans = {p["code"]: p for p in catalogue}
-    plan_lines = [ln for ln in items if ln.get("item_code") in plans or (s["plan_group"] and ln.get("item_group") == s["plan_group"])]
+    known = {phone for p in catalogue for phone in p.get("phones") or []}
+    plan_lines = [ln for ln in items if ln.get("item_code") in plans or (
+        s["plan_group"] and ln.get("item_group") == s["plan_group"] and ln.get("item_code") not in known)]
     phones = [ln for ln in items if ln not in plan_lines]
     wanted = [ln for ln in plan_lines if ln in taken]
     # one unit per phone sold, each with its own serial number (a line of 2 carries two, one per line of its serial_no)

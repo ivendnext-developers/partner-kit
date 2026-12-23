@@ -407,6 +407,14 @@ class AfterPayment(Base):
         row = self.row(A, "DLV-1:2")
         self.assertEqual((row["plan"], row["serial_no"], len(self.tel.activations)), ("PP-TEL-M", "IMEI-9", 1))
 
+    def test_an_order_an_earlier_version_activated_is_not_activated_again_at_its_hand_over(self):
+        t = self.shop(A)
+        for n, f in (("1", "custom_pos_recall_reference"), ("2", "custom_deliver_against")):
+            t.put("PP TEL Activation", f"ORD-{n}:2", activation_key=f"ORD-{n}:2", sale=f"ORD-{n}", plan="PP-TEL-S", status="Activated")
+            paid_sale(t, f"DLV-{n}", mode="Delivery", plans=["PP-TEL-S", "PP-TEL-M"], phones=2, serial="IMEI-1\nIMEI-2")[f] = f"ORD-{n}"
+        self.assertEqual({k: v for k, v in self.feed("DLV-1", "DLV-2")[1].items() if k.startswith("DLV")}, {"DLV-1:3": "Activated", "DLV-2:3": "Activated"})
+        self.assertEqual(len(self.tel.activations), 2)             # the second plan of each, sold with it and never activated
+
     def test_a_sale_paid_now_and_collected_later_is_activated_at_the_hand_over(self):
         t = self.shop(A)
         paid_sale(t, "POS-1", serial="", line_mode="FulFillment")
@@ -421,23 +429,28 @@ class AfterPayment(Base):
         self.assertEqual(self.feed("POS-1")[1], {"POS-1:2": "Activated"})
 
     def test_a_plan_sold_while_the_settings_item_group_is_blank_or_wrong_is_activated(self):
-        for i, group in enumerate(("", "Accessories")):
+        for i, group in enumerate(("", "Accessories", "Phones")):        # Phones: the group its phones are in
             with self.subTest(group):
                 self.shop(A).db["PP TEL Settings"]["Default"]["plan_item_group"] = group
                 paid_sale(self.shop(A), f"POS-{i}")
-                self.assertEqual(self.feed(f"POS-{i}")[1][f"POS-{i}:2"], "Activated")
+                rows = self.feed(f"POS-{i}")[1]
+                self.assertEqual({k: v for k, v in rows.items() if k.startswith(f"POS-{i}")}, {f"POS-{i}:2": "Activated"})
 
-    def test_the_catalogue_is_asked_once_a_pass_and_a_silent_telecom_company_leaves_the_sales_waiting(self):
+    def test_a_pass_asks_for_the_plans_once_and_ends_there_while_the_telecom_company_is_silent(self):
         names = [f"POS-{i}" for i in range(5)]
         for n in names:
             paid_sale(self.shop(A), n)
-        self.faults(down=True)
-        got, rows = self.feed(*names)
-        self.assertEqual((got["failed"], got["handled"], rows, len(self.tel.calls)), (5, 0, {}, 1))
-        self.faults(down=False)
-        self.tel.calls.clear()
-        got, rows = self.feed(*names)
-        self.assertEqual((got["handled"], len(rows)), (5, 5))
+        feed = FakeFeed([{"id": n, "doc_type": "POS Invoice", "doc_name": n, "event": "sale.booked"} for n in names])
+        who = {"site": A, "url": f"https://{A}", "key": "k", "secret": "s"}
+        with mock.patch.object(worker.F, "DoorFeed", lambda api: feed):
+            self.faults(down=True)
+            with self.assertRaises(telecom.TelecomDown):
+                worker.one_pass(self.svc, who)
+            self.assertEqual((feed.backlog(), feed.notes, len(self.tel.calls)), (5, {}, 1))      # no sale is read, none is marked failed
+            self.faults(down=False)
+            self.tel.calls.clear()
+            out = worker.one_pass(self.svc, who)
+        self.assertEqual((out["feed"]["handled"], out["prices_written"], feed.backlog()), (5, 3, 0))
         self.assertEqual(sum(c["path"] == "/v1/plans" for c in self.tel.calls), 1)
 
     def test_a_price_made_for_somebody_is_never_moved(self):
