@@ -20,12 +20,12 @@ WEEKS_MAX = 26                     # an item never asked or counted weighs as on
 REST_DAYS = 14                     # an item asked or counted this lately is not proposed again for its value
 REQUEST_DAYS = 7                   # a request stays on the Handheld this long, and counts dated in it are its results
 RESULT_DAYS = 15                   # a list's results are read again until this long after it was sent (a held count posts late)
-LISTS_HOUR = 2                     # the nightly work runs at this hour on the site's own clock
+LISTS_HOUR = 2                     # the nightly work runs at this hour on the site's own clock, and again the hour after
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 NEGATIVE, VALUE = "Negative stock", "Stock value"
 POSTED, NOT_POSTED, NOT_SENT = "Difference posted", "No difference posted", "Not sent"
-NO_COUNTER = "Name who counts at this store: Counts go to, on the store."
-NOTHING_LEFT = "None of these items can be counted from a list."
+NO_COUNTER = "Nobody is named to count at this store. An Item Manager fills in Counts go to, on the store (Warehouse)."
+NOTHING_LEFT = "None of these items can be counted from a list. Delete this list, and make another if you need one."
 RELEASED_MARK = "Released"
 
 PREFIX = "PP CCP"
@@ -149,7 +149,7 @@ def results(lines: list, counts: list, cleared: bool) -> tuple[list, int]:
     for ln in lines:
         ln = dict(ln)
         if not str(ln.get("result") or "").startswith(NOT_SENT):
-            if ln["item"] in moved:
+            if abs(moved.get(ln["item"], 0.0)) > 1e-9:            # a count put right by the next one is no difference
                 ln["result"], ln["difference"] = POSTED, units(moved[ln["item"]])
                 found.add(ln["item"])
             else:

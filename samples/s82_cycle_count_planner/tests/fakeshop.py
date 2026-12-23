@@ -138,7 +138,7 @@ class Shop:
         self.n += 1
         d = {**body, "name": f"{''.join(w[0] for w in doctype.split())}-{self.n}", "creation": self.local().isoformat(" ")}
         if doctype == SR:
-            d["docstatus"] = 0
+            d["docstatus"], d["posting_date"] = 0, self.local().date().isoformat()       # a draft has a date too
             rows = []
             for ln in body["items"]:
                 it = self.all("Item")[ln["item_code"]]

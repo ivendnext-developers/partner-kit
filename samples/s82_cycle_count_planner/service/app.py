@@ -2,8 +2,9 @@
 """S82 — *Cycle count planner*: the service that proposes each store's weekly count list, puts a released list on the store's
 iVendNext Handheld as a count request, clears the request again and shows which items had a difference (standard library only).
 
-    a schedule ``lists`` (hourly, working at 02:00 on the site's clock): the results of the lists sent lately; then, for each
-                        store that names its counters, the week's list made, or an unreleased older one made afresh.
+    a schedule ``lists`` (hourly, working at 02:00 and 03:00 on the site's clock): for each store that names its counters,
+                        the week's list made, or an unreleased older one made afresh; then the results of the lists sent
+                        lately.
     a schedule ``pass`` (every 15 minutes): each released list becomes one draft Stock Reconciliation with a to-do for each
                         counter (which is what puts it on their Handheld); a request a week old, or replaced by the
                         store's next weekly list, is deleted; its to-dos follow the store's *Counts go to*.
@@ -62,7 +63,8 @@ READ_S = 60.0                        # one call in a pass, where nobody waits: a
 TOGETHER = 4                         # stores or lists worked on at once
 NAMES_BYTES = 2000                   # one read's list of names, as its address holds it: a site refuses a line over 4,094 bytes
 PAGE = int(os.environ.get("CCP_PAGE") or 1000)     # stock rows in one read (a test bench sets fewer)
-KEEP_S = 90                          # nothing new is started this long before the run's time ends
+KEEP_S = 90                          # nothing new is started this long before the run's time ends, for the work begun
+NEVER = float("inf")
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (S71's)
 TODO, REQUEST, ROW = "ToDo", "Stock Reconciliation", "Stock Reconciliation Item"
 FLAGS = ["has_serial_no", "has_batch_no", "disabled", "end_of_life", "is_customer_provided_item"]
@@ -244,14 +246,15 @@ class Service:
 
     # ---- once a night ----
 
-    def lists_site(self, door, seconds: float = 900, now: bool = False) -> dict:
-        """The nightly work: the results of the lists sent lately, then each store's list for the week. The schedule calls
-        it every hour; it works at LISTS_HOUR on the site's own clock, or ``now`` (a run by hand)."""
+    def lists_site(self, door, stop: float = NEVER, now: bool = False) -> dict:
+        """The nightly work: each store's list for the week, then the results of the lists sent lately. The schedule calls
+        it every hour; it works at LISTS_HOUR on the site's own clock and again the hour after, for a store that failed or
+        was left for later (and the night the clocks skip an hour), or ``now`` (a run by hand). Nothing new is started
+        after ``stop``."""
         clock, first = self.clock(door)
-        if not now and clock.hour != ccp.LISTS_HOUR:
+        if not now and clock.hour not in (ccp.LISTS_HOUR, ccp.LISTS_HOUR + 1):
             return {"state": "not_the_hour"}
-        stop = time.monotonic() + max(0.0, seconds - KEEP_S)
-        out = {"results": self.results(door, clock, stop), "made": 0, "afresh": 0, "waiting": 0, "done": 0, "nothing": 0,
+        out = {"made": 0, "afresh": 0, "waiting": 0, "done": 0, "nothing": 0,
                "failed": 0, "later": 0}
         stores = {n: s for n, s in self.stores(door).items() if not s["disabled"]}
         week = ccp.week_start(clock.date(), first)
@@ -264,7 +267,7 @@ class Service:
         def one(store):
             def run():
                 if time.monotonic() > stop:
-                    return "later"             # the next night makes it
+                    return "later"             # the next hour, or the next night, makes it
                 mine = waiting.get(store) or []
                 stale = [r for r in mine if r["workflow_state"] == ccp.PROPOSED and (ccp.day(r.get("week_of")) or week) < week]
                 if mine and not (len(mine) == len(stale) == 1):
@@ -287,6 +290,7 @@ class Service:
 
         for kind in self.first_alone([one(s) for s in sorted(stores)]):
             out[kind] += 1
+        out["results"] = self.results(door, clock, stop)
         return out
 
     def propose(self, door, store: str, many: int, today: datetime.date) -> list:
@@ -356,8 +360,7 @@ class Service:
 
     # ---- every 15 minutes ----
 
-    def pass_site(self, door, seconds: float = 900) -> dict:
-        stop = time.monotonic() + max(0.0, seconds - KEEP_S)
+    def pass_site(self, door, stop: float = NEVER) -> dict:
         out = {"sent": 0, "refused": 0, "failed": 0, "later": 0}
         todo = door.rows(ccp.LIST, ["name", "store", "problem"], [["released", "is", "set"], ["sent_on", "is", "not set"]],
                          order_by="creation asc")
@@ -390,7 +393,7 @@ class Service:
 
         for kind in self.first_alone([one(r) for r in todo]):
             out[kind] += 1
-        out.update(self.follow(door, clock, stores))
+        out.update(self.follow(door, clock, stores, stop))
         return out
 
     def send(self, door, name: str, store: str, at: dict | None, clock: datetime.datetime) -> str:
@@ -451,7 +454,7 @@ class Service:
             TODO, ["name", "allocated_to", "reference_name", "status"],
             [["reference_type", "=", REQUEST], ["reference_name", "in", b], ["status", "!=", "Cancelled"]]), requests)
 
-    def follow(self, door, clock: datetime.datetime, stores: dict) -> dict:
+    def follow(self, door, clock: datetime.datetime, stores: dict, stop: float) -> dict:
         """The open requests: one a week old, or replaced by its store's next weekly list, is deleted; the rest follow the
         store's *Counts go to*. A to-do its counter closed is left closed: they are done with it."""
         out = {"cleared": 0, "asked": 0, "dropped": 0, "follow_failed": 0}
@@ -467,6 +470,8 @@ class Service:
         for t in self.todos(door, [r["name"] for r in open_]):
             todos.setdefault(t["reference_name"], []).append(t)
         for r in open_:
+            if time.monotonic() > stop:
+                break                                # the next pass does the rest
             if not r.get(link):
                 continue                             # only a request this read says is the app's is ever touched
             of = lists.get(r[link]) or {}
@@ -500,11 +505,15 @@ class Service:
     def pass_all(self, seconds: float = 900, job: str = "pass", by_hand: bool = False) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
         out = {}
+        end = time.monotonic() + seconds - KEEP_S
         claimed = function.Claimed(self.store, seconds, kind=job) if self.app else None
-        for site in (claimed.sites() if claimed else [self.site]):
+        sites = claimed.sites() if claimed else [self.site]
+        for i, site in enumerate(sites):
+            now = time.monotonic()
+            stop = now + max(0.0, end - now) / (len(sites) - i)     # each retailer an equal share of what is left
             try:
                 door = self.door(site, claimed)
-                out[site] = ((self.lists_site(door, seconds, now=by_hand) if job == "lists" else self.pass_site(door, seconds))
+                out[site] = ((self.lists_site(door, stop, now=by_hand) if job == "lists" else self.pass_site(door, stop))
                              if door else {"state": "not_set_up"})
             except TenantError as e:
                 out[site] = {"error": str(e)}

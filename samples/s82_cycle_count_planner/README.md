@@ -6,7 +6,7 @@ A released list becomes one count request: a draft Stock Reconciliation given to
 
 | Where | What happens |
 |---|---|
-| **Count list** (*Proposed*) | once a week at 02:00 on the site's own clock, for each store that names its counters: at most *Items to count a week* items (25 when blank). Not released by the next week, it is made afresh |
+| **Count list** (*Proposed*) | the service looks every night, from 02:00 on the site's own clock, and makes one a week for each store that names its counters: at most *Items to count a week* items (25 when blank). Not released by the next week, it is made afresh |
 | **Count list** (*Released*) | after **Actions** → **Release**, within 15 minutes, the request is on the counters' Handheld and *Sent on* is filled in. If the site refuses it, *Problem* says why in the site's own words, the *Count planners* get an e-mail, and it is tried again every 15 minutes |
 | **Stock Reconciliation** (draft, *Count list* filled) | the request. Every line has a quantity that means nothing and a rate of 0, written out: iVendNext refuses to submit it, for the administrator too. It is deleted after seven days, or once the store's next weekly list is sent |
 | **Count list**, the next morning | *Difference posted* and the units on each item a count changed. Once the request is cleared the others read *No difference posted*: they matched or were not counted, and the app can't tell which |
@@ -69,6 +69,8 @@ The tests: `python3 -m unittest discover -s samples/s82_cycle_count_planner/test
 - It holds no count for approval: iVendNext Handheld posts a count at once.
 - It can't tell an item that matched from one nobody counted: a count with no difference leaves no record.
 - It never asks for items tracked by serial number or batch, disabled, past their end of life or provided by a customer. An item with little stock value may never come up: add it by hand.
+- A list released by mistake is taken back in Desk: someone with stock rights deletes its count request, and then the list can be deleted too. The app doesn't send it again.
+- Requests still open when the app is removed stay behind as drafts nobody can submit: delete the drafts with *Count list* filled first.
 - Two counters named on one store both see the request, and it stays after it is counted: agree in the store who counts it.
 
 ## Make it your own

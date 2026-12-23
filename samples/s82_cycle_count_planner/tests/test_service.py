@@ -62,9 +62,16 @@ class NightTest(Case):
         self.assertEqual((len(self.shop.lists()), self.shop.requests()), (1, []))         # nothing sent until it is released
 
     def test_it_works_at_two_on_the_sites_clock(self):
-        self.on(23, 3)
+        self.on(23, 4)
         self.assertEqual((self.night(), self.shop.lists()), ({"state": "not_the_hour"}, []))
         self.assertEqual(self.svc.lists_site(self.shop, now=True)["made"], 1)
+
+    def test_the_hour_after_mends_what_failed_and_makes_nothing_twice(self):
+        self.shop.broken.add(("POST", ccp.LIST))
+        self.assertEqual(self.night()["failed"], 1)
+        self.shop.broken.clear()
+        self.on(23, 3)
+        self.assertEqual((self.night()["made"], self.night()["waiting"], len(self.shop.lists())), (1, 1, 1))
 
     def test_a_store_that_names_no_counter_gets_none(self):
         self.shop.store("S2")
@@ -375,6 +382,35 @@ class ResultsTest(Case):
         self.assertEqual({k: v for k, v in self.result(r).items() if v[1]}, {"LOW": (ccp.POSTED, "+2")})
         self.assertEqual(r["differences"], 1)
 
+    def test_a_count_the_next_one_puts_right_is_no_difference(self):
+        r = self.sent(23)
+        self.shop.count("S1", "2026-12-23", BIG=7)
+        self.shop.count("S1", "2026-12-24", BIG=10)
+        self.night(25)
+        self.assertEqual((self.result(r)["BIG"], r.get("differences") or 0), (("", ""), 0))
+
+    def test_a_held_count_that_posts_late_still_shows(self):
+        r = self.sent(23)
+        self.on(30, 10)
+        self.go()
+        self.night(31)
+        self.assertEqual(self.result(r)["LOW"], (ccp.NOT_POSTED, ""))
+        self.shop.count("S1", "2026-12-29", LOW=3)                                      # dated in the week, posted on the 1st
+        self.night(32)
+        self.assertEqual((self.result(r)["LOW"], r["differences"]), ((ccp.POSTED, "-1"), 1))
+
+    def test_a_draft_is_never_read_as_a_count(self):
+        r = self.sent(23)                                                                 # its own request is a dated draft
+        self.night(24)
+        self.assertEqual((self.result(r)["BIG"], r.get("differences") or 0), (("", ""), 0))
+        self.shop.delete(SR, self.shop.requests()[0]["name"])
+        draft = self.shop.insert(SR, {"purpose": SR, "items": [{"item_code": "TINY", "warehouse": "S1", "qty": 9, "valuation_rate": 1}]})
+        draft = self.shop.all(SR)[draft["name"]]
+        self.night(28)
+        new = [x for x in self.shop.lists() if not x.get("sent_on")][0]
+        self.assertIn("TINY", [x["item"] for x in new["items"]])                          # nor as the day it was last counted
+        self.assertEqual(draft["docstatus"], 0)
+
     def test_two_counts_of_an_item_add_up_and_another_stores_count_is_not_ours(self):
         r = self.sent(23)
         self.shop.stock("S9", "MID", 5, 50)
@@ -445,6 +481,51 @@ class RetailersStepTest(Case):
         self.shop.release(r["name"])
         self.go()
         self.assertEqual((len(self.shop.requests()), len(self.shop.lists())), (1, 1))
+
+
+class ManyRetailersTest(unittest.TestCase):
+    """The hosted function works for every retailer in one run of 15 minutes at most: a big chain never uses it all up."""
+
+    def test_each_retailer_gets_an_equal_share_of_what_is_left(self):
+        svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=object())
+        at, stops, real = [1000.0], [], (app.time.monotonic, app.function.Claimed)
+
+        class Claimed:
+            def __init__(self, *a, **k):
+                pass
+
+            def sites(self):
+                return ["a", "b", "c"]
+
+            def release(self, site):
+                pass
+
+        def work(door, stop):
+            stops.append(round(stop - 1000))
+            at[0] = stop + 60                                                             # it runs a little over its share
+            return {}
+        app.time.monotonic, app.function.Claimed = (lambda: at[0]), Claimed
+        svc.app, svc.store, svc.door, svc.pass_site = "ivendnext_ccp", None, lambda site, claimed: object(), work
+        try:
+            svc.pass_all(900)
+        finally:
+            app.time.monotonic, app.function.Claimed = real
+        self.assertEqual(stops, [270, 570, 810])           # 810 to share: 270; then 480 for two: 240; then 180 for the last
+
+    def test_nothing_new_is_started_once_the_share_is_used(self):
+        at = datetime.datetime(2026, 12, 23, 2, 10, tzinfo=IST)
+        shop = Shop(lambda: at.timestamp())
+        svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=shop, now=lambda: at.timestamp())
+        shop.store("S1", "ann@s")
+        shop.stock("S1", "BIG", 3, 300)
+        self.assertEqual((svc.lists_site(shop, stop=0)["later"], shop.lists()), (1, []))
+        svc.lists_site(shop)
+        shop.release(shop.lists()[0]["name"])
+        self.assertEqual((svc.pass_site(shop, stop=0)["later"], shop.requests()), (1, []))
+        svc.pass_site(shop)
+        at += datetime.timedelta(days=9)
+        self.assertEqual((svc.pass_site(shop, stop=0)["cleared"], len(shop.requests())), (0, 1))
+        self.assertEqual(svc.pass_site(shop)["cleared"], 1)
 
 
 class SettingsTest(unittest.TestCase):

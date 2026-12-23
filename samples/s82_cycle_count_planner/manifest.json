@@ -252,7 +252,7 @@
    "fieldtype": "Int",
    "label": "Items to count a week",
    "insert_after": "pp_ccp_counters",
-   "description": "How many items the store's weekly list holds. Blank: 25."
+   "description": "How many items the store's weekly list has. 0 or blank: 25."
   },
   {
    "dt": "Stock Reconciliation",
@@ -359,7 +359,7 @@
    "channel": "Email",
    "condition": "doc.problem",
    "subject": "Count list for {{ doc.store }} is not on the Handheld",
-   "message": "<p>The count list {{ doc.name }} for {{ doc.store }} was released, and iVendNext Handheld does not show it yet: {{ doc.problem }}</p><p>Put that right: the list is tried again every 15 minutes. If it can't be put right, delete the list. A store's weekly list comes again the next night.</p>",
+   "message": "<p>The count list {{ doc.name }} for {{ doc.store }} was released, and iVendNext Handheld does not show it yet: {{ doc.problem }}</p><p>The list is tried again every 15 minutes, so it goes out by itself once the reason is gone. A list that will never go can be deleted: a store's weekly list comes again the next night.</p>",
    "recipients": [
     {
      "receiver_by_role": "PP CCP Planner"

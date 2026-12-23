@@ -9,11 +9,12 @@ iVendNext Handheld shows a counter the draft stock counts given to them, under *
 ## Steps
 
 1. Add two fields on Warehouse: who counts there (a *Table MultiSelect* of a child type of yours with one Link to User) and how many items a week. Read the people as `<field>.user` in the list read: a multi-select has no column of its own.
-2. Make a *Count list* record type with a table of items, and a workflow of two states. Let the workflow write a hidden mark on the last one (`update_field` on both states, a value on *Released* only). Your service sends a list that has the mark and no *Sent on*; it never asks what state the list is in.
+2. Make a *Count list* record type with a table of items, and a workflow of two states. Let the workflow write a hidden mark on the last one (`update_field` on both states, a value on *Released* only). Your service sends a list that has the mark and no *Sent on*, and never asks what state it is in; the nightly work changes a waiting list only while it is still in your first state.
 3. Each night, make the week's list for each store that has none: the store's stock from *Bin*, the highest value first, a page at a time, with the item's flags read through the link (`item_code.has_batch_no as has_batch_no`).
 4. Every 15 minutes, turn each released list into one request (below) with a to-do for each counter: the to-do is what puts it on their Handheld.
 5. Delete the request after a week, and only a draft that you have just read with your own field filled.
-6. Each night, read the submitted counts of the list's items at the store, by the count's own date: a count held on a device posts late and keeps its date.
+6. Share one run's time between your retailers (`pass_all`): with a function that ends after 15 minutes, one big chain would leave the rest without their lists.
+7. Each night, read the submitted counts of the list's items at the store, by the count's own date: a count held on a device posts late and keeps its date.
 
 ## The count list
 
@@ -33,6 +34,10 @@ Submit then answers *Valuation Rate required for Item …*, for the administrato
 ## When the customer's administrator changes it
 
 The service knows a list to send by the workflow's mark and a list already sent by its *Sent on*, so a step of the retailer's own works before or after *Released*: a list waiting at an added step is left as it is, and its store gets no new one meanwhile. [More on changed workflows](approvals.md#when-the-customers-administrator-changes-it).
+
+## Taking a list back, and removing the app
+
+A request links to its list, so iVendNext refuses to delete the list while the request is open: someone with stock rights deletes the request first. Before the app is removed, delete the open requests (the drafts with your field filled), or they stay behind as drafts nobody can submit.
 
 ## Limits
 

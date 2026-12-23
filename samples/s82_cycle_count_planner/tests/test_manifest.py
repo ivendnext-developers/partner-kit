@@ -64,6 +64,9 @@ class ManifestTest(unittest.TestCase):
                          {"Warehouse": ["read"], "Item": ["read"], "Bin": ["read"], "System Settings": ["read"],
                           SR: ["read", "create", "write", "delete"]})
 
+        self.assertEqual({d: r for (d, role), r in rights.items() if role == ccp.PLANNER}, {"Warehouse": ["select"], "Item": ["read", "select"]})
+        self.assertNotIn("submit", [x for r in rights.values() for x in r])
+
     def test_a_list_that_cannot_be_sent_tells_the_count_planners(self):
         (n,) = self.m["notifications"]
         self.assertEqual((n["value_changed"], n["condition"], n["recipients"]), ("problem", "doc.problem", [{"receiver_by_role": ccp.PLANNER}]))
