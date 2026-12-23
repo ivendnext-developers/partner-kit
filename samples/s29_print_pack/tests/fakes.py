@@ -6,11 +6,14 @@ JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 40
 class FakeShop:
     def __init__(self, prices, items, files):
         self.prices, self.items, self.files, self.asked = prices, items, files, []
+        self.left = []  # every price row that left the shop
 
     def list(self, doctype, fields, filters, start):
         if doctype == "Item Price":
             pl = next(f[2] for f in filters if f[0] == "price_list")
-            rows = [r for r in self.prices if r["price_list"] == pl]
+            unset = [f[0] for f in filters if f[1:] == ["is", "not set"]]
+            rows = [{k: r.get(k) for k in fields} for r in self.prices if r["price_list"] == pl and not any(r.get(k) for k in unset)]
+            self.left += rows
         else:
             codes = next(f[2] for f in filters if f[0] == "name")
             rows = [r for r in self.items if r["name"] in codes]

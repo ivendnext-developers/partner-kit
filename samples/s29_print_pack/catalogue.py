@@ -11,8 +11,8 @@ read on Item Price and Item (and on the files the pictures are).
 
   * An item with no picture, a picture kept outside the shop, a picture over --max-image-kb or one that is not a PNG, JPEG,
     GIF or WebP gets a grey "No photo" box, and is listed in the report on the last lines of the run.
-  * Only general prices: a row for one customer, supplier or batch is skipped, and so is a row not valid today (the date on
-    this machine, or --date). A disabled item is left out and listed.
+  * Only general prices: it never asks the shop for a row made for one customer, supplier or batch, and it skips a row not
+    valid today (the date on this machine, or --date). A disabled item is left out and listed.
   * A photo the shop will not give (deleted, not readable, or redirected to another host) is a grey box and listed too; the
     program never follows a redirect to another host, so the key never leaves the shop.
   * Where an item has two prices in one unit, the one with the later start date is printed.
@@ -107,14 +107,16 @@ def _day(v):
     return str(v)[:10] if v else None
 
 
+# Left out by the read itself: a price made for one customer never leaves the shop
+GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
+
+
 def read_prices(shop, price_list, today):
     """The list's general prices valid today, one per item and unit (the later start date wins)."""
-    rows = _all(shop, "Item Price", ["item_code", "item_name", "uom", "price_list_rate", "currency", "customer", "supplier",
-                                     "batch_no", "valid_from", "valid_upto"], [["price_list", "=", price_list]])
+    rows = _all(shop, "Item Price", ["item_code", "item_name", "uom", "price_list_rate", "currency", "valid_from", "valid_upto"],
+                [["price_list", "=", price_list], *GENERAL])
     best = {}
     for r in rows:
-        if r.get("customer") or r.get("supplier") or r.get("batch_no"):
-            continue
         if (_day(r.get("valid_from")) or "") > today or (_day(r.get("valid_upto")) or "9999") < today:
             continue
         k = (r["item_code"], r.get("uom") or "")

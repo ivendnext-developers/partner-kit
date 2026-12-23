@@ -283,8 +283,12 @@ class Catalogue(unittest.TestCase):
                   price("PH-2", 2, valid_from="2026-10-17"), price("CB-1", 5, valid_from="2026-01-01"),
                   price("CB-1", 6, valid_from="2026-09-01"), price("PH-3", 7, supplier="S"), price("PH-4", 8, batch_no="B")]
         items = [item("PH-1"), item("PH-2"), item("CB-1", "Cables"), item("PH-3"), item("PH-4")]
-        cat = self.cat(self.shop(prices=prices, items=items))
+        shop = self.shop(prices=prices, items=items)
+        cat = self.cat(shop)
         self.assertEqual({r["code"]: r["rate"] for r in cat["rows"]}, {"PH-1": "100.00", "CB-1": "6.00"})
+        # a price for one customer, supplier or batch never left the shop, nor a name of one
+        self.assertEqual(sorted(r["price_list_rate"] for r in shop.left), [1, 2, 5, 6, 100])
+        self.assertFalse({"customer", "supplier", "batch_no"} & {k for r in shop.left for k in r})
 
     def test_a_name_is_escaped(self):
         shop = self.shop(items=[item("PH-1", name="<b>x</b> & \"y\"", image="/files/ph1.png")], prices=[price("PH-1", 1)])

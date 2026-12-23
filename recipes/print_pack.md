@@ -53,7 +53,7 @@ From POS build 2.0.0.654, the retailer can also print the price list with a prin
 - A draft, a canceled invoice and a return print like any invoice (no mark, the same title); labels are English; one logo serves every company on the site.
 - Switching packages is an update at a higher version; removing the package also removes the default setting that named it.
 - Nothing picks a format by customer unless the template does; a renamed customer falls to the plain layout.
-- The price page is a file: run it again when prices or photos change. General prices only (a price made for one customer, supplier or batch is skipped), valid today; a disabled item is left out and listed.
+- The price page is a file: run it again when prices or photos change. General prices only (the program never asks the shop for a price made for one customer, supplier or batch), valid today; a disabled item is left out and listed.
 - Photos over the size limit or of another kind get a gray box and are reported; the program does not shrink a photo.
 
 ## Technical notes

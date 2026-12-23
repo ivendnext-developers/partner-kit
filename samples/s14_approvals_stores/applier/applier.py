@@ -28,6 +28,9 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
 list has no store) that have been in touch with the site since the price was written (``Retail Device Trust.last_contact``:
 any contact, not the price delta itself).
 
+What it asks for names no customer: a price made for one customer or one lot is left out by the read itself (``GENERAL``,
+``COSTS``), and of an item, a store and a sale it asks for the fields it uses, never the whole record.
+
 Money is ``Decimal`` from end to end.
 """
 
@@ -54,8 +57,15 @@ TAX_ROWS = ["name", "company", "tax_category", "set_warehouse", "taxes.charge_ty
             "taxes.included_in_print_rate", "taxes.set_by_item_tax_template"]
 NAMES_SHOWN = 20
 FIGURES = ("price_now", "cost", "margin_pct", "units_4w", "margin_change")
-PRICE_FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "valid_from", "valid_upto", "currency",
-                "customer", "supplier", "batch_no", "buying", "selling"]
+PRICE_FIELDS = ["name", "uom", "price_list_rate", "valid_from", "valid_upto", "currency"]
+# A price row made for one customer, one supplier or one lot never leaves the retailer's site: the read leaves it out. A
+# cost is often one supplier's price, so the cost's read (``COSTS``) keeps those rows, and asks for no supplier's name.
+COSTS = [["customer", "is", "not set"], ["batch_no", "is", "not set"]]
+GENERAL = [*COSTS, ["supplier", "is", "not set"]]
+# Of an item and of a store, these fields alone: their whole records name customers (Item: Customer Items; POS Profile: its
+# customer) and the store's users
+ITEM_FIELDS = ["stock_uom", "item_group", "uoms.uom", "uoms.conversion_factor"]
+STORE_FIELDS = ["name", "company", "taxes_and_charges", "tax_category", "warehouse", "selling_price_list"]
 
 
 def D(v) -> Decimal | None:
@@ -200,13 +210,24 @@ class Applier:
                 self.door.rows(self.shape.floor, ["item_group", "min_margin_pct"], []) if D(r.get("min_margin_pct")) is not None}
         return self._floors
 
+    def item(self, code: str) -> dict:
+        """The item's stock unit, its group and its other units ({} for one the site does not give): one answer row a unit,
+        or one with a blank unit."""
+        got = self.door.rows("Item", ITEM_FIELDS, [["name", "=", code]])
+        return {"stock_uom": got[0].get("stock_uom"), "item_group": got[0].get("item_group"),
+                "uoms": [{"uom": r.get("uom"), "conversion_factor": r.get("conversion_factor")} for r in got]} if got else {}
+
+    def store(self, name: str | None) -> dict:
+        """The request's store (a POS Profile): its list, its warehouse and how it is taxed ({} for none)."""
+        return (self.door.rows("POS Profile", STORE_FIELDS, [["name", "=", name]]) or [{}])[0] if name else {}
+
     # -- the tax in a price
     def places(self, req: dict) -> list[dict]:
         """Where the request's price is charged, one entry for each way of taxing it: the request's store in the store app,
         else the enabled stores selling from the list; a list no till sells from is its Desk invoices' (no names)."""
         fields = ["name", "company", "taxes_and_charges", "tax_category", "warehouse"]
         if self.shape.stores:
-            mine = self.door.doc("POS Profile", req["store"]) if req.get("store") else None
+            mine = self.store(req.get("store"))
             stores = [mine] if mine else []
         else:
             stores = self.door.rows("POS Profile", fields, [["selling_price_list", "=", req["price_list"]], ["disabled", "=", 0]])
@@ -316,13 +337,12 @@ class Applier:
         rate = D(req.get("new_rate"))
         plist = req["price_list"]
         currency = (self.door.doc("Price List", plist) or {}).get("currency")
-        sell = [r for r in self.door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", plist], ["item_code", "=", req["item"]]])
-                if not (r.get("customer") or r.get("supplier") or r.get("batch_no"))]
+        sell = self.door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", plist], ["item_code", "=", req["item"]], *GENERAL])
         unit = item.get("stock_uom")
         now_rows = [r for r in in_force(sell, today) if r.get("uom") == unit] if unit else in_force(sell, today)
         now = D(now_rows[0]["price_list_rate"]) if now_rows else None
-        buy = [r for r in self.door.rows("Item Price", PRICE_FIELDS, [["item_code", "=", req["item"]], ["buying", "=", 1]])
-               if not (r.get("customer") or r.get("batch_no")) and (not currency or r.get("currency") == currency)]
+        buy = [r for r in self.door.rows("Item Price", PRICE_FIELDS, [["item_code", "=", req["item"]], ["buying", "=", 1], *COSTS])
+               if not currency or r.get("currency") == currency]
         cost = per_unit(in_force(buy, today), unit, item.get("uoms") or [])
         units = self.units(req, today)
         net, net_now, says = None, None, ""
@@ -378,7 +398,7 @@ class Applier:
         if not self.shape.stores:
             return None
         plist, own = req.get("price_list"), req.get("store") or ""
-        mine = (self.door.doc("POS Profile", own) or {}) if own else {}
+        mine = self.store(own)
         why = [] if mine.get("selling_price_list") == plist else [f"{own or 'the store'} does not sell from {plist}"]
         rows = self.door.rows("POS Profile", ["name", "selling_price_list", "warehouse", "disabled"],
                               [["selling_price_list", "=", plist]])
@@ -409,7 +429,7 @@ class Applier:
         if state != self.shape.requested and state not in self.shape.apply_from:
             return "nothing"
         today = day(req.get("modified"))                    # the site's own day: the save that sent the event
-        item = self.door.doc("Item", req["item"]) or {}
+        item = self.item(req["item"])
         figs, says = self.figures(req, item, today, self.shape.apply_from.get(state) == "head")
         if state == self.shape.requested:
             why = "; ".join(w for w in (self.below_floor(req, item, figs), self.other_stores(req)) if w)
@@ -446,8 +466,7 @@ class Applier:
     def write_price(self, req: dict, item: dict, eff: str) -> dict:
         """The price on its list from ``eff``: a new row (or the row already dated that day), and the row in force before
         ended the day before. Only general rows of the item's unit are touched (no customer, supplier or lot)."""
-        rows = [r for r in self.door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", req["price_list"]], ["item_code", "=", req["item"]]])
-                if not (r.get("customer") or r.get("supplier") or r.get("batch_no"))]
+        rows = self.door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", req["price_list"]], ["item_code", "=", req["item"]], *GENERAL])
         uom = item.get("stock_uom") or (in_force(rows, eff) or [{}])[0].get("uom")   # the price is per stock unit, as
         mine = [r for r in rows if r.get("uom") == uom]                               # the request's price now is
         dated = [r for r in mine if day(r.get("valid_from")) == eff]
