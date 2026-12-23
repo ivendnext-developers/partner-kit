@@ -46,6 +46,13 @@ ivn try
 
 ## Versions
 
+### 1.1.14
+
+- **A marked-down lot has one price for each unit.** Where the item has a price each, the lot takes that one. An item may have a price each and one by the pack (*Packing Unit*). The service gave the lot both, starting on the same day. iVendNext prices a scanned item by one row of the lot it picks and does not ask that row's packing unit, so which of the two rang was the database's choice: of 60 lots of yogurt at 10.00 each and 8.00 by the six, 25% off, 24 rang at 6.00 where 7.50 is right. On release 26.12.0 the till's **Checkout** names the lot of a whole piece and prices it again, so the basket said 6.00 and the customer paid 7.50; an item sold by weight kept the wrong price to the receipt. The lot now gets the price for one unit alone, on every list (`base_rows` in `markdown.py`).
+- **A price by the pack does not apply to a marked-down lot.** Six of that lot ring at 7.50 each. Where the item has a price by the pack and no price each, the lot gets that one (of two packs, the smaller one's). On another selling list that has a price by the pack alone, one piece rings at the store's price, so the lot takes the store's price less the percent there too.
+- **After the update, press *Mark down* once on the lots already marked down.** Until then they keep both prices, and one piece can still ring at the price by the pack.
+- In a copy of S38, take `markdown.py` again. Of the manifest the description changed, and `translations` gains the menu's heading, *Expiry markdown*, which read *PP EXM* (0.2.11).
+
 ### 1.1.13
 
 - **A price made for one customer or one supplier never leaves the site.** Each press asked for every price row of the ticked lots' items, those made for one customer or one supplier included, with their names. The service left them out only after they had arrived; it kept none. Now the read itself leaves them out (`GENERAL` in `markdown.py`), and the service no longer asks for the two fields.

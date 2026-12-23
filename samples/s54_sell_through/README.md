@@ -56,7 +56,7 @@ ivn try
 
 ### 1.0.5
 
-Manifest 0.1.5 (the description only: it names no code).
+Manifest 0.1.6: the app's side menu in Desk is headed *Sell-through by size*, not by its prefix, and the description names no code.
 
 - **A changed order counts once.** The till books a change as a new order beside the old one, and *POS Sale Report* adds up both, so an order of 2 changed to 3 read as 5 sold. An order now counts as it was last changed, on the day it was first placed: one placed before *Sold since* and changed after it is not in the run.
 - A canceled order placed before *Sold since* no longer takes its units off the other sales. The app reads the changed and canceled orders with the Read the role already has (`order_lines_off` in `sst.py`).

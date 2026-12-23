@@ -8,7 +8,7 @@ This app works out each consignor's share of what sold, and pays each sold line 
 
 **When to use it:** the retailer sells goods on consignment (second-hand clothing, furniture, books, collectables, luxury resale) and pays consignors a share of each sale. Or a supermarket sells a supplier's stock on consignment and pays the supplier a set cost per unit sold, with a statement per supplier for the ERP's payable.
 
-**A supplier as consignor (1.2.0).** A consignor can name a **Supplier** and take *Cost per unit sold* terms. Each line is then the units sold, in the item's stock unit, at the supplier's buying **Item Price** for the item valid on the sale's date. The latest *Valid from* wins, so each line follows a cost change within the month. A return is paid back at the cost on the day its units were sold. Every line of a supplier's payout shows the sale's tax on it, read from the sale (v16's *Item Wise Tax Detail*; on the customers' release, each tax row's item detail), and the tax is never part of what is owed. The statement names the supplier and prints the units, the cost and the tax. Consignment stock comes in at no value, with a **Material Receipt** whose lines tick *Allow Zero Valuation Rate*; the payable itself stays the ERP's.
+**A supplier as consignor (1.2.0).** A consignor can name a **Supplier** and take *Cost per unit sold* terms. Each line is then the units sold, in the item's stock unit, at the supplier's buying **Item Price** for the item valid on the sale's date. The price for one unit counts, and a price by the pack (a *Packing Unit*) only on a day with no price for one unit. Of those, the latest *Valid from* wins, so each line follows a cost change within the month. A return is paid back at the cost its sale was paid at, or, when that is not paid yet, the cost on the day its units were sold. Every line of a supplier's payout shows the sale's tax on it, read from the sale (v16's *Item Wise Tax Detail*; on the customers' release, each tax row's item detail), and the tax is never part of what is owed. The statement names the supplier and prints the units, the cost and the tax. Consignment stock comes in at no value, with a **Material Receipt** whose lines tick *Allow Zero Valuation Rate*; the payable itself stays the ERP's.
 
 ![A supplier's payout worked out: each line's quantity at the supplier's cost per unit, the tax shown apart](screenshots/06_supplier_payout.png)
 
@@ -53,6 +53,14 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.6.1
+
+- **A supplier at *Cost per unit sold* is paid the price for one unit.** The work-out took the supplier's newest buying Item Price, whatever its *Packing Unit*: at 10.00 each since January and 8.00 each by the ten since November, 14 units sold one at a time were paid 112.00 where 140.00 is right. Where both prices started on one day, it stopped and asked the retailer to keep one of two right prices. A price with no *Packing Unit* (or 1) now comes first; a price by the pack counts only on a day with no price for one unit, and then the smallest pack's (`consign.cost_on`).
+- **A price made for one lot is never read.** It could be taken for the price of every unit.
+- **A return takes back what its sale was paid at.** It took back the cost the price list gives for the sale's day, which is another figure once a price is corrected.
+- **A payout already paid is not changed.** To put a wrong one right, the retailer cancels it and works out a new one, which holds its sales at the right cost, with any sold since. Its *To pay* is the whole amount: pay only what has not been paid (above, 140.00 less the 112.00 already paid, so 28.00) book only that, and say so in *Payment reference*. If a later paid payout has a return of those sales, cancel that one too: its lines come back at the right cost with them. Where an item has since moved to another consignor, settle by hand: its freed lines go to the new one. The other way round, a dearer price for one lot was paid too much: take it off the next payout. A draft whose costs this version changes is refused at *Pay* until it is worked out again.
+- In a copy of S61, take `consign.py` and `service/app.py` again. Of the manifest only the description changed (0.7.1).
 
 ### 1.6.0
 
