@@ -116,7 +116,7 @@ DETAIL_FIELDS = ["row_no_ref", "transaction_item_attribute", "attribute_value"]
 # and of the records behind it: each is asked for by its fields, so who made it (a person's sign-in name) stays in the store
 PAYER_FIELDS = ["name", "title", "customer", "active", "valid_from", "valid_to", "needs_member_number", "needs_card_serial",
                 "needs_prescription", "needs_gtin", "needs_dose_frequency"]
-PLAN_FIELDS = ["name", "title", "payer", "active", "valid_from", "valid_to", "price_list", "covers", "formulary", "copay_percent",
+FIELDS_OF_PLAN = ["name", "title", "payer", "active", "valid_from", "valid_to", "price_list", "covers", "formulary", "copay_percent",
                "invoice_upper_limit", "max_patient_amount", "discount_order", "copay_order", "no_partial_refund", "promotions_apply"]
 MEMBER_FIELDS = ["name", "customer", "plan", "active", "valid_from", "valid_to", "member_number", "card_serial", "policy_number"]
 FORMULARY_FIELDS = ["idx", "item_code", "item_group", "covered", "extra_pay", "max_qty"]
@@ -328,7 +328,7 @@ class Service:
         return self._fields(shop, self.dt("Payer"), name, PAYER_FIELDS)
 
     def plan(self, shop, name):
-        return self._fields(shop, self.dt("Plan"), name, PLAN_FIELDS)
+        return self._fields(shop, self.dt("Plan"), name, FIELDS_OF_PLAN)
 
     def member(self, shop, name):
         return self._fields(shop, self.dt("Member"), name, MEMBER_FIELDS)
