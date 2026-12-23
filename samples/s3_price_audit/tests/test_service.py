@@ -32,22 +32,53 @@ import ed25519  # noqa: E402  (the template's, put on the path by app.py)
 import shops  # noqa: E402
 
 
+SALE_TYPES = ("POS Invoice", "Sales Invoice")
+FIELDS = {"name", "docstatus", "posting_date", "pos_profile", "is_return", "is_consolidated", "transaction_mode",
+          "custom_pos_recall_reference", "custom_sale_order_reference_number"}
+LINE_FIELDS = {"name", "item_code", "qty", "price_list_rate", "rate", "pricing_rules", "sales_order"}
+
+
 class FakeShop:
-    """The record API as the service calls it: ``call(method, path, params, body)``; refusals as the shop gives them."""
+    """The record API as the service calls it: ``call(method, path, params, body)``; refusals as the shop gives them. A sale
+    is only ever listed by its named fields, one row a line; a field the key may not read (``unread``) is left out in
+    silence, and an address over 4,094 bytes is refused, as a customer's site does."""
 
     def __init__(self, threshold=None, settings_status=None, write_status=None, installed=None):
         self.sales, self.db, self.calls, self.installed = {}, {}, [], installed   # installed: the prefix the shop has
+        self.unread, self.hidden, self.asked = set(), set(), []
         self.threshold, self.settings_status, self.write_status = threshold, settings_status, write_status
 
     def sale(self, name, lines, doc_type="POS Invoice", **over):
         self.sales[(doc_type, name)] = {"name": name, "docstatus": 1, "is_return": 0, "is_consolidated": 0,
-                                        "posting_date": "2026-10-18", "pos_profile": "Store 1",
+                                        "posting_date": "2026-10-18", "pos_profile": "Store 1", "transaction_mode": "Sale",
+                                        "customer_name": "Ada Obi", "contact_mobile": "+234 1", "owner": "till@shop.example",
                                         "items": [{"name": f"{name}-{i}", "item_code": c, "qty": 1, "price_list_rate": plr,
-                                                   "rate": rate, "pricing_rules": ""} for i, (c, plr, rate) in enumerate(lines)],
+                                                   "rate": rate, "pricing_rules": None, "incoming_rate": 9.0} for i, (c, plr, rate) in enumerate(lines)],
                                         **over}
+
+    def listed(self, dt, params):
+        def one(rec, f):
+            if f in self.unread:
+                return {}
+            if not f.startswith("items."):
+                assert f in FIELDS, f"417 {f}"
+                return {f: rec.get(f)}
+            field, _, alias = f[6:].partition(" as ")
+            assert field in LINE_FIELDS and alias, f"417 {f}"
+            return {alias: rec["line"].get(field)}
+        fields, filters = json.loads(params["fields"]), json.loads(params["filters"])
+        self.asked.append((dt, fields, filters))
+        assert params["limit_page_length"] == 0, "a long sale would lose lines"
+        out = []
+        for (t, name), rec in self.sales.items():
+            if t == dt and name not in self.hidden and all((rec.get(f) in v) if op == "in" else rec.get(f) == v for f, op, v in filters):
+                out += [{k: v for f in fields for k, v in one({**rec, "line": ln}, f).items()} for ln in rec["items"] or [{}]]     # no line: one row, its fields empty
+        return {"data": out}
 
     def call(self, method, path, params=None, body=None):
         self.calls.append((method, path))
+        if len(path) + len(urllib.parse.urlencode(params or {})) > 4000:
+            raise F.FeedError("400 Request Line is too large")
         parts = [urllib.parse.unquote(p) for p in path.split("/")[3:]]
         dt = parts[0]
         if method == "GET" and dt.endswith(" Settings"):
@@ -59,9 +90,8 @@ class FakeShop:
                 raise F.FeedError(f"404 {dt} Default not found")
             return {"data": {"name": "Default", "threshold_percent": self.threshold}}
         if method == "GET":
-            if (dt, parts[1]) not in self.sales:
-                raise F.FeedError(f"404 {dt} {parts[1]} not found")
-            return {"data": self.sales[(dt, parts[1])]}
+            assert dt in SALE_TYPES and len(parts) == 1, f"{path}: a sale is never opened whole"
+            return self.listed(dt, params)
         if method == "POST":
             if self.write_status:
                 raise F.FeedError(f"{self.write_status} refused")
@@ -217,21 +247,56 @@ class Writes(unittest.TestCase):
         self.assertEqual(recorded(t), ["X1-1"])
 
     def test_a_price_the_key_cannot_read_fails_the_sale_never_reads_0(self):
+        for field in ("rate", "price_list_rate", "qty"):                 # a quantity it cannot read is not "nothing sold"
+            with self.subTest(field):
+                t = FakeShop(threshold=10)
+                t.sale("S1", [CASE])
+                t.unread = {f"items.{field} as line_{field}"}             # a field above the role's permission level
+                feed = FakeFeed([ev(1, "S1")])
+                out = worker.one_pass(t, feed, Seen())
+                self.assertEqual((out["feed"]["failed"], feed.marked), (1, []))
+                self.assertIn("not readable", feed.failed_[0][1])
+                self.assertIn(f"items.{field}", feed.failed_[0][1])              # as Desk knows it
+                t.unread = set()                                           # the retailer gives the right: the next pass judges it
+                worker.one_pass(t, feed, Seen())
+                self.assertEqual((feed.marked, recorded(t)), ([1], ["S1-0"]))
+
+    def test_a_sale_the_site_hides_stays_not_done_and_a_deleted_one_never_blocks_the_feed(self):
         t = FakeShop(threshold=10)
         t.sale("S1", [CASE])
-        del t.sales[("POS Invoice", "S1")]["items"][0]["rate"]            # a field above the role's permission level
-        t.sale("S2", [CASE])
-        del t.sales[("POS Invoice", "S2")]["items"][0]["qty"]             # a quantity it cannot read is not "nothing sold"
-        feed = FakeFeed([ev(1, "S1"), ev(2, "S2")])
+        t.hidden = {"S1"}
+        feed = FakeFeed([ev(1, "S1"), ev(2, "GONE-1", "pos_invoice.deleted")])      # the feed's own word for a deleted sale
         out = worker.one_pass(t, feed, Seen())
-        self.assertEqual((out["feed"]["failed"], feed.marked), (2, []))
-        self.assertTrue(all("not readable" in n for _, n in feed.failed_))
+        self.assertEqual((out["feed"]["failed"], feed.marked), (1, [2]))
+        self.assertIn("does not show", feed.failed_[0][1])
+        t.hidden = set()
+        worker.one_pass(t, feed, Seen())
+        self.assertEqual((sorted(feed.marked), recorded(t)), ([1, 2], ["S1-0"]))
 
-    def test_a_sale_deleted_before_it_is_read_never_blocks_the_feed(self):
+    def test_a_payment_with_no_item_is_done(self):
         t = FakeShop(threshold=10)
-        feed = FakeFeed([ev(1, "GONE-1")])
-        out = worker.one_pass(t, feed, Seen())
-        self.assertEqual((out["feed"]["failed"], feed.marked), (0, [1]))
+        t.sale("P1", [], transaction_mode="AR / Advance Payment")
+        feed = FakeFeed([ev(1, "P1")])
+        worker.one_pass(t, feed, Seen())
+        self.assertEqual((feed.failed_, feed.marked, recorded(t)), ([], [1], []))
+
+    def test_only_the_named_fields_of_a_sale_are_asked_for(self):
+        """The customer, the cashier and an item's cost stay on the retailer's site. What a deviation needs, and no more."""
+        t = FakeShop(threshold=10)
+        t.sale("S1", [CASE])
+        t.sale("I1", [CASE], doc_type="Sales Invoice")
+        worker.one_pass(t, FakeFeed([ev(1, "S1"), ev(2, "I1", "invoice.booked", "Sales Invoice")]), Seen())
+        lines = [f"items.{f} as line_{f}" for f in ("name", "item_code", "qty", "price_list_rate", "rate", "pricing_rules")]
+        head = ["name", "docstatus", "posting_date", "pos_profile"]
+        self.assertEqual(t.asked[0], ("POS Invoice", [*head, "transaction_mode", "is_return", "custom_pos_recall_reference", *lines],
+                                      [["name", "=", "S1"]]))
+        self.assertEqual(t.asked[1], ("Sales Invoice", [*head, "is_consolidated", *lines, "items.sales_order as line_sales_order"],
+                                      [["name", "=", "I1"]]))
+        self.assertEqual(recorded(t), ["I1-0", "S1-0"])
+        self.assertEqual({k: v for k, v in t.db[service.DT]["S1-0"].items()}, {
+            "line_key": "S1-0", "invoice_doctype": "POS Invoice", "invoice": "S1", "posting_date": "2026-10-18", "pos_profile": "Store 1",
+            "item_code": "CASE", "qty": 1, "price_list_rate": 1299.0, "charged_rate": 1039.2, "deviation_percent": 20.0,
+            "threshold_percent": 10.0, "pricing_rules": ""})
 
     def test_a_return_a_roll_up_and_a_draft_are_not_judged(self):
         t = FakeShop(threshold=10)
@@ -244,6 +309,97 @@ class Writes(unittest.TestCase):
                                      ev(4, "I1", "invoice.booked", "Sales Invoice")]), Seen())
         self.assertEqual(recorded(t), ["I1-0"])
         self.assertEqual(t.db[service.DT]["I1-0"]["invoice_doctype"], "Sales Invoice")
+
+
+class Orders(unittest.TestCase):
+    """One low price given on a till order is written up once: on the order."""
+
+    def shop(self, *lines, **over):
+        t = FakeShop(threshold=10)
+        t.sale("O1", list(lines) or [CASE, CHARGER], transaction_mode="Order", custom_sale_order_reference_number="SO-1", **over)
+        return t
+
+    @staticmethod
+    def invoice(t, name, lines, orders=("SO-1",)):
+        t.sale(name, lines, doc_type="Sales Invoice", transaction_mode=None)
+        for i, ln in enumerate(t.sales[("Sales Invoice", name)]["items"]):
+            ln["sales_order"] = orders[i % len(orders)]
+
+    @staticmethod
+    def judge(t, *events):
+        feed = FakeFeed([ev(i, n, *how) for i, (n, *how) in enumerate(events, 1)])
+        worker.one_pass(t, feed, Seen())
+        assert not feed.failed_, feed.failed_
+        return recorded(t)
+
+    INVOICE = ("invoice.booked", "Sales Invoice")
+
+    def test_an_order_its_hand_over_and_its_invoice_are_written_up_once(self):
+        t = self.shop()
+        t.sale("D1", [CASE, CHARGER], transaction_mode="Delivery")
+        self.invoice(t, "I1", [CASE, CHARGER])
+        self.assertEqual(self.judge(t, ("O1",), ("D1",), ("I1", *self.INVOICE)), ["O1-0"])
+
+    def test_a_price_head_office_changed_on_the_invoice_is_a_second_price(self):
+        t = self.shop()
+        self.invoice(t, "I1", [("CASE", 1299.0, 899.0), ("CHARGER", 100.0, 97.0)])
+        t.sale("D1", [("CASE", 1299.0, 899.0)], transaction_mode="Delivery", custom_sale_order_reference_number="SO-1")
+        self.assertEqual(self.judge(t, ("O1",), ("D1",), ("I1", *self.INVOICE)), ["I1-0", "O1-0"])      # the hand-over at the new price is no order
+
+    def test_an_invoice_on_an_order_the_till_did_not_take_is_judged(self):
+        t = self.shop()
+        self.invoice(t, "I1", [CASE], orders=("SO-9",))
+        self.assertEqual(self.judge(t, ("I1", *self.INVOICE)), ["I1-0"])
+
+    def test_the_price_must_be_this_orders_and_this_items(self):
+        t = self.shop(CASE)
+        t.sale("O2", [("CABLE", 1299.0, 1039.2)], transaction_mode="Order", custom_sale_order_reference_number="SO-2")
+        self.invoice(t, "I1", [CASE, CASE, ("CABLE", 1299.0, 1039.2)], orders=("SO-1", "SO-2", "SO-1"))
+        self.assertEqual(self.judge(t, ("I1", *self.INVOICE)), ["I1-1", "I1-2"])     # SO-2 has no case, SO-1 no cable
+
+    def test_an_invoice_of_many_orders_is_read_in_short_addresses(self):
+        t = FakeShop(threshold=10)
+        names = [f"طلب-{i:04}-{'x' * 20}" for i in range(150)]
+        for i, so in enumerate(names):
+            t.sale(f"O{i}", [CASE], transaction_mode="Order", custom_sale_order_reference_number=so)
+        self.invoice(t, "I1", [CASE] * 150 + [("CASE", 1299.0, 899.0)], orders=names)
+        self.assertEqual(self.judge(t, ("I1", *self.INVOICE)), ["I1-150"])
+
+    def test_a_changed_order_is_judged_for_what_changed(self):
+        t = self.shop()
+        t.sale("O2", [CASE, ("CHARGER", 100.0, 70.0), ("CABLE", 20.0, 10.0)], transaction_mode="Order", custom_pos_recall_reference="O1")
+        self.assertEqual(self.judge(t, ("O1",), ("O2",)), ["O1-0", "O2-1", "O2-2"])
+        t.sale("O3", [("CASE", 1299.0, 999.0), ("CHARGER", 100.0, 70.0)], transaction_mode="Order", custom_pos_recall_reference="O2")
+        self.assertEqual(self.judge(t, ("O3",)), ["O1-0", "O2-1", "O2-2", "O3-0"])
+        t.sale("O4", [("CASE", 1299.0, 999.0), ("STAND", 100.0, 70.0)], transaction_mode="Order", custom_pos_recall_reference="O3")
+        self.assertEqual(self.judge(t, ("O4",))[-1], "O4-1")        # another item, at the price of one already on the order
+
+    def test_a_quotation_is_judged_when_it_is_sold(self):
+        for mode in ("Order", "Sale"):
+            with self.subTest(mode):
+                t = FakeShop(threshold=10)
+                t.sale("Q1", [CASE], transaction_mode="Quotation", docstatus=0)     # the till keeps a quotation as a draft
+                t.sale("S1", [CASE], transaction_mode=mode, custom_pos_recall_reference="Q1")
+                self.assertEqual(self.judge(t, ("S1",)), ["S1-0"])
+
+    def test_what_an_exchange_sells_is_judged_whatever_its_return_is_called(self):
+        t = FakeShop(threshold=10)
+        t.sale("X1", [CASE], is_return=1, transaction_mode="Delivery")
+        self.assertEqual(self.judge(t, ("X1", "return.booked")), ["X1-0"])
+
+    def test_a_sale_at_list_price_asks_for_no_order(self):
+        t = self.shop(CABLE, custom_pos_recall_reference="O0")
+        self.invoice(t, "I1", [CABLE])
+        self.judge(t, ("O1",), ("I1", *self.INVOICE))
+        self.assertEqual(len(t.asked), 2)
+
+    def test_an_orders_price_the_key_cannot_read_fails_the_invoice(self):
+        t = self.shop()
+        self.invoice(t, "I1", [CASE])
+        t.unread = {"custom_sale_order_reference_number"}
+        feed = FakeFeed([ev(1, "I1", *self.INVOICE)])
+        worker.one_pass(t, feed, Seen())
+        self.assertEqual((feed.marked, recorded(t)), ([], []))
 
 
 class Prefix(unittest.TestCase):

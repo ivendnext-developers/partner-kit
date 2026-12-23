@@ -119,5 +119,5 @@ if __name__ == "__main__":
     svc = Service(conf)
     srv = ThreadingHTTPServer(("0.0.0.0", int(conf.get("PORT") or 8080)), make_handler(svc))
     threading.Thread(target=worker.serve_all, args=(svc.store, conf), daemon=True).start()
-    print(f"s3 price-deviation audit on :{srv.server_port}, many shops ({svc.app}, {service.DT})", flush=True)
+    print(f"s3 below list price on :{srv.server_port}, many shops ({svc.app}, {service.DT})", flush=True)
     srv.serve_forever()

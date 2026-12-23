@@ -1,6 +1,6 @@
 ---
 id: loss-prevention-cases
-title: Loss-prevention cases
+title: Loss prevention
 area: documents
 topic: own-records-and-fields
 asks: Refunds, voids, discounts, typed prices and no-sale drawer opens scored by cashier, till and store into cases followed to a finding, with the CCTV, alarm or EAS system's events and clips in the same place

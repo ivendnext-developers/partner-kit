@@ -44,7 +44,7 @@ loop:
 ```
 - **A queue, not a cursor.** You always ask for the oldest events *not yet done*. A row a slow worker commits late is never skipped behind a cursor.
 - **At least once.** An event fetched and not yet marked done comes back. Your **seen-set** is the list of event ids you have acted on. You write it in the same transaction as your work, so the effect happens exactly once **for writes into your database**. A write you make somewhere else (back into the retailer's iVendNext over the API, or to a third system) cannot share that transaction, so make **it** idempotent too: key it on the record or line the event names, and treat "already exists" as done. S3's outside service names each deviation after the sale line, so a second delivery answers 409 and writes nothing.
-- **Events carry no content.** An event says *which* record changed and how (`sale.booked`, `customer.created` …). Read the record over the API with your key when you need it. You always get the current version.
+- **Events carry no content.** An event says *which* record changed and how (`sale.booked`, `customer.created` …). Read the record over the API with your key when you need it. You always get the current version. **Ask for the fields you use, never open a sale by its name** ([how](../guide/01c_how_the_data_travels.md#what-both-outside-systems-share)).
 - **Mark done, every time.** iVendNext clears only rows that are done (after 30 days). An application that never marks its rows done grows its queue for ever.
 
 ## 3. Two ways to read the queue, one client
@@ -127,7 +127,7 @@ The outside service reads the sale from the feed and records the one line priced
 
 ![one deviation](../samples/s3_price_audit/screenshots/03_the_deviation.png)
 
-**Who needs a licence** for *Price-deviation audit*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Below list price*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## 7. Two patterns built on the feed
 

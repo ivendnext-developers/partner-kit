@@ -16,7 +16,7 @@ ivn new acme_rmc --from s63
 
 - **The hotel system:** copy `service/hotel_mews.py`, add one line to `ADAPTERS` in `service/hotel.py`, and add its name to the *Hotel system* list in `manifest.json`.
 - **The rules:** `service/rooms.py` (what the check answers, what one sale owes the folio).
-- **The post:** `service/worker.py`.
+- **The post:** `service/worker.py`. What it reads of a sale is `SALE`, `PAID` and `DETAIL` there, field by field: never open the sale by its name, because the whole record holds the customer's phone, e-mail and address.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 
 More: the [recipe](../../recipes/room_charge.md).
@@ -25,13 +25,13 @@ More: the [recipe](../../recipes/room_charge.md).
 
 **The customer sets:** the *Room Charge* mode and its clearing account first (the restaurant docs show how), then one row per store on *PP RMC Settings*: hotel system, connection, charge code, tip code (blank: the charge code) and, if the store offers a charity round-up at Pay, its round-up code (blank: the charge code).
 
-**The app's role needs:** nothing from the retailer's administrator. The install makes *PP RMC Integration* and a separate user for the app. It gives the role read on POS Invoice, which the feed follows, and read on Journal Entry (`role_rights`), where the till books a tip and a charity round-up rung on the Room Charge leg. Give the night auditor the role *PP RMC Auditor*. Only the System Manager changes the hotel system's settings, unless the retailer gives that right to someone else.
+**The app's role needs:** nothing from the retailer's administrator. The install makes *PP RMC Integration* and a separate user for the app. It gives the role read on POS Invoice, which the feed follows, and read on Journal Entry (`role_rights`), where the till books a tip and a charity round-up rung on the Room Charge leg. Give the night auditor the role *Night auditor* (`PP RMC Auditor`). Only the System Manager changes the hotel system's settings, unless the retailer gives that right to someone else.
 
 **Who carries the hosting plan's charge:** the app is free to install. Its one-minute schedule needs a hosting plan. CitiXsys carries that plan's charge for the listed app; you carry it for your copy.
 
 ## Run it
 
-Needs POS build `2.1.0.696` or later for the three counts on the *Room charges* workspace.
+Needs POS build `2.1.0.737` or later (release 26.12.0 has it).
 
 ```bash
 ivn check
@@ -53,6 +53,13 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.1.9
+
+- **A sale's customer, cashier and items stay on the retailer's site.** Up to 0.1.8 the worker opened every till sale and return of the site whole, before it knew whether a room had paid: the customer's name, tax ID, phone, e-mail and address, the cashier's sign-in name and each item's cost reached the service (it kept none of them). It now asks for named fields only. Of every sale: its number, state, store, date and currency, whether it is a return and of which sale, its tip and round-up, and each payment's mode, amount, type and place in the list. Of a sale that a room may have paid, also *Room*, *Guest*, *Folio* and *Tip*, and no other sale detail.
+- **A sale the app may not read, or a field of it, waits, with a note,** and is never taken for a sale with no room charge.
+- **Needs POS build `2.1.0.737` or later** (release 26.12.0 has it): an earlier till has no round-up field, and the site refuses a read that names it. On such a site keep 0.1.8.
+- No charge, tip, figure or right changes. The hosted service has it on every site, updated or not; the update gives the app's own role a plain name.
 
 ### 0.1.8
 

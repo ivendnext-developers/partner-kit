@@ -358,11 +358,23 @@ class PressTest(Base):
         self.assertEqual(code, 401)
         self.assertEqual(self.shop.cases(), [])
 
+    def test_open_a_case_asks_for_the_named_fields_alone(self):
+        self.shop.sale("SALE-7", cashier=fs.BEN, contact_mobile="+254 1", contact_email="c@chain.example.com")
+        rows, asked = self.shop.rows, []
+        self.shop.rows = lambda dt, fields, filters, **k: (asked.append((dt, list(fields), filters)), rows(dt, fields, filters, **k))[1]
+        self.assertEqual(self.press(fs.press_body("SALE-7"))[0], 200)
+        self.assertEqual([a[1:] for a in asked if a[0] == "POS Invoice"], [([
+            "name", "owner", "posting_date", "posting_time", "pos_profile", "set_warehouse", "custom_pos_terminal", "customer",
+            "grand_total", "currency", "is_return", "modified", "creation"], [["name", "=", "SALE-7"]])])
+        [event] = self.shop.events()
+        self.assertEqual((event["sale"], event["cashier"], event["till"], event["store"], event["amount"], event["at"][:10]),
+                         ("SALE-7", fs.BEN, fs.TILL1, fs.STORE, 100.0, self.shop.now().date().isoformat()))
+
     def test_a_missing_sale_and_a_refused_read_answer_in_words(self):
         code, out = self.press(fs.press_body("NOPE"))
         self.assertEqual(out["message"]["body"], app.GONE)
         self.shop.sale("SALE-7")
-        self.shop.fail[("doc", "POS Invoice")] = "refuse"
+        self.shop.fail[("rows", "POS Invoice")] = "refuse"
         code, out = self.press(fs.press_body("SALE-7"))
         self.assertEqual((code, out["message"]["body"]), (200, app.REFUSED))
 

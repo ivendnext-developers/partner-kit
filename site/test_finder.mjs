@@ -108,7 +108,7 @@ check("an app named twice shows once", catalogue.every((c) => new Set(c.apps.map
 check("the finder calls no library at run time", !/library\.ivendnext\.app/.test(readFileSync(path.join(out, "assets/finder.js"), "utf8").replace(/\/\*[\s\S]*?\*\//, "")));
 check("the box says it also names ready-made apps", /It also names the ready-made apps in the App library/.test(needsPage));
 const needPage = readFileSync(path.join(out, "needs/reports/sales-below-list-price-audit.html"), "utf8");
-check("a need's own page names its App library app under its title", /<\/h1><p class="in-library">In the App library: <a href="https:\/\/library\.ivendnext\.app\/apps\/ivendnext_pda">Price-deviation audit<\/a><\/p>/.test(needPage));
+check("a need's own page names its App library app under its title", /<\/h1><p class="in-library">In the App library: <a href="https:\/\/library\.ivendnext\.app\/apps\/ivendnext_pda">Below list price<\/a><\/p>/.test(needPage));
 
 // what a list looks like
 check("a list splits by line, blanks and single letters set aside, a semicolon kept",
