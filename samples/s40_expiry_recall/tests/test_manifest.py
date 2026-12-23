@@ -32,6 +32,12 @@ class ManifestTest(unittest.TestCase):
         with open(MANIFEST) as f:
             self.m = json.load(f)
 
+    def test_a_report_on_a_record_of_the_shops_shows_only_to_who_may_report_on_it(self):
+        """A menu row whose reader has no *Report* right on the record opens the record's plain list (measured on 26.12.0)."""
+        own = {d["name"] for d in self.m["doctypes"]}
+        self.assertEqual({r["name"]: r.get("roles") for r in self.m["reports"] if r["ref_doctype"] not in own},
+                         {"PP RCL Lots with no expiry date": ["Item Manager"]})
+
     def test_the_shops_records_get_only_the_apps_eight_fields(self):
         got = {(c["dt"], c["fieldname"], c["fieldtype"]) for c in self.m["custom_fields"]}
         self.assertEqual(got, {("Item", "pp_rcl_min_shelf_days", "Int"), ("Item", "pp_rcl_shelf_life_exempt", "Check"),
