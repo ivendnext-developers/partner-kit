@@ -203,13 +203,17 @@ class Pass:
 
     def find(self, dt: str, extra: list) -> list:
         """The records of ``dt`` that name a store group and have not ended: named fields, all their groups and their store
-        rows. Grouped by name, or a record that matches the filter twice brings its rows on its first copy only."""
-        got = self.door.rows(dt, ["name", "modified", "has_valid_date", "end_date", {sg.GROUPS: ["store_group"]},
-                                  {sg.TABLE: ["name", "idx", "source_type", "source", sg.MARK]}],
-                             [[sg.CHOICE, "store_group", "is", "set"], *extra], f"`tab{dt}`.`name` asc",
-                             group_by=f"`tab{dt}`.`name`",
-                             or_filters=[[dt, "has_valid_date", "=", 0], [dt, "end_date", ">", sg.last_day(self.today)]])
-        return sg.must(got, ("name", "modified", "has_valid_date", "end_date"), dt) if got else []
+        rows. Their names first, then BATCH records at a time by name alone: a read that joins the groups gives a record that
+        names two of them twice, its second copy with empty tables; and the site's work on the tables grows with the square
+        of the records in one read."""
+        names = [r["name"] for r in self.door.rows(
+            dt, ["name"], [[sg.CHOICE, "store_group", "is", "set"], *extra], f"`tab{dt}`.`name` asc",
+            or_filters=[[dt, "has_valid_date", "=", 0], [dt, "end_date", ">", sg.last_day(self.today)]])]
+        fields = ["name", "modified", "has_valid_date", "end_date", {sg.GROUPS: ["store_group"]},
+                  {sg.TABLE: ["name", "idx", "source_type", "source", sg.MARK]}]
+        return [r for b in batches(names)
+                for r in sg.must(self.door.rows(dt, fields, [["name", "in", b]], "name asc"),
+                                 ("name", "modified", "has_valid_date", "end_date", sg.GROUPS, sg.TABLE), dt)]
 
     def group(self, name: str) -> set:
         """A store group's stores, from the group's own record."""
@@ -252,10 +256,10 @@ class Pass:
         key = (dt, rec["name"])
         self.left[key] = LATER
         try:
-            self.groups[key] = sg.names(rec)
+            self.groups[key] = sg.names(rec) if rec[sg.GROUPS] else set()       # none: taken off since its name was read
             if not self.more():
                 return
-            if not self.right(rec):
+            if rec[sg.GROUPS] and not self.right(rec):
                 self.mend(dt, rec["name"])
             self.left[key] = DONE
         except TenantError as e:

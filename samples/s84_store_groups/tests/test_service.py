@@ -236,6 +236,25 @@ class ServiceTest(unittest.TestCase):
         self.assertIn(("E", None), self.site.stores("Typed"))
         self.assertEqual(len(self.site.stores("Typed")), 26)
 
+    def test_the_tables_of_many_records_are_read_a_batch_at_a_time(self):
+        for n in range(120):
+            self.site.put(P, f"P{n:03d}", marked_rows(*"ABC"), ["Coast"])
+        self.assertEqual(self.compare()["records"], 120)
+        asked = [len(json.loads(q["filters"])[-1][-1]) for _, path, q in self.site.asked if path.endswith(P) and sg.TABLE in q["fields"]]
+        self.assertEqual(asked, [50, 50, 20])
+
+    def test_groups_taken_off_between_the_names_and_the_tables_change_nothing(self):
+        self.site.put(P, "Winter", ["A"], ["Coast"])
+        listed = self.site.listed
+
+        def late(dt, q):
+            got = listed(dt, q)
+            if dt == P and sg.TABLE not in q["fields"]:
+                self.site.touch(P, "Winter", **{sg.GROUPS: []})
+            return got
+        self.site.listed = late
+        self.assertEqual((self.compare()["later"], self.site.saves), (0, []))
+
     def test_a_read_cut_short_changes_nothing(self):
         self.site.put(P, "Winter", [row(f"S{n:02d}") for n in range(25)], ["Coast"])
         listed = self.site.listed
@@ -289,6 +308,27 @@ class ServiceTest(unittest.TestCase):
         self.compare()
         self.assertEqual((self.site.says("Coast"), self.site.stores("Winter")), ("", marked(*"ABC")))
 
+    def test_the_line_goes_when_the_record_drops_the_group_or_ends(self):
+        self.site.put(P, "Winter", ["A"], ["Coast"])
+        self.site.put(P, "Spring", ["A"], ["Coast"])
+        self.site.refuse = {"Winter": ("ValidationError", "No."), "Spring": ("ValidationError", "No.")}
+        self.compare()
+        self.assertEqual(self.site.says("Coast"), "Promotion Spring: No.\nPromotion Winter: No.")
+        self.site.touch(P, "Winter", **{sg.GROUPS: []})
+        self.compare()
+        self.assertEqual(self.site.says("Coast"), "Promotion Spring: No.")
+        self.site.touch(P, "Spring", has_valid_date=1, end_date="2026-12-01")
+        self.compare()
+        self.assertEqual(self.site.says("Coast"), "")
+
+    def test_a_line_stays_while_its_record_is_held_by_another_save(self):
+        self.site.put(P, "Winter", ["A"], ["Coast"])
+        self.site.refuse["Winter"] = ("ValidationError", "No.")
+        self.compare()
+        self.site.refuse["Winter"] = ("QueryDeadlockError", "")
+        self.compare()
+        self.assertEqual(self.site.says("Coast"), "Promotion Winter: No.")
+
     def test_a_refusal_with_no_words_says_so_and_never_the_code(self):
         self.site.put(C, "TEN", ["A"], ["Coast"])
         self.site.refuse["TEN"] = ("SomethingError", "")
@@ -296,7 +336,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.site.says("Coast"), "Coupon TEN: iVendNext refused the save and gave no reason.")
 
     def test_a_save_in_the_way_writes_no_line_and_the_event_waits(self):
-        for kind in app.BUSY:
+        for kind in ("TimestampMismatchError", "QueryDeadlockError", "QueryTimeoutError", "DocumentLockedError", "DoesNotExistError"):
             with self.subTest(kind):
                 self.site.put(P, "Winter", ["A"], ["Coast"])
                 self.site.refuse["Winter"] = (kind, "Try again")

@@ -46,8 +46,9 @@ CANARIES = [
      T + "test_one_of_two_groups_that_cannot_be_read_changes_nothing"),
     ("all rows are asked for", S, '"limit_page_length": 0, ', "",
      T + "test_more_than_twenty_stores_and_promotions_and_a_typed_store_at_row_25"),
-    ("the compare read is grouped by name", S, '                             group_by=f"`tab{dt}`.`name`",\n', "",
+    ("the tables are read by name alone", S, 'self.door.rows(dt, fields, [["name", "in", b]], "name asc")', 'self.door.rows(dt, fields, [[sg.CHOICE, "store_group", "is", "set"], ["name", "in", b]], "name asc")',
      T + "test_two_groups_and_a_store_in_both"),
+    ("the tables are read a batch at a time", S, "for b in batches(names)", "for b in [names]", T + "test_the_tables_of_many_records_are_read_a_batch_at_a_time"),
     ("the rows read are the record's own, all of them", S, '        if sorted(r["name"] for r in rows) != sorted(r["name"] for r in rec[sg.TABLE]):',
      "        if False:", T + "test_a_read_cut_short_changes_nothing"),
     # the plan is made from reads taken just before the save
@@ -60,7 +61,7 @@ CANARIES = [
      T + "test_groups_taken_off_between_the_record_and_its_rows_bring_nothing_back"),
     ("a record that ended since is left alone", S, "if not rec[sg.GROUPS] or sg.ended(rec, self.today):", "if not rec[sg.GROUPS]:",
      T + "test_a_promotion_that_ends_between_the_reads_is_left_alone"),
-    ("ended records stay out of the compare", S, """                             or_filters=[[dt, "has_valid_date", "=", 0], [dt, "end_date", ">", sg.last_day(self.today)]])""", "                             )",
+    ("ended records stay out of the compare", S, """            or_filters=[[dt, "has_valid_date", "=", 0], [dt, "end_date", ">", sg.last_day(self.today)]])]""", "            )]",
      T + "test_ended_records_are_left_out_at_the_site"),
     # the save
     ("rule 15: a row goes back with every column", S, "sg.TABLE: want})\n            self.saved", 'sg.TABLE: [{k: v for k, v in r.items() if k != "note"} for r in want]})\n            self.saved',
@@ -88,6 +89,10 @@ CANARIES = [
     # what the group says
     ("a note is saved only when it changes", S, ' or (g["could_not_update"] or "").strip() == says', "",
      T + "test_a_refused_save_shows_on_the_group_after_the_compare_and_goes_once_it_is_right"),
+    ("a line stays while its record is held", S, 'if g["name"] in open_ or ', "if ", T + "test_a_line_stays_while_its_record_is_held_by_another_save"),
+    ("every group is told, one no record names any more too", S, '            says = sg.note(lines.get(g["name"], []))', '            if g["name"] not in {x for of in self.groups.values() for x in of}:\n                continue\n            says = sg.note(lines.get(g["name"], []))',
+     T + "test_the_line_goes_when_the_record_drops_the_group_or_ends"),
+    ("a lock wait is no refusal", S, '"QueryTimeoutError", ', "", T + "test_a_save_in_the_way_writes_no_line_and_the_event_waits"),
     ("a note carries the group's stamp", S, '{"could_not_update": says, "modified": g["modified"]}', '{"could_not_update": says}',
      T + "test_a_group_someone_saves_after_the_list_keeps_their_save"),
     ("a long note is cut", R, "said[:LINES]", "said[:]", W + "test_a_long_note_says_how_many_more"),

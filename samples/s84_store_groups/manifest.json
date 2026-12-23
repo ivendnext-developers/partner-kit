@@ -5,7 +5,7 @@
  "title": "Store groups",
  "version": "0.1.0",
  "publisher": "Partner Programme sample",
- "description": "Groups of stores (a region, a format, the airport stores) that promotions and coupons follow. Name a group and its stores once, pick groups on a promotion or a coupon, and the app's service keeps that record's store list equal to the groups' stores: a store added to a group joins every promotion and coupon that names the group within a few minutes, and one taken out leaves them. A store you typed yourself that is in none of the groups stays. The till prices from the store list as it does today. The service receives the name of every promotion and coupon saved, and for those that name a store group their end date and store list; never their items, their discounts or a coupon's code.",
+ "description": "Groups of stores (a region, a format, the airport stores) that promotions and coupons follow. Name a group and its stores once and pick groups on a promotion or a coupon: the app's service lists every store of those groups on it. A store added to a group joins every promotion and coupon that names the group within a few minutes, and one taken out leaves them. A store you typed yourself that is in none of the groups stays. The till prices from the store list as it does today. The service receives the name of every promotion and coupon saved, and for those that name a store group their end date and store list; never their items, their discounts or a coupon's code.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -30,7 +30,7 @@
      "label": "Could not update",
      "read_only": 1,
      "no_copy": 1,
-     "description": "The promotions and coupons of this group whose stores could not be brought up to date, and why. Read again every 15 minutes; a line goes once its promotion or coupon is right.",
+     "description": "The promotions and coupons of this group whose stores could not be brought up to date, and why. Checked every 15 minutes: a line goes once its promotion or coupon is right.",
      "in_list_view": 1,
      "depends_on": "eval:doc.could_not_update"
     },
@@ -40,7 +40,7 @@
      "label": "Stores",
      "options": "PP GRP Group Store",
      "reqd": 1,
-     "description": "A store can be in as many groups as you like. Every promotion and coupon that names this group follows this list."
+     "description": "A store can be in as many groups as you like. Every promotion and coupon that names this group follows this list: a store you take out leaves them, also where someone typed it. To see which ones, filter the promotion list and the coupon list by Store groups."
     }
    ],
    "permissions": [
@@ -107,7 +107,7 @@
    "label": "Store groups",
    "options": "PP GRP Choice",
    "insert_after": "applicability_section",
-   "description": "The promotion runs at every store in any of these groups, and at every other store listed below: delete the ones you do not want. Add one store of a group before the first save; the rest arrive within a few minutes. A group's store you delete comes back: to leave it out, pick a group without it. Take all groups off to stop following them: the stores stay as they are. If the stores have not arrived after 15 minutes, open the store group: it lists what it could not update. If it lists nothing, tell your administrator."
+   "description": "The promotion runs at every store in these groups and every other store listed below: delete the ones you do not want. Add one store of a group before the first save; the rest arrive within a few minutes. A group's store you delete comes back: to leave it out, pick a group without it. Take all groups off to stop following them: the stores stay as they are. Stores still missing after 15 minutes? Open the store group: Could not update says why. If it is not there, tell your administrator."
   },
   {
    "dt": "Coupon",
@@ -116,7 +116,7 @@
    "label": "Store groups",
    "options": "PP GRP Choice",
    "insert_after": "applicability_section",
-   "description": "The coupon is taken at every store in any of these groups, and at every other store listed below: delete the ones you do not want. Add one store of a group before the first save; the rest arrive within a few minutes. A group's store you delete comes back: to leave it out, pick a group without it. Take all groups off to stop following them: the stores stay as they are. If the stores have not arrived after 15 minutes, open the store group: it lists what it could not update. If it lists nothing, tell your administrator."
+   "description": "The coupon is taken at every store in these groups and every other store listed below: delete the ones you do not want. Add one store of a group before the first save; the rest arrive within a few minutes. A group's store you delete comes back: to leave it out, pick a group without it. Take all groups off to stop following them: the stores stay as they are. Stores still missing after 15 minutes? Open the store group: Could not update says why. If it is not there, tell your administrator."
   },
   {
    "dt": "Promotion Applicability Detail",

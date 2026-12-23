@@ -1,6 +1,6 @@
 """A stand-in for one retailer's iVendNext, behind the service's own door (``app.Tenant``): only the call to the network is
 replaced, so every address, filter and body the service sends is read here as the site reads it. What it copies from the site,
-each measured on our test bench (the sample's README, *What the kit has proven*):
+each measured on our test bench (24 December 2026):
 
   * a list read gives 20 rows unless it is asked for more, leaves out a column it does not know, and refuses an address over
     4,094 bytes;

@@ -68,12 +68,12 @@ class ManifestTest(unittest.TestCase):
         said = [self.m["description"], *(f.get("description", "") for t in self.types.values() for f in t.values()), *(f["description"] for f in self.added.values()), *words.values()]
         self.assertFalse([s for s in said if "PP GRP" in s])
 
-    def test_the_help_keeps_its_six_facts(self):
+    def test_the_help_keeps_its_facts(self):
         for dt, start in ((sg.PROMOTION, "The promotion runs at "), (sg.COUPON, "The coupon is taken at ")):
             says = self.added[(dt, sg.GROUPS)]["description"]
             self.assertTrue(says.startswith(start))
             for fact in ("delete the ones you do not want", "Add one store of a group before the first save", "within a few minutes", "comes back",
-                         "Take all groups off", "after 15 minutes"):
+                         "Take all groups off", "after 15 minutes", "Could not update"):
                 self.assertIn(fact, says)
 
 

@@ -371,5 +371,11 @@
    "app": "ivendnext_srt",
    "title": "Supplier returns"
   }
+ ],
+ "s84_store_groups": [
+  {
+   "app": "ivendnext_grp",
+   "title": "Store groups"
+  }
  ]
 }
