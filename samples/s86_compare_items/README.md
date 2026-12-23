@@ -7,7 +7,7 @@ This app shows two or three items side by side at the till. A salesperson presse
 | **Item** → **Compare at the till** → **Details to compare** | an Item Manager types one detail a line: its name, a colon, its value (*Screen size: 6.1 in*). A template's lines show on its variants |
 | the till → **Compare** | the page opens as a sheet over the till, also with nothing rung up. Tap it once, then scan or type |
 | the first item | its alternatives on hand in this store open beside it, closest match first, three columns at most |
-| the next item | takes the place of an alternative the app had added |
+| the next item | gets a column of its own; with three on the screen it takes the place of an alternative the app had added |
 | **Close**, then scan | sells the item |
 
 ![Compare on a counter till, on a demo site (release 26.12.0): two phones of one template and an alternative, with price, on hand here, warranty, storage, colour and the typed details](screenshots/01_compare_on_the_till.png)
@@ -50,12 +50,12 @@ More: the [recipe](../../recipes/compare_items.md).
 **The customer sets, in this order:**
 
 1. **Details to compare** on the items (an Item Manager). To load many, import items with that column; whoever imports needs both roles, System Manager and Item Manager.
-2. For items that open together, **Allow Alternative Item** on each, then an **Item Alternative** row, with **Match Factor** to order them. A row from a template serves its variants; the alternative must be an item, not a template.
+2. For items that open together, **Allow Alternative Item** on each, then an **Item Alternative** row, with **Match Factor** to order them. A template's row serves the variants with no row of their own; the alternative must be an item, not a template.
 3. In **POS Studio**, open the till theme the stores use, tick **Compare** under **Apps** and save; each till shows the key at its next sign-in. An install does not switch a page's key on. A theme that came with the till cannot be changed: **Save as a new theme** first, then **Apply to…** for the POS Profiles.
 
 A partner running the service for one retailer sets `IVN_PAGE_SECRET`, handed back at install as `pp_cmp:sub:compare`.
 
-What the app's role may do, and no more: *Read* and *Report* on Item, *Read* on Item Alternative and Bin, and the report *Stock Projected Quantity*. Every read names its fields. No customer, cashier, sale, supplier or cost is asked for.
+What the app's role may do, and no more: *Read* on Item, Item Alternative and Bin, and the report *Stock Projected Quantity*. Every read names its fields. No customer, cashier, sale, supplier or cost is asked for.
 
 ## Run it
 
@@ -66,7 +66,7 @@ ivn try
 
 The tests: `python3 -m unittest discover -s samples/s86_compare_items/tests -p 'test_*.py'` (laptop tests, against a stand-in site; the page's under node) and `python3 samples/s86_compare_items/tests/canaries.py` (each check that can fail, removed one at a time).
 
-## Try it
+## Try it at the till
 
 - Type *Screen size: 6.1 in* on one item and *screen size: 6.6 in* and *Stylus* on another.
 - Switch **Compare** on in the till theme, open the till and press it. On a tablet the key may be under **More**.
@@ -75,7 +75,7 @@ The tests: `python3 -m unittest discover -s samples/s86_compare_items/tests -p '
 
 ## How it knows who is asking
 
-The till opens the page with a context it signs with the page's secret: the store and the POS Profile, for fifteen minutes. The manifest asks for no user and no sale, so no cashier or customer leaves the site. The page sends the context with each call, and the service checks the signature and the time before it reads anything. The page has no secret and keeps nothing.
+The till opens the page with a context it signs with the page's secret: the store and the POS Profile, for fifteen minutes. The manifest asks for no user and no sale, so no cashier or customer leaves the site. The page sends the context, and what was scanned or typed, with each call, and the service checks the signature and the time before it reads anything. The page has no secret and keeps nothing.
 
 ## When something is down
 

@@ -43,7 +43,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_apps_role_may_read_what_the_service_reads_and_no_more(self):
         rights = {r.get("doctype") or r["report"]: r.get("rights") for r in self.m["role_rights"]}
-        self.assertEqual(rights, {"Item": ["read", "report"], "Item Alternative": ["read"], "Bin": ["read"], app.STOCK_REPORT: None})
+        self.assertEqual(rights, {"Item": ["read"], "Item Alternative": ["read"], "Bin": ["read"], app.STOCK_REPORT: None})
         self.assertEqual({r["role"] for r in self.m["role_rights"]}, {f"{cmp.PREFIX} Integration"})
         for kind in ("doctypes", "reports", "workflows", "notifications", "workspaces"):
             self.assertFalse(self.m.get(kind), kind)

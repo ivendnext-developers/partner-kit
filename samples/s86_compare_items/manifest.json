@@ -5,7 +5,7 @@
  "title": "Compare items",
  "version": "0.1.0",
  "publisher": "Partner Programme sample",
- "description": "Two or three items side by side at the till: the picture, the list price, how many are on hand here, the warranty in days, a variant's own attributes and the details the retailer typed on the item. The key Compare opens a page of the service's as a sheet over the till, on a counter and on a tablet, also with nothing rung up. After the install, switch Compare on in POS Studio, under Apps, in the theme your tills use. It is sent the store and the POS Profile, and no sale, customer or user. The page is read-only: the salesperson closes it and scans the item the customer chose. The app adds one field to the Item, Details to compare, where the retailer types one detail a line. The service, outside your site, reads as the app's own user, whose role gets Read and Report on Item, Read on Item Alternative and Bin, and the report Stock Projected Quantity, whose lines also hold units on order and reorder levels; it also asks the till's own list prices and barcode lookup. It writes nothing, and reads no customer, cashier, sale or cost. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Two or three items side by side at the till: the picture, the list price, how many are on hand here, the warranty in days, a variant's own attributes and the details the retailer typed on the item. The key Compare opens a page of the service's as a sheet over the till, on a counter and on a tablet, also with nothing rung up. After the install, switch Compare on in POS Studio, under Apps, in the theme your tills use. It is sent the store and the POS Profile, then what is scanned or typed on it, and no sale, customer or user. The page is read-only: the salesperson closes it and scans the item the customer chose. The app adds one field to the Item, Details to compare, where the retailer types one detail a line. The service, outside your site, reads as the app's own user, whose role gets Read on Item, Item Alternative and Bin, and the report Stock Projected Quantity, whose lines also hold units on order and reorder levels; it also asks the till's own list prices and barcode lookup. It writes nothing, and reads no customer, cashier, sale or cost. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cmp/"
  ],
@@ -55,8 +55,7 @@
    "doctype": "Item",
    "role": "PP CMP Integration",
    "rights": [
-    "read",
-    "report"
+    "read"
    ]
   },
   {

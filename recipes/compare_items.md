@@ -31,7 +31,7 @@ Put a field you want people to fill in a section of its own that opens with the 
 
 ⛔ **Do not show `actual_qty` from Bin alone.** Where a chain books its sales at the end of the day, Bin still counts everything sold since the morning. On our test bench, five on the shelf and two sold today read 5 in Bin, and 3 on the till.
 
-Read the engine's report *Stock Projected Quantity* (`run_report`), one item and one store a call, and take `actual_qty` less `reserved_qty_for_pos`, less the Bin row's `reserved_stock`. The report adds a total row: count only the row that names your item and your store. It needs *Report* on Item beside *Read*, and no right on a sale.
+Read the engine's report *Stock Projected Quantity* (`run_report`), one item and one store a call, and take `actual_qty` less `reserved_qty_for_pos`, less the Bin row's `reserved_stock`. The report adds a total row: count only the row that names your item and your store. It needs *Read* on Item and the report itself in `role_rights`, and no right on a sale.
 
 ## A page and the cursor
 
