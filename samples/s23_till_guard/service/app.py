@@ -25,7 +25,7 @@ allowed: it is a reminder, not a gate. A named customer is never asked.
 
 *Lowest prices* (the settings record names one of the retailer's price lists) reads the shop at a check that sells a
 priced line and is not refused: that list's Item Price rows of the basket's items in the sale's currency that name no
-customer, supplier or batch, about ``PRICE_CHUNK`` bytes of item codes a call, none started once less than ``READ_LEAST`` is left of
+customer, supplier or batch (a price by the pack counts for whole packs, and dates are the store's: ``dated``), about ``PRICE_CHUNK`` bytes of item codes a call, none started once less than ``READ_LEAST`` is left of
 ``CHECK_BUDGET`` (counted from the call's arrival, the settings read included, inside the check's 3 s); each
 item's rows kept one minute and standing in for ten while the shop cannot be read, as the settings are. After that a large
 sale is still sent to its approval, saying its lowest prices could not be checked; any other sale gets 503, and the till
@@ -56,6 +56,7 @@ TGR_PREFIX (default PP TGR; IVENDNEXT TGR for the library's app) · PORT (defaul
 from __future__ import annotations
 
 import http.client
+import datetime
 import json
 import os
 import signal
@@ -65,6 +66,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zoneinfo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,7 +83,8 @@ import testcall  # noqa: E402
 SETTINGS_TTL, SETTINGS_STALE, READ_TIMEOUT = 60, 600, 1.0   # each step of the read inside the scan's 1.5 s (per step, not a wall clock)
 WALK_TTL = 60                                 # the store's walk-in names, kept a minute
 SCAN_BUDGET, EXPIRY_TTL, EXPIRY_MAX = 1.0, 86400, 5000       # the shelf-life answer's whole time; a batch's expiry, kept a day
-PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from", "valid_upto"]
+PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from", "valid_upto", "packing_unit"]
+ZONE = "custom_mpos_time_zone"                # the store's time zone on its Warehouse (*Time Zone*); blank: a price's dates are read in UTC
 PRICE_CHUNK = 2000                            # the item codes' bytes per read, as sent (a request line stays under 4 KB)
 CHECK_BUDGET, READ_LEAST = 2.0, 0.2           # a check's own time, from its arrival, inside the till's 3 s; the least a read is given
 #        route          (secret key, read the context,     answer)
@@ -194,8 +197,13 @@ def read_walk_in(url: str, key: str, store: str, profile: str, left=lambda: READ
     return one("Warehouse", store, "custom_cash_customer"), one("POS Profile", profile, "customer")
 
 
-def utc_today() -> str:
-    return time.strftime("%Y-%m-%d", time.gmtime())
+def read_zone(url: str, key: str, store: str, timeout: float) -> str:
+    """The store's time zone, or ``""`` when its Warehouse has none."""
+    return read_field(url, key, "Warehouse", store, ZONE, timeout)
+
+
+def utc_now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
 
 
 def _chunks(items: list[str]):
@@ -214,12 +222,13 @@ def _chunks(items: list[str]):
 
 class Service:
     def __init__(self, conf: dict, store=None, reader=read_settings, clock=time.monotonic,
-                 batches=read_batches, expiry=read_expiry, prices=read_lowest, today=utc_today, walk=read_walk_in):
+                 batches=read_batches, expiry=read_expiry, prices=read_lowest, now=utc_now, zone=read_zone, walk=read_walk_in):
         self.prefix = (conf.get("TGR_PREFIX") or "PP TGR").strip()
         self.app = oneshop.value(conf, oneshop.MANY)
         self.reader, self.clock, self.cache, self.lock = reader, clock, {}, threading.Lock()
         self.batches, self.expiry, self.expiries = batches, expiry, {}
-        self.prices, self.today, self.lowest_cache = prices, today, {}
+        self.prices, self.now, self.lowest_cache = prices, now, {}
+        self.zone, self.zone_cache = zone, {}
         self.walk, self.walk_cache = walk, {}
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
@@ -297,7 +306,32 @@ class Service:
                     if not (hits[it] and now - hits[it][0] < SETTINGS_STALE):
                         raise
                     rows += hits[it][1]
-        return guard.lowest_prices(rows, ctx.get("currency") or "", self.today())
+        return self.dated(name, shop, ctx, rows, t0)
+
+    def dated(self, name: str, shop: dict | None, ctx: dict, rows: list, t0: float) -> dict:
+        """The lowest prices on the store's own day. Its time zone is read (and kept a minute) only when a price that starts or
+        ends about today makes the day matter; with none set, or not read in time, the day is UTC's."""
+        now = self.now()
+        days = [(now + datetime.timedelta(days=n)).date().isoformat() for n in (0, -1, 1)]
+        lowest = [guard.lowest_prices(rows, ctx.get("currency") or "", d) for d in days]
+        if lowest[0] == lowest[1] == lowest[2]:
+            return lowest[0]
+        store = ctx.get("store") or ""
+        with self.lock:
+            hit = self.zone_cache.get((name, store))
+        try:
+            if not hit or self.clock() - hit[0] >= WALK_TTL:
+                left = CHECK_BUDGET - (self.clock() - t0)
+                if not (shop and store) or left < READ_LEAST:
+                    return lowest[0]
+                hit = (self.clock(), self.zone(shop["url"], shop["key"], store, min(READ_TIMEOUT, left)))
+                with self.lock:
+                    if len(self.zone_cache) >= EXPIRY_MAX:
+                        self.zone_cache.clear()
+                    self.zone_cache[(name, store)] = hit
+            return lowest[days.index(now.astimezone(zoneinfo.ZoneInfo(hit[1])).date().isoformat())] if hit[1] else lowest[0]
+        except (ShopUnreadable, zoneinfo.ZoneInfoNotFoundError, ValueError):
+            return lowest[0]
 
     def reminder(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:
         """*Question to ask at Pay for a walk-in sale*, for a sale the other rules allow. The store's walk-in is read once a

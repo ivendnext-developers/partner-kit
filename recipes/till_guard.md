@@ -58,7 +58,7 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 The retailer's record `Default` of `<PREFIX> Settings`. Each rule is off until set (0 or blank = off):
 
 - *a line priced at or below this is refused*: a placeholder price such as 0.01. A free line is never refused.
-- *lowest prices*: a price list of the retailer's, with one Item Price row for each item and unit, in the sale's currency. The service reads those rows for the sale's items after the refusals, so a list that cannot be read never stops a refusal. The integration role's read on Item Price is in the manifest's `role_rights`.
+- *lowest prices*: a price list of the retailer's, with one Item Price row for each item and unit, in the sale's currency. A row with a *Packing Unit* counts for whole packs only. Its dates are the store's own day: set *Time Zone* on the store's Warehouse, or they are read in UTC. The service reads those rows for the sale's items after the refusals, so a list that cannot be read never stops a refusal. The integration role's read on Item Price is in the manifest's `role_rights`.
 - *most of one item on a line*.
 - *most lines on one sale*.
 - *sales of this amount or more need a manager*.

@@ -5,6 +5,7 @@ kept a minute, one shop or many (the app template's handshake), and the down cas
 """
 
 import base64
+import datetime
 import hashlib
 import hmac
 import io
@@ -55,6 +56,10 @@ class Reader:
         if self.down:
             raise app.ShopUnreadable("down")
         return self.by_url.get(url)
+
+
+def at(when):
+    return datetime.datetime.fromisoformat(when + "+00:00")
 
 
 class Clock:
@@ -324,11 +329,50 @@ class LowestPrices(unittest.TestCase):
                 raise app.ShopUnreadable("down")
             return [r for r in self.ROWS if r["item_code"] in items]
 
-        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, prices=prices, today=lambda: "2026-10-28")
+        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, prices=prices,
+                               now=lambda: self.now, zone=self.zone)
+        self.now, self.zones, self.of = at("2026-10-28T12:00"), [], "Asia/Singapore"
 
     def check(self, ctx):
         raw = raw_of("check/1", ctx)
         return call(self.svc, "/tgr/check", raw, signed(raw, CHECK))
+
+    def zone(self, url, key, store, timeout):
+        self.zones.append(store)
+        if self.down:
+            raise app.ShopUnreadable("down")
+        return self.of
+
+    def dated(self, when, of, rate=850):
+        """9.00 until 23 December, 8.00 from the 24th: the check of one loaf at ``rate`` (8.50), at ``when`` (UTC)."""
+        self.ROWS = [{"item_code": "BREAD", "uom": "Nos", "price_list_rate": 9, "currency": "AED", "valid_upto": "2026-12-23"},
+                     {"item_code": "BREAD", "uom": "Nos", "price_list_rate": 8, "currency": "AED", "valid_from": "2026-12-24"}]
+        self.now, self.of = at(when), of
+        self.clock.t += 61
+        return self.check(context([line(1, rate=rate)]))[1]["verdict"]
+
+    def test_a_lowest_price_starts_and_ends_on_the_stores_own_day(self):
+        self.assertEqual(self.dated("2026-12-24T00:30", "America/New_York"), "approve")     # 19:30 on the 23rd there: 9.00 still
+        self.assertEqual(self.dated("2026-12-23T23:30", "Asia/Singapore"), "allow")         # 07:30 on the 24th there: 8.00 already
+        self.assertEqual(self.zones, ["Main - S", "Main - S"])
+
+    def test_with_no_time_zone_or_one_nobody_knows_the_day_is_utcs(self):
+        for of in ("", "Mars/Olympus"):
+            self.assertEqual(self.dated("2026-12-24T00:30", of), "allow")
+            self.assertEqual(self.dated("2026-12-23T23:30", of), "approve")
+
+    def test_a_time_zone_that_cannot_be_read_never_stops_the_check(self):
+        self.dated("2026-12-24T00:30", "America/New_York")
+        self.clock.t += 61
+        self.down = True                                                 # the last prices stand in, the day is UTC's
+        self.assertEqual(self.check(context([line(1, rate=850)])), (200, {"verdict": "allow"}))
+
+    def test_the_time_zone_is_read_only_when_the_day_matters_and_once_a_minute(self):
+        self.check(context([line(1, rate=1000)]))
+        self.assertEqual(self.zones, [])                                 # no price starts or ends about today
+        self.dated("2026-12-24T00:30", "America/New_York")
+        self.check(context([line(1, rate=850)]))
+        self.assertEqual(self.zones, ["Main - S"])
 
     def test_a_line_below_its_lowest_price_calls_a_manager_with_one_read(self):
         code, out = self.check(context([line(1, rate=999), line(2, "MILK", rate=300), line(3, "MILK", rate=0)]))
@@ -659,7 +703,7 @@ class OneField(unittest.TestCase):
     a record opened by its name with everything it holds: a batch's supplier, the sign-in names on a POS Profile."""
     HOLDS = {"Batch": {"LOT/7 ق": {"expiry_date": "2026-11-02", "supplier": "Dairy Co", "owner": "sam@shop.example"},
                        "NO-DATE": {"expiry_date": None, "supplier": "Dairy Co"}},
-             "Warehouse": {"Main - S": {"custom_cash_customer": "Walk-in", "phone_no": "+971500000000", "email_id": "main@shop.example"}},
+             "Warehouse": {"Main - S": {"custom_cash_customer": "Walk-in", "custom_mpos_time_zone": "Asia/Dubai", "phone_no": "+971500000000", "email_id": "main@shop.example"}},
              "POS Profile": {"Mall": {"customer": "Till customer", "applicable_for_users": [{"user": "ana@shop.example"}]}}}
 
     def setUp(self):
@@ -688,6 +732,10 @@ class OneField(unittest.TestCase):
     def test_the_walk_in_names_arrive_and_no_ones_sign_in_name(self):
         self.assertEqual(app.read_walk_in("u", "k", "Main - S", "Mall"), ("Walk-in", "Till customer"))
         self.assertNotIn("@", "".join(out for _path, out in self.sent))
+
+    def test_the_stores_time_zone_arrives_alone(self):
+        self.assertEqual(app.read_zone("u", "k", "Main - S", 1), "Asia/Dubai")
+        self.assertEqual(self.sent[0][1], '{"data": [{"custom_mpos_time_zone": "Asia/Dubai"}]}')
 
     def test_a_record_the_shop_does_not_show_is_unreadable_never_blank(self):
         # blank would say "this store has no walk-in" (or "this batch never expires") of a record nobody read
