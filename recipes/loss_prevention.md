@@ -1,4 +1,4 @@
-# Loss-prevention cases from the till's exceptions
+# Loss prevention: cases from the till's exceptions
 
 A chain's loss-prevention team follows the till's exceptions. These are:
 
@@ -15,14 +15,14 @@ This recipe reads them after the sale and scores them by rules that the team wri
 
 **Who meets it:** the loss-prevention team, every day (rules, cases, findings); store managers for the cases of their store; a security system writing events.
 
-**Who needs a licence** for *Loss-prevention cases*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Loss prevention*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the roles *PP LPC Investigator* and *PP LPC Outside System*, a separate user for the app, and the button *Open a case*, and hands the service the button's secret. The nine example rules come switched off.
-2. **Give *PP LPC Investigator*** to the loss-prevention team and the store managers (it may also change the rules). The retailer may already limit a store manager to one store with a user permission. That manager sees the cases and events of that store, and those with no store.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the roles *Loss-prevention investigator* (`PP LPC Investigator`) and *Security system* (`PP LPC Outside System`), a separate user for the app, and the button *Open a case*, and hands the service the button's secret. The nine example rules come switched off.
+2. **Give *Loss-prevention investigator*** to the loss-prevention team and the store managers (it may also change the rules). The retailer may already limit a store manager to one store with a user permission. That manager sees the cases and events of that store, and those with no store.
 3. **Change the rules** (below) to your counts, windows and scores, set *Cases go to*, and tick *Enabled*. The first pass reads back about a day.
-4. **For each outside system**, a user (tick *Is Desk User*; it never signs in) with *PP LPC Outside System* alone, and its API key (*Generate Keys*), as below.
+4. **For each outside system**, a user (tick *Is Desk User*; it never signs in) with *Security system* alone, and its API key (*Generate Keys*), as below.
 
 ### Rules
 
@@ -91,7 +91,7 @@ POST /api/resource/PP%20LPC%20Event
 
 ## Limits
 
-- Events are read after the sale, on the next pass (within about a quarter of an hour). Nothing is stopped at the till: *Till guard rules* does that, and *Price-deviation audit* records each line sold below list.
+- Events are read after the sale, on the next pass (within about a quarter of an hour). Nothing is stopped at the till: *Till guard rules* does that, and *Below list price* records each line sold below list.
 - A record the site refuses to take as an event is skipped and named in the pass's log line (`failed`); a record type the app may not read is named there as `missed`.
 - The app keeps no loyalty account and changes no sale.
 
@@ -100,6 +100,7 @@ POST /api/resource/PP%20LPC%20Event
 - The pass is a scheduled function (`app.json` `"schedule"`); `service/app.py` `pass_site` stamps closed cases, writes the events (`collect`), fills an outside event from its sale, then scores (`score`).
 - A void line is read by its shape, `<word> : <item> ×<qty> (<amount>) : <reason>…`, so the till's words in Spanish, French or Arabic read as in English.
 - The till marks the cashier's whole-sale discount in `custom_mpos_sale_discount_pct` or `custom_mpos_sale_discount_amt`. A promotion on the whole transaction sets the sale's discount, but never that mark.
+- `service/app.py` asks for the sale's fields by name (`SALE`), at a pass and at **Open a case**. The whole record would bring the customer's phone, e-mail and address.
 - An event's key is `<record type>/<name>[/<line>]` for the till's records, so a second pass writes nothing twice; the outside system's key is the one it sends.
 - A case's write carries its `modified` as read, so an edit made in Desk meanwhile is never written over: the next pass adds what it found.
 - A grouped count (`count(name) as n`, `sum(amount) as total`, grouped by the rule's *Per*) decides which subjects meet a rule; the subject's events are then read and added.

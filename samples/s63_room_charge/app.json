@@ -1,6 +1,6 @@
 {
  "app": "room-charge",
- "version": "0.1.8",
+ "version": "0.1.9",
  "port": 8080,
  "health": "/health",
  "size": "small",

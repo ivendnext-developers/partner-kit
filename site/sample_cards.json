@@ -15,7 +15,7 @@
  "s3_price_audit": [
   {
    "app": "ivendnext_pda",
-   "title": "Price-deviation audit"
+   "title": "Below list price"
   }
  ],
  "s4_receipt_pack": [
@@ -285,7 +285,7 @@
  "s67_loss_prevention": [
   {
    "app": "ivendnext_lpc",
-   "title": "Loss-prevention cases"
+   "title": "Loss prevention"
   }
  ],
  "s68_daily_flash": [

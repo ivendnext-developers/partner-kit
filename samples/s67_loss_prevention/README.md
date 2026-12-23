@@ -1,4 +1,4 @@
-# S67: Loss-prevention cases (`pp_lpc`)
+# S67: Loss prevention (`pp_lpc`)
 
 This app scores the till's exceptions into loss-prevention cases. A supermarket chain's loss-prevention team wants to know, every day, which cashier, till or store refunds, voids, discounts or opens the drawer more than it should. The team also wants to follow each pattern to its end, with the video beside it. With this app, the team writes **rules**, each with a score: *3 refunds by one cashier within 8 hours*, *2 refunds without a receipt at one till*, *3 EAS alarms at one store within an hour*. Every quarter of an hour, the app reads the day's till records after the sale. It writes one **event** for each refund, void, manual discount, typed price, no-sale drawer open, manager approval and loyalty redemption. It opens a **case**, with its events listed and its score, for the cashier, till, store or customer that meets a rule. The case gathers that cashier's other events of the shift as they come, has an owner, and closes with a finding. A CCTV, alarm or EAS system (electronic article surveillance: the tag alarms at the door) writes its events over the record API with the clip's address, and the clip appears on the case. **Open a case** on a sale does the same manually.
 
@@ -30,16 +30,16 @@ More: the [recipe](../../recipes/loss_prevention.md).
 
 **The customer sets, in this order:**
 
-1. The role **PP LPC Investigator** for the loss-prevention team and for store managers (the install makes it with no user). With it they may also change the rules. If the retailer already limits a store manager to their store with a user permission, that manager sees the store's cases and events, and those with no store.
+1. The role **Loss-prevention investigator** (`PP LPC Investigator`) for the loss-prevention team and for store managers (the install makes it with no user). With it they may also change the rules. If the retailer already limits a store manager to their store with a user permission, that manager sees the store's cases and events, and those with no store.
 2. The nine example rules come switched off. Change the counts, the windows and the scores to yours, set **Cases go to** (who owns a case the rule opens; the app e-mails them when it opens), and tick **Enabled** on the ones you want. The first pass reads back about a day. A rule's *Store* tries it in one store first.
-3. For each CCTV, alarm or EAS system that writes events: a user (tick *Is Desk User*; it never signs in) with the role **PP LPC Outside System** alone (it creates and reads events, nothing else), and its API key (*Generate Keys* on the user).
+3. For each CCTV, alarm or EAS system that writes events: a user (tick *Is Desk User*; it never signs in) with the role **Security system** (`PP LPC Outside System`) alone (it creates and reads events, nothing else), and its API key (*Generate Keys* on the user).
 
 What the app's role may do, and no more:
 
 - on the record types the app adds, read the rules, and read, write and create events and cases (`permissions` in `manifest.json`);
 - from `role_rights`, read POS Invoice, Cash Drawer Log, Retail Override Request, Manager Override Log, Loyalty Journal, POS Profile, POS Terminal, POS Opening Entry and System Settings.
 
-It writes nothing to a sale and keeps no loyalty account. *PP LPC Investigator* reads sales and POS Profiles (the button checks again that whoever presses it may read the sale, and the sale's form reads its profile), and may pick a store and a customer (select on Warehouse and Customer).
+It writes nothing to a sale and keeps no loyalty account. It asks for the fields of a sale that it uses by name (`SALE` in `service/app.py`), at each pass and at **Open a case**: the customer's phone, e-mail and address stay on the retailer's site. *PP LPC Investigator* reads sales and POS Profiles (the button checks again that whoever presses it may read the sale, and the sale's form reads its profile), and may pick a store and a customer (select on Warehouse and Customer).
 
 ## Run it
 
@@ -61,7 +61,7 @@ The tests: `python3 -m unittest discover -s samples/s67_loss_prevention/tests -p
 
 ## An outside system writes an event
 
-One call, with the outside system's key: its user has *PP LPC Outside System* alone, and *Generate Keys* on it gives an API Key and an API Secret (shown once). Send `Authorization: token <API Key>:<API Secret>` and `Content-Type: application/json`, and write the spaces in the address as `%20`:
+One call, with the outside system's key: its user has *Security system* (`PP LPC Outside System`) alone, and *Generate Keys* on it gives an API Key and an API Secret (shown once). Send `Authorization: token <API Key>:<API Secret>` and `Content-Type: application/json`, and write the spaces in the address as `%20`:
 
 ```
 POST /api/resource/PP%20LPC%20Event
@@ -82,7 +82,7 @@ POST /api/resource/PP%20LPC%20Event
 
 ## What it does not do
 
-- It changes nothing at the till: *Till guard rules* and *Price-deviation audit* stay the till's guards.
+- It changes nothing at the till: *Till guard rules* and *Below list price* stay the till's guards.
 - It counts the discount a cashier gives on the whole sale, and lines the cashier discounts manually. It does not count a promotion (on the whole transaction or on a line), a coupon, or a sale discount given at the Desk POS, which carries no cashier's mark.
 - A loyalty redemption is points taken out on a sale; a return taking back the points its sale earned is not one.
 - A sale to a POS Profile's walk-in customer names no customer, so a rule per customer never counts the anonymous sales together.
@@ -91,6 +91,11 @@ POST /api/resource/PP%20LPC%20Event
 - It adds no separate page of cases: the list of cases, sorted by score, with its filters (and Desk's Kanban view of it) serves that purpose.
 
 ## Versions
+
+### 0.2.0
+
+- **The customer's phone, e-mail and address stay on the retailer's site.** Up to 0.1.0, **Open a case** opened the sale whole: those, the tax ID and each item's cost reached the service (it kept none of them). It now asks for the 13 fields it uses by name, as each pass always did. The customer's and the cashier's names still arrive: a case is about them. No event, score or case changes.
+- The app has a new name: it was *Loss-prevention cases*. Its two roles read *Loss-prevention investigator* and *Security system*, and the left menu is headed *Loss prevention*. Its id, its address and its record types stay, and the button stays switched on, with no consent asked again.
 
 ### 0.1.0
 

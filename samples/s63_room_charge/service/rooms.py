@@ -12,6 +12,7 @@ TILE = "Custom"                  # the type of a tile a retailer names, as the r
 MONEY = ("Cash", "Credit Card", "Debit Card", "Cheque", "Gift Certificate", "Store Credit")     # the types that never are
 ROOM, GUEST, FOLIO, TIP = "Room", "Guest", "Folio", "Tip"          # the sale details the manifest declares
 DETAILS_TABLE = "custom_pos_invoice_sale_attribute"                # a sale's details, as POS Invoice holds them
+DETAILS_ROW = "POS Invoice Sale Attribute"                          # that table's own record type
 _NOT_PLAIN = re.compile(r"[<>\x00-\x1f\x7f  ‪-‮⁦-⁩-]")
 _BOUND = re.compile(r"^(\S+) \((.*)\)$", re.S)
 

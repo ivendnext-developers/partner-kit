@@ -16,7 +16,7 @@ ivn new acme_rmc --from s63
 
 - **The hotel system:** copy `service/hotel_mews.py`, add one line to `ADAPTERS` in `service/hotel.py`, and add its name to the *Hotel system* list in `manifest.json`.
 - **The rules:** `service/rooms.py` (what the check answers, what one sale owes the folio).
-- **The post:** `service/worker.py`.
+- **The post:** `service/worker.py`. What it reads of a sale is `SALE`, `PAID` and `DETAIL` there, field by field: never open the sale by its name, because the whole record holds the customer's phone, e-mail and address.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 
 More: the [recipe](../../recipes/room_charge.md).
@@ -53,6 +53,12 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.1.9
+
+- **A sale's customer, cashier and items stay on the retailer's site.** Up to 0.1.8 the worker opened every till sale and return of the site whole, before it knew whether a room had paid: the customer's name, tax ID, phone, e-mail and address, the cashier's sign-in name and each item's cost reached the service (it kept none of them). It now asks for named fields only. Of every sale: its number, state, store, date and currency, whether it is a return and of which sale, its tip and round-up, and each payment's mode, amount and type. Of a sale that a room may have paid, also *Room*, *Guest*, *Folio* and *Tip*, and no other sale detail.
+- **A sale the app may not read, or a field of it, waits, with a note,** and is never taken for a sale with no room charge.
+- No charge, tip, figure or right changes. The hosted service has it on every site, updated or not; the update gives the app's own role a plain name.
 
 ### 0.1.8
 

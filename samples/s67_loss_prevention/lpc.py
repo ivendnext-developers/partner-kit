@@ -1,4 +1,4 @@
-"""S67 — *Loss-prevention cases*: what the service decides, with no network (standard library only).
+"""S67 — *Loss prevention*: what the service decides, with no network (standard library only).
 
 The pass turns the day's till records into events (one per refund, void line, manual discount, typed price, no-sale
 drawer open, manager approval or loyalty redemption), scores them by the rules, and opens or adds to a case. This module
@@ -94,7 +94,7 @@ def press_of(body: dict) -> tuple[str, str, dict, str]:
     return recs[0]["name"], user[:140], inputs, key[:80]
 
 
-def message(body: str, level: str = "success", title: str = "Loss-prevention cases") -> dict:
+def message(body: str, level: str = "success", title: str = "Loss prevention") -> dict:
     return {"message": {"title": title[:60], "body": _fit(body), "level": level}}
 
 

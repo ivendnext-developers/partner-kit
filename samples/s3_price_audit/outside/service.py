@@ -1,4 +1,4 @@
-"""S3 outside — the price-deviation service. Runs on the partner's own server, never in the shop (the four rules: your code runs on your server).
+"""S3 outside — *Below list price*: the service that finds lines sold below list. Runs on the partner's own server, never in the shop (the four rules: your code runs on your server).
 
 For every booked sale the event feed announces (``sale.booked``, ``return.booked`` and ``invoice.booked`` for a
 back-office sale that is not the day's till roll-up), it reads the sale over the record API with the service's own key,
@@ -6,6 +6,13 @@ and writes one ``PP PDO Deviation`` record (installed by this sample's manifest)
 charged below list by more than the threshold. So a return is judged only for the items it sells (an exchange), and an
 item handed back inside a sale is never judged. The record's name is the sale line's id, so a second delivery of the
 same event writes nothing.
+
+It asks for named fields only (``HEAD``, ``LINE``), never the sale whole: that holds the customer's phone, e-mail and
+address. A field its key may not read is left out of the answer without a word, so every field asked for must be there.
+
+A till order is judged when it is placed. Its hand-over at the till (mode *Delivery*) is not judged again, nor is a line of
+the invoice that bills it, nor a line of a changed order, while the item's price is still the order's (``judged_before``). A
+quotation sells nothing.
 
 The threshold is the shop's own: its ``PP PDO Settings`` record ``Default``, read with the same key at the first sale of
 each pass, so a change applies on the next pass. A shop with no such record yet is judged at PP_THRESHOLD (10 unless
@@ -30,6 +37,13 @@ from core import deviations  # noqa: E402
 
 DT, SETTINGS = "PP PDO Deviation", "PP PDO Settings"     # use_prefix() renames both for the library's app
 DEFAULT_THRESHOLD = 10.0
+TILL, DESK = "POS Invoice", "Sales Invoice"
+HEAD = {TILL: ("name", "docstatus", "posting_date", "pos_profile", "transaction_mode", "is_return", "custom_pos_recall_reference"),
+        DESK: ("name", "docstatus", "posting_date", "pos_profile", "is_consolidated")}
+LINE = ("name", "item_code", "qty", "price_list_rate", "rate", "pricing_rules")
+NOT_SOLD = ("Delivery", "Quotation")            # a till order's hand-over, and a quotation
+TILL_ORDER = "custom_sale_order_reference_number"       # on a till order: the Sales Order it made
+LIST_BYTES = 2000                               # a long ``in`` list is cut: a site refuses an address over about 4,000 bytes
 
 
 def use_prefix(prefix: str):
@@ -53,6 +67,51 @@ def threshold_of(api, fallback=DEFAULT_THRESHOLD) -> float:
     return float(fallback) if value in (None, "") else float(value)
 
 
+def rows_of(api, doc_type, filters, own, lines) -> list:
+    """One row per line of the sales the filters find: ``own`` fields of the sale, then ``line_<field>`` for each of ``lines``.
+    Refused when a field asked for is not in the answer: an unread price is never judged as 0."""
+    asked = [*own, *(f"items.{f} as line_{f}" for f in lines)]
+    rows = api.call("GET", f"/api/resource/{urllib.parse.quote(doc_type)}", {
+        "fields": json.dumps(asked), "filters": json.dumps(filters), "limit_page_length": 0}).get("data") or []
+    missing = sorted({a.split(" as ")[-1] for a in asked} - set(rows[0])) if rows else []
+    if missing:
+        raise F.FeedError(f"not readable with this key on {doc_type}: {', '.join(missing)}. Give the role read on them")
+    return rows
+
+
+def chunks(names) -> list:
+    """The names in lists short enough for an address, by their length as sent (an Arabic letter is six bytes)."""
+    out, size = [[]], 0
+    for n in sorted(names):
+        more = len(urllib.parse.quote(json.dumps(n, ensure_ascii=False))) + 6
+        if out[-1] and size + more > LIST_BYTES:
+            out, size = [*out, []], 0
+        out[-1].append(n)
+        size += more
+    return out
+
+
+def _same(a, b) -> bool:
+    return abs(float(a or 0) - float(b or 0)) < 0.005
+
+
+def judged_before(api, doc_type, sale, found) -> list:
+    """Of the lines ``found`` below list, those at the price of the till order they come from: judged when it was placed.
+    A changed order names the one it replaces; an invoice's line names the Sales Order the till's order made."""
+    if doc_type == DESK:
+        orders = {ln["sales_order"] for ln in found if ln["sales_order"]}
+        given = [r for part in chunks(orders) if part for r in rows_of(
+            api, TILL, [[TILL_ORDER, "in", part], ["transaction_mode", "=", "Order"]], (TILL_ORDER,), ("item_code", "rate"))]
+        return [ln for ln in found if any(r[TILL_ORDER] == ln["sales_order"] and r["line_item_code"] == ln["item_code"]
+                                          and _same(r["line_rate"], ln["rate"]) for r in given)]
+    if sale["transaction_mode"] != "Order" or not sale["custom_pos_recall_reference"]:
+        return []
+    given = rows_of(api, TILL, [["name", "=", sale["custom_pos_recall_reference"]], ["transaction_mode", "=", "Order"]],
+                    ("name",), ("item_code", "rate"))      # none when it was made from a quotation, which is not judged
+    return [ln for ln in found if any(r["line_item_code"] == ln["item_code"] and _same(r["line_rate"], ln["rate"])
+                                      for r in given)]
+
+
 def handler_for(api, threshold, trace=None):
     """``threshold``: a number, or a callable read once, at the first sale this handler judges (the shop's Settings)."""
     got = []
@@ -70,33 +129,31 @@ def handler_for(api, threshold, trace=None):
         if ev["event"] not in ("sale.booked", "return.booked", "invoice.booked"):
             note(ev, "not a sale")
             return                                          # not a sale: nothing to judge (the event is still done)
-        try:
-            doc = api.call("GET", f"/api/resource/{urllib.parse.quote(ev['doc_type'])}/{urllib.parse.quote(ev['doc_name'])}")
-        except F.FeedError as e:
-            if str(e).startswith("404") and ev["doc_name"] in getattr(e, "detail", str(e)):
-                note(ev, "gone: the sale was deleted before it was read")
-                return                                      # nothing left to judge; never block the feed on it
-            raise
-        sale = doc.get("data") or {}
-        if sale.get("is_consolidated") or sale.get("docstatus") != 1:
-            note(ev, f"skipped: roll-up {sale.get('is_consolidated')}, docstatus {sale.get('docstatus')}")
+        doc_type = ev["doc_type"]
+        fields = LINE + ("sales_order",) * (doc_type == DESK)
+        rows = rows_of(api, doc_type, [["name", "=", ev["doc_name"]]], HEAD[doc_type], fields)
+        if not rows:                                        # the feed calls a deleted sale *deleted*, never booked: this one is hidden
+            raise F.FeedError(f"the site does not show this {doc_type} to this key: give the role read on it")
+        sale = rows[0]
+        if sale["docstatus"] != 1 or sale.get("is_consolidated"):
+            note(ev, f"skipped: roll-up {sale.get('is_consolidated')}, docstatus {sale['docstatus']}")
             return                                          # the day's roll-up of till sales already judged, or a draft
-        items = sale.get("items") or []
-        if any(k not in it for it in items for k in ("qty", "price_list_rate", "rate")):
-            raise F.FeedError("a line's quantity or price is not readable with this key: give the role read on them")
-        sold = [it for it in items if float(it["qty"] or 0) > 0]   # an exchange's sold lines too
-        lines = [{"name": it["name"], "item_code": it["item_code"], "qty": it.get("qty"),
-                  "price_list_rate": it["price_list_rate"], "rate": it["rate"],
-                  "pricing_rules": it.get("pricing_rules") or ""} for it in sold]
+        if sale.get("transaction_mode") in NOT_SOLD and not sale["is_return"]:
+            note(ev, f"skipped: {sale['transaction_mode']}")
+            return                                          # an order's hand-over (the order was judged), or a quotation
+        lines = [{f: r[f"line_{f}"] for f in fields} for r in rows
+                 if float(r["line_qty"] or 0) > 0]          # an exchange's sold lines too
         threshold = limit()
         found = deviations(lines, threshold)
-        note(ev, f"{len(lines)} lines, {len(found)} below list beyond {threshold}%")
+        before = judged_before(api, doc_type, sale, found) if found else []
+        found = [ln for ln in found if ln not in before]
+        note(ev, f"{len(lines)} lines, {len(found)} below list beyond {threshold}%, {len(before)} judged on their order")
         for row in found:
             rec = {"line_key": row["name"], "invoice_doctype": ev["doc_type"], "invoice": ev["doc_name"],
-                   "posting_date": sale.get("posting_date"), "pos_profile": sale.get("pos_profile"),
+                   "posting_date": sale["posting_date"], "pos_profile": sale["pos_profile"],
                    "item_code": row["item_code"], "qty": row["qty"], "price_list_rate": row["price_list_rate"],
                    "charged_rate": row["rate"], "deviation_percent": row["deviation_percent"],
-                   "threshold_percent": threshold, "pricing_rules": row["pricing_rules"]}
+                   "threshold_percent": threshold, "pricing_rules": row["pricing_rules"] or ""}
             try:
                 api.call("POST", f"/api/resource/{urllib.parse.quote(DT)}", body=rec)
                 note(ev, f"recorded {row['name']}")

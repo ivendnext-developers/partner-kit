@@ -489,7 +489,7 @@ class Refusals(Base):
             with self.subTest(sample):
                 part = combine.make_part(sample, "ACME ONE", "acme_one", False, KIT / "samples")
                 self.assertEqual(combine.does(part), words)
-        self.assertEqual(combine.make_part("s3_price_audit", "ACME ONE", "acme_one", False, KIT / "samples").title, "Price-deviation audit")
+        self.assertEqual(combine.make_part("s3_price_audit", "ACME ONE", "acme_one", False, KIT / "samples").title, "Below list price")
 
     def test_s4s_build_writes_the_apps_own_receipt(self):  # F-HOSP-42: edit receipt.html, run build.py, and it is in the app
         for samples in (["s4_receipt_pack"], ["s4_receipt_pack", "s59_kitchen_screen"]):

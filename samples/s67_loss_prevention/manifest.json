@@ -2,8 +2,8 @@
  "manifest_version": 2,
  "app": "pp_lpc",
  "prefix": "PP LPC",
- "title": "Loss-prevention cases",
- "version": "0.1.0",
+ "title": "Loss prevention",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
  "description": "Rules over the day's till events (refunds, voids, manual discounts, typed prices, no-sale drawer opens, manager approvals, loyalty redemptions) score them by cashier, till, store or customer and open a case with an owner, followed to its finding. A CCTV, alarm or EAS system writes its own events with the clip's address. Reads after the sale; writes nothing to a sale.",
  "allowed_urls": [
@@ -889,6 +889,12 @@
   {
    "language": "en",
    "words": {
+    "PP LPC": "Loss prevention",
+    "PP LPC Investigator": "Loss-prevention investigator",
+    "PP LPC Outside System": "Security system",
+    "PP LPC Integration": "Loss prevention service",
+    "PP LPC Loss prevention feed": "Loss prevention feed",
+    "PP LPC Case opened": "Loss-prevention case opened",
     "PP LPC Rule": "Loss-prevention rule",
     "PP LPC Event": "Loss-prevention event",
     "PP LPC Case": "Loss-prevention case",

@@ -1,6 +1,6 @@
-# S3: Price-deviation audit
+# S3: Below list price
 
-This sample is a price-deviation audit. After each booked sale, it records every line charged below its price-list rate by more than the retailer's threshold. A store manager reads the findings in Desk. The sample runs as your service outside the retailer's iVendNext, and checks sales after the till books them. Nothing changes at the till, and the app never delays a sale.
+This sample finds what was sold below list price. After each booked sale, it records every line charged below its price-list rate by more than the retailer's threshold. A store manager reads the findings in Desk. The sample runs as your service outside the retailer's iVendNext, and checks sales after the till books them. Nothing changes at the till, and the app never delays a sale.
 
 ![A sale with two offers: the case 20% off, the charger 3% off, the cable at list price](screenshots/01_till_sale_with_offers.png)
 
@@ -22,6 +22,8 @@ What a partner usually changes:
 
 - **The default threshold:** `DEFAULT_THRESHOLD` in `outside/service.py` (10 percent). The service uses it when the retailer has made no settings record. When you run the service alone, `PP_THRESHOLD` sets it.
 - **What counts as a deviation:** the check in `outside/service.py`. The service compares each line with that line's list price. It does not check a discount on the whole sale, or an item with no list price.
+- **What it reads of a sale:** `HEAD` and `LINE` in `outside/service.py`, field by field. A field your rule needs is added there. Never open the sale by its name: the whole record holds the customer's phone, e-mail and address, and each item's cost.
+- **What counts once:** `judged_before` in `outside/service.py`. A till order is judged when it is placed. Its hand-over at the till, a line of its invoice and a line of a changed order are not judged again while the item's price is still the order's. A price that head office changes on the invoice is a second price, and is recorded. A quotation is judged when it is sold.
 - **The record types:** `PP PDO Deviation` and `PP PDO Settings` and the *PP PDO Deviations This Month* report in `outside/manifest.json`; `PDO_PREFIX` renames both record types.
 - **Many retailers:** `outside/app.py`, `outside/worker.py` and `app.json` serve every retailer that installs it, each at that retailer's threshold.
 
@@ -29,7 +31,7 @@ More: the [event feed recipe](../../recipes/event_feed.md).
 
 **Who needs a licence:** a Desk user for each person who uses it.
 
-**The customer sets:** the threshold, as the *Price-deviation audit settings* (`PP PDO Settings`) record titled **Default** (a System Manager makes it). The role `PP PDO Integration` needs no read from the retailer's administrator: the install gives it read on POS Invoice and Sales Invoice, the two record types the feed follows. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`).
+**The customer sets:** the threshold, as the *Below list price settings* (`PP PDO Settings`) record titled **Default** (a System Manager makes it). The role `PP PDO Integration` needs no read from the retailer's administrator: the install gives it read on POS Invoice and Sales Invoice, the two record types the feed follows. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`).
 
 ## Run it
 
@@ -39,6 +41,14 @@ ivn try
 ```
 
 ## Versions
+
+### 1.2.0
+
+- **The customer, the cashier and an item's cost stay on the retailer's site.** Up to 1.1.4 the service opened every booked sale, return and invoice whole: the customer's name, tax ID, phone, e-mail and address, the cashier's sign-in name and each item's cost reached it (it kept none of them). It now asks for the fields it uses by name: of a sale its number, state, date, till profile, mode, whether it is a return and the order it replaces; of a line its id, item, quantity, list price, price charged and pricing rules, and on an invoice its Sales Order.
+- **One low price on a till order is recorded once, on the order.** Up to 1.1.4 it was recorded again at the hand-over, on the invoice and for each change of the order. A price that head office changes on the invoice is still recorded.
+- **A quotation is judged when it is sold,** not when it is saved.
+- **A price or a sale the app may not read leaves the sale for later,** as before; the check now reads the site's own answer to the named fields. A sale that the site hides from the app's user waits too.
+- The app has a new name: it was *Price-deviation audit*. Its id, its address and its record types stay. Manifest 0.4.0 changes words only.
 
 ### 1.1.4
 

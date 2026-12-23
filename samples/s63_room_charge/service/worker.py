@@ -8,6 +8,9 @@ Per shop, each pass (a hosted function: once a minute; the container: every PP_W
 A room charge rung while the store's row, or the mode it names, is wrong is written *Waiting* with why, and goes once the
 settings are right. One the auditor marked Done while it waited is never sent.
 
+WHAT IT READS OF A SALE. Named fields only, never the record whole: a sale holds the customer's phone, e-mail and address.
+How each sale was paid comes first (``SALE``, ``PAID``); its room, guest, folio and tip only when a room may have paid it.
+
 ONCE PER SALE. The ``PP RMC Post`` row is NAMED by the invoice and written *Sending* before the hotel system is called. A
 second delivery of the event fails on the name and calls nobody. All state is that row: the service keeps none.
 """
@@ -32,6 +35,10 @@ from shop import Duplicate, ShopError  # noqa: E402
 PASS_DEADLINE_S = 50
 POST_TIMEOUT_S = 10
 WANTED = ("sale.booked", "return.booked", "sale.cancelled")
+SALE = ("name", "docstatus", "set_warehouse", "posting_date", "currency", "is_return", "return_against",
+        "custom_mpos_tip_amount", "custom_mpos_roundup_amount")
+PAID = ("idx", "mode_of_payment", "amount", "type")         # the type too: without it a card could be put on a folio
+DETAIL = ("sale_attribute", "attribute_value")
 LOST = "Sent, and the hotel system never answered. Check the folio: post it by hand if it isn't there."
 STOPPED = "We stopped while sending this. Check the folio: post it by hand if it isn't there."
 CANCELLED = "Cancelled in Desk. The cancel took it off the clearing account: no entry, unless this sale is in a day's clearing entry; then reverse that part."
@@ -58,6 +65,38 @@ class Pass:
         key = status.lower()
         if key in self.count:
             self.count[key] += 1
+
+    def rows_of(self, name: str, own: tuple, table: str, fields: tuple, *more) -> list[dict]:
+        """One read of a sale by its name: its ``own`` fields, and one row for each row of ``table``. A field the app may not
+        read is left out by the site without a word, and a payment that is not there reads as no room charge: so it is refused."""
+        asked = [*own, *(f"{table}.{f} as row_{f}" for f in fields)]
+        got = self.t.list("POS Invoice", [["name", "=", name], *more], asked)
+        missing = sorted({a.split(" as ")[-1] for a in asked} - set(got[0])) if got else []
+        if missing:
+            raise ShopError(403, f"on POS Invoice: the app may not read {', '.join(missing)}")
+        return got
+
+    def sale(self, name: str) -> dict | None:
+        """The sale's own named fields and its payments, or None when the site shows no such sale."""
+        got = self.rows_of(name, SALE, "payments", PAID)
+        if not got:
+            return None
+        paid = [{f: r[f"row_{f}"] for f in PAID} for r in got if r["row_mode_of_payment"]]
+        return dict({f: got[0][f] for f in SALE}, payments=sorted(paid, key=lambda p: p["idx"] or 0))
+
+    def with_details(self, inv: dict) -> dict:
+        """The sale with the four details this app declares; the site keeps any other."""
+        got = self.rows_of(inv["name"], (), rooms.DETAILS_TABLE, DETAIL,
+                           [rooms.DETAILS_ROW, "sale_attribute", "in", [rooms.ROOM, rooms.GUEST, rooms.FOLIO, rooms.TIP]])
+        return dict(inv, **{rooms.DETAILS_TABLE: [{f: r[f"row_{f}"] for f in DETAIL} for r in got]})
+
+    def booked_sale(self, name: str) -> dict:
+        """The sale an event names. The feed calls a deleted record *deleted*, so one it calls booked and the site does not
+        show is hidden from the app: the event stays undone, with a note, and no charge is lost in silence."""
+        inv = self.sale(name)
+        if inv is None:
+            raise ShopError(403, "on POS Invoice: the site does not show this sale to the app")
+        return inv
 
     def send(self, row: dict) -> None:
         """One row, already written *Sending*, to the hotel system."""
@@ -126,10 +165,12 @@ class Pass:
         whether that tile is the room's, and a charge left out in silence is the worse mistake."""
         store = inv.get("set_warehouse") or ""
         s, tile = self.stores.get(store), rooms.tile_of(inv)
-        if s and rooms.share_of(inv, s["mode"]):
-            return rooms.work_of(inv, s, *self.leg_extras(inv, s["mode"]))
-        if not tile:
+        ours = bool(s and rooms.share_of(inv, s["mode"]))
+        if not ours and not tile:
             return None
+        inv = self.with_details(inv)
+        if ours:
+            return rooms.work_of(inv, s, *self.leg_extras(inv, s["mode"]))
         if not (s and tile == rooms.MODE) and not rooms.details_of_sale(inv).get(rooms.ROOM) and not (
                 inv.get("return_against") and self.t.get(self.table, inv["return_against"])):
             return None                     # no room typed: the store's own tile (a return may carry none: its sale's row says it)
@@ -146,7 +187,7 @@ class Pass:
         name = row["name"]
         if row.get("done"):
             return self.write(name, "Refused", message=SETTLED)
-        s, inv = self.stores.get(row.get("store") or ""), self.t.get("POS Invoice", name)
+        s, inv = self.stores.get(row.get("store") or ""), self.sale(name)
         if not inv:
             return self.write(name, "Refused", message=GONE)
         share = rooms.share_of(inv, s["mode"]) if s else 0.0
@@ -162,8 +203,8 @@ class Pass:
         return None
 
     def booked(self, name: str) -> None:
-        inv = self.t.get("POS Invoice", name)
-        if not inv or inv.get("docstatus") != 1:
+        inv = self.booked_sale(name)
+        if inv["docstatus"] != 1:
             return
         work = self.work(inv)
         if not work:
@@ -185,8 +226,7 @@ class Pass:
             elif row["status"] == "Refused" and row.get("message"):
                 said += f" {row['message']}"
             return self.write(name, "Refused", message=said)
-        inv = self.t.get("POS Invoice", name)
-        work = self.work(inv) if inv else None
+        work = self.work(self.booked_sale(name))
         if work:
             said += rooms.stays(work)
             try:
@@ -217,7 +257,7 @@ class Pass:
         charge without it (the first send posted both)."""
         if row.get("roundup") or row.get("return_of") or not float(row.get("clearing") or 0) > float(row.get("amount") or 0):
             return row
-        inv, s = self.t.get("POS Invoice", row["name"]), self.stores.get(row.get("store") or "")
+        inv, s = self.sale(row["name"]), self.stores.get(row.get("store") or "")
         tip, roundup = self.leg_extras(inv, s["mode"]) if inv and s else (0.0, 0.0)
         # only a round-up its Clearing already counts: a row the earlier function left Waiting at the update counted none
         counted = abs(float(row["clearing"]) - float(row["amount"]) - float(tip or 0) - roundup) < 0.005

@@ -626,12 +626,65 @@ class ThePost(Base):
 
     def test_a_read_that_fails_leaves_the_event_with_a_note(self):
         self.feed.waiting = [{"id": "x", "doc_type": "POS Invoice", "event": "sale.booked", "doc_name": "S1"}]
-        with mock.patch.object(FakeShop, "get", side_effect=ValueError("boom")):
+        with mock.patch.object(FakeShop, "list", side_effect=ValueError("boom")):
             p = worker.Pass.__new__(worker.Pass)
             p.svc, p.t, p.feed, p.table, p.stores, p.count = self.svc, self.t, self.feed, POST, {}, {}
             p.read_feed()
         self.assertIn("x", self.feed.notes)
         self.assertEqual(len(self.feed.waiting), 1)
+
+
+class WhatItReadsOfASale(Base):
+    """The customer's name, phone, e-mail and address, the cashier and every item stay on the retailer's site."""
+    HEAD = ["name", "docstatus", "set_warehouse", "posting_date", "currency", "is_return", "return_against",
+            "custom_mpos_tip_amount", "custom_mpos_roundup_amount"]
+    PAID = [f"payments.{f} as row_{f}" for f in ("idx", "mode_of_payment", "amount", "type")]
+    DETAILS = [f"custom_pos_invoice_sale_attribute.{f} as row_{f}" for f in ("sale_attribute", "attribute_value")]
+
+    def test_a_sale_no_room_paid_gives_its_day_store_and_payments_and_no_detail(self):
+        sale(self.t, "C1", paid=(("Credit Card", 120.0),))
+        self.run_pass(("sale.booked", "C1"))
+        self.assertEqual(self.t.asked, [(self.HEAD + self.PAID, [["name", "=", "C1"]])])
+        self.assertIsNone(self.row("C1"))
+
+    def test_a_room_charge_gives_its_four_details_too_and_no_other(self):
+        sale(self.t, "S1", tip="5")
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual(self.t.asked, [
+            (self.HEAD + self.PAID, [["name", "=", "S1"]]),
+            (self.DETAILS, [["name", "=", "S1"], ["POS Invoice Sale Attribute", "sale_attribute", "in", ["Room", "Guest", "Folio", "Tip"]]])])
+        self.assertEqual([(p["receipt"], p["amount"]) for p in self.hotel.posted], [("S1", 120.0), ("S1", 5.0)])
+
+    def test_a_field_the_app_may_not_read_leaves_the_sale_for_later(self):
+        """The site leaves it out without a word: read as nothing, the type would put a card on a folio and the payment would
+        lose the charge."""
+        for field in (*self.HEAD, *(p.split(" as ")[0] for p in self.PAID + self.DETAILS)):
+            with self.subTest(field):
+                self.setUp()
+                sale(self.t, "S1", paid=((MODE, 70.0), ("Credit Card", 50.0)))
+                self.t.unread = {field}
+                self.run_pass(("sale.booked", "S1"))
+                self.assertEqual((self.hotel.posted, self.row("S1"), len(self.feed.waiting)), ([], None, 1))
+                self.assertIn("may not read", next(iter(self.feed.notes.values())))
+                self.t.unread = set()
+                self.run_pass()
+                self.assertEqual([p["amount"] for p in self.hotel.posted], [70.0])
+
+    def test_a_sale_the_site_hides_from_the_app_is_never_passed_over(self):
+        sale(self.t, "S1")
+        for event in ("sale.booked", "sale.cancelled"):
+            with self.subTest(event):
+                self.feed = FakeFeed()
+                self.t.hidden = {"S1"}
+                self.run_pass((event, "S1"))
+                self.assertEqual((self.row("S1"), len(self.feed.waiting)), (None, 1))
+        self.feed, self.t.hidden = FakeFeed(), set()
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual([p["amount"] for p in self.hotel.posted], [120.0])
+
+    def test_a_deleted_sales_event_is_marked_done(self):
+        self.run_pass(("pos_invoice.deleted", "GONE-1"))        # the feed's own word for a sale deleted since
+        self.assertEqual((self.feed.waiting, self.t.asked), ([], []))
 
 
 class TheStoresSettingsWrong(Base):
