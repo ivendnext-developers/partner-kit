@@ -46,6 +46,7 @@
       "s37_age_check",
       "s38_expiry_markdown",
       "s40_expiry_recall",
+      "s58_repairs_by_serial",
       "s61_consignment_payouts",
       "s64_production_station",
       "s70_supplier_funding",
