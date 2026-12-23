@@ -854,6 +854,59 @@ class WhatLeavesInTheStoreApp(_WhatLeaves, Base):
     shape, YES = APS, "Store Approved"
 
 
+class _AStepOfTheRetailersOwn:
+    """The retailer's administrator adds a step before the app's own yes (*Area manager checked*), in the Workflow Builder: a
+    request waiting there is open and the retailer's, so the service leaves it alone; taken on, it ends as any other does."""
+
+    OWN = "Area manager checked"
+
+    def waiting(self, rate, **k):
+        r = self.door.request("Requested", rate, **k)
+        self.app.handle(r)
+        self.door.req(r).update(workflow_state=self.OWN, modified_by="area@x")
+        return r
+
+    def test_a_request_waiting_there_is_left_alone_and_the_next_one_is_worked_out(self):
+        r = self.waiting(110.0)
+        was, writes = dict(self.door.req(r)), len(self.door.writes)
+        for _ in range(3):
+            self.assertEqual(self.app.handle(r), "nothing")
+        self.app.rollout("2026-11-01")
+        self.assertEqual((self.door.req(r), len(self.door.writes)), (was, writes))
+        self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], 100.0)           # no price before the app's own yes
+        other = self.door.request("Requested", 120.0)
+        self.app.handle(other)
+        self.assertEqual((self.door.req(other)["price_now"], self.door.req(other)["margin_pct"]), ("100.00", "41.67"))
+
+    def test_taken_on_it_ends_as_one_that_never_waited_there(self):
+        ends = []
+        for own in (False, True):
+            self.setUp()
+            r = self.waiting(110.0) if own else self.door.request("Requested", 110.0)
+            self.app.handle(r)
+            self.door.req(r).update(workflow_state=f"{self.shape.prefix} {self.YES}", modified_by="manager@x")
+            self.assertEqual(self.app.handle(r), "set")
+            ends.append(({k: self.door.req(r).get(k) for k in (*A.FIGURES, "workflow_state")},
+                         [(x["price_list_rate"], x["valid_from"], x.get("valid_upto")) for x in self.door.rows_of("SELL")]))
+        self.assertEqual(ends[0], ends[1])
+
+
+class AnOwnStepInTheCompanyApp(_AStepOfTheRetailersOwn, Base):
+    YES = "Approved"
+
+
+class AnOwnStepInTheStoreApp(_AStepOfTheRetailersOwn, Base):
+    shape, YES = APS, "Store Approved"
+
+    def test_its_yes_is_still_checked_for_the_floor(self):
+        self.door.data[APS.floor]["Milk"] = {"name": "Milk", "item_group": "Milk", "min_margin_pct": 40}
+        r = self.waiting(110.0)                                                             # 36.36%, under the 40% floor
+        self.door.req(r).update(workflow_state="IVENDNEXT APS Store Approved", modified_by="manager@x")
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertTrue(self.door.req(r)["service_note"].startswith(A.WAIT))
+        self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], 100.0)
+
+
 class Addresses(unittest.TestCase):
     """The service's own reads, as sent: a retailer's site refuses a request line over 4,094 bytes."""
 
