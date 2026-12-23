@@ -1,4 +1,4 @@
-"""S23 — *Till guard rules*: the pure core (no framework, no network), shared by the service and its tests.
+"""S23 — *Checkout limits*: the pure core (no framework, no network), shared by the service and its tests.
 
 Two extension points, one app:
 

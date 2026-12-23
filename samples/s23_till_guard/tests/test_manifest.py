@@ -73,7 +73,11 @@ class ManifestTest(unittest.TestCase):
             names |= {wf["name"]} | {s["state"] for s in wf["states"]} | {t["action"] for t in wf["transitions"]}
         for d in m.get("doctypes", []):
             names |= {p["role"] for p in d.get("permissions", []) if not p["role"].endswith(" Integration")}
+            names |= {p["role"] for p in d.get("permissions", []) if p["role"] != "System Manager"}
         (en,) = [t["words"] for t in m["translations"] if t["language"] == "en"]
+        self.assertEqual((en[m["prefix"]], m["title"]), ("Checkout limits",) * 2)
+        self.assertEqual([f["fieldname"] for d in m["doctypes"] for f in d["fields"] if m["prefix"] in f.get("description", "")], [])
+        self.assertNotIn(m["prefix"], m["description"])
         self.assertEqual(sorted(n for n in names if n.startswith(m["prefix"]) and n not in en), [])
         self.assertTrue(all(w and not w.startswith(m["prefix"]) for w in en.values()))
 

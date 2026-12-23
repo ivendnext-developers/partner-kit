@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S23 — *Till guard rules*: the service behind the shop's check before payment and its capture on scan (standard
+"""S23 — *Checkout limits*: the service behind the shop's check before payment and its capture on scan (standard
 library only).
 
     POST /tgr/check   the shop's signed check (``check/1``)   →  200 {"verdict": "allow" | "refuse" | "approve" | "ask", ...}
@@ -20,7 +20,7 @@ every rule off. The service writes nothing to the shop.
 
 *Question to ask at Pay for a walk-in sale* (a question in the settings record; blank = off) asks that question at the
 check of a sale that every other rule allows, when its customer is the store's walk-in: the warehouse's cash customer or the
-POS Profile's customer, read from the shop (Warehouse and POS Profile, kept one minute). When those cannot be read the sale is
+POS Profile's customer, each read by that one field's name (Warehouse and POS Profile, kept one minute). When those cannot be read the sale is
 allowed: it is a reminder, not a gate. A named customer is never asked.
 
 *Lowest prices* (the settings record names one of the retailer's price lists) reads the shop at a check that sells a
@@ -33,7 +33,7 @@ applies the down answer. The refusals are worked out first, so a price list that
 needs read on Item Price (given in Role Permissions, as for Batch).
 
 *Warn of a shorter-dated batch* reads the shop at each scan: one call to ``ivendnext_mpos.api.v1.get_batch_qty`` for the
-store's batches of the item with stock, and each batch's expiry date from its Batch record, kept a day (a batch's expiry
+store's batches of the item with stock, and each batch's expiry date, by that field's name, kept a day (a batch's expiry
 does not change). The answer aims at SCAN_BUDGET (1 s, inside the scan's 1.5 s): each read is given only the time left, a
 read is not started once it has run out, and then the answer is a plain allow — a warning missed, never a late one. Bound:
 a timeout limits each step of a read (the connection, each piece of the answer), not the read as a whole, so a shop that
@@ -150,10 +150,20 @@ def read_batches(url: str, key: str, item: str, store: str, timeout: float) -> l
     return [(str(r.get("batch_no")), float(r.get("qty") or 0)) for r in rows if isinstance(r, dict) and r.get("batch_no")]
 
 
+def read_field(url: str, key: str, doctype: str, name: str, field: str, timeout: float) -> str:
+    """One field of one of the shop's records, asked for by name, so that nothing else of the record leaves the shop: a batch
+    opened whole brings its supplier, a POS Profile the sign-in name of everyone assigned to it, a store its phone and address.
+    ``""`` when it is blank. A record the shop does not show is an empty list, and unreadable."""
+    q = urllib.parse.urlencode({"fields": json.dumps([field]), "filters": json.dumps([["name", "=", name]]), "limit_page_length": 1})
+    rows = _get(url, key, "/api/resource/" + urllib.parse.quote(doctype) + "?" + q, timeout).get("data")
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        raise ShopUnreadable("the shop did not show the record")
+    return str(rows[0].get(field) or "")
+
+
 def read_expiry(url: str, key: str, batch: str, timeout: float) -> str:
     """A batch's expiry date (``YYYY-MM-DD``), or ``""`` when it has none."""
-    data = _get(url, key, "/api/resource/Batch/" + urllib.parse.quote(batch, safe=""), timeout).get("data") or {}
-    return str(data.get("expiry_date") or "")[:10]
+    return read_field(url, key, "Batch", batch, "expiry_date", timeout)[:10]
 
 
 def read_lowest(url: str, key: str, price_list: str, items: list[str], currency: str,
@@ -171,8 +181,8 @@ def read_lowest(url: str, key: str, price_list: str, items: list[str], currency:
 
 def read_walk_in(url: str, key: str, store: str, profile: str, left=lambda: READ_TIMEOUT) -> tuple[str, str]:
     """The store's walk-in names, as the till decides them: ``(the warehouse's cash customer, the POS Profile's customer)``,
-    each ``""`` when blank or when the shop's record has no such field. ``left()`` is the time the check has left, asked
-    again before each read, so both reads share one deadline. The integration user needs read on Warehouse and POS Profile
+    each ``""`` when blank, and that field alone (``read_field``). ``left()`` is the time the check has left, asked again
+    before each read, so both reads share one deadline. The integration user needs read on Warehouse and POS Profile
     (the manifest's ``role_rights`` give it)."""
     def one(doctype: str, name: str, field: str) -> str:
         if not name:
@@ -180,11 +190,7 @@ def read_walk_in(url: str, key: str, store: str, profile: str, left=lambda: READ
         time_left = left()
         if time_left < READ_LEAST:
             raise ShopUnreadable("the walk-in took too long")
-        path = "/api/resource/" + urllib.parse.quote(doctype) + "/" + urllib.parse.quote(name, safe="")
-        data = _get(url, key, path, min(time_left, READ_TIMEOUT)).get("data")
-        if type(data) is not dict:
-            raise ShopUnreadable("the shop's record is not an object")
-        return str(data.get(field) or "")
+        return read_field(url, key, doctype, name, field, min(time_left, READ_TIMEOUT))
     return one("Warehouse", store, "custom_cash_customer"), one("POS Profile", profile, "customer")
 
 

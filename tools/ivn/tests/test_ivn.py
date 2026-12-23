@@ -112,7 +112,7 @@ class Stub:
         if not samples:  # the blank app: the hosting's lines are the kit's (kitrun.command_lines)
             return {"app": app, "version": "1.0.0", "lines": combine.summary_lines([], "CHECK GREEN", None)}
         return {"app": app, "version": "1.0.0", "lines": [f"Made. {len(samples)} sample{'s' if len(samples) > 1 else ''}, 1 app. CHECK GREEN.",
-                                                          "What is in it: Till guard rules (tgr): a check at Pay, a capture on scan. One service, one feed, one app user."]}
+                                                          "What is in it: Checkout limits (tgr): a check at Pay, a capture on scan. One service, one feed, one app user."]}
 
     def app(self, b):
         r = self.row(b["app"])
@@ -182,7 +182,7 @@ class Stub:
         if self.last_site == "shop.acme.example":  # a site its administrator installs: no check of ours, no sections
             return {"site": self.last_site, "press": False, "sections": [], "sha": None,
                     "money": {"line": "Trying it is free.", "charged": False, "plans": None}}
-        return {"site": self.last_site, "press": True, "sections": [{"title": "New in Desk", "lines": ["Till guard rules: a new list"]},
+        return {"site": self.last_site, "press": True, "sections": [{"title": "New in Desk", "lines": ["Checkout limits: a new list"]},
                              {"title": "Who can use it", "lines": ["Stock Manager"]},
                              {"title": "Changes to what you already have", "lines": ["Nothing"]},
                              {"title": "Print layouts", "lines": []},
@@ -452,7 +452,7 @@ class NewAndDownload(Base):
     def test_new_prints_j2_07_then_the_folder_and_points_at_its_readme(self):  # ⭐ UX-23 (J2-12)
         folder, out = self.made("s23", "s22")
         self.assertRegex(out, r"Made\. 2 samples, 1 app\. CHECK GREEN · (\d+) tests run, \1 passed\.")
-        self.assertIn("What is in it: Till guard rules (tgr): a check at Pay, a capture on scan.", out)
+        self.assertIn("What is in it: Checkout limits (tgr): a check at Pay, a capture on scan.", out)
         self.assertIn("Folder: apps/acme_member_till/ (service/lyl/, service/tgr/, manifest.json, app.json, tests/). "
                       "Read its README.md: what is in it and what you can change. Next: ivn try", out)
         self.assertTrue((folder / "README.md").is_file())
@@ -976,7 +976,7 @@ class Try(Base):
 
     def test_test_prints_a_result_per_point_and_the_refused_signature_words(self):  # ⭐ UX-42 (J4-06), Done when
         m18 = ("tgr_guard (a check at Pay): Failed: the app did not recognise the site's secret (401). In the site's Desk, search "
-               "Extension Subscription, open Till guard rules (x) and press Connect again. Then press Test again.")
+               "Extension Subscription, open Checkout limits (x) and press Connect again. Then press Test again.")
         rc, out = self.run_ivn("test")
         self.assertEqual(rc, 0, out)
         self.assertIn("Tested from our server, as your sandbox would call it.", out)

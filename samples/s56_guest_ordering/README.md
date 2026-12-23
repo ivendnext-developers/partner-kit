@@ -17,7 +17,7 @@ ivn new acme_guest --from s56
 What a partner usually changes:
 
 - **The page:** its look is the kit's guest-page template (`service/ivn-kit.css` and `service/guest.css`, copied beside the page: the tokens, dark mode by the device's setting, right to left). Your changes go in `service/page.css`, in the kit's tokens. The languages are the `WORDS` table in `service/page.js`; the dishes' names in a guest's language are the store's translations (the till's `item_names`).
-- **The menu:** allergens from the retailer's records, in the service's menu read. A dish's picture (its public file on the retailer's site) and its sizes (an Item for each size, named by its template) already reach the page: the page shows the picture or a plain tile, and a dish's sizes together under the dish.
+- **The menu:** allergens from the retailer's records, in the service's menu read. Ask for each field by name, as `REGISTER_FIELDS` does: a register opened whole brings the sign-in name of everyone assigned to it. A dish's picture (its public file on the retailer's site) and its sizes (an Item for each size, named by its template) already reach the page: the page shows the picture or a plain tile, and a dish's sizes together under the dish.
 - **The limits:** the course word, the most lines in an order, and the most of one dish (no limit unless the store sets one), on each row of `PP GOR Store` in `manifest.json`.
 - **A new channel:** payment at the kiosk through the retailer's gateway, or a delivery or collection channel.
 - **The record types' names:** `GOR_PREFIX` for the service.
@@ -54,6 +54,11 @@ ivn try
 The hosted service reserves 10 of the account's concurrent copies, shared by every store that installs it. Each copy keeps a menu read for two minutes, so on a busy evening the guests read the store once a copy rather than once a guest.
 
 ## Versions
+
+### 1.3.4
+
+- **The staff's sign-in names stay on the retailer's site.** Up to 1.3.3 each menu read opened the store's register (its POS Profile) whole, and with it the sign-in name of everyone assigned to that till. The service kept none of it. It now asks for the register's currency and its item groups by name, in one read (`REGISTER_FIELDS` in `service/app.py`). The menu, its order and its prices are the same. In a copy of S56, take `service/app.py` again.
+- The manifest's description names the roles and records as Desk shows them, and the app's own role has a plain name. Manifest 0.2.8.
 
 ### 1.3.3
 

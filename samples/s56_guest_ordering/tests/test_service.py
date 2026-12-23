@@ -173,9 +173,19 @@ class ServiceTest(unittest.TestCase):
     def test_m3_the_menu_is_kept_two_minutes(self):
         t = made(self.shop, self.svc)
         guest(self.svc, "/gor/menu", t)
-        n = self.shop.calls.count("GET POS Profile")
+        self.assertEqual(self.shop.calls.count("LIST POS Profile"), 1)
         guest(self.svc, "/gor/menu", t)
-        self.assertEqual(self.shop.calls.count("GET POS Profile"), n)
+        self.assertEqual(self.shop.calls.count("LIST POS Profile"), 1)
+
+    def test_m8_the_menu_keeps_the_registers_order_of_groups_whatever_order_they_are_read_in(self):
+        self.shop.register["item_groups"].reverse()                      # read last first; their own numbers are unchanged
+        t = made(self.shop, self.svc)
+        self.assertEqual([s["group"] for s in guest(self.svc, "/gor/menu", t)[1]["menu"]], ["Drinks", "Mains"])
+
+    def test_m9_a_register_the_apps_user_may_not_see_is_unavailable_never_a_menu_less_store(self):
+        self.shop.register_hidden = True
+        t = made(self.shop, self.svc)
+        self.assertEqual(guest(self.svc, "/gor/menu", t), (503, {"state": "unavailable"}))
 
     # ── an order at a table ──
     def test_o1_no_bill_at_the_table_opens_one_and_adds_the_lines_unsent_under_the_course(self):

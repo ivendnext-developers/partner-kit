@@ -10,11 +10,11 @@ blocked-by: -
 recipe: recipes/till_guard.md
 sample: samples/s23_till_guard
 request: -
-verified: run on a sandbox 2026-12-22 · release 26.12.0 (POS 3.0.0.791), our listed app Till guard rules 1.3.4 through the till's own check before payment: at a limit of 400, a sale of 447 asked for a manager, refused the cashier's own sign-in and took the manager's
+verified: run on a sandbox 2026-12-22 · release 26.12.0 (POS 3.0.0.791), our listed app Checkout limits 1.3.4 through the till's own check before payment: at a limit of 400, a sale of 447 asked for a manager, refused the cashier's own sign-in and took the manager's
 popular: yes
 ---
 ## What you build
-Our listed app Till guard rules (free) has it as a setting, *Sales of this amount or more need a manager*. In an app of your own, your service answers the check before payment with `approve` when the sale is over the amount; the till asks a manager before it takes payment.
+Our listed app Checkout limits (free) has it as a setting, *Sales of this amount or more need a manager*. In an app of your own, your service answers the check before payment with `approve` when the sale is over the amount; the till asks a manager before it takes payment.
 
 ## Limits
 - Answered when the cashier presses Checkout, not when the line is entered.

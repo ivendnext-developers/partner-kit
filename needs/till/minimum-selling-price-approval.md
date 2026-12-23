@@ -10,10 +10,10 @@ blocked-by: -
 recipe: recipes/till_guard.md
 sample: samples/s23_till_guard
 request: -
-verified: read 2026-12-13 · the till's and the engine's code in the December release (the till's below-cost refusal) and the App library's Till guard rules card; not run on a site
+verified: read 2026-12-13 · the till's and the engine's code in the December release (the till's below-cost refusal) and the App library's Checkout limits card; not run on a site
 ---
 ## What you build
-Our Till guard rules app, from the App library (free), or your own app on the same door: the check before payment compares each line's price with the item's lowest price and asks for a manager's approval when one is below it. Selling below what the store paid for the item is refused by iVendNext itself, while Selling Settings *Validate Selling Price* is on.
+Our Checkout limits app, from the App library (free), or your own app on the same door: the check before payment compares each line's price with the item's lowest price and asks for a manager's approval when one is below it. Selling below what the store paid for the item is refused by iVendNext itself, while Selling Settings *Validate Selling Price* is on.
 
 ## Limits
 - Answered when the cashier presses Checkout, not when the line is entered.

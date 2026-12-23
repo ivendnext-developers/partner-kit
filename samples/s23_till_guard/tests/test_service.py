@@ -69,6 +69,13 @@ def call(svc, path, raw, headers):
     return svc.answer(path, headers, raw)
 
 
+def asked(path):
+    """What a read asks the shop for: ``(record type, fields, filters)``; a record opened whole names no field."""
+    at = urllib.parse.urlsplit(path)
+    q = urllib.parse.parse_qs(at.query)
+    return urllib.parse.unquote(at.path.split("/", 3)[3]), json.loads(q.get("fields", ["null"])[0]), json.loads(q.get("filters", ["null"])[0])
+
+
 class OneShop(unittest.TestCase):
     def setUp(self):
         self.reader, self.clock = Reader(), Clock()
@@ -247,7 +254,7 @@ class WalkInReminder(unittest.TestCase):
 
     def test_the_two_reads_share_one_deadline(self):
         times = iter([1.5, 0.1])
-        orig, app._get = app._get, lambda *a: {"data": {"customer": "x"}}
+        orig, app._get = app._get, lambda *a: {"data": [{"custom_cash_customer": "x"}]}
         try:
             with self.assertRaises(app.ShopUnreadable):
                 app.read_walk_in("u", "k", "S", "P", lambda: next(times))
@@ -286,18 +293,19 @@ class WalkInReminder(unittest.TestCase):
         self.assertEqual(self.check(customer=None)[1]["verdict"], "ask")
         self.assertEqual(self.reads, [])
 
-    def test_the_reads_are_the_shops_warehouse_and_profile(self):
+    def test_the_reads_are_the_shops_warehouse_and_profile_one_field_each(self):
         seen = []
 
         def get(url, key, path, timeout):
-            seen.append(path)
-            return {"data": {"custom_cash_customer": "Walk-in", "customer": "Till customer"}}
+            seen.append(asked(path))
+            return {"data": [{seen[-1][1][0]: {"Warehouse": "Walk-in", "POS Profile": "Till customer"}[seen[-1][0]]}]}
         orig, app._get = app._get, get
         try:
             self.assertEqual(app.read_walk_in("https://shop.example", "k:s", "Main - S", "Mall"), ("Walk-in", "Till customer"))
         finally:
             app._get = orig
-        self.assertEqual(seen, ["/api/resource/Warehouse/Main%20-%20S", "/api/resource/POS%20Profile/Mall"])
+        self.assertEqual(seen, [("Warehouse", ["custom_cash_customer"], [["name", "=", "Main - S"]]),
+                                ("POS Profile", ["customer"], [["name", "=", "Mall"]])])
 
 
 class LowestPrices(unittest.TestCase):
@@ -644,6 +652,54 @@ class PriceApi(unittest.TestCase):
         for plist in ("Shut", "Odd"):
             with self.assertRaises(app.ShopUnreadable):
                 app.read_lowest(self.url, "k:s", plist, ["BREAD"], "AED")
+
+
+class OneField(unittest.TestCase):
+    """``read_field`` against a stand-in shop that answers a list read with the fields asked for, as the record API does, and
+    a record opened by its name with everything it holds: a batch's supplier, the sign-in names on a POS Profile."""
+    HOLDS = {"Batch": {"LOT/7 ق": {"expiry_date": "2026-11-02", "supplier": "Dairy Co", "owner": "sam@shop.example"},
+                       "NO-DATE": {"expiry_date": None, "supplier": "Dairy Co"}},
+             "Warehouse": {"Main - S": {"custom_cash_customer": "Walk-in", "phone_no": "+971500000000", "email_id": "main@shop.example"}},
+             "POS Profile": {"Mall": {"customer": "Till customer", "applicable_for_users": [{"user": "ana@shop.example"}]}}}
+
+    def setUp(self):
+        self.sent, holds = [], self.HOLDS
+
+        def get(url, key, path, timeout):
+            doctype, fields, filters = asked(path)
+            if fields is None:
+                doctype, _, name = doctype.partition("/")
+                out = {"data": holds[doctype][name]}
+            else:
+                rec = holds[doctype].get(filters[0][2])
+                out = {"data": [{f: rec.get(f) for f in fields}] if rec else []}
+            self.sent.append((path, json.dumps(out)))
+            return out
+        self.orig, app._get = app._get, get
+        self.addCleanup(setattr, app, "_get", self.orig)
+
+    def test_a_batchs_expiry_date_arrives_alone(self):
+        self.assertEqual(app.read_expiry("u", "k", "LOT/7 ق", 1), "2026-11-02")
+        self.assertEqual(self.sent[0][1], '{"data": [{"expiry_date": "2026-11-02"}]}')
+
+    def test_a_batch_with_no_date_has_none(self):
+        self.assertEqual(app.read_expiry("u", "k", "NO-DATE", 1), "")
+
+    def test_the_walk_in_names_arrive_and_no_ones_sign_in_name(self):
+        self.assertEqual(app.read_walk_in("u", "k", "Main - S", "Mall"), ("Walk-in", "Till customer"))
+        self.assertNotIn("@", "".join(out for _path, out in self.sent))
+
+    def test_a_record_the_shop_does_not_show_is_unreadable_never_blank(self):
+        # blank would say "this store has no walk-in" (or "this batch never expires") of a record nobody read
+        with self.assertRaises(app.ShopUnreadable):
+            app.read_expiry("u", "k", "HIDDEN", 1)
+        with self.assertRaises(app.ShopUnreadable):
+            app.read_walk_in("u", "k", "Main - S", "HIDDEN")
+
+    def test_the_longest_name_makes_an_address_a_site_takes(self):
+        with self.assertRaises(app.ShopUnreadable):
+            app.read_expiry("u", "k", "ق" * 140, 1)              # a name is at most 140 characters
+        self.assertLess(len(f"GET {self.sent[0][0]} HTTP/1.1"), 4094)
 
 
 class AsAFunction(unittest.TestCase):

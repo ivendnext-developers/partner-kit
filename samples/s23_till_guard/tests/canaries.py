@@ -170,6 +170,13 @@ CANARIES = [
      "lowest = self.lowest(name, shop, ctx, rules, self.clock())", "test_service.LowestPrices.test_a_slow_settings_read_counts_against_the_check_s_time"),
     ("each price read is given only the time left", "service/app.py", "min(READ_TIMEOUT, left))", "READ_TIMEOUT)",
      "test_service.LowestPrices.test_each_price_read_is_given_only_the_check_s_time_left"),
+    ("one field is asked for, never the whole record", "service/app.py", 'urllib.parse.urlencode({"fields": json.dumps([field]),',
+     'urllib.parse.urlencode({"fields": json.dumps([field, "supplier", "applicable_for_users"]),', "test_service.OneField.test_the_walk_in_names_arrive_and_no_ones_sign_in_name"),
+    ("a batch's supplier stays with the shop", "service/app.py", 'return read_field(url, key, "Batch", batch, "expiry_date", timeout)[:10]',
+     'return str(_get(url, key, "/api/resource/Batch/" + urllib.parse.quote(batch, safe=""), timeout)["data"].get("expiry_date") or "")[:10]',
+     "test_service.OneField.test_a_batchs_expiry_date_arrives_alone"),
+    ("a record the shop does not show is unreadable", "service/app.py", "    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):\n        raise ShopUnreadable(\"the shop did not show the record\")\n",
+     "    rows = rows or [{}]\n", "test_service.OneField.test_a_record_the_shop_does_not_show_is_unreadable_never_blank"),
     # the test call (X-iVendNext-Test: 1, tools/app_template/service/testcall.py): checked as a real call, never the handler
     ("a test call never reaches the handler", "service/app.py", "if testcall.is_test(headers):", "if False:",
      "test_service.TestCall.test_a_signed_test_call_is_answered_ok_without_the_handler"),

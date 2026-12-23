@@ -1,4 +1,4 @@
-# Several till rules in one app (till guard rules)
+# Several till rules in one app (checkout limits)
 
 This recipe puts several till rules in **one app**: a check before payment for the rules at Pay, a capture on scan for the rule at the scan, and one **settings record** that the retailer edits in Desk and your service reads.
 
@@ -12,11 +12,11 @@ A retailer rarely wants one rule at the till. They want a handful:
 
 The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
-**Reference implementation:** `samples/s23_till_guard/` (*Till guard rules*).
+**Reference implementation:** `samples/s23_till_guard/` (*Checkout limits*).
 
 **When to use it.** Your rules need numbers or choices that differ from retailer to retailer, and one service answers many retailers. For one rule with fixed settings, the check alone is enough ([recipe](rule_guard.md)); for a value captured at the scan, the capture ([recipe](capture.md)).
 
-**Who needs a licence** for *Till guard rules*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Checkout limits*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
@@ -27,7 +27,7 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
    - a feed registration (`registered_applications`), one per app, with no user named. The install makes a separate user for your app, `<app>@integration.example`, and names it in the registration. (An install before release 27.1.0 made it as `@integration.invalid`.) After the install or an update, the retailer's site hands that user's key to your hosted service. The retailer presses *Connect again* only if the site could not reach the app, or a key was lost or changed;
    - a help address on the settings record type (a `documentation` property setter), so Desk's help on the record opens your page at its settings.
 
-2. **Plan for an outage.** Choose what happens when your service is down. Till guard rules declares `allow_and_flag` for both services: an outage never stops a retailer selling, and iVendNext flags each sale on *Sales to review*. A retailer who wants a rule to apply in an outage changes the subscription to `refuse` (the [check recipe](rule_guard.md) lists the check's three down answers).
+2. **Plan for an outage.** Choose what happens when your service is down. Checkout limits declares `allow_and_flag` for both services: an outage never stops a retailer selling, and iVendNext flags each sale on *Sales to review*. A retailer who wants a rule to apply in an outage changes the subscription to `refuse` (the [check recipe](rule_guard.md) lists the check's three down answers).
 
 3. **Check each route's secret.** Check every call with the secret of its route. The install makes one secret for each service, `<app>:sub:<key>`. The check's address accepts only the check's secret, and the scan's address only the scan's secret (`service/app.py`, `ROUTES`).
 
@@ -47,7 +47,7 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
    | the same, when the retailer chose `approve` | `{"verdict": "approve", "reason": "Sales of 5,000.00 AED or more need a manager's approval."}` |
    | a flagged item scanned | `{"verdict": "confirm", "question": "Blue pen: Check this item before it goes on the sale. Add it?"}` |
 
-6. **Tell iVendNext what to do** (the sample's README, and your card's setup steps). The services are on from the install, so the customer makes the `Default` record and ticks the items. The install added the app's role and gave it to the app's user. The role has its reads from the install and the manifest's `role_rights` (Item Price, Batch, Warehouse and POS Profile in S23), so the administrator gives none.
+6. **Tell iVendNext what to do** (the sample's README, and your card's setup steps). The services are on from the install, so the customer makes the `Default` record and ticks the items. The install added the app's role and gave it to the app's user. The role has its reads from the install and the manifest's `role_rights` (Item Price, Batch, Warehouse and POS Profile in S23), so the administrator gives none. A right to read a record is no reason to take all of it: S23 asks for one field by name (`read_field`), because a POS Profile opened whole brings the sign-in name of everyone assigned to the till, and a batch its supplier.
 
    For `approve`, first give each manager *May Approve a Partner's Check* on their Retail Permission, and write access to *Retail Override Request*. (The check refuses the next tick until someone other than the cashier can approve.) Then tick *May ask for a manager's approval* on the check. Without the tick, the till cannot use an `approve` answer and applies your down answer.
 
