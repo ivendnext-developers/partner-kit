@@ -14,7 +14,7 @@ related: return-to-supplier-on-handheld
 verified: 2026-12-19 · laptop (11 tests, every canary RED) · our test bench, v16 (returns made with Purchase Return at two stores, a handheld-shaped one and one made over the API: the flow made one follow-up each as the app's user; store staff fenced to their store took Collected; the buyer took Dispute, Credited with a credit note number and with the debit note, and Close without credit; the bell on the 14th day for the open one only; the flow switched off made none; uninstalled clean)
 ---
 ## What you build
-A follow-up record of your manifest's own, made by an automation flow when a return to a supplier is submitted, that fetches the return's supplier, store, date and value, moved by a workflow (*Raised*, *Collected*, *Disputed*, *Credited*, *Closed*) whose steps each need the field they record; a report of those still open and a bell 14 days after the return.
+A follow-up record of your manifest's own, made by an automation flow when a return to a supplier is submitted, that fetches the return's supplier, store, date and value, moved by a workflow (*Raised*, *Collected*, *Disputed*, *Credited*, *Closed*) whose steps each need the field they record and which the retailer can change; a report of those that have not finished and a bell 14 days after the return. The App library's *Supplier returns* is the same app, ready to use.
 
 ## Limits
 - Version 16 only. An app brings its own automation flow from release 27.1.0: on 26.12.0 the install leaves the flow out, and the buyer adds each follow-up by hand.

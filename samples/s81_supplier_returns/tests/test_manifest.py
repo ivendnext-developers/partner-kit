@@ -4,7 +4,7 @@ to a retailer's record); the flow makes the follow-up from a submitted return on
 fetches the rest; the store comes from the goods receipt the goods came on, because a return made with Return in Desk names
 none of its own; one return has one follow-up; every step that moves the follow-up names the field it needs, and nothing
 leaves Credited or Closed; store staff take Collected only, the buyer the rest; the bell, the report and the card read the
-open follow-ups; the rights, the help page. Data only: no service.
+follow-ups that have not finished (test_retailer_steps.py walks them); the rights, the help page. Data only: no service.
 
     python3 -m unittest discover -s samples/s81_supplier_returns/tests -p 'test_*.py'
 """
@@ -31,7 +31,7 @@ STORE, BUYER, INTEG = f"{P} Store", f"{P} Buyer", f"{P} Integration"
 (CARD,) = MANIFEST["number_cards"]
 OUTSIDE = ("extension_subscriptions", "webhooks", "registered_applications", "remote_keys", "desk_actions",
            "custom_fields", "save_rules")
-OPEN = [["workflow_state", "!=", f"{P} Credited"], ["workflow_state", "!=", f"{P} Closed"]]
+OPEN = [["workflow_state", "!=", f"{P} Credited"], ["workflow_state", "!=", f"{P} Closed"], ["finished_as", "is", "not set"]]
 
 
 def fields():
@@ -87,8 +87,9 @@ class ManifestTest(unittest.TestCase):
     def test_one_return_has_one_follow_up_and_its_link_stays_on_the_form(self):
         r = fields()["return_receipt"]
         self.assertTrue(r.get("unique") and r.get("reqd") and r.get("set_only_once"))
+        # a submitted return, by its Status: Desk reads the filters out under the list, and "Docstatus equals 1" is no word
         self.assertEqual(json.loads(r["link_filters"]), [["Purchase Receipt", "is_return", "=", 1],
-                                                         ["Purchase Receipt", "docstatus", "=", 1]])   # a submitted return
+                                                         ["Purchase Receipt", "status", "not in", ["Draft", "Cancelled"]]])
         self.assertEqual((r["fieldtype"], r["options"]), ("Link", "Purchase Receipt"))
         self.assertFalse(DT["autoname"].startswith("field:"))   # Desk hides a naming field once saved: no link to the return
 
@@ -128,12 +129,28 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((BELL["event"], BELL["date_changed"], BELL["days_in_advance"], BELL["channel"]),
                          ("Days After", "returned_on", 14, "System Notification"))
         self.assertEqual(BELL["recipients"], [{"receiver_by_role": BUYER}])
-        self.assertEqual(BELL["condition"], f'doc.workflow_state != "{P} Credited" and doc.workflow_state != "{P} Closed"')
+        self.assertEqual(BELL["condition"], f'doc.workflow_state != "{P} Credited" and doc.workflow_state != "{P} Closed" and not doc.finished_as')
         self.assertIn("{{ doc.return_receipt }}", BELL["subject"])
         self.assertEqual((REPORT["filters"], REPORT["order_by"]), (OPEN, "returned_on asc"))
         self.assertIn("currency", REPORT["columns"])        # the value in the return's own currency
         self.assertNotIn("workflow_state", REPORT["columns"])   # Desk adds the state column itself
         self.assertEqual((CARD["function"], CARD["filters"]), ("Count", OPEN))
+        # an update refuses a number card whose filters changed: the changed count has a new name, and the page shows it
+        self.assertEqual(CARD["name"], f"{P} Returns still waiting for credit")
+        (page,) = MANIFEST["workspaces"]
+        self.assertEqual([c["number_card_name"] for c in page["number_cards"]], [CARD["name"]])
+        self.assertEqual([b["data"]["number_card_name"] for b in page["blocks"] if b["type"] == "number_card"], [CARD["name"]])
+
+    def test_every_name_a_person_reads_is_a_plain_one(self):
+        (words,) = [t["words"] for t in MANIFEST["translations"] if t["language"] == "en"]
+        self.assertEqual(words[P], MANIFEST["title"])
+        self.assertNotIn(P, MANIFEST["description"])
+        made = [x["name"] for k in ("doctypes", "reports", "number_cards", "workspaces", "notifications", "automation_flows") for x in MANIFEST[k]]
+        made += [s["state"] for s in WF["states"]] + [t["action"] for t in WF["transitions"]] + [STORE, BUYER, INTEG]
+        self.assertEqual([n for n in made if n not in words], [])
+        self.assertEqual([n for n in words if n not in made + [P]], [])
+        seen = [str(f.get(k) or "") for f in DT["fields"] for k in ("label", "description")]
+        self.assertFalse([x for x in seen if P in x or "authoris" in x or "app fills" in x])
 
     def test_rights_on_the_retailers_records_read_and_select_only(self):
         got = {(r["doctype"], r["role"]): r["rights"] for r in MANIFEST["role_rights"]}
