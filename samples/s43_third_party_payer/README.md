@@ -71,6 +71,13 @@ ivn try
 
 ## Versions
 
+### 0.5.11
+
+- **A price that starts on a day counts from that day.** On a plan with its own price list, an item can have two prices in force: the old one left open, and a new one from a later *Valid From*. The service took the one the store sent first, and a store sends them in no set order, so it was chance (since 0.1.0). When one of the two is 0, the plan could pay for an item it had stopped paying for, or pay nothing for one it had started to pay for. The same went for a customer's own price beside the one for everyone. The service now takes the price the till takes: the sale's own customer's first, then the newest *Valid From*. When neither price is 0, nothing changes: the split is of the till's own amounts.
+- **A claim is made from the fields it uses.** **Build claims**, and each button that puts a return on its claim, read the whole of the sale or return, and with it the customer's phone, e-mail and address, the payments and the taxes (since 0.1.0). The service used none of them, and kept none. It now asks for each field by name: the sale's number, date, store, customer and payer record; each line's item, barcode, quantity and unit; and a line's *Dose* and *Frequency*. The claims are the same.
+- **Sales already made** keep their split, and their claims follow it. To find the ones to check, take each item with two prices in force together on a plan's list (an old one left open and a newer one, or a customer's own beside everyone's) where one of them is 0, and look at that plan's sales of it while both were in force.
+- All of it is the service's, so a store on an earlier version of the manifest gets it at once. The manifest changes one sentence of its description; no right, service or button.
+
 ### 0.5.10
 
 - **A price made for another customer never leaves the store.** On a plan with its own price list, each press of **Payer** read every price of the sale's items on that list (since 0.1.0). Prices made for other customers came with those customers' names, and prices for one supplier or one lot came too. The service did not use the other customers' or the lots' prices, and kept none of them. It now reads only the prices for everyone and those of the sale's own customer, with no customer's name.

@@ -156,7 +156,44 @@ class Calls(Base):
         self.assertEqual(self.coverage()[1], plain)             # and no figure moves
         got = [r for doctype, r in self.shop.sent if doctype == "Item Price"]
         self.assertEqual(sorted(r["price_list_rate"] for r in got), [25, 120, 200, 205])
-        self.assertEqual({k for r in got for k in r}, {"item_code", "uom", "price_list_rate", "valid_from", "valid_upto"})
+        self.assertEqual({r["customer"] for r in got}, {None, "C1"})      # no name but this sale's own customer's
+        self.assertEqual({k for r in got for k in r}, {"item_code", "uom", "customer", "price_list_rate", "valid_from", "valid_upto"})
+
+    def test_of_two_prices_in_force_the_plan_takes_the_one_the_engine_takes_however_they_were_written(self):
+        """This customer's own first, then the newest *Valid From*; the line's unit before the stock unit. Each case is
+        (the rows, the one the engine takes); an empty *Customer* is None or "", and the store sends rows in the order written."""
+        old, new, ends, later = ({"valid_from": "2026-01-01"}, {"valid_from": "2026-10-23"}, {"valid_from": "2026-01-01", "valid_upto": "2026-10-22"},
+                                 {"valid_from": "2026-10-24"})
+        mine, none = {"customer": "C1"}, {"customer": ""}
+        for rows, takes in (([(0, old), (120, new)], 120), ([(120, old), (0, new)], 0),                 # starts to pay, stops paying
+                            ([(0, old | none), (120, new)], 120), ([(120, old | none), (0, new)], 0),   # an emptied Customer
+                            ([(0, {}), (120, new)], 120), ([(120, {}), (0, new)], 0),                   # no Valid From at all
+                            ([(120, ends), (0, new)], 0), ([(0, ends), (120, new)], 120), ([(120, ends)], None),
+                            ([(120, old), (0, later)], 120), ([(0, old), (120, later)], 0),
+                            ([(90, old | mine), (0, new)], 90), ([(0, old | mine), (120, new)], 0),     # their own, though older
+                            ([(0, old | mine), (90, new | mine), (0, new)], 90),
+                            ([(0, old), (12, new | {"uom": "Box"})], 0),                                # another unit's is no price of this line
+                            ([(100, old), (120, new), (0, old)], 120), ([(120, old | {"uom": ""}), (0, old)], 0)):
+            for some in (rows, rows[::-1]):
+                self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "uom": "Nos",
+                                                   "price_list_rate": rate} | extra for rate, extra in some]
+                line = self.svc.list_prices(self.svc.shop, {"price_list": "Generic Insurer Prices"}, [
+                    {"line_id": "r1", "item_code": "PHD-AMOX-500", "uom": "Nos"}], "2026-10-23", "C1")["r1"]
+                self.assertEqual(line, takes, some)
+        self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "uom": u, "price_list_rate": rate} | extra
+                                          for u, rate, extra in (("Box", 0, old), ("Nos", 12, new), ("Box", 100, new), ("Nos", 0, old), ("Nos", 13, old | mine))]
+        for uom, takes in (("Box", 100), ("Nos", 13), ("Strip", 130)):      # her own is per tablet: a box has its price, a strip of ten none
+            self.assertEqual(self.svc.list_prices(self.svc.shop, {"price_list": "Generic Insurer Prices"}, [
+                {"line_id": "r1", "item_code": "PHD-AMOX-500", "uom": uom, "conversion_factor": 10}], "2026-10-23", "C1")["r1"], takes, uom)
+
+    def test_a_payer_that_starts_or_stops_paying_on_a_day_splits_the_sale_so(self):
+        for rates, reason, share in (((0, 120), None, 22880), ((120, 0), "zero_on_list", 0)):
+            self.shop.tables["Item Price"] = [{"item_code": c, "price_list": "Generic Insurer Prices", "uom": "Nos", "price_list_rate": r, "valid_from": day}
+                                              for c in ("PHD-AMOX-500", "PHD-PARA-500") for r, day in zip(rates, ("2026-01-01", "2026-10-23"))]
+            out = self.coverage()[1]
+            self.assertEqual((out.get("totals", {}).get("payer_share_minor", 0), out["lines"][0]["reason"]) if out["answer"] == "cover" else (0, reason),
+                             (share, reason))
+            self.assertEqual(out["answer"], "cover" if share else "no_cover")
 
     def test_a_price_that_starts_later_lists_the_item_from_its_day(self):
         self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "uom": "Nos",
@@ -524,7 +561,7 @@ class Claims(Base):
 
     def test_one_press_reads_a_busy_days_ordinary_sales_and_makes_the_insured_ones_claim(self):
         # PH-AF-KIT (the A6 walk): after 430 ordinary sales the press said "0 claims made ... press again" 17 times;
-        # now only the sales that carry a payer leg are read whole, and one press reads the day through
+        # now only the sales that carry a payer leg are read further, and one press reads the day through
         page, app.FEED_PAGE = app.FEED_PAGE, 250            # two pages, so the press follows the feed's page token
         self.addCleanup(setattr, app, "FEED_PAGE", page)
         for i in range(430):
@@ -535,8 +572,10 @@ class Claims(Base):
         self.assertEqual((code, out["message"]["body"]), (200, "1 claims made, 0 reduced by returns, 0 failed."))
         self.assertEqual(len(self.shop.done), 432)
         whole = [c for c in self.shop.calls if c[0] == "one" and c[1] in ("POS Invoice", "Sales Invoice")]
-        self.assertEqual(whole, [("one", "POS Invoice", "WLD-26-000430")])
-        lists = [c for c in self.shop.calls if c[0] == "list" and c[1] in ("POS Invoice", "Sales Invoice")]
+        self.assertEqual(whole, [])
+        read = [c for c in self.shop.calls if c[0] == "list" and ["name", "=", "WLD-26-000430"] in (c[2] or [])]
+        self.assertEqual(len(read), 2)                  # the insured sale's items, and its line details
+        lists = [c for c in self.shop.calls if c[0] == "list" and c[1] in ("POS Invoice", "Sales Invoice") and c not in read]
         self.assertEqual(len(lists), 6)                 # 250 POS names in three reads, 181 in two, one Desk invoice
         self.assertEqual(len([c for c in self.shop.calls if c == ("feed", "events")]), 2)
         self.assertEqual(max(len(c[2][0][2]) for c in lists), 121)     # names of 23 bytes in the address
@@ -555,6 +594,36 @@ class Claims(Base):
         (c,) = self.shop.rows("PP ICP Claim")
         self.assertEqual([(l["line_no"], l["line_id"], l["dose"], l["frequency"]) for l in c["lines"]],
                          [(1, "r1", "1 capsule", "three times a day"), (2, "r2", "2 tablets when needed", None)])
+
+    def test_only_what_a_claim_uses_of_a_sale_leaves_the_store(self):
+        """A sale, its return, an invoice made in Desk and its return: every field that reaches the service, by name. The
+        store holds the customer's phone, e-mail and address, the payments and the taxes, and none of them is asked for."""
+        kept = dict(contact_mobile="0700 000 001", contact_email="amara@example.com", address_display="4 Hill Rd", customer_name="Amara",
+                    payments=[{"mode_of_payment": "Cash", "amount": 61.2}], taxes=[{"rate": 15}], grand_total=290, docstatus=1)
+        for n, dt, back in (("S-1", "POS Invoice", "pos_invoice_item"), ("SINV-1", "Sales Invoice", "sales_invoice_item")):
+            lines = [{"name": f"{n}-{i}", "item_code": "PHD-AMOX-500", "qty": 2, "uom": "Nos", "payer_share": "80.00", "patient_share": "20.00",
+                      "rate": 50, "description": "for her back", "warehouse": "Till Shelf", "barcode": f"061234567890{i}"} for i in (1, 2, 3)]
+            self.shop.book(n, lines, dt, **kept, set_warehouse=None, **({app.LINE_DETAILS: [
+                {"row_no_ref": 2, "transaction_item_attribute": "Dose", "attribute_value": "1 capsule"},
+                {"row_no_ref": 2, "transaction_item_attribute": "Frequency", "attribute_value": "daily"},
+                {"row_no_ref": 3, "transaction_item_attribute": "Left eye", "attribute_value": "-2.25"}]} if dt == "POS Invoice" else {}))
+            self.build()
+            self.shop.book(f"{n}-RET", [{"name": f"{n}-r", "item_code": "PHD-AMOX-500", "qty": -1, back: f"{n}-2", "payer_back": "-40.00"}], dt,
+                           is_return=1, return_against=n, payer_claim_ref=f"GEN-INS-{n}", **kept)
+            self.build()
+            c = self.shop.find("PP ICP Claim", f"GEN-INS-{n}")
+            self.assertEqual((c["payer_share"], [(l["line_no"], l["line_id"], l.get("payer_back")) for l in c["lines"]]),
+                             ("200.00", [(1, f"{n}-1", None), (2, f"{n}-2", "40.00"), (3, f"{n}-3", None)]))
+            self.assertEqual((c["store"], [l["gtin"][-1] for l in c["lines"]]), ("Till Shelf", ["1", "2", "3"]))
+            self.assertEqual([(l["dose"], l["frequency"]) for l in c["lines"]],
+                             [(None, None), ("1 capsule", "daily") if dt == "POS Invoice" else (None, None), (None, None)])
+        self.assertEqual([c for c in self.shop.calls if c[0] == "one" and c[1] in ("POS Invoice", "Sales Invoice")], [])
+        head, item = {*app.SALE_FIELDS}, {f"line_{f}" for f in app.ITEM_FIELDS}
+        for dt, takes in (("POS Invoice", head | item | {f"line_{f}" for f in app.DETAIL_FIELDS}),
+                          ("Sales Invoice", head | item | {"is_consolidated", "line_pos_invoice", "line_sales_invoice_item"})):
+            self.assertEqual({k for d, r in self.shop.sent if d == dt for k in r}, takes)
+        for kept in ("0700 000 001", "amara@example.com", "4 Hill Rd", "for her back", "Cash", "-2.25"):    # the last: a line detail no claim takes
+            self.assertNotIn(kept, str(self.shop.sent))
 
     def test_the_claims_file_names_the_sale_and_its_lines_and_every_amount_is_the_booked_one(self):
         # the file the insurer reads: the receipt's sale number and each line's position, never the till's long

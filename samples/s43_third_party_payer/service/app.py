@@ -107,6 +107,11 @@ DOOR = {"payer": "payer_code", "plan": "plan", "member": "member", "claim_ref": 
 # the till's line details on a sale (one row per detail, naming its line by position): the counter-rules app's *Dose*,
 # typed on the line for the dispensing label, and a *Frequency* where the store made one
 LINE_DETAILS, DOSE, FREQUENCY = "custom_pos_invoice_transaction_item_attribute", "Dose", "Frequency"
+LINE_DETAIL = "POS Invoice Transaction Item Attribute"     # that table's record type
+# all that a claim takes from a sale; nothing else of it leaves the store (its customer's phone, e-mail and address)
+SALE_FIELDS = ["name", LINK, "is_return", "posting_date", "set_warehouse", "customer"]
+ITEM_FIELDS = ["idx", "name", "item_code", "barcode", "qty", "uom", "warehouse", "pos_invoice_item"]
+DETAIL_FIELDS = ["row_no_ref", "transaction_item_attribute", "attribute_value"]
 NO_END = "9999-12-31"   # a cover with no end date: the door takes a date
 SALES = {"sale.booked": "POS Invoice", "return.booked": "POS Invoice", "invoice.booked": "Sales Invoice"}
 
@@ -354,12 +359,14 @@ class Service:
     def list_prices(self, shop, plan, lines, today, customer) -> dict:
         """{line_id: that line's price on the plan's list today, or None}: read from the list itself, never from the
         line. A row counts for a line only as the engine applies it: in force today, and in the line's unit, or else in
-        the item's stock unit times the line's conversion factor, or in no unit. The site is asked only for the rows
-        for everyone and this sale's own customer's: a price for another customer, a supplier or a batch (a batch's own
-        price is not the list's) never leaves it."""
+        the item's stock unit times the line's conversion factor, or in no unit. Of several, the one the engine takes:
+        this customer's own, then the newest *Valid From*. The choice is made here, not by an order on the read: a store
+        keeps an empty *Customer* in two ways, which its order tells apart and the engine does not. The site is asked only
+        for the rows for everyone and this sale's own customer's: a price for another customer, a supplier or a batch (a
+        batch's own price is not the list's) never leaves it."""
         codes = sorted({str(l.get("item_code")) for l in lines if l.get("item_code")})
         stock = {r["name"]: r.get("stock_uom") for r in self._among(shop, "Item", ["name", "stock_uom"], "name", codes)}
-        rows = self._among(shop, "Item Price", ["item_code", "uom", "price_list_rate", "valid_from", "valid_upto"],
+        rows = self._among(shop, "Item Price", ["item_code", "uom", "customer", "price_list_rate", "valid_from", "valid_upto"],
                            "item_code", codes, ["price_list", "=", plan["price_list"]], ["customer", "in", ["", customer]],
                            ["supplier", "is", "not set"], ["batch_no", "is", "not set"])
         out = {}
@@ -372,11 +379,12 @@ class Service:
                     continue
                 rate = C.D(r.get("price_list_rate"))
                 if not r.get("uom") or not l.get("uom") or r["uom"] == l["uom"]:
-                    rank = 2 if r.get("uom") and r["uom"] == l.get("uom") else 0
+                    fits = 1
                 elif r["uom"] == stock.get(l.get("item_code")):
-                    rank, rate = 1, rate * (C.D(l.get("conversion_factor")) or C.Decimal(1))
+                    fits, rate = 0, rate * (C.D(l.get("conversion_factor")) or C.Decimal(1))
                 else:
                     continue                                 # another unit, neither the line's nor the stock unit
+                rank = (fits, bool(r.get("customer")), r.get("valid_from") or "", r.get("uom") or "")
                 if best is None or rank > best[0]:
                     best = (rank, rate)
             out[l.get("line_id")] = None if best is None else best[1]
@@ -415,7 +423,7 @@ class Service:
         return {"doctype": doctype, "name": doc["name"], "posting_date": doc.get("posting_date"),
                 "store": doc.get("set_warehouse") or (doc.get("items") or [{}])[0].get("warehouse"),
                 "customer": doc.get("customer"), "is_return": int(doc.get("is_return") or 0),
-                "return_against": doc.get("return_against"), "lines": lines,
+                "lines": lines,
                 **{k: rec.get(DOOR[k]) for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber",
                                                  "prescriber_licence")}}
 
@@ -455,7 +463,7 @@ class Service:
 
     def payer_legs(self, shop, events) -> set:
         """The page's sales that carry a payer leg (they name their payer record), in one read per record type: a
-        chain's day is hundreds of sales and a handful on a payer, and only those are read whole."""
+        chain's day is hundreds of sales and a handful on a payer, and only those are read further."""
         out = set()
         for doctype in sorted(set(SALES.values())):
             names = {ev.get("doc_name") for ev in events if SALES.get(ev.get("event")) == doctype
@@ -464,8 +472,23 @@ class Service:
                     if r.get(LINK)}
         return out
 
+    def sale(self, shop, doctype, name) -> dict:
+        """What ``payer_sale`` uses of a sale, each field asked for by name, or {}. Its items and its line details are two
+        reads, side by side: in one, every item would come once for each detail."""
+        def rows(table, fields, own, *more):
+            got = self._list(shop, doctype, [*own, *(f"{table}.{f} as line_{f}" for f in fields)], [["name", "=", name], *more])
+            return got, [{f: r.get(f"line_{f}") for f in fields} for r in got]
+        desk = doctype == "Sales Invoice"           # an invoice made in Desk has no line details
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            details = None if desk else pool.submit(rows, LINE_DETAILS, DETAIL_FIELDS, ["name"], [
+                LINE_DETAIL, "transaction_item_attribute", "in", [DOSE, FREQUENCY]])
+            got, items = rows("items", ITEM_FIELDS + ["sales_invoice_item", "pos_invoice"] * desk, SALE_FIELDS + ["is_consolidated"] * desk)
+            said = details.result()[1] if details else []
+        return dict({f: got[0].get(f) for f in SALE_FIELDS + ["is_consolidated"] * desk}, **{LINE_DETAILS: said},
+                    items=sorted((i for i in items if i["idx"]), key=lambda i: i["idx"])) if got else {}
+
     def handle_sale(self, shop, doctype, name, ours) -> str:
-        doc = self._one(shop, doctype, name) or {}
+        doc = self.sale(shop, doctype, name)
         sale = self.payer_sale(doc, doctype, self.record(shop, doc))
         if not sale or sale["payer"] not in ours:
             return "-"

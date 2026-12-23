@@ -211,11 +211,45 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(tr["language"], "en")
         (wf,) = MANIFEST["workflows"]
         named = ({d["name"] for d in MANIFEST["doctypes"]} | {s["state"] for s in wf["states"]}
-                 | {t["action"] for t in wf["transitions"]} | {r["name"] for r in MANIFEST["reports"]} | set(PF))
+                 | {t["action"] for t in wf["transitions"]} | {r["name"] for r in MANIFEST["reports"]} | set(PF)
+                 | {f"{P} Optometrist"})                        # the one role a person is given
         self.assertEqual(set(tr["words"]), named)
         self.assertEqual(tr["words"][f"{P} Prescription"], "Prescription")
         self.assertEqual(tr["words"][f"{P} Lab Order"], "Lab order")
         self.assertFalse([w for w in tr["words"].values() if P in w])
+        self.assertEqual(MANIFEST["title"], "Glasses and lenses")
+        self.assertNotIn(P, MANIFEST["title"] + MANIFEST["description"])        # no code name where a person reads
+
+    def test_the_workflow_is_the_retailers_to_change(self):
+        """A state of the retailer's own (*Area manager checked*), before the last state and after it, with every arrow that
+        would go past it moved to start from it: an order keeps its place on *Lab orders to chase* until it is collected or
+        cancelled and never comes back after, whatever state it waits in. Nothing here names the open states."""
+        (wf,), (rep,), mine = MANIFEST["workflows"], MANIFEST["reports"], "Area manager checked"
+        self.assertEqual(rep["filters"], [["closed", "=", 0]])                  # by the app's own mark, never by a state
+        self.assertFalse(any(k in MANIFEST for k in ("notifications", "save_rules", "desk_actions", "schedules")))
+        self.assertNotIn("depends_on", json.dumps([f for f in DT[f"{P} Lab Order"]["fields"] if "workflow_state" in json.dumps(f)]))
+        service = (HERE.parent / "service" / "app.py").read_text() + (HERE.parent / "optical.py").read_text()
+        self.assertNotIn("Lab Order", service)                                  # the service reads no lab order at all
+        self.assertNotIn("Sales User", service)                                 # nor who takes a step: another role is the retailer's choice
+
+        def walk(moves, states, path):
+            doc = {"workflow_state": f"{P} Ordered", "ready_to_collect": 0, "closed": 0}
+            seen = []
+            for to in path:
+                self.assertIn((doc["workflow_state"], to), moves)
+                doc["workflow_state"] = to
+                if states[to].get("update_field"):
+                    doc[states[to]["update_field"]] = int(states[to]["update_value"])
+                seen.append((doc["ready_to_collect"], doc["closed"]))
+            return seen
+        s = lambda n: f"{P} {n}"  # noqa: E731
+        states = {x["state"]: x for x in wf["states"]} | {mine: {"state": mine}}
+        moves = [(t["state"], t["next_state"]) for t in wf["transitions"]]
+        before = [(mine, b) if a == s("Ready to collect") and b == s("Collected") else (a, b) for a, b in moves] + [(s("Ready to collect"), mine)]
+        self.assertNotIn((s("Ready to collect"), s("Collected")), before)       # nobody gets round it
+        self.assertEqual(walk(before, states, [s("Sent to lab"), s("Ready to collect"), mine, s("Collected")]), [(0, 0), (1, 0), (1, 0), (1, 1)])
+        after = moves + [(s("Collected"), mine)]
+        self.assertEqual(walk(after, states, [s("Sent to lab"), s("Ready to collect"), s("Collected"), mine]), [(0, 0), (1, 0), (1, 1), (1, 1)])
 
     def test_no_notification_or_address_reaches_a_customer_from_the_manifest(self):
         self.assertNotIn("notifications", MANIFEST)        # the shop's own Notifications do (the guide)

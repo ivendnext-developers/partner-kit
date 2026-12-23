@@ -14,6 +14,7 @@ import app
 import dataset
 
 P = "PP ICP"
+TABLES = {app.LINE_DETAIL: app.LINE_DETAILS}        # a child record type → the field that holds it, where it is not ``lines``
 # the tests' short names → the payer record's (header) and its lines' own names
 SHORT = {"payer_code": app.DOOR["payer"], "payer_plan": app.DOOR["plan"], "payer_member": app.DOOR["member"],
          "payer_claim_ref": app.DOOR["claim_ref"], "payer_prescription": app.DOOR["prescription"],
@@ -56,7 +57,7 @@ class FakeShop:
     def _match(r, filters):
         for *table, f, op, v in filters or []:
             if table:                               # a filter on a child table's field: some row of it matches
-                if not any(FakeShop._match(l, [[f, op, v]]) for l in r.get("lines") or []):
+                if not any(FakeShop._match(l, [[f, op, v]]) for l in r.get(TABLES.get(table[0], "lines")) or []):
                     return False
                 continue
             have = r.get(f)
@@ -73,21 +74,24 @@ class FakeShop:
             raise app.ShopUnreadable("down")
 
     def get_list(self, url, key, doctype, fields, filters=None, limit=0, order=None):
-        """A field of the lines (``lines.paid as paid``) answers a row for each line, and only the lines a filter on the
-        lines' own fields keeps, as the store's list read does."""
+        """A field of the lines (``lines.paid as paid``, of one child table a read) answers a row for each line, and only the
+        lines a filter on the lines' own fields keeps, in no set order (here: backwards), as the store's list read does. An alias the record itself has as a field
+        is refused: the store answers the record's own."""
         self._down(("list", doctype, filters))
         have = [r for r in self.rows(doctype) if self._match(r, filters)]
         if order:
             f, _, way = order.partition(" ")
             have.sort(key=lambda r: str(r.get(f) or ""), reverse=way == "desc")
-        own, of_lines = [f for f in fields if not f.startswith("lines.")], [f[6:].split(" as ") for f in fields if f.startswith("lines.")]
+        own, of_lines = [f for f in fields if "." not in f], [f.partition(".")[2].split(" as ") for f in fields if "." in f]
+        (table,) = {f.partition(".")[0] for f in fields if "." in f} or {"lines"}
+        assert not {n for _, n in of_lines} & {k for r in have for k in r}, "an alias the record has as a field"
         on_lines, out = [f[1:] for f in filters or [] if len(f) == 4], []
         for r in have:
             head = {f: copy.deepcopy(r.get(f)) for f in own}
             if of_lines:
-                lines = [dict(l, idx=i) for i, l in enumerate(r.get("lines") or [], 1)]
+                lines = [dict(l, idx=i) for i, l in enumerate(r.get(table) or [], 1)]
                 out += [head | {name: copy.deepcopy(l.get(f)) for f, name in of_lines}
-                        for l in [l for l in lines if self._match(l, on_lines)] or [{}]]
+                        for l in [l for l in lines if self._match(l, on_lines)][::-1] or [{}]]
             else:
                 out.append(head)
         out = out[:limit] if limit else out

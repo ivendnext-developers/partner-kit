@@ -1,6 +1,6 @@
-# S42: Optical prescriptions and lab orders (`pp_opt`)
+# S42: Glasses and lenses (`pp_opt`)
 
-This is the worked sample for an optical store: eye tests, lab orders and one rule at the till. The retailer keeps **prescriptions** and **lab orders** as records in Desk, with a workflow, a lab job sheet and a report, **Lab orders to chase**. At Pay, a check refuses a lens line when the customer has no prescription of that kind in date, in words that the cashier reads. The check asks your service for only two fields of the prescription: its kind and **Valid until**.
+This is the worked sample for an optical store: eye tests, lab orders and one rule at the till. The retailer keeps **prescriptions** and **lab orders** as records in Desk, with a workflow, a lab job sheet and a report, **Lab orders to chase**. When the cashier presses Checkout, a check refuses a lens line when the customer has no prescription of that kind in date, in words that the cashier reads. The check asks your service for only two fields of the prescription: its kind and **Valid until**.
 
 ![What the install will change, read before you consent](screenshots/01_install.png)
 
@@ -20,7 +20,8 @@ What a partner usually changes:
 
 - **The records:** the prescription fields that a country needs, or the order fields that a lab needs, in the record types in `manifest.json` (`PP OPT Prescription`, `PP OPT Lab Order`).
 - **The rule:** `optical.py`, for example a prescription that only warns, or a contact lens fitting that must be newer than a year.
-- **The lab:** the order's workflow (*Ordered, Sent to lab, Ready to collect, Collected*) in `manifest.json`.
+- **The lab:** the order's workflow (*Ordered, Sent to lab, Ready to collect, Collected*) in `manifest.json`. Its steps are the retailer's to change too: [how](../../recipes/optical_prescriptions.md#when-the-retailer-changes-the-steps).
+- **The time:** `BUDGET` in `service/app.py`, 3 seconds for every read of one check together. Keep it at least a second under the check's `timeout_seconds`.
 - **The mark:** `pp_opt_needs` on Item Group and Item (*Sold against a prescription*).
 - **Your service's address:** `allowed_urls` in `manifest.json` names the sample's test address; write your service's address. `OPT_PREFIX` names the records for the service.
 
@@ -28,7 +29,7 @@ More: the [recipe](../../recipes/optical_prescriptions.md).
 
 **Who needs a licence:** cashiers need no licence beyond their till; a Desk user for the others.
 
-**The customer sets:** **Hours from UTC** in the settings record **Default** (the retailer's local day decides whether a prescription is in date), the mark on their lens item groups, the stores whose check is on, and the roles **PP OPT Optometrist** and **Sales User** for staff. Whoever chooses a lab needs a role that can see suppliers. To link the till sale on a lab order (its **Sale**), give **PP OPT Optometrist** *Select* on **POS Invoice** in Role Permissions Manager: without it, *Sale* offers no sale and the order saves without one. Never enter a prescription on a walk-in customer: every walk-in sale would pass. A prescription is health-related personal data.
+**The customer sets:** **Hours from UTC** in the settings record **Default** (the retailer's local day decides whether a prescription is in date), the mark on their lens item groups, the stores whose check is on, and the roles **Optometrist** (`PP OPT Optometrist`) and **Sales User** for staff. Whoever chooses a lab needs a role that can see suppliers. To link the till sale on a lab order (its **Sale**), give **Optometrist** *Select* on **POS Invoice** in Role Permissions Manager: without it, *Sale* offers no sale and the order saves without one. Never enter a prescription on a walk-in customer: every walk-in sale would pass. A prescription is health-related personal data.
 
 ## Run it
 
@@ -40,11 +41,20 @@ ivn try
 ## Try it at the till
 
 - First, in iVendNext Desk, open the item group of your prescription lenses and set *Sold against a prescription* to *Spectacles*: until a group has the mark, the till sells its lenses to anyone.
-- Sell a lens from that group to a customer with no valid prescription; the till stops it at Pay.
+- Sell a lens from that group to a customer with no valid prescription; the till stops it when you press **Checkout**.
 - In Desk, enter the customer's prescription, then try again.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.0
+
+- The app's name is **Glasses and lenses** (it was *Optical prescriptions and lab orders*), and Desk shows the role as **Optometrist**. The record types, the prefix and the addresses are unchanged.
+- A site that is slow for a moment no longer lets a lens be sold unchecked. Each read of iVendNext had 0.45 seconds, up to four steps one after another; one that took longer gave the down answer, and the sale went on, flagged. The reads now go out side by side, in two steps at most, and share 3 seconds, so a slow one can use what the others leave. When iVendNext does not answer in that time, the down answer goes out as before; the cashier then waits those 3 seconds at each sale, where it was half a second.
+- An item's name, its own mark and its template's mark come in one read (`variant_of.pp_opt_needs as template_needs`). The customer's name and the item codes travel in the request's body, never in the address.
+- The check's `timeout_seconds` is 4 (it was 3). In a copy that a retailer already has, a changed service is switched off by the update until the retailer agrees again: keep yours as it is, and set `BUDGET` a second under it.
+- Run as a container, the service finishes the call in hand when the platform stops it (the app template's `main()`).
+- Manifest 0.3.0.
 
 ### 1.1.8
 

@@ -1,4 +1,4 @@
-# Optical prescriptions and lab orders
+# Glasses and lenses
 
 An optical store keeps each customer's eye prescription, sells lenses against it, and follows the glasses through the lab until the customer collects them. This recipe gives the retailer prescriptions and lab orders as records in Desk, with a workflow and a job sheet for the lab. It adds one check at the till: the cashier can take payment for a lens line only when the customer has a prescription of that kind in date. The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, who wants an optical store's back office and its one till rule without code inside the retailer's iVendNext.
 
@@ -8,7 +8,7 @@ An optical store keeps each customer's eye prescription, sells lenses against it
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when the cashier presses Checkout. The service reads two fields of a prescription (its kind and *Valid until*), never a lens value, and writes nothing. It never changes the money: it allows the sale or refuses it in the cashier's words.
 
-**Who needs a licence** for *Optical prescriptions and lab orders*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Glasses and lenses*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the optometrist, the staff and the cashier see
 
@@ -17,7 +17,7 @@ An optical store keeps each customer's eye prescription, sells lenses against it
 3. Staff open **Lab Order**, choose the prescription (its customer and lens values come with it, read only), and fill the lab, frame, lenses, coatings, fitting heights, the store to collect at, the sale and the due date. They print the **job sheet** for the lab.
 4. The order moves by its buttons: **Send to lab**, **Back from lab** (*Ready to collect* is ticked), **Hand over** (*Closed*), or **Cancel**; **Send back to lab** for a remake. **Lab orders to chase** lists every open order, the oldest due first.
 
-![Pay refused on a demo site: a pair of spectacle lenses for a customer with no spectacle prescription](../samples/s42_optical_prescriptions/screenshots/05_till_refused.png)
+![Checkout refused on a demo site: a pair of spectacle lenses for a customer with no spectacle prescription](../samples/s42_optical_prescriptions/screenshots/05_till_refused.png)
 
 ![The customer's spectacle prescription, entered in Desk on a demo site](../samples/s42_optical_prescriptions/screenshots/06_prescription.png)
 
@@ -68,6 +68,16 @@ A second record type, numbered (`format:OPT-LAB-{#####}`), linked to its prescri
 - A state's *who may edit* is a screen rule: over the record API anyone with write can change an order in any state.
 - The states and actions are site-wide records: your install makes them and your uninstall removes them.
 
+## When the retailer changes the steps
+
+The workflow is the retailer's to change in the Workflow Builder (the lab orders' list, **⋯**, **Settings**, **Workflow**, then the workflow's **⋯**, **Edit**), and nothing in this app stands in the way: the service reads no lab order, and *Lab orders to chase* asks for the app's own tick, *Closed*, never for a state's name. So:
+
+- An order waiting in a state of the retailer's own stays on the list until **Hand over** or **Cancel** closes it, and one moved on after *Collected* stays off it.
+- *Ready to collect* keeps its tick in a state added after it, and the customer hears once. Checked before the customer hears? Add the state before *Ready to collect*.
+- Every arrow that would go past the new state starts from it instead, with its role. An order waiting in it has only the arrows that start there: give it **Send back to lab** and **Cancel** too, or staff cannot send a remake from it. Never rename or delete the app's own states and actions. From release 27.1.0 an update keeps the retailer's changes; on 26.12.0, one that changes the workflow writes over them.
+
+Keep it so in your copy: a report, a Notification or a service that must know whether an order is open reads *Closed*. More: [approvals](approvals.md).
+
 ## Settings
 
 Add a settings record type. Its record *Default* has the retailer's **hours from UTC**, because the retailer's day decides whether a prescription is still in date.
@@ -86,21 +96,22 @@ Add a settings record type. Its record *Default* has the retailer's **hours from
 
    ```json
    "extension_subscriptions": [{"key": "check", "point": "check", "label": "Prescription check",
-     "endpoint_url": "https://your-service.example/opt/check", "timeout_seconds": 3, "down_answer": "allow_and_flag"}]
+     "endpoint_url": "https://your-service.example/opt/check", "timeout_seconds": 4, "down_answer": "allow_and_flag"}]
    ```
 
 3. **Write the service** (`samples/s42_optical_prescriptions/optical.py` and `service/app.py`, standard library). For each check:
    - check the signature (the subscription's secret);
    - a refund that sells nothing is allowed at once;
-   - read, with the app's user: the settings *Default*, the item groups with their mark (`lft`, `rgt`), the marks on the sold items and their templates, kept for a minute;
+   - give the whole answer one time, counted from the call's arrival, and at least a second under your `timeout_seconds`: the till's wait also holds the way there and back and a function's cold start. The sample takes 3 seconds of 4, and answers 503 at once when they are over;
+   - read side by side, with the app's user: the settings *Default*, the item groups with their mark (`lft`, `rgt`), and the sold items with their own mark and their template's (one read: the field `variant_of.pp_opt_needs as template_needs`), kept for a minute;
    - if no sold line is marked, allow without reading a prescription;
-   - otherwise read the sale customer's prescriptions with `fields=["kind","valid_until"]` and `filters=[["customer","=",…]]`, never kept; a record without those two fields (a bare *select* right) is a 503, never a refusal, and so is an item or group answered without its mark;
+   - otherwise read the sale customer's prescriptions with `fields=["kind","valid_until"]` and `filters=[["customer","=",…]]` in the request's body, each as JSON text (`json.dumps([...])`; iVendNext answers 500 to a list there), so no customer's name is in an address, and never keep them; a record without those two fields (a bare *select* right) is a 503, never a refusal, and so is an item or group answered without its mark;
    - refuse the first marked line whose kind has no prescription valid until the retailer's today or later (not the test date: Desk stamps it by the site's time zone, so a bound on it could refuse this morning's eye test), naming the last day one ran out if it did; sentences at most 140 characters.
 4. **Check it before it reaches a retailer:** `python3 tools/check/check.py samples/s42_optical_prescriptions`.
 
 ## What the retailer does
 
-1. **Install the app.** The install adds the records, the mark, the workflow, the job sheet, the report, the roles and the check, which runs at Pay in every store.
+1. **Install the app.** The install adds the records, the mark, the workflow, the job sheet, the report, the roles and the check, which runs at Checkout in every store.
 2. **Give the optometrist role and Sales User** to whoever writes prescriptions (Sales User reads customers for the picker and has the lab order's buttons); store staff keep **Sales User**. Whoever chooses a lab order's **Lab** (a supplier) also needs a role that can see suppliers, such as **Stock User** or **Purchase User**. To link the till sale on a lab order (its **Sale**), give your optometrist role *Select* on **POS Invoice** in Role Permissions Manager: without it, *Sale* offers no sale and the order saves without one.
 3. **Check the app's reads** in the manifest. The install made a separate user for the app, `pp_opt@integration.example` (or `pp_opt@integration.invalid` where an install before release 27.1.0 made it), with the role *PP OPT Integration* and, from `role_rights`, a plain **Read** on **Item Group** and **Item**; the retailer's administrator gives nothing (POS version `2.1.0.691` or later). The site connects a hosted service itself, after the install or an update (**Connect again** only if the site could not reach the app, or a key was lost or changed).
 4. **Fill in the settings** (*Default*: hours from UTC) and **mark the lens item groups**.
@@ -108,9 +119,9 @@ Add a settings record type. Its record *Default* has the retailer's **hours from
 
 ## Limits
 
-- **Answered at Pay**, not when the line is entered. A sale booked on the Desk POS screen or through the API is refused while the check is on: *"This sale needs a partner's check before it is paid. Ring it up on a till."* A Sales Invoice made in Desk is not checked.
+- **Answered at Checkout**, not when the line is entered. A sale booked on the Desk POS screen or through the API is refused while the check is on: *"This sale needs a partner's check before it is paid. Ring it up on a till."* A Sales Invoice made in Desk is not checked.
 - **One check on a POS Profile**, 10 seconds together with the profile's others.
-- **When the service is down,** the sale is paid and flagged for review (`allow_and_flag`); offline, the same.
+- **When the service is down, or iVendNext does not answer it within 3 seconds,** the sale is paid and flagged for review (`allow_and_flag`); offline, the same.
 - **A lab order's copied values** are its prescription's at the order's last save.
 - **A newer eye test** does not stop the older prescription's reminder: untick the older one's **E-mail reminders**.
 - **An insurer's or optical plan's share** of the payment is a payer's split, not this recipe's.
@@ -121,5 +132,5 @@ Add a settings record type. Its record *Default* has the retailer's **hours from
 
 ### What the service is sent and reads
 
-- **What the till sends.** Each Pay, and each refund the till pays, sends the priced transaction: lines with their item groups, totals, store, till, the cashier's user, the customer and the sale's details. The consent the System Manager reads lists exactly these.
+- **What the till sends.** Each Checkout, and each refund the till pays, sends the priced transaction: lines with their item groups, totals, store, till, the cashier's user, the customer and the sale's details. The consent the System Manager reads lists exactly these.
 - **The service reads** the settings, the item groups' and the items' marks, and the customer's prescriptions' kind and *Valid until*; it writes nothing and keeps nothing about a prescription. The app's user has a read on the prescription record type, so its key could read a whole prescription: the service asks for two fields, and the card says so. That a customer has a spectacle or contact lens prescription, and until when, is health-related personal data: say so on the card, and host the service where the retailer's rules allow.
