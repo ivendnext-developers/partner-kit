@@ -79,13 +79,14 @@ class Shop:
         self.api.call("PUT", f"{self._q('Item')}/{urllib.parse.quote(code)}", body=fields)
 
     def item_price(self, code, price_list):
-        """The price everyone pays today, in the unit the sync sells in, not a pack's: the newest that has started and not ended. A price made for
+        """The price everyone pays today, in the unit the sync sells in, not a pack's: the newest that has started and has no end, so an
+        offer with an end date runs out as planned; where there is none, the newest on sale. A price made for
         one customer, one supplier or one lot is not asked for, so it never leaves the site and is never written over."""
         today = str(datetime.date.today())
         rows = self._list("Item Price", [["item_code", "=", code], ["price_list", "=", price_list], ["selling", "=", 1], ["uom", "=", UOM],
                                          ["packing_unit", "=", 0], *GENERAL], ["name", "price_list_rate", "valid_from", "valid_upto"], order_by="valid_from desc")
         rows = [r for r in rows if str(r.get("valid_from") or "") <= today <= str(r.get("valid_upto") or "9999")]
-        return rows[0] if rows else None
+        return next((r for r in rows if not r.get("valid_upto")), rows[0] if rows else None)
 
     def create_item_price(self, code, price_list, rate):
         self.api.call("POST", self._q("Item Price"), body={"doctype": "Item Price", "item_code": code, "price_list": price_list,

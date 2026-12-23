@@ -525,30 +525,47 @@ class Service:
         self._fact(target, s["item_code"], row["name"], rule.name, "held", _day(row.get("valid_upto")) or None)
 
     # ---------- the feed: every Item Price event, read again (one change writes several events), a page of events at once
-    def changed(self, names) -> dict:
-        """Some price rows changed, or are gone: every item they touch, now or before, is worked out again."""
-        rep, names = self._rep or report(), sorted(set(names))
+    def changed(self, names, deleted=()) -> dict:
+        """Some price rows changed, or are gone (``deleted``): every item they touch, now or before, is worked out again. A deleted
+        row names no item, and what this copy of the service has noted of it may be in another copy's folder: when nothing here
+        places it, every list is read again, as after a restart. It may have been a person's price, and its item waits for the rule."""
+        rep, names, known = self._rep or report(), sorted(set(names)), set()
         if not names:
             return rep
         made, work = self.shop.made_from(names), {}
         for r in made:
             work.setdefault(r["price_list"], set()).add(r["item_code"])
+            rule = self.rules.get(P.stamp_rule(r["note"]))
+            if rule:                                # the row it was made from stood on that rule's source list, itself a target perhaps
+                known.add(P.stamp_source(r["note"]))
+                if rule.source in self.targets:
+                    work.setdefault(rule.source, set()).add(r["item_code"])
         for n in range(0, len(names), PAGE):
             part = names[n:n + PAGE]                                                                # a price a note names
-            for lst, item in self.db.execute(f"select list, item from facts where row in ({','.join('?' * len(part))})", part):
+            for row, lst, item in self.db.execute(f"select row, list, item from facts where row in ({','.join('?' * len(part))})", part):
                 work.setdefault(lst, set()).add(item)
-        for row in self.shop.by_name(names).values():
+                known.add(row)
+        found = self.shop.by_name(names)
+        if set(deleted) - known - set(found):
+            self.db.execute("delete from backfill where rule<>''")
+            self.db.execute("delete from pages")
+        for row in found.values():
             for lst in {r.target for r in self.rules.values() if r.source == row["price_list"]} | ({row["price_list"]} & self.targets):
                 work.setdefault(lst, set()).add(row["item_code"])
         for lst in sorted(work):
             self.settle(lst, work[lst], rep, made=made)
         return rep
 
+    @staticmethod
+    def _gone(ev: dict) -> bool:
+        return ev["event"].endswith((".deleted", ".on_trash", ".after_delete"))     # the door's word; the engine's own two
+
     def page(self, events, store) -> list[dict]:
         """A page of events in one go, some prices at a time: a cost file of thousands is not read a price at a time. When some fail,
         ``handler`` takes each of their events alone, and the feed notes the one that cannot be worked. Gives the events to hand
         on: when the pass's time is up, not those whose prices are still to work, so they wait for the next pass."""
         ids: dict[str, list] = {}
+        gone = {e["doc_name"] for e in events if self._gone(e)}
         for e in events:
             if e["doc_type"] == "Item Price" and not store.seen(e["id"]):
                 ids.setdefault(e["doc_name"], []).append(e["id"])
@@ -559,7 +576,7 @@ class Service:
                 wait = {i for name in names[n:] for i in ids[name]}
                 return [e for e in events if e["id"] not in wait]
             try:
-                self.changed(names[n:n + PART])
+                self.changed(names[n:n + PART], gone & set(names[n:n + PART]))
             except Exception:       # noqa: BLE001 — as the feed client's own ``poll``: one event never stops the ones after it
                 continue
             self._worked.update(i for name in names[n:n + PART] for i in ids[name])
@@ -568,7 +585,7 @@ class Service:
     def handler(self, ev: dict, _db):
         if ev["doc_type"] != "Item Price" or ev["id"] in self._worked:
             return None
-        rep = self.changed([ev["doc_name"]])
+        rep = self.changed([ev["doc_name"]], [ev["doc_name"]] if self._gone(ev) else [])
         self._worked.update(self._ids.get(ev["doc_name"], ()))      # one save writes several events: its row is read once for them all
         return rep
 

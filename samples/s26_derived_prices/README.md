@@ -54,6 +54,7 @@ At the bottom of each rule, *What the service says*:
 
 - **A price made for one customer, one supplier or one lot never leaves the retailer's site.** The service read each changed price whole, a customer's with the name, and then left it alone (since 0.1.0). It kept none of them, and no price was wrong. Now the site itself leaves those prices out of every read (`GENERAL`), and the service asks for no field that names a customer or a supplier.
 - **A factor typed wrong and put right a few minutes later leaves no price at the wrong figure.** On a list so long that a pass stopped at its share, the prices already written at the wrong figure stayed there until their cost next changed. With two copies of the function awake, a whole list could stay there (since 0.1.0). Now each rule gets a new mark when its numbers change, kept in the table of connected retailers before a price is written. When the numbers change back, that is another change: every copy works the whole list out again. An edit also stops the pass at its next page of 200 items, so fewer prices go wrong.
+- **A price set by hand and then deleted hands its item back to the rule, whichever copy of the function takes the event** (an old limit of 0.4.0). A deleted price names no item. When the copy has no note of it, it reads the lists again.
 - **A cost file of thousands is worked a page of events at a time**, not one price at a time: about 1.3 calls for each price, not 5.
 - While the app works a changed list out again and one pass is not enough, the rule says *Running: working the list out again*.
 - The hosted service's log says how many prices a pass wrote. It no longer names items.
@@ -70,7 +71,7 @@ At the bottom of each rule, *What the service says*:
 - **What the service says** is written after every pass, not only after a whole list. It names a price set by hand on an ordinary day, and says *Switched off* for a rule that is off.
 - The record type has a plain name in Desk: *Derived price rule*.
 - **A cost file of thousands keeps no other retailer waiting** (the hosted form): one retailer gets at most four minutes of a pass, its feed included, and the next pass goes on. The events of one save read its row once. Rules that share their two lists read the source list once, so 30,000 prices under 40 rules take about 1,500 reads after a restart, not 18,000.
-- When more than one copy of the service runs, a rule's names can lag until that copy restarts: each copy knows the events that it handled. In the same way, a price deleted by hand that another copy had noted goes back to its rule only at the next save of that item's source price.
+- When more than one copy of the service runs, a rule's names can lag until that copy restarts: each copy knows the events that it handled.
 - A long list of names is cut by its length in the address, so item codes in any script fit a customer's site (4,094 bytes).
 - If you run the service yourself, keep your state file: the first pass works every list out again and writes only what differs.
 

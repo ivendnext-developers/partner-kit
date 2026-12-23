@@ -60,7 +60,7 @@ class TwoCopies(unittest.TestCase):
             self.go(c)
         self.right()
 
-    def go(self, copy, cut=None, at=None, do=None, marks=True):
+    def go(self, copy, cut=None, at=None, do=None, marks=True, changed=()):
         svc = Cut(self.shop, self.dbs[copy], today=TODAY, marks=self.table if marks else None)
         svc.cut, real, n = cut, self.shop.update, [0]
 
@@ -70,7 +70,7 @@ class TwoCopies(unittest.TestCase):
                 do()
             return real(name, fields)
         with mock.patch.object(self.shop, "update", update):
-            return svc.work(NoEvents(), None)
+            return svc.work(Events(changed, gone=[n for n in changed if n not in self.shop.data]), S.F.Store(":memory:"))
 
     def factor(self, v, n=0):
         self.shop._rules[n]["factor"] = v
@@ -163,6 +163,35 @@ class TwoCopies(unittest.TestCase):
         self.shop._rules[0]["enabled"] = 1
         self.go("B")
         self.assertEqual(self.shop.sells("I007"), "30.00")
+
+    def test_a_hand_price_that_only_the_other_copy_knew_is_deleted(self):
+        """Its event names a price and no item: the copy that takes it reads the lists again, and the item goes back to its rule."""
+        self.shop._rules[1]["enabled"] = 0                       # with no list worked out from the shelf, nothing else names the item
+        self.go("A")
+        self.go("B")
+        for item, cost in (("I007", "s007"), ("I008", None)):
+            hand = self.shop.put("SELL", item, 14.0, name=f"hand{item}", valid_from=day(-3))
+            self.go("A", changed=[hand])
+            if cost:
+                self.shop.person(cost, price_list_rate="12")
+                self.go("A", changed=[cost])
+        self.assertEqual((self.shop.sells("I007"), self.shop.sells("I008")), ("14.0", "14.0"))
+        del self.shop.data["handI007"], self.shop.data["handI008"]
+        self.go("B", changed=["handI007", "handI008"])
+        self.assertEqual((self.shop.sells("I007"), self.shop.sells("I008")), ("18.00", "15.00"))
+        reads = self.shop.reads
+        self.go("B", changed=["s007"])                           # and an ordinary event reads no list again
+        self.assertLess(self.shop.reads - reads, 10)
+
+    def test_a_deleted_hand_price_that_a_trade_price_was_made_from(self):
+        """The trade price says which item it was and on which list: that item is worked out again, and no list is read."""
+        self.go("A", changed=[self.shop.put("SELL", "I007", 14.0, name="hand", valid_from=day(-3))])
+        self.assertEqual(self.shop.sells("I007", "WHOLESALE"), "12.60")
+        del self.shop.data["hand"]
+        reads = self.shop.reads
+        self.go("B", changed=["hand"])
+        self.assertEqual((self.shop.sells("I007"), self.shop.sells("I007", "WHOLESALE")), ("15.00", "13.50"))
+        self.assertLess(self.shop.reads - reads, 15)
 
     def test_an_ordinary_change_and_a_quiet_minute(self):
         self.factor("1.6")

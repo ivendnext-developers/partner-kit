@@ -40,7 +40,7 @@ python3 -m unittest discover -s samples/s7_system_sync/tests -p 'test_*.py'
 
 ### 1.0.2
 
-- **The ERP's price goes on the price everyone pays.** The sync took the first price that the item had on the list (since 1.0.0). For an item that also has a price for one customer, that could be the customer's, so the new price was written over it and everyone else kept the old one. The sync now asks for the prices with no customer, supplier or lot, for the single unit in *Nos*, and takes the one that sells today. A customer's own price never leaves the site. If you copied S7, take `sync.py` again.
+- **The ERP's price goes on the price everyone pays.** The sync took the first price that the item had on the list (since 1.0.0). For an item that also has a price for one customer, that could be the customer's, so the new price was written over it and everyone else kept the old one. The sync now asks for the prices with no customer, supplier or lot, for the single unit in *Nos*, and takes the one on sale today. An offer with an end date keeps its price, and the ERP's price sells when it ends. A customer's own price never leaves the site. If you copied S7, take `sync.py` again.
 
 ### 1.0.1
 

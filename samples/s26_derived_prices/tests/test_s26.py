@@ -172,8 +172,9 @@ class NoEvents:
 class Events(NoEvents):
     """The feed with some price rows' events on it, two for each save, as the door gives them: a page, then what is done is gone."""
 
-    def __init__(self, names, each=2):
-        self.left = [{"id": f"{n}-{i}", "event": "item_price.on_update", "doc_type": "Item Price", "doc_name": n} for n in names for i in range(each)]
+    def __init__(self, names, each=2, gone=()):
+        self.left = [{"id": f"{n}-{i}", "event": f"item_price.{'deleted' if n in gone else 'on_update'}", "doc_type": "Item Price", "doc_name": n}
+                     for n in names for i in range(each)]
         self.notes, self.asked = [], []
 
     def events(self, limit=100, page=None):

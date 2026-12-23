@@ -180,6 +180,11 @@ class PriceForEveryone(unittest.TestCase):
                          self.row("pack", 9.0, -1, packing_unit=12), self.row("older", 9.5, -20), self.row("now", 10.0, -5))
         self.assertEqual(shop.item_price("A", "Retail")["name"], "now")
 
+    def test_a_weeks_offer_keeps_its_price_and_its_end(self):
+        everyday, offer = self.row("everyday", 10.0), self.row("offer", 7.0, -2, 4)
+        self.assertEqual(self.shop(offer, everyday).item_price("A", "Retail")["name"], "everyday")
+        self.assertEqual(self.shop(offer).item_price("A", "Retail")["name"], "offer")
+
     def test_the_new_price_goes_on_it(self):
         erp = mock.Mock(item=lambda i: {"deleted": 0}, prices_of=lambda i: [{"price_list": "Retail", "price": 11.0}])
         shop = self.shop(self.row("cafe", 7.0, -1, customer="Cafe Lindgren"), self.row("everyone", 10.0))
