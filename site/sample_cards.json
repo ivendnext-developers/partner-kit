@@ -383,5 +383,11 @@
    "app": "ivendnext_tip",
    "title": "Tip sharing"
   }
+ ],
+ "s84_store_groups": [
+  {
+   "app": "ivendnext_grp",
+   "title": "Store groups"
+  }
  ]
 }
