@@ -77,18 +77,30 @@ def delivered(t, named: dict) -> tuple[dict, list[dict], list[dict], list[dict]]
     ``t.list(record type, filters, fields)`` reads the site; the notes are read before the hand-overs, so a hand-over booked
     meanwhile is never missed for its note."""
     sales, notes, hands = {}, [], []
-    for by, detail, field, mode in KINDS:
-        for some in parts(named.get(by) or ()):
-            for o in t.list("POS Invoice", [[field, "in", some], ["docstatus", "=", 1], ["is_return", "=", 0]] + mode,
+
+    def sales_of(field, mode, keys, buyer=None):
+        for some in parts(keys, beside=buyer):
+            held = [["customer", "in", sorted({buyer[k] for k in some})]] if buyer else []
+            for o in t.list("POS Invoice", held + [[field, "in", some], ["docstatus", "=", 1], ["is_return", "=", 0]] + mode,
                             ["name", "creation", field, "set_warehouse", "pos_profile"]):
                 sales.setdefault(o[field], []).append(o)
-        for some in parts(n for n in named.get(by) or () if n in sales):
-            notes += [n for n in t.list(NOTE, [["Delivery Note Item", by, "in", some], ["docstatus", ">", 0]],
-                                        ["name", "creation", "docstatus", "posting_date", "posting_time", "owner", "is_return",
-                                         "return_against", "items.name as line", f"items.{by} as sales_order", f"items.{detail} as so_detail",
-                                         "items.item_code as item_code", "items.stock_qty as stock_qty", "items.net_amount as net_amount",
-                                         "items.warehouse as warehouse"] + (["items.against_sales_order as its_order"] if by != KINDS[0][0] else []))
-                      if not n.get("its_order")]        # billed first, then delivered: the line names both, and it is the order's
+
+    def notes_of(by, detail, keys, more=()):
+        return [n for some in parts(keys) for n in t.list(
+            NOTE, [["Delivery Note Item", by, "in", some], ["docstatus", ">", 0]],
+            ["name", "creation", "docstatus", "posting_date", "posting_time", "owner", "is_return", "return_against", "items.name as line",
+             f"items.{by} as sales_order", f"items.{detail} as so_detail", "items.item_code as item_code", "items.stock_qty as stock_qty",
+             "items.net_amount as net_amount", "items.warehouse as warehouse", *more])]
+    (by, detail, field, mode), (by_paid, detail_paid, field_paid, mode_paid) = KINDS
+    sales_of(field, mode, named.get(by) or ())
+    notes += notes_of(by, detail, [k for k in named.get(by) or () if k in sales])
+    # a site keeps no index on a sale's invoice, so that field alone reads every sale the chain ever rang: 7 seconds at a million.
+    # It keeps one on the customer, and iVendNext saves no note whose customer is not its invoice's. So the notes come first here
+    paid = [n for n in notes_of(by_paid, detail_paid, named.get(by_paid) or (), ["customer", "items.against_sales_order as its_order"])
+            if not n.get("its_order")]                      # billed first, then delivered: the line names both, and it is the order's
+    buyer = {n["sales_order"]: n["customer"] for n in paid}
+    sales_of(field_paid, mode_paid, buyer, buyer)
+    notes += [n for n in paid if n["sales_order"] in sales]
     noted = {n["sales_order"] for n in notes}
     of = {o["name"]: key for key, those in sales.items() if key in noted for o in those}
     for some in parts(of):
@@ -97,7 +109,7 @@ def delivered(t, named: dict) -> tuple[dict, list[dict], list[dict], list[dict]]
                          "items.stock_qty as stock_qty"]):
             hands.append(dict(h, sales_order=of[h["custom_deliver_against"]]))
     # a sale with one item taken now and another to be handed over later: the till makes a note of the one taken now, at once
-    now = {name: key for name, key in of.items() if key in set(named.get(KINDS[1][0]) or ())}
+    now = {name: key for name, key in of.items() if key in buyer}
     for some in parts(now):
         for g in t.list("POS Invoice", [["name", "in", some]], ["name", "creation", "items.transaction_mode as mode",
                                                                 "items.item_code as item_code", "items.stock_qty as stock_qty"]):
@@ -108,12 +120,12 @@ def delivered(t, named: dict) -> tuple[dict, list[dict], list[dict], list[dict]]
     return sales, without_the_till([n for n in notes if n.get("docstatus") == 1], hands), [n for n in notes if n.get("docstatus") == 2], hands
 
 
-def parts(names, room: int = ROOM):
+def parts(names, room: int = ROOM, beside: dict | None = None):
     """The names in lists that fit an address, measured as they are sent (a quote is three bytes, a letter with an accent six
-    or more)."""
+    or more). ``beside``: {name: another name sent with it}."""
     some, size = [], 0
     for n in sorted(set(names)):
-        n_size = len(urllib.parse.quote_plus(json.dumps(n) + ", "))
+        n_size = sum(len(urllib.parse.quote_plus(json.dumps(x) + ", ")) for x in ([n, beside[n]] if beside else [n]))
         if some and size + n_size > room:
             yield some
             some, size = [], 0

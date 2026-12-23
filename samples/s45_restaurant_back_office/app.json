@@ -1,6 +1,6 @@
 {
  "app": "restaurant-back-office",
- "version": "1.4.0",
+ "version": "1.4.1",
  "port": 8080,
  "health": "/health",
  "size": "small",

@@ -154,6 +154,31 @@ class Delivered(unittest.TestCase):
         self.pressed(shop)
         self.assertEqual(round(1 - shop.stock["BEANS"], 6), 0.036)      # the till handed it over: its own note adds nothing
 
+    def test_d11b_a_sale_paid_long_before_its_delivery_and_another_customers_beside_it(self):
+        """Found by its customer, whatever its age: a site keeps no index on a sale's invoice, and 92 days of a chain's sales are
+        as slow to read as all of them."""
+        sales, notes = [], []
+        for n, day, who in (("S91", "2026-07-23", "CUST A"), ("S93", "2026-07-21", "CUST B")):
+            sales.append(sale(n, [line(f"{n}-1", 2, "FulFillment")], consolidated_invoice=f"SI-{n}", customer=who, day=day, creation=f"{day} 12:00:00"))
+            notes.append(note(f"DN-{n}", 2, customer=who))
+            notes[-1]["items"][0].update(against_sales_order=None, so_detail=None, against_sales_invoice=f"SI-{n}", si_detail=f"SI-{n}-1")
+        notes.append(note("DN-DESK", 5, customer="CUST C"))     # an invoice made in Desk: not the till's
+        notes[-1]["items"][0].update(against_sales_order=None, so_detail=None, against_sales_invoice="SI-DESK", si_detail="SI-DESK-1")
+        shop = self.shop(sales, notes)
+        self.assertEqual(self.pressed(shop), "Issued the ingredients of 1 store-day. 2 sales taken up.")
+        self.assertEqual((self.took(shop), self.pressed(shop)), ((4, 320), "Nothing new to issue."))
+
+    def test_d11c_many_paid_sales_of_customers_with_long_names_fit_the_address(self):
+        sales, notes = [], []
+        for i in range(60):
+            who = f"Bäckerei Müller und Söhne Großhandel Niederösterreich {i:03d}"
+            sales.append(sale(f"S{i}", [line(f"S{i}-1", 1, "FulFillment")], consolidated_invoice=f"ACC-SINV-2026-{i:05d}", customer=who, creation=f"{TODAY} 12:00:00"))
+            notes.append(note(f"DN{i}", 1, customer=who))
+            notes[-1]["items"][0].update(against_sales_order=None, so_detail=None, against_sales_invoice=f"ACC-SINV-2026-{i:05d}", si_detail=f"SI{i}-1")
+        shop = self.shop(sales, notes, stock={"BUN": 100, "PATTY": 100})      # the fake refuses a request line over 4,094 bytes
+        self.pressed(shop)
+        self.assertEqual(100 - shop.stock["BUN"], 60)
+
     def test_d12_an_invoice_of_the_order_beside_it_is_still_the_orders_note(self):
         dn = note("DN1", 2)
         dn["items"][0].update(against_sales_invoice="SI1", si_detail="SI1-1")
