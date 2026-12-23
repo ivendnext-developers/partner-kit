@@ -20,6 +20,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 M = "manifest.json"
 T = "test_manifest.ManifestTest."
+R = "test_retailer_steps.RetailerSteps."
 
 CANARIES = [
     ("the retailer's install refuses nothing (a hidden field required with no default)", M,
@@ -72,8 +73,8 @@ CANARIES = [
      '"action": "PP SRT Close without credit",\n     "next_state": "PP SRT Credited",\n     "allowed": "PP SRT Buyer",\n     "allow_self_approval": 1,\n     "condition": "doc.closing_note",\n     "condition_words": "why it closes without credit is filled in",\n     "workflow_builder_id": "action-8"',
      T + "test_the_moves_are_exactly_the_readmes"),
     ("the report leaves out the closed ones", M,
-     '"PP SRT Credited"\n    ],\n    [\n     "workflow_state",\n     "!=",\n     "PP SRT Closed"\n    ]\n   ],\n   "order_by"',
-     '"PP SRT Credited"\n    ]\n   ],\n   "order_by"',
+     '"PP SRT Closed"\n    ],\n    [\n     "finished_as",\n     "is",\n     "not set"\n    ]\n   ],\n   "order_by"',
+     '"PP SRT Raised"\n    ],\n    [\n     "finished_as",\n     "is",\n     "not set"\n    ]\n   ],\n   "order_by"',
      T + "test_the_bell_the_report_and_the_card_read_the_open_follow_ups"),
     ("the store's person only reads the return", M,
      '"doctype": "Purchase Receipt",\n   "role": "PP SRT Store",\n   "rights": [\n    "read"\n   ]',
@@ -81,6 +82,26 @@ CANARIES = [
      T + "test_rights_on_the_retailers_records_read_and_select_only"),
     ("the follow-up opens its help", M, "supplier_returns.html#the-follow-up", "supplier_returns.html",
      T + "test_the_follow_up_is_listed_under_its_return_and_its_supplier_and_opens_its_help"),
+    ("the picker names no code word", M, '\\"status\\", \\"not in\\", [\\"Draft\\", \\"Cancelled\\"]', '\\"docstatus\\", \\"=\\", 1',
+     T + "test_one_return_has_one_follow_up_and_its_link_stays_on_the_form"),
+    ("the changed count has a name of its own", M, '"name": "PP SRT Returns still waiting for credit"', '"name": "PP SRT Returns waiting for credit"',
+     T + "test_the_bell_the_report_and_the_card_read_the_open_follow_ups"),
+    ("the app's heading is its name", M, '"PP SRT": "Supplier returns",', '',
+     T + "test_every_name_a_person_reads_is_a_plain_one"),
+    ("a credited return filed by the retailer stays off the report", M,
+     '"PP SRT Closed"\n    ],\n    [\n     "finished_as",\n     "is",\n     "not set"\n    ]\n   ],\n   "order_by"',
+     '"PP SRT Closed"\n    ]\n   ],\n   "order_by"', R + "test_a_credited_return_moved_on_stays_finished"),
+    ("a credited return filed by the retailer stays out of the count", M,
+     '"PP SRT Closed"\n    ],\n    [\n     "finished_as",\n     "is",\n     "not set"\n    ]\n   ],\n   "color"',
+     '"PP SRT Closed"\n    ]\n   ],\n   "color"', R + "test_a_credited_return_moved_on_stays_finished"),
+    ("a credited return filed by the retailer rings no bell", M, ' and not doc.finished_as', '', R + "test_a_credited_return_moved_on_stays_finished"),
+    ("Credited writes the mark", M, '"update_field": "finished_as",\n     "update_value": "Credited"', '"update_field": "finished_as"',
+     R + "test_a_credited_return_moved_on_stays_finished"),
+    ("Closed writes the mark", M, '"update_field": "finished_as",\n     "update_value": "Closed"', '"update_field": "finished_as"',
+     R + "test_a_closed_return_moved_on_stays_finished"),
+    ("a step back clears the mark", M, '"workflow_builder_id": "2",\n     "update_field": "finished_as"', '"workflow_builder_id": "2"',
+     R + "test_a_step_back_waits_for_credit_again"),
+    ("the mark is hidden", M, '"read_only": 1,\n     "hidden": 1,\n     "no_copy": 1', '"read_only": 1,\n     "no_copy": 1', R + "test_the_mark"),
 ]
 
 

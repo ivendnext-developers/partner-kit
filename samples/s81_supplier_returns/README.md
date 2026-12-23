@@ -1,10 +1,10 @@
-# S81: Supplier returns followed to the credit (`pp_srt`)
+# S81: Supplier returns (`pp_srt`)
 
 This app follows each return to a supplier until the supplier's credit arrives. A store returns goods to the supplier as it does today: on the handheld, against the goods receipt they came on, or in iVendNext Desk with **Create › Purchase Return** on the receipt. Either way the return is a Purchase Receipt marked as a return, and it posts the stock as before. When it is submitted, the app's automation flow makes one **Return follow-up** within two minutes, with its own number, which shows the return, the goods receipt it came from, the supplier, the store, the date, the value and the return's remarks. Nothing is hosted: the flow runs on the retailer's own site.
 
 ![A follow-up on a demo site (release 26.12.0) made from a handheld return: the return, the goods receipt it came from, the supplier, the store and the value, collected by the supplier's driver](screenshots/01_collected.png)
 
-The follow-up moves by a workflow the retailer can change in the Workflow Builder:
+The follow-up moves by a workflow, and the retailer can change it ([the recipe](../../recipes/supplier_returns.md#when-the-retailer-changes-the-steps)):
 
 | State | When | Who |
 |---|---|---|
@@ -14,7 +14,7 @@ The follow-up moves by a workflow the retailer can change in the Workflow Builde
 | **Credited** | the credit arrived: the supplier's **Credit note number**, or the **Debit note** your accounts made from the return | the buyer |
 | **Closed** | no credit will come: **Why it closes without credit** filled in | the buyer |
 
-Each step asks for its field first: type it and save, and **Actions** then offers the step. The report **Waiting for credit** lists the follow-ups still open, oldest first, with their value. The buyer gets one bell in Desk on the 14th day after a return, if its follow-up is still open. A return's follow-up shows under the return's **Connections**, and under the supplier's.
+Each step asks for its field first: type it and save, and **Actions** then offers the step. The report **Waiting for credit** lists the follow-ups that have not finished, oldest first, with their value. The buyer gets one bell in Desk on the 14th day after a return, if its follow-up is still open. A step the retailer adds, before *Credited* or after it, keeps the list, the count and the bell right: the workflow marks each follow-up that was credited or closed. A return's follow-up shows under the return's **Connections**, and under the supplier's.
 
 **Industries:** Grocery, Hardware and DIY
 
@@ -76,13 +76,19 @@ The tests: `python3 -m unittest discover -s samples/s81_supplier_returns/tests -
 - The store comes from the goods receipt's own store (*Accepted Warehouse*), which every handheld receipt sets. A receipt that names its store on its lines only leaves the follow-up's **Store** blank, and every store's person sees it until the buyer picks the store and saves; the store is then kept.
 - A note typed on the handheld is a comment on the return, not its remarks: open the return to read it.
 - A return cancelled after its follow-up was made keeps the follow-up: close it without credit, with why.
-- A debit note does not move the follow-up by itself: the buyer picks it and takes *Credited*. Nothing leaves *Credited* or *Closed*: the retailer's administrator adds a way back in the Workflow Builder if they want one.
+- A debit note does not move the follow-up by itself: the buyer picks it and takes *Credited*. Nothing leaves *Credited* or *Closed*: the retailer's administrator adds a way back to *Raised*, *Collected* or *Disputed* in the workflow if they want one, and the return then waits for its credit again.
 
 ## Make it your own
 
 `tools/manifest/rename.py` makes your copy, with your prefix, in one step. The flow makes each follow-up when a return is submitted, so a copy moves no records; to carry the open follow-ups to your copy, use `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.2.0
+
+- **The steps are the retailer's to change.** With a step of the retailer's own after *Credited* or *Closed* (*Filed*, for example), a finished return came back on *Waiting for credit* and in the count, and rang the buyer's bell on the 14th day. The workflow now writes a hidden mark, `finished_as`, at *Credited* and *Closed*, and clears it at the other three. The report, the count and the bell go by the state or the mark. A follow-up waiting at a step before *Credited* was right before, and is. An ordinary return takes the same presses. The count has a new record name, because an update refuses a number card whose filters changed. An update keeps every follow-up, but it changes the workflow: on release 26.12.0 it writes over steps the retailer added, and on any release a follow-up already past *Credited* or *Closed* comes back to it first; it also sets a changed bell back to 14 days ([how](../../recipes/supplier_returns.md#when-the-retailer-changes-the-steps)).
+- **The words.** The *Return* field's help says when the buyer adds the follow-up, which is every time on release 26.12.0. The picker reads its filter out in words (it said *Docstatus equals 1*). On release 26.12.0 the app's heading in the side menu is *Supplier returns*, not the prefix.
+- The app is now called *Supplier returns*. Its id, prefix and record types stay.
 
 ### 0.1.0
 
