@@ -60,6 +60,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_names_a_person_reads(self):
         words = self.m["translations"][0]["words"]
         self.assertEqual((self.m["title"], words[cpc.PREFIX], words[cpc.PRICING]), ("Competitor prices", "Competitor prices", "Pricing"))
+        self.assertNotIn(cpc.PREFIX, self.m["description"])
         self.assertIn("whole_chain", self.m["reports"][0]["columns"])
         self.assertTrue({"margin_known", "note"} <= set(self.m["reports"][1]["columns"]))     # a report shows no margin as 0
         check = self.fields[cpc.CHECK]

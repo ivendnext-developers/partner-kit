@@ -107,7 +107,7 @@ The app's prefix is a setting (`CPC_PREFIX`); `tools/manifest/rename.py` makes y
 - What was checked is fixed on the form once the check is worked out.
 - Only the fields used are asked for; the whole item record no longer reaches the service.
 - The page says *Sending* until the answer comes, and *Not sent yet* only when none did. The price reads *Ours: 8.95 (Each)*. *Price index by week* has a *Whole chain* column.
-- Four new rights, all *Read*, for the tax: Sales Taxes and Charges Template, Item Tax Template, Item Group and Warehouse. Until a retailer agrees to them in the update, the checks and the index work as before and have no margin.
+- Four new rights, all *Read*, for the tax: Sales Taxes and Charges Template, Item Tax Template, Item Group and Warehouse. Until a retailer agrees to them in the update, the checks and the index work as before, both margins read 0% and the note says why; those checks get their margins within the hour after the update.
 - The app is called *Competitor prices* and its role *Pricing*; its id, its record types and its address stay.
 
 ### 0.1.0
