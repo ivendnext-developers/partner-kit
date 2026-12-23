@@ -272,10 +272,11 @@ def on_return(t, name: str, now: _dt.datetime | None = None) -> dict:
 
 def judge_orders(t, s: gcs.Settings, sales_orders, now: _dt.datetime, back: bool = False, nightly: bool = False) -> dict:
     """What each of these orders earns by its invoices so far: the cards it has not been given are issued, held; those it no longer
-    earns are voided. Asked again, it changes nothing. ``back``: goods came back, so nothing is issued. ``nightly``: an order the
+    earns are voided. Asked again, it changes nothing. ``back``: goods came back, so nothing is issued, and the cards are
+    judged with the app switched off too, as a sale's are. ``nightly``: an order the
     shop refuses stops no other, and a held card is left to its release, which judges it again: a bill canceled to be corrected may
     be back by then. An event that fails is raised, so the feed brings it again."""
-    why = s.why_not_ready() or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s)
+    why = "" if back else s.why_not_ready() or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s)
     if why:
         return {"result": why}
     try:

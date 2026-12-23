@@ -197,6 +197,8 @@ CANARIES = [
      'test_orders.WhatLeaves.test_no_record_of_the_retailers_is_read_whole'),
     ('a sale is never read whole', C, '    sale = sales.read_sale(t, rec["sale"]) or {}', '    sale = t.get(SALE, rec["sale"]) or {}',
      'test_orders.WhatLeaves.test_no_record_of_the_retailers_is_read_whole'),
+    ("switched off, goods brought back still take the card back", C, 'why = "" if back else s.why_not_ready()', "why = s.why_not_ready()",
+     "test_orders.Orders.test_switched_off_goods_brought_back_still_take_the_card_back"),
     ("the night runs on a schedule", A, "last_daily=function.OncePerDay(svc.store, worker.now_utc())", "last_daily=None and function",
      "test_service.Night.test_on_a_schedule"),
     ("the night runs for many shops on a server", W, "lambda: takes_the_night(last_daily, site, clock())", "lambda: False",

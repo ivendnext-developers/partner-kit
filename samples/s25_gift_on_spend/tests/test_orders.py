@@ -210,6 +210,23 @@ class Orders(unittest.TestCase):
             self.event("R1", "return.booked")
             self.assertEqual(self.held(), {"O1:1": "Voided"}, against)
 
+    def test_switched_off_goods_brought_back_still_take_the_card_back(self):
+        self.order("O1", 1200)
+        self.hand_over("D1", "O1", 1200)
+        self.bill("I1", 1200)
+        self.event("D1")
+        cards.release_due(self.t, LATER)
+        self.t.db["PP GCS Settings"]["Default"]["enabled"] = 0      # the promotion has ended
+        sale(self.t, "R1", grand_total=-1200, is_return=1, return_against="O1")
+        self.event("R1", "return.booked")
+        self.assertEqual(self.held(), {"O1:1": "Voided"})
+        self.order("O2", 1200, so="SO2")
+        self.hand_over("D2", "O2", 1200, so="SO2")
+        self.bill("I2", 1200, so="SO2")
+        self.event("D2")
+        self.night()
+        self.assertEqual(self.held(), {"O1:1": "Voided"})           # and gives no new one
+
     def test_the_part_of_an_order_canceled_at_the_till_takes_nothing_off_what_was_billed(self):
         self.order("O1", 2000)
         self.hand_over("D1", "O1", 1200)
