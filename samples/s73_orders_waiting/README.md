@@ -14,9 +14,9 @@ Every quarter of an hour the app's service follows the orders taken at the till 
 
 Only the service moves a line between *Waiting*, *In stock*, *Stock was there* and *Closed*. Staff take one step, *Customer told*. The workspace **Customer back orders** opens **Open customer orders**, every line not yet closed, oldest order first.
 
-![Open customer orders on a demo site (release 26.12.0, 0.2.0): a line In stock for a customer, 2 units still to hand over at the store](screenshots/01_list.png)
+![Open customer orders on a demo site (release 26.12.0, 0.3.0): one travel speaker is In stock for the customer who ordered first, and the second customer's line still reads Waiting](screenshots/01_list.png)
 
-![A line In stock: the customer, the phone the till keeps for them, the order, where it was taken and the store that hands it over](screenshots/02_line.png)
+![A line In stock: the customer, the phone the till keeps for them, the store that took the order, the order, and the Actions button](screenshots/02_line.png)
 
 Older orders take the units first. A line *In stock* goes back to *Waiting* if the units are sold before the call, and is announced again when they come in. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked in a day's close, and less what is paid for and not collected yet, a set's parts among them), less what other orders, from the web or Desk, hold there. The line shows the customer's name and the phone the till keeps (else their mobile): the retailer's site fetches them, and the service never reads them.
 
@@ -109,7 +109,7 @@ The app's prefix is a setting (`WFS_PREFIX`); `tools/manifest/rename.py` makes y
 - *Came in*, *Had stock*, *Gone again* and *Close* are the service's alone. The Administrator holds every role, so 0.1.0 offered them under **Actions** on every open line: a hand *Close* stopped the app following an open order for good, with no reason, and a hand *Came in* e-mailed the store about stock that was not there. Each step now needs the service's mark and its own save; the service moves a line in two writes (the mark, then the step), and clears a mark a lost answer left behind.
 - The first pass makes its first new line alone, then the rest side by side: two first lines at once on a new site collided, and one came a pass late.
 - The e-mail writes the quantity and the date as the site shows them and the store by its own name (*2 Nos*, the site's date format, *Houston*); an order another store took says so, without that store's record name.
-- The line hides the order line's row id; the list leaves out the item code (the item's name is the first column); a report, **Open customer orders**, on the workspace **Customer orders waiting**, lists the lines not yet closed.
+- The line hides the order line's row id; the list leaves out the item code (the item's name is the first column); a report, **Open customer orders**, on the workspace **Customer back orders**, lists the lines not yet closed.
 - Deploy the 0.2.0 service before a site takes the new manifest: the new conditions refuse the 0.1.0 service's one-write move (a line waits where it is until the new service's pass). The 0.2.0 service moves lines on a site still on 0.1.0 in one write, as before.
 - An update brings the conditions with the workflow. On release 26.12.0 it writes the workflow again, so a change made in the Workflow Builder is replaced; from 27.1.0 a workflow you changed is left as it is and **What changes** names the steps: give each service step the condition the recipe shows. An update adds the new fields last and keeps the form's order; the hidden row id and the list's columns reach existing sites too.
 

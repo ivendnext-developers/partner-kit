@@ -18,7 +18,7 @@ An order taken at the till in Order mode is a Sales Order the till makes, with i
 
 The record type's list, in Desk, holds every line, closed ones included; a Report Builder report filtered on the state (*Open customer orders* in S73), on a workspace of the app's, shows only the lines still open: not *Closed*, and with no *Closed because* (a line that the retailer moved on after *Closed* keeps its reason). Staff open a line and take **Actions** → **Customer told** once they have called.
 
-![A line In stock on a demo site (release 26.12.0): the customer, the phone the till keeps for them, the order and the store](../samples/s73_orders_waiting/screenshots/02_line.png)
+![A line In stock on a demo site (release 26.12.0): the customer, the phone the till keeps for them, the store that took the order, and the order](../samples/s73_orders_waiting/screenshots/02_line.png)
 
 A user who holds every role, such as the retailer's administrator, holds your app's own role too, so a service step with no condition is offered to them under **Actions**. Taken by hand, *Came in* sends the e-mail with no stock there, and *Close* stops the service following that line for good. The condition in step 3 keeps those steps your service's alone.
 
