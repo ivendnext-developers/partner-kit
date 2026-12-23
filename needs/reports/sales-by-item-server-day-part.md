@@ -14,7 +14,7 @@ verified: read 2026-12-18 · the App library's Restaurant back office card (1.2.
 related: recipes-off-stock, food-cost-by-recipe
 ---
 ## What you build
-The App library's Restaurant back office answers it as listed; S45 is the same app to copy. *Sales by item* names each line's item, amount, till user, the check's server and the day part. *Covers, turns and tips* gives one row per store's day, with its sales, covers, table turns, tips and sales net of tax, and a Totals row. Each check's table, server, covers and tip stay on that day's issue, where tips by server are read.
+The App library's Recipes and food cost answers it as listed; S45 is the same app to copy. *Sales by item* names each line's item, amount, till user, the check's server and the day part. *Covers, turns and tips* gives one row per store's day, with its sales, covers, table turns, average time at the table, tips and sales net of tax, and a Totals row. Each check's table, server, covers and tip stay on that day's issue, where tips by server are read.
 
 ## Limits
 - A sale shows once *Issue ingredients* has taken it up, pressed once a day.

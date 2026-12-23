@@ -13,7 +13,7 @@ STORE = "Café - CC"
 
 
 def settings(**kw):
-    return dict({"name": CO, "company": CO, "start_from": "2026-10-20 00:00:00", "days_back": 7, "kitchen_store": None,
+    return dict({"name": CO, "company": CO, "start_from": "2026-10-20 00:00:00", "deliveries_from": "2026-10-20 00:00:00", "days_back": 7, "kitchen_store": None,
                  "run_started": "", "modified": "2026-10-20 09:00:00.000001",
                  "day_parts": [{"day_part": "Lunch", "from_time": "11:00:00", "to_time": "16:00:00"}],
                  "allergens": "Milk\nEggs\nCereals containing gluten\nSesame"}, **kw)
@@ -39,15 +39,29 @@ BOMS = {
 
 def asked(row, filters):
     """Whether the shop's list read answers ``row``: every filter holds (a blank counts as "" in *not in*, as there)."""
-    return all({"=": lambda a: a == v, ">=": lambda a: a >= v, "in": lambda a: a in v, "not in": lambda a: (a or "") not in v,
+    return all({"=": lambda a: a == v, "!=": lambda a: a != v, ">": lambda a: (a or 0) > v, ">=": lambda a: a >= v, "in": lambda a: a in v, "not in": lambda a: (a or "") not in v,
                 "is": lambda a: bool(a) == (v == "set")}[op](row.get(f)) for f, op, v in filters)
+
+
+def with_items(docs, fields, filters, child):
+    """A list read that names its rows' fields (``items.qty as qty``): a row a line, as the shop answers; a filter on the
+    child table names it first."""
+    own = [f for f in filters if len(f) == 3]
+    out = []
+    for d in docs:
+        if not asked(dict({"is_return": 0}, **d), own):
+            continue
+        lines = [ln for ln in d.get("items") or [] if asked(ln, [f[1:] for f in filters if len(f) == 4 and f[0] == child])]
+        for ln in lines if any(f.startswith("items.") for f in fields) else [{}]:
+            out.append({f.split(" as ")[-1].split(".")[-1]: (ln.get(f[6:].split(" as ")[0]) if f.startswith("items.") else d.get(f)) for f in fields})
+    return out
 
 
 class FakeTenant:
     base, _url, _query = "https://cafe.example", app.Tenant._url, staticmethod(app.Tenant._query)   # the address it would read
 
     def __init__(self, sales=None, stock=None, settings_=None, refuse=None, stale_lock=0, lose_answer=0,
-                 refuse_entry=None, old_records=False):
+                 refuse_entry=None, old_records=False, notes=None):
         self.settings = {CO: settings_ or settings()}
         self.sales = sales if sales is not None else [
             {"name": "S1", "posting_date": "2026-10-22", "posting_time": "12:00:00", "owner": "ana@x",
@@ -59,10 +73,12 @@ class FakeTenant:
         self.items, self.boms = copy.deepcopy(ITEMS), copy.deepcopy(BOMS)
         self.stock = dict(stock if stock is not None else {"BUN": 20, "PATTY": 20, "MILK": 5, "BEANS": 1})
         self.issues, self.entries, self.foodcosts, self.checks = {}, {}, {}, {}
+        self.groups = {}                         # an item group → the one over it
         self.open_checks, self.places = {}, {}                   # the till's checks of tables and tabs (Retail Open Check)
         self.ledger, self.recos = [], {}
         self.refuse, self.stale_lock, self.lose_answer, self.refuse_entry = refuse, stale_lock, lose_answer, refuse_entry
         self.old_records = old_records          # the app's records as before 1.2.0: an issue line names no till row
+        self.notes = notes                      # the shop's delivery notes; None: a site that has not given the right yet
         self.n = itertools.count(1)
         self.calls = []
 
@@ -80,6 +96,8 @@ class FakeTenant:
             return copy.deepcopy(self.settings[name])
         if doctype.endswith(" Issue"):
             return copy.deepcopy(self.issues[name])
+        if doctype.endswith(" Allergen Check") and name in self.checks:
+            return copy.deepcopy(self.checks[name])
         if doctype.endswith(" Food Cost"):
             if name not in self.foodcosts:
                 raise app.TenantError("404", 404)
@@ -92,8 +110,14 @@ class FakeTenant:
         assert size <= 4094, f"a site refuses a request line of {size} bytes"
         if self.old_records and "row" in fields + [f[0] for f in filters]:
             raise app.TenantError(f"LIST {doctype} -> HTTP 417", 417, "DataError")     # a field this site's records lack
+        if doctype == "Delivery Note":
+            if self.notes is None:
+                raise app.TenantError("LIST Delivery Note -> HTTP 403", 403, "PermissionError")
+            return with_items(self.notes, fields, filters, "Delivery Note Item")
+        if doctype == "POS Invoice" and any(f.startswith("items.") for f in fields):
+            return with_items(self.sales, fields, filters, "POS Invoice Item")
         if doctype == "POS Invoice":
-            return [{k: s.get(k) for k in fields} for s in self.sales if asked(s, filters)]
+            return [{k: s.get(k) for k in fields} for s in self.sales if asked(dict({"is_return": 0}, **s), filters)]
         if doctype == "POS Invoice Item":
             assert parent == "POS Invoice", "a table is read through its record type"
             lines = [dict({"transaction_mode": "Sale"}, **ln, parent=s["name"], docstatus=s["docstatus"])
@@ -112,6 +136,10 @@ class FakeTenant:
         if doctype == "POS Profile":
             return [{"name": "Café", "warehouse": STORE}]
         if doctype == "Item":
+            if any(f == "default_bom" for f, _op, _v in filters):       # the whole menu, or a group and those under it
+                under = next((v for f, op, v in filters if op == "descendants of (inclusive)"), None)
+                return [{"name": n} for n, i in self.items.items() if i.get("default_bom") and asked(dict({"is_sales_item": 1, "disabled": 0}, **i), [f for f in filters if f[1] == "="])
+                        and not i.get("disabled") and (not under or under in (i.get("item_group"), self.groups.get(i.get("item_group"))))]
             names = next((v for f, op, v in filters if f == "name"), list(self.items))
             return [dict(self.items[n], name=n) for n in names if n in self.items]
         if doctype == "BOM":
@@ -134,6 +162,7 @@ class FakeTenant:
             for f, op, v in filters:
                 out = [i for i in out if (i.get(f) in v if op == "in" else i.get(f) >= v if op == ">=" else
                                           (v[0] <= i.get(f) <= v[1]) if op == "between" else
+                                          i.get(f) != v if op == "!=" else (i.get(f) or 0) > v if op == ">" else
                                           bool(i.get(f)) == (v == "set") if op == "is" else i.get(f) == v)]
             return [{k: i.get(k) for k in fields} for i in out]
         if doctype == "Stock Entry":
@@ -159,6 +188,9 @@ class FakeTenant:
         if doctype.endswith(" Settings"):
             return [copy.deepcopy(s) for s in self.settings.values()]
         raise app.TenantError("403", 403)
+
+    def list(self, doctype, filters, fields):
+        return self.rows(doctype, fields, filters)
 
     def rows_in(self, doctype, fields, field, names, filters=(), parent=None):
         return app.Tenant.rows_in(self, doctype, fields, field, names, filters, parent)
@@ -206,6 +238,9 @@ class FakeTenant:
             s.update({k: v for k, v in body.items() if k != "modified"})
             s["modified"] = f"2026-10-22 10:00:{next(self.n):02d}.000001"
             return copy.deepcopy(s)
+        if doctype.endswith(" Allergen Check"):
+            self.checks[name].update(copy.deepcopy(body))
+            return copy.deepcopy(self.checks[name])
         if doctype.endswith(" Issue"):
             self.issues[name].update(body)
             return copy.deepcopy(self.issues[name])

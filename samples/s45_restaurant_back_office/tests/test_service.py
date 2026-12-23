@@ -22,7 +22,7 @@ import app  # noqa: E402
 import backoffice as bo  # noqa: E402
 import fakeshop as fs  # noqa: E402
 
-SECRETS = {"issue": "s45-issue", "foodcost": "s45-foodcost", "allergens": "s45-allergens"}
+SECRETS = {"issue": "s45-issue", "foodcost": "s45-foodcost", "allergens": "s45-allergens", "menucheck": "s45-menucheck"}
 NOW = datetime.datetime(2026, 10, 22, 14, 0, tzinfo=datetime.timezone.utc).timestamp()
 
 
@@ -616,7 +616,7 @@ class ServiceTest(unittest.TestCase):
         shop = fs.FakeTenant()
         shop.items["BURGER"]["pp_rbo_allergens"] = "Cereals containing gluten, Sesame"
         out = self.press_check(shop, ["BURGER"])
-        self.assertEqual(out["message"]["body"], "1 item names every allergen of its recipe.")
+        self.assertEqual(out["message"]["body"], "Nothing found in 1 item: every allergen of the recipes is named.")
         self.assertNotIn("open_record", out)
         self.assertEqual(shop.checks, {})
 
