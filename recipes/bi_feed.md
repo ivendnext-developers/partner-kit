@@ -50,6 +50,7 @@ The retailer's report for a day is the **POS Closing Entry**: the till's end-of-
 
 ## Limits to know before you build
 
+- **An order is one sale.** The till books a change as a new order beside the old one: the old one stays in the file as `replaced`. A hand-over is a `delivery` and a payment on an order a `payment` (the column `kind`); the control totals count neither.
 - **Rows are as of extraction.** The feed follows a sale booked, a return booked and a sale canceled. It does **not follow** any other later change to a booked invoice. `backfill` reads again by `modified` if you need other changes.
 - `backfill` moves forward from the watermark only. It does **not read again** a row deleted from the middle of the file: run `rebuild` for that.
 - Today you **cannot limit the feed grant** to one application (`recipes/event_feed.md` §3).

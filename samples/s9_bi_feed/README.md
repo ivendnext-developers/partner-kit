@@ -37,6 +37,10 @@ python3 -m unittest discover -s samples/s9_bi_feed/tests -p 'test_*.py'
 
 ## Versions
 
+### 1.0.1
+
+- **An order counts once.** The warehouse had an order, each change of it, each payment on it and its hand-over as sales, so the day's totals were too high. An order is now one sale, as it was last changed, on the day of that change. The order that a change replaced has the status `replaced`; a hand-over is a `delivery` and a payment on an order a `payment` (`kind`), and the control totals leave them out. Two new columns say what the till booked: `mode` and `replaces`. If you copied S9, take `bi_feed.py` again and run `rebuild`: the rows of a file made before keep their old kind.
+
 ### 1.0.0
 
 - First version in the kit: sales, lines, payments and returns into a warehouse file, picking up where it stopped.

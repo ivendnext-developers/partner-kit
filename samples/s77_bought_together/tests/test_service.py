@@ -49,6 +49,8 @@ def _match(row: dict, f: list) -> bool:
         return v != value
     if op == "in":
         return v in value
+    if op == "is":
+        return bool(v) == (value == "set")
     if op == ">=":
         return str(v) >= str(value)
     if op == "<":
@@ -79,6 +81,15 @@ class Shop:
         self.n += 1
         self.sales.append({"name": f"POS-{self.n:04d}", "creation": made, "posting_date": made[:10], "items": items,
                            "transaction_mode": mode, "is_return": is_return, "docstatus": 1})
+
+    def order(self, items, made, replaces=None, cancels=None, mode="Order"):
+        """A till order ({item: units}), a change of one (``replaces``) or the return that cancels one (``cancels``)."""
+        self.n += 1
+        name = f"ORD-{self.n:04d}"
+        self.sales.append({"name": name, "creation": made, "posting_date": made[:10], "items": list(items), "units": items,
+                           "transaction_mode": mode, "is_return": 1 if cancels else 0, "docstatus": 1 if mode == "Order" else 0,
+                           "custom_pos_recall_reference": replaces, "return_against": cancels})
+        return name
 
     def _lines(self, filters):
         out = []
@@ -116,6 +127,13 @@ class Shop:
             return [{"item_code": k, "n": len(v)} for k, v in got.items()]
         if doctype == "POS Invoice" and fields[0].startswith("count("):
             return [{"n": sum(1 for s in self.sales if all(_match(s, f) for f in filters))}]
+        if doctype == "POS Invoice" and any(" as sale" in f or "`.qty" in f for f in fields):     # changed or cancelled orders
+            assert ["transaction_mode", "=", "Order"] in filters, filters
+            got = [s for s in self.sales if all(_match(s, f) for f in filters)]
+            names = [f.split(" as ") for f in fields if "tabPOS Invoice Item" not in f]
+            rows = [{f[-1]: s.get(f[0]) for f in names} | ({"item_code": i, "qty": q} if i else {}) for s in got
+                    for i, q in (s["units"].items() if len(names) < len(fields) else [(None, 0)])]
+            return rows
         if doctype == "POS Invoice" and fields == ["name"]:
             return [{"name": ln["name"]} for ln in self._lines(filters)]
         if doctype == "POS Invoice":
@@ -246,6 +264,54 @@ class CountTest(unittest.TestCase):
         self.assertEqual(sugg, [("COAL", 24, 100.0), ("COVER", 12, 50.0)])  # never the bag in every basket
         run = list(self.shop.runs.values())[0]
         self.assertEqual((run["status"], run["suggested"], run["read_to"]), (btg.DONE, 2, c["read_to"]))
+
+    def counts(self, *days):
+        """The grill's visits and what was bought with it, after a count on each of these days of December."""
+        for d in days:
+            c = service(self.shop, NOW + datetime.timedelta(days=d - 16)).pass_all(900)["shop.example"]["count"]
+            self.assertEqual(c["status"], btg.DONE)
+        with_, n = {}, 0
+        for t in self.shop.tallies.values():
+            if t["main_item"] == "GRILL":
+                n += t["baskets"]
+                for ln in t["lines"]:
+                    self.assertGreater(ln["together"], 0)
+                    with_[ln["companion"]] = with_.get(ln["companion"], 0) + ln["together"]
+        return n, with_
+
+    def test_an_order_changed_or_cancelled_after_it_was_counted_is_put_right(self):
+        self.shop.sales.clear()
+        o = self.shop.order({"GRILL": 1, "COAL": 2, "COVER": 1}, "2026-12-15 10:00:00.000000")
+        self.assertEqual(self.counts(16), (1, {"COAL": 1, "COVER": 1}))                    # by hand, each time
+        o2 = self.shop.order({"GRILL": 1, "COAL": 4, "BRUSH": 1}, "2026-12-16 10:00:00.000000", replaces=o)
+        self.assertEqual(self.counts(17), (1, {"COAL": 1, "BRUSH": 1}))
+        o3 = self.shop.order({"GRILL": 2, "COAL": 4}, "2026-12-17 10:00:00.000000", replaces=o2)
+        self.assertEqual(self.counts(18), (1, {"COAL": 1}))
+        self.shop.order({"COAL": -4}, "2026-12-18 10:00:00.000000", cancels=o3)            # the grill collected, the coal cancelled
+        self.assertEqual(self.counts(19), (1, {}))
+        self.shop.order({"GRILL": -1}, "2026-12-19 10:00:00.000000", cancels=o3)           # one of the two grills
+        self.assertEqual(self.counts(20), (1, {}))
+        self.shop.order({"GRILL": -1}, "2026-12-20 10:00:00.000000", cancels=o3)
+        self.assertEqual(self.counts(21), (0, {}))
+        self.assertEqual(self.counts(22, 23), (0, {}))
+
+    def test_an_order_changed_and_cancelled_between_two_counts_leaves_nothing_and_a_quotation_is_no_order(self):
+        self.shop.sales.clear()
+        o = self.shop.order({"GRILL": 1, "COAL": 2}, "2026-12-15 10:00:00.000000")
+        o2 = self.shop.order({"GRILL": 1, "COAL": 3}, "2026-12-15 11:00:00.000000", replaces=o)
+        self.shop.order({"GRILL": -1, "COAL": -3}, "2026-12-15 12:00:00.000000", cancels=o2)
+        self.assertEqual(self.counts(16), (0, {}))
+        self.assertEqual(self.shop.tallies, {})                                            # no empty tally is made
+        q = self.shop.order({"GRILL": 1, "COAL": 2}, "2026-12-16 10:00:00.000000", mode="Quotation")
+        self.shop.order({"GRILL": 1, "COAL": 2}, "2026-12-16 11:00:00.000000", replaces=q)
+        self.assertEqual(self.counts(17), (1, {"COAL": 1}))
+
+    def test_an_order_from_before_the_counts_takes_nothing_off_them(self):
+        self.shop.sales.clear()
+        o = self.shop.order({"GRILL": 1, "COAL": 2}, "2026-09-15 10:00:00.000000")        # the day before the 13 weeks begin
+        self.shop.sell(["GRILL", "COAL"], "2026-09-16 10:00:00.000000")                      # the same week
+        self.shop.order({"GRILL": -1, "COAL": -2}, "2026-12-10 10:00:00.000000", cancels=o)
+        self.assertEqual(self.counts(16), (1, {"COAL": 1}))
 
     def test_a_later_count_reads_only_what_is_new_and_counts_each_basket_once(self):
         service(self.shop).pass_all(900)

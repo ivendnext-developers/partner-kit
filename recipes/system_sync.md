@@ -41,6 +41,7 @@ The run stops at the first failure, and the cursor stays. An item comes before i
 ## 3. IN: what iVendNext booked comes to the ERP, once each
 The sync runs the feed client's loop: pull the oldest events not yet done, act on them, mark them done. Its handler does this:
 - for `sale.booked` and `return.booked`, it **reads the invoice over the API** and records it in the ERP;
+- it records **an order once**, when it is placed. It cancels the order that a change replaces (the change names it in `custom_pos_recall_reference`), and skips the order's hand-over and the payments on it (`transaction_mode` *Delivery*, *AR-SO*);
 - for `sale.cancelled`, it marks the ERP's order canceled;
 - it records every other event the feed names as seen, and marks it done.
 

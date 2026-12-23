@@ -75,6 +75,7 @@ class FakeTenant:
         self.items = [dict(r, item_group="Dresses", disabled=0) for r in item_rows()]
         self.attributes = {"Size": SIZE, "Colour": COLOUR}
         self.sold, self.stock = copy.deepcopy(SOLD), copy.deepcopy(STOCK)
+        self.orders = []            # till orders changed or cancelled, and what they name (see ``order``)
         self.deliveries = []        # deliveries made against an order: {"name", "posting_date", "lines": [(item, qty, store)]}
         self.calls, self.writes, self.refuse = [], [], None
 
@@ -92,8 +93,16 @@ class FakeTenant:
 
     def rows(self, doctype, fields, filters, timeout=None, limit=0, start=0):
         self._check(("rows", doctype, json.dumps(filters), limit))
+        if doctype == "POS Invoice" and fields != app.DELIVERY_FIELDS:      # the changed and cancelled orders, or the lines named
+            assert ["transaction_mode", "=", "Order"] in filters, filters
+            got = [o for o in self.orders if _match(o, filters)]
+            if "items.item_code" in fields:
+                assert fields == app.DELIVERY_FIELDS + ["posting_date as day"]
+                return [{"name": o["name"], "day": o["posting_date"], "item_code": i, "qty": q, "warehouse": w}
+                        for o in got for i, q, w in o["lines"]]
+            names = [f.split(" as ") for f in fields]
+            return [{f[-1]: o.get(f[0]) for f in names} for o in got]
         if doctype == "POS Invoice":
-            assert fields == app.DELIVERY_FIELDS
             flat = {f: v for f, op, v in filters if op == "="}
             assert flat == {"transaction_mode": "Delivery", "docstatus": 1, "is_return": 0}, filters
             out = []
@@ -119,6 +128,12 @@ class FakeTenant:
         self.writes.append((doctype, name, copy.deepcopy(body)))
         self.runs[name].update(body)
         return self.runs[name]
+
+
+def order(name, day, lines, replaces=None, cancels=None, mode="Order"):
+    """A till order, a change of one (``replaces``) or the return that cancels one (``cancels``, its units below 0)."""
+    return {"name": name, "posting_date": day, "lines": lines, "transaction_mode": mode, "docstatus": 1 if mode == "Order" else 0,
+            "is_return": 1 if cancels else 0, "custom_pos_recall_reference": replaces, "return_against": cancels}
 
 
 def body(names=("SST-00001",), doctype=None):
@@ -185,6 +200,50 @@ class ServiceTest(unittest.TestCase):
                                                 ["disabled", "=", 0]])
         self.assertEqual(items[3], sst.ITEMS_MAX)
         self.assertEqual(sorted(c[2] for c in self.shop.calls if c[:2] == ("doc", "Item Attribute")), ["Colour", "Size"])
+
+    def sold(self, *orders, extra=0):
+        """The red S dresses sold at the Mall when these orders are all the report counts, and ``extra`` ordinary sales."""
+        self.shop.orders = list(orders)
+        units = sum(q for o in orders if o["docstatus"] and o["posting_date"] >= "2026-10-01" for i, q, w in o["lines"])
+        self.shop.sold["Mall - DR"] = [["Mall - DR", "P", "DRESS-A-RED-S", "x", 0, 0, 0, 0, units + extra, 0, 0]]
+        self.shop.writes.clear()
+        code, out = self.press()
+        self.assertEqual((code, out["message"]["level"]), (200, "success"))
+        return {(r["store"], r["size"], r["colour"]): r["sold"] for r in self.shop.writes[0][2]["rows"]}.get(("Mall - DR", "S", "Red"), 0)
+
+    def test_s2b_a_changed_order_counts_once_as_last_changed_on_the_day_it_was_first_placed(self):
+        def mall(n):
+            return [("DRESS-A-RED-S", n, "Mall - DR")]
+        a, b, c = order("O1", "2026-10-02", mall(2)), order("O2", "2026-10-04", mall(3), "O1"), order("O3", "2026-10-05", mall(5), "O2")
+        self.assertEqual(self.sold(a), 2)                                   # by hand each time
+        self.assertEqual(self.sold(a, b), 3)
+        self.assertEqual(self.sold(a, b, c), 5)
+        early = order("O1", "2026-09-20", mall(2))
+        self.assertEqual(self.sold(early, b), 0)                            # placed before Sold since: not this run's sale
+        self.assertEqual(self.sold(early, order("O2", "2026-09-25", mall(3), "O1"), c, extra=4), 4)
+        quote = order("Q1", "2026-09-20", mall(2), mode="Quotation")
+        self.assertEqual(self.sold(quote, order("O1", "2026-10-02", mall(2), "Q1")), 2)    # an order made from a quotation
+
+    def test_s2c_a_cancelled_order_is_no_sale_and_takes_nothing_off_the_others(self):
+        def mall(n):
+            return [("DRESS-A-RED-S", n, "Mall - DR")]
+        a, b = order("O1", "2026-10-02", mall(2)), order("O2", "2026-10-04", mall(3), "O1")
+        self.assertEqual(self.sold(a, order("C1", "2026-10-06", mall(-2), cancels="O1"), extra=4), 4)
+        self.assertEqual(self.sold(a, b, order("C1", "2026-10-06", mall(-3), cancels="O2"), extra=4), 4)
+        self.assertEqual(self.sold(a, order("C1", "2026-10-06", mall(-1), cancels="O1"), extra=4), 5)       # cancelled in part
+        early = order("O1", "2026-09-20", mall(2))
+        self.assertEqual(self.sold(early, order("C1", "2026-10-06", mall(-2), cancels="O1"), extra=4), 4)   # never counted, so
+        self.assertEqual(self.sold(early, b, order("C1", "2026-10-06", mall(-3), cancels="O2"), extra=4), 4)    # nothing to give back
+
+    def test_s2d_the_orders_are_named_in_addresses_a_site_takes(self):
+        lines = [("DRESS-A-RED-S", 1, "Mall - DR")]
+        olds = [order(f"ACC-PSINV-2026-{i:05d}", "2026-10-02", lines) for i in range(100)]
+        new = [order(f"ACC-PSINV-2026-{i + 500:05d}", "2026-10-03", lines, o["name"]) for i, o in enumerate(olds)]
+        self.shop.calls.clear()
+        self.assertEqual(self.sold(*olds, *new), 100)
+        named = [json.loads(c[2])[0][2] for c in self.shop.calls if c[:2] == ("rows", "POS Invoice") and '["name", "in"' in c[2]]
+        self.assertEqual(sorted(n for c in named for n in c), sorted(o["name"] for o in olds + new))
+        self.assertLessEqual(max(map(len, named)), 60)
 
     def test_s3_a_named_style_reads_that_style_only(self):
         self.shop.runs["SST-00001"]["style"] = "DRESS-B"
@@ -342,7 +401,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(rows[("L", "Mall - DR")], (1, 4))
         self.assertNotIn(("L", "High Street - DR"), rows)           # nothing left to show: 1 sold less 1 delivered
         self.assertEqual(rows[("S", "Mall - DR")], (3, 0))            # a delivery before Sold since is not read
-        (read,) = [c for c in self.shop.calls if c[:2] == ("rows", "POS Invoice")]
+        (read,) = [c for c in self.shop.calls if c[:2] == ("rows", "POS Invoice") and '"Delivery"' in c[2]]
         self.assertEqual(read[3], sst.DELIVERY_PAGE)             # one page read, in the first round
 
     def test_s15c_a_delivery_with_no_order_is_a_sale_of_its_own(self):
@@ -362,7 +421,7 @@ class ServiceTest(unittest.TestCase):
             code, out = self.press()
             rows = {(r["size"], r["store"]): r["sold"] for r in self.shop.writes[0][2]["rows"] if r["colour"] == "Red"}
             self.assertEqual(rows.get(("S", "High Street - DR"), 0), 0)       # all five deliveries came off, over three pages
-            self.assertEqual(len([c for c in self.shop.calls if c[:2] == ("rows", "POS Invoice")]), 3)
+            self.assertEqual(len([c for c in self.shop.calls if c[:2] == ("rows", "POS Invoice") and '"Delivery"' in c[2]]), 3)
             self.shop.writes = []
             self.shop.deliveries += [{"name": "POS-D9", "posting_date": "2026-10-20", "lines": [("SCARF", 1.0, "Mall - DR")]}]
             code, out = self.press()

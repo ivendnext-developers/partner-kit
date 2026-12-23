@@ -47,6 +47,10 @@ ivn try
 
 ## Versions
 
+### 0.3.7
+
+- **An order gets its warranty once, when the goods leave.** The app wrote a comment on an order (*no serial numbers on the line*), registered the warranty at its hand-over, and handled the hand-over's Sales Invoice again. It now skips an order, a payment and that invoice, and registers at the hand-over; a line paid for now and collected later waits for its hand-over too. An order that the back office delivers and bills keeps its comment on the invoice. No new right; the manifest is unchanged.
+
 ### 0.3.6
 
 - The manifest marks its event feed `"reads_events": false`. This app reads its records itself and follows the feed only to get its user. So the package's connection test, which `ivn try` and the hosting dashboard read, reports the feed as *Passed* on POS build 2.1.0.728 or later. No logic changed.

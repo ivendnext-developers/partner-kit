@@ -15,6 +15,9 @@ Two directions, both safe to stop at any moment:
          (``tools/feed_client``, recipes/event_feed.md). The seen-set and the ERP write sit under the feed client's rules;
          the ERP write is keyed on the shop's invoice number, so a replay writes nothing.
 
+         An order counts once, when it is placed, as it was last changed (the till books a change as a new order that names
+         the old one: the old one is cancelled in the ERP); its hand-over and the payments on it are not orders (``NOT_A_SALE``).
+
   RECONCILE — a nightly, read-only pass: per day the counts and totals of booked sales and returns on both sides, every
          record on one side only, every total that differs, every return not linked to its sale, stock on hand on both
          sides, items and prices. It REPORTS by name. It never changes the shop or the ERP: a difference in money is a
@@ -43,6 +46,8 @@ from erp import Erp  # noqa: E402
 
 PREFIX = "PP-SYN-"     # the shop's item code is the ERP's id behind this prefix; the map is the authority, the prefix a convention
 UOM = "Nos"            # the unit of every item the sync makes, and of its price
+NOT_A_SALE = ("Delivery", "AR-SO", "AR / Advance Payment", "Quotation")     # transaction_mode: what sells nothing new
+PREVIOUS = "custom_pos_recall_reference"      # on a changed order: the order it replaces
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]      # a price for everyone
 
 
@@ -121,13 +126,20 @@ class Shop:
             return None
         return {"name": d["name"], "is_return": int(d.get("is_return") or 0), "return_against": d.get("return_against"),
                 "posting_date": d["posting_date"], "customer": d.get("customer"), "grand_total": float(d["grand_total"]),
-                "docstatus": d["docstatus"], "creation": d["creation"],
+                "docstatus": d["docstatus"], "creation": d["creation"], "mode": d.get("transaction_mode"), "previous": d.get(PREVIOUS),
                 "items": [{"item_code": i["item_code"], "qty": float(i["qty"]), "amount": float(i["amount"])} for i in d.get("items", [])]}
 
+    def replaced_by(self, name):
+        """The order a change of the order ``name`` made, or None."""
+        rows = self._list("POS Invoice", [[PREVIOUS, "=", name], ["transaction_mode", "=", "Order"], ["is_return", "=", 0], ["docstatus", "=", 1]], ["name"])
+        return rows[0]["name"] if rows else None
+
     def invoices_since(self, since):
-        return [dict(r, grand_total=float(r["grand_total"]), is_return=int(r["is_return"] or 0)) for r in self._list(
-            "POS Invoice", [["docstatus", "=", 1], ["creation", ">=", since]],
-            ["name", "is_return", "return_against", "posting_date", "grand_total", "creation"])]
+        """What the ERP should hold: no hand-over, no payment, and no order that a later one replaced."""
+        rows = self._list("POS Invoice", [["docstatus", "=", 1], ["creation", ">=", since], ["transaction_mode", "not in", list(NOT_A_SALE)]],
+                          ["name", "is_return", "return_against", "posting_date", "grand_total", "creation", "transaction_mode", PREVIOUS])
+        replaced = {r.get(PREVIOUS) for r in rows if r.get("transaction_mode") == "Order" and not int(r["is_return"] or 0)}
+        return [dict(r, grand_total=float(r["grand_total"]), is_return=int(r["is_return"] or 0)) for r in rows if r["name"] not in replaced]
 
 
 def init_state(db):
@@ -219,6 +231,11 @@ def make_handler(erp: Erp, shop: Shop):
             inv = shop.invoice(ev["doc_name"])
             if inv is None:
                 raise RuntimeError(f"{ev['doc_name']} cannot be read (deleted, or the key may not read it)")
+            if inv["mode"] in NOT_A_SALE:
+                return
+            order = inv["mode"] == "Order" and not inv["is_return"]
+            if order and inv["previous"]:
+                erp.cancel_document(inv["previous"])        # a quotation the order was made from is not in the ERP: nothing to cancel
             lines = []
             for ln in inv["items"]:
                 m = db.execute("select erp_id from id_map where kind='item' and shop_name=?", (ln["item_code"],)).fetchone()
@@ -229,7 +246,8 @@ def make_handler(erp: Erp, shop: Shop):
                 return_of = orig["erp_doc_id"] if orig else None
             doc_id, _ = erp.record_document("return" if inv["is_return"] else "order", inv["name"], inv["posting_date"],
                                             inv["grand_total"], inv["customer"], inv["creation"], lines, return_of,
-                                            cancelled=1 if inv["docstatus"] == 2 else 0)
+                                            # an order whose event came after its change's: replaced already
+                                            cancelled=1 if inv["docstatus"] == 2 or order and shop.replaced_by(inv["name"]) else 0)
             db.execute("insert or ignore into id_map values ('document', ?, ?)", (doc_id, inv["name"]))
         elif e == "sale.cancelled":
             erp.cancel_document(ev["doc_name"])

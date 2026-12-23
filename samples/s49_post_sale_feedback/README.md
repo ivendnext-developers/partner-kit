@@ -46,6 +46,12 @@ ivn try
 
 ## Versions
 
+### 1.1.6
+
+Manifest 0.2.4 (the description only: it names no code).
+
+- **An order is asked about once, when it is placed.** The till books an order's hand-over, a payment on it and a change of it as documents of their own, and the app asked the customer again about each one that came after the rule's *Days back a press reaches*. A sale paid in full and collected later was asked about twice the same way (`NOT_A_SALE` and `changes` in `feedback.py`).
+
 ### 1.1.5
 
 - The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.

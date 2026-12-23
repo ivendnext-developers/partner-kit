@@ -11,8 +11,9 @@ pressed run; its size and colour attributes' own order of values; the group's it
 each store side by side, two of the retailer's own reports through ``run_report`` (the kit's ``recipes/shop_reports.md``):
 *POS Sale Report* (the till's units sold per item, returns taken off, since the run's date) and *Stock Projected Quantity*
 (the stock per item, less the till's sales whose stock has not left yet), and the deliveries made against orders (POS Invoice
-and its lines), whose units come off the sold count: an order and its delivery are one sale. It writes the rows and the summary on
-the run in one save, before it answers. A press that runs out of time before its save writes nothing.
+and its lines), whose units come off the sold count: an order and its delivery are one sale. So do the lines of an order the till
+changed (it books the change as a new order beside the old one): an order counts once, as last changed, on the day it was first
+placed (``sst.order_lines_off``). It writes the rows and the summary on the run in one save, before it answers. A press that runs out of time before its save writes nothing.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_WORK_SECRET (handed back at
@@ -66,6 +67,8 @@ READERS = 8                          # reads at once
 RUN_REPORT = "ivendnext_mpos.api.v1.run_report"
 ITEM_FIELDS = ["name", "variant_of", "attributes.attribute", "attributes.attribute_value"]
 DELIVERY_FIELDS = ["name", "items.item_code", "items.qty", "items.warehouse"]
+PREVIOUS = "custom_pos_recall_reference"     # on a changed order: the order it replaces
+ORDER_NAMES = 60                     # orders named in one read's address: a site refuses a request line over 4,094 bytes
 NOT_SET_UP = ("Sell-through is not set up yet: no key from this site has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press "
               "Connect again on the app.")
@@ -245,6 +248,10 @@ class Service:
         # the deliveries made against an order: POS Sale Report counts them again beside the order itself
         deliveries = [["transaction_mode", "=", "Delivery"], ["custom_deliver_against", "is", "set"], ["docstatus", "=", 1],
                       ["is_return", "=", 0], ["posting_date", ">=", pos["from_date"]], ["posting_date", "<=", pos["to_date"]]]
+        orders = [["transaction_mode", "=", "Order"], ["docstatus", "=", 1], ["posting_date", ">=", pos["from_date"]],
+                  ["posting_date", "<=", pos["to_date"]]]
+        moved = [(["name", f"{PREVIOUS} as previous"], orders + [["is_return", "=", 0], [PREVIOUS, "is", "set"]]),
+                 (["name", "return_against as sale"], orders + [["is_return", "=", 1], ["return_against", "is", "set"]])]
         # every read side by side: a far retailer pays one round of waits, not one per read
         got = self.together(
             [lambda: door.rows("Item", ITEM_FIELDS, item_filters, timeout=self.left(t0), limit=sst.ITEMS_MAX)]
@@ -255,8 +262,10 @@ class Service:
             + [lambda s=s: door.report(sst.STOCK_REPORT, {"warehouse": s, "item_group": run.item_group},
                                        timeout=self.left(t0))   # no company: the store decides it, and a store of
                                                                 # another company would read as no stock
-               for s in run.stores])
-        item_rows, orders, lines = got[0], [sst.order_of(a) for a in got[1:1 + len(attrs)]], got[1 + len(attrs)]
+               for s in run.stores]
+            + [lambda f=f, w=w: door.rows("POS Invoice", f, w, timeout=self.left(t0)) for f, w in moved])
+        changes, cancels = got.pop(-2), got.pop()
+        item_rows, value_orders, lines = got[0], [sst.order_of(a) for a in got[1:1 + len(attrs)]], got[1 + len(attrs)]
         sold_answers, stock_answers = got[2 + len(attrs):2 + len(attrs) + n], got[2 + len(attrs) + n:]
         if len(item_rows) >= sst.ITEMS_MAX:
             return sst.message(f"{name}: the group has more items than one run reads. Name one style, then press again.",
@@ -274,13 +283,19 @@ class Service:
         if len(lines) >= sst.DELIVERY_PAGES * sst.DELIVERY_PAGE:
             return sst.message(f"{name}: more deliveries than one run reads. Move Sold since later, then press again.",
                                "warning")
+        # the changed and cancelled orders, line by line (a few; none on most presses, and no second round of waits then)
+        named = sorted({r.get(k) for r in changes + cancels for k in ("name", "previous", "sale")} - {None, ""})
+        order_lines = [r for rows in self.together([lambda c=named[i:i + ORDER_NAMES]: door.rows(
+            "POS Invoice", [*DELIVERY_FIELDS, "posting_date as day"], [["name", "in", c], ["transaction_mode", "=", "Order"]],
+            timeout=self.left(t0)) for i in range(0, len(named), ORDER_NAMES)]) for r in rows]
+        lines += sst.order_lines_off(order_lines, changes, cancels, run.since)
         try:
             sold = sst.less_deliveries({s: sst.sold_of(a, items) for s, a in zip(run.stores, sold_answers)},
                                        sst.delivered_of(lines, items))
             stock = {s: sst.stock_of(a, items, s) for s, a in zip(run.stores, stock_answers)}
         except ValueError as e:
             return sst.message(f"{name}: {e}. Nothing was written.", "warning")
-        rows = sst.rows_of(items, sold, stock, run, orders[0], orders[1] if len(orders) > 1 else {})
+        rows = sst.rows_of(items, sold, stock, run, value_orders[0], value_orders[1] if len(value_orders) > 1 else {})
         if len(rows) > sst.ROWS_MAX:
             return sst.message(f"{name}: {len(rows)} rows, more than the {sst.ROWS_MAX} one run holds. Name one style, "
                                "or fewer stores, and press again.", "warning")

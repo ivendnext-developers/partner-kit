@@ -41,7 +41,22 @@ class Reads(unittest.TestCase):
         self.assertEqual(path, "/api/resource/Sales Invoice")
         self.assertEqual(q["filters"], [["customer", "=", "Ann"], ["docstatus", "=", 1], ["is_consolidated", "=", 0]])
         self.assertEqual((q["limit_page_length"], q2["limit_page_length"]), (7, 7))
-        self.assertEqual(q2["filters"], [["customer", "=", "Ann"], ["docstatus", "=", 1]])
+        self.assertEqual(q2["filters"], [["customer", "=", "Ann"], ["docstatus", "=", 1],
+                                         ["transaction_mode", "not in", ["Delivery", "AR-SO", "AR / Advance Payment", "Quotation"]]])
+
+    def test_the_invoices_that_bill_a_till_order_are_found_by_its_sales_order(self):
+        class Two(Recorder):
+            def __call__(self, req, timeout=None):
+                self.answer = {"data": [{"name": "SI-1", "sales_order": "SO-1"}, {"name": "SI-1", "sales_order": "SO-1"},
+                                        {"name": "SI-2", "sales_order": "SO-2"}, {"name": "SI-3", "sales_order": None}] if not self.calls
+                               else [{"sales_order": "SO-1"}, {"sales_order": "SO-1"}]}
+                return super().__call__(req, timeout)
+        rec = Two()
+        s, patch = shop_with(rec)
+        with patch:
+            self.assertEqual(s.billed(["SI-1", "SI-2", "SI-3"]), {"SI-1"})
+            self.assertEqual(rec.calls[1][2]["filters"], [["custom_sale_order_reference_number", "in", ["SO-1", "SO-2"]]])
+            self.assertEqual((s.billed([]), len(rec.calls)), (set(), 2))
 
     def test_the_newest_are_asked_for_in_plain_text(self):
         rec = Recorder()
