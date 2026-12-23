@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_pdo",
  "prefix": "PP PDO",
- "title": "Price-deviation audit",
- "version": "0.3.2",
+ "title": "Below list price",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "S3 rebuilt so that the partner's service runs outside the shop, reads booked sales from the event feed with its own user (the role PP PDO Integration, which the install makes), and writes each line sold below list by more than the shop's threshold (PP PDO Settings, record Default; 10 when there is none) into this record type. No partner code runs inside the shop.",
+ "description": "After each sale is booked, every line sold below its list price by more than the retailer's threshold is recorded for a manager to review in Desk. The service runs outside the retailer's iVendNext: it learns of a sale from the event feed and asks for the fields it uses by name, with the app's own user, never the customer or the cashier. A till order is judged when it is placed, and not again at its hand-over, or on its invoice at the order's price. The threshold is the Below list price settings record Default (10 when there is none).",
  "allowed_urls": ["https://pdo.partner.example"],
  "doctypes": [
   {"name": "PP PDO Deviation", "autoname": "field:line_key", "track_changes": 1, "title_field": "item_code",
@@ -44,18 +44,20 @@
               "order_by": "deviation_percent desc", "roles": ["System Manager", "Retail Manager"]}],
  "number_cards": [{"name": "PP PDO Deviations", "document_type": "PP PDO Deviation", "function": "Count"}],
  "list_settings": [{"doctype": "PP PDO Deviation", "fields": ["invoice", "item_code", "deviation_percent", "posting_date"]}],
- "registered_applications": [{"name": "PP PDO Feed", "description": "the price-deviation service reads booked sales",
+ "registered_applications": [{"name": "PP PDO Feed", "description": "Below list price reads booked sales",
                               "events": ["POS Invoice", "Sales Invoice"]}],
  "property_setters": [{"doc_type": "PP PDO Deviation", "property": "documentation", "property_type": "Data", "value": "https://developer.ivendnext.com/samples/s3_price_audit/index.html"}, {"doc_type": "PP PDO Settings", "property": "documentation", "property_type": "Data", "value": "https://developer.ivendnext.com/samples/s3_price_audit/index.html"}],
  "translations": [
   {
    "language": "en",
    "words": {
-    "PP PDO Deviation": "Price deviation",
-    "PP PDO Settings": "Price-deviation audit settings",
-    "PP PDO Deviations This Month": "Price deviations this month",
-    "PP PDO Deviations": "Price deviations",
-    "PP PDO Feed": "Price-deviation feed"
+    "PP PDO": "Below list price",
+    "PP PDO Integration": "Below list price service",
+    "PP PDO Deviation": "Sale below list price",
+    "PP PDO Settings": "Below list price settings",
+    "PP PDO Deviations This Month": "Sales below list price this month",
+    "PP PDO Deviations": "Sales below list price",
+    "PP PDO Feed": "Below list price feed"
    }
   }
  ]

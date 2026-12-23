@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S67 — *Loss-prevention cases*: the quarter-hour pass that turns the day's till records into scored cases, and the
+"""S67 — *Loss prevention*: the quarter-hour pass that turns the day's till records into scored cases, and the
 service behind the Desk button *Open a case* on a sale (standard library only).
 
     a schedule ``pass`` (every 15 minutes): reads the till's records changed since its newest event, writes one event
@@ -62,7 +62,7 @@ ZONE_KEEP_S = 3600
 SITE_DEFAULT_ZONE = "Asia/Kolkata"     # the zone a site keeps its clock in when its setup never set one
 SALE = ["name", "owner", "posting_date", "posting_time", "pos_profile", "set_warehouse", "custom_pos_terminal",
         "customer", "grand_total", "currency", "is_return", "modified", "creation"]
-NOT_SET_UP = ("Loss-prevention cases is not set up yet: no key from this site has reached it. Ask whoever looks after "
+NOT_SET_UP = ("Loss prevention is not set up yet: no key from this site has reached it. Ask whoever looks after "
               "iVendNext to press Connect again on the app.")
 REFUSED = ("The app may not read the sale or write its cases. Ask whoever looks after iVendNext to check the app's user "
            "and its role (the app's set-up names them).")
@@ -518,12 +518,10 @@ class Service:
         if len(why) < 3:
             return lpc.message(NO_WHY, "warning")
         clip = str(inputs.get("clip") or "").strip()
-        try:
-            sale = door.doc("POS Invoice", name)
-        except TenantError as e:
-            if e.code == 404:
-                return lpc.message(GONE, "warning")
-            raise
+        found = door.rows("POS Invoice", SALE, [["name", "=", name]])       # never the record whole: it holds the customer's phone
+        if not found:
+            return lpc.message(GONE, "warning")
+        sale = found[0]
         now = self.site_now(door, site)
         prof = door.rows("POS Profile", ["name", "warehouse", "customer"], [["name", "=", sale.get("pos_profile") or ""]])
         profiles = {r["name"]: r.get("warehouse") or "" for r in prof}
@@ -673,7 +671,7 @@ def main():
         svc.pass_all()
         return
     srv = ThreadingHTTPServer(("0.0.0.0", int(conf.get("PP_PORT") or conf.get("PORT") or 8167)), make_handler(svc))
-    print(f"s67 loss-prevention cases on :{srv.server_port} ({'many retailers, ' + svc.app if svc.app else 'one retailer'}, "
+    print(f"s67 loss prevention on :{srv.server_port} ({'many retailers, ' + svc.app if svc.app else 'one retailer'}, "
           f"prefix {lpc.PREFIX})", flush=True)
     srv.serve_forever()
 

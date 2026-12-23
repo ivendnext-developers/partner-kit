@@ -42,6 +42,10 @@ An **exchange** of a Room Charge sale is refused at the till: the check dims eve
 
 A **return of a sale the room did not pay** (by card or in cash), and a refund without its sale, never goes on a room: the check dims Room Charge alone, and the other tenders the store allows in returns stay live. It names Room Charge only when the till offers it on that refund.
 
+## What the service reads of a sale
+
+The feed names every sale of the site, and most were paid by card or in cash. So the worker first asks how the sale was paid (`SALE` and `PAID` in `service/worker.py`), and asks for its room, guest, folio and tip only when a room may have paid it. It never opens a sale by its name: that brings the customer's phone, e-mail and address, the cashier and every item with it. The site leaves out a field that the app may not read without saying so, so the worker checks that each field came back. If one did not, the sale waits in the feed with a note. It is never taken for a sale with no room charge.
+
 ## Steps
 
 1. Make the tile, its account and the till's payment row: the [restaurant docs](https://docs.ivendnext.com/docs/hospitality/charge-a-meal-to-a-room) walk the hotel's accounts person through it.

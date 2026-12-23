@@ -102,7 +102,11 @@ class ManifestTest(unittest.TestCase):
     def test_desk_shows_the_record_types_by_their_names(self):
         [t] = self.m["translations"]
         self.assertEqual(t["words"][lpc.CASE], "Loss-prevention case")
-        self.assertEqual(set(t["words"]) - {f"{lpc.PREFIX} Open cases by score"}, set(self.types))
+        self.assertEqual((t["words"][lpc.PREFIX], self.m["title"]), ("Loss prevention",) * 2)       # the left menu's heading
+        roles = {p["role"] for d in self.types.values() for p in d["permissions"]} - {"System Manager"}
+        shown = {r["name"] for k in ("reports", "notifications", "registered_applications") for r in self.m[k]}
+        self.assertEqual(set(t["words"]) - {lpc.PREFIX}, set(self.types) | roles | shown)            # each has a plain name
+        self.assertFalse([w for w in t["words"].values() if lpc.PREFIX in w])
 
     def test_a_case_cannot_be_closed_in_the_form_without_its_finding(self):
         self.assertEqual(self.fields[lpc.CASE]["finding"]["mandatory_depends_on"], "eval:doc.status=='Closed'")

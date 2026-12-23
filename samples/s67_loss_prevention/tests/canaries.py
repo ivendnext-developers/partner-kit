@@ -38,6 +38,10 @@ CANARIES = [
     ("a second sale joins the open case", S, '["status", "!=", lpc.CLOSED]], order_by="creation desc", limit=1)',
      '["status", "=", "never"]], order_by="creation desc", limit=1)',
      T + "PressTest.test_the_same_press_twice_makes_one_event_and_a_second_sale_joins_the_open_case"),
+    ("a sale is asked for by its fields", S, 'found = door.rows("POS Invoice", SALE, [["name", "=", name]])', 'found = [door.doc("POS Invoice", name)]',
+     T + "PressTest.test_open_a_case_asks_for_the_named_fields_alone"),
+    ("a sale that is gone is said", S, "        if not found:\n            return lpc.message(GONE", "        if False:\n            return lpc.message(GONE",
+     T + "PressTest.test_a_missing_sale_and_a_refused_read_answer_in_words"),
     # the till's records
     ("a return with no receipt is marked", R, '    if not sale.get("return_against"):\n        out.append', "    if False:\n        out.append",
      RU + "TillEventsTest.test_a_return_is_a_refund_and_one_with_no_receipt_is_both"),

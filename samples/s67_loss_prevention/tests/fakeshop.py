@@ -85,6 +85,7 @@ class Shop:
     # ── the record API ──
     def doc(self, doctype, name):
         self.calls.append(("doc", doctype, name))
+        assert doctype != "POS Invoice", "a sale is never opened whole"
         self._hook(("doc", doctype))
         rec = self.db.get(doctype, {}).get(name)
         if rec is None:
