@@ -1,0 +1,45 @@
+/* S72 — the shelf price check page: a handheld or a phone first (one column, large taps), drawn with the kit's tokens
+   (ivn-kit.css); S80's page is its model. */
+body.slp { margin: 0; background: var(--ivn-bg); color: var(--ivn-text); }
+.slp-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ivn-s3); padding: var(--ivn-s3) var(--ivn-s4);
+  background: var(--ivn-surface); border-block-end: 1px solid var(--ivn-border); position: sticky; inset-block-start: 0; z-index: 2; }
+.slp-head-words { min-inline-size: 0; }
+.slp-title { font-size: 1.15rem; font-weight: 700; margin: 0; }
+.slp-sub { margin: 2px 0 0; font-size: .86rem; color: var(--ivn-text-muted); overflow-wrap: anywhere; }
+.slp-note { margin: var(--ivn-s3) var(--ivn-s4) 0; scroll-margin-top: 5rem; }
+.slp-main { padding: var(--ivn-s3) var(--ivn-s4) 6rem; max-inline-size: 760px; margin-inline: auto; }
+.slp-ask { font-size: 1rem; font-weight: 600; margin: var(--ivn-s3) 0 var(--ivn-s2); }
+.slp-list { display: flex; flex-direction: column; gap: var(--ivn-s2); }
+.slp-item { flex-direction: column; align-items: flex-start; min-block-size: 3.2rem; padding: var(--ivn-s2) var(--ivn-s3);
+  text-align: start; inline-size: 100%; font-size: 1rem; overflow-wrap: anywhere; white-space: normal; }
+.slp-item-sub { font-size: .86rem; color: var(--ivn-text-muted); font-weight: 400; }
+.slp-scan-row { display: flex; gap: var(--ivn-s2); }
+.slp-in { flex: 1 1 8rem; min-inline-size: 0; min-block-size: 3rem; font-size: 1.1rem; }
+.slp-scan-row .ivn-btn { min-block-size: 3rem; }
+.slp-card { margin-block-start: var(--ivn-s3); background: var(--ivn-surface); border: 1px solid var(--ivn-border);
+  border-radius: var(--ivn-radius-lg); padding: var(--ivn-s3); display: flex; flex-direction: column; gap: var(--ivn-s2); }
+.slp-card p { margin: 0; overflow-wrap: anywhere; }
+.slp-item-name { font-weight: 700; font-size: 1.05rem; }
+.slp-price-head { color: var(--ivn-text-muted); font-size: .9rem; }
+.slp-big { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+.slp-why { color: var(--ivn-text-muted); }
+.slp-units { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ivn-s2); }
+.slp-units .ivn-btn { min-block-size: 2.6rem; }
+.slp-answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ivn-s2); }
+.slp-answers .ivn-btn { min-block-size: 3.2rem; font-size: 1.05rem; white-space: normal; }
+.slp-wide { grid-column: 1 / -1; }
+.slp-price { font-size: 1.4rem; }
+#price-form { display: flex; flex-direction: column; gap: var(--ivn-s2); }
+.slp-ask-again { padding: var(--ivn-s2); border-radius: var(--ivn-radius); background: var(--ivn-bg); font-weight: 600; }
+.slp-rate { font-size: 2rem; font-weight: 700; }
+.slp-checks { list-style: none; margin: var(--ivn-s3) 0 0; padding: 0; }
+.slp-checks li { display: flex; align-items: center; justify-content: space-between; gap: var(--ivn-s3); font-size: .92rem;
+  padding: var(--ivn-s2) 0; border-block-end: 1px solid var(--ivn-border); }
+.slp-checks span { overflow-wrap: anywhere; min-inline-size: 0; }
+.slp-checks .ivn-btn { flex: none; min-block-size: 2.6rem; }
+.slp-checks .is-wrong { color: var(--ivn-danger-text); }
+.slp-foot { position: fixed; inset-inline: 0; inset-block-end: 0; display: flex; align-items: center; gap: var(--ivn-s3);
+  padding: var(--ivn-s3) var(--ivn-s4); background: var(--ivn-surface); border-block-start: 1px solid var(--ivn-border); }
+.slp-foot p { margin: 0; flex: 1 1 auto; font-weight: 600; }
+.slp-foot .ivn-btn { min-block-size: 3rem; }
+[hidden] { display: none !important; }

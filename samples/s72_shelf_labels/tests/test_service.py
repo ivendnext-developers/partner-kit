@@ -22,11 +22,13 @@ import zoneinfo
 SAMPLE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(SAMPLE, "service"))
 import app  # noqa: E402
+import shelf  # noqa: E402
 import slp  # noqa: E402
 
 ZONE = "Africa/Nairobi"
 READS = {"System Settings", "Warehouse", "POS Profile", "Thermal Label", "Item Label Printing", "Item Price", "Item",
          "Bin", "Item Barcode", "UOM Conversion Detail", "Item Label Printing Detail"}
+OWN = {"PP SLP Shelf check", "PP SLP Shelf check item"}          # the app's own record types
 
 
 def at(text: str) -> float:
@@ -44,6 +46,8 @@ def _match(rec: dict, f) -> bool:
         return bool(got) if value == "set" else not got
     if got in (None, ""):
         return False
+    if op == "like":
+        return value.strip("%").lower() in str(got).lower()
     return {">": got > value, ">=": got >= value, "<": got < value}[op]
 
 
@@ -76,6 +80,10 @@ class Shop:
             self.put("Bin", f"{code}-S1", item_code=code, warehouse="Store 1")
         self.put("Item Barcode", "bc1", parent="A", barcode="5000001", uom="")
         self.till = {"A": 2.49, "B": 1.10, "Z": 3.00}           # what a tap rings today at every till
+        self.codes: dict = {"5000001": {"item_code": "A"}}      # the site's own lookup of a scanned code
+        self.currency = "USD"
+        self.checks = True              # False: a site on an earlier version, with no shelf checks
+        self.clock = None               # the site's clock, for a record's creation
         self.tills: dict = {}           # {POS Profile: {item: price}}: where a till rings its walk-in customer's own price
 
     def put(self, doctype, name, **values):
@@ -94,9 +102,11 @@ class Shop:
         self.calls.append(("doc", doctype))
         return dict(self.db.get(doctype, {}).get(name) or {})
 
-    def rows(self, doctype, fields, filters, or_filters=None, parent="", group_by=""):
+    def rows(self, doctype, fields, filters, or_filters=None, parent="", group_by="", limit=0, order_by=""):
         self.calls.append(("rows", doctype))
         self._fail("rows", doctype)
+        if doctype in OWN and not self.checks:
+            raise app.TenantError(f"GET {doctype} -> HTTP 404", 404, "DoesNotExistError")
         self.addresses.append(len(urllib.parse.urlsplit(app.Tenant("https://chain.example.com", "k", "s")._url(
             doctype, app.Tenant.query(fields, filters, or_filters, parent, group_by))).query) + len(doctype) + 40)
         if doctype == "Warehouse" and not self.handheld and slp.HH_FORMAT in fields:
@@ -111,6 +121,10 @@ class Shop:
             source = self.db.get(doctype, {})
         recs = [r for r in source.values() if all(_match(r, f) for f in filters)
                 and (not or_filters or any(_match(r, f) for f in or_filters))]
+        if doctype == shelf.CHECK and group_by == "shelf_check":              # shelf_check, max(creation) as last
+            return self._answer([{group_by: v, "last": max(r["creation"] for r in recs if r[group_by] == v)} for v in {r[group_by] for r in recs}])
+        if doctype == shelf.CHECK and group_by:                               # store, item, unit
+            return self._answer([dict(zip(fields, k)) for k in sorted({tuple(r.get(f) for f in fields) for r in recs})])
         if group_by and fields == [group_by]:
             return self._answer([{group_by: v} for v in sorted({r.get(group_by) for r in recs})])
         if group_by == "parent":                             # parent, count(name) as labels
@@ -132,20 +146,33 @@ class Shop:
         self.calls.append(("insert", doctype))
         self._fail("insert", doctype)
         with self.lock:
-            name = f"ILP-{len(self.db.get(doctype, {})) + 1:04d}"
-            self.put(doctype, name, **body)
-            self.steps.append(("list", body["warehouse"]))
-        return {"name": name}
+            if body.get("client_key") and any(r["client_key"] == body["client_key"] for r in self.db.get(doctype, {}).values()):
+                raise app.TenantError(f"POST {doctype} -> HTTP 409", 409, "UniqueValidationError")
+            if doctype == shelf.CHECK and body["item"] not in self.db["Item"]:
+                raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "LinkValidationError")
+            name = f"{'ILP' if doctype == slp.LIST else 'SLP'}-{len(self.db.get(doctype, {})) + 1:04d}"
+            self.put(doctype, name, **{"creation": self.clock() if self.clock else ""}, **body)
+            if doctype == slp.LIST:
+                self.steps.append(("list", body["warehouse"]))
+        return dict(body, name=name)
+
+    def update(self, doctype, name, body):
+        self.calls.append(("update", doctype))
+        self._fail("update", doctype)
+        self.db[doctype][name].update(body)
+        return dict(self.db[doctype][name])
 
     def call(self, name, body):
         self.calls.append(("call", name))
+        if name == "scan_barcode":
+            return dict(self.codes.get(body["search_value"]) or {})
         self._fail("call", body["pos_profile"])
         assert name == "item_prices" and len(body["items"]) <= slp.PRICES_MAX
         self.sizes.append((name, len(body["items"])))
         self.asked.append((body["pos_profile"], sorted(body["items"])))
         self.steps.append(("till", body["pos_profile"]))
         mine = {**self.till, **self.tills.get(body["pos_profile"], {})}
-        return {"pos_profile": body["pos_profile"],
+        return {"pos_profile": body["pos_profile"], "currency": self.currency,
                 "items": [{"item_code": c, "price_list_rate": mine.get(c, 0)} for c in body["items"]]}
 
     def lists(self):
@@ -217,7 +244,7 @@ class ServiceTest(unittest.TestCase):
         self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")
         self.svc.pass_site(self.shop)
         read = {d for op, d in self.shop.calls if op in ("rows", "doc")}
-        self.assertTrue(read <= READS, read - READS)
+        self.assertTrue(read <= READS | OWN, read - READS)
         self.assertEqual({d for op, d in self.shop.calls if op == "insert"}, {slp.LIST})
         self.assertEqual({d for op, d in self.shop.calls if op == "call"}, {"item_prices"})
 
@@ -271,7 +298,8 @@ class ServiceTest(unittest.TestCase):
             self.shop.price(f"own-b{n}", "B", 1.01 + n, "2026-12-15 08:30:00.000000", **{field: who})
         self.shop.price("general", "A", 2.49, "2026-12-15 08:30:00.000000")
         self.svc.pass_site(self.shop)
-        text = json.dumps(self.shop.received)
+        self.assertTrue(self.shop.received)
+        text = json.dumps([rows for rows in self.shop.received if not any(slp.WALK_IN in r for r in rows)])
         for word in ("Contract Foods", "Orchard Co", "LOT-9", "1.01", "2.01", "3.01", "customer", "supplier", "batch_no", "own-"):
             self.assertNotIn(word, text)
         self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 2.49}})      # B's general price did not change
@@ -540,6 +568,81 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(out["lists"], 61)                                     # Store 1 and the sixty
         self.assertLess(max(self.shop.addresses), 4094)                        # a site refuses a longer request line
         self.assertTrue(all(n <= slp.PRICES_MAX for op, n in self.shop.sizes))
+
+    # ── a price by the pack, a pack at the unit's price, the walk-in customer's own price ──
+    def case_of_water(self, **item):
+        self.shop.put("Item", "A", item_name="Water", stock_uom="Nos", **item)
+        self.shop.put("UOM Conversion Detail", "u1", parent="A", uom="Case", conversion_factor=24)
+
+    def test_a_label_for_one_case_never_carries_the_price_by_the_five(self):
+        self.case_of_water()
+        self.shop.price("each", "A", 1.50, "2026-12-01 08:00:00.000000", frm="2026-01-01")
+        self.shop.price("case", "A", 30.0, "2026-12-01 08:00:00.000000", frm="2026-01-01")
+        self.shop.price("by-five", "A", 26.0, "2026-12-15 08:30:00.000000", frm="2026-12-01", packing_unit=5)
+        for n in ("case", "by-five"):
+            self.shop.db["Item Price"][n]["uom"] = "Case"
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.labels(), {"Store 1": {("A", "Case"): 30.0}})
+        del self.shop.db["Item Price"]["case"]                  # the case has the by-the-five price alone: no price for one
+        self.shop.db["Item Price"]["by-five"]["modified"] = "2026-12-15 09:30:00.000000"
+        self.now = at("2026-12-15T10:00:00")
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+
+    def test_a_pack_at_the_units_price_is_listed_with_its_unit(self):
+        self.case_of_water(sales_uom="Case")
+        self.shop.price("each", "A", 1.50, "2026-12-15 08:30:00.000000")
+        self.shop.till["A"] = 36.0                              # a tap rings the case: 24 x 1.50
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 1.50, ("A", "Case"): 36.0}})
+
+    def test_a_pack_with_a_price_of_its_own_is_not_listed_when_the_units_price_changes(self):
+        self.case_of_water(sales_uom="Case")
+        self.shop.price("each", "A", 1.50, "2026-12-15 08:30:00.000000")
+        self.shop.price("case", "A", 30.0, "2026-12-01 08:00:00.000000")
+        self.shop.db["Item Price"]["case"]["uom"] = "Case"
+        self.shop.till["A"] = 30.0
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 1.50}})
+
+    def test_a_pack_no_tap_rings_is_listed_where_a_shelf_check_has_met_it(self):
+        self.second_store()
+        self.case_of_water()                                    # sold by the bottle, the case scanned by its own code
+        self.shop.till["A"] = 1.50
+        self.shop.put(shelf.CHECK, "C1", store="Store 2", item="A", unit="Case", taken_back=0, till_price=36.0, answer="Right", creation="2026-06-01")
+        self.shop.put(shelf.CHECK, "C2", store="Store 1", item="A", unit="Case", taken_back=1, till_price=36.0, answer="Right", creation="2026-06-01")
+        self.shop.price("each", "A", 1.50, "2026-12-15 08:30:00.000000")
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 1.50}, "Store 2": {("A", "Nos"): 1.50, ("A", "Case"): 36.0}})
+
+    def test_a_walk_in_customers_own_price_changed_alone_makes_that_stores_list_and_its_price_is_never_read(self):
+        self.second_store()
+        self.shop.db["Warehouse"]["Store 2"][slp.WALK_IN] = "Mall walk-in"
+        self.shop.db["Warehouse"]["Store 1"][slp.WALK_IN] = "Street walk-in"
+        self.shop.price("general", "A", 2.49, "2026-12-01 08:00:00.000000")
+        self.shop.price("own", "A", 1.77, "2026-12-15 08:30:00.000000", customer="Mall walk-in")
+        self.shop.price("contract", "B", 1.66, "2026-12-15 08:30:00.000000", customer="Contract Foods")
+        self.shop.tills = {"Store 2 POS": {"A": 1.77}}
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.labels(), {"Store 2": {("A", "Nos"): 1.77}})
+        text = json.dumps(self.shop.received)
+        self.assertNotIn("1.77", text)                          # the till said it: the row's price was never asked for
+        self.assertNotIn("Contract Foods", text)
+        self.now = at("2026-12-15T10:00:00")
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+
+    def test_a_walk_in_customers_price_that_ended_brings_the_general_one_back(self):
+        self.shop.db["Warehouse"]["Store 1"][slp.WALK_IN] = "Mall walk-in"
+        self.shop.put(slp.LIST, "OLD", warehouse="Store 1", format="Shelf 40x30", **{slp.FIELD: "2026-12-14 18:00:00.000000", slp.ROWS: []})
+        self.shop.price("general", "A", 2.49, "2026-12-01 08:00:00.000000")
+        self.shop.price("own", "A", 1.77, "2026-12-01 08:00:00.000000", customer="Mall walk-in", upto="2026-12-14")
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.labels()["Store 1"], {("A", "Nos"): 2.49})
+
+    def test_a_site_on_an_earlier_version_gets_its_lists_as_before(self):
+        self.shop.checks = False
+        self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")
+        out = self.svc.pass_all()["chain.example.com"]
+        self.assertEqual((out["lists"], "rounds" in out, "error" in out), (1, False, False))
 
     def test_health_answers_and_anything_else_is_not_found(self):
         code, body, _ = self.svc.handle("GET", "/health", {}, b"")

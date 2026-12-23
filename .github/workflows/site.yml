@@ -33,14 +33,10 @@ jobs:
           python-version: "3.12"
       - name: Install the build tools (pinned, hash-checked)
         run: python3 -m pip install --require-hashes -r site/requirements.txt
-      - name: Test the build and the link check (each shown able to fail)
-        run: python3 site/test_site.py
+      - name: Test the build, the link check, the PDFs and each of their checks (each shown able to fail; site/test_*.py in four parts, side by side)
+        run: python3 .github/scripts/run_tests.py site
         env:
-          CHROME: /usr/bin/google-chrome     # its setUpClass builds the PDFs too, so the download addresses can be checked
-      - name: Test the PDFs and each of their checks (each planted fault red)
-        run: python3 site/test_pdfs.py
-        env:
-          CHROME: /usr/bin/google-chrome
+          CHROME: /usr/bin/google-chrome     # the PDFs are built for both, so the download addresses can be checked
       - name: Build the site
         run: python3 site/build.py site/_out
         env:

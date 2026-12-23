@@ -72,10 +72,12 @@ verdict and door.
 """
 from __future__ import annotations
 
+import functools
 import html
 import json
 import os
 import pathlib
+import pickle
 import posixpath
 import re
 import shutil
@@ -263,6 +265,11 @@ def section(src: str, heading: str) -> str:
 MD = MarkdownIt("commonmark", {"html": False}).enable("table").enable("strikethrough")
 
 
+@functools.lru_cache(maxsize=None)
+def parsed(text: str) -> bytes:                 # kept by its text, as the site's tests build the site some forty times; render() changes the
+    return pickle.dumps(MD.parse(text))         # tokens it is given, so each call reads its own copy
+
+
 def render(text: str, ctx: Ctx, seen: dict, toc: list | None, depth: int = 0) -> str:
     """Markdown to HTML for a piece written in ctx.src and landing in ctx.out."""
     includes: dict[str, str] = {}
@@ -309,7 +316,7 @@ def render(text: str, ctx: Ctx, seen: dict, toc: list | None, depth: int = 0) ->
     text = re.sub(r"(?:^\{\{reference-app: .+\}\}\s*$\n?)+", lambda m: raw('<ul class="cards">' + "".join(
         gallery.reference_app(spec, ORG_URL, catalogue.DOORS, ctx.errors, ctx.src, NOT_OPEN_YET) for spec in re.findall(r"\{\{reference-app: (.+)\}\}", m.group()))
         + "</ul>"), text, flags=re.M)
-    tokens = MD.parse(text)
+    tokens = pickle.loads(parsed(text))
     for i, t in enumerate(tokens):
         if t.type == "heading_open":
             inline = tokens[i + 1]
@@ -1496,6 +1503,7 @@ def synonym_errors(groups: list[list[str]]) -> list[str]:
     return bad
 
 
+@functools.lru_cache(maxsize=None)
 def synonym_pattern(term: str) -> re.Pattern:      # the term as a whole word or phrase, a plural "s" or "es" allowed (not on two letters)
     words = [re.escape(w) for w in re.split(r"[\s-]+", term)]
     plural = r"(?:s|es)?" if len(term) > 2 else ""          # "po" is not "pos"

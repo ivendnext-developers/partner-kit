@@ -231,7 +231,7 @@
  "s58_repairs_by_serial": [
   {
    "app": "ivendnext_rpr",
-   "title": "Repairs by serial number"
+   "title": "Repairs"
   }
  ],
  "s59_kitchen_screen": [
@@ -372,10 +372,10 @@
    "title": "Supplier returns"
   }
  ],
- "s83_tip_sharing": [
+ "s82_cycle_count_planner": [
   {
-   "app": "ivendnext_tip",
-   "title": "Tip sharing"
+   "app": "ivendnext_ccp",
+   "title": "Cycle count planner"
   }
  ]
 }
