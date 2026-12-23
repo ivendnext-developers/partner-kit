@@ -446,6 +446,14 @@ class Service:
                 for (t, _), h in heads.items():
                     if t == typ and h.get("return_against") in sold:
                         h["origin_date"] = sold[h["return_against"]].get("posting_date")
+                # 1.6.1: and at the cost it was PAID at: a sale a version before paid too low is never taken back higher
+                paid_at = {(r.get("sale"), r.get("item_code")): r.get("unit_cost") for r in self._in(
+                    door, consign.LINE, ["parent", "sale", "item_code", "unit_cost"], "sale", origins, t0,
+                    filters=[["kind", "=", consign.SALE]], parent=consign.PAYOUT) if r.get("parent") in all_paid}
+                for r in lines:
+                    of_sale = (heads.get((typ, r.get("parent"))) or {}).get("return_against") if r["sale_type"] == typ else None
+                    if of_sale and (of_sale, r.get("item_code")) in paid_at:
+                        r["paid_cost"] = paid_at[(of_sale, r["item_code"])]
                 # the till's return of an order names the order: its units were sold the day they were handed over
                 back = [r for r in lines if r["sale_type"] == typ and (sold.get((heads.get((typ, r.get("parent"))) or {})
                         .get("return_against")) or {}).get("transaction_mode") == consign.ORDER]

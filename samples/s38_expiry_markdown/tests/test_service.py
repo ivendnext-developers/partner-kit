@@ -687,7 +687,7 @@ class OtherLists(unittest.TestCase):
 def by_the_barcode(tenant, item, price_list=PL, uom="Nos"):
     """Every price one line of ``item`` may ring at when its barcode is scanned and iVendNext picks the lot: it takes ONE of
     the lot's rows, the newest ``valid_from``, never asks its Packing Unit, and leaves two that start on one day to the
-    database's order (``_get_batch_based_item_price``). One price in the answer is a price the shop can count on."""
+    database's order (``_get_batch_based_item_price``). One price in the answer is a price the retailer can count on."""
     rows = [r for r in tenant.prices.values() if r["item_code"] == item and r["price_list"] == price_list
             and r.get("uom") == uom and r.get("batch_no") and not r.get("customer") and not r.get("supplier")]
     top = max((r.get("valid_from") or "" for r in rows), default="")
@@ -701,7 +701,7 @@ class PackPrices(unittest.TestCase):
     use, press = ServiceTest.use, ServiceTest.press
     EACH, SIX = {"price_list_rate": 10.0}, {"price_list_rate": 8.0, "packing_unit": 6}
 
-    def shop(self, *rows, lists=None, last=()):
+    def priced(self, *rows, lists=None, last=()):
         self.use(FakeTenant(lists=lists))
         self.tenant.prices.pop("ip-bread")
         self.tenant.items["BREAD"]["item_group"], self.tenant.lots["BREAD-L1"]["expiry_date"] = "Food", day(4)      # 25% off
@@ -717,55 +717,64 @@ class PackPrices(unittest.TestCase):
                      (dict(self.EACH, valid_from=day(-90)), dict(self.SIX, valid_from=day(-30))),   # the six's the newer
                      (dict(self.EACH, valid_from=day(-9)), dict(self.SIX, valid_from=day(-9)))):    # both from one day
             with self.subTest(rows=rows):
-                said = self.shop(*rows)
+                said = self.priced(*rows)
                 self.assertEqual(self.lot(), [(7.5, 0)])
                 self.assertEqual(by_the_barcode(self.tenant, "BREAD"), {7.5})
                 self.assertIn("AED 10.00 → 7.50 until", said)
 
     def test_p2_a_price_by_the_pack_alone_is_marked_down_as_it_is(self):
-        said = self.shop(self.SIX)
+        said = self.priced(self.SIX)
         self.assertEqual(self.lot(), [(6.0, 6)])
         self.assertIn("AED 8.00 → 6.00 per Nos until", said)
 
     def test_p3_two_packs_and_no_price_each_give_the_smallest_packs_alone(self):
         twelve = {"price_list_rate": 7.0, "packing_unit": 12, "valid_from": day(-1)}
         for rows in ((self.SIX, twelve), (twelve, self.SIX)):
-            self.shop(*rows)
+            self.priced(*rows)
             self.assertEqual((self.lot(), by_the_barcode(self.tenant, "BREAD")), ([(6.0, 6)], {6.0}))
 
     def test_p4_a_price_with_a_packing_unit_of_one_is_a_price_each(self):
-        self.shop(dict(self.EACH, valid_from=day(-90)), {"price_list_rate": 9.0, "packing_unit": 1, "valid_from": day(-30)})
+        self.priced(dict(self.EACH, valid_from=day(-90)), {"price_list_rate": 9.0, "packing_unit": 1, "valid_from": day(-30)})
         self.assertEqual(self.lot(), [(6.75, 1)])       # one unit takes 9.00: the newer of the two it fits
 
     def test_p5_the_price_each_that_ended_or_has_not_started_leaves_the_packs(self):
         for each in (dict(self.EACH, valid_upto=day(-1)), dict(self.EACH, valid_from=day(2))):
-            self.shop(each, self.SIX)
+            self.priced(each, self.SIX)
             self.assertEqual(self.lot(), [(6.0, 6)])
 
     def test_p6_another_unit_keeps_its_own_price(self):
-        self.shop(self.EACH, self.SIX, {"price_list_rate": 45.0, "uom": "Crate"}, {"price_list_rate": 40.0, "uom": "Crate", "packing_unit": 5})
+        self.priced(self.EACH, self.SIX, {"price_list_rate": 45.0, "uom": "Crate"}, {"price_list_rate": 40.0, "uom": "Crate", "packing_unit": 5})
         self.assertEqual(sorted((r["uom"], r["price_list_rate"], r["packing_unit"]) for r in self.tenant.lot_rows("BREAD-L1")),
                          [("Crate", 33.75, 0), ("Nos", 7.5, 0)])
 
     def test_p7_every_other_list_the_same(self):
-        self.shop(self.EACH, self.SIX, dict(self.EACH, price_list=MEMBER, price_list_rate=9.0),
+        self.priced(self.EACH, self.SIX, dict(self.EACH, price_list=MEMBER, price_list_rate=9.0),
                   dict(self.SIX, price_list=MEMBER, price_list_rate=7.0), lists=other_lists())
         self.assertEqual((self.lot(), self.lot(MEMBER)), ([(7.5, 0)], [(6.75, 0)]))
 
+    def test_p10_a_list_with_a_price_by_the_pack_alone_takes_the_stores_price_each(self):
+        self.priced(self.EACH, dict(self.SIX, price_list=MEMBER), lists=other_lists())     # a member's one piece rings at 10.00
+        self.assertEqual((self.lot(), self.lot(MEMBER)), ([(7.5, 0)], [(7.5, 0)]))
+        self.assertEqual(by_the_barcode(self.tenant, "BREAD", MEMBER), {7.5})
+        self.priced(self.SIX, dict(self.EACH, price_list=MEMBER, price_list_rate=9.0), lists=other_lists())
+        self.assertEqual((self.lot(), self.lot(MEMBER)), ([(6.0, 6)], [(6.75, 0)]))      # the other way round: each its own
+
     def test_p8_a_lot_marked_down_before_this_version_loses_its_second_price_at_the_next_press(self):
-        self.shop(self.EACH, self.SIX)
+        self.priced(self.EACH, self.SIX)
         self.tenant.prices["old-six"] = dict(self.tenant.lot_rows("BREAD-L1")[0], name="old-six", price_list_rate=6.0,
                                              packing_unit=6)       # what 1.1.13 left beside the price each
         self.assertEqual(by_the_barcode(self.tenant, "BREAD"), {7.5, 6.0})
         self.tenant.writes.clear()
-        self.press("BREAD-L1")
+        said = self.press("BREAD-L1")[1]["message"]["body"]
         self.assertEqual(([w[:2] for w in self.tenant.writes], self.lot()), ([("delete", "old-six")], [(7.5, 0)]))
+        self.assertEqual(said, "1 lot already marked down before this press. BREAD-L1 (White loaf): AED 10.00 → 7.50 since 22 Oct 2026, "
+                               "until 26 Oct 2026.")
         self.tenant.writes.clear()
         self.press("BREAD-L1")
         self.assertEqual(self.tenant.writes, [])
 
-    def test_p9_a_price_the_shop_typed_for_the_lot_is_left_with_both_prices_there(self):
-        self.shop(self.EACH, self.SIX, {"price_list_rate": 5.0, "batch_no": "BREAD-L1", "note": "manager"})
+    def test_p9_a_price_the_retailer_typed_for_the_lot_is_left_as_it_is(self):
+        self.priced(self.EACH, self.SIX, {"price_list_rate": 5.0, "batch_no": "BREAD-L1", "note": "manager"})
         self.assertEqual(self.lot(), [(5.0, 0)])
 
 

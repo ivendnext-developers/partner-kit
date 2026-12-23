@@ -58,6 +58,8 @@ CANARIES = [
      "        rank = (0, frm or datetime.date.min)", "test_service.PackPrices.test_p1_each_and_by_the_six_gives_the_lot_the_price_each_alone"),
     ("one price a unit, never two", R, "        if uom not in best or best[uom][0] < rank:\n            best[uom] = (rank, r)",
      "        best[_key(r)] = (rank, r)", "test_service.PackPrices.test_p8_a_lot_marked_down_before_this_version_loses_its_second_price_at_the_next_press"),
+    ("another list's price by the pack alone is not one unit's", R, "if k[1] > 1 >= x[1] and x[0] == k[0]", "if False",
+     "test_service.PackPrices.test_p10_a_list_with_a_price_by_the_pack_alone_takes_the_stores_price_each"),
     ("the smallest pack's where there is no price each", R, "-pack if pack > 1 else 0", "pack if pack > 1 else 0",
      "test_service.PackPrices.test_p3_two_packs_and_no_price_each_give_the_smallest_packs_alone"),
     ("a packing unit of one is a price each", R, "-pack if pack > 1 else 0", "-pack",

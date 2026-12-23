@@ -182,8 +182,8 @@ class SupplierService(unittest.TestCase):
         code, out = self.press()
         self.assertEqual(out["message"]["level"], "warning")
         self.assertEqual(out["message"]["body"], "Item BREAD sold on 2026-10-05 has no buying price from SUP-1 per Nos "
-                         "that day: the agreed cost. Add it (Item Price, Buying, supplier SUP-1, valid from on or before "
-                         "that day), then work the payout out again.")
+                         "that day: the agreed cost. Add it (Item Price, Buying, supplier SUP-1, no Batch No, valid from on "
+                         "or before that day), then work the payout out again.")
         self.assertEqual(self.s.payouts["SUP-P-1"]["lines"], [])
 
     def test_cost_terms_need_the_supplier(self):
@@ -335,6 +335,7 @@ class SupplierFolds(unittest.TestCase):
         self.s.prices.append(price("MILK", 0.95, "2026-10-10"))
         out = self.press()[1]["message"]["body"]
         self.assertTrue(out.startswith("Item MILK has two different buying prices from SUP-1 from the same day"), out)
+        self.assertIn("with the same Packing Unit. Keep one of the two", out)
         self.s.prices = [price("MILK", 0.8, "2026-09-01", currency="EUR"), price("BREAD", 1.1, "2026-09-01")]
         out = self.press()[1]["message"]["body"]
         self.assertEqual(out, "Item MILK's buying price from SUP-1 on 2026-10-05 is not in USD, the company's currency. "
@@ -385,18 +386,35 @@ class PackCosts(unittest.TestCase):
 
     def test_a_payout_paid_too_little_is_cancelled_and_worked_out_again(self):
         """What the guide says to do: 112.00 was paid by 1.6.0; *Cancel* it, work out a new one, and pay the difference."""
-        self.s.prices = [self.each, self.ten]
+        self.paid_low()
         day = datetime.date.today().isoformat()
-        self.press()
-        self.s.payouts["P-1"]["lines"][0].update(unit_cost=8.0, payout=112.0)        # as 1.6.0 wrote and paid it
-        self.s.payouts["P-1"].update(workflow_state=consign.PAID, payout_total=112.0, paid_with="Cash", paid_on=day,
-                                     lines_paid=1, settled_to="2026-12-31", modified=day + " 09:00:00")
         self.s.payout("P-2", consignor="S1", up_to="2026-12-31")
         self.assertIn("Nothing", self.press(name="P-2"))                               # never changed by itself
         self.assertEqual(self.s.payouts["P-2"]["lines"], [])
         self.s.payouts["P-1"].update(workflow_state=consign.CANCELLED, modified=day + " 10:00:00")
         self.press(name="P-2")
         self.assertEqual([(r["unit_cost"], r["payout"]) for r in self.s.payouts["P-2"]["lines"]], [(10.0, 140.0)])
+
+
+    def paid_low(self):
+        """P-1 as 1.6.0 paid it: 14 at 8.00."""
+        day = datetime.date.today().isoformat()
+        self.s.prices = [self.each, self.ten]
+        self.press()
+        self.s.payouts["P-1"]["lines"][0].update(unit_cost=8.0, payout=112.0)
+        self.s.payouts["P-1"].update(workflow_state=consign.PAID, payout_total=112.0, paid_with="Cash", paid_on=day,
+                                     lines_paid=1, settled_to=(datetime.date.today() - datetime.timedelta(days=1)).isoformat(),
+                                     modified=day + " 09:00:00")
+
+    def test_a_return_takes_back_what_its_sale_was_paid_at(self):
+        self.paid_low()
+        self.s.sale("POS Invoice", "J-R", [("jr", "JAM", -280.0)], day="2026-12-20", is_return=1, qty=14, return_against="J-1")
+        self.s.payout("P-2", consignor="S1", up_to="2026-12-31")
+        self.press(name="P-2")
+        self.assertEqual([(r["unit_cost"], r["payout"]) for r in self.s.payouts["P-2"]["lines"]], [(8.0, -112.0)])    # never -140.00
+        self.s.payouts["P-1"].update(workflow_state=consign.CANCELLED)      # put right: the sale and its return at the right cost
+        self.press(name="P-2")
+        self.assertEqual([(r["unit_cost"], r["payout"]) for r in self.s.payouts["P-2"]["lines"]], [(10.0, 140.0), (10.0, -140.0)])
 
 
 class ThriftUnchanged(unittest.TestCase):

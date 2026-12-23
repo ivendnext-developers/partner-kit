@@ -276,7 +276,12 @@ def plan(lot: dict, item: dict | None, rows: list[dict], groups: dict, today: da
         lot_pl = [r for r in theirs if r.get("batch_no") == name]
         if pl == price_list or any(not own(r) for r in lot_pl):
             continue
-        base_pl = base_rows(theirs, lot["item"], today)
+        # a list with a price by the pack alone: one unit rings at the store's price there (the till's own fallback), so the lot
+        # takes the store's price less the step's percent, never the pack's
+        base_pl = {}
+        for k, b in base_rows(theirs, lot["item"], today).items():
+            k, b = next(((x, y) for x, y in base.items() if k[1] > 1 >= x[1] and x[0] == k[0]), (k, b))
+            base_pl[k] = b
         want = {k: marked(b["price_list_rate"], pct, exponent) for k, b in base_pl.items()}
         writes += _sync(lot, lot_pl, base_pl, want, upto, note, today, pl)
     marked_now = any(w[0] in ("create", "update") for w in writes)
