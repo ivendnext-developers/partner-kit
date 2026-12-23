@@ -563,8 +563,8 @@ class Refusals(Base):
                            lambda m: m.__setitem__("extension_modules", [{"key": "price_rule", "point": "pricing"}]))
         with self.assertRaises(combine.Refused) as e:
             self.make(["s91_mod_a", "s92_mod_b"], samples_dir=samples)
-        self.assertEqual(e.exception.text, "S91 Donation intake with a donor receipt and S92 Donation intake with a donor "
-                                           "receipt both add a module at the same extension point (pricing). A partner may "
+        self.assertEqual(e.exception.text, "S91 Donation intake and S92 Donation intake "
+                                           "both add a module at the same extension point (pricing). A partner may "
                                            "add one module per extension point. Untick one.")
 
     def test_the_app_runs_all_the_time_when_any_sample_does(self):
