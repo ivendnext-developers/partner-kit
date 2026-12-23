@@ -55,7 +55,7 @@ An event (*PP LPC Event*) is one thing that happened: its kind, where it came fr
 | Manager approval | a manager's answer to the till's approval request (approved, used or refused), and an approval given on a till's day when an offline till's sales were posted |
 | Loyalty redemption | points taken out of a customer's loyalty account on a sale (a return's take-back of earned points is not one) |
 
-Every quarter of an hour the pass reads each kind's records changed since that kind's newest event (less an hour, so a record saved late is not missed; at most 26 hours back, so a rule switched on mid-day reads its kind from a day back) and writes each event once. A sale to a POS Profile's walk-in customer names no customer.
+Every quarter of an hour the pass reads each kind's records changed since that kind's newest event (less an hour, so a record saved late is not missed; at most 26 hours back, so a rule switched on mid-day reads its kind from a day back) and writes each event once. A sale to a store's walk-in customer names no customer: the *Cash Customer* on its Warehouse, where the till rings a sale with no customer on it, and the customer a POS Profile names ([why both](customer_segments.md#a-stores-walk-in-customer)).
 
 ### Cases
 

@@ -1,6 +1,6 @@
 # S49: Post-sale feedback (`pp_psf`)
 
-This app asks each customer how their visit was after a till sale. The retailer's message goes to the customer with a link to a one-page answer: three answers in the retailer's words, an optional comment, and *Stop these messages*. A manager presses *Send feedback requests* on a rule, and the app makes one request for each customer to ask. The app does not ask a customer again within the rule's *Days back a press reaches*; the press's answer counts those sales. The app saves each answer once, on the retailer's record of that request, and a report lists the answers by store. The app never asks a walk-in customer, and never asks about a return or a sale with no customer.
+This app asks each customer how their visit was after a till sale. The retailer's message goes to the customer with a link to a one-page answer: three answers in the retailer's words, an optional comment, and *Stop these messages*. A manager presses *Send feedback requests* on a rule, and the app makes one request for each customer to ask. The app does not ask a customer again within the rule's *Days back a press reaches*; the press's answer counts those sales. The app saves each answer once, on the retailer's record of that request, and a report lists the answers by store. The app never asks a store's walk-in customer (the *Cash Customer* of its Warehouse, or the customer a POS Profile names), and never asks about a return or a sale with no customer.
 
 ![What the install will change, read before you consent](screenshots/post-sale-feedback-install.png)
 
@@ -45,6 +45,13 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.0
+
+Manifest 0.3.0.
+
+- **A store's own walk-in customer is never asked.** Up to 1.1.6 only the customer named on a POS Profile was left out, but the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ and that customer carries a phone number, often the store's own, each press sent a request to it. Without a number, it was counted among the customers with no mobile number or e-mail.
+- **The app's role reads Warehouse** (that one field, asked for by name). That is a new right, so the retailer agrees to it once, at the update. On a site not updated, a press works as before. In a copy, take `service/app.py` again and add the right to your manifest.
 
 ### 1.1.6
 

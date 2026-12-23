@@ -10,7 +10,7 @@ blocked-by: -
 recipe: none
 sample: none
 request: -
-related: pay-a-table-by-guest
+related: pay-a-table-by-guest, share-tips-among-staff
 verified: read 2026-12-13 · the help site's *What iVendNext offers a restaurant* and *a beauty chain*, and the till's code in the December release; not run on a site
 ---
 ## What you build

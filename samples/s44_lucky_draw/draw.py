@@ -208,7 +208,7 @@ def orders_once(sales: list[dict], changes: list[dict], outside: set[str]) -> li
 def entries_of(sales: list[dict], returns: list[dict], walk_ins: set[str], rules: Rules,
                groups: set[str] | None) -> list[tuple[str, str, int]]:
     """Each qualifying sale's ``(sale, customer, entries)``, in sale order (date, time, name). A sale qualifies when it is
-    inside the campaign's days, on one of its tills (all when none is listed), by a named customer (never a till's
+    inside the campaign's days, on one of its tills (all when none is listed), by a named customer (never a store's
     walk-in customer), in one of its groups or below one (all when none is listed). Its entries are its net total in the
     company's currency (less every return against it) divided by the spend for one entry, rounded down, at most the
     campaign's most per sale. Each sale is counted alone: what is left over is never carried to the next one. A sale with
@@ -251,13 +251,15 @@ def seconds_of(t) -> float:
         return 0.0
 
 
-ONCE, ALONE = "an order once\n", ""       # which count a fingerprint names: this one, or the one before 1.2.0
+# which count a fingerprint names: this one; the one before 1.3.0 (a store's own walk-in customer was counted, and is still on
+# a site that has not updated the app); the one before 1.2.0 (every till document alone)
+NAMED, ONCE, ALONE = "an order once, named customers\n", "an order once\n", ""
 
 
-def fingerprint(entries: list[tuple[str, str, int]], count: str = ONCE) -> str:
+def fingerprint(entries: list[tuple[str, str, int]], count: str = NAMED) -> str:
     """SHA-256 of the entry list, one ``sale<TAB>customer<TAB>entries`` line each, in order: the same sales, counted
-    again, give the same fingerprint. It opens with the count it is of, so a list counted as before 1.2.0 (``ALONE``, every
-    till document alone) can never pass for this one: that count does not see an order changed after the last day."""
+    again, give the same fingerprint. It opens with the count it is of, so a list counted as an earlier version did can never
+    pass for this one: ``ALONE`` does not see an order changed after the last day, ``ONCE`` counts sales to nobody."""
     return hashlib.sha256((count + "\n".join(f"{s}\t{c}\t{n}" for s, c, n in entries)).encode()).hexdigest()
 
 
@@ -331,7 +333,7 @@ def count_answer(entries, draw_day_of: datetime.date | None = None) -> dict:
     after = draw_from(draw_day_of) if draw_day_of else ""
     if not n:
         return message("No entries yet: no sale in the campaign's days, tills and customer groups reaches the spend for "
-                       "one entry. A sale on a till's walk-in customer is never an entry." + after, "info", refresh=True)
+                       "one entry. A sale with no customer named on it is never an entry." + after, "info", refresh=True)
     return message(f"{_n(sales, 'sale', 'sales')} by {_n(customers, 'customer', 'customers')}: "
                    f"{_n(n, 'entry', 'entries')} so far." + after, refresh=True)
 

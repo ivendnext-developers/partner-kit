@@ -1,0 +1,1259 @@
+{
+ "manifest_version": 2,
+ "app": "pp_tip",
+ "prefix": "PP TIP",
+ "title": "Tip sharing",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "A week's tips shared among a store's staff, checked by the store manager and approved before payroll pays. One Tip rule a store says how: by hours (the week's tips divided by everyone's hours from the time clock at the till) or tip-out by role (each role gets its percent of all the tips, by hours; whoever took the tips keeps the rest), and who is in the pool. Every hour the app lists on the rule whoever clocked in or took a tip there, and keeps one Tip sheet a store and week: the tips taken at Pay by till day, each person's hours, the tips they took and their total, what is not shared, and what is still missing (a till day not closed, a shift nobody ended, a person with no Yes or No). The store manager presses Check and send: the app works the shares out again and sends the sheet when no amount moved. A Tip approver approves or rejects it; from then on its figures are locked. The steps are the retailer's to change. Payroll reads the approved sheets. The app books nothing and pays nobody. The service reads, as the app's user, each tip's amount, payment method, store, day and who took it; each person's name, sign-in name and clock times; the tills, till days, currencies and time zone; and writes the tip sheets. It asks for no customer, item or sale's total.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/tip/send"
+ ],
+ "doctypes": [
+  {
+   "name": "PP TIP Rule Role",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "tip_role",
+     "fieldtype": "Link",
+     "label": "Tip role",
+     "options": "PP TIP Role",
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "percent",
+     "fieldtype": "Percent",
+     "label": "Percent of the week's tips",
+     "reqd": 1,
+     "in_list_view": 1,
+     "non_negative": 1
+    }
+   ]
+  },
+  {
+   "name": "PP TIP Rule Person",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "person",
+     "fieldtype": "Link",
+     "label": "Staff member",
+     "options": "User",
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "person_name",
+     "fieldtype": "Data",
+     "label": "Name",
+     "read_only": 1,
+     "fetch_from": "person.full_name",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "in_pool",
+     "fieldtype": "Select",
+     "label": "In the pool",
+     "options": "\nYes\nNo",
+     "in_list_view": 1,
+     "description": "Yes: shares in the tips. No: does not, a manager for example."
+    },
+    {
+     "fieldname": "tip_role",
+     "fieldtype": "Link",
+     "label": "Tip role",
+     "options": "PP TIP Role",
+     "in_list_view": 1,
+     "description": "For Tip-out by role. One role for the week."
+    }
+   ]
+  },
+  {
+   "name": "PP TIP Day",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Till day",
+     "read_only": 1,
+     "in_list_view": 1,
+     "description": "The date the till day was opened: a tip taken after midnight is on the evening's day."
+    },
+    {
+     "fieldname": "other_tips",
+     "fieldtype": "Currency",
+     "label": "Card and other tips",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "cash_tips",
+     "fieldtype": "Currency",
+     "label": "Cash tips",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "open_days",
+     "fieldtype": "Int",
+     "label": "Till days still open",
+     "read_only": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP TIP Share",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "person",
+     "fieldtype": "Link",
+     "label": "Staff member",
+     "read_only": 1,
+     "options": "User"
+    },
+    {
+     "fieldname": "person_name",
+     "fieldtype": "Data",
+     "label": "Name",
+     "read_only": 1,
+     "fetch_from": "person.full_name",
+     "fetch_if_empty": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "tip_role",
+     "fieldtype": "Data",
+     "label": "Tip role",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "in_pool",
+     "fieldtype": "Data",
+     "label": "In the pool",
+     "read_only": 1
+    },
+    {
+     "fieldname": "hours",
+     "fieldtype": "Float",
+     "label": "Hours",
+     "read_only": 1,
+     "precision": "2",
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "other_tips",
+     "fieldtype": "Currency",
+     "label": "Card tips taken",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "By card, or any way but cash."
+    },
+    {
+     "fieldname": "cash_tips",
+     "fieldtype": "Currency",
+     "label": "Cash tips taken",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "part",
+     "fieldtype": "Currency",
+     "label": "Part of the week's tips",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "by_hand",
+     "fieldtype": "Currency",
+     "label": "By hand",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "The lines added by hand with this name."
+    },
+    {
+     "fieldname": "total",
+     "fieldtype": "Currency",
+     "label": "Total",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "read_only": 1,
+     "options": "Currency",
+     "hidden": 1
+    },
+    {
+     "fieldname": "tip_dates",
+     "fieldtype": "Small Text",
+     "label": "Dates of the tips",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  },
+  {
+   "name": "PP TIP Hand Line",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "person",
+     "fieldtype": "Link",
+     "label": "Staff member",
+     "options": "User",
+     "in_list_view": 1,
+     "description": "Empty: the amount adds to the week's tips. A name: that person gets it out of Not shared."
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Amount",
+     "options": "currency",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "With a minus sign, it takes off."
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Data",
+     "label": "Why",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP TIP Shift",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "shift",
+     "fieldtype": "Link",
+     "label": "Time clock entry",
+     "read_only": 1,
+     "options": "Retail Time Clock Entry",
+     "in_list_view": 1,
+     "description": "Open it to correct the time or the store, and untick Needs review."
+    },
+    {
+     "fieldname": "person",
+     "fieldtype": "Link",
+     "label": "Staff member",
+     "read_only": 1,
+     "options": "User",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "clocked_in",
+     "fieldtype": "Datetime",
+     "label": "Clocked in",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Data",
+     "label": "What to put right",
+     "read_only": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP TIP Role",
+   "autoname": "field:role_name",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP TIP Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP TIP Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "role_name",
+     "fieldtype": "Data",
+     "label": "Tip role",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "description": "Server, bar, kitchen: the groups your tip-out goes by. It gives no right in iVendNext."
+    }
+   ]
+  },
+  {
+   "name": "PP TIP Rule",
+   "autoname": "field:store",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TIP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "how",
+     "fieldtype": "Select",
+     "label": "How tips are shared",
+     "options": "By hours\nTip-out by role",
+     "default": "By hours",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "By hours: the week's tips are divided by everyone's hours. Tip-out by role: each role below gets its percent of all the tips, by hours; whoever took the tips keeps the rest."
+    },
+    {
+     "fieldname": "share_cash",
+     "fieldtype": "Check",
+     "label": "Share cash tips too",
+     "default": "0",
+     "description": "Leave it off if you pay cash tips from the drawer: they would be paid twice."
+    },
+    {
+     "fieldname": "column_rule",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "week_starts_on",
+     "fieldtype": "Select",
+     "label": "Week starts on",
+     "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday",
+     "default": "Monday",
+     "reqd": 1
+    },
+    {
+     "fieldname": "first_sheet_from",
+     "fieldtype": "Date",
+     "label": "First sheet starts on",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Filled in within the hour. The first Tip sheet appears within an hour of the first tip taken at Pay on or after this date."
+    },
+    {
+     "fieldname": "section_roles",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.how == \"Tip-out by role\""
+    },
+    {
+     "fieldname": "roles",
+     "fieldtype": "Table",
+     "label": "Roles that get a share",
+     "options": "PP TIP Rule Role",
+     "description": "For example Bar 5 and Kitchen 10. Servers need no row: they keep the rest."
+    },
+    {
+     "fieldname": "section_people",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "people",
+     "fieldtype": "Table",
+     "label": "People",
+     "options": "PP TIP Rule Person",
+     "no_copy": 1,
+     "description": "Within the hour the app lists everyone who clocked in or took a tip at this store in the last 14 days. Answer Yes or No for each."
+    }
+   ]
+  },
+  {
+   "name": "PP TIP Sheet",
+   "autoname": "format:TIP-{store}-{week_from}",
+   "title_field": "store",
+   "sort_field": "week_from",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TIP Approver",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "iVendNext POS Payroll",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP TIP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "read_only": 1,
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "week_from",
+     "fieldtype": "Date",
+     "label": "Week from",
+     "read_only": 1,
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "week_to",
+     "fieldtype": "Date",
+     "label": "Week to",
+     "read_only": 1,
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "column_head",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "how_shared",
+     "fieldtype": "Small Text",
+     "label": "How shared",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_next",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.workflow_state == \"PP TIP Draft\""
+    },
+    {
+     "fieldname": "what_next",
+     "fieldtype": "Small Text",
+     "label": "What to do next",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_know",
+     "fieldtype": "Section Break",
+     "depends_on": "worth_knowing"
+    },
+    {
+     "fieldname": "worth_knowing",
+     "fieldtype": "Small Text",
+     "label": "Worth knowing",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_sums",
+     "fieldtype": "Section Break",
+     "label": "The week's tips"
+    },
+    {
+     "fieldname": "other_tips",
+     "fieldtype": "Currency",
+     "label": "Card and other tips",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "cash_tips",
+     "fieldtype": "Currency",
+     "label": "Cash tips",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "cash_left_out",
+     "fieldtype": "Currency",
+     "label": "Cash tips left out",
+     "read_only": 1,
+     "options": "currency",
+     "depends_on": "cash_left_out",
+     "description": "Counted here and not shared: the Tip rule leaves Share cash tips too off."
+    },
+    {
+     "fieldname": "added_by_hand",
+     "fieldtype": "Currency",
+     "label": "Added by hand",
+     "read_only": 1,
+     "options": "currency",
+     "depends_on": "added_by_hand",
+     "description": "The lines below with no name."
+    },
+    {
+     "fieldname": "column_sums",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "to_share",
+     "fieldtype": "Currency",
+     "label": "Tips to share",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "outside_pool",
+     "fieldtype": "Currency",
+     "label": "Taken by people not in the pool",
+     "read_only": 1,
+     "options": "currency",
+     "depends_on": "outside_pool"
+    },
+    {
+     "fieldname": "shared",
+     "fieldtype": "Currency",
+     "label": "Shared",
+     "read_only": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "not_shared",
+     "fieldtype": "Currency",
+     "label": "Not shared",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1,
+     "description": "Money with nobody to go to yet. Add a line by hand with a name to give it to someone."
+    },
+    {
+     "fieldname": "section_shares",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "shares",
+     "fieldtype": "Table",
+     "label": "Who gets what",
+     "options": "PP TIP Share",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_hand",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "by_hand",
+     "fieldtype": "Table",
+     "label": "Lines added by hand",
+     "options": "PP TIP Hand Line",
+     "description": "A tip the till did not take: leave Staff member empty. A correction of an earlier week: 10.00 to one person and -10.00 to another. Save, then press Check and send."
+    },
+    {
+     "fieldname": "section_shifts",
+     "fieldtype": "Section Break",
+     "depends_on": "shifts_count"
+    },
+    {
+     "fieldname": "shifts",
+     "fieldtype": "Table",
+     "label": "Shifts to put right",
+     "options": "PP TIP Shift",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_days",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "days",
+     "fieldtype": "Table",
+     "label": "Tips by till day",
+     "options": "PP TIP Day",
+     "read_only": 1,
+     "description": "Compare each date with that day's till closes."
+    },
+    {
+     "fieldname": "section_log",
+     "fieldtype": "Section Break",
+     "label": "Worked out and sent"
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Datetime",
+     "label": "Worked out at",
+     "read_only": 1,
+     "description": "Every hour while in Draft, and at Check and send. Unchanged figures are not written again."
+    },
+    {
+     "fieldname": "column_log",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "sent_by",
+     "fieldtype": "Link",
+     "label": "Sent by",
+     "read_only": 1,
+     "options": "User"
+    },
+    {
+     "fieldname": "sent_on",
+     "fieldtype": "Datetime",
+     "label": "Sent on",
+     "read_only": 1
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "read_only": 1,
+     "options": "Company"
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "read_only": 1,
+     "options": "Currency"
+    },
+    {
+     "fieldname": "shifts_count",
+     "fieldtype": "Int",
+     "label": "Shifts to put right",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "tips_complete",
+     "fieldtype": "Data",
+     "label": "Tips complete",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "Checked move",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP TIP Sheet",
+   "document_type": "PP TIP Sheet",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP TIP Draft",
+     "allow_edit": "Retail Manager",
+     "update_field": "finished_as",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP TIP Waiting for approval",
+     "allow_edit": "PP TIP Approver",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP TIP Approved",
+     "allow_edit": "PP TIP Approver",
+     "update_field": "finished_as",
+     "update_value": "Approved",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP TIP Draft",
+     "action": "PP TIP Send for approval",
+     "next_state": "PP TIP Waiting for approval",
+     "allowed": "PP TIP Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Send\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's service takes it, right after Check and send works the shares out again: offered to no person",
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP TIP Waiting for approval",
+     "action": "PP TIP Approve",
+     "next_state": "PP TIP Approved",
+     "allowed": "PP TIP Approver",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP TIP Waiting for approval",
+     "action": "PP TIP Reject",
+     "next_state": "PP TIP Draft",
+     "allowed": "PP TIP Approver",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 440
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 260
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-2",
+     "type": "transition",
+     "source": "2",
+     "target": "action-2",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 260
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-3",
+     "type": "transition",
+     "source": "2",
+     "target": "action-3",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-1",
+     "type": "transition",
+     "source": "action-3",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP TIP sheet locked once sent",
+   "record_type": "PP TIP Sheet",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP TIP Waiting for approval",
+    "PP TIP Approved"
+   ],
+   "locked_fields": [
+    "store",
+    "week_from",
+    "week_to",
+    "how_shared",
+    "what_next",
+    "worth_knowing",
+    "other_tips",
+    "cash_tips",
+    "cash_left_out",
+    "added_by_hand",
+    "to_share",
+    "outside_pool",
+    "shared",
+    "not_shared",
+    "shares",
+    "by_hand",
+    "shifts",
+    "days",
+    "worked_out_at",
+    "sent_by",
+    "sent_on",
+    "company",
+    "currency",
+    "shifts_count",
+    "tips_complete"
+   ],
+   "message": "This tip sheet was sent for approval: its figures stay as they were. Reject sends it back."
+  },
+  {
+   "rule_name": "PP TIP person once on a rule",
+   "record_type": "PP TIP Rule",
+   "kind": "unique_in_rows",
+   "mode": "refuse",
+   "child_table": "people",
+   "field": "person",
+   "message": "Each staff member is on the list once."
+  },
+  {
+   "rule_name": "PP TIP role once on a rule",
+   "record_type": "PP TIP Rule",
+   "kind": "unique_in_rows",
+   "mode": "refuse",
+   "child_table": "roles",
+   "field": "tip_role",
+   "message": "Each tip role gets one share."
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP TIP Tips by person",
+   "ref_doctype": "PP TIP Sheet",
+   "report_type": "Report Builder",
+   "columns": [
+    "week_from",
+    "store",
+    "shares.person_name",
+    "shares.total",
+    "shares.hours",
+    "shares.tip_role",
+    "shares.person"
+   ],
+   "filters": [
+    [
+     "finished_as",
+     "=",
+     "Approved"
+    ],
+    [
+     "shares.total",
+     "!=",
+     0
+    ]
+   ],
+   "order_by": "week_from desc",
+   "roles": [
+    "Retail Manager",
+    "PP TIP Approver",
+    "iVendNext POS Payroll",
+    "System Manager"
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP TIP Sheet",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/tip_sharing.html#the-tip-sheet"
+  },
+  {
+   "doc_type": "PP TIP Rule",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/tip_sharing.html#the-tip-rule"
+  },
+  {
+   "doc_type": "PP TIP Role",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/tip_sharing.html#the-tip-rule"
+  }
+ ],
+ "records": [
+  {
+   "doctype": "PP TIP Role",
+   "name": "Server",
+   "values": {
+    "role_name": "Server"
+   }
+  },
+  {
+   "doctype": "PP TIP Role",
+   "name": "Bar",
+   "values": {
+    "role_name": "Bar"
+   }
+  },
+  {
+   "doctype": "PP TIP Role",
+   "name": "Kitchen",
+   "values": {
+    "role_name": "Kitchen"
+   }
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP TIP Tip sharing feed",
+   "description": "the tip sharing service reads tips, till days and hours and writes the tip sheets as this user",
+   "events": [
+    "PP TIP Sheet"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "send",
+   "point": "desk_action",
+   "label": "Tip sharing: check and send",
+   "endpoint_url": "https://host.docker.internal:8125/tip/send",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP TIP Sheet",
+   "label": "Check and send",
+   "placement": "form",
+   "service": "send",
+   "roles": [
+    "Retail Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "finished_as",
+     "operator": "is not set"
+    }
+   ]
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Journal Entry",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Open Check",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Time Clock Entry",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Opening Entry",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Mode of Payment",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP TIP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP TIP Integration",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "User",
+   "role": "PP TIP Integration",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP TIP Approver",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP TIP": "Tip sharing",
+    "PP TIP Sheet": "Tip sheet",
+    "PP TIP Rule": "Tip rule",
+    "PP TIP Role": "Tip role",
+    "PP TIP Tips by person": "Tips by person",
+    "PP TIP Approver": "Tip approver",
+    "PP TIP Day": "Tip day",
+    "PP TIP Share": "Tip share",
+    "PP TIP Hand Line": "Tip added by hand",
+    "PP TIP Shift": "Shift to put right",
+    "PP TIP Rule Role": "Role share",
+    "PP TIP Rule Person": "Person in the pool",
+    "PP TIP Draft": "Draft",
+    "PP TIP Waiting for approval": "Waiting for approval",
+    "PP TIP Approved": "Approved",
+    "PP TIP Send for approval": "Send for approval",
+    "PP TIP Approve": "Approve",
+    "PP TIP Reject": "Reject",
+    "PP TIP Tip sharing feed": "Tip sharing",
+    "PP TIP Integration": "Tip sharing (the app's own user)"
+   }
+  }
+ ]
+}

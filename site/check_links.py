@@ -18,6 +18,7 @@ Python patch level decides which; the content policy every page carries (build.p
 """
 from __future__ import annotations
 
+import functools
 import pathlib
 import posixpath
 import re
@@ -184,12 +185,18 @@ def local(root: pathlib.Path, base: str, url: str) -> str | None:
     return target if (root / target).is_file() else None
 
 
+@functools.lru_cache(maxsize=None)
+def read_page(text: str) -> Page:
+    """A page's parsed form, kept by its text: the site's tests check some eighty copies of the site that differ in one page."""
+    p = Page()
+    p.feed(text)
+    return p
+
+
 def check(root: pathlib.Path) -> list[str]:
     pages: dict[str, Page] = {}
     for f in sorted(root.rglob("*.html")):
-        p = Page()
-        p.feed(f.read_text("utf-8"))
-        pages[f.relative_to(root).as_posix()] = p
+        pages[f.relative_to(root).as_posix()] = read_page(f.read_text("utf-8"))
     bad: list[str] = []
     files = sorted(root.rglob("*.css")) + sorted(root.rglob("*.svg"))   # a font or image a stylesheet or SVG fetches is a fetch too
     for f in files:

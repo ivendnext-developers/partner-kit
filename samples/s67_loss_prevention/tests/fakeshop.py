@@ -52,6 +52,8 @@ class Shop:
         self.put("System Settings", "System Settings", time_zone=zone)
         self.put("POS Profile", "Store 1 — R1", warehouse=STORE)
         self.put("POS Profile", "Store 2 — R1", warehouse=STORE2)
+        self.put("Warehouse", STORE)
+        self.put("Warehouse", STORE2)
         self.put("POS Terminal", TILL1, store=STORE)
         self.put("POS Terminal", TILL2, store=STORE2)
 

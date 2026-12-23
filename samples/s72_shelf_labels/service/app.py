@@ -1,22 +1,33 @@
 #!/usr/bin/env python3
-"""S72 — *Shelf labels*: the service that makes each store's label list (standard library only).
+"""S72 — *Shelf labels*: the service that makes each store's label list, and the page staff check shelf labels with
+(standard library only).
 
-    a schedule ``pass`` (every hour): for each connected retailer, reads the stores, their POS Profiles and label
+    a schedule ``pass`` (every hour): for each connected retailer, ends the shelf price checks nobody ended
+                        (``end_rounds``), then reads the stores, their POS Profiles and label
                         formats, each store's *Price changes* lists of the last week, the price rows changed since the
                         last one, the items, the stores' stock records and barcodes, and each store's own till's price
                         (``item_prices``), and makes ONE new *Item Label Printing* list per store that has labels to
                         change (``slp``)
+    GET  /slp/desk/     the page *Shelf price check* (Desk opens it with #ctx=<payload>.<signature>), and its files
+    POST /slp/api/open  {"ctx"}                                        → 200 {"t", "user", "stores", …}
+    POST /slp/api/find  {"t", "store", "code" | "item" | "text"}       → 200 {"item": {…, "units"}} | {"items": […]}
+    POST /slp/api/save  {"t", "store", "round", "key", "item" | "scanned", "unit", "till", "answer", "price", "at",
+                         "taken_back"}                                 → 200 {"state": "saved", "check": {…}} | refused
+    POST /slp/api/done  {"t", "store", "round"}                        → 200 {"state": "done", "round": {…}}
     GET  /health        200 {"ok": 1, "zones": …}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
-There is nothing to press: the store opens its label list in iVendNext Desk and presses *Print Labels*. Every read and
+The lists need nothing pressed: the store opens its label list in iVendNext Desk and presses *Print Labels*. Every read and
 write is made with the app's own integration user's key (that user's rights): read on Warehouse, POS Profile, Item,
-Item Price, Bin, Thermal Label and System Settings, read and create on Item Label Printing, and the till's
-``item_prices``. It reads no customer and no sale: every price row it asks for is a general one (``slp.GENERAL``). It keeps
-nothing between passes: where a store's next list starts, and what its labels say, is read from its lists on the site.
+Item Price, Bin, Thermal Label and System Settings, read and create on Item Label Printing, read, write and create on the
+app's own shelf checks, and the till's ``item_prices`` and ``scan_barcode``. It reads no customer and no sale: every price it
+asks for is a general one (``slp.GENERAL``); of a price made for a store's own walk-in customer it asks which item and when,
+never the price (``slp.OWN_FIELDS``). It keeps nothing between passes: where a store's next list starts, and what its labels
+say, is read from its lists on the site.
 
 ONE RETAILER (env or an env file):
-    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user)
+    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and for the page IVN_DESK_SECRET
+    (handed back at install as pp_slp:sub:desk)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_slp), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 SLP_PREFIX (default PP SLP; IVENDNEXT SLP for the library's app)
@@ -26,15 +37,18 @@ SLP_PREFIX (default PP SLP; IVENDNEXT SLP for the library's app)
 On CitiXsys hosting it runs as a FUNCTION with a schedule (app.json "runs": "function"; ``lambda_handler`` below).
 
 The door (``Tenant``) and the server are S71's (``samples/s71_till_monitor/service/app.py``, kit ``main`` ``82609381``),
-with a parent, or-filters and a group on a list read and the till's v1 call added, and no update or delete (the app
-only reads and makes lists): a defect here is a defect there —
-report it on the Partner Programme's board.
+with a parent, or-filters and a group on a list read and the till's v1 call added, and no delete. The page's calls are
+S80's (``samples/s80_competitor_prices/service/app.py``). A defect here is a defect there: report it on the kit's issues
+(``feedback/README.md``).
 """
 
 from __future__ import annotations
 
+import base64
 import concurrent.futures
 import datetime
+import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -53,16 +67,47 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+sys.path.insert(0, HERE)
+import dynamo  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
+import session  # noqa: E402
+import shelf  # noqa: E402
 import shops  # noqa: E402
 import slp  # noqa: E402
+import testcall  # noqa: E402
 
 READ_S = 30.0                        # one read in the pass, where nobody waits
 WRITE_S = 120.0                      # one list written
 READERS = 6                          # reads at once
 STORES = 4                           # stores at once, each from its till's prices to its list
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
+PAGE_S = 8.0                         # one read behind the page, where a person waits
+PAGE = "/slp/desk"                   # extension_subscriptions[].key "desk"
+STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"),
+          "page.css": ("page.css", "text/css; charset=utf-8"),
+          "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"),     # the kit's own files, copied beside the page
+          "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}  # and pinned (kit/design/README.md §1)
+API = ("open", "find", "save", "done")
+NO_CHECKS = (403, 404, 417)          # what a site on an earlier version answers about a record type it does not have
+TWICE = ("UniqueValidationError", "DuplicateEntryError")   # a check or a round sent twice (its key)
+KEEP_S = 300                         # the stores, their tills and the site's zone, for the page
+CLAIM_S = 120                        # a round being added up: another call waits its turn, a stopped one is taken over
+SEARCH_MAX = 20
+BODY_MAX = 64 * 1024
+NOT_SET_UP = ("Shelf price check is not set up yet: no key from this site has reached the app. Ask whoever looks after "
+              "iVendNext to press Connect again on the app.")
+REFUSED = "The app may not read or write what it needs. Ask whoever looks after iVendNext to check the app's user."
+LATE = "Your page ran out. Open Shelf price check again: your checks are kept on this device."
+UNREACHABLE = "iVendNext did not answer. Tap Send again."
+NO_STORE = "Pick your store first."
+NOT_FOUND = "No item with this code. Search for it by name."
+OPEN_AGAIN = "Open Shelf price check again, then check this label again."
+IS_DONE = "This round is done, so its checks stay as they are."
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; "
+       "form-action 'none'; frame-ancestors https: http://localhost:* http://*.localhost:*")
+CHECK_OUT = ["client_key", "item", "item_name", "unit", "scanned", "answer", "till_price", "label_price", "difference",
+             "currency", "taken_back"]
 
 
 class TenantError(Exception):
@@ -129,13 +174,16 @@ class Tenant:
         return self._data("GET", f"{doctype}/{name}")
 
     def rows(self, doctype: str, fields: list, filters: list, or_filters: list | None = None, parent: str = "",
-             group_by: str = "") -> list:
-        query = self.query(fields, filters, or_filters, parent, group_by)
+             group_by: str = "", limit: int = 0, order_by: str = "") -> list:
+        query = self.query(fields, filters, or_filters, parent, group_by, limit, order_by)
         return [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
 
     @staticmethod
-    def query(fields: list, filters: list, or_filters: list | None = None, parent: str = "", group_by: str = "") -> dict:
-        query = {"fields": fields, "filters": filters, "limit_page_length": 0}
+    def query(fields: list, filters: list, or_filters: list | None = None, parent: str = "", group_by: str = "",
+              limit: int = 0, order_by: str = "") -> dict:
+        query = {"fields": fields, "filters": filters, "limit_page_length": limit}
+        if order_by:
+            query["order_by"] = order_by
         if or_filters:
             query["or_filters"] = or_filters
         if parent:                      # a child table's rows are read through their parent's record type
@@ -155,6 +203,8 @@ class Tenant:
     def insert(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, body)
 
+    def update(self, doctype: str, name: str, body: dict) -> dict:
+        return self._data("PUT", f"{doctype}/{name}", body)
 
 
 def tenant_of(url: str, key: str) -> Tenant:
@@ -188,20 +238,32 @@ def together(calls: list, most: int = READERS) -> list:
         return list(pool.map(lambda f: f(), calls))
 
 
+class _Answer(Exception):
+    """What the page is told in place of an answer."""
+
+
+def _refused(why: str) -> dict:
+    return {"state": "refused", "why": why}
+
+
 class Service:
-    def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
+    def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time, clock=time.monotonic,
+                 sleep=time.sleep):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("SLP_PREFIX") or "").strip()
         if self.app and not prefix:      # the library's field is not the sample's: every list would miss its mark
             raise SystemExit("IVN_LIBRARY_APP is set but SLP_PREFIX is not (IVENDNEXT SLP for the App library's app)")
-        slp.use_prefix(prefix or "PP SLP")
-        self.tenants, self.now = tenants, now
+        shelf.use_prefix(prefix or "PP SLP")
+        self.tenants, self.now, self.clock, self.sleep = tenants, now, clock, sleep
+        self._kept_: dict = {}
+        self._claims, self._lock = set(), threading.Lock()
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
             one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY"])
             self.site = (urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc or "").lower()
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
+            self.secret = (conf.get("IVN_DESK_SECRET") or "").strip()
 
     def door(self, site, store=None):
         """The retailer's door: None until its site handed over the app's user's key."""
@@ -213,15 +275,16 @@ class Service:
 
     @staticmethod
     def warehouses(door) -> list:
-        """The warehouses that hold stock, with the app's own and the Handheld's label format where the Handheld is installed (a site without it has no such
-        field, and the read naming it is refused: read again without it)."""
+        """The warehouses that hold stock, with the store's walk-in customer, the app's own label format and the Handheld's
+        where it is installed (a site without it, or with an older till, has no such field, and the read naming one is
+        refused: read again without it)."""
         mine = slp.WAREHOUSE_FIELDS + [slp.FORMAT_FIELD]
-        try:
-            return door.rows("Warehouse", mine + [slp.HH_FORMAT], [["is_group", "=", 0]])
-        except TenantError as e:
-            if e.code in (401, 403) or e.code is None:
-                raise
-            return door.rows("Warehouse", mine, [["is_group", "=", 0]])
+        for more in ([slp.WALK_IN, slp.HH_FORMAT], [slp.WALK_IN], [slp.HH_FORMAT], []):
+            try:
+                return door.rows("Warehouse", mine + more, [["is_group", "=", 0]])
+            except TenantError as e:
+                if e.code in (401, 403) or e.code is None or not more:
+                    raise
 
     @staticmethod
     def chunked(door, doctype: str, fields: list, filters: list, key: str, codes: list, **more) -> list:
@@ -230,23 +293,28 @@ class Service:
                                          for c in slp.chunks(sorted(codes))]) for r in part]
 
     @staticmethod
-    def till_prices(door, profile: str, codes: list) -> dict:
-        """The till's own list price today for each item, as a tap at that POS Profile's till rings it to the store's
-        walk-in customer (one call at a time for one till; ``STORES`` tills at once at most, since the tills
-        share the site's workers with the pass)."""
-        out = {}
+    def till_prices(door, profile: str, codes: list) -> tuple[dict, str]:
+        """(the till's own list price today for each item, as a tap at that POS Profile's till rings it to the store's
+        walk-in customer; the till's currency). One call at a time for one till; ``STORES`` tills at once at most, since the
+        tills share the site's workers with the pass."""
+        out, currency = {}, ""
         for part in slp.chunks(sorted(codes), slp.PRICES_MAX, by_bytes=False) if profile else []:
-            for row in door.call("item_prices", {"pos_profile": profile, "items": part}).get("items") or []:
+            got = door.call("item_prices", {"pos_profile": profile, "items": part})
+            currency = got.get("currency") or currency
+            for row in got.get("items") or []:
                 if isinstance(row, dict) and row.get("item_code"):
                     out[row["item_code"]] = row.get("price_list_rate")
-        return out
+        return out, currency
 
     def labels_made(self, door, todo: list, last: dict, now: datetime.datetime) -> tuple[dict, dict]:
-        """From the stores' *Price changes* lists: each store's last list's rows, (item, unit, price), which a new list need
-        not hold again; and the price on its newest label of the last days, by (item, unit)."""
+        """From the stores' *Price changes* lists: the labels, (item, unit, price), a new list need not hold again (each store's
+        last list's and the newest of the last days); and the price on its newest label of the last days, by (item, unit). A
+        shelf price check's label counts as the newest where its price is another; one at the same price holds nothing back: the
+        item may stand on a second shelf."""
         marks = {s["name"]: slp.when(last.get(s["name"])) for s in todo if last.get(s["name"])}
+        rounds = self.rounds_made(door, todo, now)
         if not marks:
-            return {}, {}
+            return {}, {store: {pair: price for pair, (_, price) in labels.items()} for store, labels in rounds.items()}
         week = now - datetime.timedelta(days=slp.LOOK_AGAIN_DAYS)
         lists = self.chunked(door, slp.LIST, ["name", "warehouse", slp.FIELD],
                              [[slp.FIELD, ">=", min([week, *marks.values()]).strftime(slp.STAMP)]], "warehouse", list(marks))
@@ -262,14 +330,52 @@ class Service:
         if read > slp.LOOK_AGAIN_ROWS:
             print(json.dumps({"labels_of_the_week": read, "looked_at": slp.LOOK_AGAIN_ROWS}), flush=True)
         rows = self.chunked(door, slp.DETAIL, ["parent", "item", "uom", "price"], [], "parent", list(made), parent=slp.LIST)
-        held, shelf = {}, {}
+        held, made_at = {}, {}
         for r in sorted((r for r in rows if r.get("item") and r.get("parent") in made), key=lambda r: made[r["parent"]][1]):
             store, at = made[r["parent"]]
             if at == marks[store]:
                 held.setdefault(store, []).append(r)
             if at >= week:                                      # oldest first: the newest label's price stays
-                shelf.setdefault(store, {})[(r["item"], r.get("uom") or "")] = slp.money(r.get("price"))
-        return {store: slp.held(rs) for store, rs in held.items()}, shelf
+                made_at.setdefault(store, {})[(r["item"], r.get("uom") or "")] = (at, slp.money(r.get("price")))
+        already = {store: slp.held(rs) | {(c, u, p) for (c, u), (_, p) in made_at.get(store, {}).items()} for store, rs in held.items()}
+        for store, labels in rounds.items():
+            mine = made_at.setdefault(store, {})
+            for pair, (at, price) in labels.items():
+                if pair not in mine or (at > mine[pair][0] and price != mine[pair][1]):
+                    mine[pair] = (at, price)
+                    already[store] = {x for x in already.get(store, ()) if x[:2] != pair}
+        return already, {store: {pair: price for pair, (_, price) in labels.items()} for store, labels in made_at.items()}
+
+    def rounds_made(self, door, todo: list, now: datetime.datetime) -> dict:
+        """{store: {(item, unit): (when, price)}}: the newest label of each on the shelf price checks' lists of the last days. A
+        price typed wrong, printed by a round and put right before the next pass leaves nothing else to tell by."""
+        out: dict = {}
+        try:
+            lists = {r["name"]: r for r in door.rows(slp.LIST, ["name", "warehouse", "creation"], [[shelf.LIST_FIELD, "is", "set"], [
+                "creation", ">=", (now - datetime.timedelta(days=slp.LOOK_AGAIN_DAYS)).strftime(slp.STAMP)]])}
+        except TenantError as e:
+            if e.code not in NO_CHECKS:
+                raise
+            return out
+        for r in self.chunked(door, slp.DETAIL, ["parent", "item", "uom", "price"], [], "parent", list(lists), parent=slp.LIST):
+            made, pair = lists[r["parent"]], (r.get("item"), r.get("uom") or "")
+            mine, label = out.setdefault(made["warehouse"], {}), (slp.when(made["creation"]), slp.money(r.get("price")))
+            mine[pair] = max(mine.get(pair, label), label)
+        return out
+
+    def met(self, door, codes: list) -> dict:
+        """{store: the (item, unit) pairs of ``codes`` whose label a shelf price check has met there, at a price the app was sure
+        of}: a pack the page called *Not compared* would be printed at a price its till may not charge. A site on a version with
+        no shelf checks has none."""
+        out: dict = {}
+        try:
+            for r in self.chunked(door, shelf.CHECK, ["store", "item", "unit"], [["taken_back", "=", 0], ["till_price", ">", 0]], "item", codes,
+                                  group_by="store, item, unit"):
+                out.setdefault(r.get("store"), set()).add((r.get("item"), r.get("unit") or ""))
+        except TenantError as e:
+            if e.code not in NO_CHECKS:
+                raise
+        return out
 
     def pass_site(self, door) -> dict:
         """One retailer: one new label list per store whose labels changed, nothing else written."""
@@ -301,21 +407,27 @@ class Service:
         lists = sorted({s["price_list"] for s in todo})
         firsts = {pl: min(s["since"] for s in todo if s["price_list"] == pl) for pl in lists}
         edge = datetime.timedelta(seconds=slp.OVERLAP_S)
+        since = {pl: [["modified", ">", (firsts[pl] - edge).strftime(slp.STAMP)],
+                      ["valid_from", ">", firsts[pl].date().isoformat()],
+                      ["valid_upto", ">=", firsts[pl].date().isoformat()]] for pl in lists}
         changed = dict(zip(lists, together([lambda pl=pl: door.rows("Item Price", slp.PRICE_FIELDS, [
-            ["price_list", "=", pl]] + slp.GENERAL, or_filters=[
-            ["modified", ">", (firsts[pl] - edge).strftime(slp.STAMP)],
-            ["valid_from", ">", firsts[pl].date().isoformat()],
-            ["valid_upto", ">=", firsts[pl].date().isoformat()]]) for pl in lists])))
+            ["price_list", "=", pl]] + slp.GENERAL, or_filters=since[pl]) for pl in lists])))
+        # a price made for a store's own walk-in customer: which item and when, never the price
+        walk_ins = {pl: {s["walk_in"] for s in todo if s["price_list"] == pl and s["profile"] and s["walk_in"]} for pl in lists}
+        own = dict(zip(lists, together([lambda pl=pl: self.chunked(door, "Item Price", slp.OWN_FIELDS, [
+            ["price_list", "=", pl]], "customer", list(walk_ins[pl]), or_filters=since[pl]) for pl in lists])))
         pairs = {s["name"]: slp.changes_for(changed[s["price_list"]], s["since"], today) for s in todo}
-        already, shelf = self.labels_made(door, todo, last, now)
-        todo = [s for s in todo if pairs[s["name"]] or shelf.get(s["name"])]
+        mine = {s["name"]: {c for c, _ in slp.changes_for([r for r in own[s["price_list"]] if s["profile"]
+                            and r.get("customer") == s["walk_in"]], s["since"], today)} for s in todo}
+        already, on_shelf = self.labels_made(door, todo, last, now)
+        todo = [s for s in todo if pairs[s["name"]] or mine[s["name"]] or on_shelf.get(s["name"])]
         if not todo:
             print(json.dumps({"site_pass": out}), flush=True)
             return out
-        codes = sorted({c for s in todo for c, _ in pairs[s["name"]]})
+        codes = sorted({c for s in todo for c in {c for c, _ in pairs[s["name"]]} | mine[s["name"]]})
         named, kids = together([
             lambda: self.chunked(door, "Item", slp.ITEM_FIELDS, [], "name",
-                                 sorted({*codes, *(c for s in todo for c, _ in shelf.get(s["name"], ()))})),
+                                 sorted({*codes, *(c for s in todo for c, _ in on_shelf.get(s["name"], ()))})),
             # a price on a template prices its variants
             lambda: self.chunked(door, "Item", slp.ITEM_FIELDS, [], "variant_of", codes),
         ])
@@ -325,19 +437,23 @@ class Service:
             variants.setdefault(k.get("variant_of"), []).append(k["name"])
         for s in todo:
             pairs[s["name"]] = slp.with_variants(pairs[s["name"]], variants)
-            already[s["name"]] = already.get(s["name"], set()) | {(c, u, p) for (c, u), p in shelf.get(s["name"], {}).items()}
+            mine[s["name"]] |= {v for c in mine[s["name"]] for v in variants.get(c, ())}
         lists = [pl for pl in lists if any(s["price_list"] == pl for s in todo)]
         every = sorted({*items, *(i["variant_of"] for i in items.values() if i.get("variant_of"))})
-        factors, *price_rows = together([
+        factors, met, *price_rows = together([
             lambda: self.chunked(door, "UOM Conversion Detail", ["parent", "uom", "conversion_factor"], [], "parent",
                                  every, parent="Item"),
+            lambda: self.met(door, sorted({*codes, *(k["name"] for k in kids)})),
         ] + [lambda pl=pl: self.chunked(door, "Item Price", slp.PRICE_FIELDS, [["price_list", "=", pl]] + slp.GENERAL,
                                         "item_code", every) for pl in lists])
         rows_of = {pl: slp.by_item(rs) for pl, rs in zip(lists, price_rows)}
         factors = {(f.get("parent"), f.get("uom")): f.get("conversion_factor") for f in factors}
         for s in todo:
+            # a pack that rings the unit's price times its size, and what the walk-in customer's own price moves: the unit a tap rings
+            pairs[s["name"]] |= slp.packs_of(pairs[s["name"]], items, met.get(s["name"], set()), rows_of[s["price_list"]], factors, today)
+            pairs[s["name"]] |= {(c, slp.tap_unit(items[c], factors)) for c in mine[s["name"]] if c in items}
             # of the labels of the last days, those whose general price is still the one on them need nothing more
-            pairs[s["name"]] |= {(c, u) for (c, u), price in slp.look_again(pairs[s["name"]], shelf.get(s["name"], {}), items).items()
+            pairs[s["name"]] |= {(c, u) for (c, u), price in slp.look_again(pairs[s["name"]], on_shelf.get(s["name"], {}), items).items()
                                  if c in items and price != slp.money(slp.price_of(items[c], u, {}, rows_of[s["price_list"]], factors, today))}
         todo = [s for s in todo if pairs[s["name"]]]
         codes = sorted({c for s in todo for c, _ in pairs[s["name"]] if c in items})
@@ -348,10 +464,9 @@ class Service:
             lambda: self.chunked(door, "Item Barcode", ["parent", "barcode", "uom"], [], "parent", codes, parent="Item"),
         ])
         barcodes = slp.by_item(barcodes, "parent")
-        mine = {s["name"] for s in todo}
-        stocked = {}
+        stocked, here = {}, {s["name"] for s in todo}
         for b in bins:
-            if b.get("warehouse") in mine:
+            if b.get("warehouse") in here:
                 stocked.setdefault(b["warehouse"], set()).add(b.get("item_code"))
 
         def one(s):
@@ -363,8 +478,8 @@ class Service:
             name, rows = s["name"], rows_of[s["price_list"]]
             ask = {c for c, u in pairs[name] if c in items and slp.rung(items[c], u, factors) and c in stocked.get(name, ())}
             try:
-                labels = slp.label_rows(pairs[name], items, stocked.get(name, set()), self.till_prices(door, s["profile"], list(ask)),
-                                        rows, barcodes, factors, today, already[name])
+                labels = slp.label_rows(pairs[name], items, stocked.get(name, set()), self.till_prices(door, s["profile"], list(ask))[0],
+                                        rows, barcodes, factors, today, already.get(name, set()))
                 if labels:
                     door.insert(slp.LIST, slp.new_list(s, labels, now))
                 return len(labels)
@@ -381,6 +496,314 @@ class Service:
         print(json.dumps({"site_pass": out}), flush=True)
         return out
 
+    # ── the shelf price check: its page ──
+    def _kept(self, key, make, fresh=False):
+        """``make``'s answer, kept ``KEEP_S`` for the page."""
+        with self._lock:
+            kept = self._kept_.get(key)
+        if kept and not fresh and self.clock() - kept[0] < KEEP_S:
+            return kept[1]
+        value = make()
+        with self._lock:
+            self._kept_[key] = (self.clock(), value)
+        return value
+
+    def page_door(self, site: str) -> tuple[list, object]:
+        """(the secrets the site's page may be signed with, newest first; its door, None until it handed over its key)."""
+        if not self.app:
+            return ([self.secret] if self.secret else [], self.tenant) if site == self.site else ([], None)
+        record = self.store.get(site) if shops.site_of(site) else None
+        door = self.door(site)
+        if door is not None:
+            door.timeout = PAGE_S
+        return [k.decode() if isinstance(k, bytes) else k for k in shops.secrets_for(record, f"{self.app}:sub:desk")], door
+
+    def site_now(self, door, site: str) -> datetime.datetime:
+        zone = self._kept(("zone", site), lambda: zone_of(
+            (door.doc("System Settings", "System Settings") or {}).get("time_zone") or SITE_DEFAULT_ZONE))
+        return datetime.datetime.fromtimestamp(self.now(), zone)
+
+    def tills(self, door, site: str, fresh: bool = False) -> dict:
+        """{store: it, with its price list, till profile, label format and walk-in customer}: the stores a till sells from."""
+        def read():
+            warehouses, profiles, formats = together([
+                lambda: self.warehouses(door), lambda: door.rows("POS Profile", slp.PROFILE_FIELDS, []),
+                lambda: door.rows("Thermal Label", ["name", "label_type"], [])])
+            return {s["name"]: s for s in slp.stores(warehouses, profiles, formats) if s["profile"]}
+        return self._kept(("tills", site), read, fresh)
+
+    def open(self, body: dict) -> dict:
+        late = False
+        for site in self.store.sites() if self.app else [self.site]:
+            secrets, door = self.page_door(site)
+            for secret in secrets:
+                payload, why = session.read_context(body.get("ctx"), secret, self.now())
+                late = late or why == "late"
+                if not payload:
+                    continue
+                user = payload.get("user")
+                if not isinstance(user, str) or not user or user == "Guest":
+                    return {"state": "no_user"}
+                if door is None:
+                    return {"state": "not_set_up", "why": NOT_SET_UP}
+                return {"state": "open", "t": session.make_session(secret, site, user, self.now()), "user": user,
+                        "lang": payload.get("lang") or "en", "theme": payload.get("theme"),
+                        "stores": sorted(self.tills(door, site, fresh=True))}
+        return {"state": "late" if late else "unknown"}
+
+    def session(self, body: dict) -> tuple[str, str, object]:
+        """(site, user, door) of a call's own session, checked; else the page is told what to do."""
+        token = body.get("t")
+        claims = session.session_claims(token)
+        secrets, door = self.page_door(claims["s"]) if claims else ([], None)
+        if not any(session.session_holds(token, s) for s in secrets) or self.now() > claims["x"]:
+            raise _Answer({"state": "late", "why": LATE})
+        if door is None:
+            raise _Answer({"state": "not_set_up", "why": NOT_SET_UP})
+        return claims["s"], claims["u"], door
+
+    def prices(self, door, store: dict, codes: list, today: datetime.date) -> tuple[dict, dict, str, object]:
+        """(the items, their units' sizes, the till's currency, and ``price(item, unit)``): the till's price for one of the
+        unit before promotions, 0 when the till has none, None when the app cannot be sure of it (``slp.sure``)."""
+        items = {i["name"]: i for i in self.chunked(door, "Item", slp.ITEM_FIELDS, [], "name", codes)}
+        every = sorted({*items, *(i["variant_of"] for i in items.values() if i.get("variant_of"))})
+        on = [["price_list", "=", store["price_list"]]]
+        sizes, rows, own, (till, currency) = together([
+            lambda: self.chunked(door, "UOM Conversion Detail", ["parent", "uom", "conversion_factor"], [], "parent", every,
+                                 parent="Item"),
+            lambda: self.chunked(door, "Item Price", slp.PRICE_FIELDS, on + slp.GENERAL, "item_code", every),
+            lambda: self.chunked(door, "Item Price", slp.OWN_FIELDS, on + [["customer", "=", store["walk_in"]]], "item_code",
+                                 every) if store["walk_in"] else [],
+            lambda: self.till_prices(door, store["profile"], sorted(items)),
+        ])
+        factors = {(f.get("parent"), f.get("uom")): f.get("conversion_factor") for f in sizes}
+        rows, own = slp.by_item(rows), slp.by_item(own)
+
+        def price(code: str, unit: str):
+            item = items.get(code)
+            if not item or int(item.get("disabled") or 0) or int(item.get("has_variants") or 0):
+                return 0
+            mine = own.get(code, []) + own.get(item.get("variant_of") or "", [])
+            if not slp.sure(item, unit, till, rows, mine, factors, today, currency):
+                return None
+            return round(slp.money(slp.price_of(item, unit, till, rows, factors, today)), 4)
+        return items, factors, currency, price
+
+    def look(self, door, site: str, store: dict, code: str, picked: bool = False) -> dict | None:
+        """What a scanned code names, with the till's price for each unit the till sells it in: a barcode, a serial number or
+        a lot (the site's own lookup), else the code as an item's own (``picked`` from a search by name: only that). None
+        when it names nothing."""
+        hit = {} if picked else door.call("scan_barcode", {"search_value": code})
+        name = hit.get("item_code") or code
+        items, factors, currency, price = self.prices(door, store, [name], self.site_now(door, site).date())
+        if not items:
+            return None
+        (item,) = items.values()
+        stock = item.get("stock_uom") or ""
+        one = int(item.get("has_serial_no") or 0) or int(item.get("custom_is_weighted_item") or 0)       # sold in its stock unit alone
+        units = [stock] + sorted(u for c, u in factors if c == item["name"] and u != stock and not one)
+        tap = slp.tap_unit(item, factors)
+        return {"item": item["name"], "item_name": (item.get("item_name") or item["name"])[:140], "scanned": code,
+                "lot": int(bool(hit.get("batch_no"))), "off": int(item.get("disabled") or 0), "currency": currency, "decimals": shelf.decimals(currency),
+                "unit": hit.get("uom") if hit.get("uom") in units else tap,
+                "units": [{"unit": u, "price": price(item["name"], u)} for u in units]}
+
+    def find(self, door, site: str, store: dict, body: dict) -> dict:
+        code, item, text = (shelf.scan_text(body.get(k)) for k in ("code", "item", "text"))
+        if code or item:
+            got = self.look(door, site, store, item or code, picked=bool(item))
+            return {"state": "ok", "item": got} if got else {"state": "not_found", "why": NOT_FOUND}
+        if not text:
+            return _refused("Scan the label, or type the item's name.")
+        like = f"%{text}%"
+        rows = door.rows("Item", ["name", "item_name"], [["disabled", "=", 0], ["is_sales_item", "=", 1], ["has_variants", "=", 0]],
+                         or_filters=[["item_name", "like", like], ["name", "like", like]], limit=SEARCH_MAX, order_by="item_name asc")
+        return {"state": "ok", "items": [{"item": r["name"], "item_name": r.get("item_name") or r["name"]} for r in rows]}
+
+    def round_of(self, door, key: str, user: str, store: str, at: datetime.datetime) -> dict:
+        """The person's round by the page's own key, made at its first check."""
+        def read():
+            return door.rows(shelf.ROUND, ["name", "done_at"], [["client_key", "=", key], ["store", "=", store], ["checked_by", "=", user]])
+        found = read()
+        if found:
+            return found[0]
+        try:
+            return door.insert(shelf.ROUND, {"client_key": key, "store": store, "checked_by": user,
+                                             "started_at": at.strftime("%Y-%m-%d %H:%M:%S"), "day": at.date().isoformat()})
+        except TenantError as e:
+            found = read() if e.kind in TWICE else []            # two checks of a new round at once
+            if not found:
+                raise
+            return found[0]
+
+    def save(self, door, site: str, user: str, store: dict, body: dict) -> dict:
+        key, rnd, answer = body.get("key"), body.get("round"), body.get("answer")
+        if not all(isinstance(k, str) and 8 <= len(k) <= 64 and k.replace("-", "").isalnum() for k in (key, rnd)) or answer not in shelf.ANSWERS:
+            return _refused(OPEN_AGAIN)
+        back, now = bool(body.get("taken_back")), self.site_now(door, site)
+        at = shelf.checked_at(body.get("at"), now)
+        this = self.round_of(door, rnd, user, store["name"], at)
+        kept = lambda: door.rows(shelf.CHECK, ["name"] + CHECK_OUT, [["client_key", "=", key]])     # noqa: E731
+        if back:
+            for old in kept():
+                if this.get("done_at"):
+                    return _refused(IS_DONE)
+                door.update(shelf.CHECK, old["name"], {"taken_back": 1})
+                return {"state": "saved", "check": dict({k: old.get(k) for k in CHECK_OUT}, taken_back=1)}
+        label = shelf.typed_price(body.get("price")) if answer == shelf.WRONG else 0.0
+        seen = {"item": shelf.scan_text(body.get("item")), "item_name": str(body.get("item_name") or "")[:140],
+                "unit": shelf.scan_text(body.get("unit")), "currency": shelf.scan_text(body.get("currency"))}
+        till = body.get("till")
+        if not seen["item"] or till is None:                     # made with no signal: its price is the till's of now
+            code = seen["item"] or shelf.scan_text(body.get("scanned"))
+            got = self.look(door, site, store, code, picked=bool(seen["item"])) if code else None
+            if got is None:
+                return _refused("No item with this code.")
+            unit = seen["unit"] if seen["unit"] in [u["unit"] for u in got["units"]] else got["unit"]
+            seen, till = dict({k: got[k] for k in ("item", "item_name", "currency")}, unit=unit), next(
+                u["price"] for u in got["units"] if u["unit"] == unit)
+        elif isinstance(till, bool) or not isinstance(till, (int, float)):
+            till = None                                          # the page was told the app cannot tell
+        check = dict(seen, shelf_check=this["name"], store=store["name"], checked_by=user, client_key=key,
+                     checked_at=at.strftime("%Y-%m-%d %H:%M:%S"), scanned=shelf.scan_text(body.get("scanned")),
+                     taken_back=int(back), **shelf.judge(answer, till, label, seen["currency"]))
+        again = bool(this.get("done_at")) and not back and not kept()
+        if again:                                                # made before Done and sent after it: the round is added up again
+            door.update(shelf.ROUND, this["name"], {"done_at": None})
+        try:
+            door.insert(shelf.CHECK, check)
+        except TenantError as e:
+            if e.kind == "LinkValidationError":
+                return _refused("This item is not in iVendNext any more.")
+            old = kept() if e.kind in TWICE else []              # sent before, its answer lost: kept once
+            if not old:
+                raise
+            check = old[0]
+            if back and not int(check.get("taken_back") or 0):   # taken back while its own save was on its way
+                door.update(shelf.CHECK, check["name"], {"taken_back": 1})
+                check["taken_back"] = 1
+        return {"state": "saved", "check": {k: check.get(k) for k in CHECK_OUT}, "again": int(again)}
+
+    def _claim(self, name: str, take: bool = True) -> bool:
+        """Take (or free) a round, so that two calls never add one up at once: in the shops' table for a function's copies,
+        in this process for one retailer's."""
+        if self.app:
+            return self.store.claim(name, self.now(), CLAIM_S) if take else self.store.delete(name)
+        with self._lock:
+            if not take:
+                self._claims.discard(name)
+            elif name in self._claims:
+                return False
+            self._claims.add(name) if take else None
+            return True
+
+    def finish(self, door, site: str, store: dict | None, name: str, wait_s: float = 0) -> dict | None:
+        """Add up a round: its figures, one label list of the wrong and missing labels its earlier lists do not hold, and the
+        time it was done. None while another call is at it for longer than ``wait_s``."""
+        claim, end = f"round|{site}|{name}", self.clock() + wait_s
+        while not self._claim(claim):
+            if self.clock() >= end:
+                return None
+            self.sleep(0.5)
+        try:
+            checks = door.rows(shelf.CHECK, ["name"] + CHECK_OUT, [["shelf_check", "=", name]])
+            out, want = shelf.tally(checks), shelf.wanted(checks)
+            names = {c["item"]: c.get("item_name") for c in checks if c.get("item")}
+            lists = [r["name"] for r in door.rows(slp.LIST, ["name"], [[shelf.LIST_FIELD, "=", name]])] if want else []
+            held: dict = {}
+            for r in self.chunked(door, slp.DETAIL, ["parent", "item", "uom", "quantity_to_print"], [], "parent", lists, parent=slp.LIST):
+                pair = (r.get("item"), r.get("uom") or "")
+                held[pair] = held.get(pair, 0) + int(r.get("quantity_to_print") or 0)
+            now, prices, currency = self.site_now(door, site), {}, ""
+            if want and store:
+                _, _, currency, price = self.prices(door, store, sorted({c for c, _ in want}), now.date())
+                prices = {pair: price(*pair) for pair in want}
+            rows, left = shelf.to_print(want, prices if store else {p: None for p in want}, held, currency)
+            if rows and store and store["format"]:
+                codes = slp.by_item(self.chunked(door, "Item Barcode", ["parent", "barcode", "uom"], [], "parent",
+                                                 sorted({c for c, _ in rows}), parent="Item"), "parent")
+                door.insert(slp.LIST, shelf.round_list(store, [
+                    {"item": c, "description": (names.get(c) or c)[:slp.DESC_MAX], "uom": u, "quantity_to_print": n,
+                     "price": p, "bar_code": slp.barcode_of(codes, c, u)} for (c, u), (p, n) in sorted(rows.items())], name))
+                held = {**held, **{pair: held.get(pair, 0) + n for pair, (_, n) in rows.items()}}
+                rows = {}
+            out.update(labels=sum(held.values()), note=shelf.note_of(left, names, bool(rows)))
+            door.update(shelf.ROUND, name, dict(out, done_at=now.strftime("%Y-%m-%d %H:%M:%S")))
+            return dict(out, no_format=int(bool(rows)))
+        finally:
+            self._claim(claim, take=False)
+
+    def done(self, door, site: str, user: str, store: dict, body: dict) -> dict:
+        found = door.rows(shelf.ROUND, ["name"], [["client_key", "=", str(body.get("round") or "")], ["store", "=", store["name"]],
+                                                  ["checked_by", "=", user]])
+        if not found:
+            return _refused("No label is checked in this round yet.")
+        # the store as it is now: a label format set a minute ago counts
+        out = self.finish(door, site, self.tills(door, site, fresh=True).get(store["name"]), found[0]["name"], wait_s=8)
+        return {"state": "done", "round": out} if out else {"state": "unavailable", "why": UNREACHABLE}
+
+    def end_rounds(self, door, site: str) -> int:
+        """End each round nobody ended, two hours after its last check arrived. A site on a version with no shelf checks has
+        none, and a round that fails stops neither the others nor the price lists."""
+        ended = 0
+        try:
+            rounds = door.rows(shelf.ROUND, ["name", "store", "creation"], [["done_at", "is", "not set"]])
+            if not rounds:
+                return 0
+            last = {r["shelf_check"]: r["last"] for r in self.chunked(door, shelf.CHECK, ["shelf_check", "max(creation) as last"], [],
+                                                                      "shelf_check", [r["name"] for r in rounds], group_by="shelf_check")}
+            over = self.site_now(door, site).replace(tzinfo=None) - datetime.timedelta(seconds=shelf.ROUND_ENDS_S)
+            tills = self.tills(door, site, fresh=True)
+        except TenantError as e:
+            if e.code not in NO_CHECKS:
+                print(json.dumps({"rounds_failed": str(e)}), flush=True)
+            return 0
+        for r in rounds:
+            if (slp.when(last.get(r["name"]) or r["creation"]) or over) > over:
+                continue
+            try:
+                ended += bool(self.finish(door, site, tills.get(r["store"]), r["name"]))
+            except (TenantError, dynamo.StoreError) as e:
+                print(json.dumps({"round_failed": r["name"], "error": str(e)}), flush=True)
+        return ended
+
+    def api(self, verb: str, raw: bytes) -> tuple[int, dict]:
+        try:
+            body = json.loads(raw or b"{}")
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return 400, {"state": "unknown"}
+        try:
+            if verb == "open":
+                return 200, self.open(body)
+            site, user, door = self.session(body)
+            store = self.tills(door, site).get(body.get("store")) if isinstance(body.get("store"), str) else None
+            if store is None:
+                return 200, _refused(NO_STORE)
+            if verb == "find":
+                return 200, self.find(door, site, store, body)
+            return 200, (self.save if verb == "save" else self.done)(door, site, user, store, body)
+        except _Answer as a:
+            return 200, a.args[0]
+        except shelf.Refusal as e:
+            return 200, _refused(str(e))
+        except TenantError as e:
+            print(json.dumps({"page": verb, "error": str(e), "kind": e.kind}), flush=True)
+            if e.kind == "PermissionError" or e.code in (401, 403):
+                return 200, {"state": "not_set_up", "why": REFUSED}
+            return 503, {"state": "unavailable", "why": UNREACHABLE}
+
+    def page_test(self, headers, raw: bytes) -> tuple[int, dict]:
+        """The site's test call to the page: checked with the page's secret, answered without reading anything."""
+        site = shops.site_of(headers.get(shops.SITE_HEADER)) if self.app else self.site
+        stamp, sig = headers.get("X-iVendNext-Timestamp") or "", headers.get("X-iVendNext-Signature") or ""
+        for s in self.page_door(site or "")[0]:
+            want = base64.b64encode(hmac.new(s.encode(), f"{stamp}.".encode() + (raw or b""), hashlib.sha256).digest()).decode()
+            if stamp and hmac.compare_digest(want, sig):
+                return testcall.answer("desk")
+        return 401, {"error": "the signature does not match"}
+
     def pass_all(self, seconds: float = 900) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
         out = {}
@@ -388,7 +811,8 @@ class Service:
         for site in (claimed.sites() if claimed else [self.site]):
             try:
                 door = self.door(site, claimed)
-                out[site] = self.pass_site(door) if door else {"state": "not_set_up"}
+                ended = self.end_rounds(door, site) if door else 0          # its own failure never stops the price lists
+                out[site] = dict(self.pass_site(door), **({"rounds": ended} if ended else {})) if door else {"state": "not_set_up"}
             except TenantError as e:
                 out[site] = {"error": str(e)}
             finally:
@@ -401,9 +825,21 @@ class Service:
         """Every call: (status, body, headers). The web server and the function entry both use it."""
         path = path.split("?", 1)[0]
         if method == "GET":
-            return _json(200, {"ok": 1, "zones": zones_ok()}) if path == "/health" else _json(404, {"error": "not found"})
-        if method == "POST" and self.app and path in (shops.CONNECT, shops.DISCONNECT):
-            return _json(*shops.handle(self.store, self.app, path, headers, raw))
+            if path == "/health":
+                return _json(200, {"ok": 1, "zones": zones_ok()})
+            if path == PAGE or path.startswith(PAGE + "/"):
+                fname, ctype = STATIC.get(path[len(PAGE):].lstrip("/"), ("", ""))
+                if fname:
+                    with open(os.path.join(HERE, fname), "rb") as f:
+                        return 200, f.read(), {"Content-Type": ctype, "Content-Security-Policy": CSP, "Cache-Control": "no-cache",
+                                               "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"}
+        if method == "POST":
+            if self.app and path in (shops.CONNECT, shops.DISCONNECT):
+                return _json(*shops.handle(self.store, self.app, path, headers, raw))
+            if path.rstrip("/") == PAGE and testcall.is_test(headers):
+                return _json(*self.page_test(headers, raw))
+            if path.startswith("/slp/api/") and path[len("/slp/api/"):] in API:
+                return _json(*self.api(path[len("/slp/api/"):], raw))
         return _json(404, {"error": "not found"})
 
 
@@ -416,7 +852,7 @@ def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[i
     """One call, and one log line (the route, the status and the time; never the body or a key)."""
     t0 = time.monotonic()
     code, body, hdrs = svc.handle(method, path, headers, raw)
-    print(json.dumps({"route": path.split("?", 1)[0][:20], "status": code,
+    print(json.dumps({"route": path.split("?", 1)[0][:24], "status": code,
                       "ms": int((time.monotonic() - t0) * 1000)}), flush=True)
     return code, body, hdrs
 
@@ -428,7 +864,7 @@ def make_server(svc: Service, port: int):
         def _answer(self, method: str):
             raw = b""
             if method == "POST":
-                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                raw = self.rfile.read(min(int(self.headers.get("Content-Length") or 0), BODY_MAX))
             code, body, hdrs = handle(svc, method, self.path, self.headers, raw)
             self.send_response(code)
             for k, v in hdrs.items():
