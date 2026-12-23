@@ -23,6 +23,7 @@ W = "test_recall.Worklist."
 Q = "test_recall.Quarantine."
 D = "test_recall.Disposal."
 H = "test_handed_over."
+B = "test_what_comes_back."
 
 CANARIES = [
     # the lot fence
@@ -45,7 +46,7 @@ CANARIES = [
      H + "HandedOver.test_h10_paid_and_not_collected_yet"),
     ("an invoice that moves no stock moves none", S, '[["update_stock", "=", 0]]', '[["update_stock", "=", 9]]',
      H + "HandedOver.test_h12_paid_and_refunded_before_it_was_collected"),
-    ("the packs to carry by hand are said", C, '    if kept:\n        words.append("Reserved', '    if False:\n        words.append("Reserved',
+    ("the packs to carry by hand are said", C, '        if kept:\n            words.append("Reserved', '        if False:\n            words.append("Reserved',
      H + "HandedOver.test_h14_one_item_taken_now_and_another_collected_later"),
     ("a store with a pack given back today is not done", S, "                if q <= 1e-9 and store not in waits:", "                if q <= 1e-9:",
      H + "HandedOver.test_h13_given_back_on_a_day_still_open_is_asked_for_after_the_close"),
@@ -64,7 +65,7 @@ CANARIES = [
      H + "Clock.test_k2_a_date_a_person_typed_stays"),
     ("an earlier notice's dates are the app's only when both are one class's", C, " == have[:2]), ", " or True), ",
      H + "Clock.test_k6_a_notice_an_earlier_version_pressed"),
-    ("what the app wrote is kept from the first press", C, 'return dict(out, worked_out="|".join(mine))', 'return dict(out, **({"worked_out": "|".join(mine)} if "worked_out" in notice else {}))',
+    ("what the app wrote is kept from the first press", C, 'return dict(out, worked_out="|".join(mine))', 'return dict(out, **({"worked_out": "|".join(mine)} if notice.get("worked_out") else {}))',
      H + "Clock.test_k1_a_corrected_class_and_received_time_change_what_the_app_wrote"),
     ("a long list is cut to the site's request line", S, "        if cur and n + w > size:", "        if False:",
      H + "EveryAddress.test_a1_a_wide_recall"),
@@ -229,7 +230,7 @@ CANARIES = [
      Q + "test_q3b_a_till_return_on_an_open_day_is_not_moved"),
     ("a lot not blocked again is said even when the transfer failed", S, "            if unblocked:                       # the one thing", "            if False:                       # the one thing",
      Q + "test_q4e_a_lot_not_blocked_again_is_said_even_when_the_transfer_failed"),
-    ("the problems come first", C, "    if moved:\n        entries", "    if False:\n        entries",
+    ("the problems come first", C, "        if moved:\n            entries", "        if False:\n            entries",
      Q + "test_q1_each_stores_stock_moves_to_quarantine_and_the_lot_stays_blocked"),
     ("of several, the store's own parent", C, '    if len(same) > 1 and me.get("parent_warehouse"):', "    if False:",
      Q + "test_q6b_of_a_companys_quarantine_stores_the_one_under_the_stores_own_parent_is_used"),
@@ -280,7 +281,7 @@ CANARIES = [
      D + "test_p2_a_second_press_makes_no_second_record_while_its_stock_entry_is_not_made"),
     ("one record per quarantine store", C, "            out.setdefault(store, []).append(", "            out.setdefault(\"\", []).append(",
      D + "test_p3_each_quarantine_store_gets_its_own_record_for_its_own_stores_disposal_check"),
-    ("only quarantine stock is disposed of", S, ".items() if k[0] in q_stores}\n        if not held:", ".items()}\n        if not held:",
+    ("only quarantine stock is disposed of", S, "in stock.items() if k[0] in q_stores}", "in stock.items()}",
      D + "test_p4_before_the_move_nothing_is_prepared_and_the_next_step_is_named"),
     ("a line with no count is never issued", C, "        problems.append(\"no line has a count above 0\")", "        pass",
      D + "test_i5_a_line_counted_0_is_left_out_and_a_record_with_no_count_is_never_issued"),
@@ -310,6 +311,39 @@ CANARIES = [
      '        if path in ROUTES:\n            return self.call(ROUTES[path], headers, raw)\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path in ROUTES:\n            return self.call(ROUTES[path], headers, raw)\n',
      "test_recall.TestCall.test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404"),
+    # what comes back beside what is used (test_what_comes_back.py)
+    ("a lot is saved with no answer", S, '                    door.save("Batch", lot, {"disabled": 1, "modified": b.get("modified")})', '                    door._call("PUT", f"Batch/{lot}", {"disabled": 1, "modified": b.get("modified")})',
+     B + "Save.test_s5_the_service_has_no_other_way_to_change_a_record"),
+    ("the notice's customers stay on the site", S, '["*"], [["name", "=", name]])\n        if not got:', '["*"], [["name", "=", name]]) and [door.doc(recall.t("Recall Notice"), name)]\n        if not got:',
+     B + "Notice.test_n1_no_press_reads_the_notice_with_its_customers"),
+    ("a notice that is gone is not written", S, "        if not got:\n            raise TenantError(\"GET Recall Notice", "        if not got:\n            return {}\n            raise TenantError(\"GET Recall Notice",
+     B + "Notice.test_n2_a_notice_that_is_gone_is_no_answer_of_success"),
+    ("a refusal answered 200 is a refusal", S, "        if failed:\n            kinds", "        if False:\n            kinds",
+     B + "Save.test_s2_a_refusal_answered_200_has_the_code_and_kind_of_a_refusal"),
+    ("a save with no such answer is not taken for saved", S, "        if not isinstance(failed, list):", "        if False:",
+     B + "Save.test_s4_a_save_with_no_such_answer_is_not_taken_for_saved"),
+    ("a record another save holds is tried again", S, " and kind not in BUSY", "",
+     B + "Save.test_s3_a_record_held_by_another_save_is_no_refusal_of_this_one"),
+    ("a missing right keeps its code", S, "KIND_CODES.get(kind, 417 if said else 500)", "417 if said else 500",
+     B + "Save.test_s2_a_refusal_answered_200_has_the_code_and_kind_of_a_refusal"),
+    ("nothing left asks for no move", S, "        if stock and not held:", "        if not held:",
+     B + "Notice.test_n3_all_destroyed_the_answer_names_the_stock_entry_not_a_move"),
+    ("some left in a store asks for the move", S, "        if stock and not held:", "        if False:",
+     B + "Notice.test_n5_some_still_in_a_store_after_a_disposal_asks_for_the_move"),
+    ("packs given back today are not nothing", C, "    if back:\n        return message(\"Prepare the disposal\"", "    if False:\n        return message(\"Prepare the disposal\"",
+     B + "Notice.test_n4b_given_back_on_an_open_day_waits_for_its_close"),
+    ("many stores never cut off what to press", C, "    while most and k > 1", "    while False and k > 1",
+     B + "Chain.test_c6_many_lots_and_many_stores_never_cut_off_what_to_press"),
+    ("the recall's own notice is read", S, '["*"], [["name", "=", name]])', '["*"], [])',
+     B + "Notice.test_n1b_the_right_notice_is_read_and_nothing_a_person_wrote_is_lost"),
+    ("the notice is read with every field of its own", S, '["*"], [["name", "=", name]])', '["name", "modified"], [["name", "=", name]])',
+     B + "Notice.test_n1b_the_right_notice_is_read_and_nothing_a_person_wrote_is_lost"),
+    ("a lot the shop refuses to block is said", S, "                        outcome = \"refused\"", "                        pass",
+     RC + "test_r9b_a_lot_the_shop_will_not_let_the_app_block_is_said"),
+    ("what a person carries by hand keeps its names", C, """+ few([f"{s} {units(q)}" for s, q in sorted(kept.items())], "; ", most) + ".")""", """+ packs(kept) + ".")""",
+     B + "Chain.test_c2_what_a_person_does_by_hand_keeps_its_first_names"),
+    ("a chain's answer is counts where the names do not fit", C, "        if len(body) > BODY_MAX:", "        if False:",
+     B + "Chain.test_c1_thirty_stores_moved_some_waiting_for_the_close"),
 ]
 
 

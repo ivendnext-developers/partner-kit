@@ -40,7 +40,7 @@ class Recall(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
         put = [w for w in self.shop.writes if w[1] == "Batch"]
-        self.assertEqual(put, [("update", "Batch", "AMOX-A", {"disabled": 1, "modified": "2026-10-20 10:00:00.000001"})])
+        self.assertEqual(put, [("save", "Batch", "AMOX-A", {"disabled": 1, "modified": "2026-10-20 10:00:00.000001"})])
         self.assertEqual(out["message"]["level"], "success")
         self.assertTrue(out["refresh"])
         self.assertIn("Blocked 1 lot.", out["message"]["body"])
@@ -137,6 +137,13 @@ class Recall(unittest.TestCase):
         self.assertEqual((front["qty_found"], front["status"], front["qty_quarantined"]), (0, "Done", 9))
         self.assertEqual(sum(1 for w in self.shop.writes if w[0] == "create" and w[1] == dt), 2)
 
+    def test_r9b_a_lot_the_shop_will_not_let_the_app_block_is_said(self):
+        self.shop.fail_reblock = {"AMOX-A"}
+        code, out = self.press(["AMOX-A"])
+        self.assertEqual((self.shop.lots["AMOX-A"]["disabled"], out["message"]["level"]), (0, "warning"))
+        self.assertIn(f"1 {recall.OUTCOME_WORDS['refused']}", out["message"]["body"])
+        self.assertEqual(self.notice()["lots"][0]["outcome"], recall.OUTCOME_WORDS["refused"])
+
     def test_r10_a_lot_changed_meanwhile_is_reported_and_not_written_over(self):
         self.shop.stale_lot = "AMOX-A"
         code, out = self.press(["AMOX-A"])
@@ -213,9 +220,8 @@ class Quarantine(unittest.TestCase):
         self.assertEqual((pr[FRONT]["qty_found"], pr[FRONT]["qty_quarantined"], pr[FRONT]["status"],
                           pr[FRONT]["done_on"]), (0, 9, "Done", "2026-10-22"))
         self.assertEqual((pr[DISP]["qty_found"], pr[DISP]["qty_quarantined"], pr[DISP]["status"]), (3, 32, "To do"))
-        self.assertEqual(out["message"]["body"], f"Moved 32 from {DISP}, 9 from {FRONT} into {QUAR} (MAT-STE-00001). Sold "
-                                                 f"on a till day still open, so left in place: {DISP} 3. Press again after "
-                                                 "the day's close.")
+        self.assertEqual(out["message"]["body"], f"Sold on a till day still open, so left in place: {DISP} 3. Press again after "
+                                                 f"the day's close. Moved 32 from {DISP}, 9 from {FRONT} into {QUAR} (MAT-STE-00001).")
 
     def test_q2_a_second_press_moves_nothing_more_and_after_the_close_settles_the_store(self):
         self.move()
@@ -234,7 +240,7 @@ class Quarantine(unittest.TestCase):
         self.shop.refuse_transfer = DISP
         code, out = self.move()
         self.assertEqual(out["message"]["level"], "warning")
-        self.assertIn(f"Not moved: {DISP}: the transfer was refused or not answered; press Move to quarantine again",
+        self.assertIn(f"Not moved: {DISP}, {FRONT}: the transfer was refused or not answered; press Move to quarantine again",
                       out["message"]["body"])
         self.assertEqual(self.shop.stock_entries, [])
         self.assertEqual(self.shop.lots["AMOX-A"]["disabled"], 1)
@@ -313,7 +319,7 @@ class Quarantine(unittest.TestCase):
         self.shop.warehouses["Quarantine 2 - ICG"] = "iStore"
         code, out = self.move()
         self.assertEqual(self.shop.stock_entries, [])
-        self.assertIn(f"{DISP}: name its quarantine store on its progress record", out["message"]["body"])
+        self.assertIn(f"{DISP}, {FRONT}: name a quarantine store on Recall store progress", out["message"]["body"])
         self.progress()[DISP]["quarantine_store"] = "Quarantine 2 - ICG"
         self.move()
         self.assertEqual([(r["s_warehouse"], r["t_warehouse"]) for b, _ in self.shop.stock_entries for r in b["items"]],
@@ -686,8 +692,6 @@ class Worklist(unittest.TestCase):
         self.assertEqual([recall.when_words(n) for n in (0, 1, 5)], ["Today", "Tomorrow", "In 5 days"])
         d = recall.date_of("2026-12-14")
         self.assertEqual([recall.when_words(0, d), recall.when_words(1, d)], ["Today, 14 Dec", "Tomorrow, 14 Dec"])
-        self.assertEqual(recall.worklist_words(1, 90, " in Front", 0),
-                         "1 lot expires within 90 days in Front. 0 lots have no expiry date.")
 
     def test_w2_a_narrower_window_and_one_store(self):
         self.press(window=10)
