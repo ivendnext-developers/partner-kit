@@ -38,7 +38,7 @@ class PageTest(unittest.TestCase):
 
     def test_it_takes_the_context_out_of_the_address_and_waits_for_a_scan(self):
         out = page([{"scan": "A"}], answers={"find": [found("A")]})
-        self.assertEqual((out["to"], out["applied"]), ("/cmp/", [{"mode": "dark"}]))
+        self.assertEqual((out["to"], out["applied"][0]), ("/cmp/", {"mode": "dark"}))
         self.assertEqual([s["verb"] for s in out["sent"]], ["open", "find", "with"])
         self.assertTrue(all(s["ctx"].endswith(".sig") for s in out["sent"]))
         self.assertEqual((out["sent"][1]["text"], out["sent"][1]["at"]), ("A", "chain.example.com"))
@@ -71,10 +71,23 @@ class PageTest(unittest.TestCase):
         steps = [{"scan": "A"}, {"off": 0}, {"answer": "late"}]
         self.assertEqual(self.heads(steps, find=[found("A")], **{"with": [{"hold": "late", "then": beside(col("B"))}]})[-1], [])
 
-    def test_two_scans_at_once_show_the_last_ones_answer(self):
+    def test_two_scans_at_once_show_both_items(self):
         out = page([{"scan": "A", "quick": 1}, {"scan": "B"}, {"answer": "slow"}], answers={"find": [{"hold": "slow", "then": found("A")}, found("B")]})
-        self.assertEqual(out["after"][-1]["head"], ["Item B"])
+        self.assertEqual(out["after"][-1]["head"], ["Item B", "Item A"])
         self.assertEqual((out["after"][0]["box"], out["after"][0]["note"]), ("", "Looking…"))      # ready before the answer
+
+    def test_an_earlier_scans_list_or_refusal_never_covers_a_later_item(self):
+        for old in ({"state": "ok", "items": [{"item": "P1", "item_name": "Phone one"}], "more": 0}, {"state": "not_found", "why": "No item with this code or name."}):
+            out = page([{"scan": "phone", "quick": 1}, {"scan": "B"}, {"answer": "slow"}], answers={"find": [{"hold": "slow", "then": old}, found("B")]})["after"][-1]
+            self.assertEqual((out["head"], out["pick"], out["note"]), (["Item B"], [], ""))
+
+    def test_an_answer_never_empties_what_is_being_typed(self):
+        out = page([{"scan": "A"}, {"type": "8801"}, {"answer": "slow"}], answers={"find": [{"hold": "slow", "then": found("A")}]})["after"][-1]
+        self.assertEqual((out["head"], out["box"]), (["Item A"], "8801"))
+
+    def test_a_tablets_keyboard_comes_up_only_for_a_tap_on_the_box(self):
+        out = page([{"scan": "A"}, {"press": 1}, {"scan": "B"}], answers={"find": [found("A"), found("B")]})["after"]
+        self.assertEqual([a["keyboard"] for a in out], ["none", "search", "none"])
 
     def test_a_column_is_taken_off(self):
         out = page([{"scan": "A"}, {"off": 1}], answers={"find": [found("A")], "with": [beside(col("B"), col("C"))]})
@@ -85,6 +98,12 @@ class PageTest(unittest.TestCase):
         b = found("B", details=[["battery", "9 h"], ["Weight", "250 g"], ["screen  Size", "6.6 in"]])
         rows = page([{"scan": "A"}, {"scan": "B"}], answers={"find": [a, b]})["after"][1]["rows"]
         self.assertEqual(rows[2:], [["Storage", "128 GB", "—"], ["Screen size", "6.1 in", "6.6 in"], ["Battery", "6 h", "9 h"], ["Weight", "—", "250 g"]])
+
+    def test_one_name_is_one_row_as_an_attribute_and_as_a_typed_line(self):
+        a = found("A", attributes=[["Storage", "128 GB"]], warranty=365, details=[["Battery", "6 h"]])
+        b = found("B", details=[["warranty", "2 years"], ["storage", "256 GB"], ["constructor", "Yes"]])
+        rows = page([{"scan": "A"}, {"scan": "B"}], answers={"find": [a, b]})["after"][1]["rows"]
+        self.assertEqual(rows[2:], [["Warranty", "365 days", "2 years"], ["Storage", "128 GB", "256 GB"], ["Battery", "6 h", "—"], ["constructor", "—", "Yes"]])
 
     def test_the_rows_and_the_words(self):
         a = found("A", price=1199, on_hand=3, warranty=365, details=[["Battery", "6 h"]])
@@ -112,7 +131,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual((out["after"][0]["pick"], out["after"][0]["help"]), (["Phone one", "Phone two"], "Pick the item:"))
         self.assertEqual((out["sent"][2]["item"], out["after"][1]["head"], out["after"][1]["pick"]), ("P2", ["Item P2"], []))
         more = page([{"scan": "phone"}], answers={"find": [dict(items, more=1)]})["after"][0]
-        self.assertEqual(more["help"], "Pick the item. These are the first 2: type more of the name to see others.")
+        self.assertEqual(more["help"], "Pick the item. These are the first 2. To see others, type the name again with one more word.")
 
     def test_what_was_typed_stays_when_nothing_is_found(self):
         out = page([{"scan": "galxy"}], answers={"find": [{"state": "not_found", "why": "No item with this code or name."}]})["after"][0]

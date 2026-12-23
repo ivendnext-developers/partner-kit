@@ -10,7 +10,10 @@
 
   function make(tag, cls, words) { var el = document.createElement(tag); if (cls) el.className = cls; if (words != null) el.textContent = String(words); el.dir = "auto"; return el; }
   function note(words) { $("note").textContent = words || ""; $("note").hidden = !words; }
-  function ready() { $("box").value = ""; $("box").focus(); }        /* the next scan or name goes into the box */
+  /* the cursor waits in the box for the next scan. The page puts it there with a tablet's keyboard down; a tap on the box
+     brings the keyboard up */
+  function wait() { $("box").inputMode = "none"; $("box").focus(); }
+  $("form").addEventListener("pointerdown", function () { if ($("box").inputMode === "none") { $("box").blur(); $("box").inputMode = "search"; } });
 
   /* ── what each row says ── */
   function money(col) {
@@ -21,27 +24,25 @@
   function key(name) { return String(name).replace(/\s+/g, "").toLowerCase(); }
 
   /* The rows under the names, in their order: price, on hand, warranty, the variants' own attributes, then the typed
-     details in the first column's order and the names only the others have. A row shows when a column has something in it. */
+     details in the first column's order and the names only the others have. A row shows when a column has something in it.
+     One name is one row, wherever each item has it: an attribute of one, a typed line of another. */
   function rows(cols) {
     var out = [{ name: "Price", values: cols.map(money), units: cols.map(function (c) { return c.unit ? "per " + c.unit : ""; }),
                  line: "List price. Offers, a customer's own price and any added tax are worked out at the till." }];
     if (cols.some(function (c) { return c.on_hand != null; }) && !cols.some(function (c) { return c.unread; }))
       out.push({ name: "On hand here", values: cols.map(function (c) { return c.on_hand == null ? "" : String(c.on_hand); }),
                  units: cols.map(function (c) { return c.on_hand != null && c.stock_unit ? c.stock_unit : ""; }) });
-    if (cols.some(function (c) { return c.warranty > 0; }))
-      out.push({ name: "Warranty", values: cols.map(function (c) { return c.warranty > 0 ? c.warranty + (c.warranty === 1 ? " day" : " days") : ""; }) });
+    var by = {}, order = [];
+    function set(i, name, value) {
+      var k = "row " + key(name);
+      if (!by[k]) { by[k] = { name: name, values: cols.map(function () { return ""; }) }; order.push(k); }
+      by[k].values[i] = by[k].values[i] || value;
+    }
+    cols.forEach(function (c, i) { if (c.warranty > 0) set(i, "Warranty", c.warranty + (c.warranty === 1 ? " day" : " days")); });
     ["attributes", "details"].forEach(function (kind) {
-      var by = {}, order = [];
-      cols.forEach(function (c, i) {
-        (c[kind] || []).forEach(function (pair) {
-          var k = key(pair[0]);
-          if (!Object.prototype.hasOwnProperty.call(by, k)) { by[k] = { name: pair[0], values: cols.map(function () { return ""; }) }; order.push(k); }
-          by[k].values[i] = pair[1];
-        });
-      });
-      order.forEach(function (k) { out.push(by[k]); });
+      cols.forEach(function (c, i) { (c[kind] || []).forEach(function (pair) { set(i, pair[0], pair[1]); }); });
     });
-    return out;
+    return out.concat(order.map(function (k) { return by[k]; }));
   }
 
   /* ── which columns ── */
@@ -81,17 +82,19 @@
     var t = $("table"), cols = state.columns, gaps = false;
     t.textContent = ""; t.hidden = !cols.length; $("missing").hidden = true;
     if (!cols.length) return;
-    var head = make("tr");
+    var head = make("tr"), names = make("tr", "cmp-names");
     cols.forEach(function (c) {
-      var th = make("th", "cmp-head"), off = make("button", "ivn-btn cmp-off", "×");
+      var td = make("td", "cmp-head"), th = make("th"), off = make("button", "ivn-btn cmp-off", "×");
       th.scope = "col";
       off.type = "button"; off.setAttribute("aria-label", "Take off " + c.item_name);
-      off.addEventListener("click", function () { state.columns = state.columns.filter(function (x) { return x !== c; }); note(""); draw(); ready(); });
-      th.appendChild(picture(c)); th.appendChild(make("span", "cmp-name", c.item_name));
+      off.addEventListener("click", function () { state.columns = state.columns.filter(function (x) { return x !== c; }); note(""); draw(); wait(); });
+      td.appendChild(picture(c)); td.appendChild(off); head.appendChild(td);
+      th.appendChild(make("span", "cmp-name", c.item_name));
       if (!(c.details || []).length) th.appendChild(make("span", "cmp-none", "No details entered for this item"));
-      th.appendChild(off); head.appendChild(th);
+      names.appendChild(th);
     });
-    t.appendChild(head);
+    t.appendChild(head); t.appendChild(names);
+    document.documentElement.style.setProperty("--cmp-top", $("form").offsetHeight + "px");      /* the names stay in sight under the box */
     rows(cols).forEach(function (r) {
       var name = make("tr"), vals = make("tr"), th = make("th", "cmp-row", r.name);
       th.colSpan = cols.length; name.appendChild(th); t.appendChild(name);
@@ -108,7 +111,7 @@
   }
   function choose(items, more) {
     var box = $("found"); box.textContent = ""; box.hidden = false;
-    box.appendChild(make("p", "ivn-help", more ? "Pick the item. These are the first " + items.length + ": type more of the name to see others." : "Pick the item:"));
+    box.appendChild(make("p", "ivn-help", more ? "Pick the item. These are the first " + items.length + ". To see others, type the name again with one more word." : "Pick the item:"));
     items.forEach(function (it) {
       var b = make("button", "ivn-btn cmp-pick"); b.type = "button";
       b.appendChild(make("span", "", it.item_name)); b.appendChild(make("span", "cmp-code", it.item));
@@ -130,10 +133,13 @@
       .then(function (a) { if (timer) clearTimeout(timer); return a; });
   }
   function look(ask) {
-    var turn = ++state.turn;                     /* a later scan wins: an answer that comes after it is dropped */
-    note("Looking…"); close(); ready();
+    var turn = ++state.turn;
+    note("Looking…"); close(); $("box").value = ""; wait();
     return post("find", ask).then(function (a) {
-      if (turn !== state.turn) return;
+      if (turn !== state.turn) {                  /* scanned again meanwhile: its item still counts, its words do not */
+        if (a.column) { put(a.column); draw(); }
+        return;
+      }
       if (a.state !== "ok") {
         note(a.why);
         if (ask.text && !$("box").value) { $("box").value = ask.text; $("box").select(); }     /* mend a letter, or scan over it */
@@ -142,7 +148,7 @@
       note("");
       if (a.items) { choose(a.items, a.more); return; }
       var alone = !state.columns.length;
-      put(a.column); draw(); ready();
+      put(a.column); draw(); $("box").focus();     /* never emptied here: the next name may be half typed */
       if (alone) return beside(a.column);
     });
   }
@@ -164,7 +170,7 @@
 
   /* A browser gives a framed page the cursor only once the page is touched: a tap anywhere on it will do, and so will a till
      that hands the page the cursor by itself. */
-  document.addEventListener("click", function (ev) { if (!ev.target.closest("button, input")) $("box").focus(); });
+  document.addEventListener("click", function (ev) { if (!ev.target.closest("button, input, label")) wait(); });
   window.addEventListener("focus", function () { if (document.activeElement === document.body) $("box").focus(); });
 
   function start() {
@@ -176,7 +182,7 @@
       var seen = JSON.parse(atob(state.ctx.split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
       if (window.ivnKit) ivnKit.applyTheme(seen.theme);
     } catch (e) { /* the page's own colors */ }
-    ready();
+    wait();
     return post("open", {}).then(function (a) { if (a.state === "open") state.at = a.at; else if (!state.turn) note(a.why); });
   }
   start();

@@ -35,7 +35,9 @@ Read the engine's report *Stock Projected Quantity* (`run_report`), one item and
 
 ## A page and the cursor
 
-A browser lets a page inside a frame take the cursor only once someone touches it. So a scan made the moment the page opens goes nowhere. Ask for a tap in the page's first line, take a tap anywhere on it, and put the cursor back in the box after every answer. After **Close** a scan sells again.
+A browser lets a page inside a frame take the cursor only once someone touches it. So a scan made the moment the page opens goes nowhere. Ask for a tap in the page's first line, take a tap anywhere on it, and put the cursor back in the box after every answer. After **Close** a scan sells again. On a tablet, put the cursor there with `inputMode` *none*, and set it to *search* when the box itself is tapped, or the keyboard covers the page after every scan.
+
+Two scans can follow each other faster than your server answers. Let the later one own the page's words, and still show the item of the earlier one.
 
 ## The retailer switches the key on
 

@@ -26,14 +26,15 @@ ivn new acme_compare --from s86
 
 ## How it lines items up
 
-- **A line** is split at its first colon. A line with no value is skipped (a supplier's sheet has gaps); a line with no colon (*Water resistant*) reads *Yes*. One name typed twice shows both values.
-- **Names match** whatever their capitals and spaces. *Display* and *Screen size* are two names, so two rows, each with a dash.
+- **A line** is split at its first colon, or at the tab between two cells pasted from a sheet. A line with no value is skipped (a supplier's sheet has gaps); a line with no colon (*Water resistant*) reads *Yes*. One name typed twice shows both values.
+- **Names match** whatever their capitals and spaces, and one name is one row: *Storage* as an attribute of one phone stands beside *Storage* typed on another. *Display* and *Screen size* are two names, so two rows, each with a dash.
 - **A variant takes from its template** what it does not have: the picture, the details, the alternatives. Its own line of the same name replaces the template's. A line named as one of its attributes (*Storage*) is left out, because the attribute is shown.
+- **The warranty** is the item's own *Warranty Period (in days)*. On a site that copies it from templates (*Item Variant Settings*, on by default), each save of a template writes its warranty over the variants', an empty one too: type it on the template.
 - **The alternatives** are the retailer's own **Item Alternative** rows, both ways for a two-way row, in the till's order: the higher match factor, then more on hand, then the item code.
 - **On hand here** is the till's own figure: the shelf, less what the tills sold today and the site has not booked, less what orders hold.
 - **The price** is the till's own list price for the unit a tap rings. Offers, a customer's own price and any added tax are worked out at the till, and the page says so.
 
-`cmp.py` is all of it but the reads, about 60 lines.
+`cmp.py` holds the rules for the lines, the stock and the alternatives; `service/page.js` holds the rows and which columns show.
 
 ## What to change
 
@@ -50,7 +51,7 @@ More: the [recipe](../../recipes/compare_items.md).
 
 1. **Details to compare** on the items (an Item Manager). To load many, import items with that column; whoever imports needs both roles, System Manager and Item Manager.
 2. For items that open together, **Allow Alternative Item** on each, then an **Item Alternative** row, with **Match Factor** to order them. A row from a template serves its variants; the alternative must be an item, not a template.
-3. In **POS Studio**, the till theme the stores use: **Compare** under **Apps**. An install does not switch a page's key on.
+3. In **POS Studio**, open the till theme the stores use, tick **Compare** under **Apps** and save; each till shows the key at its next sign-in. An install does not switch a page's key on. A theme that came with the till cannot be changed: **Save as a new theme** first, then **Apply to…** for the POS Profiles.
 
 A partner running the service for one retailer sets `IVN_PAGE_SECRET`, handed back at install as `pp_cmp:sub:compare`.
 

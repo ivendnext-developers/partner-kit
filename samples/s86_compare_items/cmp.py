@@ -5,11 +5,15 @@ alternatives open beside the item scanned, and in which order."""
 
 from __future__ import annotations
 
+import re
+import unicodedata
+
 PREFIX = "PP CMP"
 SHOWN_MAX = 3                      # columns on the page
 SCAN_MAX = 140                     # an item's code may be this long
 WORDS_MAX = 8
 YES = "Yes"
+AFTER_NAME = re.compile("[:\uff1a\t]")      # a colon, a full-width one, or the tab between two cells pasted from a sheet
 
 
 def use_prefix(prefix: str) -> None:
@@ -33,7 +37,7 @@ def num(value) -> float:
 def typed(value) -> str | None:
     """What was scanned or typed in the page's box; None when it is nothing usable."""
     s = value.strip() if isinstance(value, str) else ""
-    return s if 0 < len(s) <= SCAN_MAX and s.isprintable() else None
+    return s if 0 < len(s) <= SCAN_MAX and not any(unicodedata.category(c) == "Cc" for c in s) else None
 
 
 def words(text: str) -> list[str]:
@@ -47,12 +51,13 @@ def key(name) -> str:
 
 
 def details(text) -> list[tuple[str, str]]:
-    """The lines a retailer typed, as (name, value): the name stands before the first colon. A line with no value is
+    """The lines a retailer typed, as (name, value): the name stands before the first colon (or the tab
+    of two pasted cells). A line with no value is
     left out (a supplier's sheet has gaps); a line with no colon reads *Yes*; one name typed twice has both values."""
     out: dict[str, tuple[str, list[str]]] = {}
     for line in str(text or "").splitlines():
-        name, colon, value = (" ".join(p.split()) for p in line.partition(":"))
-        value = value if colon else YES
+        name, *rest = (" ".join(p.split()) for p in AFTER_NAME.split(line, maxsplit=1))
+        value = rest[0] if rest else YES
         if not name or not value:
             continue
         values = out.setdefault(key(name), (name, []))[1]
@@ -76,12 +81,12 @@ def warranty(value) -> int:
     return int(s) if s.isascii() and s.isdigit() and len(s) <= 6 else 0
 
 
-def unit_of(item: dict) -> str:
-    """The unit a tap on the item rings at the till: its Default Sales UoM, else its stock unit (as a weighed or a
-    serial-numbered item always is)."""
+def unit_of(item: dict, table=None) -> str:
+    """The unit a tap on the item rings at the till: its Default Sales UoM when the item's own unit table (``table``, the
+    units in it) has it, else its stock unit, as a weighed or a serial-numbered item and a set always is."""
     stock, sales = item.get("stock_uom") or "", (item.get("sales_uom") or "").strip()
-    whole = int(item.get("has_serial_no") or 0) or int(item.get("custom_is_weighted_item") or 0)
-    return stock if whole or not sales else sales
+    whole = int(item.get("has_serial_no") or 0) or int(item.get("custom_is_weighted_item") or 0) or not int(item.get("is_stock_item") or 0)
+    return stock if whole or not sales or (table is not None and sales not in table) else sales
 
 
 def on_hand(actual, sold, reserved) -> float:

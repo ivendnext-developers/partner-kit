@@ -22,7 +22,10 @@ body.cmp { margin: 0; background: var(--ivn-surface); color: var(--ivn-text); fo
   border-block-start: 1px solid var(--ivn-border); }
 .cmp-table td { padding-block: 2px var(--ivn-s2); font-size: 1rem; font-weight: 600; }
 .cmp-table td.cmp-line { font-weight: 400; padding-block-end: var(--ivn-s2); font-size: .8rem; color: var(--ivn-text-muted); }
-.cmp-head { position: relative; padding-block: var(--ivn-s3) !important; }
+.cmp-head { position: relative; }
+.cmp-table td.cmp-head { padding-block: var(--ivn-s3) 0; }
+.cmp-names th { position: sticky; inset-block-start: var(--cmp-top, 6.5rem); z-index: 1; background: var(--ivn-surface); }
+.cmp-table .cmp-names th { padding-block: var(--ivn-s1) var(--ivn-s2); border-block-end: 1px solid var(--ivn-border); }
 .cmp-pic { display: flex; align-items: center; justify-content: center; block-size: 96px; margin-block-end: var(--ivn-s2);
   border-radius: var(--ivn-radius); background: #fff; }
 .cmp-pic img { max-inline-size: 100%; max-block-size: 96px; object-fit: contain; }

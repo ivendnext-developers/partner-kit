@@ -19,6 +19,9 @@ class RulesTest(unittest.TestCase):
                                              ("Energy class", "B")])
         self.assertEqual(cmp.details(None), [])
 
+    def test_two_cells_pasted_from_a_sheet_and_a_full_width_colon(self):
+        self.assertEqual(cmp.details("Screen size\t6.1 in\nPorts\tUSB-C: 2\n屏幕尺寸：6.1 英寸"), [("Screen size", "6.1 in"), ("Ports", "USB-C: 2"), ("屏幕尺寸", "6.1 英寸")])
+
     def test_one_name_typed_twice_keeps_both_values(self):
         self.assertEqual(cmp.details("Port: USB-C\nPORT: HDMI\nport: HDMI"), [("Port", "USB-C, HDMI")])
 
@@ -35,7 +38,10 @@ class RulesTest(unittest.TestCase):
                          [365, 730, 90, 0, 0, 0, 0, 0, 0, 0])
 
     def test_the_unit_is_the_one_a_tap_rings(self):
-        pack = {"stock_uom": "Nos", "sales_uom": "Pack"}
+        pack = {"stock_uom": "Nos", "sales_uom": "Pack", "is_stock_item": 1}
+        self.assertEqual(cmp.unit_of(pack, {"Nos", "Pack"}), "Pack")
+        self.assertEqual(cmp.unit_of(pack, {"Nos"}), "Nos")                       # the item's own unit table lacks it
+        self.assertEqual(cmp.unit_of(dict(pack, is_stock_item=0)), "Nos")         # a set
         self.assertEqual(cmp.unit_of(pack), "Pack")
         self.assertEqual(cmp.unit_of(dict(pack, has_serial_no=1)), "Nos")
         self.assertEqual(cmp.unit_of(dict(pack, custom_is_weighted_item=1)), "Nos")
@@ -60,6 +66,7 @@ class RulesTest(unittest.TestCase):
     def test_every_word_typed_once(self):
         self.assertEqual(cmp.words("  galaxy 256  galaxy "), ["galaxy", "256"])
         self.assertIsNone(cmp.typed("a\x00b"))
+        self.assertEqual(cmp.typed(" \u0dc1\u0dca\u200d\u0dbb\u0dd3 "), "\u0dc1\u0dca\u200d\u0dbb\u0dd3")      # a Sinhala name keeps its joiner
         self.assertIsNone(cmp.typed(" "))
         self.assertIsNone(cmp.typed("x" * 141))
 

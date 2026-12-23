@@ -158,7 +158,10 @@ class ColumnTest(Base):
 
     def test_the_price_its_currency_and_its_unit(self):
         self.shop.item("A", price=0)
-        self.shop.item("P", price=480, sales_uom="Pack")
+        self.shop.item("P", price=480, sales_uom="Pack", uoms=[{"uom": "Nos", "conversion_factor": 1}, {"uom": "Pack", "conversion_factor": 4}])
+        self.shop.item("Q", price=120, sales_uom="Pack", uoms=[{"uom": "Nos", "conversion_factor": 1}])
+        self.assertEqual([self.column("Q")[k] for k in ("price", "unit", "stock_unit")], [120, "", ""])     # the till rings one
+        self.shop.calls.clear()
         self.assertEqual([self.column("A")[k] for k in ("price", "currency", "unit", "stock_unit")], [0, "USD", "", ""])
         self.assertEqual([self.column("P")[k] for k in ("price", "unit", "stock_unit")], [480, "Pack", "Nos"])
         asked = [c[1] for c in self.shop.calls if c[0] == app.ITEM_PRICES]
@@ -243,6 +246,7 @@ class AlternativesTest(Base):
         self.shop.fail = {app.STOCK_REPORT: 403}
         got = self.call("with", item="A")["columns"]
         self.assertEqual([(c["item"], c["on_hand"], c["unread"]) for c in got], [("B", None, 1), ("C", None, 1)])
+        self.assertEqual(self.shop.reports, 2)                             # a report that does not answer is not asked again
 
     def test_long_names_are_read_in_parts(self):
         names = ["ภาษา" * 30 + str(i) for i in range(30)]

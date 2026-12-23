@@ -48,7 +48,7 @@ class Shop:
     def item(self, code, name=None, stock=None, held=0, price=10, sold=0, **more):
         self.items[code] = {"name": code, "item_name": name or code, "image": None, "variant_of": None, "disabled": 0, "has_variants": 0,
                             "is_sales_item": 1, "is_stock_item": 1, "stock_uom": "Nos", "sales_uom": None, "has_serial_no": 0,
-                            "custom_is_weighted_item": 0, "warranty_period": None, cmp.DETAILS: None, "attributes": [], **more}
+                            "custom_is_weighted_item": 0, "warranty_period": None, cmp.DETAILS: None, "attributes": [], "uoms": [], **more}
         if stock is not None:
             self.bins.append({"item_code": code, "warehouse": STORE, "actual_qty": stock, "reserved_stock": held})
         self.sold[(code, STORE)] = sold
@@ -88,7 +88,7 @@ class Shop:
         joined = [f.split(" as ") for f in fields if " as " in f]
         answer = []
         for r in out:
-            for line in (r.get("attributes") or [None]) if joined else [None]:
+            for line in (r.get(joined[0][0].split(".")[0]) or [None]) if joined else [None]:
                 got = {f: r.get(f) for f in plain}
                 got.update({name: (line or {}).get(src.split(".")[1]) for src, name in joined})
                 answer.append(got)

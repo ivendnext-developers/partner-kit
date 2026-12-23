@@ -92,6 +92,7 @@ UNKNOWN = "Close this page and press Compare again. If this stays, ask whoever l
 UNREACHABLE = "iVendNext did not answer. Try again."
 NOT_FOUND = "No item with this code or name."
 EMPTY = "Scan an item, or type its name."
+NOT_ASKED = object()                 # the units on hand not read yet; None is a report that did not answer
 
 
 class TenantError(Exception):
@@ -349,23 +350,29 @@ class Service:
         got = door.method(ITEM_PRICES, {"pos_profile": profile, "items": names}) or {}
         return {r["item_code"]: cmp.num(r.get("price_list_rate")) for r in got.get("items") or []}, got.get("currency") or ""
 
-    def columns(self, door, url: str, ctx: dict, found: list[dict], units: dict | None = None) -> list[dict]:
+    def columns(self, door, url: str, ctx: dict, found: list[dict], units=NOT_ASKED) -> list[dict]:
         """What the page shows of each item found: its own, and its template's for what it does not have."""
         names = [it["name"] for it in found]
         counted = [it["name"] for it in found if int(it.get("is_stock_item") or 0)]
 
         def stock():
-            if units is not None or not counted:
-                return units or {}
-            return self.units(door, ctx["store"], counted)
+            if units is not NOT_ASKED:
+                return units
+            return self.units(door, ctx["store"], counted) if counted else {}
+
+        def packs():
+            """{item: the units in its own table}, for those a tap may ring in another unit than the stock unit's."""
+            ask = [it["name"] for it in found if cmp.unit_of(it) != (it.get("stock_uom") or "")]
+            rows = door.rows("Item", ["name", "uoms.uom as line_uom", "uoms.conversion_factor as line_factor"], [["name", "in", ask]], limit=0) if ask else []
+            return {n: {r["line_uom"] for r in rows if r["name"] == n and cmp.num(r.get("line_factor")) > 0} for n in ask}
         templates = sorted({it["variant_of"] for it in found if it.get("variant_of")})
-        above, (price, currency), units = together(lambda: self.items(door, templates) if templates else {},
-                                                   lambda: self.prices(door, ctx["pos_profile"], names), stock)
+        above, (price, currency), units, tables = together(lambda: self.items(door, templates) if templates else {},
+                                                           lambda: self.prices(door, ctx["pos_profile"], names), stock, packs)
         out = []
         for it in found:
             top = above.get(it.get("variant_of")) or {}
-            unit = cmp.unit_of(it)
-            other = unit != it.get("stock_uom")
+            unit = cmp.unit_of(it, tables.get(it["name"]))
+            other = unit != (it.get("stock_uom") or "")
             stocked = int(it.get("is_stock_item") or 0)
             out.append({"item": it["name"], "item_name": it.get("item_name") or it["name"],
                         "image": picture(url, it.get("image") or top.get("image")),

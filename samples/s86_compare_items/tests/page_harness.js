@@ -13,13 +13,13 @@ function El(tag, id) {
     appendChild(c) { this.children.push(c); return c; },
     addEventListener(k, f) { (this.handlers[k] = this.handlers[k] || []).push(f); },
     setAttribute(k, v) { this.attrs[k] = v; },
-    focus() { focused.push(this.id); }, select() { this.selected = true; },
+    focus() { focused.push(this.id); }, blur() {}, offsetHeight: 99, select() { this.selected = true; },
     fire(k, ev) { (this.handlers[k] || []).forEach((f) => f(ev || { preventDefault() {} })); } };
 }
 ["note", "found", "table", "missing"].forEach((id) => { els[id] = El("div", id); els[id].hidden = true; });
 const $ = (id) => els[id] || (els[id] = El("div", id));
 const body = El("body", "body");
-global.document = { getElementById: $, createElement: (t) => El(t), body, activeElement: body, addEventListener(k, f) { heard[k] = f; } };
+global.document = { documentElement: { style: { setProperty(k, v) { applied.push(k + " " + v); } } }, getElementById: $, createElement: (t) => El(t), body, activeElement: body, addEventListener(k, f) { heard[k] = f; } };
 global.location = { hash: "hash" in opts ? opts.hash : "#ctx=" + Buffer.from(JSON.stringify({ theme: { mode: "dark" }, store: "Ñandú" })).toString("base64url") + ".sig", pathname: "/cmp/" };
 global.history = { replaceState(a, b, to) { global.location.hash = ""; global.location.to = to; } };
 global.ivnKit = { applyTheme(t) { applied.push(t); } };
@@ -39,10 +39,10 @@ function all(el, tag, out) { out = out || []; el.children.forEach((c) => { if (c
 function seen() {
   const rows = $("table").hidden ? [] : $("table").children;
   const cells = (tr) => tr.children.map((c) => c.textContent);
-  const out = { note: $("note").hidden ? "" : $("note").textContent, box: $("box").value, focused: focused.slice(-1)[0], head: rows.length ? rows[0].children.map((th) => all(th, "span").filter((s) => s.className === "cmp-name")[0].textContent) : [],
-    none: rows.length ? rows[0].children.map((th) => all(th, "span").some((s) => s.className === "cmp-none")) : [], rows: [], pick: $("found").hidden ? [] : all($("found"), "button").map((b) => b.children[0].textContent),
+  const out = { note: $("note").hidden ? "" : $("note").textContent, box: $("box").value, focused: focused.slice(-1)[0], keyboard: $("box").inputMode, head: rows.length ? rows[1].children.map((th) => all(th, "span").filter((s) => s.className === "cmp-name")[0].textContent) : [],
+    none: rows.length ? rows[1].children.map((th) => all(th, "span").some((s) => s.className === "cmp-none")) : [], rows: [], pick: $("found").hidden ? [] : all($("found"), "button").map((b) => b.children[0].textContent),
     help: $("found").hidden ? "" : $("found").children[0].textContent, missing: !$("missing").hidden, pictures: rows.length ? rows[0].children.map((th) => (all(th, "img")[0] || {}).src || "none") : [] };
-  for (let i = 1; i < rows.length; i++) {
+  for (let i = 2; i < rows.length; i++) {
     if (rows[i].children[0].tag === "th") out.rows.push([rows[i].children[0].textContent, ...cells(rows[i + 1])]);
     else if (rows[i].children[0].className === "cmp-line") out.line = rows[i].children[0].textContent;
   }
@@ -56,6 +56,8 @@ function seen() {
     if (s.scan != null) { $("box").value = s.scan; $("form").fire("submit"); }
     if (s.pick != null) all($("found"), "button")[s.pick].fire("click");
     if (s.off != null) all($("table").children[0].children[s.off], "button")[0].fire("click");
+    if (s.type != null) $("box").value = s.type;
+    if (s.press) $("form").fire("pointerdown");
     if (s.answer) waiting[s.answer]();
     if (s.broken != null) all($("table").children[0].children[s.broken], "img")[0].fire("error");
     if (s.tap) heard.click({ target: { closest: () => null } });
