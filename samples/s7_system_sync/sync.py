@@ -28,6 +28,7 @@ engine transport and says so.
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import sys
@@ -41,6 +42,8 @@ import feed_client as F  # noqa: E402
 from erp import Erp  # noqa: E402
 
 PREFIX = "PP-SYN-"     # the shop's item code is the ERP's id behind this prefix; the map is the authority, the prefix a convention
+UOM = "Nos"            # the unit of every item the sync makes, and of its price
+GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]      # a price for everyone
 
 
 class Shop:
@@ -70,19 +73,24 @@ class Shop:
 
     def create_item(self, code, name, group):
         self.api.call("POST", self._q("Item"), body={"doctype": "Item", "item_code": code, "item_name": name, "item_group": group,
-                                                     "stock_uom": "Nos", "is_stock_item": 1})
+                                                     "stock_uom": UOM, "is_stock_item": 1})
 
     def update_item(self, code, **fields):
         self.api.call("PUT", f"{self._q('Item')}/{urllib.parse.quote(code)}", body=fields)
 
     def item_price(self, code, price_list):
-        rows = self._list("Item Price", [["item_code", "=", code], ["price_list", "=", price_list], ["selling", "=", 1]],
-                          ["name", "price_list_rate"])
-        return rows[0] if rows else None
+        """The price everyone pays today, in the unit the sync sells in, not a pack's: the newest that has started and has no end, so an
+        offer with an end date runs out as planned; where there is none, the newest on sale. A price made for
+        one customer, one supplier or one lot is not asked for, so it never leaves the site and is never written over."""
+        today = str(datetime.date.today())
+        rows = self._list("Item Price", [["item_code", "=", code], ["price_list", "=", price_list], ["selling", "=", 1], ["uom", "=", UOM],
+                                         ["packing_unit", "=", 0], *GENERAL], ["name", "price_list_rate", "valid_from", "valid_upto"], order_by="valid_from desc")
+        rows = [r for r in rows if str(r.get("valid_from") or "") <= today <= str(r.get("valid_upto") or "9999")]
+        return next((r for r in rows if not r.get("valid_upto")), rows[0] if rows else None)
 
     def create_item_price(self, code, price_list, rate):
         self.api.call("POST", self._q("Item Price"), body={"doctype": "Item Price", "item_code": code, "price_list": price_list,
-                                                           "price_list_rate": rate, "selling": 1})
+                                                           "price_list_rate": rate, "selling": 1, "uom": UOM})
 
     def update_item_price(self, name, rate):
         self.api.call("PUT", f"{self._q('Item Price')}/{urllib.parse.quote(name)}", body={"price_list_rate": rate})

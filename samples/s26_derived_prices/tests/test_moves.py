@@ -12,7 +12,7 @@ import urllib.parse
 from unittest import mock
 
 import test_s26 as T
-from test_s26 import TODAY, Base, FakeShop, day, rule
+from test_s26 import TODAY, Base, Events, FakeShop, day, rule
 
 import prices as P
 import sync as S
@@ -557,7 +557,7 @@ class CutShort(Base):
                     raise S.F.FeedError("502 on Item Price")
                 return real(*a, **k)
             return call
-        for name in ("rules", "lists", "me", "groups", "price", "made_from", "rows", "rows_for", "by_name", "made", "item_groups", "items_since", "insert", "update", "say"):
+        for name in ("rules", "lists", "me", "groups", "made_from", "rows", "rows_for", "by_name", "made", "item_groups", "items_since", "insert", "update", "say"):
             setattr(shop, name, through(getattr(shop, name), name in ("insert", "update", "say")))
         for _ in range(3):
             try:
@@ -579,33 +579,14 @@ class CutShort(Base):
 class Share(Base):
     """One retailer loads a cost file: its feed stops at its share of the pass, and the next pass goes on."""
 
-    class Feed:
-        def __init__(self, names):
-            self.left, self.notes = [{"id": f"{n}-{i}", "event": "item_price.on_update", "doc_type": "Item Price", "doc_name": n} for n in names for i in range(3)], []
-
-        def events(self, limit=100, page=None):
-            return self.left[:9], ("more" if len(self.left) > 9 else None), len(self.left)
-
-        def done(self, ids):
-            self.left = [e for e in self.left if e["id"] not in ids]
-            return len(ids)
-
-        def failed(self, *a):
-            self.notes.append(a)
-
-        def backlog(self):
-            return len(self.left)
-
     def test_a_cost_file_of_thousands_stops_at_the_share_and_goes_on(self):
         for i in range(12):
             self.shop.put("BUY", f"I{i}", 10.0, name=f"b{i}")
-        feed, store = self.Feed([f"b{i}" for i in range(12)]), S.F.Store(":memory:")
-        real, seen = self.shop.price, []
-        self.shop.price = lambda n: seen.append(n) or real(n)
+        feed, store = Events([f"b{i}" for i in range(12)], each=3), S.F.Store(":memory:")
         stops = iter([False, False, True, True, True, True])                       # its time is up after two pages of events
-        with mock.patch.object(self.svc, "late", lambda: next(stops, True)):
+        with mock.patch.object(self.svc, "late", lambda: next(stops, True)), mock.patch.object(S, "EVENTS", 9):
             self.svc.work(feed, store)
-        self.assertEqual((len(feed.left), len(seen), len(self.shop.at_all("SELL"))), (18, 6, 6))          # three events a save, one read
+        self.assertEqual((len(feed.left), len(self.shop.at_all("SELL"))), (18, 6))
         self.svc.work(feed, store)
         self.assertEqual((feed.left, feed.notes, len(self.shop.at_all("SELL"))), ([], [], 12))
 
@@ -799,27 +780,21 @@ class Addresses(unittest.TestCase):
         class Api:
             def call(self, method, path, params=None, body=None):
                 line = f"{method} {path}?{urllib.parse.urlencode(params or {})} HTTP/1.1"
-                values = [v for f in json.loads(params["filters"]) if f[1] == "in" for v in f[2]]
+                values = [v for f in json.loads(params["filters"]) if f[1] == "in" for v in f[2]] + \
+                    [f[2].split(" % ")[1] for f in json.loads(params.get("or_filters") or "[]")]
                 seen.append((len(line), values))
                 return {"data": []}
         shop = S.Shop(Api())
         P_, P.STAMP = P.STAMP, "IVENDNEXT-DPL"
         try:
             for names in ([f"{i:03d}" for i in range(1000)], [f"牛乳パック-{i}" for i in range(500)], [f"Café & crème 1/2\" {i}" for i in range(300)], ["x" * 140] * 1):
-                for read in (lambda n: shop.rows_for("Ladenpreise für Süd & West", n), shop.by_name, shop.item_groups):
+                for read in (lambda n: shop.rows_for("Ladenpreise für Süd & West", n), shop.by_name, shop.item_groups, shop.made_from):
                     seen.clear()
                     read(names)
                     self.assertLessEqual(max(n for n, _ in seen), 4094)
                     self.assertEqual(sorted(v for _, vs in seen for v in vs), sorted(set(names)))       # each asked once, none lost
         finally:
             P.STAMP = P_
-
-    def test_a_row_for_one_customer_is_no_source(self):
-        class Api:
-            def call(self, *a, **k):
-                return {"data": [{"name": "b1", "customer": "C1"}, {"name": "b2"}]}
-        self.assertEqual(list(S.Shop(Api()).by_name(["b1", "b2"])), ["b2"])
-
 
 if __name__ == "__main__":
     unittest.main()

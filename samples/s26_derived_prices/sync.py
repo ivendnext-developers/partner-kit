@@ -7,13 +7,15 @@ Each pass (``Service.work``), in order:
 
   RULES     — read every PP DPL Rule; refuse (and report) a rule that cannot run: a bad number, two currencies, a step
               or floor finer than the rule's decimal places, two rules on one target list, a loop of lists (``prices.usable``).
-  FEED      — every Item Price event (``tools/feed_client``, the door by default): the row is read again, and the item is
-              worked out again on each list the row touches (``settle``).
+              A rule whose numbers changed gets a new mark, kept where every copy of the service reads it (``_marked``).
+  FEED      — every Item Price event (``tools/feed_client``, the door by default), a page of events at a time (``changed``): the rows
+              are read again, and their items are worked out again on each list the rows touch (``settle``).
   ITEMS     — every item saved since the last pass is worked out again (``moved``): an item may have moved to another item
               group. The feed registration follows Item Price only, and an update may not add a record type to it, so
               this is one small read a pass of the items' own *modified*, with the read right the app already has.
   BACKFILL  — a rule that is new, or whose numbers or item groups changed, has every source price worked out again, in pages,
-              the page cursor saved after each page: a crash resumes where it stopped, and nothing is written twice. Then,
+              the page cursor saved after each page: a crash resumes where it stopped, and nothing is written twice. A rule
+              edited meanwhile stops it there; the next pass works by the new numbers. Then,
               when the set of rules changed, the prices the service made earlier are read once, for those no rule makes now.
   SAYS      — each rule's *What the service says*, written when its words change.
 
@@ -31,8 +33,9 @@ A row the service made that no source price asks for now:
 
 A target row the service made carries ``PP-DPL <rule> <source row>`` in its note (the stamp). A row without a stamp is a
 person's price, and so is a stamped row last changed by anyone but the service: both are held, never overwritten, and
-named on the rule. The service's own writes make no event for it (the feed's contract), so it carries a change down a
-chain of lists (A → B → C) itself. One price the site refuses never stops a pass: it is named on the rule.
+named on the rule. A price made for one customer, one supplier or one lot is never read (``GENERAL``). The service's own
+writes make no event for it (the feed's contract), so it carries a change down a chain of lists (A → B → C) itself. One price
+the site refuses never stops a pass: it is named on the rule.
 """
 
 from __future__ import annotations
@@ -45,6 +48,7 @@ import os
 import sys
 import time
 import urllib.parse
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -63,17 +67,21 @@ def use_prefix(prefix: str):
     P.STAMP = prefix.replace(" ", "-")
 
 
-FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "valid_from", "valid_upto", "note",
-          "customer", "supplier", "batch_no", "packing_unit", "modified_by"]
+FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "valid_from", "valid_upto", "note", "packing_unit", "modified_by"]
 PAGE = 200
+EVENTS = 300              # a page of the feed (it gives 500 at most): 100 new prices, or 150 changed ones
+PART = 50                 # the prices of such a page worked at once: the pass looks at its time between two parts
 ADDRESS = 3600            # a customer's site refuses a request line over 4,094 bytes: a list of names is cut to fit
 OVERLAP = _dt.timedelta(minutes=10)     # an item saved in a long import carries the time it was saved, not committed
 FAR = "9999-12-31"
+# A price for everyone. Every read of prices carries this filter, so a price made for one customer, one supplier or one lot never
+# leaves the retailer's site: a row that the service dropped after reading it would have left already.
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
 
 
 class Shop:
-    """The shop over the record API (and one wrapper call, who am I). Nothing here computes a price."""
+    """The shop over the record API (and one wrapper call, who am I). Nothing here computes a price. Every price it reads is a
+    general one (``GENERAL``)."""
 
     def __init__(self, api: F.Api):
         self.api = api
@@ -84,11 +92,11 @@ class Shop:
         return p if name is None else f"{p}/{urllib.parse.quote(name, safe='')}"
 
     @staticmethod
-    def _params(filters, fields, order_by="name asc", limit=0):
-        return {"filters": json.dumps(filters), "fields": json.dumps(fields), "order_by": order_by, "limit_page_length": limit}
+    def _params(filters, fields, order_by="name asc", limit=0, **more):
+        return {"filters": json.dumps(filters), "fields": json.dumps(fields), "order_by": order_by, "limit_page_length": limit, **more}
 
-    def _list(self, dt, filters, fields, order_by="name asc", limit=0):
-        return self.api.call("GET", self._q(dt), self._params(filters, fields, order_by, limit)).get("data", [])
+    def _list(self, dt, filters, fields, order_by="name asc", limit=0, **more):
+        return self.api.call("GET", self._q(dt), self._params(filters, fields, order_by, limit, **more)).get("data", [])
 
     def _in(self, dt, field, values, filters, fields) -> list[dict]:
         """The rows whose ``field`` is one of ``values``: as many reads as it takes to keep each address short enough."""
@@ -107,36 +115,29 @@ class Shop:
         """Each price list's currency."""
         return {r["name"]: r["currency"] for r in self._list("Price List", [], ["name", "currency"])}
 
-    def price(self, name: str) -> dict | None:
-        try:
-            return self.api.call("GET", self._q("Item Price", name)).get("data")
-        except F.FeedError as e:
-            if str(e).startswith("404"):
-                return None
-            raise
-
     def rows(self, price_list: str, after: str = "", limit: int = 0) -> list[dict]:
-        """The general price rows of a list (no customer, supplier or batch), by name: all of them, or a page."""
+        """The price rows of a list, by name: all of them, or a page."""
         f = [["price_list", "=", price_list], *GENERAL] + ([["name", ">", after]] if after else [])
-        return [r for r in self._list("Item Price", f, FIELDS, limit=limit) if P.general(r)]
+        return self._list("Item Price", f, FIELDS, limit=limit)
 
     def rows_for(self, price_list: str, items) -> list[dict]:
-        """The general rows of a list for some items."""
-        return [r for r in self._in("Item Price", "item_code", items, [["price_list", "=", price_list], *GENERAL], FIELDS)
-                if P.general(r)]
+        """The rows of a list for some items."""
+        return self._in("Item Price", "item_code", items, [["price_list", "=", price_list], *GENERAL], FIELDS)
 
     def by_name(self, names) -> dict[str, dict]:
-        """Some price rows, by name; the ones for everyone (a row given a customer, supplier or batch is no source)."""
-        return {r["name"]: r for r in self._in("Item Price", "name", names, [], FIELDS) if P.general(r)}
+        """Some price rows, by name. One that is not here was deleted, or is for one customer, supplier or lot now."""
+        return {r["name"]: r for r in self._in("Item Price", "name", names, GENERAL, FIELDS)}
 
-    def made_from(self, source_row: str) -> list[dict]:
-        """The rows made from one source row: their note is a stamp ending in that row's name."""
-        rows = self._list("Item Price", [["note", "like", f"{P.STAMP} % {source_row}"]], FIELDS)
-        return [r for r in rows if P.stamp_source(r.get("note")) == source_row]
+    def made_from(self, names) -> list[dict]:
+        """The rows made from some source rows: their note is a stamp ending in that row's name."""
+        base, names = len(self._q("Item Price")) + len(urllib.parse.urlencode(self._params(GENERAL, FIELDS, or_filters="[]"))), set(names)
+        rows = [r for part in _chunks([["note", "like", f"{P.STAMP} % {n}"] for n in sorted(names)], ADDRESS - base)
+                for r in self._list("Item Price", GENERAL, FIELDS, or_filters=json.dumps(part))]
+        return [r for r in rows if P.stamp_source(r.get("note")) in names]
 
     def made(self, me: str, after: str = "", limit: int = 0) -> list[dict]:
         """The rows the service made and nobody changed since, on any list, by name: a page."""
-        f = [["note", "like", f"{P.STAMP} %"], ["modified_by", "=", me]] + ([["name", ">", after]] if after else [])
+        f = [["note", "like", f"{P.STAMP} %"], ["modified_by", "=", me], *GENERAL] + ([["name", ">", after]] if after else [])
         return self._list("Item Price", f, FIELDS, limit=limit)
 
     def groups(self) -> dict[str, str]:
@@ -167,7 +168,7 @@ class Shop:
         return self.api.call("PUT", self._q("Item Price", name), body=fields)["data"]
 
 
-def _chunks(values: list[str], size: int):
+def _chunks(values: list, size: int):
     """``values`` cut so each part, as the address carries it, stays under ``size`` bytes."""
     part, n = [], 0
     for v in values:
@@ -198,9 +199,25 @@ def _plus(day: str, days: int) -> str:
     return str(_dt.date.fromisoformat(day) + _dt.timedelta(days=days))
 
 
+class Marks:
+    """Where each rule's last worked numbers are kept for one retailer: here, in the state file. The hosted form keeps them in the
+    shops table, where every copy of the service reads the same (``service/app.py``)."""
+
+    def __init__(self, db):
+        self.db = db
+        db.execute("create table if not exists marks (what text primary key, value text)")
+
+    def get(self) -> dict:
+        got = self.db.execute("select value from marks where what='rules'").fetchone()
+        return json.loads(got[0]) if got else {}
+
+    def put(self, marks: dict):
+        self.db.execute("insert or replace into marks values ('rules', ?)", (json.dumps(marks),))
+
+
 class Service:
-    def __init__(self, shop, db, today: _dt.date | None = None, seconds: float | None = None):
-        self.shop, self.db = shop, db
+    def __init__(self, shop, db, today: _dt.date | None = None, seconds: float | None = None, marks=None):
+        self.shop, self.db, self.marks = shop, db, marks or Marks(db)
         self.today = str(today or _dt.date.today())
         self.stop_at = time.monotonic() + seconds if seconds else None
         for table in ("backfill (rule text primary key, fingerprint text, after text, done integer)",     # the rules worked out
@@ -216,7 +233,9 @@ class Service:
         self.parents: dict[str, str] = {}
         self.group_of: dict[str, str] = {}
         self._facts: list[tuple] = []
-        self._read: set[str] | None = None       # the rows read since the last page of events came
+        self._ids: dict[str, list] = {}          # each price on the page of events in hand -> its events
+        self._worked: set[str] = set()           # the events whose price is worked out already
+        self._rep: dict | None = None            # this pass's report
         self.dry: list[dict] | None = None       # reconcile: the writes it would make, in place of making them
 
     def load(self):
@@ -234,6 +253,27 @@ class Service:
                 rule = self._pick(target, g)
                 if rule:
                     self.covers.setdefault(rule.name, []).append(g)
+        self.prints = self._marked()
+
+    def _marked(self) -> dict[str, str]:
+        """What each rule's backfill depends on: its numbers, its item groups and a mark, and under '' the same for the set of
+        rules. Numbers that differ from the last ones any pass worked with get a new mark, kept before a price is written by them.
+        So a rule typed wrong and put right a minute later is another rule to every copy of the service, although its numbers are
+        the old ones again, and a list left half way at the wrong figure is worked out whole. A rule that is off loses its mark."""
+        now = {r.name: r.fingerprint() + "|" + self._covers(r) for r in self.rules.values()}
+        now[""] = json.dumps(sorted([r.name, r.source, r.target, self._covers(r)] for r in self.rules.values()))
+        was, marks = self.marks.get(), {}
+        for name, text in now.items():
+            digest = hashlib.sha256(text.encode()).hexdigest()[:16]
+            marks[name] = was[name] if was.get(name, [""])[0] == digest else [digest, uuid.uuid4().hex[:8]]
+        if marks != was:
+            self.marks.put(marks)
+        return {name: text + "|" + marks[name][1] for name, text in now.items()}
+
+    def _edited(self) -> bool:
+        """True when someone changed a rule since this pass read them: the rest of a list waits for the next pass."""
+        words = lambda rules: [{k: v for k, v in r.items() if k != "service_note"} for r in rules]      # noqa: E731
+        return words(self.shop.rules()) != words(self.raw)
 
     def late(self) -> bool:
         """True when this retailer's share of the pass is used up: what is left waits for the next pass."""
@@ -297,7 +337,7 @@ class Service:
         single = {(s["item_code"], s["uom"]) for s in srcs if not s.get("packing_unit") and not self._over(s)}
         srcs = [s for s in srcs if not s.get("packing_unit") or (s["item_code"], s["uom"]) not in single]     # a pack's cost only
         srcs.sort(key=lambda s: (_day(s.get("valid_from")), -int(s.get("packing_unit") or 0), s["name"]))      # where it is alone
-        rows = {r["name"]: r for r in [*self.shop.rows_for(target, items), *made] if r["price_list"] == target and P.general(r)}
+        rows = {r["name"]: r for r in [*self.shop.rows_for(target, items), *made] if r["price_list"] == target}
         ours = {P.stamp_source(r["note"]): r for r in rows.values() if self._ours(r)}
         wanted = {s["name"] for s in srcs}
         theirs: dict[tuple, list] = {}              # a person's prices for the single unit, by item and unit
@@ -484,30 +524,68 @@ class Service:
         rep["held"].append({"rule": rule.name, "item": s["item_code"], "uom": s["uom"], "list": target, "row": row["name"], "why": why})
         self._fact(target, s["item_code"], row["name"], rule.name, "held", _day(row.get("valid_upto")) or None)
 
-    # ---------- the feed: every Item Price event, read again (one change writes several events; each is cheap)
-    def handler(self, ev: dict, _db):
-        if ev["doc_type"] != "Item Price":
-            return None
-        rep = report()
-        name = ev["doc_name"]
-        if self._read is not None and name in self._read:       # one save writes several events: read the row once for them all
-            return None
-        row = self.shop.price(name)
-        made = self.shop.made_from(name)
-        work: dict[str, set] = {}
-        for lst, item in [(r["price_list"], r["item_code"]) for r in made] + \
-                list(self.db.execute("select list, item from facts where row=?", (name,))):     # a price a note names
-            work.setdefault(lst, set()).add(item)
-        if row is not None and P.general(row):
-            for lst in {r.target for r in self.rules.values() if r.source == row["price_list"]} | \
-                    ({row["price_list"]} & self.targets):
+    # ---------- the feed: every Item Price event, read again (one change writes several events), a page of events at once
+    def changed(self, names, deleted=()) -> dict:
+        """Some price rows changed, or are gone (``deleted``): every item they touch, now or before, is worked out again. A deleted
+        row names no item, and what this copy of the service has noted of it may be in another copy's folder: when nothing here
+        places it, every list is read once more (``backfill``), as after a restart. It may have been a person's price, and its item waits for the rule."""
+        rep, names, known = self._rep or report(), sorted(set(names)), set()
+        if not names:
+            return rep
+        made, work = self.shop.made_from(names), {}
+        for r in made:
+            work.setdefault(r["price_list"], set()).add(r["item_code"])
+            rule = self.rules.get(P.stamp_rule(r["note"]))
+            if rule:                                # the row it was made from stood on that rule's source list, itself a target perhaps
+                known.add(P.stamp_source(r["note"]))
+                if rule.source in self.targets:
+                    work.setdefault(rule.source, set()).add(r["item_code"])
+        for n in range(0, len(names), PAGE):
+            part = names[n:n + PAGE]                                                                # a price a note names
+            for row, lst, item in self.db.execute(f"select row, list, item from facts where row in ({','.join('?' * len(part))})", part):
+                work.setdefault(lst, set()).add(item)
+                known.add(row)
+        found = self.shop.by_name(names)
+        if set(deleted) - known - set(found):
+            self.db.execute("insert or replace into place values ('again', '1')")
+        for row in found.values():
+            for lst in {r.target for r in self.rules.values() if r.source == row["price_list"]} | ({row["price_list"]} & self.targets):
                 work.setdefault(lst, set()).add(row["item_code"])
         for lst in sorted(work):
             self.settle(lst, work[lst], rep, made=made)
-        if any(rep[k] for k in ("written", "ended", "held", "raised", "refused")):
-            print(json.dumps({"event": ev["event"], "row": name, **rep}), flush=True)
-        if self._read is not None:
-            self._read.add(name)
+        return rep
+
+    @staticmethod
+    def _gone(ev: dict) -> bool:
+        return ev["event"].endswith((".deleted", ".on_trash", ".after_delete"))     # the door's word; the engine's own two
+
+    def page(self, events, store) -> list[dict]:
+        """A page of events in one go, some prices at a time: a cost file of thousands is not read a price at a time. When some fail,
+        ``handler`` takes each of their events alone, and the feed notes the one that cannot be worked. Gives the events to hand
+        on: when the pass's time is up, not those whose prices are still to work, so they wait for the next pass."""
+        ids: dict[str, list] = {}
+        gone = {e["doc_name"] for e in events if self._gone(e)}
+        for e in events:
+            if e["doc_type"] == "Item Price" and not store.seen(e["id"]):
+                ids.setdefault(e["doc_name"], []).append(e["id"])
+        self._ids.update(ids)
+        names = list(ids)
+        for n in range(0, len(names), PART):
+            if n and self.late():
+                wait = {i for name in names[n:] for i in ids[name]}
+                return [e for e in events if e["id"] not in wait]
+            try:
+                self.changed(names[n:n + PART], gone & set(names[n:n + PART]))
+            except Exception:       # noqa: BLE001 — as the feed client's own ``poll``: one event never stops the ones after it
+                continue
+            self._worked.update(i for name in names[n:n + PART] for i in ids[name])
+        return events
+
+    def handler(self, ev: dict, _db):
+        if ev["doc_type"] != "Item Price" or ev["id"] in self._worked:
+            return None
+        rep = self.changed([ev["doc_name"]], [ev["doc_name"]] if self._gone(ev) else [])
+        self._worked.update(self._ids.get(ev["doc_name"], ()))      # one save writes several events: its row is read once for them all
         return rep
 
     # ---------- the items saved since the last pass: each may have moved to another item group
@@ -563,11 +641,13 @@ class Service:
 
     def backfill(self, only: str | None = None, rep: dict | None = None) -> dict:
         rep = report() if rep is None else rep
-        if only is None:      # a rule switched off or refused forgets its backfill, so it is worked out again when it is back
-            off = f"not in ({','.join('?' * len(self.rules))})"
-            self.db.execute(f"delete from backfill where rule<>'' and rule {off}", tuple(self.rules))
-            self.db.execute(f"delete from facts where kind='held' and rule {off}", tuple(self.rules))
-        prints = {r.name: r.fingerprint() + "|" + self._covers(r) for r in self.rules.values()}
+        if only is None:      # a rule that is off or refused keeps no price as set by hand
+            self.db.execute(f"delete from facts where kind='held' and rule not in ({','.join('?' * len(self.rules))})", tuple(self.rules))
+        prints = self.prints
+        if only is None and self.db.execute("select 1 from place where what='again'").fetchone() \
+                and all(self._at(n, prints[n]) is None for n in self.rules):      # a list being read is read to its end first
+            self.db.execute("delete from backfill where rule<>''")
+            self.db.execute("delete from place where what='again'")
         new: dict[tuple, list] = {}           # the rules to work out, by their two lists: a list's pages are read once for all
         for r in self.rules.values():
             if only in (None, r.name) and self._at(r.name, prints[r.name]) is not None:
@@ -579,7 +659,7 @@ class Service:
             if not after:
                 self.db.executemany("delete from facts where kind='held' and rule=?", [(n,) for n in names])
             while True:
-                if self.late():
+                if self.late() or after and self._edited():
                     rep["more"] = True
                     return rep
                 page = self.shop.rows(source, after=after, limit=PAGE)
@@ -600,7 +680,7 @@ class Service:
 
     def _made_before(self, rep: dict):
         """When the set of rules changed: every price the service made, once, for those their rule does not make now."""
-        fp = json.dumps(sorted([r.name, r.source, r.target, self._covers(r)] for r in self.rules.values()))
+        fp = self.prints[""]
         after = self._at("", fp)
         while after is not None:
             if self.late():
@@ -614,7 +694,7 @@ class Service:
                 rule, src = self._rule_for(r["price_list"], r["item_code"]), sources.get(P.stamp_source(r["note"]))
                 right = rule and (self._over(r) or src and P.stamp_rule(r["note"]) == rule.name
                                   and (src["price_list"], src["item_code"]) == (rule.source, r["item_code"]))
-                if not right and P.general(r):
+                if not right:
                     work.setdefault(r["price_list"], set()).add(r["item_code"])
             for lst in sorted(work):
                 self.settle(lst, work[lst], rep)
@@ -632,7 +712,8 @@ class Service:
     def say(self) -> int:
         """Each rule's *What the service says*: why it does not run, or that it was worked out over its whole list; then the
         items whose price it kept, left or ended, or could not write (ten names at most, and how many more)."""
-        swept = self.db.execute("select 1 from backfill where rule='' and done=1").fetchone()
+        done = lambda rule: self._at(rule, self.prints[rule]) is None                           # noqa: E731
+        swept = done("")
         why, n = {r["rule"]: r["why"] for r in self.refused}, 0
         for r in self.raw:
             name, note = r["name"], r.get("service_note") or ""
@@ -647,10 +728,13 @@ class Service:
                 first, tail = f"Not running: {why[name]}.", ""
             elif name in self.rules:
                 first = "Running: worked out over the whole list."
-                if not swept or not self.db.execute("select 1 from backfill where rule=? and done=1", (name,)).fetchone():
-                    if note.startswith("Running"):          # still being worked out: it keeps its words until that is done
+                if not swept or not done(name):
+                    if not note.startswith("Running"):
+                        first, tail = "Running.", ""
+                    elif not done(name) and self.db.execute("select 1 from backfill where rule=?", (name,)).fetchone():
+                        first, tail = "Running: working the list out again.", ""
+                    else:                                   # a copy of the service that has just started: the words stand
                         continue
-                    first, tail = "Running.", ""
             elif swept and (tail or last or note):          # one with nothing to say is left alone: someone is filling it in
                 first = "Switched off."
             else:
@@ -673,14 +757,19 @@ class Service:
     def work(self, feed, store) -> dict:
         """The rules, the feed first (a price changed now never waits for a backfill), the items, then any backfill."""
         self.load()
-        rep, events, self._read = report(), feed.events, set()
+        rep, events = report(), feed.events
+        self._rep = rep
 
-        def in_time(limit=100, page=None):          # a cost file of thousands keeps no other retailer waiting past its share
-            self._read = set()
-            return ([], None, 0) if self.late() else events(limit, page)
+        def in_time(limit=EVENTS, page=None):       # a cost file of thousands keeps no other retailer waiting past its share
+            if self.late():
+                return [], None, 0
+            got = events(limit, page)               # (the feed client counts what is left with a page of one: that is no work)
+            return (self.page(got[0], store), *got[1:]) if limit > 1 else got
         feed.events = in_time
-        out = {"refused": len(self.refused), "feed": F.poll(feed, store, self.handler)}
-        self._read = None
+        try:
+            out = {"refused": len(self.refused), "feed": F.poll(feed, store, self.handler, limit=EVENTS)}
+        finally:
+            feed.events = events                    # ``run --watch`` reads one feed pass after pass: this pass's rules end with it
         self.expired(rep)
         self.moved(rep)
         out["backfill"] = self.backfill(rep=rep)
@@ -705,7 +794,7 @@ class Service:
                         src = P.stamp_source(r.get("note"))
                         rep["held"].append({"row": r["name"], "item": r["item_code"], "list": target, "why":
                                             "its source is gone, but a person changed it: left as it is"
-                                            if src and self.shop.price(src) is None else self._why(r)})
+                                            if src and not self.shop.by_name([src]) else self._why(r)})
             diffs = self.dry
         finally:
             self.dry = None

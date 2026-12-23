@@ -150,11 +150,6 @@ def stamp_rule(note: str | None) -> str:
     return (note or "")[len(STAMP) + 1:].rsplit(" ", 1)[0] if stamp_source(note) else ""
 
 
-def general(row: dict) -> bool:
-    """A price row for everyone: no customer, no supplier, no batch. Only these are derived."""
-    return not (row.get("customer") or row.get("supplier") or row.get("batch_no"))
-
-
 def pick(rules: list[Rule], groups: list[str]) -> Rule | None:
     """The rule that prices one item on one target list: the rule of the nearest group in ``groups`` (the item's own
     group first, then each parent up to the top), else the rule with no group, else none. ``rules`` all write one list."""

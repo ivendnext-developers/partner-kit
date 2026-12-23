@@ -17,6 +17,8 @@ import app as A  # noqa: E402
 import prices as P  # noqa: E402
 import shops  # noqa: E402
 import sync as S  # noqa: E402
+sys.path.insert(0, HERE)
+from test_s26 import FakeShop, NoEvents, rule  # noqa: E402
 
 
 class Hosted(unittest.TestCase):
@@ -56,6 +58,38 @@ class Hosted(unittest.TestCase):
         self.assertEqual(sorted(out), ["a.example", "b.example"])
         self.assertEqual(seen, ["b.example"])
         self.assertFalse([k for k in json.load(open(os.path.join(self.tmp, "shops.json"))) if "|" in k])   # every claim freed
+
+    def test_two_copies_read_the_same_marks_and_a_disconnect_forgets_them(self):
+        """Each copy of the function has a folder of its own; the rules' marks are in the table both read."""
+        shop = FakeShop([rule()])
+        shop.put("BUY", "A", 10.0, name="b1")
+        self.store.put("a.example", {"url": "https://a.example", "secrets": {"user:x": "k:s"}})
+        copies = [A.Service(dict(self.conf, PP_STATE=os.path.join(self.tmp, c)), store=self.store) for c in "AB"]
+        with mock.patch.object(S, "Shop", lambda api: shop), mock.patch.object(A.F, "DoorFeed", lambda api: NoEvents()):
+            for factor, copy in (("1.5", 0), ("1.5", 1), ("15", 0), ("1.5", 1)):
+                shop._rules[0]["factor"] = factor
+                self.assertNotIn("error", copies[copy].pass_all(60)["a.example"])
+        self.assertEqual(shop.sells("A"), "15.00")
+        self.assertEqual((self.store.sites(), sorted(self.store.get("rules|a.example"))), (["a.example"], ["", "R"]))
+        with mock.patch.object(shops, "handle", lambda *a: (200, {"disconnected": "a.example"})):
+            A.handle(copies[0], "POST", shops.DISCONNECT, {}, b"{}")
+        self.assertIsNone(self.store.get("rules|a.example"))
+
+    def test_the_table_not_answering_stops_one_retailers_pass_and_no_others(self):
+        for s in "ab":
+            self.store.put(f"{s}.example", {"url": f"https://{s}.example", "secrets": {"user:x": "k:s"}})
+        svc = A.Service(self.conf, store=self.store)
+
+        class StoreError(Exception):
+            pass
+
+        def one(site, record):
+            if site == "a.example":
+                raise StoreError("GetItem unreachable")
+            return {"refused": 0, "backfill": S.report(), "feed": {}}
+        svc.one = one
+        out = svc.pass_all(60)
+        self.assertEqual((out["a.example"], "backfill" in out["b.example"]), ({"error": "StoreError"}, True))
 
     def test_no_retailer_is_begun_with_too_little_time_left_and_its_claim_is_freed(self):
         for s in "abcd":
