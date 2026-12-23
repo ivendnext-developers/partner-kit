@@ -124,7 +124,7 @@ class NightTest(Case):
         self.assertEqual([(x["item"], x["last_asked"]) for x in new["items"]], [("NEG", "2026-12-23"), ("TINY", None)])
 
     def test_an_item_the_store_counted_itself_rests_too(self):
-        self.shop.count("S1", "2026-12-20", BIG=10)
+        self.shop.count("S1", "2026-12-20", BIG=9, MID=1)                                # MID matched: no record is left of it
         self.night()
         self.assertEqual([x["item"] for x in self.shop.lists()[0]["items"]], ["NEG", "MID", "LOW", "TINY"])
 

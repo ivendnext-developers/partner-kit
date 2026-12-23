@@ -70,7 +70,7 @@
      "label": "Last asked or counted",
      "read_only": 1,
      "no_copy": 1,
-     "description": "In the last 26 weeks. Blank: neither."
+     "description": "In the last 26 weeks. Blank: neither. A count that matched the books leaves no record, so it does not show here."
     },
     {
      "fieldname": "result",

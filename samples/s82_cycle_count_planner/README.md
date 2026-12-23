@@ -11,6 +11,10 @@ A released list becomes one count request: a draft Stock Reconciliation given to
 | **Stock Reconciliation** (draft, *Count list* filled) | the request. Every line has a quantity that means nothing and a rate of 0, written out: iVendNext refuses to submit it, for the administrator too. It is deleted after seven days, or once the store's next weekly list is sent |
 | **Count list**, the next morning | *Difference posted* and the units on each item a count changed. Once the request is cleared the others read *No difference posted*: they matched or were not counted, and the app can't tell which |
 
+![Three stores' count lists on our test bench: two Proposed, and Harbor Lane's Released, with the time it was sent and two differences posted](screenshots/01_count_lists.png)
+
+![Harbor Lane's list the next morning: a glass jug with negative stock first, then five items by stock value; the cast iron pan reads Difference posted, +1, and the copper kettle -2](screenshots/02_count_list_results.png)
+
 **Industries:** Grocery, Thrift and resale
 
 **When to use it:** head office wants every store to count a few items each week, the ones most likely to be wrong and the ones worth most, without typing a list a store.
@@ -38,7 +42,7 @@ More: the [recipe](../../recipes/cycle_count_planner.md).
 
 1. The role **Count planner** (`PP CCP Planner`) for the people who release the lists.
 2. As *Item Manager*, on each store's warehouse, **Counts go to** (the people who count there) and, if 25 is not right, **Items to count a week**. A store with nobody named gets no list.
-3. On iVendNext Handheld, that each of them can choose that store and open *Stock Take*. If not, they need the store on their User record, a *Retail Permission* with *May Post Stock Documents*, and a role that may make a stock count, such as *Stock Manager*.
+3. On iVendNext Handheld, that each of them can choose that store and open *Stock Take*. If not, they need the store on their User record, a *Retail Permission* with *May Look Up Stock* and *May Post Stock Documents*, and a role that may make a stock count, such as *Stock Manager*.
 4. The first lists are in **Count list** the next morning. Each week, tick them, then **Actions** → **Release**.
 
 What the app's role may do, and no more:
@@ -67,9 +71,9 @@ The tests: `python3 -m unittest discover -s samples/s82_cycle_count_planner/test
 ## What it does not do
 
 - It holds no count for approval: iVendNext Handheld posts a count at once.
-- It can't tell an item that matched from one nobody counted: a count with no difference leaves no record.
+- It can't tell an item that matched from one nobody counted: a count with no difference leaves no record. For the same reason, an item the store counted by itself and found right may still be asked for.
 - It never asks for items tracked by serial number or batch, disabled, past their end of life or provided by a customer. An item with little stock value may never come up: add it by hand.
-- A list released by mistake is taken back in Desk: someone with stock rights deletes its count request, and then the list can be deleted too. The app doesn't send it again.
+- A list released by mistake is taken back in Desk: someone with the role *Stock Manager* deletes its count request, and then the list can be deleted too. The app doesn't send it again.
 - Requests still open when the app is removed stay behind as drafts nobody can submit: delete the drafts with *Count list* filled first.
 - Two counters named on one store both see the request, and it stays after it is counted: agree in the store who counts it.
 

@@ -20,6 +20,8 @@ iVendNext Handheld shows a counter the draft stock counts given to them, under *
 
 A controller opens **Count list**, looks at the *Proposed* ones, adds or deletes items, ticks the lists and takes **Actions** → **Release**. For chosen items at any time: **Add Count list**, the store, the items, **Release**. Give every field but the store and the item `no_copy`: people use **Duplicate** to ask another store for the same items, and it copies read-only fields too, so a copied *Sent on* would make a list that is never sent.
 
+![A store's count list the next morning, on our test bench: the item with negative stock first, then the items by stock value, and two that read Difference posted](../samples/s82_cycle_count_planner/screenshots/02_count_list_results.png)
+
 ## A request that can't be posted as stock
 
 A request is a draft Stock Reconciliation, and somebody with stock rights will one day press **Submit** on it. Write every line so that iVendNext refuses:
@@ -37,7 +39,7 @@ The service knows a list to send by the workflow's mark and a list already sent 
 
 ## Taking a list back, and removing the app
 
-A request links to its list, so iVendNext refuses to delete the list while the request is open: someone with stock rights deletes the request first. Before the app is removed, delete the open requests (the drafts with your field filled), or they stay behind as drafts nobody can submit.
+A request links to its list, so iVendNext refuses to delete the list while the request is open: someone with the role *Stock Manager* deletes the request first. Before the app is removed, delete the open requests (the drafts with your field filled), or they stay behind as drafts nobody can submit.
 
 ## Limits
 

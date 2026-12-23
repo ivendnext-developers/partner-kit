@@ -46,10 +46,12 @@ class Shop:
         return datetime.datetime.fromtimestamp(self.now(), datetime.timezone(datetime.timedelta(hours=5, minutes=30))).replace(tzinfo=None)
 
     def count(self, store, on, **qty):
-        """A count posted at the store: {item: the quantity found}."""
+        """A count posted at the store: {item: the quantity found}. A line that matches is dropped at the save, as the site does."""
         rows = []
         for code, q in qty.items():
             b = self.all("Bin")[f"{store}|{code}"]
+            if b["actual_qty"] == q:
+                continue
             rows.append({"item_code": code, "warehouse": store, "qty": q, "current_qty": b["actual_qty"]})
             b["actual_qty"] = q
         self.n += 1

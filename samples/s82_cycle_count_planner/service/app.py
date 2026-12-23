@@ -284,7 +284,7 @@ class Service:
                     door.insert(ccp.LIST, {"store": store, "week_of": week.isoformat(), "weekly": 1, "items": lines})
                     return "made"
                 except TenantError as e:
-                    print(json.dumps({"store_failed": store, "error": str(e)}), flush=True)
+                    print(json.dumps({"store_failed": str(e)}), flush=True)       # never the store's name: nothing is kept
                     return "failed"
             return run
 
