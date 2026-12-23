@@ -45,6 +45,13 @@ WORKED = (FLOAT, PICKUP, CLOSE, BANKING)
 ORDER = {k: i for i, k in enumerate(WORKED + OWN)}
 SINCE_0_2 = "expenses_over"                # a safe day carrying this field is 0.2's: Close and Hand over are the
 #                                        workflow's steps, the till's expenses are read, and the service moves no review
+SINCE_0_4 = "lines_worked"               # a safe day carrying this field is 0.4's: its records have the mark below. A
+#                                        number field, which the site always sends: it leaves an empty text field out of
+#                                        a record it returns, so the mark's own absence says nothing
+MARK = "finished_as"                     # 0.4: what a safe day, a banking or a review finished as (Closed, Handed over,
+#                                        Cancelled, Accepted). The workflow's own state writes it as the step is taken, a
+#                                        step back clears it, and a state the retailer adds leaves it as it is
+DAY_DONE, BANK_GONE, BANK_CANC = "Closed", "Handed over", "Cancelled"
 SKEW_S = 300                             # a request stamped further than this from our clock is refused (a replay window)
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -91,6 +98,27 @@ def record_of(body: dict, doctype: str) -> tuple[str, str]:
         raise ValueError(f"one {doctype} is pressed at a time")
     user = ctx.get("user") if isinstance(ctx.get("user"), str) else ""
     return recs[0]["name"], user[:140]
+
+
+def day_finished(d: dict) -> bool:
+    """A safe day is finished once it was closed, whatever state the retailer moved it on to since. Every other state,
+    one the retailer added before *Closed* too, is a day still open: it holds up the next."""
+    return d.get("workflow_state") == S_CLOSED or (d.get(MARK) == DAY_DONE and d.get("workflow_state") != S_OPEN)
+
+
+def banking_gone(b: dict) -> bool:
+    """A banking is out of the safe once it was handed over, whatever state the retailer moved it on to since."""
+    state = b.get("workflow_state")
+    return state == B_HANDED or (b.get(MARK) == BANK_GONE and state not in (B_PREP, B_CANC))
+
+
+def banking_cancelled(b: dict) -> bool:
+    return b.get("workflow_state") == B_CANC or (b.get(MARK) == BANK_CANC and b.get("workflow_state") != B_PREP)
+
+
+def state_words(state) -> str:
+    """A state as Desk shows it: the app's own without its prefix, the retailer's as they named it."""
+    return str(state or "").removeprefix(PREFIX + " ")
 
 
 def date_of(v) -> datetime.date | None:
@@ -217,6 +245,7 @@ def work_safe(doc: dict, opening, worked: list[dict], methods: list[dict]) -> di
     counted_in = counted or not expected          # 0 counted on an empty safe is a count; otherwise not typed yet
     difference = counted - expected if counted_in else ZERO
     to_bank = max(counted - money(doc.get("float_kept")), ZERO) if counted_in else ZERO
+    lines = [dict(x, worked=x["amount_in"] - x["amount_out"]) for x in lines]    # 0.4: Close waits if a line changes after
     return {"opening": first, "lines": lines, "methods": methods, "total_in": t_in, "total_out": t_out,
             "expected": expected, "difference": difference, "to_bank": to_bank, "counted_in": counted_in,
             "first": opening is None}
@@ -333,8 +362,8 @@ def banking_next(doc: dict, out: dict) -> str:
     if out["difference"] and not str(doc.get("difference_reason") or "").strip():
         need.append("the Reason for the difference")
     if need:
-        return f"Fill in {_and(need)}, save, then choose Hand over from Actions."
-    return "Choose Hand over from Actions."
+        return f"Fill in {_and(need)}, save, then take the next step from Actions (Hand over)."
+    return "Take the next step from Actions (Hand over)."        # a step the retailer added may come before it
 
 
 def handover_refusal(doc: dict, out: dict) -> str:
@@ -444,8 +473,8 @@ def worked_words(out: dict, counted, close: bool = False, doc: dict | None = Non
             need.append("Reason for the difference")
         if out.get("expenses_over") and not str(doc.get("expense_reason") or "").strip():
             need.append(f"Reason for the expenses (over the limit by {_amt(out['expenses_over'])})")
-        then = ("Fill in " + " and ".join(need) + ", save, then choose Close the day from Actions." if need else
-                "Choose Close the day from Actions.")
+        then = ("Fill in " + " and ".join(need) + ", save, then take the next step from Actions (Close the day)." if need else
+                "Take the next step from Actions (Close the day).")
         return _fit(f"Worked out: expected {_amt(out['expected'])}, counted {_amt(counted)}, {state}. To bank "
                     f"{_amt(out['to_bank'])}. {then}")
     return _fit(f"Worked out: expected {_amt(out['expected'])}, counted {_amt(counted)}, {state}. To bank "

@@ -111,14 +111,18 @@ class ManifestTest(unittest.TestCase):
                        for t in w["transitions"] if t["action"] == f"{P} {action}"}     # the three roles' alike
             # the site's safe_eval: no builtins but round (and int, float), rows as dicts read by attribute
             rows = [Doc(n) for n in doc.pop("notes", [])]
+            doc["lines"] = [Doc(n) for n in doc.get("lines", [])]
             return bool(eval(cond, {"__builtins__": {}, "round": round, "int": int, "float": float},
                              {"doc": Doc(doc, notes=rows)}))
-        day = dict(worked_out_by="clerk", expected=1000.0, counted=1000.0, difference=0.0, float_kept=200.0,
-                   to_bank=800.0, expenses_over=0.0)
+        lines = [dict(amount_in=1100.0, amount_out=0, worked=1100.0), dict(amount_in=0, amount_out=300.0, worked=-300.0)]
+        day = dict(worked_out_by="clerk", opening=200.0, total_in=1100.0, total_out=300.0, expected=1000.0, counted=1000.0,
+                   difference=0.0, float_kept=200.0, to_bank=800.0, expenses_over=0.0, lines=lines, lines_worked=2)
         self.assertTrue(offered("Safe Day", "Close", **day))
         self.assertFalse(offered("Safe Day", "Close", **dict(day, worked_out_by=None)))           # never worked out
         self.assertFalse(offered("Safe Day", "Close", **dict(day, counted=0.0, to_bank=0.0)))     # not counted yet
-        self.assertTrue(offered("Safe Day", "Close", **dict(day, expected=0.0, counted=0.0, to_bank=0.0, float_kept=0.0)))
+        self.assertTrue(offered("Safe Day", "Close", **dict(
+            day, opening=0.0, total_in=0.0, total_out=0.0, lines=[], lines_worked=0, expected=0.0, counted=0.0, to_bank=0.0,
+            float_kept=0.0)))
         self.assertFalse(offered("Safe Day", "Close", **dict(day, counted=980.0)))                 # count changed since
         self.assertFalse(offered("Safe Day", "Close", **dict(day, float_kept=300.0)))              # float changed since
         self.assertTrue(offered("Safe Day", "Close", **dict(day, float_kept=1200.0, to_bank=0.0)))  # the float keeps it all
@@ -127,6 +131,16 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(offered("Safe Day", "Close", **dict(short, difference_reason="a note in the bag")))
         self.assertFalse(offered("Safe Day", "Close", **dict(day, expenses_over=50.0)))           # over, no reason
         self.assertTrue(offered("Safe Day", "Close", **dict(day, expenses_over=50.0, expense_reason="a spill")))
+        # 0.4: a line or the opening changed after the work-out holds Close until it is worked out again
+        milk = dict(amount_in=0, amount_out=100.0, worked=0)
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, lines=lines + [milk])))          # a line added
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, lines=lines[:1])))               # a line deleted
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, lines=[lines[0], dict(lines[1], amount_out=250.0)])))
+        self.assertFalse(offered("Safe Day", "Close", **dict(day, opening=500.0)))                 # the first day's opening
+        self.assertFalse(offered("Safe Day", "Close", **dict(                                      # a day with no line yet
+            day, opening=1000.0, total_in=0.0, total_out=0.0, lines=[milk], lines_worked=0)))
+        self.assertTrue(offered("Safe Day", "Close", **dict(                                       # worked out before 0.4
+            day, lines=[dict(x, worked=0) for x in lines], lines_worked=0)))
         notes = [dict(value=500.0, count=1, amount=500.0), dict(value=100.0, count=3, amount=300.0),
                  dict(value=0.05, count=3, amount=0.15), dict(value=1.0, count=0, amount=0.0)]
         bank = dict(worked_out_by="clerk", prepared=800.15, expected=800.15, difference=0.0, crew_name="J", crew_id="1",
@@ -167,6 +181,9 @@ class ManifestTest(unittest.TestCase):
         (rule,) = [r for r in self.m["save_rules"] if r["record_type"] == f"{P} Banking" and r["kind"] == "required_when"]
         self.assertEqual((rule["field"], rule["conditions"]), ("close_first", [{"field": "safe_day_state", "operator": "=",
                                                                                   "value": f"{P} Open"}]))   # cof.S_OPEN
+        # no field fetched from the mark: an update that adds the two together stops (the bench of 23 Dec). A banking of a
+        # day in a retailer's own state is refused by Work out the banking instead
+        self.assertFalse([f for d in self.m["doctypes"] for f in d["fields"] if "finished_as" in (f.get("fetch_from") or "")])
         self.assertFalse([a for a in self.m["desk_actions"] if a["service"] == "handover"])   # 0.2: the workflow's step
         self.assertIn({"doc_type": f"{P} Banking", "property": "default_print_format", "property_type": "Data",
                        "value": f"{P} Cash collection receipt"}, self.m["property_setters"])
@@ -183,9 +200,9 @@ class ManifestTest(unittest.TestCase):
         locks = {r["record_type"]: r for r in self.m["save_rules"] if r["kind"] == "locked_in_state"}
         safe = {f for f in self.fields("Safe Day") if not f.startswith(("cb_", "sb_"))}
         self.assertEqual(set(locks[f"{P} Safe Day"]["locked_fields"]),
-                         safe - {"store", "date", "company", "currency"})
+                         safe - {"store", "date", "company", "currency", "finished_as"})    # the mark: a step back clears it
         bank = {f for f in self.fields("Banking") if not f.startswith(("cb_", "sb_"))}
-        self.assertEqual(set(locks[f"{P} Banking"]["locked_fields"]), bank - {"store", "company", "currency", "safe_day_state", "close_first"})   # 1.0.1: the save rule's helpers, never typed
+        self.assertEqual(set(locks[f"{P} Banking"]["locked_fields"]), bank - {"store", "company", "currency", "safe_day_state", "close_first", "finished_as"})   # 1.0.1: the save rule's helpers, never typed
         self.assertEqual(locks[f"{P} Variance Review"]["states"], [f"{P} Accepted"])
 
     def test_three_buttons_each_sending_only_the_name_to_its_own_address(self):
@@ -219,6 +236,31 @@ class ManifestTest(unittest.TestCase):
         self.assertNotIn("workflow_state", r["columns"])
         self.assertIn("Work out the safe also makes a Variance review", self.m["description"])
         self.assertNotIn("The same press makes", self.m["description"])
+
+    def test_0_4_the_last_states_write_the_mark_and_the_first_ones_clear_it(self):
+        """A record is finished by its mark, so a state the retailer adds after the app's last one leaves it finished."""
+        marks = {(w["document_type"][len(P) + 1:], s["state"][len(P) + 1:]): s.get("update_value")
+                 for w in self.m["workflows"] for s in w["states"] if s.get("update_field") == "finished_as"}
+        self.assertEqual(marks, {("Safe Day", "Open"): None, ("Safe Day", "Closed"): "Closed",
+                                 ("Banking", "Prepared"): None, ("Banking", "Handed over"): "Handed over",
+                                 ("Banking", "Cancelled"): "Cancelled", ("Variance Review", "To review"): None,
+                                 ("Variance Review", "Accepted"): "Accepted"})
+        for name in ("Safe Day", "Banking", "Variance Review"):
+            f = self.fields(name)["finished_as"]
+            self.assertEqual((f["hidden"], f["read_only"], f["no_copy"]), (1, 1, 1))      # a duplicate is not finished
+        for name in ("Safe Day", "Banking"):
+            self.assertEqual(self.fields(name)["worked_out_by"]["no_copy"], 1)            # nor worked out
+        done = {"field": "finished_as", "operator": "is not set"}          # the buttons: there until the record is finished,
+        conds = {a["service"]: a.get("conditions") for a in self.m["desk_actions"]}     # so one that waits says what to do
+        self.assertEqual(conds["safe"], [{"field": "workflow_state", "operator": "!=", "value": f"{P} Closed"}, done])
+        self.assertEqual(conds["banking"], [{"field": "workflow_state", "operator": "!=", "value": f"{P} {x}"}
+                                            for x in ("Handed over", "Cancelled")] + [done])
+        (r,) = [r for r in self.m["reports"] if r["ref_doctype"] == f"{P} Variance Review"]
+        self.assertEqual(r["filters"], [["route", "=", "Treasury"], ["workflow_state", "!=", f"{P} Accepted"],
+                                        ["finished_as", "is", "not set"]])
+        # the receipt of a cancelled banking says so, in whatever state it was moved on to
+        self.assertIn('or doc.finished_as == "Cancelled"', self.m["print_formats"][0]["html"])
+        self.assertNotIn(P, self.m["description"])                                        # no code name a person reads
 
     def test_the_three_services_kept_are_the_listed_ones(self):
         # an update compares each entry whole: a changed one is switched off and its consent cleared on every site

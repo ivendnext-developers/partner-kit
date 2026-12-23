@@ -22,6 +22,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, R, S, C = "test_service.", "test_many_shops.ManyShops.", "test_rules.Core.", "service/app.py", "cof.py"
+W = "test_retailer_steps.Steps."
 
 CANARIES = [
     ("the signature is checked", S, "        if not secrets or all(cof.verify(ts, sig, raw, s) for s in secrets):",
@@ -56,7 +57,7 @@ CANARIES = [
      T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
     ("the clerk's own lines are kept", C, "    lines = worked + own_lines(doc)", "    lines = worked",
      T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
-    ("an earlier open safe day is closed first", S, "        if first[\"unclosed\"]:", "        if False:",
+    ("an earlier open safe day is closed first", S, "        if unclosed: ", "        if False: ",
      T + "SafeTest.test_s6b_an_earlier_safe_day_left_open_is_closed_first"),
     ("a 1.0 review for treasury is moved there by the app's step", S, '                 for r, d in made if r["route"] == "Treasury" and r.get("move", True)]',
      '                 for r, d in made if False]',
@@ -75,15 +76,14 @@ CANARIES = [
      '    if out["difference"] and not str(doc.get("difference_reason") or "").strip():\n        return (f"The safe',
      '    if False:\n        return (f"The safe',
      T + "SafeTest.test_s4_close_needs_a_count_and_a_reason_for_a_difference_then_closes_once"),
-    ("a closed day is not worked out again", S, "        if (d.get(\"workflow_state\") or cof.S_OPEN) != cof.S_OPEN:",
+    ("a closed day is not worked out again", S, "        if state != cof.S_OPEN:",
      "        if False:", T + "SafeTest.test_s4_close_needs_a_count_and_a_reason_for_a_difference_then_closes_once"),
-    ("a banking only from a closed safe day", S, '        if day.get("workflow_state") != cof.S_CLOSED:',
+    ("a banking only from a closed safe day", S, '        if not cof.day_finished(day):',
      "        if False:", T + "BankingTest.test_b1_from_an_open_safe_day_nothing_is_worked_out"),
     ("a banking leaves out the day's other bankings", C,
      "    expected = money(to_bank) - sum((money(b.get(\"prepared\")) for b in others), ZERO)",
      "    expected = money(to_bank)", T + "BankingTest.test_b2_the_notes_and_coins_then_the_count_and_the_expected"),
-    ("a cancelled banking is not another banking", S, '                                        ["workflow_state", "!=", cof.B_CANC]], timeout=t),',
-     "                                        ], timeout=t),", T + "BankingTest.test_b2_the_notes_and_coins_then_the_count_and_the_expected"),
+    ("a cancelled banking is not another banking", S, "timeout=t) if not cof.banking_cancelled(o)],", "timeout=t)],", T + "BankingTest.test_b2_the_notes_and_coins_then_the_count_and_the_expected"),
     ("the hand-over needs the crew and the receipt", C, "    return _and(missing) if missing else \"\"",
      "    return \"\"",
      T + "BankingTest.test_b3_hand_over_needs_the_crew_the_time_and_the_signed_receipt"),
@@ -100,11 +100,9 @@ CANARIES = [
     ("a close the closed day counted is not counted again", C,
      ' and (CLOSE, c["name"], "") not in counted}', "}",
      T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
-    ("only the store's bankings", S, '[["store", "=", store], ["workflow_state", "=", cof.B_HANDED],\n                                          ["handed_over_on", ">="',
-     '[["workflow_state", "=", cof.B_HANDED],\n                                          ["handed_over_on", ">="',
+    ("only the store's bankings", S, '[["store", "=", store], ["handed_over_on", ">="', '[["handed_over_on", ">="',
      T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
-    ("only handed-over bankings", S, ' ["workflow_state", "=", cof.B_HANDED],\n                                          ["handed_over_on", ">="',
-     '\n                                          ["handed_over_on", ">="',
+    ("only handed-over bankings", S, "                if cof.banking_gone(b)],", "                ],",
      T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
     ("only a cash float", C, '        if o and r.get("mode_of_payment") in cash and money(r.get("opening_amount")):',
      '        if o and money(r.get("opening_amount")):',
@@ -158,6 +156,36 @@ CANARIES = [
      T + "SafeTest02.test_e10_1_2_one_retailer_starts_with_the_three_secrets_a_1_1_install_hands_back"),
     ("the first safe day is known", C, "            \"first\": opening is None}", "            \"first\": False}",
      T + "SafeTest02.test_e9_1_2_the_first_safe_day_with_no_opening_asks_for_the_opening"),
+    # 1.3: a workflow the retailer changes
+    ("a day in the retailer's own state holds up the next", S, '["workflow_state", "!=", cof.S_CLOSED]]',
+     '["workflow_state", "=", cof.S_OPEN]]',
+     W + "test_d1_a_day_waiting_in_the_retailers_state_holds_up_the_next_and_closes_as_before"),
+    ("a day moved on after Closed holds up nothing", S, '+ ([[cof.MARK, "is", "not set"]] if marked else [])', "",
+     W + "test_d4_a_state_after_closed_leaves_the_day_finished"),
+    ("a day moved on after Closed is still finished", C, " or (d.get(MARK) == DAY_DONE and d.get(\"workflow_state\") != S_OPEN)", "",
+     W + "test_d4_a_state_after_closed_leaves_the_day_finished"),
+    ("the new field is read only where the site has it", S, "        marked = cof.SINCE_0_4 in d ", "        marked = True ",
+     W + "test_d7_a_site_not_yet_updated_is_answered_the_same_with_no_read_of_the_new_field"),
+    ("an updated site is known by a field it always sends", S, "        marked = cof.SINCE_0_4 in d ", "        marked = cof.MARK in d ",
+     W + "test_d4_a_state_after_closed_leaves_the_day_finished"),
+    ("an open day that kept the mark is still open", S, 'first["unclosed"] + first["opened"]', 'first["unclosed"]',
+     W + "test_d9_a_day_reopened_with_the_mark_left_on_it_holds_up_the_next"),
+    ("a waiting day says what to do", S, "            return _warning(NOT_OPEN if cof.day_finished(d) else",
+     "            return _warning(NOT_OPEN if True else", W + "test_d3_a_count_corrected_while_the_day_waits_goes_back_and_is_worked_out_again"),
+    ("each line keeps the amount it was worked out with", C, 'dict(x, worked=x["amount_in"] - x["amount_out"])', "dict(x)",
+     W + "test_d8_a_line_added_after_the_work_out_waits_for_it"),
+    ("a banking moved on after Handed over stays out of the safe", C,
+     " or (b.get(MARK) == BANK_GONE and state not in (B_PREP, B_CANC))", "",
+     W + "test_b1_a_state_after_handed_over_leaves_the_banking_out_of_the_safe"),
+    ("a banking in the retailer's own state is still in the safe", C, "    return state == B_HANDED or", "    return state != B_PREP or",
+     W + "test_b2_a_banking_waiting_in_the_retailers_state_is_still_in_the_safe"),
+    ("a cancelled banking moved on is still cancelled", C,
+     " or (b.get(MARK) == BANK_CANC and b.get(\"workflow_state\") != B_PREP)", "",
+     W + "test_b3_a_cancelled_banking_moved_on_is_never_expected"),
+    ("the audit keeps a finished day's figure", S, "            if not cof.day_finished(d): ", "            if True: ",
+     W + "test_a1_the_audit_of_a_day_moved_on_since_it_closed_keeps_its_figure"),
+    ("the last state writes the mark", "manifest.json", '"update_value": "Closed"', '"update_value": ""',
+     W + "test_d0_the_unchanged_workflow"),
 ]
 
 
@@ -178,7 +206,8 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
         if src.count(anchor) != 1:
             return "BROKEN", f"anchor found {src.count(anchor)} times"
         open(f, "w").write(src.replace(anchor, mutant))
-        py_compile.compile(f, doraise=True)
+        if f.endswith(".py"):
+            py_compile.compile(f, doraise=True)
         p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
                            capture_output=True, text=True, timeout=120)
         last = (p.stderr.strip().splitlines() or [""])[-1]
