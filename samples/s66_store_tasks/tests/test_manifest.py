@@ -92,6 +92,25 @@ class ManifestTest(unittest.TestCase):
                          (tsk.FINDING_DT, "Days After", "due", 1, 'doc.status == "Open"'))
         self.assertEqual(n["recipients"], [{"receiver_by_document_field": "finding_owner"}])
 
+    def test_every_name_a_person_reads_is_plain_and_the_description_names_no_code(self):
+        words = self.m["translations"][0]["words"]
+        coded = [tsk.PREFIX, self.m["registered_applications"][0]["name"], *self.types, tsk.SUPERVISOR, f"{tsk.PREFIX} Integration",
+                 *(r["name"] for r in self.m["reports"]), *(s["state"] for w in self.m["workflows"] for s in w["states"]),
+                 *(t["action"] for w in self.m["workflows"] for t in w["transitions"])]
+        self.assertEqual([c for c in coded if not words.get(c) or tsk.PREFIX in words[c]], [])
+        self.assertNotIn(tsk.PREFIX, self.m["description"])
+        self.assertEqual((self.m["title"], words[tsk.PREFIX], words[tsk.SUPERVISOR]),
+                         ("Store checklists", "Store checklists", "Checklist supervisor"))
+
+    def test_the_runs_answers_name_who_answered_not_their_login(self):
+        a = self.fields[tsk.ANSWER]
+        self.assertEqual((a["answered_by_name"]["label"], a["answered_by_name"]["fetch_from"], a["answered_by_name"]["in_list_view"]),
+                         ("Answered by", "answered_by.full_name", 1))
+        self.assertEqual(a["answered_by"]["in_list_view"], 0)      # an update takes a column off by a 0, never by a missing line
+        f = self.fields[tsk.FINDING_DT]["answered_by_name"]
+        self.assertEqual((f["label"], f["fetch_from"]), ("Answered by", "answered_by.full_name"))
+        self.assertLessEqual(sum(f.get("columns") or 0 for f in a.values() if f.get("in_list_view")), 10)
+
     def test_the_rights_are_what_the_service_needs(self):
         rights = {(r["doctype"], r["role"]): set(r["rights"]) for r in self.m["role_rights"]}
         INT = f"{tsk.PREFIX} Integration"

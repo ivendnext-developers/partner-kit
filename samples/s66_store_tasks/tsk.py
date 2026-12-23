@@ -1,4 +1,4 @@
-"""S66 — *Store tasks and audits*: the pure core (no network), shared by the service and its tests.
+"""S66 — *Store checklists*: the pure core (no network), shared by the service and its tests.
 
 A **template** is a store checklist: its questions in order, each *Yes or no*, *Number* (with the lowest and highest
 figures that are in order, and a unit), *Photo* or *Text*; whether it is required; who gets its finding and in how many
@@ -34,7 +34,7 @@ NUMBER_RE = re.compile(r"^\s*[-+]?(\d+(\.\d*)?|\.\d+)\s*$")
 
 PREFIX = "PP TSK"
 TEMPLATE = RUN = ANSWER = FINDING_DT = SUPERVISOR = ""
-RUN_CERTIFIED = FINDING_RESOLVED = ""          # the workflow states (prefixed), written beside the typed status
+RUN_OPEN = RUN_CERTIFIED = FINDING_RESOLVED = FINDING_CANCELLED = ""   # the workflow states (prefixed; both start at Open)
 # the Certify step's condition, on the run's own rows: missing() in the site's words (a row's Required is 0 or 1 there);
 # a run nobody has opened has no rows yet (its questions are copied at its first opening): never certified empty
 CERTIFY_CONDITION = "doc.answers and not [a for a in doc.answers if a.required and not a.result]"
@@ -43,12 +43,13 @@ APP_ID = ""
 
 def use_prefix(prefix: str) -> None:
     """Name every record type, role and field from the app's prefix (``PP TSK``, or ``IVENDNEXT TSK``)."""
-    global PREFIX, TEMPLATE, RUN, ANSWER, FINDING_DT, SUPERVISOR, APP_ID, RUN_CERTIFIED, FINDING_RESOLVED
+    global PREFIX, TEMPLATE, RUN, ANSWER, FINDING_DT, SUPERVISOR, APP_ID, RUN_OPEN, RUN_CERTIFIED, FINDING_RESOLVED, FINDING_CANCELLED
     PREFIX = prefix.strip() or "PP TSK"
     TEMPLATE, RUN, ANSWER = f"{PREFIX} Template", f"{PREFIX} Run", f"{PREFIX} Answer"
     FINDING_DT = f"{PREFIX} Finding"
     SUPERVISOR = f"{PREFIX} Supervisor"
-    RUN_CERTIFIED, FINDING_RESOLVED = f"{PREFIX} Certified", f"{PREFIX} Resolved"
+    RUN_OPEN, RUN_CERTIFIED = f"{PREFIX} Open", f"{PREFIX} Certified"
+    FINDING_RESOLVED, FINDING_CANCELLED = f"{PREFIX} Resolved", f"{PREFIX} Cancelled"
     APP_ID = PREFIX.lower().replace(" ", "_")
 
 

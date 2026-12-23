@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_srt",
  "prefix": "PP SRT",
- "title": "Supplier returns followed to the credit",
- "version": "0.1.0",
+ "title": "Supplier returns",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Follows each return to a supplier until its credit arrives, in Desk, with nothing outside the site. When a return to a supplier (a Purchase Receipt marked as a return, made on the handheld or with Purchase Return in Desk) is submitted, the app's flow makes one PP SRT Return Follow Up, with its own number, which shows the return's supplier, the store of the goods receipt the goods came on, the date, the value and the return's remarks. A workflow a person moves with Actions, each step once its field is typed and saved: Raised; Collected (Collected by, store staff or the buyer); Disputed (the dispute); Credited (the supplier's credit note number, or the debit note your accounts made); Closed, without credit (why). The report PP SRT Waiting for credit lists the returns still open, oldest first, and the buyer gets one bell in Desk on the 14th day after a return if it is still open. The app books nothing: the return posts the stock as before, and your accounts book the credit. It needs iVendNext on version 16.",
+ "description": "Follows each return to a supplier until its credit arrives, in Desk, with nothing outside the site. When a return to a supplier (a Purchase Receipt marked as a return, made on the handheld or with Purchase Return in Desk) is submitted, the app's flow makes one return follow-up, or the buyer adds it on a release that cannot install an app's flow. It has its own number and shows the return's supplier, the store of the goods receipt the goods came on, the date, the value and the return's remarks. A workflow a person moves with Actions, each step once its field is typed and saved: Raised; Collected (Collected by, store staff or the buyer); Disputed (the dispute); Credited (the supplier's credit note number, or the debit note your accounts made); Closed, without credit (why). The workflow marks a follow-up that was credited or closed, so a step the retailer adds, before or after, keeps the open ones right. The report Waiting for credit lists the returns still open, oldest first, and the buyer gets one bell in Desk on the 14th day after a return if it is still open. The app books nothing: the return posts the stock as before, and your accounts book the credit. It needs iVendNext on version 16.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -23,13 +23,13 @@
      "label": "Return",
      "options": "Purchase Receipt",
      "reqd": 1,
-     "link_filters": "[[\"Purchase Receipt\", \"is_return\", \"=\", 1], [\"Purchase Receipt\", \"docstatus\", \"=\", 1]]",
+     "link_filters": "[[\"Purchase Receipt\", \"is_return\", \"=\", 1], [\"Purchase Receipt\", \"status\", \"not in\", [\"Draft\", \"Cancelled\"]]]",
      "unique": 1,
      "set_only_once": 1,
      "in_list_view": 1,
      "columns": 2,
      "bold": 1,
-     "description": "The submitted return to the supplier: a Purchase Receipt marked as a return. The app fills it for every return submitted after the install; for an older one, pick a receipt marked as a return. One return has one follow-up."
+     "description": "The submitted return to the supplier: a goods receipt marked as a return. If no follow-up was made for it by itself, add one here and pick the return. One return has one follow-up."
     },
     {
      "fieldname": "against_receipt",
@@ -155,7 +155,7 @@
      "label": "Supplier's reference",
      "in_list_view": 1,
      "columns": 1,
-     "description": "The supplier's number for this return, such as their return authorisation."
+     "description": "The supplier's number for this return, such as their return authorization number."
     },
     {
      "fieldname": "dispute_note",
@@ -198,6 +198,14 @@
      "options": "Purchase Invoice",
      "link_filters": "[[\"Purchase Invoice\", \"is_return\", \"=\", 1]]",
      "description": "Where your accounts book the supplier's credit in iVendNext Desk: the debit note made from this return."
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     }
    ],
    "permissions": [
@@ -262,27 +270,34 @@
     {
      "state": "PP SRT Raised",
      "allow_edit": "Desk User",
-     "workflow_builder_id": "1"
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
     },
     {
      "state": "PP SRT Collected",
      "allow_edit": "Desk User",
-     "workflow_builder_id": "2"
+     "workflow_builder_id": "2",
+     "update_field": "finished_as"
     },
     {
      "state": "PP SRT Disputed",
      "allow_edit": "Desk User",
-     "workflow_builder_id": "3"
+     "workflow_builder_id": "3",
+     "update_field": "finished_as"
     },
     {
      "state": "PP SRT Credited",
      "allow_edit": "PP SRT Buyer",
-     "workflow_builder_id": "4"
+     "workflow_builder_id": "4",
+     "update_field": "finished_as",
+     "update_value": "Credited"
     },
     {
      "state": "PP SRT Closed",
      "allow_edit": "PP SRT Buyer",
-     "workflow_builder_id": "5"
+     "workflow_builder_id": "5",
+     "update_field": "finished_as",
+     "update_value": "Closed"
     }
    ],
    "transitions": [
@@ -596,7 +611,7 @@
    "date_changed": "returned_on",
    "days_in_advance": 14,
    "channel": "System Notification",
-   "condition": "doc.workflow_state != \"PP SRT Credited\" and doc.workflow_state != \"PP SRT Closed\"",
+   "condition": "doc.workflow_state != \"PP SRT Credited\" and doc.workflow_state != \"PP SRT Closed\" and not doc.finished_as",
    "subject": "Still no credit: return {{ doc.return_receipt }} to {{ doc.supplier_name }}",
    "message": "<p>The return {{ doc.return_receipt }} to {{ doc.supplier_name }} from {{ doc.store }} was made on {{ doc.returned_on }} and has no credit yet.</p><p>Chase the supplier, then open it and use the step that fits: Credited, Dispute or Close without credit.</p>",
    "recipients": [
@@ -632,6 +647,11 @@
      "workflow_state",
      "!=",
      "PP SRT Closed"
+    ],
+    [
+     "finished_as",
+     "is",
+     "not set"
     ]
    ],
    "order_by": "returned_on asc"
@@ -639,7 +659,7 @@
  ],
  "number_cards": [
   {
-   "name": "PP SRT Returns waiting for credit",
+   "name": "PP SRT Returns still waiting for credit",
    "document_type": "PP SRT Return Follow Up",
    "function": "Count",
    "filters": [
@@ -652,6 +672,11 @@
      "workflow_state",
      "!=",
      "PP SRT Closed"
+    ],
+    [
+     "finished_as",
+     "is",
+     "not set"
     ]
    ],
    "color": "#b26a00"
@@ -678,7 +703,7 @@
     {
      "type": "number_card",
      "data": {
-      "number_card_name": "PP SRT Returns waiting for credit",
+      "number_card_name": "PP SRT Returns still waiting for credit",
       "col": 4
      }
     },
@@ -711,7 +736,7 @@
    ],
    "number_cards": [
     {
-     "number_card_name": "PP SRT Returns waiting for credit"
+     "number_card_name": "PP SRT Returns still waiting for credit"
     }
    ]
   }
@@ -772,6 +797,7 @@
   {
    "language": "en",
    "words": {
+    "PP SRT": "Supplier returns",
     "PP SRT Return Follow Up": "Return follow-up",
     "PP SRT Raised": "Raised",
     "PP SRT Collected": "Collected",
@@ -784,7 +810,7 @@
     "PP SRT Buyer": "Supplier returns buyer",
     "PP SRT Integration": "Supplier returns flow",
     "PP SRT Waiting for credit": "Waiting for credit",
-    "PP SRT Returns waiting for credit": "Returns waiting for credit",
+    "PP SRT Returns still waiting for credit": "Returns waiting for credit",
     "PP SRT Supplier returns": "Supplier returns",
     "PP SRT Return still open": "Supplier return still open",
     "PP SRT Follow a return to a supplier": "Follow a return to a supplier"
