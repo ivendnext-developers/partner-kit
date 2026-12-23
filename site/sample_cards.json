@@ -371,5 +371,11 @@
    "app": "ivendnext_srt",
    "title": "Supplier returns followed to the credit"
   }
+ ],
+ "s82_cycle_count_planner": [
+  {
+   "app": "ivendnext_ccp",
+   "title": "Cycle count planner"
+  }
  ]
 }
