@@ -30,7 +30,7 @@ The ERP numbers every change it makes that iVendNext must learn: an item, a pric
 | Change | What the sync writes | How a retry finds the work it did |
 |---|---|---|
 | an item | an **Item** (code = the ERP id behind a prefix; the identity map is the authority, and the prefix is a convention). The sync creates it, renames it, or **disables** it when the ERP deleted it. It **never deletes** an item: a booked sale points at its item | the item exists under that code |
-| a price | an **Item Price** in the named price list (create, or change the rate) | the row for item + list |
+| a price | an **Item Price** in the named price list (create, or change the rate) | the row for item + list that everyone pays today: no customer, supplier or lot on it, in the sync's unit |
 | a stock movement | a **Stock Entry the engine books** (Material Receipt for goods in, Material Issue for goods out). **The sample never sets a quantity** | a key in the entry's *remarks*, `PP-SYNC <the ERP's own id> mv:<movement number>`, looked up before every write. ⚠ **The ERP's id is part of the key.** A key of the movement number alone can find an *earlier system's* entry with the same number, and then the sync writes no stock at all |
 
 ## When your service is down: why a crash is harmless

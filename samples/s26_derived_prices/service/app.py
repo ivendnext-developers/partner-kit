@@ -13,7 +13,8 @@
 Settings: IVN_LIBRARY_APP (the App library's id, ivendnext_dpl), with IVN_SHOPS_TABLE (CitiXsys hosting) or
 IVN_SHOPS_FILE; DPL_PREFIX (IVENDNEXT DPL for the App library's app); PP_STATE, a folder it may write (each retailer's
 handled events and how far each backfill got; lost on a restart, after which the backfill reads every list again and
-writes only what differs).
+writes only what differs). Each copy of the function has its own such folder, so what they must agree on, the numbers each
+rule was last worked with, is kept in the shops table (``Marks``).
 
 One retailer, on your own server: ``sync.py run`` (the README's *Run it*). The handshake and the function's entry are the
 app template's (``tools/app_template/service``) and the feed worker's shape S3's (``samples/s3_price_audit/outside/
@@ -60,6 +61,22 @@ def api_of(record: dict) -> F.Api:
     return F.Api(record["url"], key, secret)
 
 
+class Marks:
+    """Each rule's last worked numbers for one retailer (``sync.Marks``), in the shops table: every copy of the function reads the same."""
+
+    def __init__(self, store, site: str):
+        self.store, self.name = store, f"rules|{site}"          # a name with a "|" is never a site's
+
+    def get(self) -> dict:
+        return self.store.get(self.name) or {}
+
+    def put(self, marks: dict):
+        self.store.put(self.name, marks)
+
+    def forget(self):
+        self.store.delete(self.name)
+
+
 class Service:
     def __init__(self, conf: dict, store=None, keys=None, apis=api_of):
         self.app = oneshop.value(conf, oneshop.MANY)
@@ -87,7 +104,7 @@ class Service:
         """One retailer's pass: its rules, its feed, the items saved since, then any backfill its rules need."""
         api = self.apis(record)
         seen = F.Store(os.path.join(self.folder(site), "dpl.sqlite"))
-        return S.Service(S.Shop(api), seen.db, seconds=SHARE).work(F.DoorFeed(api), seen)
+        return S.Service(S.Shop(api), seen.db, seconds=SHARE, marks=Marks(self.store, site)).work(F.DoorFeed(api), seen)
 
     def pass_all(self, seconds: float = 900) -> dict:
         """Every connected retailer this call claims (two copies never work one at once), each claim freed at its end."""
@@ -104,8 +121,8 @@ class Service:
                 out[site] = self.one(site, record) if record else {"state": "not_connected"}
             except NoUser:
                 out[site] = {"state": "no_user"}
-            except (F.FeedError, RuntimeError, OSError, KeyError, ValueError) as e:
-                out[site] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+            except Exception as e:      # noqa: BLE001 — one retailer's trouble, the table's included, never stops the next one's pass
+                out[site] = {"error": F.explain(e)[:200]}         # never a value of the retailer's
             finally:
                 claimed.release(site)
         print(json.dumps({"pass": {s: _short(v) for s, v in out.items()}}), flush=True)
@@ -126,7 +143,13 @@ def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[i
     """One request, for the web server and the function alike."""
     path = path.split("?", 1)[0]
     if method == "POST" and path in (shops.CONNECT, shops.DISCONNECT):
-        return shops.handle(svc.store, svc.app, path, headers, raw, svc.keys)
+        code, answer = shops.handle(svc.store, svc.app, path, headers, raw, svc.keys)
+        if code == 200 and path == shops.DISCONNECT:
+            try:
+                Marks(svc.store, answer["disconnected"]).forget()
+            except Exception:           # noqa: BLE001 — the retailer has left: old marks do no harm
+                pass
+        return code, answer
     if method == "GET" and path == "/health":
         return 200, {"ok": 1}
     return 404, {"error": "not found"}
