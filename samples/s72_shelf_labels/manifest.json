@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_slp",
  "prefix": "PP SLP",
- "title": "Shelf labels for price changes",
- "version": "0.3.0",
+ "title": "Shelf labels",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "Each store gets one label list of the items whose price changed, every hour prices change and every morning dated prices start or end. The service's pass, every hour, reads each store's price list (a warehouse an enabled POS Profile sells from, or marked a retail store) (its POS Profiles' Selling Price List), the price rows changed since that store's last list and the dated rows that started or ended, keeps the items the store has stock records for, and makes one new Item Label Printing list for the store: its label format (the field Shelf label format on the store, else iVendNext Handheld's Default Label Format, else the site's only label format), one row an item and unit with quantity 1, the price that store's till charges today and the item's barcode, and the field Price changes up to. A list mark Price changes shows the app's lists, and the label list shows each one's store. The store prints a list with its own Print Labels. The install makes the roles PP SLP Labels and PP SLP Integration and the app's own user; role_rights give PP SLP Integration read on Warehouse, POS Profile, Item, Item Price, Bin, Thermal Label and System Settings and read and create on Item Label Printing, and PP SLP Labels read and print on Item Label Printing and select on Warehouse and Thermal Label. It asks only for general price rows: it never asks for a price made for one customer, one supplier or one lot, and of customers' prices it learns only which items have one and what each store's till charges its own walk-in customer, the shelf price. It reads no customer and no sale, and posts nothing. allowed_urls is empty here; a partner writes its own.",
+ "description": "Each store gets one label list of the items whose price changed, every hour prices change and every morning dated prices start or end. The service's pass, every hour, reads each store's price list (a warehouse an enabled POS Profile sells from, or marked a retail store) (its POS Profiles' Selling Price List), the price rows changed since that store's last list, the dated rows that started or ended, and the labels of the store's lists of the last seven days whose price is no longer the one on them (a wrong price taken back), keeps the items the store has stock records for, and makes one new Item Label Printing list for the store: its label format (the field Shelf label format on the store, else iVendNext Handheld's Default Label Format, else the site's only label format), one row an item and unit with quantity 1, the price that store's till charges today and the item's barcode, and the field Price changes up to. A list mark Price changes shows the app's lists, and the label list shows each one's store. The store prints a list with its own Print Labels. The install makes the role Labels, for the people who print (read and print on the label lists, and picking a store or a label format), and the app's own user, Shelf labels, whose own role has read on Warehouse, POS Profile, Item, Item Price, Bin, Thermal Label and System Settings and read and create on the label lists. It asks only for general price rows: it never asks for a price made for one customer, one supplier or one lot; each store's till says what it charges its own walk-in customer, the shelf price. It reads no customer and no sale, and posts nothing. allowed_urls is empty here; a partner writes its own.",
  "allowed_urls": [],
  "custom_fields": [
   {
@@ -17,7 +17,7 @@
    "read_only": 1,
    "no_copy": 1,
    "in_list_view": 1,
-   "description": "Made by Shelf labels for price changes: this list holds the store's price changes up to this moment. Print every such list since you last printed, oldest first."
+   "description": "Made by Shelf labels: this list holds the store's price changes up to this moment. Print every such list since you last printed, oldest first."
   },
   {
    "dt": "Warehouse",
@@ -61,6 +61,16 @@
     "Thermal Label"
    ],
    "reads_events": false
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP SLP": "Shelf labels",
+    "PP SLP Labels": "Labels",
+    "PP SLP Shelf labels feed": "Shelf labels feed"
+   }
   }
  ],
  "role_rights": [

@@ -17,6 +17,7 @@ Your service reads each till sale's time and till for the day and writes one row
 
 ## Limits
 - It is yesterday's board, ready each morning, not a live screen; for today so far, make today's flash and press **Work out again**.
+- Orders taken and handed over are not counted: only sales and refunds are.
 - Queue length and waiting time need sensors at the checkout: this counts what the tills rang.
 - A store's hours follow its own time zone when the store has one; a till is each POS Terminal the sales name.
 - The time is when the sale was saved; a sale the till kept while offline counts at the time it reached iVendNext.

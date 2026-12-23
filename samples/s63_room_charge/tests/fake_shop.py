@@ -15,6 +15,7 @@ from shop import Duplicate, ShopError  # noqa: E402
 
 POST, SET = "PP RMC Post", "PP RMC Settings"
 STORE = "Harbour Hotel Bar"
+TYPES = {"Cash": "Cash", "Credit Card": "Credit Card"}      # a mode's type, as the sale's payment row holds it; a tile is Custom
 
 
 class FakeShop:
@@ -86,7 +87,8 @@ def hotel_shop(system="Simulator", tip_code="TIP", store=STORE, roundup_code=Non
 
 def sale(t: FakeShop, name: str, room="412", guest="Smith", folio="R-1001 (412 Smith)", paid=(("Room Charge", 120.0),), tip="",
          is_return=0, against=None, store=STORE, chip=(), roundup=()):
-    """``chip``: the tips the till's tip chip booked, ((mode, amount), ...): one tip journal per tipped leg, as POS tip.py
+    """``paid``: ((mode, amount), ...); each row carries its mode's own type, as the till books it (``TYPES``, else *Custom*).
+    ``chip``: the tips the till's tip chip booked, ((mode, amount), ...): one tip journal per tipped leg, as POS tip.py
     writes them (the sale, "Tip", the mode), and their sum on the sale's ``custom_mpos_tip_amount``. ``roundup``: the same
     for the charity round-ups (the sale, "Round-up", the mode; their sum on ``custom_mpos_roundup_amount``)."""
     details = [("Room", room), ("Guest", guest), ("Folio", folio), ("Tip", tip)]
@@ -97,7 +99,7 @@ def sale(t: FakeShop, name: str, room="412", guest="Smith", folio="R-1001 (412 S
         t.put("Journal Entry", f"JV-{name}-R{n}", docstatus=1, custom_reference_1=name, custom_reference_2="Round-up",
               custom_reference_3=mode, total_debit=amount)
     return t.put("POS Invoice", name, docstatus=1, is_return=is_return, return_against=against, set_warehouse=store, currency="USD",
-                 posting_date="2026-11-08", payments=[{"mode_of_payment": m, "amount": a} for m, a in paid],
+                 posting_date="2026-11-08", payments=[{"mode_of_payment": m, "amount": a, "type": TYPES.get(m, "Custom")} for m, a in paid],
                  custom_mpos_tip_amount=round(sum(a for _m, a in chip), 2),
                  custom_mpos_roundup_amount=round(sum(a for _m, a in roundup), 2),
                  custom_pos_invoice_sale_attribute=[{"sale_attribute": k, "attribute_value": v} for k, v in details if v])

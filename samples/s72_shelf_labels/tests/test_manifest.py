@@ -44,9 +44,11 @@ class ManifestTest(unittest.TestCase):
             {"doc_type": slp.LIST, "field_name": "warehouse", "property": "in_list_view", "value": 1,
              "property_type": "Check"}])
 
-    def test_the_role_has_one_name_everywhere(self):
-        # a translated role reads one way on the install screen and another in a guide: the role's own name is used
-        self.assertNotIn("translations", self.m)
+    def test_the_role_people_are_given_has_a_plain_name(self):
+        (en,) = self.m["translations"]
+        self.assertEqual((en["language"], en["words"][slp.LABELS]), ("en", "Labels"))
+        for text in (self.m["title"], self.m["description"]):          # no code name where a person reads
+            self.assertNotIn(self.m["prefix"], text)
 
     def test_the_apps_user_reads_what_the_pass_reads_and_only_makes_label_lists(self):
         rights = {(r["doctype"], r["role"]): r["rights"] for r in self.m["role_rights"]}

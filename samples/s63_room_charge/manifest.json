@@ -3,7 +3,7 @@
  "app": "pp_rmc",
  "prefix": "PP RMC",
  "title": "Room charge",
- "version": "0.1.7",
+ "version": "0.1.8",
  "publisher": "Partner Programme sample",
  "description": "A hotel's restaurant or bar charges a meal to a guest's room. The server types the room and surname on the check's Sale details; at Pay the check asks the hotel system, fills the reservation as Folio, and dims the Room Charge tile with its reason for a room it cannot confirm. Within about a minute of the sale booking the service reads the event feed and posts the charge to the guest's folio, one post per sale, keeping the hotel's reference. A night auditor reads the Room charges workspace: posted, waiting and refused. The till books first and the folio follows. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -80,7 +80,7 @@
      "fieldtype": "Table",
      "options": "PP RMC Store",
      "label": "Stores",
-     "description": "One row per store that charges to rooms."
+     "description": "One row per store that charges to rooms. Before you add a store, tick Done on its waiting charges that are already on the folio: the others go by themselves once you save."
     }
    ],
    "permissions": [
@@ -149,7 +149,7 @@
      "label": "Done",
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "Tick a refused charge once you have settled it another way."
+     "description": "Tick a refused or waiting charge once you have settled it another way. A waiting charge you tick is not sent."
     },
     {
      "fieldname": "note",
@@ -477,7 +477,7 @@
     {
      "type": "paragraph",
      "data": {
-      "text": "Posted counts everything posted; Waiting and Refused count what is open now. Waiting charges go again every minute. Refused: read the hotel system's words, check the folio, settle it another way, then tick Done on its record with a note. For the day's clearing entry, filter the report by Status Posted, then Group By Posted on with Sum of Clearing: the database adds every row.",
+      "text": "Posted counts everything posted; Waiting and Refused count what is open now. Waiting charges go again every minute. One that waits for the store's settings says so: if it is already on the folio, tick Done; if not, it goes by itself once an administrator puts the row right. Refused: read the hotel system's words, check the folio, settle it another way, then tick Done on its record with a note. For the day's clearing entry, filter the report by Status Posted, then Group By Posted on with Sum of Clearing: the database adds every row.",
       "col": 12
      }
     },
@@ -551,6 +551,7 @@
   {
    "language": "en",
    "words": {
+    "PP RMC": "Room charge",
     "PP RMC Settings": "Room charge settings",
     "PP RMC Store": "Room charge store",
     "PP RMC Post": "Room charge",

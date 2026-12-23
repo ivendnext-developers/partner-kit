@@ -3,9 +3,9 @@
  "app": "pp_fls",
  "prefix": "PP FLS",
  "title": "Daily flash report",
- "version": "0.2.0",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Yesterday's sales flash for a chain's head office, approved by finance before it reaches management. One record a company and day, PP FLS Report, made by the app every morning and worked out again every hour while in Draft (and by its Desk button Work out again): sales before tax by store and till, the till against invoices made in Desk or by a connector, takings by store and tender (the retailer's own Tender Collection Report), against the store's day target (PP FLS Target, imported with Data Import), last year (or, in a first year on iVendNext, last year's sales imported with the target) (the same weekday 52 weeks back) and the like-for-like stores (those that sold on both days), and every till day not closed (still open, or its closing queued or failed) named with its till and cashier. Since 0.2: how many till sales named a customer (not the till's or the store's cash customer), by store and cashier, and the till use board: each store's sales and refunds by quarter hour, with how many tills rang them. The site's workflow: Accounts Manager approves it; the figures are then locked, and the site e-mails the summary with the PDF (PP FLS Daily flash) to everyone holding PP FLS Reader. Reopened and worked out again, it is the next version; the earlier figures stay in its history. The service reads, as the app's user, the day's submitted POS Invoices and Sales Invoices as totals (no lines), each till sale's till, cashier, time and customer (compared with the cash customers, then only counted: no customer is written on the flash), the till days and closings, the tills and stores (with their cash customers) and companies, the targets and the site's time zone. Nothing moves money. The install makes the roles PP FLS Integration and PP FLS Reader and gives the integration role the Tender Collection Report and the reads it asks for (Read and Report on POS Invoice; Read on Sales Invoice, POS Opening Entry, POS Closing Entry, POS Profile, Warehouse, Company and System Settings; Select on Mode of Payment and User). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Yesterday's sales flash for a chain's head office, approved by finance before it reaches management. One record a company and day, the daily flash, made by the app every morning and worked out again every hour while in Draft (and by its Desk button Work out again): sales before tax by store and till, the till against the invoices (a till order, once, on the day it is handed over or billed; and invoices made in Desk or by a connector), takings by store and tender (the retailer's own Tender Collection Report), against the store's day target (imported with Data Import), last year (or, in a first year on iVendNext, last year's sales imported with the target) (the same weekday 52 weeks back) and the like-for-like stores (those that sold on both days), and every till day not closed (still open, or its closing queued or failed) named with its till, store and cashier. Since 0.2: how many till sales named a customer (not the till's or the store's cash customer), by store and cashier, and the till use board: each store's sales and refunds by quarter hour, with how many tills rang them. The site's workflow: Accounts Manager approves it; the figures are then locked, and the site e-mails the summary with the PDF to everyone with the role Daily flash reader. The steps are the retailer's to change. Reopened and worked out again, it is the next version; the earlier figures stay in its history. The service reads, as the app's user, the day's submitted POS Invoices and Sales Invoices as totals (no lines), each till sale's till, cashier, time and customer (compared with the cash customers, then only counted: no customer is written on the flash), the till days and closings, the tills and stores (with their cash customers) and companies, the targets and the site's time zone. Nothing moves money. The install makes the app's own role and the role Daily flash reader, and gives the app's role the Tender Collection Report and the reads it asks for (Read and Report on POS Invoice; Read on Sales Invoice, POS Opening Entry, POS Closing Entry, POS Profile, Warehouse, Company and System Settings; Select on Mode of Payment and User). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/fls/work"
  ],
@@ -194,7 +194,7 @@
      "length": 140,
      "in_list_view": 1,
      "columns": 3,
-     "description": "Change given: the cash handed back, taken off."
+     "description": "A payment method; Loyalty Points are the points redeemed."
     },
     {
      "fieldname": "takings",
@@ -306,7 +306,7 @@
      "read_only": 1,
      "in_list_view": 1,
      "columns": 1,
-     "description": "Till sales the cashier rang; refunds are not counted."
+     "description": "Till sales the cashier rang; refunds and orders are not counted."
     },
     {
      "fieldname": "named",
@@ -607,6 +607,14 @@
      "hidden": 1
     },
     {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
      "fieldname": "column_head",
      "fieldtype": "Column Break"
     },
@@ -663,6 +671,7 @@
      "fieldname": "till_sales",
      "fieldtype": "Currency",
      "label": "Till",
+     "description": "Sales and refunds rung at the tills. An order is not here: once it is handed over or billed, it is in Invoices.",
      "options": "currency",
      "read_only": 1
     },
@@ -672,7 +681,7 @@
      "label": "Invoices",
      "options": "currency",
      "read_only": 1,
-     "description": "Sales invoices made in iVendNext Desk or by a connector; not the till's own day-close invoices."
+     "description": "Till orders, on the day the till hands them over or the back office bills them, and sales invoices made in iVendNext Desk or by a connector. Not the till's own day-close invoices."
     },
     {
      "fieldname": "takings",
@@ -680,7 +689,7 @@
      "label": "Takings, all tenders",
      "options": "currency",
      "read_only": 1,
-     "description": "What the tills took by every tender, with tax, refunds and the change given taken off."
+     "description": "What the tills kept by every tender, with tax: refunds and the change given are off. A deposit on an order is here on the day it is paid; sales put on account and loyalty points redeemed are here too, each as its own tender."
     },
     {
      "fieldname": "stores",
@@ -707,7 +716,7 @@
      "label": "Target",
      "options": "currency",
      "read_only": 1,
-     "description": "The stores' day targets (PP FLS Target)."
+     "description": "The stores' day targets (Daily flash target)."
     },
     {
      "fieldname": "vs_target",
@@ -804,7 +813,7 @@
      "label": "By store and tender",
      "options": "PP FLS Tender Line",
      "read_only": 1,
-     "description": "From the Tender Collection Report (by till, there). Loyalty points redeemed are their own tender."
+     "description": "From the Tender Collection Report (by POS Profile, there). Loyalty points redeemed are their own tender."
     },
     {
      "fieldname": "section_cashiers",
@@ -818,7 +827,7 @@
      "label": "By store and cashier",
      "options": "PP FLS Cashier Line",
      "read_only": 1,
-     "description": "Each cashier's till sales and how many named a customer. A sale left on the cash customer earns no loyalty and reaches no customer list."
+     "description": "Each cashier's till sales and how many named a customer. Orders are not counted. A sale left on the cash customer earns no loyalty and reaches no customer list."
     },
     {
      "fieldname": "section_hours",
@@ -832,7 +841,7 @@
      "label": "By store and hour",
      "options": "PP FLS Hour Line",
      "read_only": 1,
-     "description": "The sales and refunds rung in each quarter of each hour, and how many tills rang them: for planning how many tills to staff. Hours with no sale are left out."
+     "description": "The sales and refunds rung in each quarter of each hour, and how many tills rang them: for planning how many tills to staff. Orders taken or handed over are not counted; hours with no sale are left out."
     }
    ]
   }
@@ -851,13 +860,15 @@
     {
      "state": "PP FLS Approved",
      "allow_edit": "Accounts Manager",
+     "update_field": "finished_as",
+     "update_value": "Approved",
      "workflow_builder_id": "2"
     },
     {
      "state": "PP FLS Reopened",
      "allow_edit": "Accounts User",
-     "update_field": "reopened",
-     "update_value": "1",
+     "update_field": "finished_as",
+     "update_value": "Reopened",
      "workflow_builder_id": "3"
     }
    ],
@@ -1056,7 +1067,7 @@
    "name": "PP FLS Daily flash",
    "doc_type": "PP FLS Report",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if not state.endswith(\" Approved\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Not approved: these figures may still change.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Daily flash\") }} {{ doc.get_formatted(\"flash_date\") }}</h2>\n<p style=\"margin: 0;\">{{ doc.company }} &middot; {{ _(\"Version\") }} {{ doc.flash_version }} &middot; {{ _(\"Worked out at\") }} {{ doc.get_formatted(\"worked_out_at\") }}</p>\n<p style=\"margin: 8px 0;\">{{ doc.summary or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Sales before tax\") }}</th><th style=\"text-align: end;\">{{ _(\"Target\") }}</th><th style=\"text-align: end;\">{{ _(\"Of target\") }}</th><th style=\"text-align: end;\">{{ _(\"Last year\") }}</th><th style=\"text-align: end;\">{{ _(\"On last year\") }}</th><th style=\"text-align: end;\">{{ _(\"Like-for-like on last year\") }}</th><th style=\"text-align: end;\">{{ _(\"Tills not closed\") }}</th></tr>\n<tr><td>{{ doc.get_formatted(\"sales\") }}</td><td style=\"text-align: end;\">{% if doc.target %}{{ doc.get_formatted(\"target\") }}{% endif %}</td><td style=\"text-align: end;\">{% if doc.target %}{{ doc.vs_target }}%{% endif %}</td><td style=\"text-align: end;\">{{ doc.get_formatted(\"last_year\") }}</td><td style=\"text-align: end;\">{% if doc.last_year %}{{ doc.vs_last_year }}%{% endif %}</td><td style=\"text-align: end;\">{% if doc.lfl_last_year %}{{ doc.vs_lfl }}%{% endif %}</td><td style=\"text-align: end;\">{{ doc.tills_not_closed }}</td></tr>\n</table>\n<h3 style=\"margin: 12px 0 4px;\">{{ _(\"By store\") }}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: end;\">{{ _(\"Sales\") }}</th><th style=\"text-align: end;\">{{ _(\"Target\") }}</th><th style=\"text-align: end;\">{{ _(\"Of target\") }}</th><th style=\"text-align: end;\">{{ _(\"Last year\") }}</th><th style=\"text-align: end;\">{{ _(\"On last year\") }}</th><th style=\"text-align: center;\">{{ _(\"Like-for-like\") }}</th><th style=\"text-align: end;\">{{ _(\"Invoices\") }}</th><th style=\"text-align: end;\">{{ _(\"Customer named\") }}</th></tr>\n{% for r in doc.store_lines %}<tr><td>{{ r.store }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"sales\", doc) }}</td><td style=\"text-align: end;\">{% if r.target %}{{ r.get_formatted(\"target\", doc) }}{% endif %}</td><td style=\"text-align: end;\">{% if r.target %}{{ r.vs_target }}%{% endif %}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"last_year\", doc) }}</td><td style=\"text-align: end;\">{% if r.last_year %}{{ r.vs_last_year }}%{% endif %}</td><td style=\"text-align: center;\">{% if r.like_for_like %}{{ _(\"Yes\") }}{% endif %}</td><td style=\"text-align: end;\">{% if r.invoice_sales %}{{ r.get_formatted(\"invoice_sales\", doc) }}{% endif %}</td><td style=\"text-align: end;\">{% if r.till_sales > 0 %}{{ r.capture }}%{% endif %}</td></tr>{% endfor %}\n</table>\n{% if doc.open_tills %}<h3 style=\"margin: 12px 0 4px;\">{{ _(\"Tills not closed\") }}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Till\") }}</th><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: start;\">{{ _(\"Cashier\") }}</th><th style=\"text-align: start;\">{{ _(\"Opened\") }}</th><th style=\"text-align: start;\">{{ _(\"Why\") }}</th></tr>\n{% for r in doc.open_tills %}<tr><td>{{ r.till }}</td><td>{{ r.store }}</td><td>{{ r.cashier }}</td><td>{{ r.get_formatted(\"opened\", doc) }}</td><td>{{ r.why }}</td></tr>{% endfor %}\n</table>{% endif %}\n{% if doc.tender_lines %}<h3 style=\"margin: 12px 0 4px;\">{{ _(\"Takings by tender\") }}</h3>\n<table style=\"width: 60%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Tender\") }}</th><th style=\"text-align: end;\">{{ _(\"Takings\") }}</th><th style=\"text-align: end;\">{{ _(\"Refunds\") }}</th></tr>\n{% for t in doc.tender_lines|map(attribute=\"tender\")|unique|sort %}{% set rows = doc.tender_lines|selectattr(\"tender\", \"equalto\", t)|list %}<tr><td>{{ t }}</td><td style=\"text-align: end;\">{{ \"{:,.2f}\".format(rows|sum(attribute=\"takings\")) }}</td><td style=\"text-align: end;\">{{ \"{:,.2f}\".format(rows|sum(attribute=\"refunds\")) }}</td></tr>{% endfor %}\n<tr><th style=\"text-align: start;\">{{ _(\"All tenders\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"takings\") }}</th><th></th></tr>\n</table>{% endif %}\n</div>\n"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if not state.endswith(\" Approved\") and (doc.finished_as != \"Approved\" or state.endswith(\" Draft\")) %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Not approved: these figures may still change.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Daily flash\") }} {{ doc.get_formatted(\"flash_date\") }}</h2>\n<p style=\"margin: 0;\">{{ doc.company }} &middot; {{ _(\"Version\") }} {{ doc.flash_version }} &middot; {{ _(\"Worked out at\") }} {{ doc.get_formatted(\"worked_out_at\") }}</p>\n<p style=\"margin: 8px 0;\">{{ doc.summary or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Sales before tax\") }}</th><th style=\"text-align: end;\">{{ _(\"Target\") }}</th><th style=\"text-align: end;\">{{ _(\"Of target\") }}</th><th style=\"text-align: end;\">{{ _(\"Last year\") }}</th><th style=\"text-align: end;\">{{ _(\"On last year\") }}</th><th style=\"text-align: end;\">{{ _(\"Like-for-like on last year\") }}</th><th style=\"text-align: end;\">{{ _(\"Tills not closed\") }}</th></tr>\n<tr><td>{{ doc.get_formatted(\"sales\") }}</td><td style=\"text-align: end;\">{% if doc.target %}{{ doc.get_formatted(\"target\") }}{% endif %}</td><td style=\"text-align: end;\">{% if doc.target %}{{ doc.vs_target }}%{% endif %}</td><td style=\"text-align: end;\">{{ doc.get_formatted(\"last_year\") }}</td><td style=\"text-align: end;\">{% if doc.last_year %}{{ doc.vs_last_year }}%{% endif %}</td><td style=\"text-align: end;\">{% if doc.lfl_last_year %}{{ doc.vs_lfl }}%{% endif %}</td><td style=\"text-align: end;\">{{ doc.tills_not_closed }}</td></tr>\n</table>\n<h3 style=\"margin: 12px 0 4px;\">{{ _(\"By store\") }}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: end;\">{{ _(\"Sales\") }}</th><th style=\"text-align: end;\">{{ _(\"Target\") }}</th><th style=\"text-align: end;\">{{ _(\"Of target\") }}</th><th style=\"text-align: end;\">{{ _(\"Last year\") }}</th><th style=\"text-align: end;\">{{ _(\"On last year\") }}</th><th style=\"text-align: center;\">{{ _(\"Like-for-like\") }}</th><th style=\"text-align: end;\">{{ _(\"Invoices\") }}</th><th style=\"text-align: end;\">{{ _(\"Customer named\") }}</th></tr>\n{% for r in doc.store_lines %}<tr><td>{{ r.store }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"sales\", doc) }}</td><td style=\"text-align: end;\">{% if r.target %}{{ r.get_formatted(\"target\", doc) }}{% endif %}</td><td style=\"text-align: end;\">{% if r.target %}{{ r.vs_target }}%{% endif %}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"last_year\", doc) }}</td><td style=\"text-align: end;\">{% if r.last_year %}{{ r.vs_last_year }}%{% endif %}</td><td style=\"text-align: center;\">{% if r.like_for_like %}{{ _(\"Yes\") }}{% endif %}</td><td style=\"text-align: end;\">{% if r.invoice_sales %}{{ r.get_formatted(\"invoice_sales\", doc) }}{% endif %}</td><td style=\"text-align: end;\">{% if r.till_sales > 0 %}{{ r.capture }}%{% endif %}</td></tr>{% endfor %}\n</table>\n{% if doc.open_tills %}<h3 style=\"margin: 12px 0 4px;\">{{ _(\"Tills not closed\") }}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Till\") }}</th><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: start;\">{{ _(\"Cashier\") }}</th><th style=\"text-align: start;\">{{ _(\"Opened\") }}</th><th style=\"text-align: start;\">{{ _(\"Why\") }}</th></tr>\n{% for r in doc.open_tills %}<tr><td>{{ r.till }}</td><td>{{ r.store }}</td><td>{{ r.cashier }}</td><td>{{ r.get_formatted(\"opened\", doc) }}</td><td>{{ r.why }}</td></tr>{% endfor %}\n</table>{% endif %}\n{% if doc.tender_lines %}<h3 style=\"margin: 12px 0 4px;\">{{ _(\"Takings by tender\") }}</h3>\n<table style=\"width: 60%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Tender\") }}</th><th style=\"text-align: end;\">{{ _(\"Takings\") }}</th><th style=\"text-align: end;\">{{ _(\"Refunds\") }}</th></tr>\n{% for t in doc.tender_lines|map(attribute=\"tender\")|unique|sort %}{% set rows = doc.tender_lines|selectattr(\"tender\", \"equalto\", t)|list %}<tr><td>{{ t }}</td><td style=\"text-align: end;\">{{ \"{:,.2f}\".format(rows|sum(attribute=\"takings\")) }}</td><td style=\"text-align: end;\">{{ \"{:,.2f}\".format(rows|sum(attribute=\"refunds\")) }}</td></tr>{% endfor %}\n<tr><th style=\"text-align: start;\">{{ _(\"All tenders\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"takings\") }}</th><th></th></tr>\n</table>{% endif %}\n</div>\n"
   }
  ],
  "notifications": [
@@ -1234,6 +1245,7 @@
   {
    "language": "en",
    "words": {
+    "PP FLS": "Daily flash report",
     "PP FLS Report": "Daily flash (sales mail)",
     "PP FLS Target": "Daily flash target",
     "PP FLS Store Line": "Daily flash store",
