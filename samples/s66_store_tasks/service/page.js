@@ -160,7 +160,7 @@
     if (supervisor()) words += " · score " + run.score + " %";
     if (run.findings) words += " · " + run.findings + " not in order";
     if (run.status === "Certified") words += " · certified" + (run.certified_by_name ? " by " + run.certified_by_name : "");
-    else if (run.step) words += " · at " + run.step;       /* a step the retailer added: no answers there */
+    else if (run.step) words += " · at " + run.step + ": no answers until it is sent back";   /* a step the retailer added */
     else if (left) words += " · " + left + " required left";
     else if (answered) words += " · The checklist is done.";
     text($("progress"), words);

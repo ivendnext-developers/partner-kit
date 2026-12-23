@@ -131,6 +131,7 @@ class Shop:
             body.setdefault("answers", [])
         if doctype == "ToDo":
             body.setdefault("status", "Open")
+            body.setdefault("modified_by", APP_USER)
             if APP_USER not in (body.get("allocated_to"), body.get("assigned_by")):
                 raise app.TenantError("POST ToDo -> HTTP 403", 403, "PermissionError")
         if self.flow and doctype in self.flow.steps:

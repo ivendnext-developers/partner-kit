@@ -143,6 +143,7 @@ class RunSteps(Steps):
         self.flow.take(tsk.RUN, self.run, "Check", AREA, AREA_MANAGER)
         p = self.page()
         self.assertEqual((p["step"], p["status"], p["score"]), (CHECKED, "Open", 66.7))
+        self.assertEqual(p["rows"][1]["closed"], "")                               # its finding is still at Open
         kept, files = copy.deepcopy(self.rec()), len(self.shop.db["File"])
         for a in (self.say(1, "4"), self.snap()):
             self.assertEqual((a["state"], a["why"]), ("refused", app.AT_A_STEP.format(CHECKED)))
@@ -174,6 +175,26 @@ class RunSteps(Steps):
         self.pass_()
         self.assertEqual((self.rec()["certified_by"], self.rec()["score"]), (fs.MANAGER, 100.0))
 
+    def test_c3_sent_back_and_certified_again_within_one_pass_is_signed_by_the_second(self):
+        self.flow.after(tsk.RUN, tsk.RUN_CERTIFIED)
+        self.flow.steps[tsk.RUN].append({"state": AFTER, "action": "Check again", "next_state": CHECKED, "allowed": AREA})
+        self.flow.states[tsk.RUN].append({"state": CHECKED, "update_field": "status", "update_value": "Open"})
+        self.answer_all()
+        for back in ("Send back", "Check again"):
+            self.rec().update(workflow_state=tsk.RUN_OPEN, status="Open", certified_by=None)
+            self.flow.take(tsk.RUN, self.run, "Certify", SUPER, fs.SUPER)
+            self.pass_()
+            self.flow.take(tsk.RUN, self.run, "File", AREA, AREA_MANAGER)
+            self.flow.take(tsk.RUN, self.run, back, AREA, AREA_MANAGER)
+            if back == "Send back":                                                # corrected at once: no pass in between
+                self.say(1, "4")
+                self.flow.take(tsk.RUN, self.run, "Certify", SUPER, fs.MANAGER)
+                self.pass_()
+                self.assertEqual(self.rec()["certified_by"], fs.MANAGER)
+            else:                                                                  # sent back to the retailer's own state
+                self.pass_()
+                self.assertIsNone(self.rec()["certified_by"])
+
     def test_c2_a_run_moved_on_before_the_pass_is_never_signed_by_whoever_moved_it(self):
         self.flow.after(tsk.RUN, tsk.RUN_CERTIFIED)
         self.answer_all()
@@ -196,12 +217,13 @@ class FindingSteps(Steps):
         self.flow.before(tsk.FINDING_DT, [tsk.FINDING_RESOLVED, tsk.FINDING_CANCELLED])
         self.say(0, "No")
         other = next(f for f in self.findings() if f != self.f)
-        self.todo(self.f)["status"] = "Closed"                                     # the owner says it is fixed
+        self.todo(self.f).update(status="Closed", modified_by=fs.MANAGER)          # the owner says it is fixed
         self.flow.take(tsk.FINDING_DT, other, "Check", AREA, AREA_MANAGER)
         self.flow.take(tsk.FINDING_DT, other, "Cancel", SUPER, fs.MANAGER)
         self.assertEqual(self.pass_(), dict(QUIET, closed=1))                      # refused, and the other's to-do still closes
-        self.assertEqual((self.rec(tsk.FINDING_DT, self.f)["status"], self.flow.refused, self.row()["closed"]), ("Open", 1, ""))
+        self.assertEqual((self.rec(tsk.FINDING_DT, self.f)["status"], self.flow.refused, self.row()["closed"]), ("Open", 1, "Marked fixed"))
         self.flow.take(tsk.FINDING_DT, self.f, "Check", AREA, AREA_MANAGER)
+        self.assertEqual(self.row()["closed"], f"At {CHECKED}")                    # the page names the step
         self.assertEqual(self.pass_()["resolved"], 1)                              # the check done, the pass finishes it
         self.assertEqual((self.row()["closed"], self.row()["closed_by_name"]), ("Resolved", "Mary Mwangi"))
         self.assertEqual(self.pass_(), QUIET)
@@ -218,13 +240,40 @@ class FindingSteps(Steps):
             self.assertEqual((self.row()["closed"], self.row()["closed_by_name"]), (word, ""))    # not whoever filed it
             self.say(1, "8")                                                       # out of order again: a new finding
 
+    def test_a_finding_the_retailer_sent_back_stays_open_and_its_to_do_opens_again(self):
+        self.flow.after(tsk.FINDING_DT, tsk.FINDING_RESOLVED)
+        for by_its_to_do in (False, True):
+            if by_its_to_do:
+                self.todo(self.f).update(status="Closed", modified_by=fs.MANAGER)
+            else:
+                self.flow.take(tsk.FINDING_DT, self.f, "Resolve", SUPER, fs.MANAGER)
+            self.pass_()
+            self.assertEqual((self.rec(tsk.FINDING_DT, self.f)["status"], self.todo(self.f)["status"]), ("Resolved", "Closed"))
+            self.flow.take(tsk.FINDING_DT, self.f, "File", AREA, AREA_MANAGER)
+            self.flow.take(tsk.FINDING_DT, self.f, "Send back", AREA, AREA_MANAGER)
+            self.assertEqual(self.pass_()["resolved"], 0)
+            self.assertEqual((self.rec(tsk.FINDING_DT, self.f)["status"], self.todo(self.f)["status"]), ("Open", "Open"))
+            self.assertEqual(self.pass_(), QUIET)
+
+    def test_out_of_order_again_with_the_to_do_ticked_off_opens_it_again(self):
+        self.todo(self.f).update(status="Closed", modified_by=fs.MANAGER)          # and the pass has not run yet
+        self.say(1, "8")
+        self.assertEqual((self.findings(), self.todo(self.f)["status"]), ([self.f], "Open"))
+        self.assertEqual(self.pass_()["resolved"], 0)
+
     def test_the_page_says_who_closed_a_finding(self):
         self.assertEqual((self.row()["closed"], self.row()["closed_by"]), ("", ""))
         self.flow.take(tsk.FINDING_DT, self.f, "Cancel", SUPER, fs.SUPER)
         self.assertEqual((self.row()["closed"], self.row()["closed_by_name"]), ("Cancelled", "Sam Kariuki"))
 
     def test_a_lost_read_of_the_findings_never_refuses_the_page(self):
+        self.flow.take(tsk.FINDING_DT, self.f, "Resolve", SUPER, fs.MANAGER)
         self.shop.fail[("rows", tsk.FINDING_DT)] = "lose"
+        r = self.row()
+        self.assertEqual((r["result"], r["closed"], self.row()["closed"]), ("Finding", "", "Resolved"))      # and read again next time
+
+    def test_a_lost_read_of_the_to_dos_never_refuses_the_page(self):
+        self.shop.fail[("rows", tsk.TODO)] = "lose"
         self.assertEqual((self.row()["result"], self.row()["closed"]), ("Finding", ""))
 
     def test_out_of_order_again_after_the_finding_was_closed_makes_a_new_one_with_its_to_do(self):

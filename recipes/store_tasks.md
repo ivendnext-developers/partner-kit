@@ -21,7 +21,7 @@ It changes no iVendNext Handheld screen: *Checklists* is the app's own page, fra
 3. **On each store's warehouse**, set *Checklist findings go to*: the person who fixes that store's findings, usually its manager. If the warehouse shows *Page warehouse not found*, the person lacks the role that may change warehouses on that site, often *Item Manager*: *System Manager* alone does not open one.
 4. **Write the templates** (below), tick *Opens every day*, and name the stores.
 5. **On each handheld**, nothing (iVendNext release 27.1.0 or later): **Apps** on the Handheld's home lists *Checklists*, and a tap opens it at the store the person chose there. In Desk, a person types *Checklists* in the search from release 27.1.0; on 26.12.0 they type *Partner page*, open it, then *Checklists* (a store colleague's Desk has no other link to it), and *Answer this checklist* on a run opens the page at that run.
-6. **Make a workspace of the shop's own, *Checklists*,** with a link to *Checklist run* (a Workspace Manager: *+ New Workspace*, its **Module** the app's own): an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
+6. **Make a workspace of the retailer's own, *Checklists*,** with a link to *Checklist run* (a Workspace Manager: *+ New Workspace*, its **Module** the app's own): an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them.
 
 ![Checklists in iVendNext Desk on a phone: the store opened by itself and today's checklist, 3 of 7 done with 1 not in order](../samples/s66_store_tasks/screenshots/01_checklists.png)
 
@@ -67,7 +67,7 @@ A finding (*Checklist finding*) has:
 - who fixes it (*Finding goes to*) and by when (*Fix by*);
 - a to-do for the owner with that date, which Desk shows on the finding as its assignment.
 
-Answering the item again, in order, does not withdraw the finding. Out of order again once the finding is closed, the item makes a new finding, with its own to-do. The owner fixes it, writes *What was done*, and uses **Actions**, **Resolve** (a supervisor may **Cancel** it), or closes its to-do: the next pass resolves the finding through the same step, as the app's own role. The next pass closes the to-do. If someone closes the to-do in Desk instead, the next pass resolves the finding, with *Closed from its to-do.* under *What was done* when the owner left it empty. The page then says who closed it: *Resolved by Mia Wanjiru.* When a finding is still open the day after its *Fix by* date, the service e-mails its owner. *Open checklist findings* lists the open ones by their date.
+Answering the item again, in order, does not withdraw the finding. Out of order again, the item opens its to-do again if the owner had closed it, or makes a new finding if the last one is closed. The owner fixes it, writes *What was done*, and uses **Actions**, **Resolve** (a supervisor may **Cancel** it), or closes its to-do: the next pass resolves the finding through the same step, as the app's own role. The next pass closes the to-do. If someone closes the to-do in Desk instead, the next pass resolves the finding, with *Closed from its to-do.* under *What was done* when the owner left it empty. The page then says who closed it: *Resolved by Mia Wanjiru.* When a finding is still open the day after its *Fix by* date, the service e-mails its owner. *Open checklist findings* lists the open ones by their date.
 
 The owner needs *Checklist supervisor* to open a finding in Desk: give the role to the store managers who fix them. (The app does not use iVendNext's *Non Conformance* record: its module is kept out of Desk on a retail site.)
 
@@ -79,20 +79,21 @@ The owner needs *Checklist supervisor* to open a finding in Desk: give the role 
 
 ## When the retailer changes the steps
 
-Both workflows are the retailer's to change. A state of their own, *Area manager checked* for example, is one your service does not know, so S66 keeps to four rules (`service/app.py`):
+Both workflows are the retailer's to change. A state of their own, *Area manager checked* for example, is one your service does not know, so S66 keeps to five rules (`service/app.py`):
 
 - **A step the site refuses leaves the record where it is, and the pass goes on** (`moved`, which reads the refusal's `exc_type`, `WorkflowPermissionError`). A finding whose to-do was closed early waits for the retailer's check; the pass resolves it once the check is done.
 - **Only a record still at the first state is put in step** (`into_steps`), never every record that is not where you expect it.
 - **A name read from the last save is read only while the record is at your own state** (`sign_certified`): once it was moved on, the last save is somebody else's.
+- **What the app closed and finds open again was sent back** (`close_findings`): the to-do opens again, and the finding is not resolved a second time.
 - **At a step of theirs a checklist takes no answers** (`at_step`), so nobody changes what was checked. The page names the step and says to have it sent back.
 
-To add a check before *Certified*: search Desk for **Workflow** and open the one for *Checklist run*. Under **Document States** add *Area manager checked*, with *Checklist supervisor* under **Only Allow Edit For** (the person who still types the note). Under **Transitions**:
+To add a check before *Certified*: search Desk for **Workflow** and open the one for *Checklist run*. Under **Document States** add a row, type *Area manager checked* as its **State** and pick **Create a new Workflow State**, with *Checklist supervisor* under **Only Allow Edit For** (the person who still types the note). Under **Transitions**:
 
-1. Add a row from *Open*, **Approve** to *Area manager checked*, for the role that checks, with the **Condition** copied from the *Certify* row: without it a checklist that is not finished can be passed.
+1. Add a row from *Open*, **Approve** to *Area manager checked*, for the role that checks (a role of your own also needs *Read* and *Write* on *Checklist run* in **Role Permissions Manager**; or give those people *Checklist supervisor* too), with the **Condition** copied from the *Certify* row: without it a checklist that is not finished can be passed.
 2. Add a row back: *Area manager checked*, **Reject**, *Open*, for the same role.
 3. On **both** rows that lead to *Certified*, change the **State** from *Open* to *Area manager checked*. One is the app's own; left as it is, it is a way round the check.
 
-For *Checklist finding*, the same with every row that leads to *Resolved* and *Cancelled*, and no condition. For a state after *Certified*, *Resolved* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it, and take that step a quarter of an hour after *Certify* at the earliest: the pass fills *Certified by* only while the run is at *Certified*. Never rename or delete the app's own states and actions.
+For *Checklist finding*, the same with every row that leads to *Resolved* and *Cancelled*, and no condition. For a state after *Certified*, *Resolved* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it. On the row that leaves *Certified*, put the **Condition** `doc.certified_by`: the step is then offered once the pass has filled *Certified by*, which it does only while the run is at *Certified*. Never rename or delete the app's own states and actions.
 
 ## How the page knows who is answering
 

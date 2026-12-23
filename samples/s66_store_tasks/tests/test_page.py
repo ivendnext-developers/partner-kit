@@ -97,7 +97,7 @@ class PageTest(unittest.TestCase):
 
     def test_a_checklist_at_the_retailers_own_step_says_so_and_takes_no_answers(self):
         p = page(case="draw", run=run([row("a", result="In order"), row("b", "Number", result="In order")], step="Area manager checked"))
-        self.assertEqual((p["progress"], p["finish_hidden"]), ("2 of 2 done · at Area manager checked", True))
+        self.assertEqual((p["progress"], p["finish_hidden"]), ("2 of 2 done · at Area manager checked: no answers until it is sent back", True))
         self.assertEqual(p["shut"], [True] * 6)                       # Yes, No, Add photo; the figure, Save, Add photo
         self.assertEqual(page(case="draw", run=run([row("a", result="In order")], step=""))["shut"], [False] * 3)
 

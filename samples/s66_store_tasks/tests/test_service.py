@@ -340,13 +340,13 @@ class PassTest(Base):
         self.call("answer", t=t, run=run, row=rows[0]["name"], answer="No")
         f1, f2 = sorted(self.shop.db["PP TSK Finding"])
         todo = next(x for x in self.shop.db["ToDo"].values() if x["reference_name"] == f1)
-        todo["status"] = "Closed"                                           # the manager closes it in Desk
+        todo.update(status="Closed", modified_by=fs.MANAGER)                # the manager closes it in Desk
         out = self.svc.pass_all()[fs.SITE]
         self.assertEqual((out["resolved"], out["closed"]), (1, 0))
         f = self.shop.db["PP TSK Finding"][f1]
         self.assertEqual((f["workflow_state"], f["status"], f["action"]), ("PP TSK Resolved", "Resolved", "Closed from its to-do."))
         self.shop.db["PP TSK Finding"][f2]["action"] = "Swapped the front fire extinguisher"       # typed, saved, to-do closed
-        next(x for x in self.shop.db["ToDo"].values() if x["reference_name"] == f2)["status"] = "Closed"
+        next(x for x in self.shop.db["ToDo"].values() if x["reference_name"] == f2).update(status="Closed", modified_by=fs.MANAGER)
         self.assertEqual(self.svc.pass_all()[fs.SITE]["resolved"], 1)
         self.assertEqual(self.shop.db["PP TSK Finding"][f2]["action"], "Swapped the front fire extinguisher")
         # the workflow's Resolve, taken by the app's own role: the state and the typed Status in one write

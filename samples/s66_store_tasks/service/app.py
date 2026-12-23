@@ -526,20 +526,32 @@ class Service:
         return out
 
     def closed(self, door, run: dict) -> dict:
-        """{finding: (Resolved or Cancelled, who closed it)} for the run's findings that are no longer open. Who: whoever
-        saved the finding in that state; its owner when the app's own user did (they closed its to-do); no one once the
-        retailer moved it on to a step of their own. A read that fails says nothing this time."""
+        """{finding: (where it is, who closed it)} for the run's findings that are no longer at Open: *Resolved* or
+        *Cancelled* once closed, the retailer's own step it waits at (*At Area manager checked*), or *Marked fixed*. Who: whoever saved
+        the finding in the app's own last state; its owner when the app's user did (they closed its to-do); no one once
+        the retailer moved it on. A read that fails says nothing this time."""
         if door is None or not any(r.get("finding") for r in run.get("answers") or []):
             return {}
         fields = ["name", "status", "finding_owner", "owner", "modified_by"] + ([] if legacy(run) else ["workflow_state"])
         try:
-            found = door.rows(tsk.FINDING_DT, fields, [["run", "=", run["name"]], ["status", "!=", tsk.F_OPEN]])
+            found = door.rows(tsk.FINDING_DT, fields, [["run", "=", run["name"]]])
         except TenantError:
             return {}
-        ends = (tsk.FINDING_RESOLVED, tsk.FINDING_CANCELLED)
-        return {f["name"]: (f["status"], "" if f.get("workflow_state", ends[0]) not in ends else
-                            f.get("finding_owner") if f.get("modified_by") == f.get("owner") else f.get("modified_by"))
-                for f in found}
+        out, ends = {}, ("", tsk.FINDING_RESOLVED, tsk.FINDING_CANCELLED)
+        for f in found:
+            state = f.get("workflow_state") or ""
+            if f["status"] != tsk.F_OPEN:
+                who = f.get("finding_owner") if f.get("modified_by") == f.get("owner") else f.get("modified_by")
+                out[f["name"]] = (f["status"], who if state in ends else "")
+            elif state not in ("", tsk.RUN_OPEN):
+                out[f["name"]] = (f"At {state}", "")
+        left = [f["name"] for f in found if f["name"] not in out]
+        try:                            # its owner ticked the to-do off, and the pass or the retailer's check is still to come
+            done = door.rows(tsk.TODO, ["reference_name"], [["reference_type", "=", tsk.FINDING_DT], ["reference_name", "in", left],
+                                                            ["status", "=", "Closed"]]) if left else []
+        except TenantError:
+            done = []
+        return dict(out, **{t["reference_name"]: ("Marked fixed", "") for t in done})
 
     def page_run(self, run: dict, door=None, site: str = "") -> dict:
         rows = run.get("answers") or []
@@ -593,7 +605,10 @@ class Service:
         due = tsk.due_of(row, today)
         made = found[0] if found else door.insert(tsk.FINDING_DT, tsk.new_finding(run, row, owner, due, user, at))
         name = made["name"]
-        if not door.rows(tsk.TODO, ["name"], [["reference_type", "=", tsk.FINDING_DT], ["reference_name", "=", name]], limit=1):
+        todo = door.rows(tsk.TODO, ["name", "status"], [["reference_type", "=", tsk.FINDING_DT], ["reference_name", "=", name]], limit=1)
+        if todo and todo[0].get("status") == "Closed":       # its owner ticked it off, and the item is out of order again
+            door.update(tsk.TODO, todo[0]["name"], {"status": "Open"})
+        if not todo:
             subj = tsk.subject(run.get("store") or "", run.get("template") or "", row)
             # assigned by the app's own user (the finding's maker): a to-do's rights follow who it is assigned to or by,
             # and the customers' release counts nothing else, so the pass can close it later
@@ -616,8 +631,9 @@ class Service:
             at = now.strftime("%Y-%m-%d %H:%M:%S")
             change(row, run, now.date(), at)
             try:
-                saved = door.update(tsk.RUN, name, {"answers": rows, "score": tsk.score(rows),
-                                                    "findings": tsk.findings(rows), "modified": run["modified"]})
+                saved = door.update(tsk.RUN, name, dict(
+                    {"answers": rows, "score": tsk.score(rows), "findings": tsk.findings(rows), "modified": run["modified"]},
+                    **({"certified_by": None, "certified_at": None} if run.get("certified_by") else {})))   # sent back
             except TenantError as e:
                 if e.kind == STALE:
                     continue
@@ -809,17 +825,23 @@ class Service:
         """The other way round: an open finding whose to-do its owner closed in Desk (the usual way to finish one) is
         resolved, so no overdue e-mail goes out for a problem already fixed. What the owner wrote under *What was done*
         stays. Where the retailer put a step of their own before *Resolved*, the site refuses the move: the finding stays
-        where it is until that step is taken, and the pass goes on."""
+        where it is until that step is taken, and the pass goes on. A finding open beside a to-do the app itself closed
+        was sent back by the retailer: its to-do opens again."""
         open_ = {r["name"]: r.get("action") for r in door.rows(tsk.FINDING_DT, ["name", "action"], [["status", "=", tsk.F_OPEN]],
                                                                limit=2000)}
-        finished, resolved = set(), 0
+        finished, resolved = {}, 0
         for part in _chunks(list(open_)):
-            finished |= {r["reference_name"] for r in door.rows(
-                tsk.TODO, ["reference_name"], [["reference_type", "=", tsk.FINDING_DT], ["reference_name", "in", part],
-                                               ["status", "=", "Closed"]], limit=len(part))}
-        for name in sorted(finished):          # the workflow's Resolve, which the app's role may take (0.2.0)
-            resolved += moved(door, tsk.FINDING_DT, name, {"workflow_state": tsk.FINDING_RESOLVED, "status": tsk.F_RESOLVED,
-                                                           "action": open_[name] or tsk.CLOSED_FROM_TODO})
+            finished.update({r["reference_name"]: r for r in door.rows(
+                tsk.TODO, ["name", "reference_name", "modified_by", "assigned_by"], [
+                    ["reference_type", "=", tsk.FINDING_DT], ["reference_name", "in", part], ["status", "=", "Closed"]],
+                limit=len(part))})
+        for name, todo in sorted(finished.items()):
+            if todo.get("assigned_by") and todo.get("modified_by") == todo["assigned_by"]:      # the app made and closed it
+                door.update(tsk.TODO, todo["name"], {"status": "Open"})
+            elif moved(door, tsk.FINDING_DT, name, {     # the workflow's Resolve, which the app's role may take (0.2.0)
+                    "workflow_state": tsk.FINDING_RESOLVED, "status": tsk.F_RESOLVED, "action": open_[name] or tsk.CLOSED_FROM_TODO}):
+                door.update(tsk.TODO, todo["name"], {"status": "Closed"})     # saved by the app: it is done with
+                resolved += 1
         return resolved
 
     def into_steps(self, door) -> int:
@@ -843,12 +865,11 @@ class Service:
         """A run certified with the workflow's step since the last pass: its Certified by and Certified at, read from that
         step's own save (a certified run is changed by nobody after it but a System Manager), for the report and page. A
         run the retailer moved on to a step of their own first was last saved by someone else: left blank, never signed
-        in their name. One sent back to Open loses both, so its next Certify is signed afresh."""
+        in their name. One sent back loses both (here, or at its next answer), so its next Certify is signed afresh."""
         try:
             done = door.rows(tsk.RUN, ["name", "modified_by", "modified"], [
                 ["workflow_state", "=", tsk.RUN_CERTIFIED], ["certified_by", "is", "not set"]], limit=500)
-            back = door.rows(tsk.RUN, ["name"], [["workflow_state", "=", tsk.RUN_OPEN], ["status", "=", tsk.OPEN],
-                                                 ["certified_by", "is", "set"]], limit=500)
+            back = door.rows(tsk.RUN, ["name"], [["status", "=", tsk.OPEN], ["certified_by", "is", "set"]], limit=500)
         except TenantError as e:
             if e.code == 417:           # a retailer not yet updated: the page certified the run and signed it
                 return 0
