@@ -34,6 +34,8 @@ def row(dt, role, rights, level=0):
 def _match(doc, f) -> bool:
     field, op, val = f
     v = doc.get(field)
+    if field == "name" and op == "in":     # the shop's database takes a name in any letter case
+        return v.casefold() in [x.casefold() for x in val]
     if op == "=":
         return v == val
     if op == "!=":
