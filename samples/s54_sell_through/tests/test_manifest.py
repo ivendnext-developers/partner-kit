@@ -111,6 +111,7 @@ class ManifestTest(unittest.TestCase):
         for d in m.get("doctypes", []):
             names |= {p["role"] for p in d.get("permissions", []) if not p["role"].endswith(" Integration")}
         (en,) = [t["words"] for t in m["translations"] if t["language"] == "en"]
+        self.assertEqual(en.get(m["prefix"]), m["title"])        # the heading of the app's own side menu
         self.assertEqual(sorted(n for n in names if n.startswith(m["prefix"]) and n not in en), [])
         self.assertTrue(all(w and not w.startswith(m["prefix"]) for w in en.values()))
 
