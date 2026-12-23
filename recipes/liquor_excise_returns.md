@@ -85,7 +85,7 @@ What the service does for it, to copy into your own app:
 2. **Transitions**, **Add row**: from *Filed* to the new state, an **Action** and the role that takes it.
 3. Add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*).
 
- Every step back goes to *Draft*, and none leads back from *Filed*: a correction is a new return.
+ On a state after *Dropped* the **Update Value** is *Dropped*: without it the return counts as one still to be filed. Every step back goes to *Draft*, and none leads back from *Filed*: a correction is a new return. A retailer who adds one anyway also sets **Update Field** *finished_as*, with an empty **Update Value**, on *Draft*, or the buttons stay away.
 
 ## Steps
 
