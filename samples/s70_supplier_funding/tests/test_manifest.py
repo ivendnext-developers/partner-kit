@@ -82,26 +82,47 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(len(to_sent["condition_words"]), 140)
         mark = self.claim["checked_move"]
         self.assertEqual((mark["hidden"], mark["read_only"], mark["no_copy"]), (1, 1, 1))
+        # 0.6, what a sent claim finished as: written by the service with its own step, for the site writes a state's Update
+        # Field only for a step taken under Actions. So the workflow is as it was, and an update keeps the retailer's steps
+        done = self.claim[spf.MARK]
+        self.assertEqual((done["fieldtype"], done["hidden"], done["read_only"], done["no_copy"]), ("Data", 1, 1, 1))
+        self.assertFalse([s for s in self.m["workflows"][0]["states"] if "update_field" in s])
 
     def test_a_claim_sent_is_locked_but_its_credit_note(self):
         (rule,) = self.m["save_rules"]
         self.assertEqual((rule["kind"], rule["record_type"], rule["states"], rule["mode"]),
                          ("locked_in_state", spf.CLAIM, [spf.SENT, spf.AGREED], "refuse"))
-        figures = {k for k, f in self.claim.items() if f["fieldtype"] not in ("Section Break", "Column Break")} - {"credit_note", "checked_move"}
+        figures = {k for k, f in self.claim.items() if f["fieldtype"] not in ("Section Break", "Column Break")} - {"credit_note", "checked_move", "finished_as"}
         self.assertEqual(set(rule["locked_fields"]), figures)
 
-    def test_the_print_says_a_draft_is_not_sent(self):
+    def test_the_print_says_a_claim_not_sent_is_not_sent(self):
         (p,) = self.m["print_formats"]
         self.assertEqual(p["doc_type"], spf.CLAIM)
-        self.assertIn('state.endswith(" Sent") or state.endswith(" Agreed")', p["html"])
+        try:
+            import jinja2
+        except ImportError:
+            self.skipTest("jinja2 is not installed")
+
+        class Doc(dict):
+            __getattr__ = dict.get
+
+            def get_formatted(self, k):
+                return str(self.get(k))
+
+        def says(state, mark=None):
+            html = jinja2.Environment().from_string(p["html"]).render(doc=Doc(lines=[], workflow_state=state, finished_as=mark), _=lambda x: x)
+            return next((w for w in ("Draft: not yet sent to the supplier.", "Not yet sent to the supplier.") if w in html), "")
+        self.assertEqual([says(spf.DRAFT), says(spf.DRAFT, "Sent"), says(None)], ["Draft: not yet sent to the supplier."] * 3)
+        self.assertEqual([says("Area manager checked"), says("Area manager Agreed")], ["Not yet sent to the supplier."] * 2)
+        self.assertEqual([says(spf.SENT, "Sent"), says(spf.SENT), says(spf.AGREED), says("Part paid", "Sent")], [""] * 4)
         self.assertIn("letter_head and not no_letterhead", p["html"])
         self.assertIn('dir="auto"', p["html"])
 
-    def test_the_buyer_alone_checks_and_sends_a_claim_in_draft(self):
+    def test_the_buyer_alone_checks_and_sends_a_claim_until_it_is_sent(self):
         b = self.m["desk_actions"][1]
         self.assertEqual((b["record_type"], b["label"], b["service"], b["send_fields"], b["roles"]),
                          (spf.CLAIM, "Check and send", "send", "name", [BUYER]))
-        self.assertEqual(b["conditions"], [{"field": "workflow_state", "operator": "=", "value": spf.DRAFT}])
+        self.assertEqual(b["conditions"], [{"field": "workflow_state", "operator": "!=", "value": s} for s in (spf.SENT, spf.AGREED)])
 
     def test_the_button_on_the_funding_for_the_team_and_the_buyer(self):
         b, _send = self.m["desk_actions"]
@@ -134,6 +155,12 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_feed_registration_is_frozen(self):
         self.assertEqual(self.m["registered_applications"], [FEED])
+
+    def test_what_a_person_reads_names_no_code(self):
+        self.assertEqual(self.m["title"], "Promotion funding")
+        self.assertNotIn(spf.PREFIX, self.m["description"])
+        words = self.m["translations"][0]["words"]
+        self.assertEqual((words["PP SPF"], words[TEAM]), ("Promotion funding", "Promotions"))      # Desk's side menu; the role
 
     def test_the_service_entries_are_frozen(self):
         # an update compares the whole entry: a changed one is switched off and its consent cleared on every site. The
