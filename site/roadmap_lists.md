@@ -42,7 +42,6 @@ In the App library now, 85 apps, free or with a key:
 - Delivery slots booked at the sale
 - Digital codes sold at the till
 - Promotion store groups
-- Tip pool and tip-out
 - Side-by-side compare at the till
 - Tool and equipment hire
 
