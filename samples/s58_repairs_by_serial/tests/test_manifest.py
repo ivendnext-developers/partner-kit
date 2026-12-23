@@ -93,6 +93,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([(f["fieldname"], f["fieldtype"]) for f in typed],
                          [("sent_to", "Data"), ("due_back", "Date"), ("sent_on", "Date"), ("their_reference", "Data")])
         self.assertFalse([f for f in trip if f.get("reqd")])        # an ordinary repair fills none of them
+        self.assertTrue(all(f.get("no_copy") for f in typed))       # a duplicate is another repair: it went nowhere
+        help_ = {f["fieldname"]: f.get("description", "") for f in typed}
+        self.assertIn("Fill this and Due back, save, then press Send away", help_["sent_to"])      # Desk says nothing of a step it hides
+        self.assertIn("For a second trip, type the new day", help_["due_back"])
+        self.assertFalse([f for f in trip if f.get("hidden") or f.get("depends_on")])
+        self.assertEqual(state("At the repair centre")["allow_edit"], "Sales User")                # who changes Due back
         after = "parts"                                              # their own place on a form that is already in use
         for f in trip:
             self.assertEqual(f["insert_after"], after)

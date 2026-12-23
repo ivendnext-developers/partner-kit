@@ -376,7 +376,8 @@
    "label": "Sent to",
    "insert_after": "sent_section",
    "description": "The maker or repair centre the unit goes on to. Fill this and Due back, save, then press Send away under Actions.",
-   "read_only_depends_on": "eval:doc.finished_as"
+   "read_only_depends_on": "eval:doc.finished_as",
+   "no_copy": 1
   },
   {
    "dt": "PP RPR Repair",
@@ -385,7 +386,8 @@
    "label": "Due back",
    "insert_after": "sent_to",
    "description": "The day they promised it back. If it is still away the day after, iVendNext Desk tells the person who took the unit in. For a second trip, type the new day before you press Send away.",
-   "read_only_depends_on": "eval:doc.finished_as"
+   "read_only_depends_on": "eval:doc.finished_as",
+   "no_copy": 1
   },
   {
    "dt": "PP RPR Repair",
@@ -400,7 +402,8 @@
    "fieldtype": "Date",
    "label": "Sent on",
    "insert_after": "sent_column",
-   "read_only_depends_on": "eval:doc.finished_as"
+   "read_only_depends_on": "eval:doc.finished_as",
+   "no_copy": 1
   },
   {
    "dt": "PP RPR Repair",
@@ -409,7 +412,8 @@
    "label": "Their reference",
    "insert_after": "sent_on",
    "description": "The repair centre's own number for this job.",
-   "read_only_depends_on": "eval:doc.finished_as"
+   "read_only_depends_on": "eval:doc.finished_as",
+   "no_copy": 1
   }
  ],
  "workflows": [
@@ -922,9 +926,9 @@
    "date_changed": "due_back",
    "days_in_advance": 1,
    "channel": "System Notification",
-   "condition": "doc.workflow_state != \"PP RPR Received\" and doc.workflow_state != \"PP RPR In repair\" and doc.workflow_state != \"PP RPR Ready to collect\" and doc.workflow_state != \"PP RPR Collected\" and doc.workflow_state != \"PP RPR Cancelled\" and not doc.finished_as",
-   "subject": "Repair {{ doc.name }} was due back from {{ doc.sent_to }} yesterday",
-   "message": "<p>{{ doc.item_name or doc.item_code }}, serial number {{ doc.serial_no }}{% if doc.their_reference %}, their reference {{ doc.their_reference }}{% endif %}.</p><p>Ring them, then change Due back. When the unit is here, press Back from repair centre.</p>",
+   "condition": "doc.workflow_state == \"PP RPR At the repair centre\"",
+   "subject": "Repair {{ doc.name }} was due back from {{ doc.sent_to }} yesterday. Ring them, then change Due back.",
+   "message": "<p>{{ doc.item_name or doc.item_code }}, serial number {{ doc.serial_no }}{% if doc.their_reference %}, their reference {{ doc.their_reference }}{% endif %}.</p><p>When the unit is here, open the repair and choose Back from repair centre from Actions.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "owner"

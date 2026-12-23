@@ -2,7 +2,9 @@
 
 This app keeps a store's repairs and services in iVendNext Desk, against each unit's serial number (or IMEI). A repair records what the customer says is wrong, the unit's condition and what came with it, the tests run and their results, and the work done and the parts fitted, from the counter to the hand-over. It follows a unit you send on to its maker or a repair centre: where it went, when it is due back, and a bell in Desk when it is late. Every repair shows under its serial number, so the unit's service history is one list. A repair slip with a unit tag prints under the retailer's letter head. The parts leave stock with the engine's Material Issue, which names the repair. The app moves no money: the till charges the repair as a service item. It calls nothing outside.
 
-![A repair taken in: the serial with its item and warranty date, the customer, the store, the dates and the fault](screenshots/02_repair.png)
+![A repair: the serial with its item and warranty date, the customer, the store, the dates and the fault](screenshots/02_repair.png)
+
+![A unit sent on to a repair centre: who has it, when it went, the day it is due back and their reference](screenshots/05_sent_away.png)
 
 **Industries:** Electronics and phones, Grocery
 
@@ -50,7 +52,7 @@ ivn try
 
 - **A unit sent on to a repair centre.** A new step, *At the repair centre*: **Send away** leads to it from *Received* and *In repair*, once **Sent to** and **Due back** are filled and saved; **Back from repair centre** leads to *In repair*. **Sent on** and **Their reference** are optional. If the unit is still away the day after *Due back*, the person who took it in gets one bell in Desk. *Open repairs* shows where a unit went and when it is due back, and the lock holds the four fields once the repair is closed. A repair that never leaves the store takes the same presses as before.
 - **The steps are the retailer's to change, after the last one too.** With a step of the retailer's own after *Collected* or *Cancelled*, a finished repair came back on *Open repairs*, could be changed again, and its slip lost the work (since 0.1.0). The workflow now writes a hidden mark, `finished_as`, at those two states and clears it at the others. The report, the slip, the bell and the form go by the state or the mark. The lock itself names states: the retailer adds theirs to it ([how, and what to do before an update](../../recipes/repairs_by_serial.md#when-the-retailer-changes-the-steps)).
-- ***Open repairs* opens for whoever keeps stock.** Their role, *Stock User*, had *Read* on repairs and not *Report*, so Desk put them on the plain list. The role now has both: the retailer agrees to one new right in the update.
+- ***Open repairs* opens for whoever keeps stock.** Their role, *Stock User*, had *Read* on repairs and not *Report*, so Desk put them on the plain list. The role now has both: the retailer agrees to one new right in the update. On release 26.12.0, a site that changed the rights on *Repair* itself ticks **Report** for **Stock User** by hand after it.
 - The app is now called *Repairs*. Its id, prefix and record types stay.
 
 ### 0.1.4

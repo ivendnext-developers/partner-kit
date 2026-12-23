@@ -1,4 +1,4 @@
-# Repairs
+# Repairs and service history by serial number
 
 A store repairs and services the units it sells, and each unit has a serial number (or an IMEI). This recipe gives the retailer a **repair** record in iVendNext Desk, kept against the unit's serial. The repair records the fault, the condition at intake, the tests and their results, the work and the parts fitted, from the counter to the hand-over, and where a unit went that you sent on to its maker or a repair centre. It prints a slip for the customer. Every repair shows under its serial number, so the unit's **service history** is one list. The recipe also shows how a store runs a **recall by serial** with what iVendNext already has, with no app. It is for an iVendNext Partner, or the CitiXsys Consulting Team, who wants to move a store's repair records from paper to iVendNext, with no code inside the retailer's iVendNext.
 
@@ -12,15 +12,17 @@ A store repairs and services the units it sells, and each unit has a serial numb
 
 ## What the store sees
 
-1. **At the repair counter.** Store staff open **PP RPR Repair** in Desk and press **+ Add**. They choose the **Serial number**: its **Item**, **Item name** and **Warranty until** show, read only. They choose the **Customer** (blank for a unit from the store's stock): its **Customer name** and **Customer's phone** show, read only (a customer made in Desk, with a Mobile No and no Phone Number, shows **Customer's mobile** instead). **Kind of job** (*Repair*, *Service*, *Test only*, *Recall work*), **Taken in at** (the store), **Received on** (today), **Ready by** (the date promised), the **Fault reported** and the unit's **Condition and accessories**. Saved, it is numbered `RPR-00001` and is **Received**; its slip prints for the customer, with a tag for the unit.
+1. **At the repair counter.** Store staff open **Repair** in Desk and press **+ Add**. They choose the **Serial number**: its **Item**, **Item name** and **Warranty until** show, read only. They choose the **Customer** (blank for a unit from the store's stock): its **Customer name** and **Customer's phone** show, read only (a customer made in Desk, with a Mobile No and no Phone Number, shows **Customer's mobile** instead). **Kind of job** (*Repair*, *Service*, *Test only*, *Recall work*), **Taken in at** (the store), **Received on** (today), **Ready by** (the date promised), the **Fault reported** and the unit's **Condition and accessories**. Saved, it is numbered `RPR-00001` and is **Received**; its slip prints for the customer, with a tag for the unit.
 2. **The work.** **Start work**: **In repair**. A row per **Test** (its **Result** and a reading), the **Work done**, the **Technician** and a row per **Part fitted** (the part's item, what it is, the part's serial number, how many). The Material Issue that takes the parts out of stock names the repair in its **Repair** field.
 3. **A unit sent on.** The counter fills **Sent to** (the maker or repair centre) and **Due back**, saves, and chooses **Send away** from **Actions**, from *Received* or *In repair*: **At the repair centre**. **Back from repair centre** brings it to **In repair**, where the work is written down as for any repair. If the unit is still away the day after **Due back**, the person who took it in gets one bell in Desk.
 4. **Ready.** **Ready**: **Ready to collect**; the slip now shows the work, the tests and the parts. **Back to work** if the customer is not happy.
 5. **The hand-over.** **Hand over**: **Collected**. From now on the repair's unit, customer, fault, condition, tests, work, parts, dates and trip to a repair centre cannot change.
 6. **A repair that will not go ahead.** **Cancel**: store staff cancel while the repair is in the **Received** step, and a store manager cancels once it reaches the **In repair** step. A canceled repair keeps its number; the store never deletes one.
-7. **The history and the queue.** The serial number's form lists its **Repairs**. The report **PP RPR Open repairs** lists the repairs not yet collected, by the date promised, with where a unit was sent and when it is due back.
+7. **The history and the queue.** The serial number's form lists its **Repairs**. The report **Open repairs** lists the repairs not yet collected, by the date promised, with where a unit was sent and when it is due back.
 
-![A repair on a demo site](../samples/s58_repairs_by_serial/screenshots/02_repair.png)
+![A repair: the serial with its item and warranty date, the customer, the store, the dates and the fault; this one is at the repair centre](../samples/s58_repairs_by_serial/screenshots/02_repair.png)
+
+![Where the unit was sent, when, the day it is due back and their reference](../samples/s58_repairs_by_serial/screenshots/05_sent_away.png)
 
 ![The repair slip under the store's letter head, with the unit tag](../samples/s58_repairs_by_serial/screenshots/03_slip.png)
 
@@ -70,11 +72,11 @@ A **save rule** of kind `locked_in_state` (`save_rules`) locks the closed repair
 
 ## The unit that is late back
 
-A notification on the repair, event *Days After*, `date_changed` `due_back`, `days_in_advance` 1, channel *System Notification*, to the document's `owner`: the person who took the unit in. The site sends it once, in its daily pass on the day after **Due back**. A bell, not a mail: a site with no outgoing mail account would send nothing and say nothing. When the counter changes **Due back**, it rings again the day after the new date.
+A notification on the repair, event *Days After*, `date_changed` `due_back`, `days_in_advance` 1, channel *System Notification*, to the document's `owner`: the person who took the unit in. Say what to do in the **subject**: the list under the bell shows no more than that. The site sends it once, in its daily pass on the day after **Due back**. A bell, not a mail: a site with no outgoing mail account would send nothing and say nothing. When the counter changes **Due back**, it rings again the day after the new date.
 
-Its condition says *not back*, never *At the repair centre*: `workflow_state` is none of your other five states, and `finished_as` is empty. So it still rings at a step the retailer adds while the unit is away (*Waiting for their quote*).
+Its condition is the step alone: `doc.workflow_state == "PP RPR At the repair centre"`. A condition that says *not back* would also ring at a step the retailer adds once the unit is here (*Quality checked*, *Customer called*). A retailer who adds a step while the unit is away puts that step into the condition too.
 
-A unit that goes away twice keeps the first trip's dates until someone types the new ones: the help under **Due back** says so.
+Give the four fields `no_copy`, so that a duplicate of a repair starts without the old trip. A unit that goes away twice keeps the first trip's dates until someone types the new ones: the help under **Due back** says so.
 
 ## When the retailer changes the steps
 
@@ -85,10 +87,10 @@ The steps are the retailer's to change ([your app must still work after the chan
 - **A state after *Collected* or *Cancelled*** (*Filed*): the repair stays finished. Give the state **Update Field** *finished_as* and the **Update Value** of the state before it, so that a repair closed before 0.2.0 is marked as it moves on. For a state after each of the two, add two states. The form's fields close by the mark (`read_only_depends_on`), for everyone. The lock names states, so add the new one to it: open the rule in **Retail Save Rule** and write the state's whole name on a new line under its states. Until then an import or the API can still change the repair.
 - **A way back** from *Collected*: to *Received*, *In repair* or *Ready to collect*, each of which clears the mark. The repair is open again.
 
-**An update from 0.1 changes the workflow.** Before it, bring each repair past *Collected* or *Cancelled* back to that state (add a row for the step), and send each one that waits at an added step back to *In repair*: a repair past *Collected* has no mark, and would come back on *Open repairs*. Then update:
+**An update from 0.1 changes the workflow.** Before it, bring each repair past *Collected* or *Cancelled* back to that state (add a row under **Transitions**, from your state to it, and take that step), and send each one that waits at an added step back to *In repair*: a repair past *Collected* has no mark, and would come back on *Open repairs*. Then update:
 
-- **Release 26.12.0** writes the workflow and the lock rule as the app ships them. Add your own states and steps again, and your state's name to the lock rule.
-- **Release 27.1.0** keeps your workflow. Set **Update Field** *finished_as* on *Received*, *In repair* and *Ready to collect* with no value, on *Collected* with the value *Collected*, and on *Cancelled* with the value *Cancelled*. For repair centres, add the state *PP RPR At the repair centre* (**Update Field** *finished_as*, no value; **Only Allow Edit For** Sales User) and its three steps from [the table above](#the-workflow-and-the-lock).
+- **Release 26.12.0** writes the workflow and the lock rule as the app ships them. Add your own states and steps again, and to the lock rule your state's name and any field you had added. If you ever changed who may use *Repair* in **Role Permissions Manager** (a role of your own, for example), this release keeps your rights as they were: tick **Report** for **Stock User** there, or *Open repairs* stays shut for them.
+- **Release 27.1.0** keeps your workflow. Set **Update Field** *finished_as* on *Received*, *In repair* and *Ready to collect* with no value, on *Collected* with the value *Collected*, and on *Cancelled* with the value *Cancelled*. For repair centres, add the state *PP RPR At the repair centre* (**Update Field** *finished_as*, no value; **Only Allow Edit For** Sales User) and its three steps, with their condition, from [the actions above](#the-workflow-and-the-lock). (An update that keeps the workflow makes neither the state nor the two actions. Type each whole name in its box and choose **Create a new**; Desk then shows the short name.)
 
 ## The slip
 
@@ -109,14 +111,14 @@ The print tests the step, then the mark. It tests the step's end (`state.endswit
 2. **Add the workflow** (`workflows`), its states and actions under your prefix, with one `update_field`, `finished_as`, on every state: the ending's name on your two last states, and no value on the others, so a step back clears it.
 3. **Add the lock** (`save_rules`, kind `locked_in_state`, mode `refuse`), naming the closed states and every field the slip prints except the fetched copies. A lock needs an active workflow on its record type. It judges the state the record was saved in, so never lock a field the move into a closed state writes.
 4. **Tell the customer the unit is ready.** The retailer sets up a Notification for this. A manifest's notification is mail or the in-app bell only, so the retailer adds the SMS. In Desk, open **Notification** and press **+ Add**:
-   - Document Type *PP RPR Repair*;
+   - Document Type *Repair*;
    - Send Alert On **Value Change**, Value Changed **Workflow State**;
    - Condition `doc.workflow_state == "PP RPR Ready to collect" and (doc.customer_phone or doc.customer_mobile)` (your prefix in the state's name);
    - the channel **SMS**, with two recipients: the document field **Customer's phone**, and the document field **Customer's mobile** with the recipient condition `not doc.customer_phone`. So a customer who has both numbers gets one text.
 
    For a unit you send on, two more, made the same way with these conditions:
-   - when it is sent: `doc.workflow_state == "PP RPR At the repair centre"`;
-   - when it is back: `doc.workflow_state == "PP RPR In repair" and doc.get_doc_before_save().workflow_state == "PP RPR At the repair centre"` (without the second half it would also go out at *Start work* and *Back to work*).
+   - when it is sent: `doc.workflow_state == "PP RPR At the repair centre" and (doc.customer_phone or doc.customer_mobile)`;
+   - when it is back: `doc.workflow_state == "PP RPR In repair" and doc.get_doc_before_save().workflow_state == "PP RPR At the repair centre" and (doc.customer_phone or doc.customer_mobile)` (without its middle part it would also go out at *Start work* and *Back to work*).
 
    A refused send never fails the repair's save: it goes to the Error Log.
 5. **Add the field on Stock Entry** (`custom_fields`): a Link to your repair, named with your reserved field prefix, `allow_on_submit` 1, `depends_on` the purpose *Material Issue*, never `reqd`. A Material Issue needs a **Stock Entry Type** of that purpose: a site set up without the setup wizard's records has none, and the retailer adds *Material Issue* once. Then the report (`reports`, Report Builder, filtered `workflow_state not in` your *Collected* and *Cancelled* and `finished_as` *is* *not set*, ordered by `ready_by asc`), and the Connections (`links`, the repair under Serial No, Customer and POS Invoice).
@@ -145,9 +147,8 @@ This is configuration, not an app: nothing to install for it. A recall by lot (a
 - **Desk only.** Store staff write the repair in Desk, at the repair counter. A till key that takes the repair in at the till is a version you can build.
 - **No charge, quote or deposit.** The app has none: the till charges the repair. A quote that the customer approves first is a version you can build.
 - **Some fields stay editable.** *Collected by*, *Paid by sale* and the notes stay editable after the hand-over, and the slip prints none of them. (A canceled repair is read only in Desk for store staff.) The values read from the serial and the customer follow those records: a slip reprinted after the customer is renamed prints the new name. The serial and the customer on the repair cannot change.
-- **Duplicate copies the Repair.** When someone duplicates a Material Issue, the copy keeps its Repair: clear it on the copy (a manifest's field cannot carry `no_copy`).
+- **Duplicate copies the Repair.** When someone duplicates a Material Issue, the copy keeps its Repair: clear it on the copy.
 - **One direction only.** The stock entry names the repair, but the repair does not list its stock entries. Filter the Stock Entry list by **Repair**.
 - **A part's serial is typed.** Staff type it; they do not choose it. Name a part tracked by serial in stock on the Material Issue as well.
-- **The app's prefix shows.** Desk shows the states and buttons with the app's prefix (*PP RPR Hand over*).
 - **Before removing the app,** delete the retailer's Notifications on the repair.
 - **The customer's details are personal data** that the retailer keeps under their policy. Uninstalling removes the repairs and the Stock Entry field; the install's export keeps a copy.

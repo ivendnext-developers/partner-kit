@@ -1,8 +1,7 @@
 """S58 0.2.0: the steps are the retailer's to change (recipes/approvals.md), and a unit goes on to a repair centre and back.
 The workflow is walked by the framework's own rules (a step's state, role and condition; the next state's Update Field, cleared
 when its value is empty) with the edits an administrator makes in the workflow's form: another role on a step; a check before
-Ready to collect; a call between Ready to collect and Collected; a step after Collected or Cancelled; a way back; a state while
-the unit is away. The report, the bell, the lock and the slip are read from the manifest.
+Ready to collect; a call between Ready to collect and Collected; a step after Collected or Cancelled; a way back. The report, the bell, the lock and the slip are read from the manifest.
 
     python3 -m unittest discover -s samples/s58_repairs_by_serial/tests -p 'test_*.py'
 """
@@ -21,7 +20,7 @@ P = MANIFEST["prefix"]
 RECEIVED, WORK, AWAY, READY, DONE, GONE = (f"{P} {s}" for s in (
     "Received", "In repair", "At the repair centre", "Ready to collect", "Collected", "Cancelled"))
 COUNTER, MANAGER, LEAD = "Sales User", "Sales Manager", "Workshop Lead"
-CHECKED, CALLED, FILED, QUOTED = "Checked by the lead", "Customer called", "Filed", "Waiting for their quote"
+CHECKED, CALLED, FILED = "Checked by the lead", "Customer called", "Filed"
 (BELL,), (REPORT,), (LOCK,) = MANIFEST["notifications"], MANIFEST["reports"], MANIFEST["save_rules"]
 WORDS = ("New screen", "Screen test", "Glass 6.1")
 
@@ -130,6 +129,28 @@ class RetailerSteps(unittest.TestCase):
             self.assertTrue(s.take(d, "Ready") and s.take(d, "Hand over"))
             self.now(d, False, FOR_PICK_UP, "Collected")
 
+    def test_the_bell_says_which_unit_who_has_it_and_what_to_do(self):
+        d = new(AWAY, sent_to="Volt", item_name="Phone X2", their_reference="V-88")
+        env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+        self.assertEqual(env.from_string(BELL["subject"]).render(doc=d),
+                         "Repair RPR-00001 was due back from Volt yesterday. Ring them, then change Due back.")
+        body = env.from_string(BELL["message"]).render(doc=d)
+        for part in ("Phone X2, serial number SN1, their reference V-88.", "choose Back from repair centre"):
+            self.assertIn(part, body)
+
+    def test_the_two_texts_of_the_recipe_go_out_once_each(self):
+        """The recipe's own conditions, read from its page; the site asks them only when the step changed."""
+        page = (Path(__file__).resolve().parents[3] / "recipes" / "repairs_by_serial.md").read_text()
+        sent, back = (next(ln for ln in page.splitlines() if ln.startswith(f"   - when it is {w}: `")).split("`")[1] for w in ("sent", "back"))
+        s, d, out = Site(), new(sent_to="Volt", due_back="2026-12-30", customer_phone="+1"), []
+        for action in ("Start work", "Send away", "Back from repair centre", "Ready", "Back to work"):
+            before = Doc(d)
+            self.assertTrue(s.take(d, action))
+            now = Doc(d, get_doc_before_save=lambda: before)
+            out += [(action, w) for w, c in (("sent", sent), ("back", back)) if eval(c, {}, {"doc": now})]
+            self.assertFalse(any(eval(c, {}, {"doc": Doc(now, customer_phone=None)}) for c in (sent, back)))       # no number: no text
+        self.assertEqual(out, [("Send away", "sent"), ("Back from repair centre", "back")])
+
     def test_another_role_hands_over(self):
         s, d = Site(), new(READY)
         next(t for t in s.wf["transitions"] if t["next_state"] == DONE)["allowed"] = LEAD
@@ -146,7 +167,7 @@ class RetailerSteps(unittest.TestCase):
         s.move_start(WORK, READY, CHECKED)
         self.assertFalse(s.take(d, "Ready"))                        # nobody goes round the check
         self.assertTrue(s.take(d, "Approve", LEAD))
-        self.now(d, True, (False, True, True), bell=True)           # rings only for a date typed in Due back
+        self.now(d, True, (False, True, True))                      # and no bell: the unit is here
         self.assertTrue(s.take(d, "Reject", LEAD) and s.take(d, "Start work") and s.take(d, "Approve", LEAD) and s.take(d, "Ready"))
         self.now(d, True, FOR_PICK_UP)
 
@@ -157,8 +178,8 @@ class RetailerSteps(unittest.TestCase):
         s.move_start(READY, DONE, CALLED)
         self.assertFalse(s.take(d, "Hand over"))
         self.assertTrue(s.take(d, "Review"))
-        self.assertTrue(is_open(d))
-        self.assertTrue(slip(d)[1])
+        self.assertTrue(is_open(d) and slip(d)[1])
+        self.assertFalse(rings(d))                                  # back days ago, waiting for its customer
         self.assertTrue(s.take(d, "Hand over"))
         self.now(d, False, FOR_PICK_UP, "Collected")
 
@@ -182,16 +203,6 @@ class RetailerSteps(unittest.TestCase):
             s.step(DONE, "Reject", to, MANAGER)
             self.assertTrue(s.take(d, "Hand over") and s.take(d, "Reject", MANAGER))
             self.now(d, True, want)
-
-    def test_a_state_of_the_retailers_while_the_unit_is_away_still_rings(self):
-        s, d = Site(), new(sent_to="Maker", due_back="2026-12-30")
-        s.state(QUOTED)
-        s.step(AWAY, "Review", QUOTED)
-        s.step(QUOTED, "Back from repair centre", WORK)
-        self.assertTrue(s.take(d, "Send away") and s.take(d, "Review"))
-        self.assertTrue(rings(d) and is_open(d))
-        self.assertTrue(s.take(d, "Back from repair centre"))
-        self.assertFalse(rings(d))
 
     def test_a_repair_closed_before_this_version_has_no_mark(self):
         for state, want in ((DONE, FOR_PICK_UP), (GONE, DROPPED)):
