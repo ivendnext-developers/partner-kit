@@ -141,10 +141,10 @@ class SafeTest02(Base):
         code, out = self.press()
         words = out["message"]["body"]
         self.assertIn("Fill in Reason for the difference and Reason for the expenses (over the limit by 150.00)", words)
-        self.assertIn("choose Close the day from Actions", words)
+        self.assertIn("take the next step from Actions (Close the day)", words)
         self.safe().update(difference_reason="miscount", expense_reason="a broken fridge")
         code, out = self.press()
-        self.assertTrue(out["message"]["body"].endswith("Choose Close the day from Actions."), out["message"]["body"])
+        self.assertTrue(out["message"]["body"].endswith("Take the next step from Actions (Close the day)."), out["message"]["body"])
 
     def test_e5_a_1_0_safe_day_reads_no_expense_and_writes_none(self):
         del self.safe()[cof.SINCE_0_2]
@@ -171,7 +171,7 @@ class SafeTest02(Base):
         for r in self.s.own[cof.BANK]["BANK-9"]["notes"]:
             r["count"] = 1 if r["value"] == 1000.0 else 0
         code, out = self.press("banking", "BANK-9")
-        self.assertIn("choose Hand over from Actions", out["message"]["body"])
+        self.assertIn("take the next step from Actions (Hand over)", out["message"]["body"])
 
     def test_e7_1_2_the_banking_asks_only_for_what_is_not_in(self):
         """The walk of 19 Dec (V4): the crew and the receipt typed before the work-out are not asked for again."""
@@ -186,7 +186,7 @@ class SafeTest02(Base):
         code, out = self.press("banking", "BANK-9")
         words = out["message"]["body"]
         self.assertIn("Fill in the signed receipt", words)
-        self.assertTrue(words.endswith(", save, then choose Hand over from Actions."), words)
+        self.assertTrue(words.endswith(", save, then take the next step from Actions (Hand over)."), words)
         self.assertNotIn("crew member's name", words)
         b = self.s.own[cof.BANK]["BANK-9"]
         self.assertEqual(b["notes_worked"], len(b["notes"]))           # Hand over's row count (1.2)
@@ -195,12 +195,12 @@ class SafeTest02(Base):
         words = out["message"]["body"]
         b = self.s.own[cof.BANK]["BANK-9"]
         if b["difference"]:            # one list: the reason is named with whatever else Hand over waits for
-            self.assertTrue(words.endswith("Fill in the Reason for the difference, save, then choose Hand over from "
-                                           "Actions."), words)
+            self.assertTrue(words.endswith("Fill in the Reason for the difference, save, then take the next step from "
+                                           "Actions (Hand over)."), words)
             b["difference_reason"] = "coins kept for change"
             code, out = self.press("banking", "BANK-9")
             words = out["message"]["body"]
-        self.assertTrue(words.endswith("Choose Hand over from Actions."), words)
+        self.assertTrue(words.endswith("Take the next step from Actions (Hand over)."), words)
         b.update(receipt="", difference_reason="")
         code, out = self.press("banking", "BANK-9")
         if b["difference"]:

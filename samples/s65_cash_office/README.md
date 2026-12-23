@@ -23,7 +23,7 @@ What a partner usually changes:
 - **The safe's lines:** a change fund kept apart from the takings, a second safe, or cash sent between stores (`cof.py` `safe_lines`).
 - **The banking:** a second count by another person before the hand-over, several bags per banking, or the crew's receipt number (`cof.py` `handover_refusal`, the print *PP COF Cash collection receipt* in `manifest.json`).
 - **Posting:** cash in transit booked to the ledger when the banking is handed over, and cleared from the bank statement. That books money: review it as such.
-- **Who closes, hands over and accepts:** the workflows in `manifest.json` (each step's role and `condition`); the retailer's administrator can change them in the Workflow Builder.
+- **Who closes, hands over and accepts:** the workflows in `manifest.json` (each step's role and `condition`); the retailer's administrator can change them, and add steps of their own, in the workflow's form or the Workflow Builder. Keep each state's `update_field`: it is how the service knows that a record finished.
 - **The fields:** `pp_cof_pickup` on Reason Code Master and `pp_cof_treasury_above` and `pp_cof_expenses_above` on Warehouse, and the records `PP COF Safe Day`, `PP COF Banking`, `PP COF Cash Audit` and `PP COF Variance Review` in `manifest.json`. `COF_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/cash_office.md).
@@ -56,6 +56,15 @@ ivn try
 - Open Variance review: every review starts in *To review*; the store manager accepts the store's, and explains and sends the ones above the limit to treasury, who accepts them (their list *Reviews for treasury*).
 
 ## Versions
+
+### 1.3.0
+
+- **A retailer's own steps:** a safe day that waits in a state the retailer added before *Closed* holds up the next day, as an open one does. Before, the next day was worked out over it, with a wrong *Opening* and *Expected*. A day moved on to a state after *Closed* stays closed, and a banking moved on after *Handed over* stays out of the safe; it was counted as still in it. The last state of each workflow writes a hidden mark on the record (`finished_as`), and the first one clears it. The change test is `tests/test_retailer_steps.py`; the rule for your own app is in [approvals](../../recipes/approvals.md#your-app-must-still-work-after-the-change).
+- **Work out the safe** and **Work out the banking** work out in the first state only. The buttons stay until the record has finished: in a retailer's own state the answer says which state it is in, and that it must be sent back first.
+- **Close the day waits for a line:** a petty cash line added, changed or deleted after *Work out the safe*, or an *Opening* typed after it, takes *Close the day* out of **Actions** until the safe is worked out again. Before, the day closed with the old *Expected*.
+- *Reviews for treasury* shows a review until it is accepted, in whatever state it waits. A duplicated safe day or banking starts as not worked out.
+- The three services and the app's rights stay as they were: an update keeps the services on and consented. On a site not yet updated, the hosted service already holds the next day up; the rest comes with the update.
+- **If you had already changed a workflow:** on release 26.12.0 this update writes the three workflows again, so make your change again. On release 27.1.0 it leaves a workflow you changed as you have it: in the workflow's form, set **Update Field** *finished_as* on the first state with no value, and on each last state with **Update Value** *Closed*, *Handed over*, *Cancelled* or *Accepted*. Do the same on a state of your own after a last one. A record already moved on past a last state has no mark: send it back to the first state and finish it again.
 
 ### 1.2.0
 

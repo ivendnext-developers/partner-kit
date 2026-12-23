@@ -1,7 +1,8 @@
 """A stand-in for one retailer's record API, as S65's service uses it: the store's POS Profiles, its till days and
 closes with their rows, the cash-out reasons, the methods and their notes and coins, the till's spot counts, the store,
-and the cash office's own records. Reads honour the filters the service sends (=, !=, <, in), a table's ``parent``,
-``order_by`` on one field and ``limit``; a write carrying a stale ``modified`` is refused as the site does, and an
+and the cash office's own records. Reads honour the filters the service sends (=, !=, <, in, is), a table's ``parent``,
+``order_by`` on one field and ``limit``; a record read leaves its empty fields out, and a list read that names a field
+the site ``lacks`` answers 417, as the site does; a write carrying a stale ``modified`` is refused as the site does, and an
 insert into a workflow state the app's role has no step to is refused.
 """
 
@@ -27,6 +28,8 @@ def _match(row: dict, flt) -> bool:
         return got is not None and str(got) <= str(v)
     if op == "in":
         return got in v
+    if op == "is":
+        return bool(got) == (v == "set")
     raise AssertionError(f"filter {op} not in the stand-in")
 
 
@@ -52,6 +55,7 @@ class FakeShop:
         self.writes: list[tuple[str, str, dict]] = []
         self.inserts: list[tuple[str, dict]] = []
         self.reads: list[tuple] = []
+        self.lacks: set[str] = set()  # the fields a site not yet updated does not have
         self.refuse = None            # (status, kind) to raise on every call, as the site refusing the app's user
         self._t = 0
         self._n = 0
@@ -97,7 +101,7 @@ class FakeShop:
         if rec is None:
             from app import TenantError
             raise TenantError("not found", 404)
-        return copy.deepcopy(rec)
+        return {k: v for k, v in copy.deepcopy(rec).items() if v is not None}
 
     def _source(self, doctype, parent):
         if doctype == "POS Profile":
@@ -138,12 +142,17 @@ class FakeShop:
     def rows(self, doctype, fields, filters, parent=None, order_by=None, limit=0, timeout=None):
         self._tick()
         self.reads.append(("rows", doctype, tuple(fields), parent))
+        if self.lacks & ({*fields} | {f[-3] for f in filters}):
+            from app import TenantError
+            raise TenantError("no such field", 417, "DataError")
         out = [r for r in self._source(doctype, parent) if all(_match(r, f) for f in filters)]
         if order_by:
             field, _, way = order_by.partition(" ")
             out.sort(key=lambda r: str(r.get(field) or ""), reverse=way.strip() == "desc")
         if limit:
             out = out[:limit]
+        if fields == ["*"]:
+            return copy.deepcopy(out)
         keys = [f.split(" as ")[-1] for f in fields]          # a table's field read through its parent, by its alias
         return [{k: r.get(k) for k in keys} for r in copy.deepcopy(out)]
 

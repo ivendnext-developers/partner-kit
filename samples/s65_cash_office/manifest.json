@@ -3,9 +3,9 @@
  "app": "pp_cof",
  "prefix": "PP COF",
  "title": "Cash office",
- "version": "0.3.0",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day (PP COF Safe Day) for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out after its count and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review (PP COF Variance Review) for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. A Banking (PP COF Banking) from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (PP COF Cash Audit; Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out since its count and its lines last changed and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. A Banking from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. The steps are the retailer's to change in each workflow's form: a day or a banking in a step they added before the last one still waits, and one moved on after it stays finished. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cof/safe",
   "https://host.docker.internal:8125/cof/banking",
@@ -72,6 +72,14 @@
      "fieldname": "source_row",
      "fieldtype": "Data",
      "label": "From row",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "worked",
+     "fieldtype": "Currency",
+     "label": "As worked out",
+     "options": "currency",
      "read_only": 1,
      "hidden": 1
     },
@@ -357,7 +365,7 @@
      "fieldtype": "Table",
      "label": "Lines",
      "options": "PP COF Safe Line",
-     "description": "Work out the safe fills the till lines and the bankings. Add petty cash and other movements of the safe yourself as Petty cash, Other in or Other out: only those stay when you work it out again. Changed after Work out the safe? Press it again before you close the day."
+     "description": "Work out the safe fills the till lines and the bankings. Add petty cash and other movements of the safe yourself as Petty cash, Other in or Other out: only those stay when you work it out again. Changed after Work out the safe? Press it again: Close the day waits for it."
     },
     {
      "fieldname": "sb_totals",
@@ -487,7 +495,24 @@
      "fieldname": "worked_out_by",
      "fieldtype": "Data",
      "label": "Worked out by",
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "lines_worked",
+     "fieldtype": "Int",
+     "label": "Lines worked out",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "worked_out_at",
@@ -796,7 +821,8 @@
      "fieldname": "worked_out_by",
      "fieldtype": "Data",
      "label": "Worked out by",
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "notes_worked",
@@ -804,6 +830,14 @@
      "label": "Notes and coins worked out",
      "read_only": 1,
      "hidden": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     }
    ]
   },
@@ -1260,6 +1294,14 @@
      "fieldname": "explanation",
      "fieldtype": "Small Text",
      "label": "Explanation"
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     }
    ]
   }
@@ -1300,12 +1342,15 @@
     {
      "state": "PP COF Open",
      "allow_edit": "Accounts User",
-     "workflow_builder_id": "1"
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
     },
     {
      "state": "PP COF Closed",
      "allow_edit": "Accounts Manager",
-     "workflow_builder_id": "2"
+     "workflow_builder_id": "2",
+     "update_field": "finished_as",
+     "update_value": "Closed"
     }
    ],
    "transitions": [
@@ -1315,8 +1360,8 @@
      "next_state": "PP COF Closed",
      "allowed": "Accounts User",
      "allow_self_approval": 1,
-     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
-     "condition_words": "the safe is worked out after its count and float, and a difference, or till expenses over the store limit, has its reason",
+     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and -0.005 < (doc.opening or 0) + (doc.total_in or 0) - (doc.total_out or 0) - (doc.expected or 0) < 0.005 and ((not doc.lines_worked and (doc.total_in or doc.total_out)) or ([1 for n in (doc.lines or [])] == [1] * int(doc.lines_worked or 0) and not [n for n in (doc.lines or []) if round((n.amount_in or 0) - (n.amount_out or 0), 2) != round(n.worked or 0, 2)])) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
+     "condition_words": "worked out since its count, float, opening and lines last changed, and a difference or an overspend has its reason",
      "workflow_builder_id": "action-1"
     },
     {
@@ -1325,8 +1370,8 @@
      "next_state": "PP COF Closed",
      "allowed": "Retail Manager",
      "allow_self_approval": 1,
-     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
-     "condition_words": "the safe is worked out after its count and float, and a difference, or till expenses over the store limit, has its reason",
+     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and -0.005 < (doc.opening or 0) + (doc.total_in or 0) - (doc.total_out or 0) - (doc.expected or 0) < 0.005 and ((not doc.lines_worked and (doc.total_in or doc.total_out)) or ([1 for n in (doc.lines or [])] == [1] * int(doc.lines_worked or 0) and not [n for n in (doc.lines or []) if round((n.amount_in or 0) - (n.amount_out or 0), 2) != round(n.worked or 0, 2)])) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
+     "condition_words": "worked out since its count, float, opening and lines last changed, and a difference or an overspend has its reason",
      "workflow_builder_id": "action-3"
     },
     {
@@ -1335,8 +1380,8 @@
      "next_state": "PP COF Closed",
      "allowed": "Accounts Manager",
      "allow_self_approval": 1,
-     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
-     "condition_words": "the safe is worked out after its count and float, and a difference, or till expenses over the store limit, has its reason",
+     "condition": "doc.worked_out_by and (doc.counted or not doc.expected) and -0.005 < (doc.counted or 0) - (doc.expected or 0) - (doc.difference or 0) < 0.005 and (-0.005 < (doc.counted or 0) - (doc.float_kept or 0) - (doc.to_bank or 0) < 0.005 or ((doc.counted or 0) <= (doc.float_kept or 0) and not doc.to_bank)) and -0.005 < (doc.opening or 0) + (doc.total_in or 0) - (doc.total_out or 0) - (doc.expected or 0) < 0.005 and ((not doc.lines_worked and (doc.total_in or doc.total_out)) or ([1 for n in (doc.lines or [])] == [1] * int(doc.lines_worked or 0) and not [n for n in (doc.lines or []) if round((n.amount_in or 0) - (n.amount_out or 0), 2) != round(n.worked or 0, 2)])) and (not doc.difference or doc.difference_reason) and (not doc.expenses_over or doc.expense_reason)",
+     "condition_words": "worked out since its count, float, opening and lines last changed, and a difference or an overspend has its reason",
      "workflow_builder_id": "action-4"
     },
     {
@@ -1361,7 +1406,7 @@
      "id": "2",
      "type": "state",
      "position": {
-      "x": 640,
+      "x": 800,
       "y": 80
      }
     },
@@ -1369,8 +1414,8 @@
      "id": "action-1",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 200
+      "x": 440,
+      "y": 80
      },
      "data": {
       "from_id": "1",
@@ -1401,8 +1446,8 @@
      "id": "action-2",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 320
+      "x": 440,
+      "y": 400
      },
      "data": {
       "from_id": "2",
@@ -1433,8 +1478,8 @@
      "id": "action-3",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 320
+      "x": 440,
+      "y": 180
      },
      "data": {
       "from_id": "1",
@@ -1465,8 +1510,8 @@
      "id": "action-4",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 440
+      "x": 440,
+      "y": 280
      },
      "data": {
       "from_id": "1",
@@ -1504,17 +1549,22 @@
     {
      "state": "PP COF Prepared",
      "allow_edit": "Accounts User",
-     "workflow_builder_id": "1"
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
     },
     {
      "state": "PP COF Handed over",
      "allow_edit": "Accounts Manager",
-     "workflow_builder_id": "2"
+     "workflow_builder_id": "2",
+     "update_field": "finished_as",
+     "update_value": "Handed over"
     },
     {
      "state": "PP COF Cancelled",
      "allow_edit": "Accounts Manager",
-     "workflow_builder_id": "3"
+     "workflow_builder_id": "3",
+     "update_field": "finished_as",
+     "update_value": "Cancelled"
     }
    ],
    "transitions": [
@@ -1586,7 +1636,7 @@
      "id": "2",
      "type": "state",
      "position": {
-      "x": 640,
+      "x": 800,
       "y": 80
      }
     },
@@ -1594,16 +1644,16 @@
      "id": "3",
      "type": "state",
      "position": {
-      "x": 80,
-      "y": 560
+      "x": 800,
+      "y": 480
      }
     },
     {
      "id": "action-1",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 200
+      "x": 440,
+      "y": 80
      },
      "data": {
       "from_id": "1",
@@ -1634,8 +1684,8 @@
      "id": "action-2",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 320
+      "x": 440,
+      "y": 480
      },
      "data": {
       "from_id": "1",
@@ -1666,8 +1716,8 @@
      "id": "action-3",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 440
+      "x": 440,
+      "y": 580
      },
      "data": {
       "from_id": "1",
@@ -1698,8 +1748,8 @@
      "id": "action-4",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 560
+      "x": 440,
+      "y": 380
      },
      "data": {
       "from_id": "2",
@@ -1730,8 +1780,8 @@
      "id": "action-5",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 320
+      "x": 440,
+      "y": 180
      },
      "data": {
       "from_id": "1",
@@ -1762,8 +1812,8 @@
      "id": "action-6",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 440
+      "x": 440,
+      "y": 280
      },
      "data": {
       "from_id": "1",
@@ -1801,7 +1851,8 @@
     {
      "state": "PP COF To review",
      "allow_edit": "Retail Manager",
-     "workflow_builder_id": "1"
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
     },
     {
      "state": "PP COF With treasury",
@@ -1811,7 +1862,9 @@
     {
      "state": "PP COF Accepted",
      "allow_edit": "Accounts Manager",
-     "workflow_builder_id": "3"
+     "workflow_builder_id": "3",
+     "update_field": "finished_as",
+     "update_value": "Accepted"
     }
    ],
    "transitions": [
@@ -1863,7 +1916,7 @@
      "id": "2",
      "type": "state",
      "position": {
-      "x": 640,
+      "x": 800,
       "y": 80
      }
     },
@@ -1871,16 +1924,16 @@
      "id": "3",
      "type": "state",
      "position": {
-      "x": 80,
-      "y": 560
+      "x": 800,
+      "y": 480
      }
     },
     {
      "id": "action-1",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 200
+      "x": 440,
+      "y": 260
      },
      "data": {
       "from_id": "1",
@@ -1911,8 +1964,8 @@
      "id": "action-2",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 320
+      "x": 440,
+      "y": 80
      },
      "data": {
       "from_id": "1",
@@ -1943,8 +1996,8 @@
      "id": "action-4",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 560
+      "x": 440,
+      "y": 360
      },
      "data": {
       "from_id": "1",
@@ -1975,8 +2028,8 @@
      "id": "action-5",
      "type": "action",
      "position": {
-      "x": 360,
-      "y": 680
+      "x": 440,
+      "y": 560
      },
      "data": {
       "from_id": "2",
@@ -2034,7 +2087,8 @@
     "expenses_limit",
     "expenses_over",
     "expense_reason",
-    "expense_lines"
+    "expense_lines",
+    "lines_worked"
    ],
    "message": "This safe day is closed: its counts and lines stay as they were. Treasury (Accounts Manager) can reopen it."
   },
@@ -2110,7 +2164,7 @@
      "value": "PP COF Open"
     }
    ],
-   "message": "Close the safe day first (Close the day, in Actions on it): the banking is worked out from its count."
+   "message": "Close the safe day first (its next step is in Actions on it): the banking is worked out from its count."
   }
  ],
  "print_formats": [
@@ -2118,7 +2172,7 @@
    "name": "PP COF Cash collection receipt",
    "doc_type": "PP COF Banking",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if state.endswith(\" Cancelled\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this banking was not handed over.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Cash collection receipt\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.store }} &middot; {{ _(\"Safe day\") }} {{ doc.safe_day }}</p>\n<p style=\"margin: 0;\">{{ _(\"Bank account\") }}: {{ doc.bank_account or \"\" }} &middot; {{ _(\"Deposit slip\") }}: {{ doc.deposit_reference or \"\" }} &middot; {{ _(\"Bag or seal\") }}: {{ doc.bag_number or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Note or coin\") }}</th><th style=\"text-align: end;\">{{ _(\"Count\") }}</th><th style=\"text-align: end;\">{{ _(\"Amount\") }}</th></tr>\n{% for r in doc.notes %}{% if r.count %}<tr><td>{{ r.denomination }}</td><td style=\"text-align: end;\">{{ r.count }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"amount\", doc) }}</td></tr>{% endif %}{% endfor %}\n<tr><th style=\"text-align: start;\" colspan=\"2\">{{ _(\"Total handed over\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"prepared\") }}</th></tr>\n</table>\n<p style=\"margin: 12px 0 0;\">{{ _(\"Crew's company\") }}: {{ doc.crew_company or \"\" }}</p>\n<p style=\"margin: 0;\">{{ _(\"Crew member\") }}: {{ doc.crew_name or \"\" }} &middot; {{ _(\"ID\") }}: {{ doc.crew_id or \"\" }}</p>\n<p style=\"margin: 0;\">{{ _(\"Handed over on\") }}: {{ doc.get_formatted(\"handed_over_on\") }} {{ doc.get_formatted(\"handed_over_at\") }}</p>\n<table style=\"width: 100%; margin-top: 32px;\"><tr>\n<td style=\"width: 50%;\">______________________________<br>{{ _(\"Handed over by (cash office)\") }}</td>\n<td style=\"width: 50%;\">______________________________<br>{{ _(\"Received by (crew)\") }}</td>\n</tr></table>\n</div>"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if state.endswith(\" Cancelled\") or doc.finished_as == \"Cancelled\" %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this banking was not handed over.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Cash collection receipt\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.store }} &middot; {{ _(\"Safe day\") }} {{ doc.safe_day }}</p>\n<p style=\"margin: 0;\">{{ _(\"Bank account\") }}: {{ doc.bank_account or \"\" }} &middot; {{ _(\"Deposit slip\") }}: {{ doc.deposit_reference or \"\" }} &middot; {{ _(\"Bag or seal\") }}: {{ doc.bag_number or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse; margin-top: 8px;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Note or coin\") }}</th><th style=\"text-align: end;\">{{ _(\"Count\") }}</th><th style=\"text-align: end;\">{{ _(\"Amount\") }}</th></tr>\n{% for r in doc.notes %}{% if r.count %}<tr><td>{{ r.denomination }}</td><td style=\"text-align: end;\">{{ r.count }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"amount\", doc) }}</td></tr>{% endif %}{% endfor %}\n<tr><th style=\"text-align: start;\" colspan=\"2\">{{ _(\"Total handed over\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"prepared\") }}</th></tr>\n</table>\n<p style=\"margin: 12px 0 0;\">{{ _(\"Crew's company\") }}: {{ doc.crew_company or \"\" }}</p>\n<p style=\"margin: 0;\">{{ _(\"Crew member\") }}: {{ doc.crew_name or \"\" }} &middot; {{ _(\"ID\") }}: {{ doc.crew_id or \"\" }}</p>\n<p style=\"margin: 0;\">{{ _(\"Handed over on\") }}: {{ doc.get_formatted(\"handed_over_on\") }} {{ doc.get_formatted(\"handed_over_at\") }}</p>\n<table style=\"width: 100%; margin-top: 32px;\"><tr>\n<td style=\"width: 50%;\">______________________________<br>{{ _(\"Handed over by (cash office)\") }}</td>\n<td style=\"width: 50%;\">______________________________<br>{{ _(\"Received by (crew)\") }}</td>\n</tr></table>\n</div>"
   }
  ],
  "links": [
@@ -2222,8 +2276,12 @@
    "conditions": [
     {
      "field": "workflow_state",
-     "operator": "=",
-     "value": "PP COF Open"
+     "operator": "!=",
+     "value": "PP COF Closed"
+    },
+    {
+     "field": "finished_as",
+     "operator": "is not set"
     }
    ]
   },
@@ -2243,8 +2301,17 @@
    "conditions": [
     {
      "field": "workflow_state",
-     "operator": "=",
-     "value": "PP COF Prepared"
+     "operator": "!=",
+     "value": "PP COF Handed over"
+    },
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP COF Cancelled"
+    },
+    {
+     "field": "finished_as",
+     "operator": "is not set"
     }
    ]
   },
@@ -2404,11 +2471,13 @@
     ],
     [
      "workflow_state",
-     "in",
-     [
-      "PP COF To review",
-      "PP COF With treasury"
-     ]
+     "!=",
+     "PP COF Accepted"
+    ],
+    [
+     "finished_as",
+     "is",
+     "not set"
     ]
    ],
    "order_by": "close_date asc",
