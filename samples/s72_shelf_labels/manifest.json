@@ -3,10 +3,419 @@
  "app": "pp_slp",
  "prefix": "PP SLP",
  "title": "Shelf labels",
- "version": "0.4.0",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
- "description": "Each store gets one label list of the items whose price changed, every hour prices change and every morning dated prices start or end. The service's pass, every hour, reads each store's price list (a warehouse an enabled POS Profile sells from, or marked a retail store) (its POS Profiles' Selling Price List), the price rows changed since that store's last list, the dated rows that started or ended, and the labels of the store's lists of the last seven days whose price is no longer the one on them (a wrong price taken back), keeps the items the store has stock records for, and makes one new Item Label Printing list for the store: its label format (the field Shelf label format on the store, else iVendNext Handheld's Default Label Format, else the site's only label format), one row an item and unit with quantity 1, the price that store's till charges today and the item's barcode, and the field Price changes up to. A list mark Price changes shows the app's lists, and the label list shows each one's store. The store prints a list with its own Print Labels. The install makes the role Labels, for the people who print (read and print on the label lists, and picking a store or a label format), and the app's own user, Shelf labels, whose own role has read on Warehouse, POS Profile, Item, Item Price, Bin, Thermal Label and System Settings and read and create on the label lists. It asks only for general price rows: it never asks for a price made for one customer, one supplier or one lot; each store's till says what it charges its own walk-in customer, the shelf price. It reads no customer and no sale, and posts nothing. allowed_urls is empty here; a partner writes its own.",
- "allowed_urls": [],
+ "description": "Each store gets one label list of the items whose price changed, every hour prices change and every morning dated prices start or end. The service's pass, every hour, reads each store's price list (a warehouse an enabled POS Profile sells from, or marked a retail store) (its POS Profiles' Selling Price List), the price rows changed since that store's last list, the dated rows that started or ended, and the labels of the store's lists of the last seven days whose price is no longer the one on them (a wrong price taken back), keeps the items the store has stock records for, and makes one new Item Label Printing list for the store: its label format (the field Shelf label format on the store, else iVendNext Handheld's Default Label Format, else the site's only label format), one row an item and unit with quantity 1, the price that store's till charges today and the item's barcode, and the field Price changes up to. A pack that rings the unit's price times its size is listed with the unit: the pack a tap rings, and any pack a shelf price check has met at the store. A list mark Price changes shows the app's lists, and the label list shows each one's store. The store prints a list with its own Print Labels. A Desk page, Shelf price check, opens for every Desk user, on a handheld in its browser or on a PC: staff scan a shelf label, see what the till charges before promotions, and tap whether the label is right, or type what it says. Done gives the round's pass rate, for the labels they checked, and how often the till charges more than the label, and puts the wrong and missing labels on one label list, marked Shelf check. A promotion's or markdown's tag, and a unit whose price the app cannot be sure of, are counted beside the rate and not compared. Two reports: Shelf price checks by store and Shelf labels found wrong. The install makes the role Labels, for the people who print (read and print on the label lists and the shelf price checks, both reports, and picking a store or a label format), and the app's own user, Shelf labels, whose own role has read on Warehouse, POS Profile, Item, Item Price, Bin, Thermal Label and System Settings, read and create on the label lists, and read, write and create on the shelf price checks. It asks only for general price rows: it never asks for a price made for one customer, one supplier or one lot. Of a price made for a store's own walk-in customer (Cash Customer on the warehouse) it asks which item and when, never the price: each store's till says what it charges that customer, the shelf price. It reads no customer and no sale, and posts nothing. A partner writes its own address in allowed_urls and in the page's entry.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/slp/desk/"
+ ],
+ "doctypes": [
+  {
+   "name": "PP SLP Shelf check",
+   "autoname": "SLP-.#######",
+   "title_field": "store",
+   "sort_field": "started_at",
+   "sort_order": "DESC",
+   "search_fields": "store,day",
+   "description": "One person's round of a store's shelf labels, made on the page Shelf price check: how many labels were right at the price the till charges before promotions, and how often the till charges more. It is the rate of the labels they checked, not of the store.",
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "read_only": 1,
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "checked_by",
+     "fieldtype": "Link",
+     "label": "Checked by",
+     "read_only": 1,
+     "options": "User",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Day",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "started_at",
+     "fieldtype": "Datetime",
+     "label": "Started at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "done_at",
+     "fieldtype": "Datetime",
+     "label": "Done at",
+     "read_only": 1,
+     "description": "When Done was tapped, or when the app ended a round two hours after its last check. Blank: the round is still going on."
+    },
+    {
+     "fieldname": "column_rate",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "right_pct",
+     "fieldtype": "Percent",
+     "label": "Right %",
+     "read_only": 1,
+     "precision": "1",
+     "in_list_view": 1,
+     "description": "Right ÷ compared, of the labels checked in this round."
+    },
+    {
+     "fieldname": "charged_more_pct",
+     "fieldtype": "Percent",
+     "label": "Charged more %",
+     "read_only": 1,
+     "precision": "1",
+     "in_list_view": 1,
+     "description": "How often the till charges more than the label, of the labels compared."
+    },
+    {
+     "fieldname": "section_counts",
+     "fieldtype": "Section Break",
+     "label": "The labels"
+    },
+    {
+     "fieldname": "compared",
+     "fieldtype": "Int",
+     "label": "Compared",
+     "read_only": 1,
+     "in_list_view": 1,
+     "description": "Right and wrong labels together: what both percentages are of."
+    },
+    {
+     "fieldname": "right_labels",
+     "fieldtype": "Int",
+     "label": "Right",
+     "read_only": 1
+    },
+    {
+     "fieldname": "wrong_labels",
+     "fieldtype": "Int",
+     "label": "Wrong",
+     "read_only": 1
+    },
+    {
+     "fieldname": "charged_more",
+     "fieldtype": "Int",
+     "label": "Till charges more",
+     "read_only": 1
+    },
+    {
+     "fieldname": "charged_less",
+     "fieldtype": "Int",
+     "label": "Till charges less",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_beside",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "no_label",
+     "fieldtype": "Int",
+     "label": "No label",
+     "read_only": 1,
+     "description": "Missing on the shelf. Counted beside the rate."
+    },
+    {
+     "fieldname": "tags",
+     "fieldtype": "Int",
+     "label": "Promotion or markdown tags",
+     "read_only": 1,
+     "description": "Not compared, and counted beside the rate."
+    },
+    {
+     "fieldname": "not_compared",
+     "fieldtype": "Int",
+     "label": "Not compared",
+     "read_only": 1,
+     "description": "The till has no price, or iVendNext cannot give this app the till's price for that unit."
+    },
+    {
+     "fieldname": "labels",
+     "fieldtype": "Int",
+     "label": "Labels to print",
+     "read_only": 1,
+     "description": "On this round's label lists (Item Label Printing)."
+    },
+    {
+     "fieldname": "section_note",
+     "fieldtype": "Section Break",
+     "label": ""
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note",
+     "read_only": 1
+    },
+    {
+     "fieldname": "client_key",
+     "fieldtype": "Data",
+     "label": "Device key",
+     "read_only": 1,
+     "length": 64,
+     "unique": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SLP Labels",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SLP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP SLP Shelf check item",
+   "autoname": "SLPI-.########",
+   "title_field": "item_name",
+   "show_title_field_in_link": 1,
+   "sort_field": "checked_at",
+   "sort_order": "DESC",
+   "search_fields": "item_name,store",
+   "description": "One shelf label looked at in a shelf price check: what the till charges for the unit before promotions, and what the label says.",
+   "fields": [
+    {
+     "fieldname": "shelf_check",
+     "fieldtype": "Link",
+     "label": "Round",
+     "read_only": 1,
+     "options": "PP SLP Shelf check",
+     "reqd": 1,
+     "search_index": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "read_only": 1,
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "read_only": 1,
+     "options": "Item",
+     "reqd": 1,
+     "in_standard_filter": 1,
+     "search_index": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "unit",
+     "fieldtype": "Link",
+     "label": "Unit",
+     "read_only": 1,
+     "options": "UOM",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "scanned",
+     "fieldtype": "Data",
+     "label": "Scanned",
+     "read_only": 1,
+     "length": 140
+    },
+    {
+     "fieldname": "column_answer",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "answer",
+     "fieldtype": "Select",
+     "label": "Answer",
+     "read_only": 1,
+     "options": "Right\nWrong\nNo label\nPromotion or markdown tag\nNot compared",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "till_price",
+     "fieldtype": "Currency",
+     "label": "Till price",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1,
+     "description": "What the till charged for one of the unit, before promotions, when the label was checked. 0: no price, or not known to the app."
+    },
+    {
+     "fieldname": "label_price",
+     "fieldtype": "Currency",
+     "label": "Label price",
+     "read_only": 1,
+     "options": "currency",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "difference",
+     "fieldtype": "Currency",
+     "label": "Till less label",
+     "read_only": 1,
+     "options": "currency",
+     "description": "Above 0: the till charges more than the label."
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "read_only": 1,
+     "options": "Currency"
+    },
+    {
+     "fieldname": "section_who",
+     "fieldtype": "Section Break",
+     "label": ""
+    },
+    {
+     "fieldname": "checked_by",
+     "fieldtype": "Link",
+     "label": "Checked by",
+     "read_only": 1,
+     "options": "User"
+    },
+    {
+     "fieldname": "checked_at",
+     "fieldtype": "Datetime",
+     "label": "Checked at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_back",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "taken_back",
+     "fieldtype": "Check",
+     "label": "Taken back",
+     "read_only": 1,
+     "default": "0",
+     "description": "A slip the person took back before Done: it counts nowhere."
+    },
+    {
+     "fieldname": "client_key",
+     "fieldtype": "Data",
+     "label": "Device key",
+     "read_only": 1,
+     "length": 64,
+     "unique": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SLP Labels",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SLP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP SLP Shelf check",
+   "link_doctype": "PP SLP Shelf check item",
+   "link_fieldname": "shelf_check",
+   "group": "Labels"
+  },
+  {
+   "doctype": "PP SLP Shelf check",
+   "link_doctype": "Item Label Printing",
+   "link_fieldname": "pp_slp_shelf_check",
+   "group": "Labels"
+  }
+ ],
  "custom_fields": [
   {
    "dt": "Item Label Printing",
@@ -17,7 +426,18 @@
    "read_only": 1,
    "no_copy": 1,
    "in_list_view": 1,
-   "description": "Made by Shelf labels: this list holds the store's price changes up to this moment. Print every such list since you last printed, oldest first."
+   "description": "Made by Shelf labels: this list holds the store's price changes up to this moment. Print every list marked Price changes or Shelf check since you last printed, oldest first."
+  },
+  {
+   "dt": "Item Label Printing",
+   "fieldname": "pp_slp_shelf_check",
+   "fieldtype": "Link",
+   "options": "PP SLP Shelf check",
+   "label": "Shelf check",
+   "insert_after": "pp_slp_changes_to",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Made by Shelf labels: the wrong and missing labels of this shelf price check."
   },
   {
    "dt": "Warehouse",
@@ -36,6 +456,84 @@
    "property": "in_list_view",
    "value": 1,
    "property_type": "Check"
+  },
+  {
+   "doc_type": "PP SLP Shelf check",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/shelf_labels.html#the-check"
+  },
+  {
+   "doc_type": "PP SLP Shelf check item",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/shelf_labels.html#the-check"
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP SLP Shelf price checks by store",
+   "ref_doctype": "PP SLP Shelf check",
+   "report_type": "Report Builder",
+   "columns": [
+    "day",
+    "store",
+    "compared",
+    "right_labels",
+    "right_pct",
+    "charged_more",
+    "charged_more_pct",
+    "charged_less",
+    "no_label",
+    "tags",
+    "not_compared",
+    "labels",
+    "checked_by",
+    "done_at"
+   ],
+   "filters": [
+    [
+     "done_at",
+     "is",
+     "set"
+    ],
+    [
+     "compared",
+     ">",
+     0
+    ]
+   ],
+   "order_by": "done_at desc"
+  },
+  {
+   "name": "PP SLP Shelf labels found wrong",
+   "ref_doctype": "PP SLP Shelf check item",
+   "report_type": "Report Builder",
+   "columns": [
+    "checked_at",
+    "store",
+    "item_name",
+    "item",
+    "unit",
+    "label_price",
+    "till_price",
+    "difference",
+    "currency",
+    "checked_by"
+   ],
+   "filters": [
+    [
+     "answer",
+     "=",
+     "Wrong"
+    ],
+    [
+     "taken_back",
+     "=",
+     0
+    ]
+   ],
+   "order_by": "checked_at desc"
   }
  ],
  "list_marks": [
@@ -47,6 +545,19 @@
    "conditions": [
     {
      "field": "pp_slp_changes_to",
+     "operator": "is set",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "record_type": "Item Label Printing",
+   "label": "Shelf check",
+   "colour": "orange",
+   "sequence": 20,
+   "conditions": [
+    {
+     "field": "pp_slp_shelf_check",
      "operator": "is set",
      "value": ""
     }
@@ -63,13 +574,33 @@
    "reads_events": false
   }
  ],
+ "extension_subscriptions": [
+  {
+   "key": "desk",
+   "point": "page",
+   "label": "Shelf price check",
+   "endpoint_url": "https://host.docker.internal:8125/slp/desk/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "Desk User"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  }
+ ],
  "translations": [
   {
    "language": "en",
    "words": {
     "PP SLP": "Shelf labels",
     "PP SLP Labels": "Labels",
-    "PP SLP Shelf labels feed": "Shelf labels feed"
+    "PP SLP Shelf labels feed": "Shelf labels feed",
+    "PP SLP Shelf check": "Shelf check round",
+    "PP SLP Shelf check item": "Shelf label check",
+    "PP SLP Shelf price checks by store": "Shelf price checks by store",
+    "PP SLP Shelf labels found wrong": "Shelf labels found wrong"
    }
   }
  ],

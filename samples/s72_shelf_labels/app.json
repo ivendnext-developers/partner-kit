@@ -1,6 +1,6 @@
 {
  "app": "shelf-labels",
- "version": "0.4.0",
+ "version": "0.5.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -11,11 +11,19 @@
  "package": [
   "tools/app_template/service/function.py",
   "tools/app_template/service/shops.py",
+  "tools/app_template/service/testcall.py",
   "tools/app_template/service/oneshop.py",
   "tools/app_template/service/dynamo.py",
   "tools/app_template/service/ed25519.py",
   "samples/s72_shelf_labels/slp.py",
-  "samples/s72_shelf_labels/service/app.py"
+  "samples/s72_shelf_labels/service/app.py",
+  "samples/s72_shelf_labels/shelf.py",
+  "samples/s72_shelf_labels/service/session.py",
+  "samples/s72_shelf_labels/service/page.html",
+  "samples/s72_shelf_labels/service/page.js",
+  "samples/s72_shelf_labels/service/page.css",
+  "samples/s72_shelf_labels/service/ivn-kit.css",
+  "samples/s72_shelf_labels/service/ivn-kit.js"
  ],
  "schedule": {
   "pass": "rate(1 hour)"
