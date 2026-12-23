@@ -484,10 +484,11 @@ class Applier:
 
     # -- every pass: the tills that have taken each price set lately
     def rollout(self, since: str) -> dict:
-        """For each request set on or after ``since``, its tills in touch since the price was written and those not."""
+        """For each request set on or after ``since``, its tills in touch since the price was written and those not. Found by
+        the service's own mark, not by its state: a retailer may add a step of their own after *Price set*."""
         reqs = self.door.rows(self.shape.request, ["name", "price_list", "price_set_on", "rollout_done", "rollout_waiting",
                                                    "rollout_detail"],
-                              [["workflow_state", "=", self.shape.applied], ["price_set_on", ">=", since]])
+                              [["price_set_on", ">=", since]])
         if not reqs:
             return {"requests": 0, "written": 0}
         tills = self.door.rows("Retail Device Trust", ["name", "device_label", "claimed_terminal", "outlet_profile", "last_contact"],

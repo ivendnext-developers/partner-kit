@@ -878,6 +878,22 @@ class _AStepOfTheRetailersOwn:
         self.app.handle(other)
         self.assertEqual((self.door.req(other)["price_now"], self.door.req(other)["margin_pct"]), ("100.00", "41.67"))
 
+    def test_a_step_after_the_last_one_keeps_the_tills_counted_and_the_price_as_it_is(self):
+        d = self.door
+        d.data["Retail Device Trust"]["T1"] = {"name": "T1", "status": "Enrolled", "device_label": "Till 1", "outlet_profile": "Store A",
+                                               "last_contact": "2026-12-01 08:00:00"}
+        r = d.request(self.YES, 110.0)
+        self.assertEqual(self.app.handle(r), "set")
+        self.app.rollout("2026-11-01")
+        self.assertEqual((d.req(r)["rollout_done"], d.req(r)["rollout_waiting"]), (0, 1))
+        d.req(r).update(workflow_state="Shelf label checked", modified_by="clerk@x")       # the retailer's own, after Price set
+        rows = d.rows_of("SELL")
+        self.assertEqual(self.app.handle(r), "nothing")
+        d.data["Retail Device Trust"]["T1"]["last_contact"] = f"{TODAY} 23:00:00"
+        self.app.rollout("2026-11-01")
+        self.assertEqual((d.req(r)["rollout_done"], d.req(r)["rollout_waiting"], d.req(r)["workflow_state"]), (1, 0, "Shelf label checked"))
+        self.assertEqual(d.rows_of("SELL"), rows)
+
     def test_taken_on_it_ends_as_one_that_never_waited_there(self):
         ends = []
         for own in (False, True):
