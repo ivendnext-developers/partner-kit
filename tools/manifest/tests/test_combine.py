@@ -121,7 +121,7 @@ class Combine(Base):
         lines = self.out.splitlines()
         self.assertRegex(lines[0], r"^Made\. 2 samples, 1 app\. CHECK GREEN · (\d+) tests run, \1 passed\.$")
         self.assertGreater(int(re.search(r"(\d+) tests run", lines[0]).group(1)), 200)   # both samples' own tests ran
-        self.assertEqual(lines[1], "What is in it: Till guard rules (tgr): a check at Pay, a capture on scan; Cash-back "
+        self.assertEqual(lines[1], "What is in it: Checkout limits (tgr): a check at Pay, a capture on scan; Cash-back "
                                    "loyalty (lyl): members, cash back, a till key, a wallet. One service, one feed, one app "
                                    "user.")
         self.assertEqual(self.app.name, "acme_hk")
@@ -196,7 +196,7 @@ class Combine(Base):
                   "Run it on your own server", "Change it with your AI assistant"):
             self.assertIn(f"\n## {s}\n", text)
         what = text.split("## What is in this folder", 1)[1].split("\n## ", 1)[0]
-        for row in ("| `service/tgr/` | Till guard rules, the check at Pay and the capture on scan |",
+        for row in ("| `service/tgr/` | Checkout limits, the check at Pay and the capture on scan |",
                     "| `service/lyl/` | Cash-back loyalty |",
                     "| `manifest.json` | the lists, fields, keys and points the site installs |",
                     "| `app.json` | the app's name, version, settings and card |"):
@@ -361,8 +361,8 @@ class Refusals(Base):
             self.make(["s20_capture", "s23_till_guard"])
         self.assertEqual(e.exception.code, "M01")
         self.assertEqual(e.exception.text,
-                         "These samples both capture at the scan: S20 Warranty capture and a member code and S23 Till guard "
-                         "rules. A till event takes one capture. Untick one of them, or take S23's scan rule into S20's code "
+                         "These samples both capture at the scan: S20 Warranty capture and a member code and S23 Checkout "
+                         "limits. A till event takes one capture. Untick one of them, or take S23's scan rule into S20's code "
                          "by hand after the app is made.")
         self.assertFalse((self.into / "apps" / "acme_hk").exists())
 
@@ -1047,7 +1047,7 @@ class Newer(unittest.TestCase):
             {"name": "s22_customer_loyalty", "title": "Cash-back loyalty", "version": s22, "versions": [
                 {"version": "1.4.0", "lines": ["A wallet top-up is refused above the member's limit."]},
                 {"version": "1.3.0", "lines": ["Cash back on returns."]}]},
-            {"name": "s23_till_guard", "title": "Till guard rules", "version": "1.3.0",
+            {"name": "s23_till_guard", "title": "Checkout limits", "version": "1.3.0",
              "versions": [{"version": "1.3.0", "lines": ["x"]}]}]}
 
     def test_a_raised_version_is_reported_with_its_lines(self):

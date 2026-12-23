@@ -88,8 +88,8 @@ def build_each():
 def build_price_list():
     return {
         "manifest_version": 1, "app": "pp_plr", "prefix": "PP PLR", "title": "A price list with photos",
-        "version": "0.1.1", "publisher": "Partner Programme sample",
-        "description": "One print format on the Price List: each general price of the list with the item's photo, read "
+        "version": "0.1.2", "publisher": "Partner Programme sample",
+        "description": "One print format on the Price List: each general price of the list with the days it is valid and the item's photo, read "
                        "through ivn_rows and ivn_value with the rights of the person printing (POS build 2.0.0.654 on). A "
                        "print sent from the e-mail queue shows no rows.",
         "print_formats": [{"name": "PP PLR Price List with Photos", "doc_type": "Price List", "print_format_type": "Jinja",

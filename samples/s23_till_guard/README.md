@@ -1,4 +1,4 @@
-# S23: Till guard rules
+# S23: Checkout limits
 
 This sample puts the common checks that a retailer wants before the till takes money into one app. It has a check before payment and a capture on scan. Its rules are:
 
@@ -32,7 +32,9 @@ What a partner usually changes:
 - **The settings:** the fields of `PP TGR Settings` in `manifest.json` (`max_qty_per_line`, `max_lines_per_sale`, `lowest_unit_price`, `lowest_price_list`, `approval_from`, `approval_answer`, `walk_in_question`, `walk_in_yes`, `walk_in_no`, `confirm_question`, `warn_shorter_shelf_life`).
 - **Which items are asked about at the scan:** the field `pp_tgr_confirm_at_scan` on Item in `manifest.json`.
 - **The words the cashier reads:** the messages in `guard.py`.
+- **What it reads of the retailer's records:** one field at a time, by name (`read_field` in `service/app.py`). Never open a POS Profile or a batch by its name: the whole record holds the sign-in name of everyone assigned to the till, or the batch's supplier.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
+- **The services' names:** `label` on the two services in `manifest.json`. Choose them before your first install, and then leave the check's entry as it is, its label too. On release 26.12.0, an update that changes the entry takes *May ask for a manager's approval* off the check, and says nothing of it. A sale that needs a manager then goes on, flagged, until the retailer ticks it again.
 
 More: the [recipe](../../recipes/till_guard.md).
 
@@ -40,9 +42,9 @@ More: the [recipe](../../recipes/till_guard.md).
 
 **The customer sets:**
 
-- the rules they want, in the `Default` record of *Till guard settings* (`PP TGR Settings`); 0 or blank is off. Among them is the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.* Once every till runs POS build 2.1.0.749 or later (every release from 26.12.0 has it), the question can have its two buttons, *Pay as walk-in* and *Add club number*;
+- the rules they want, in the `Default` record of *Checkout limits settings* (`PP TGR Settings`); 0 or blank is off. Among them is the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.* Once every till runs POS build 2.1.0.749 or later (every release from 26.12.0 has it), the question can have its two buttons, *Pay as walk-in* and *Add club number*;
 - the items to confirm at the scan;
-- a price list of lowest prices;
+- a price list of lowest prices. A store's *Time Zone* on its Warehouse says when a dated price starts and ends: blank there, the dates are read in UTC;
 - for a manager's approval, who may approve.
 
 ## Run it
@@ -59,6 +61,13 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.7.0
+
+- **The people assigned to a till, a store's phone and a batch's supplier are no longer read.** Up to 1.6.0 the service opened three records whole. With the walk-in question on, it opened the store and the till's POS Profile, about once a minute for each till that sells: the store's phone and address, and the sign-in name of everyone assigned to the till. With the shelf-life warning on, it opened each batch, its supplier included. It kept none of that. It now asks for one field of each, by name (`read_field` in `service/app.py`): the store's cash customer, the POS Profile's customer, the batch's expiry date. No rule, question or warning changes by that. The till's own call still names the cashier and the sale's customer, as the check's and the capture's contracts say; S23 uses the customer alone. In a copy of S23, take `service/app.py` again.
+- **A lowest price starts and ends on the store's own day.** Up to 1.6.0 its dates were read in UTC: with 9.00 until the 23rd and 8.00 from the 24th, a New York till took 8.00 as the lowest price from 19:00 on the 23rd, and a Singapore till kept 9.00 until 08:00 on the 24th. The store's time zone is the *Time Zone* on its Warehouse, read by name, and only when a price starts or ends about today; with none set, the dates are read in UTC as before (`dated` in `service/app.py`). The till itself prices by the site's date, so a store in another time zone than its site can be asked between the two midnights.
+- **A lowest price by the pack counts for whole packs only.** Up to 1.6.0 the newest price won whatever its *Packing Unit*: with 9.00 each and a newer 7.00 by the ten, one unit passed at 7.50. A price that the line's quantity does not fit is now passed over (`lowest_of` in `guard.py`), and of two prices from the same day, the one by the larger pack counts first. An item priced by the ten alone now needs an approval for a single one: give it a price for one too.
+- The app has a new name: it was *Till guard rules*. Its id, its address and its record types stay. Desk says *Checkout limits settings*. The two services keep their earlier names, *Till guard rules* and *Till guard* (*What to change* says why). The manifest's `role_rights` give every read, so two settings no longer ask the administrator to give one. Manifest 0.8.0.
 
 ### 1.6.0
 
@@ -78,7 +87,7 @@ ivn try
 
 ### 1.4.1
 
-- Desk shows plain names (Till guard settings) through the manifest's `translations` block, so a search for *till guard* finds the record. The stored names are unchanged: an installed site keeps its records. Manifest 0.5.1.
+- Desk shows plain names (then *Till guard settings*) through the manifest's `translations` block, so a search for the app's name finds the record. The stored names are unchanged: an installed site keeps its records. Manifest 0.5.1.
 
 ### 1.4.0
 

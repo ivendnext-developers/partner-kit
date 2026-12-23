@@ -188,7 +188,7 @@
     lede: "Every sample is below. Search one by name, or search what your customer asked, or browse. Tick the ones you want.",
     addLede: "The samples already in your app are marked. Your changes are kept.",
     ledeNeeds: "These samples meet your customer's needs. Search for another, or tick the ones you want.",
-    search: "Search by sample (S23, till guard) or by what your customer asked",
+    search: "Search by sample (S23, checkout limits) or by what your customer asked",
     tabs: [["industry", "By industry"], ["door", "By what it does"], ["recipe", "By recipe"]],
     none: "No sample or need matches these words. Try other words, or ask for it: ",
     ask: "Ask for it", askCopied: "Your need's words are copied: paste them as the form's title.",
@@ -1027,7 +1027,7 @@
     wrap.appendChild(p(g.mode === "add" ? G.addLede : g.fromNeeds && !g.every ? G.ledeNeeds : G.lede));
     if (g.mode === "new") { wrap.appendChild(blankTile()); wrap.appendChild(siteTile()); }   // J1's first tile, J3's
     if (!site.index) { wrap.appendChild(p("Reading the samples…")); return wrap; }
-    var q = el("input", { type: "search", value: g.q, placeholder: "S23, till guard, or no more than 50 of one item", spellcheck: "false" });
+    var q = el("input", { type: "search", value: g.q, placeholder: "S23, checkout limits, or no more than 50 of one item", spellcheck: "false" });
     var timer = null;
     q.addEventListener("input", function () {
       clearTimeout(timer);

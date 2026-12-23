@@ -59,6 +59,17 @@ class Visits(unittest.TestCase):
         self.assertEqual((code, out["state"], out["on"]), (200, "ok", "till"))
         self.assertEqual([v["name"] for v in out["visits"]], ["POS-2", "SI-1", "POS-1"])
 
+    def test_an_order_is_one_visit_as_it_was_last_changed(self):
+        old = history.PREVIOUS
+        rows = [sale("O-1", "Ann", "2026-10-01", transaction_mode="Order"), sale("O-2", "Ann", "2026-10-02", transaction_mode="Order", **{old: "O-1"}),
+                sale("PAID", "Ann", "2026-10-03", transaction_mode="AR-SO"),
+                sale("D-1", "Ann", "2026-10-04", transaction_mode="Delivery", **{old: "O-1"}),
+                sale("SI-D1", "Ann", "2026-10-04", doctype=history.SI, bills_an_order=1),
+                sale("BACK", "Ann", "2026-10-05", transaction_mode="Sale Return", is_return=1, **{old: "O-2"}),
+                sale("SI-DESK", "Ann", "2026-10-06", doctype=history.SI), sale("POS-9", "Ann", "2026-09-01", transaction_mode="Sale")]
+        out = service(sales=rows, settings={"history_count": 4})[0].open({"ctx": context("Ann")})[1]
+        self.assertEqual([v["name"] for v in out["visits"]], ["SI-DESK", "BACK", "O-2", "POS-9"])
+
     def test_each_visit_has_the_store_who_served_and_the_discounts(self):
         v = {x["name"]: x for x in service()[0].open({"ctx": context("Ann")})[1]["visits"]}
         self.assertEqual((v["POS-2"]["store"], v["POS-2"]["served"]), ("Store 2 - DR", "Casey Two"))
@@ -76,7 +87,7 @@ class Visits(unittest.TestCase):
         svc, shop = service(settings={"history_count": 2})
         out = svc.open({"ctx": context("Ann")})[1]
         self.assertEqual(len(out["visits"]), 2)
-        self.assertTrue(all(n == 2 for _dt, _c, n in shop.reads))
+        self.assertTrue(all(n == 4 for _dt, _c, n in shop.reads))      # twice as many, for what an order leaves out
 
     def test_the_count_defaults_to_ten_and_stops_at_fifty(self):
         self.assertEqual((history.count_of(None), history.count_of({"history_count": 0}),

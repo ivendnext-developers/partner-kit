@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_tgr",
  "prefix": "PP TGR",
- "title": "Till guard rules",
- "version": "0.7.0",
+ "title": "Checkout limits",
+ "version": "0.8.0",
  "publisher": "Partner Programme sample",
- "description": "The common checks before payment, in one app. A check before payment: when the cashier presses Pay, the shop's server sends its priced basket and the service refuses a line priced at or below the shop's placeholder price (a free line is never refused) or a line holding more of one item than the shop allows, or a sale selling more lines than the retailer allows, and asks the cashier (or calls a manager) for a line priced below its item's lowest price, in the retailer's own price list of lowest prices (each item, each unit), or a sale at or above the shop's approval amount; and, if the shop sets a question, asks it for a sale to the store's walk-in that nothing else stops (a sale with a named customer is not asked). A return is judged only for the items it sells (an exchange), by the line rules; the approval amount reads the total the customer pays. A capture on scan: an item whose 'Confirm at the till when scanned' is ticked beeps and asks a yes/no question before its line goes on the sale. If the shop ticks 'Warn of a shorter-dated batch instead of asking', a ticked item is answered with a notice instead, when the store holds a batch of it that expires sooner: the item goes on with no tap and the till shows which batch to sell first. The rules are the shop's own, in the record 'Default' of PP TGR Settings, each off until set; the service reads that record, and the lowest prices' Item Price rows when that list is set, with the app's integration user and writes nothing. The install makes the role PP TGR Integration and the app's own user that holds it, gives the role read on PP TGR Settings (the record its feed follows) and, from role_rights, read on Item Price, Batch, Warehouse and POS Profile (the last two only to know which customer is the store's walk-in, when the shop sets 'Question to ask at Pay for a walk-in sale'). Both services are on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The common checks before payment, in one app. A check before payment: when the cashier presses Pay, the shop's server sends its priced basket and the service refuses a line priced at or below the shop's placeholder price (a free line is never refused) or a line holding more of one item than the shop allows, or a sale selling more lines than the retailer allows, and asks the cashier (or calls a manager) for a line priced below its item's lowest price, in the retailer's own price list of lowest prices (each item, each unit), or a sale at or above the shop's approval amount; and, if the shop sets a question, asks it for a sale to the store's walk-in that nothing else stops (a sale with a named customer is not asked). A return is judged only for the items it sells (an exchange), by the line rules; the approval amount reads the total the customer pays. A capture on scan: an item whose 'Confirm at the till when scanned' is ticked beeps and asks a yes/no question before its line goes on the sale. If the shop ticks 'Warn of a shorter-dated batch instead of asking', a ticked item is answered with a notice instead, when the store holds a batch of it that expires sooner: the item goes on with no tap and the till shows which batch to sell first. The rules are the shop's own, in the record 'Default' of Checkout limits settings, each off until set; the service reads that record, and the lowest prices' Item Price rows when that list is set, with the app's integration user and writes nothing. Of a batch it asks for the expiry date alone, of the store for its walk-in customer's name and its time zone (a lowest price starts and ends on the store's own day), and of the till's POS Profile for its default customer's name: never a supplier, the store's phone or the people assigned to the till. The till's own call names the cashier and the sale's customer. The install makes the app's own role and the user that holds it, gives the role read on Checkout limits settings (the record its feed follows) and, from role_rights, read on Item Price, Batch, Warehouse and POS Profile (the last two to know which customer is the store's walk-in, when the shop sets 'Question to ask at Pay for a walk-in sale', and Warehouse for the store's time zone). Both services are on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": ["https://host.docker.internal:8125/tgr/check", "https://host.docker.internal:8125/tgr/scan"],
  "doctypes": [
   {
@@ -18,7 +18,7 @@
     {"fieldname": "lowest_unit_price", "fieldtype": "Float", "label": "A line priced at or below this is refused (0 = off)",
      "description": "For a placeholder price such as 0.01, in the sale's own currency (one number for every currency; a value smaller than the currency's smallest unit switches the rule off). A free line, priced 0, is never refused."},
     {"fieldname": "lowest_price_list", "fieldtype": "Link", "label": "Lowest prices", "options": "Price List",
-     "description": "A price list with each item's lowest price, one row per unit you sell it in, in the sale's currency. A line below it (after its own discount and any discount on the sale), or sold in a unit with no row, needs the cashier's answer or a manager, as chosen below. A free line is never judged. Blank = off. Give PP TGR Integration read on Item Price before you set this."},
+     "description": "A price list with each item's lowest price, one row per unit you sell it in, in the sale's currency. A line below it (after its own discount and any discount on the sale), or sold in a unit with no row, needs the cashier's answer or a manager, as chosen below. A free line is never judged. Its dates are the store's own day, by Time Zone on the store's Warehouse; blank there, they are read in UTC. A price with a Packing Unit counts for whole packs only. Blank = off."},
     {"fieldname": "max_qty_per_line", "fieldtype": "Float", "label": "Most of one item on a line (0 = no limit)", "description": "Counted line by line: a promotion may split one item across two lines."},
     {"fieldname": "max_lines_per_sale", "fieldtype": "Int", "label": "Most lines on one sale (0 = no limit)", "description": "A sale selling more lines than this is refused at Pay. Up to 499: the check is sent at most 500 lines."},
     {"fieldname": "approval_from", "fieldtype": "Float", "label": "Sales of this amount or more need a manager (0 = off)", "description": "In the sale's own currency; one number for every currency."},
@@ -33,7 +33,7 @@
     {"fieldname": "confirm_question", "fieldtype": "Data", "label": "The question on a flagged item",
      "description": "Asked when an item whose 'Confirm at the till when scanned' is ticked is scanned. Blank: 'Check this item before it goes on the sale. Add it?'"},
     {"fieldname": "warn_shorter_shelf_life", "fieldtype": "Check", "label": "Warn of a shorter-dated batch instead of asking",
-     "description": "From POS build 2.0.0.654. A ticked item scanned while the store holds a batch of it that expires sooner goes on with no tap, and the till shows which batch to sell first; otherwise nothing is shown. The question above is then not asked. Give PP TGR Integration read on Batch first."}
+     "description": "From POS build 2.0.0.654. A ticked item scanned while the store holds a batch of it that expires sooner goes on with no tap, and the till shows which batch to sell first; otherwise nothing is shown. The question above is then not asked."}
    ],
    "permissions": [
     {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1, "export": 1, "share": 0, "print": 1, "email": 0},
@@ -50,7 +50,7 @@
    "value": "https://developer.ivendnext.com/recipes/till_guard.html#settings"}
  ],
  "registered_applications": [
-  {"name": "PP TGR Guard", "description": "the till guard service reads the shop's settings record", "events": ["PP TGR Settings"], "reads_events": false}
+  {"name": "PP TGR Guard", "description": "Reads the Checkout limits settings record", "events": ["PP TGR Settings"], "reads_events": false}
  ],
  "extension_subscriptions": [
   {"key": "guard", "point": "check", "label": "Till guard rules", "endpoint_url": "https://host.docker.internal:8125/tgr/check",
@@ -68,8 +68,10 @@
   {
    "language": "en",
    "words": {
-    "PP TGR Settings": "Till guard settings",
-    "PP TGR Guard": "Till guard feed"
+    "PP TGR": "Checkout limits",
+    "PP TGR Integration": "Checkout limits service",
+    "PP TGR Settings": "Checkout limits settings",
+    "PP TGR Guard": "Checkout limits feed"
    }
   }
  ]

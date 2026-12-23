@@ -25,6 +25,8 @@ class ManifestTest(unittest.TestCase):
         for s in subs.values():
             self.assertEqual(s["down_answer"], "allow_and_flag")
             self.assertFalse(any(k in s for k in ("enabled", "consent_given", "scope", "secret", "may_approve")))
+        # an update that changes a check's entry, its label too, takes *May ask for a manager's approval* off it (release 26.12.0)
+        self.assertEqual((subs["guard"]["label"], subs["on_scan"]["label"]), ("Till guard rules", "Till guard"))
 
     def test_the_scan_asks_only_about_items_the_shop_ticked(self):
         (field,) = MANIFEST["custom_fields"]
@@ -72,8 +74,11 @@ class ManifestTest(unittest.TestCase):
         for wf in m.get("workflows", []):
             names |= {wf["name"]} | {s["state"] for s in wf["states"]} | {t["action"] for t in wf["transitions"]}
         for d in m.get("doctypes", []):
-            names |= {p["role"] for p in d.get("permissions", []) if not p["role"].endswith(" Integration")}
+            names |= {p["role"] for p in d.get("permissions", []) if p["role"] != "System Manager"}
         (en,) = [t["words"] for t in m["translations"] if t["language"] == "en"]
+        self.assertEqual((en[m["prefix"]], m["title"]), ("Checkout limits",) * 2)
+        self.assertEqual([f["fieldname"] for d in m["doctypes"] for f in d["fields"] if m["prefix"] in f.get("description", "")], [])
+        self.assertNotIn(m["prefix"], m["description"])
         self.assertEqual(sorted(n for n in names if n.startswith(m["prefix"]) and n not in en), [])
         self.assertTrue(all(w and not w.startswith(m["prefix"]) for w in en.values()))
 

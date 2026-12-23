@@ -38,6 +38,11 @@ python3 -m unittest discover -s samples/s7_system_sync/tests -p 'test_*.py'
 
 ## Versions
 
+### 1.0.3
+
+- **An order counts once in the ERP.** The sync recorded an order, each change of it, each payment on it and its hand-over as separate orders, so the ERP sold the goods again each time. It now records the order when it is placed; a change cancels the order it replaces; a hand-over and a payment are not recorded (`NOT_A_SALE` in `sync.py`). An order canceled at the till is a return of it, as before. If you copied S7, take `sync.py` again, and cancel in the ERP the records that it made before for hand-overs, payments and replaced orders: the nightly report names each as *in the ERP, not booked in the shop*.
+- The ERP takes the goods of an order out of stock when it is placed. iVendNext does so at the hand-over, so the nightly report names that item's stock as different while an order waits.
+
 ### 1.0.2
 
 - **The ERP's price goes on the price everyone pays.** The sync took the first price that the item had on the list (since 1.0.0). For an item that also has a price for one customer, that could be the customer's, so the new price was written over it and everyone else kept the old one. The sync now asks for the prices with no customer, supplier or lot, for the single unit in *Nos*, and takes the one on sale today. Beside an everyday price, an offer with an end date keeps its own, and the ERP's price sells when it ends. A customer's own price never leaves the site. If you copied S7, take `sync.py` again.

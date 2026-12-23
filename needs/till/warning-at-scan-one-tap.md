@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/capture.md
 sample: samples/s20_capture
 request: -
-app: ivendnext_tgr = Till guard rules
+app: ivendnext_tgr = Checkout limits
 verified: read 2026-10-16 in recipes/capture.md and the capture contract · a confirm on a till not run
 ---
 ## What you build

@@ -113,7 +113,7 @@ CANARIES = [
      T + "Catalogue.test_an_empty_list_says_so"),
     # the price list's own print format (POS build 2.0.0.654 on)
     ("the price list prints general prices only", "price_list/price_list.html",
-     ', "customer": ["is", "not set"], "batch_no": ["is", "not set"]}', '}',
+     '"supplier": ["is", "not set"],', "",
      T + "PriceListFormat.test_every_general_price_prints_with_its_photo_page_by_page"),
     ("the price list reads every page", "price_list/price_list.html", "{%- for start in [0, 200, 400, 600, 800] %}",
      "{%- for start in [0] %}", T + "PriceListFormat.test_every_general_price_prints_with_its_photo_page_by_page"),

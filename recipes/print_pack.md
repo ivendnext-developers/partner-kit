@@ -41,7 +41,7 @@ A print template cannot read other records on a site before POS build 2.0.0.654:
      python3 samples/s29_print_pack/catalogue.py --price-list "<list>" --name "<distributor>" --out price_list.html --csv price_list.csv
    ```
 
-4. **Print the page to PDF** from a browser (the page sets A4). The spreadsheet file has the same rows (group, code, name, unit, currency, rate, photo yes or no).
+4. **Print the page to PDF** from a browser (the page sets A4). The spreadsheet file has the same rows (group, code, name, unit, currency, rate, photo yes or no, and *By the*: how many units a price by the pack counts for). An item with a price for one and a price by the pack has two rows.
 5. **Read the program's last lines.** They list each item that got a gray *No photo* box and why (no photo, a photo iVendNext would not give, too big, not a picture, kept outside), and each disabled item left out.
 
 From POS build 2.0.0.654, the retailer can also print the price list with a print format: it lists the price rows through `ivn_rows` (the card *price-list-with-photos* shows one). The program stays the route for a spreadsheet, a file per distributor, or a site before that build.
@@ -53,7 +53,7 @@ From POS build 2.0.0.654, the retailer can also print the price list with a prin
 - A draft, a canceled invoice and a return print like any invoice (no mark, the same title); labels are English; one logo serves every company on the site.
 - Switching packages is an update at a higher version; removing the package also removes the default setting that named it.
 - Nothing picks a format by customer unless the template does; a renamed customer falls to the plain layout.
-- The price page is a file: run it again when prices or photos change. General prices only (the program never asks the shop for a price made for one customer, supplier or batch), valid today; a disabled item is left out and listed.
+- The price page is a file: run it again when prices or photos change. General prices only (the program never asks the shop for a price made for one customer, supplier or batch), valid today, a price by the pack beside the price for one; a disabled item is left out and listed.
 - Photos over the size limit or of another kind get a gray box and are reported; the program does not shrink a photo.
 
 ## Technical notes

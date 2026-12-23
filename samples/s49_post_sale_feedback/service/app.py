@@ -13,7 +13,7 @@ library only).
 
 On a press it reads, with the app's own integration user's key (that user's rights, never the pressing user's): the
 pressed rules, every POS Profile's walk-in customer and store, each rule's submitted till sales of its last days
-received since its last press (oldest first), the requests already made for those days, the customers who asked to
+received since its last press (oldest first; an order once, never its hand-over, a payment on it or a change of it), the requests already made for those days, the customers who asked to
 stop, and the mobile number and e-mail of the customers whose sale carries neither. It writes one request per sale to
 ask, each holding the customer's signed link, several at once, until ``WRITE_UNTIL`` seconds into the press; then it
 moves each rule's *asked up to* so the next press starts where this one stopped. The retailer's own Notification on
@@ -73,7 +73,8 @@ WRITE_S = 2.0                        # one request's save (the retailer's Notifi
 WRITERS = 8                          # requests saved at once
 SALES_MAX = 500                      # sales read for one rule in one press; more wait for the next press
 SALE_FIELDS = ["name", "customer", "customer_name", "contact_mobile", "contact_email", "pos_profile", "posting_date",
-               "docstatus", "is_return", "creation"]
+               "docstatus", "is_return", "creation", "transaction_mode", "custom_pos_recall_reference"]
+PREVIOUS = "custom_pos_recall_reference"     # on a changed order: the order it replaces (an order made from a quotation names that)
 RULE_FIELDS = ["name", "enabled", "shown_name", "question", "answer_good", "answer_ok", "answer_bad", "look_back_days",
                "open_days", "asked_up_to", "profiles.pos_profile"]
 CUSTOMER_FIELDS = ["name", "mobile_no", "email_id", "custom_phone_no", "custom_email"]
@@ -229,7 +230,8 @@ class Service:
         first = min(fb.since(r, today) for r in rules)
 
         def sales(r):
-            f = [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", ">=", fb.since(r, today).isoformat()]]
+            f = [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", ">=", fb.since(r, today).isoformat()],
+                 ["transaction_mode", "not in", list(fb.NOT_A_SALE)]]
             if r.profiles:
                 f.append(["pos_profile", "in", r.profiles])
             if r.asked_up_to:
@@ -252,15 +254,23 @@ class Service:
         stopped = {v for q in stops for v in (q.get("customer"), q.get("mobile"), (q.get("email") or "").lower()) if v}
         bare = sorted({s.get("customer") for ss in sales_of.values() for s in ss if isinstance(s, dict) and s.get("customer")
                        and not (fb.phone_of(s.get("contact_mobile")) or fb.email_of(s.get("contact_email")))})
+        follow = {s["name"]: s[PREVIOUS] for ss in sales_of.values() for s in ss
+                  if isinstance(s, dict) and s.get("transaction_mode") == "Order" and s.get(PREVIOUS)}
+        named = sorted(set(follow.values()))
+        n = -(-len(bare) // 50)                                             # 50 names a read keeps the address short
+        got = self.together([lambda c=bare[i:i + 50]: door.rows("Customer", CUSTOMER_FIELDS, [["name", "in", c]],
+                                                                timeout=self.left(t0)) for i in range(0, len(bare), 50)]
+                            + [lambda c=named[i:i + 50]: door.rows("POS Invoice", ["name"], [["name", "in", c], ["transaction_mode", "=", "Order"]],
+                                                                   timeout=self.left(t0)) for i in range(0, len(named), 50)])
         customers = {}
-        for rows in self.together([lambda c=bare[i:i + 50]: door.rows("Customer", CUSTOMER_FIELDS, [["name", "in", c]],
-                                                                        timeout=self.left(t0))
-                                   for i in range(0, len(bare), 50)]):      # 50 names a read keeps the address short
+        for rows in got[:n]:
             customers.update(fb.contacts_of(rows))
+        orders = {r.get("name") for rows in got[n:] for r in rows}
+        changes = {name for name, previous in follow.items() if previous in orders}
         self.left(t0)                                    # out of time after the reads: nothing is written
         taken, counts, plan = set(), {"asked": 0, "stopped": 0, "no_contact": 0}, []
         for r in rules:
-            chosen, c = fb.choose(sales_of[r.name], r, walk_ins, asked, stopped, customers, taken, today)
+            chosen, c = fb.choose(sales_of[r.name], r, walk_ins, asked, stopped, customers, taken, today, changes)
             for k in counts:
                 counts[k] += c[k]
             plan += [(r, s, m, e) for s, m, e in chosen]

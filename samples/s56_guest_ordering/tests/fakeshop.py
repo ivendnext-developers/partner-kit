@@ -75,9 +75,10 @@ class FakeTenant:
         self.settings = {CO: settings_ or settings()}
         self.codes = {c["name"]: copy.deepcopy(c) for c in codes}
         self.register = {"name": REG, "company": CO, "currency": "EUR", "selling_price_list": "Menu", "customer": "Walk-in",
-                         "warehouse": STORE, "item_groups": [{"item_group": g} for g in groups_on_register]}
+                         "warehouse": STORE, "item_groups": [{"item_group": g, "idx": n} for n, g in enumerate(groups_on_register, 1)]}
         self.refuse, self.door_refuse, self.lose, self.stale_code = refuse, door_refuse, dict(lose or {}), stale_code
         self.beaten_to_it = None
+        self.register_hidden = False     # the app's user may not see the register: a list read answers no row
         self.keys = {}                   # the door's memory: (verb, key) → (arguments, answer)
         self.checks = {c["check"]: dict(c, lines=list(c.get("lines") or [])) for c in open_checks}
         self.n = itertools.count(1)
@@ -100,8 +101,7 @@ class FakeTenant:
             if name not in self.codes:
                 raise app.TenantError("404", 404)
             return copy.deepcopy(self.codes[name])
-        if doctype == "POS Profile" and name == REG:
-            return copy.deepcopy(self.register)
+        assert doctype != "POS Profile", "a register opened whole brings the sign-in name of everyone assigned to it"
         raise app.TenantError("404", 404)
 
     def rows(self, doctype, fields, filters, parent=None, limit=500, order_by=""):
@@ -119,6 +119,9 @@ class FakeTenant:
         elif doctype == "Cross Selling Product Detail":
             assert parent == "Item"
             src = [dict(r) for r in ROWS]
+        elif doctype == "POS Profile":          # its menu groups are joined on: one row each, one bare row when it has none
+            reg = {k: v for k, v in self.register.items() if k != "item_groups"}
+            src = [] if self.register_hidden else [dict(reg, **{f"item_groups.{k}": v for k, v in g.items()}) for g in self.register["item_groups"] or [{}]]
         elif doctype == "Retail Option Group":
             src = [dict(g) for g in GROUPS.values()]
         else:
@@ -130,8 +133,8 @@ class FakeTenant:
                 if op == "=" and r.get(f) != v or op == "in" and r.get(f) not in v or op == "is" and not r.get(f):
                     ok = False
             if ok:
-                out.append({k: r.get(k) for k in fields})
-        return out[:limit]
+                out.append({k.split(".")[-1]: r.get(k) for k in fields})      # a child's field comes under its own name
+        return out[:limit or None]
 
     def update(self, doctype, name, body):
         self._gate(f"PUT {doctype}")

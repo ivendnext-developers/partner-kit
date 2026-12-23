@@ -82,7 +82,7 @@ POST /api/resource/PP%20LPC%20Event
 
 ## What it does not do
 
-- It changes nothing at the till: *Till guard rules* and *Below list price* stay the till's guards.
+- It changes nothing at the till: *Checkout limits* and *Below list price* stay the till's guards.
 - It counts the discount a cashier gives on the whole sale, and lines the cashier discounts manually. It does not count a promotion (on the whole transaction or on a line), a coupon, or a sale discount given at the Desk POS, which carries no cashier's mark.
 - A loyalty redemption is points taken out on a sale; a return taking back the points its sale earned is not one.
 - A sale to a POS Profile's walk-in customer names no customer, so a rule per customer never counts the anonymous sales together.
