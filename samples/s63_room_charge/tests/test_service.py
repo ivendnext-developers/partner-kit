@@ -665,7 +665,7 @@ class WhatItReadsOfASale(Base):
                 self.t.unread = {field}
                 self.run_pass(("sale.booked", "S1"))
                 self.assertEqual((self.hotel.posted, self.row("S1"), len(self.feed.waiting)), ([], None, 1))
-                self.assertIn("may not read", next(iter(self.feed.notes.values())))
+                self.assertIn(f"may not read {field}", next(iter(self.feed.notes.values())))
                 self.t.unread = set()
                 self.run_pass()
                 self.assertEqual([p["amount"] for p in self.hotel.posted], [70.0])
@@ -786,6 +786,11 @@ class TheStoresSettingsWrong(Base):
             sale(self.t, name, paid=(beside, ("Charge to Room", 70.0)))
             self.run_pass(("sale.booked", name))
             self.waits(name, 70.0)
+
+    def test_of_two_other_tiles_the_first_is_named(self):
+        sale(self.t, "T1", paid=(("Meal Voucher", 20.0), ("Charge to Room", 100.0)))
+        self.run_pass(("sale.booked", "T1"))
+        self.assertIn("Paid by Meal Voucher,", self.waits("T1", 20.0))
 
     def test_room_charge_is_the_tile_named_whichever_came_first(self):
         self.row_is(mode="Credit Card")

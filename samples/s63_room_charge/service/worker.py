@@ -45,7 +45,7 @@ CANCELLED = "Cancelled in Desk. The cancel took it off the clearing account: no 
 NO_ROW = "This store has no row in the app's settings. If this is already on the folio, tick Done. If not, ask your administrator to add the row, and it goes by itself."
 OTHER_TILE = "Paid by {0}, but this store's row in the app's settings names {1}. If {0} is your room tile, ask your administrator to name it there, and this goes by itself. If not, or if this is already on the folio, tick Done."
 SETTLED = "Marked Done while it waited, so we did not send it."
-GONE = "This sale is no longer in iVendNext, so we did not send it. Check the folio."
+GONE = "iVendNext no longer shows this sale to the app, so we did not send it. Check the folio."
 DOWN = "The hotel system isn't answering. We keep trying."
 TIP_JOURNAL = "Tip"          # the till's tip journals: custom_reference_1 the sale, _2 "Tip", _3 the paying mode (POS tip.py)
 ROUNDUP_JOURNAL = "Round-up"  # its round-up journals (POS build 2.1.0.737 on): the same references, _2 "Round-up"
@@ -71,7 +71,7 @@ class Pass:
         read is left out by the site without a word, and a payment that is not there reads as no room charge: so it is refused."""
         asked = [*own, *(f"{table}.{f} as row_{f}" for f in fields)]
         got = self.t.list("POS Invoice", [["name", "=", name], *more], asked)
-        missing = sorted({a.split(" as ")[-1] for a in asked} - set(got[0])) if got else []
+        missing = [a.split(" as ")[0] for a in asked if a.split(" as ")[-1] not in got[0]] if got else []
         if missing:
             raise ShopError(403, f"on POS Invoice: the app may not read {', '.join(missing)}")
         return got

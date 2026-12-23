@@ -73,17 +73,17 @@ def rows_of(api, doc_type, filters, own, lines) -> list:
     asked = [*own, *(f"items.{f} as line_{f}" for f in lines)]
     rows = api.call("GET", f"/api/resource/{urllib.parse.quote(doc_type)}", {
         "fields": json.dumps(asked), "filters": json.dumps(filters), "limit_page_length": 0}).get("data") or []
-    missing = sorted({a.split(" as ")[-1] for a in asked} - set(rows[0])) if rows else []
+    missing = [a.split(" as ")[0] for a in asked if a.split(" as ")[-1] not in rows[0]] if rows else []
     if missing:
         raise F.FeedError(f"not readable with this key on {doc_type}: {', '.join(missing)}. Give the role read on them")
     return rows
 
 
 def chunks(names) -> list:
-    """The names in lists short enough for an address, by their length as sent (an Arabic letter is six bytes)."""
+    """The names in lists short enough for an address, by their length as sent (an Arabic letter is eight bytes)."""
     out, size = [[]], 0
     for n in sorted(names):
-        more = len(urllib.parse.quote(json.dumps(n, ensure_ascii=False))) + 6
+        more = len(urllib.parse.quote(json.dumps(n))) + 6
         if out[-1] and size + more > LIST_BYTES:
             out, size = [*out, []], 0
         out[-1].append(n)

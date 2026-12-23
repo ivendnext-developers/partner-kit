@@ -5,7 +5,7 @@
  "title": "Below list price",
  "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "After each sale is booked, every line sold below its list price by more than the retailer's threshold is recorded for a manager to review in Desk. The service runs outside the retailer's iVendNext: it learns of a sale from the event feed and asks for the fields it uses by name, with the app's own user, never the customer or the cashier. A till order is judged when it is placed, and not again at its hand-over or on its invoice. The threshold is the Below list price settings record Default (10 when there is none).",
+ "description": "After each sale is booked, every line sold below its list price by more than the retailer's threshold is recorded for a manager to review in Desk. The service runs outside the retailer's iVendNext: it learns of a sale from the event feed and asks for the fields it uses by name, with the app's own user, never the customer or the cashier. A till order is judged when it is placed, and not again at its hand-over, or on its invoice at the order's price. The threshold is the Below list price settings record Default (10 when there is none).",
  "allowed_urls": ["https://pdo.partner.example"],
  "doctypes": [
   {"name": "PP PDO Deviation", "autoname": "field:line_key", "track_changes": 1, "title_field": "item_code",

@@ -72,7 +72,7 @@ class FakeShop:
         out = []
         for (t, name), rec in self.sales.items():
             if t == dt and name not in self.hidden and all((rec.get(f) in v) if op == "in" else rec.get(f) == v for f, op, v in filters):
-                out += [{k: v for f in fields for k, v in one({**rec, "line": ln}, f).items()} for ln in rec["items"]]
+                out += [{k: v for f in fields for k, v in one({**rec, "line": ln}, f).items()} for ln in rec["items"] or [{}]]     # no line: one row, its fields empty
         return {"data": out}
 
     def call(self, method, path, params=None, body=None):
@@ -256,7 +256,7 @@ class Writes(unittest.TestCase):
                 out = worker.one_pass(t, feed, Seen())
                 self.assertEqual((out["feed"]["failed"], feed.marked), (1, []))
                 self.assertIn("not readable", feed.failed_[0][1])
-                self.assertIn(f"line_{field}", feed.failed_[0][1])
+                self.assertIn(f"items.{field}", feed.failed_[0][1])              # as Desk knows it
                 t.unread = set()                                           # the retailer gives the right: the next pass judges it
                 worker.one_pass(t, feed, Seen())
                 self.assertEqual((feed.marked, recorded(t)), ([1], ["S1-0"]))
@@ -272,6 +272,13 @@ class Writes(unittest.TestCase):
         t.hidden = set()
         worker.one_pass(t, feed, Seen())
         self.assertEqual((sorted(feed.marked), recorded(t)), ([1, 2], ["S1-0"]))
+
+    def test_a_payment_with_no_item_is_done(self):
+        t = FakeShop(threshold=10)
+        t.sale("P1", [], transaction_mode="AR / Advance Payment")
+        feed = FakeFeed([ev(1, "P1")])
+        worker.one_pass(t, feed, Seen())
+        self.assertEqual((feed.failed_, feed.marked, recorded(t)), ([], [1], []))
 
     def test_only_the_named_fields_of_a_sale_are_asked_for(self):
         """The customer, the cashier and an item's cost stay on the retailer's site. What a deviation needs, and no more."""
@@ -336,7 +343,8 @@ class Orders(unittest.TestCase):
     def test_a_price_head_office_changed_on_the_invoice_is_a_second_price(self):
         t = self.shop()
         self.invoice(t, "I1", [("CASE", 1299.0, 899.0), ("CHARGER", 100.0, 97.0)])
-        self.assertEqual(self.judge(t, ("O1",), ("I1", *self.INVOICE)), ["I1-0", "O1-0"])
+        t.sale("D1", [("CASE", 1299.0, 899.0)], transaction_mode="Delivery", custom_sale_order_reference_number="SO-1")
+        self.assertEqual(self.judge(t, ("O1",), ("D1",), ("I1", *self.INVOICE)), ["I1-0", "O1-0"])      # the hand-over at the new price is no order
 
     def test_an_invoice_on_an_order_the_till_did_not_take_is_judged(self):
         t = self.shop()
@@ -363,6 +371,8 @@ class Orders(unittest.TestCase):
         self.assertEqual(self.judge(t, ("O1",), ("O2",)), ["O1-0", "O2-1", "O2-2"])
         t.sale("O3", [("CASE", 1299.0, 999.0), ("CHARGER", 100.0, 70.0)], transaction_mode="Order", custom_pos_recall_reference="O2")
         self.assertEqual(self.judge(t, ("O3",)), ["O1-0", "O2-1", "O2-2", "O3-0"])
+        t.sale("O4", [("CASE", 1299.0, 999.0), ("STAND", 100.0, 70.0)], transaction_mode="Order", custom_pos_recall_reference="O3")
+        self.assertEqual(self.judge(t, ("O4",))[-1], "O4-1")        # another item, at the price of one already on the order
 
     def test_a_quotation_is_judged_when_it_is_sold(self):
         for mode in ("Order", "Sale"):

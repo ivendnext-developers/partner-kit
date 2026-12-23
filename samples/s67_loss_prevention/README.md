@@ -39,7 +39,7 @@ What the app's role may do, and no more:
 - on the record types the app adds, read the rules, and read, write and create events and cases (`permissions` in `manifest.json`);
 - from `role_rights`, read POS Invoice, Cash Drawer Log, Retail Override Request, Manager Override Log, Loyalty Journal, POS Profile, POS Terminal, POS Opening Entry and System Settings.
 
-It writes nothing to a sale and keeps no loyalty account. It asks for the fields of a sale that it uses by name (`SALE` in `service/app.py`), at each pass and at **Open a case**: the customer's phone, e-mail and address stay on the retailer's site. *PP LPC Investigator* reads sales and POS Profiles (the button checks again that whoever presses it may read the sale, and the sale's form reads its profile), and may pick a store and a customer (select on Warehouse and Customer).
+It writes nothing to a sale and keeps no loyalty account. It asks for the fields of a sale that it uses by name (`SALE` in `service/app.py`), at each pass and at **Open a case**: the customer's phone, e-mail and address stay on the retailer's site. *Loss-prevention investigator* reads sales and POS Profiles (the button checks again that whoever presses it may read the sale, and the sale's form reads its profile), and may pick a store and a customer (select on Warehouse and Customer).
 
 ## Run it
 
@@ -94,7 +94,7 @@ POST /api/resource/PP%20LPC%20Event
 
 ### 0.2.0
 
-- **The customer's phone, e-mail and address stay on the retailer's site.** Up to 0.1.0, **Open a case** opened the sale whole: those, the tax ID and each item's cost reached the service (it kept none of them). It now asks for the 13 fields it uses by name, as each pass always did. The customer's and the cashier's names still arrive: a case is about them. No event, score or case changes.
+- **The customer's phone, e-mail and address stay on the retailer's site.** Up to 0.1.0, **Open a case** opened the sale whole: those, the tax ID and each item's cost reached the service (it kept none of them). It now asks by name for the same 13 fields as a pass. The customer's and the cashier's names still arrive: a case is about them. No event, score or case changes.
 - The app has a new name: it was *Loss-prevention cases*. Its two roles read *Loss-prevention investigator* and *Security system*, and the left menu is headed *Loss prevention*. Its id, its address and its record types stay, and the button stays switched on, with no consent asked again.
 
 ### 0.1.0
