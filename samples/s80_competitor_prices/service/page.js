@@ -248,11 +248,13 @@
     show("unsent", n > 0);
   }
   $("resend").addEventListener("click", function () {
+    $("resend").disabled = true;      /* one run at a time: a second tap would send the waiting ones twice */
     var u = unsentAll(), keys = Object.keys(u).filter(function (k) { return !sending[k]; }).sort(function (a, b) { return (u[a].at || "") < (u[b].at || "") ? -1 : 1; });
     note("");
     keys.reduce(function (p, k) {
       return p.then(function (ok) { return ok === false ? false : send(u[k]); });
     }, Promise.resolve(true)).then(function (ok) {
+      $("resend").disabled = false;
       if (ok === false) { if ($("note").hidden) note("iVendNext did not answer. Tap Send again."); }
       else if (keys.length) note(keys.length === 1 ? "1 check sent." : keys.length + " checks sent.", true);
     });

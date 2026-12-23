@@ -137,7 +137,8 @@ def tax_in(price: float, place: dict, ladder: list[list[dict]], templates: dict,
     """The percent of tax in ``price`` at a store, as its till taxes the line: the item's own tax, else its item groups'
     up the tree (``ladder``), else the store warehouse's default, over the store's own template (``place["rows"]``).
     ``templates``: each enabled Item Tax Template named, as {company, taxes: {account: percent}}. ``Unread`` when more
-    than one answer is possible: a tax that goes by the customer's tax category, or by a price the tax itself moves."""
+    than one answer is possible: a tax that goes by the customer's tax category or the sale's service mode, or by a price
+    the tax itself moves."""
     heads = [r for r in place["rows"] if int(r.get("included_in_print_rate") or 0)]
     if any(r.get("charge_type") != NET for r in heads):
         raise Unread("a tax in the price is worked out on another tax")
@@ -151,11 +152,12 @@ def tax_in(price: float, place: dict, ladder: list[list[dict]], templates: dict,
             raise Unread("the item's tax is not among the store's own taxes")
         return round(sum(own.get(r["account_head"], num(r.get("rate"))) for r in heads), 6)
 
-    category = place.get("tax_category") or ""
-    categories = {category} if category else {""} | {r.get("tax_category") or "" for rows in ladder for r in rows}
+    categories = set(place["categories"])                    # the till profile's own, and each of its service modes'
+    if "" in categories:                                     # no category of the store's own: the customer's address may bring one
+        categories |= {r.get("tax_category") or "" for rows in ladder for r in rows}
     found = {percent(c, price) for c in categories}
     if len(found) > 1:
-        raise Unread("the item's tax goes by the customer's tax category")
+        raise Unread("the item's tax goes by the tax category of the sale")
     tax = found.pop()
     if any(num(r.get("maximum_net_rate")) for rows in ladder for r in rows) and \
             {percent(c, price / (1 + tax / 100)) for c in categories} != {tax}:

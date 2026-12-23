@@ -104,7 +104,7 @@ class Shop:
     # ── the retailer's tax set-up ──
     def head(self, name, *rows, charge_type="On Net Total"):
         """A Sales Taxes and Charges Template: (account, percent, whether it is in the price) a row."""
-        self.put("Sales Taxes and Charges Template", name, taxes=[{"account_head": a, "rate": pc, "charge_type": charge_type,
+        self.put("Sales Taxes and Charges Template", name, company=COMPANY, disabled=0, taxes=[{"account_head": a, "rate": pc, "charge_type": charge_type,
                                                                    "included_in_print_rate": i} for a, pc, i in rows])
 
     def item_tax(self, name, disabled=0, company=COMPANY, **accounts):
@@ -155,9 +155,12 @@ class Shop:
         self._hook(("rows", doctype))
         if doctype in self.refused:
             raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
+        child = [f for f in filters if len(f) == 4]          # a filter on a table's row: [its type, field, op, value]
+        filters = [f for f in filters if len(f) == 3]
         if self.lacks & {f[0] for f in filters}:
             raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
         out = [r for r in self.db.get(doctype, {}).values() if all(self._match(r, f) for f in filters)]
+        out = [r for r in out if all(any(self._match(t, f[1:]) for t in r.get("taxes") or []) for f in child)]
         if or_filters:
             out = [r for r in out if any(self._match(r, f) for f in or_filters)]
         if group_by:

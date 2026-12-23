@@ -61,6 +61,10 @@ class ManifestTest(unittest.TestCase):
         words = self.m["translations"][0]["words"]
         self.assertEqual((self.m["title"], words[cpc.PREFIX], words[cpc.PRICING]), ("Competitor prices", "Competitor prices", "Pricing"))
         self.assertIn("whole_chain", self.m["reports"][0]["columns"])
+        self.assertTrue({"margin_known", "note"} <= set(self.m["reports"][1]["columns"]))     # a report shows no margin as 0
+        check = self.fields[cpc.CHECK]
+        self.assertEqual([check[f]["depends_on"] for f in ("our_margin", "margin_at_theirs")],
+                         ["eval:doc.margin_known && doc.our_price", "eval:doc.margin_known && doc.their_price"])
 
     def test_one_page_in_two_places_neither_limited_to_pos_profiles(self):
         subs = {s["key"]: s for s in self.m["extension_subscriptions"]}

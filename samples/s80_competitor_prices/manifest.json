@@ -207,7 +207,7 @@
      "fieldname": "our_margin",
      "fieldtype": "Percent",
      "label": "Our margin",
-     "depends_on": "margin_known",
+     "depends_on": "eval:doc.margin_known && doc.our_price",
      "read_only": 1,
      "description": "(Our price without its tax − our cost) ÷ our price without its tax. Not shown when there is no cost, or the tax in the price is not known for sure: the note says why, and a report reads 0."
     },
@@ -215,7 +215,7 @@
      "fieldname": "margin_at_theirs",
      "fieldtype": "Percent",
      "label": "Margin at their price",
-     "depends_on": "margin_known",
+     "depends_on": "eval:doc.margin_known && doc.their_price",
      "read_only": 1,
      "description": "What our margin would be at their price, with the same tax in it as ours."
     },
@@ -587,7 +587,8 @@
     "their_promotion",
     "not_stocked",
     "in_index",
-    "checked_by"
+    "checked_by",
+    "note"
    ],
    "filters": [],
    "order_by": "checked_at desc"

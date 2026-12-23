@@ -86,6 +86,11 @@ class PageTest(unittest.TestCase):
         self.assertIn("kb", out["all_kept"])                        # another person's check is never sent as this one's
         self.assertEqual(out["note"], "iVendNext did not answer. Tap Send again.")
 
+    def test_send_again_leaves_a_check_already_on_its_way_and_takes_one_tap(self):
+        one = {"key": "k1", "user": "ana@chain.example.com", "item_name": "k1", "at": "x", "their_price": 1}
+        out = page(case="resend", unsent={"k1": one}, taps=2, answers={"save": "hang"})
+        self.assertEqual((out["sent"], out["disabled"]), (["k1"], True))
+
     def test_a_page_that_ran_out_says_to_open_it_again_not_send_again(self):
         unsent = {"k1": {"key": "k1", "user": "ana@chain.example.com", "item_name": "k1", "at": "x", "their_price": 1}}
         late = {"state": "late", "why": "Your page ran out. Open Competitor prices again: your checks are kept on this device."}
