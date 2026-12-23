@@ -75,13 +75,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
-sys.path.insert(0, SAMPLE)
+sys.path[:0] = [HERE, SAMPLE]
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import function  # noqa: E402
 import oneshop  # noqa: E402
 import pst  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
+import without_till  # noqa: E402
 
 SUBS = {"/pst/link": "link", "/pst/work": "work", "/pst/day": "day"}   # the manifest's extension_subscriptions[].key
 # (0.2.0: the production day's two buttons have a service of their own, so the listed Work out service keeps its consent:
@@ -109,6 +110,7 @@ LEASE_S = 60                         # a cart written this recently is being pos
 CACHE_MAX = 2000
 TAGS_MAX = 5000                      # tags one cart, or one read of a report, takes
 TAGS_SHOWN = 100                     # 0.3.0: this cart's tags listed on the station, newest first
+PAID_DAYS = 92                       # a sale paid in full is looked for by its invoice this many days before its delivery
 GROUP_PAGE, RAW_PAGE, RAW_PAGES = 5000, 1000, 20   # a grouped read; else rows read a page at a time
 STATIC = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js", "text/javascript; charset=utf-8"),
           "/code128.js": ("code128.js", "text/javascript; charset=utf-8"),
@@ -127,6 +129,8 @@ CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a n
 LATE = "The tags took the press's time, so nothing was written. Name fewer days and press again."
 LATE_DAY = "The press took its time and did not finish. Press again."
 CHANGED_DAY = "The day was changed while this was worked out. Reload it, then press again."
+GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]     # S72's: a price
+# for one customer, one supplier or one lot is not the item's, and never leaves the retailer's site
 OTHER_CUTS = " A carcass is asked for by its main cut alone: check the other cuts' lines."
 
 
@@ -230,7 +234,7 @@ class Tenant:
             size += more
 
         def one(part):
-            return self.rows(doctype, fields, [*filters, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by)
+            return whole(self.rows(doctype, fields, [*filters, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by))
         if len(parts) == 1:
             return one(parts[0]) if names else []
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(parts))) as pool:
@@ -300,6 +304,13 @@ def zones_ok() -> bool:
         return True
     except (zoneinfo.ZoneInfoNotFoundError, ValueError):
         return False
+
+
+def whole(rows: list) -> list:
+    """The rows of one read, or no answer at all: a full page may have left rows out, and a figure would be too low."""
+    if len(rows) >= TAGS_MAX:
+        raise TenantError("more rows than one read takes")
+    return rows
 
 
 def _refused(why: str, **more) -> dict:
@@ -964,7 +975,7 @@ class Service:
             return {}
         out: dict = {}
         for r in door.rows("Item Price", ["item_code", "price_list_rate"],
-                           [["price_list", "=", listed], ["item_code", "in", items]], limit=500,
+                           [["price_list", "=", listed], ["item_code", "in", items], *GENERAL], limit=500,
                            order_by="valid_from desc"):
             code = r.get("item_code")
             if isinstance(code, str) and code not in out:
@@ -1060,32 +1071,119 @@ class Service:
                                          f"{f' and {len(names) - 5} more' if len(names) > 5 else ''}.")
         return doc, settings, dict(counter, name=pst.text(doc.get("counter"), 80)), ""
 
-    def left_store(self, door, when: list, stores: list, items, t0: float) -> dict:
-        """{item: units that left ``stores`` on the days ``when`` filters, in the item's stock unit, returns taken off},
-        from the till's own lines. Each line counts on the day its goods left: an order, a changed order and a sale paid
-        now and handed over later count at their hand-over, once, whatever its sale's header says (``pst.STILL_HERE``)."""
+    def left_store(self, door, when: list, stores: list, items, t0: float, notes: bool = True) -> dict:
+        """{item: units that left ``stores`` on the days ``when`` filters, in the item's stock unit, returns taken off}:
+        the till's own lines, and what the back office or a Handheld delivered of its orders (``no_till``). Each line
+        counts on the day its goods left: an order, a changed order and a sale paid now and handed over later count at
+        their hand-over, once, whatever its sale's header says (``pst.STILL_HERE``). ``notes`` False: the till's lines alone."""
         here = [["docstatus", "=", 1], *when, [TILL_LINE, "warehouse", "in", stores]]
         mode, of = [TILL_LINE, "transaction_mode"], [TILL_LINE, "custom_original_transaction_mode"]
         still = list(pst.STILL_HERE)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
             left = pool.submit(door.rows_in, TILL, ["items.item_code as item", UNITS], [TILL_LINE, "item_code"], items,
                                [*here, [*mode, "not in", still]], group_by=f"`tab{TILL_LINE}`.item_code")
             back = pool.submit(door.rows_in, TILL, ["items.item_code as item", "items.stock_qty as units",
-                                                    "items.pos_invoice_item as row"], [TILL_LINE, "item_code"], items,
+                                                    "items.pos_invoice_item as row", "return_against as sale"],
+                               [TILL_LINE, "item_code"], items,
                                [*here, [*mode, "=", "Sale Return"], [*of, "in", still]])
-            left, back = left.result(), back.result()
+            rest = pool.submit(self.no_till, door, when, stores, items) if notes else None
+            left, back, rest = left.result(), back.result(), rest.result() if notes else []
         if back:                        # a return of goods never handed over: they never left, so nothing came back
             went = {r.get("row") for r in door.rows_in(
                 TILL, ["items.pos_invoice_item as row"], [TILL_LINE, "pos_invoice_item"],
                 {r["row"] for r in back if r.get("row")}, [["docstatus", "=", 1], [*mode, "=", "Delivery"],
                                                            [TILL_LINE, "item_code", "in", sorted({r["item"] for r in back})]])}
-            left += [dict(r, units=-float(r.get("units") or 0)) for r in back if r.get("row") and r["row"] not in went]
+            back = [dict(r, units=-float(r.get("units") or 0)) for r in back if r.get("row") and r["row"] not in went]
+            left += self.never_left(door, back) if notes and back else back
         self.left(t0)
         out: dict = {}
-        for r in left:
+        for r in left + rest:
             if isinstance(r.get("item"), str):
                 out[r["item"]] = out.get(r["item"], 0.0) + float(r.get("units") or 0)
         return out
+
+    def never_left(self, door, back: list) -> list:
+        """The rows of ``back`` (returns, their units above 0, of goods no till handed over), less what a delivery note took
+        out of the store before: a sale paid in full, delivered by the back office, and brought back to the till."""
+        invoice = {o["name"]: o["consolidated_invoice"] for o in door.rows_in(
+            TILL, ["name", "consolidated_invoice"], ["name"], {r["sale"] for r in back if r.get("sale")}) if o.get("consolidated_invoice")}
+        try:
+            noted = self.delivered(door, {without_till.KINDS[1][0]: set(invoice.values())}, sales=[{"name": k, "key": v} for k, v in invoice.items()])
+        except TenantError as e:
+            if e.code != 403:           # a site that has not updated: its app may read no delivery note
+                raise
+            return back
+        gone: dict = {}
+        for n in noted:
+            at = (n["sales_order"], n["item_code"])
+            gone[at] = gone.get(at, 0.0) + float(n["left"])
+        out = []
+        for r in back:
+            at = (invoice.get(r.get("sale")), r["item"])
+            took = min(r["units"], max(0.0, gone.get(at, 0.0)))
+            gone[at] = gone.get(at, 0.0) - took
+            out.append(dict(r, units=r["units"] - took))
+        return out
+
+    @staticmethod
+    def delivered(door, named: dict, **more) -> list:
+        return without_till.delivered(lambda doctype, fields, filters: whole(door.rows(doctype, fields, filters, limit=TAGS_MAX)), named, **more)
+
+    def no_till(self, door, when: list, stores: list, items) -> list:
+        """[{item, units}] of the till's orders, and of its sales paid in full, that left ``stores`` on the days ``when``
+        filters on a delivery note no till made: in Desk, or on a Handheld (``without_till``); goods returned to the back
+        office come off on their own day. An order the till handed over whole needs two reads, side by side. A site that
+        has not updated lets the app read no delivery note: its plan stays what it was."""
+        line = [["docstatus", "=", 1], *when]
+        note, kinds = without_till.NOTE_LINE, without_till.KINDS
+        hand = ["custom_sale_order_reference_number", "consolidated_invoice", "custom_deliver_against"]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            notes = pool.submit(door.rows_in, without_till.NOTE, [
+                "name", "posting_date as day", "items.name as line", "items.item_code as item", "items.stock_qty as units",
+                *(f"items.{by} as {by}" for by, *_ in kinds)], [note, "item_code"], items,
+                [*line, [note, "warehouse", "in", stores]])
+            hands = pool.submit(door.rows_in, TILL, ["name", *hand, "items.name as line", "items.item_code as item", "items.stock_qty as units"],
+                                [TILL_LINE, "item_code"], items,
+                                [*line, [TILL_LINE, "warehouse", "in", stores], [TILL_LINE, "transaction_mode", "=", "Delivery"]])
+            try:
+                notes = notes.result()
+            except TenantError as e:
+                if e.code != 403:
+                    raise
+                print(json.dumps({"note": "delivery notes not read: the site has not updated the app"}), flush=True)
+                return []
+            hands = hands.result()
+        moved: dict = {}                # (order or invoice, item) -> units on the notes, less the till's own hand-overs
+        kind: dict = {}
+        for n in notes:
+            by = next((by for by, *_ in kinds if n.get(by)), None)
+            if by:                      # a return counts as a move too, or it would hide the delivery it gives back
+                kind[n[by]] = by
+                moved[n[by], n["item"]] = moved.get((n[by], n["item"]), 0.0) + abs(float(n.get("units") or 0))
+        if not kind:
+            return []
+        bare = {h[hand[2]] for h in hands if h.get(hand[2]) and not (h.get(hand[0]) or h.get(hand[1]))}
+        orders = {o["name"]: o for o in door.rows_in(TILL, ["name", *hand[:2]], ["name"], bare)}     # rung on a till that writes
+        for h in hands:                                                                              # neither: its order says which
+            by = orders.get(h.get(hand[2])) or h
+            at = (by.get(hand[0]) or by.get(hand[1]), h["item"])
+            if at in moved:
+                moved[at] -= float(h.get("units") or 0)
+        paid = {key for (key, _item), units in moved.items() if kind[key] == kinds[1][0] and abs(units) > 1e-6}
+        for g in door.rows_in(TILL, ["consolidated_invoice", "items.name as line", "items.item_code as item", "items.stock_qty as units"],
+                              ["consolidated_invoice"], paid, [*line, [TILL_LINE, "transaction_mode", "=", "Sale"]]) if paid else []:
+            if (g["consolidated_invoice"], g["item"]) in moved:         # a sale's item taken now, beside one paid for and
+                moved[g["consolidated_invoice"], g["item"]] -= float(g.get("units") or 0)       # collected later: the till's own note
+        named: dict = {}
+        for (key, _item), units in moved.items():
+            if abs(units) > 1e-6:
+                named.setdefault(kind[key], set()).add(key)
+        if not named:
+            return []
+        seen = {n["line"] for n in notes}
+        first = min(str(n["day"])[:10] for n in notes)
+        since = (datetime.date.fromisoformat(first) - datetime.timedelta(days=PAID_DAYS)).isoformat()
+        return [{"item": n["item_code"], "units": float(n["left"])} for n in self.delivered(door, named, since=since) if n["line"] in seen]
 
     def done_on(self, door, settings: dict, counter: dict, day: datetime.date) -> tuple[dict, dict]:
         """({item: made}, {item: wasted}) at the counter's stations on ``day``."""
@@ -1102,12 +1200,12 @@ class Service:
 
     def work_day(self, door, site: str, doc: dict, settings: dict, counter: dict, t0: float, stop=None) -> tuple[list, str] | None:
         """(the day's lines, its summary) worked out now and written to the day: what to make (the average of what left
-        the counter's store on the last four same weekdays), and what its stations made and wasted that day. None when
+        the counter's store on the last four same weekdays that are over), and what its stations made and wasted that day. None when
         someone changed the day meanwhile, or when ``stop`` (asked just before the write) answers something."""
         day = pst.day_of(doc.get("day")) or self.site_now(door, site).date()
         _, make, cuts, _ = self.recipes(door, site, counter)
         mine = set(make) | {o["item"] for b in cuts.values() for o in pst.outputs_of(b)}
-        days = [d.isoformat() for d in pst.same_weekdays(day)]
+        days = [d.isoformat() for d in pst.same_weekdays(day, self.site_now(door, site).date())]
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             sold = pool.submit(self.left_store, door, [["posting_date", "in", days]], [counter["warehouse"]], mine, t0)
             done = pool.submit(self.done_on, door, settings, counter, day)
@@ -1116,8 +1214,6 @@ class Service:
         self.left(t0)
         summary = (f"{self.site_day(door, site, day)} at {counter['name']}: {len(lines)} item{'' if len(lines) == 1 else 's'}; "
                    f"the plan is the average sold or handed over on the last {pst.WEEKS} {day.strftime('%A')}s.")
-        if day > self.site_now(door, site).date() + datetime.timedelta(days=6):
-            summary += f" One of those {day.strftime('%A')}s is not over yet, so the plan is too low: work it out again nearer the day."
         if not mine:
             summary += " No item of this counter has a recipe yet: give each a default BOM."
         elif not sold:
@@ -1129,7 +1225,8 @@ class Service:
             return None
         try:
             door.update(pst.dt("Production Day"), doc["name"], {"lines": lines, "summary": summary, "day": day.isoformat(),
-                                                                "modified": doc.get("modified")})
+                                                                "modified": doc.get("modified"),
+                                                                **({"requisition": ""} if stop else {})})   # a canceled one named till now
         except TenantError as e:
             if e.kind == STALE:
                 return None
@@ -1326,7 +1423,7 @@ class Service:
             return {}
         def one(r):
             return self.left_store(door, [["posting_date", ">=", r[0].isoformat()], ["posting_date", "<=", r[1].isoformat()]],
-                                   stores, colour_of, t0)
+                                   stores, colour_of, t0, notes=False)      # a tagged piece leaves by a till; eight weeks' notes would cost the press its time
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(ranges))) as pool:
             by_range = dict(zip(ranges, pool.map(one, ranges)))
         out = {}

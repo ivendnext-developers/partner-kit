@@ -161,14 +161,15 @@ class ManifestTest(unittest.TestCase):
         rights = {(e["doctype"], e["role"]): e["rights"] for e in self.m["role_rights"] if "doctype" in e}
         self.assertEqual(rights[("Stock Entry", INT)], ["read", "write", "create", "submit", "delete"])
         self.assertEqual([d for (d, r), x in rights.items() if r == INT and x == ["read"]],
-                         ["Item", "Warehouse", "System Settings", "Stock Entry Type", "UOM", "BOM", "Bin", "Item Price",
+                         ["Item", "Warehouse", "System Settings", "Stock Entry Type", "UOM", "Delivery Note", "BOM", "Bin", "Item Price",
                           "Selling Settings", "Batch"])
         self.assertEqual(rights[("Serial and Batch Bundle", INT)], ["read", "write", "create", "submit"])   # lots
         self.assertEqual(rights[("Material Request", INT)], ["read", "create", "submit"])
         self.assertTrue(all(x == ["select"] for (d, r), x in rights.items()
                             if r == INT and d not in ("Item", "Warehouse", "System Settings", "Stock Entry", "POS Invoice",
                                                       "Stock Entry Type", "BOM", "Bin", "Item Price", "Selling Settings",
-                                                      "Material Request", "UOM", "Batch", "Serial and Batch Bundle")))
+                                                      "Material Request", "UOM", "Batch", "Serial and Batch Bundle",
+                                                      "Delivery Note")))
         self.assertEqual(rights[("POS Invoice", INT)], ["read", "report"])
         self.assertEqual([e["report"] for e in self.m["role_rights"] if "report" in e], ["POS Sale Report"])
         self.assertEqual({d for (d, r) in rights if r == MGR}, {"Warehouse", "Item Group", "Company"})

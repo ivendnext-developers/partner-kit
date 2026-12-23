@@ -639,9 +639,10 @@ def cut_by_recipe(company: str, wh: str, station: str, req: str, worker: str, bo
 
 # ── the day: the plan, what was made and wasted, the requisition ──
 
-def same_weekdays(day: datetime.date) -> list[datetime.date]:
-    """The ``WEEKS`` same weekdays before ``day``, newest first."""
-    return [day - datetime.timedelta(days=7 * k) for k in range(1, WEEKS + 1)]
+def same_weekdays(day: datetime.date, today: datetime.date) -> list[datetime.date]:
+    """The last ``WEEKS`` same weekdays before ``day`` that are over (before ``today`` too), newest first."""
+    skip = max(0, (day - today).days // 7)       # a day planned a week ahead: today is its weekday, and still selling
+    return [day - datetime.timedelta(days=7 * (k + skip)) for k in range(1, WEEKS + 1)]
 
 
 STILL_HERE = ("Order", "FulFillment", "Quotation")  # a till line's own transaction_mode while its goods are still in the store:
