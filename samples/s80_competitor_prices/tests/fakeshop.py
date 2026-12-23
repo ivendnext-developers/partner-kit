@@ -45,6 +45,7 @@ class Shop:
         self.clock, self.zone = clock, zone
         self.db: dict = {}
         self.calls: list = []
+        self.asked: dict = {}            # record type -> the fields a list read has named
         self.seq = 0
         self.fail: dict = {}             # op -> "refuse" | "lose"
         self.hooks: dict = {}            # op -> a function run once before that op
@@ -61,6 +62,7 @@ class Shop:
         self.put("POS Profile", "Old till", warehouse=STORE3, disabled=1, selling_price_list="Standard Selling",
                  currency="KES", **TILL)
         self.refused: set = set()        # record types the app's user may not read (a site not updated yet)
+        self.silent: set = set()         # record types whose tables it leaves out of a list read without a word
         self.lacks: set = set()          # fields of a later version, which a site not updated yet refuses to filter by
         for w in (STORE, STORE2, STORE3):
             self.put("Warehouse", w)
@@ -122,9 +124,9 @@ class Shop:
 
     def doc(self, doctype, name):
         self.calls.append(("doc", doctype, name))
+        if doctype != "System Settings":
+            raise AssertionError(f"{doctype} read whole: name the fields")
         self._hook(("doc", doctype))
-        if doctype in self.refused:
-            raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
         rec = self.db.get(doctype, {}).get(name)
         if rec is None:
             raise app.TenantError(f"GET {doctype} -> HTTP 404", 404, "DoesNotExistError")
@@ -149,7 +151,10 @@ class Shop:
 
     def rows(self, doctype, fields, filters, limit=500, order_by="", group_by="", or_filters=None):
         self.calls.append(("rows", doctype, json.dumps(filters)))
+        self.asked.setdefault(doctype, set()).update(f.split(" as ")[0] for f in fields)
         self._hook(("rows", doctype))
+        if doctype in self.refused:
+            raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
         if self.lacks & {f[0] for f in filters}:
             raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
         out = [r for r in self.db.get(doctype, {}).values() if all(self._match(r, f) for f in filters)]
@@ -174,7 +179,13 @@ class Shop:
         if order_by:
             k, _, way = order_by.partition(" ")
             out.sort(key=lambda r: str(r.get(k) or ""), reverse=way.strip() == "desc")
-        return [{k: r.get(k) for k in fields} for r in out][:limit]
+        lines = {f: re.match(r"^(\w+)\.(\w+) as (\w+)$", f) for f in fields}      # a table's rows: the record once for each
+        tables = {m[1] for m in lines.values() if m}
+        assert len(tables) < 2, "two tables in one read: each row of one comes once for each of the other"
+        joined = [(r, dict(l, idx=n)) for r in out for t in (tables or {""}) for n, l in enumerate(r.get(t) or [], 1)] if tables else []
+        joined += [(r, {}) for r in out if not any(r.get(t) for t in tables)]
+        joined.sort(key=lambda x: -x[1].get("idx", 0))                               # in no order a caller may count on
+        return [{(m[3] if m else k): (l.get(m[2]) if m else r.get(k)) for k, m in lines.items() if not (m and doctype in self.silent)} for r, l in joined][:limit]
 
     def insert(self, doctype, body):
         self.calls.append(("insert", doctype))

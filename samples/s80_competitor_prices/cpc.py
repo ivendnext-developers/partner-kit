@@ -1,4 +1,4 @@
-"""S80 — *Competitor price checks*: the pure core (no network), shared by the service and its tests.
+"""S80 — *Competitor prices*: the pure core (no network), shared by the service and its tests.
 
 A **check** is one item's shelf price at a competitor, seen by a person in the competitor's store (or online, written
 by a partner's data service over the record API). When it reaches iVendNext the service works it out: our own price

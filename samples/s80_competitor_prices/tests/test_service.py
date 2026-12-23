@@ -371,6 +371,16 @@ class MarginTest(unittest.TestCase):
             self.none(self.check(setup=lambda s: s.refused.add(dt)
                                  or s.db["Item"]["TEA"].update(taxes=[{"item_tax_template": "Five"}])), app.NO_TAX_READ)
 
+    def test_only_the_fields_used_are_asked_for(self):
+        self.check(setup=lambda s: s.db["Warehouse"][fs.STORE].update(phone_no="020 555", address_line_1="1 High St"))
+        self.assertEqual(self.shop.asked["Warehouse"], {"name", "custom_item_tax_template"})      # never its address or phone
+        self.assertEqual(self.shop.asked["Item"], {"name", "item_name", "stock_uom", "sales_uom", "has_serial_no", "custom_is_weighted_item", "item_group", "valuation_rate", "uoms.idx", "uoms.uom", "uoms.conversion_factor", "taxes.idx",
+                                                   *(f"taxes.{c}" for c in app.OWN_TAX)})
+        self.assertFalse([c for c in self.shop.calls if c[0] == "doc" and c[1] != "System Settings"])
+
+    def test_tax_rows_left_out_without_a_word_are_not_read_as_no_tax(self):
+        self.none(self.check(setup=lambda s: s.silent.add("Item Group")), app.NO_TAX_READ)
+
     def test_no_cost_no_margin_and_no_words_on_tax(self):
         c = self.check(setup=lambda s: s.db["Bin"].pop(f"bin-TEA-{fs.STORE}"))
         self.assertEqual((self.both(c), c["note"]), ((None, None, 0), ""))
@@ -379,7 +389,7 @@ class MarginTest(unittest.TestCase):
         self.check()
         t = opened(self.svc, self.clock)["t"]
         self.clock.move(seconds=app.KEEP_S + 1)
-        self.shop.fail[("doc", "Warehouse")] = "lose"
+        self.shop.fail[("rows", "Warehouse")] = "lose"
         self.assertEqual(save(self.svc, t, "k-m000000002", item="TEA", price="23")[0], 503)
         self.assertEqual(len(self.shop.checks()), 1)
 

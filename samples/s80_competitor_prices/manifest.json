@@ -5,7 +5,7 @@
  "title": "Competitor prices",
  "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Competitors' shelf prices checked by scanning, beside your own store's price, and a weekly price index. A page, Competitor prices, opens under Apps on iVendNext Handheld (sent the signed-in user and the store chosen there, open to every Handheld user) and as a Desk page for every Desk user: the checker picks the competitor, scans or searches the item, types their price and saves. The service, outside your site, reads the till's own list price for the item at the store's till profile (item_prices: no pricing rule, no price row written), the store's stock valuation and the item, and writes one PP CPC Check per item checked: both prices, the gap, the item index, both margins. Its hourly pass works out checks written by someone else (a partner's online prices) and keeps one PP CPC Index per week, store and competitor, and one per week, competitor and currency for the whole chain: our total over theirs times 100, their promotions counted beside it. The competitors are the site's own Competitor list (CRM), which the pricing team keeps. The install makes the roles PP CPC Pricing and PP CPC Integration and the app's own user, named on the feed registration; role_rights give PP CPC Integration read on Competitor, Item, POS Profile, Bin and System Settings, and PP CPC Pricing read, write and create on Competitor. It writes no price, posts nothing and reads no customer. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Competitors' shelf prices checked by scanning, beside your own store's price, and a weekly price index. A page, Competitor prices, opens under Apps on iVendNext Handheld (sent the signed-in user and the store chosen there, open to every Handheld user) and as a Desk page for every Desk user: the checker picks the competitor, scans or searches the item, types their price and saves. The service, outside your site, reads the till's own list price for the item at the store's till profile (item_prices: no pricing rule, no price row written), the store's stock valuation, the item and the tax set-up behind the price, and writes one PP CPC Check per item checked: both prices, the gap, the item index, both margins without the tax in the price. Its hourly pass works out checks written by someone else (a partner's online prices) and keeps one PP CPC Index per week, store and competitor, and one per week, competitor and currency for the whole chain: our total over theirs times 100, their promotions counted beside it. The competitors are the site's own Competitor list (CRM), which the pricing team keeps. The install makes the roles PP CPC Pricing and PP CPC Integration and the app's own user, named on the feed registration; role_rights give PP CPC Integration read on Competitor, Item, POS Profile, Bin, System Settings, Sales Taxes and Charges Template, Item Tax Template, Item Group and Warehouse, and PP CPC Pricing read, write and create on Competitor. It writes no price, posts nothing and reads no customer. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cpc/hh/",
   "https://host.docker.internal:8125/cpc/desk/"
@@ -662,6 +662,34 @@
   },
   {
    "doctype": "System Settings",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Sales Taxes and Charges Template",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Tax Template",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP CPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
    "role": "PP CPC Integration",
    "rights": [
     "read"
