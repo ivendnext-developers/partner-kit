@@ -1,4 +1,4 @@
-# S48: Customer code check (`pp_ccc`)
+# S48: One-time code check (`pp_ccc`)
 
 This app asks for a one-time code before a sale can use a customer's account. The retailer decides which customer groups must prove they are at the counter: loyalty members before they spend their points, and account customers before they buy on account. When the cashier puts such a customer on a sale, iVendNext texts a one-time code to the mobile number on the customer's record. The cashier types the code the customer reads out. Until the code is right, nothing that charges or books the sale (the card push, a wallet, the payment itself, a layaway or order deposit) takes that customer. Three wrong codes end the check, and the customer is off the sale.
 
@@ -32,8 +32,8 @@ More: the [recipe](../../recipes/customer_code_check.md).
 **The customer sets:**
 
 - the retailer's SMS gateway in *SMS Settings*;
-- one **Notification** on *Customer check code* (`PP CCC Code`): *Send Alert On* New, *Channel* SMS, the receiver the field `mobile`, and a message that has `{{ doc.code }}` in it;
-- one *Customer code rule* (`PP CCC Rule`) for each customer group that needs one;
+- one **Notification** on *One-time code* (`PP CCC Code`): *Send Alert On* New, *Channel* SMS, the receiver the field `mobile`, and a message that has `{{ doc.code }}` in it;
+- one *One-time code rule* (`PP CCC Rule`) for each customer group that needs one;
 - who may change a customer's group and phone number.
 
 ## Run it
@@ -45,12 +45,19 @@ ivn try
 
 ## Try it at the till
 
-- First, in Desk, make a *Customer code rule*: *Customer group*, *A code* set to *Ask for a code*, and *Words the cashier reads*; give a customer in that group a mobile number. The app installs no rule, so until then no code is asked.
+- First, in Desk, make a *One-time code rule*: *Customer group*, *A code* set to *Ask for a code*, and *Words the cashier reads*; give a customer in that group a mobile number. The app installs no rule, so until then no code is asked.
 - Choose that customer; the till asks for the code texted to their mobile.
-- Type the code the customer reads out, then sell as usual. On a site with no text gateway (a demo or sandbox site), read the code in Desk instead: *Customer check code*, the newest row.
+- Type the code the customer reads out, then sell as usual. On a site with no text gateway (a demo or sandbox site), read the code in Desk instead: *One-time code*, the newest row.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.0
+
+- The app is called *One-time code check*, on the till's code field too; Desk says *One-time code rule* and *One-time code*. An update keeps the check on, with the POS Profiles, the down answer and the time that the retailer chose.
+- A code's record is titled with the customer's name; until now the title was the 32 characters of the till's own id. A phone number typed as a customer's name shows its last two digits only; a code sent before the update keeps the name as it was typed.
+- *Sent at* and *Given at* are times on the site's own clock, where they were seconds since 1970. iVendNext stamps the first as it saves the record; the service adds the seconds since then for the second. A code sent before the update has no *Sent at*: its *Created On* says when.
+- No check and no right changed.
 
 ### 1.1.5
 
