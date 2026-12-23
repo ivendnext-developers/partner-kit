@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_spf",
  "prefix": "PP SPF",
- "title": "Supplier-funded promotions",
- "version": "0.5.0",
+ "title": "Promotion funding",
+ "version": "0.6.0",
  "publisher": "Partner Programme sample",
- "description": "Who pays for a promotion and how, the claim worked out from what sold, and each promotion's results and clashes. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one PP SPF Funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days, and, once the promotion has ended on agreed terms, the claim (PP SPF Claim) in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. The service reads, as the app's user, the promotions, the items, stock valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; no customers), and writes only the funding and the claim. Nothing moves money. The install makes PP SPF Integration and PP SPF Promotions and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Bin, Warehouse, Company and System Settings for the integration; Select on Promotion Bonus Buys Master, Supplier and Item for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Who pays for a promotion and how, the claim worked out from what sold, and each promotion's results and clashes. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one Promotion funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days, and, once the promotion has ended on agreed terms, the Supplier claim in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The steps are the retailer's to change: with a step of their own before Sent (an area manager's check), Check and send sends the claim from that step, never round it, and never at another amount than was checked; a claim moved on after Sent stays sent. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. The service reads, as the app's user, the promotions, the items, stock valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; no customers), and writes only the funding and the claim. Nothing moves money. The install makes the app's own role and the role Promotions, for the promotions team, and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Bin, Warehouse, Company and System Settings for the integration; Select on Promotion Bonus Buys Master, Supplier and Item for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/spf/work",
   "https://host.docker.internal:8125/spf/send"
@@ -357,6 +357,15 @@
      "read_only": 1,
      "no_copy": 1,
      "description": "Written by the app's service after its check, just before it moves the claim to Sent. The app's own step needs it."
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written as the claim is sent, so it stays sent in any later step of your own. On such a step: Update Field finished_as, Update Value Sent."
     }
    ]
   },
@@ -903,7 +912,7 @@
    "name": "PP SPF Supplier claim",
    "doc_type": "PP SPF Claim",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if not (state.endswith(\" Sent\") or state.endswith(\" Agreed\")) %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Draft: not yet sent to the supplier.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Supplier claim\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.supplier }} &middot; {{ _(\"Promotion\") }} {{ doc.promotion }} &middot; {{ doc.get_formatted(\"period_from\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"period_to\") }}</p>\n<p style=\"margin: 8px 0;\">{{ doc.summary or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n{% set by_line = doc.basis != \"Fixed sum\" %}\n<tr><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: start;\">{{ _(\"Item\") }}</th><th style=\"text-align: end;\">{{ _(\"Units\") }}</th><th style=\"text-align: end;\">{{ _(\"Returned\") }}</th><th style=\"text-align: end;\">{{ _(\"Discount\") }}</th>{% if by_line %}<th style=\"text-align: end;\">{{ _(\"Claim\") }}</th>{% endif %}</tr>\n{% for r in doc.lines %}<tr><td>{{ r.store }}</td><td>{{ r.item }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"units\") }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"returned_units\") }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"discount\") }}</td>{% if by_line %}<td style=\"text-align: end;\">{{ r.get_formatted(\"amount\") }}</td>{% endif %}</tr>{% endfor %}\n<tr><th style=\"text-align: start;\" colspan=\"2\">{{ _(\"Total\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"units\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"returned_units\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"discount\") }}</th>{% if by_line %}<th style=\"text-align: end;\">{{ doc.get_formatted(\"amount_before_cap\") }}</th>{% endif %}</tr>\n</table>\n{% if doc.capped %}<p style=\"margin: 6px 0;\">{{ _(\"Capped at\") }} {{ doc.get_formatted(\"cap\") }}.</p>{% endif %}\n<p style=\"margin: 8px 0; font-size: 12pt;\"><b>{{ _(\"Claim\") }}: {{ doc.get_formatted(\"claim_amount\") }}</b></p>\n{% if doc.credit_note %}<p style=\"margin: 0;\">{{ _(\"Credit note\") }}: {{ doc.credit_note }}</p>{% endif %}\n</div>"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"PP SPF Draft\" %}\n{% if state == \"PP SPF Draft\" %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Draft: not yet sent to the supplier.\") }}</p>\n{% elif state not in (\"PP SPF Sent\", \"PP SPF Agreed\") and not doc.finished_as %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Not yet sent to the supplier.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Supplier claim\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.supplier }} &middot; {{ _(\"Promotion\") }} {{ doc.promotion }} &middot; {{ doc.get_formatted(\"period_from\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"period_to\") }}</p>\n<p style=\"margin: 8px 0;\">{{ doc.summary or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n{% set by_line = doc.basis != \"Fixed sum\" %}\n<tr><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: start;\">{{ _(\"Item\") }}</th><th style=\"text-align: end;\">{{ _(\"Units\") }}</th><th style=\"text-align: end;\">{{ _(\"Returned\") }}</th><th style=\"text-align: end;\">{{ _(\"Discount\") }}</th>{% if by_line %}<th style=\"text-align: end;\">{{ _(\"Claim\") }}</th>{% endif %}</tr>\n{% for r in doc.lines %}<tr><td>{{ r.store }}</td><td>{{ r.item }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"units\") }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"returned_units\") }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"discount\") }}</td>{% if by_line %}<td style=\"text-align: end;\">{{ r.get_formatted(\"amount\") }}</td>{% endif %}</tr>{% endfor %}\n<tr><th style=\"text-align: start;\" colspan=\"2\">{{ _(\"Total\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"units\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"returned_units\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"discount\") }}</th>{% if by_line %}<th style=\"text-align: end;\">{{ doc.get_formatted(\"amount_before_cap\") }}</th>{% endif %}</tr>\n</table>\n{% if doc.capped %}<p style=\"margin: 6px 0;\">{{ _(\"Capped at\") }} {{ doc.get_formatted(\"cap\") }}.</p>{% endif %}\n<p style=\"margin: 8px 0; font-size: 12pt;\"><b>{{ _(\"Claim\") }}: {{ doc.get_formatted(\"claim_amount\") }}</b></p>\n{% if doc.credit_note %}<p style=\"margin: 0;\">{{ _(\"Credit note\") }}: {{ doc.credit_note }}</p>{% endif %}\n</div>"
   }
  ],
  "reports": [
@@ -1053,8 +1062,13 @@
    "conditions": [
     {
      "field": "workflow_state",
-     "operator": "=",
-     "value": "PP SPF Draft"
+     "operator": "!=",
+     "value": "PP SPF Sent"
+    },
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP SPF Agreed"
     }
    ]
   }
@@ -1151,6 +1165,8 @@
   {
    "language": "en",
    "words": {
+    "PP SPF": "Promotion funding",
+    "PP SPF Promotions": "Promotions",
     "PP SPF Funding": "Promotion funding",
     "PP SPF Claim": "Supplier claim",
     "PP SPF Funded Item": "Funded item",

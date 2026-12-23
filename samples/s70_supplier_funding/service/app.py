@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S70 — *Supplier-funded promotions*: the service behind the Desk button *Work out* (standard library only).
+"""S70 — *Promotion funding*: the service behind the Desk button *Work out* (standard library only).
 
     POST /spf/work      the retailer's signed press of *Work out* on one promotion funding (``desk_action/1``)
                         →  200 {"message": …, "refresh": true}
@@ -18,7 +18,14 @@ out again while it is still a Draft). A claim sent to the supplier is never chan
 
 *Check and send* (0.5) does the same work-out for the claim's funding first, because goods come back, orders are cancelled
 and terms change after a claim is worked out. The claim comes to the same amount: it is sent, at one press. It does not: it
-stays in Draft with the new figures, and the answer says what it was and what it is now. On the retailer's own promotion
+stays in Draft with the new figures, and the answer says what it was and what it is now.
+
+**A step the retailer added before *Sent*** (*Area manager checked*, 0.6): the amount is worked out in *Draft* only, and *Check and
+send* sends the claim from the state the retailer's own step leads to. Another amount or other terms than the ones that were
+checked: nothing is written, and the claim goes back to *Draft*. A claim moved on after *Sent* stays sent, by its mark
+(``spf.finished``).
+
+On the retailer's own promotion
 (*The supplier pays*: *Nothing (our own promotion)*, since 0.2) it writes the results and clashes alone, never a claim.
 
 ONE RETAILER (env or an env file):
@@ -90,15 +97,16 @@ PREVIOUS, TILL_ORDER = "custom_pos_recall_reference", "custom_sale_order_referen
 # a line's price as spf.priced_by_the_promotion reads it
 PRICES = {"qty": "qty", "rate": "rate", "list_rate": "price_list_rate", "typed_rate": "custom_mpos_typed_rate",
           "rules": "pricing_rules"}
-NOT_SET_UP = ("Supplier funding is not set up yet: no key from this site has reached it. Ask whoever looks after "
+NOT_SET_UP = ("Promotion funding is not set up yet: no key from this site has reached it. Ask whoever looks after "
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
-REFUSED = ("Supplier funding may not read the promotion or the sales, or write the funding. Ask whoever looks after "
+REFUSED = ("Promotion funding may not read the promotion or the sales, or write the funding. Ask whoever looks after "
            "iVendNext to check the app's user and its role.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
 CHANGED = "Someone changed this claim meanwhile, so it was not sent. Reload the page, then press Check and send again."
 TWICE = "Another press of Check and send came first. Reload the page to see the claim: nothing more to do if it is Sent."
 STALE = "TimestampMismatchError"     # the record was saved after the service read it
+BACK = "Have it sent back to Draft (a step in Actions), then press Check and send there."     # a claim at a state of the retailer's
 NO_STEP = ("WorkflowPermissionError", "WorkflowTransitionError")    # the retailer's own workflow does not let the app send
 
 
@@ -547,23 +555,28 @@ class Service:
 
     def claim_for(self, door, funding: dict, promo: dict, terms: dict, claim: dict, currency: str,
                   t: Clock) -> tuple[dict | None, str]:
-        """The funding's claim made in Draft, or worked out again while it is a Draft; a claim sent is left as sent."""
+        """The funding's claim made in Draft, or worked out again while it is a Draft; a claim sent is left as sent, and one
+        that waits in a step the retailer added as it was checked."""
         body = self.claim_body(funding, promo, terms, claim, currency)
         mine = door.rows(spf.CLAIM, ["name"], [["funding", "=", funding["name"]]], timeout=t.left())
         if mine:                          # one claim a funding: the press makes it once
             have = door.doc(spf.CLAIM, mine[0]["name"], timeout=t.left())
-            if have.get("workflow_state") not in (None, "", spf.DRAFT):
-                word = f"Its claim {have['name']} was sent, so it stays as sent"
-                if abs(spf._num(have.get("claim_amount")) - claim["claim_amount"]) >= 0.005:   # a late return, say
-                    word += (f" at {spf._money(spf._num(have.get('claim_amount')))} {currency}; the sales now give "
-                             f"{spf._money(claim['claim_amount'])} {currency}")
-                return have, word + ". "
-            if not have.get("checked_move") and not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
+            stands = abs(spf._num(have.get("claim_amount")) - claim["claim_amount"]) < 0.005       # else a late return, say
+            two = (f" at {spf._money(spf._num(have.get('claim_amount')))} {currency}; the sales now give "
+                   f"{spf._money(claim['claim_amount'])} {currency}")
+            if spf.finished(have):
+                return have, f"Its claim {have['name']} was sent, so it stays as sent{'' if stands else two}. "
+            if not spf.in_draft(have):    # it waits in a step of the retailer's: what was checked does not change behind them
+                return have, (f"Its claim {have['name']} is at {spf.state_words(have)}, so it stays"
+                              + (" as it is. " if stands else f"{two}. For the new figures, have it sent back to Draft (a step in "
+                                 "Actions), then press Work out again. "))
+            if not have.get("checked_move") and not have.get(spf.MARK) and not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
                 return have, f"Its claim {have['name']}: {spf._money(claim['claim_amount'])} {currency}, unchanged. "
             if t.rest() < SAVE_FROM:
                 raise TenantError("the press ran out of time")
             # 0.5: always without a mark: one a cut-off Check and send left, or one written since this press read the claim
-            door.update(spf.CLAIM, have["name"], {**body, "checked_move": None}, timeout=t.left(SAVE_S))
+            # (0.6: nor what an earlier send left, on a claim reopened since)
+            door.update(spf.CLAIM, have["name"], {**body, "checked_move": None, spf.MARK: None}, timeout=t.left(SAVE_S))
             was = spf._num(have.get("claim_amount"))        # an amount that moved says from what
             was = f" (it was {spf._money(was)})" if abs(was - claim["claim_amount"]) >= 0.005 else ""
             return have, f"Its claim {have['name']} worked out again: {spf._money(claim['claim_amount'])} {currency}{was}. "
@@ -575,22 +588,30 @@ class Service:
     def check_and_send(self, door, site: str, name: str, t: Clock) -> tuple[str, str]:
         """*Check and send* on the claim ``name``: worked out again, then sent when its amount did not move."""
         have = door.doc(spf.CLAIM, name, timeout=t.left())
-        if have.get("workflow_state") not in (None, "", spf.DRAFT):
-            return f"{name} is not in Draft: only a claim in Draft can be sent. Nothing changed.", "info"
+        if spf.finished(have):
+            again = "" if have["workflow_state"] in (spf.SENT, spf.AGREED) else f" If it was reopened since: {BACK[0].lower()}{BACK[1:]}"
+            return f"{name} was sent already, so it stays as sent. Nothing changed.{again}", "info"
         return self.work_out(door, site, have.get("funding") or "", t, send=have)
 
     def send_claim(self, door, funding: dict, have: dict, body: dict, new: dict, at: str, t: Clock) -> tuple[str, str]:
-        """``have`` (in Draft) against ``body``, what the sales and the terms give now: the same amount is sent, with its
+        """``have`` (not sent yet) against ``body``, what the sales and the terms give now: the same amount is sent, with its
         lines brought up to date (a claim at its cap keeps its amount when goods come back); another amount is written
-        and stays in Draft, for the buyer to look at. The funding's results follow the claim."""
+        and stays in Draft, for the buyer to look at. The funding's results follow the claim. In a step the retailer added
+        another amount, supplier or term is not what was checked: nothing is written, and the claim is to go back to Draft."""
         was, now = spf._num(have.get("claim_amount")), body["claim_amount"]
         cur = f" {body['currency']}" if body["currency"] else ""
         moved, fresh = abs(was - now) >= 0.005, spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",))
+        draft, at_state = spf.in_draft(have), spf.state_words(have)
+        if not draft and moved:
+            return (f"Not sent: this claim is at {at_state} with {spf._money(was)}{cur}, and it now comes to {spf._money(now)}{cur}. "
+                    + BACK, "warning")
+        if not draft and spf.changed(have, body, spf.CLAIM_TERMS, ()):
+            return f"Not sent: the supplier or the terms of the funding changed since this claim came to {at_state}. {BACK}", "warning"
         if t.rest() < SAVE_FROM:
             return LATE, "warning"
         try:
             if moved:
-                door.update(spf.CLAIM, have["name"], {**body, "checked_move": None, "modified": have.get("modified")},
+                door.update(spf.CLAIM, have["name"], {**body, "checked_move": None, spf.MARK: None, "modified": have.get("modified")},
                             timeout=t.left(SAVE_S))
             else:
                 self.move(door, have, body, t)
@@ -598,11 +619,15 @@ class Service:
             if e.kind == STALE:             # a double click: the other press sent the claim, or is about to
                 have = door.doc(spf.CLAIM, have["name"], timeout=max(min(t.rest(), READ_S), 1.0))
                 ours = str(have.get("modified_by") or "").lower().endswith(("@integration.example", "@integration.invalid"))
-                twice = have.get("workflow_state") == spf.SENT or (have.get("checked_move") and ours)
+                twice = spf.finished(have) or (have.get("checked_move") and ours)
                 return (TWICE, "info") if twice else (CHANGED, "warning")
-            if e.kind in NO_STEP:           # the retailer's administrator changed the workflow: their step sends it
-                return (f"The claim is right at {spf._money(now)}{cur}, but your own workflow for claims does not let this "
-                        "button send it. Take its next step under Actions.", "warning")
+            if e.kind in NO_STEP and draft:     # the retailer's administrator put a step of their own before Sent
+                return (f"Not sent yet: the claim is right at {spf._money(now)}{cur}, and your own workflow has a step before Sent. "
+                        "Have it taken under Actions, then press Check and send again.", "warning")
+            if e.kind in NO_STEP:               # a second step of theirs, or the app's own row still starts elsewhere
+                return (f"Not sent: the claim is right at {spf._money(now)}{cur}. If another step comes before Sent, have it taken "
+                        "under Actions, then press Check and send again. If none does, ask your administrator to start the Send "
+                        f"step at {at_state}.", "warning")
             raise
         # the claim is settled: the funding's figures follow it, and a save that fails leaves them to the next Work out
         status = spf.ENDED if funding.get("status") == spf.AGREED_TERMS else funding.get("status")
@@ -624,9 +649,9 @@ class Service:
         condition (the mark, and an installed app's own user the last saver) the site reads on the record as it was before
         the save. Each write carries ``modified``, so a press never writes over another save."""
         try:
-            marked = door.update(spf.CLAIM, have["name"], {**body, "checked_move": spf.SEND_MOVE, "modified": have.get("modified")},
+            marked = door.update(spf.CLAIM, have["name"], {**body, "checked_move": spf.SEND_MOVE, spf.MARK: None, "modified": have.get("modified")},
                                  timeout=t.left(SAVE_S))
-            door.update(spf.CLAIM, have["name"], {"workflow_state": spf.SENT, "checked_move": None,
+            door.update(spf.CLAIM, have["name"], {"workflow_state": spf.SENT, "checked_move": None, spf.MARK: spf.SENT_AS,
                                                   "modified": marked.get("modified")}, timeout=max(min(t.rest(), SAVE_S), 1.0))
         except TenantError as e:
             if e.kind != STALE:     # a save meanwhile left no mark of ours: a person is the last saver, Work out writes none

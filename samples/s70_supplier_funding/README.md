@@ -1,4 +1,4 @@
-# S70: Supplier-funded promotions (`pp_spf`)
+# S70: Promotion funding (`pp_spf`)
 
 This app works out supplier-funded promotions: who pays, the claim, and the results. In a grocery chain, suppliers pay for a large share of promotions. A supplier funds so much a unit sold, a share of the discount, or a fixed sum, often up to a cap. After each promotion, the retailer claims that money from the supplier. With this app, the funding is a record, **Promotion funding**, beside the promotion the retailer already made in iVendNext Desk. One press works out the promotion's results. Once the promotion has ended, the press also works out the **Supplier claim** that the buyer sends: by store and item, from what each sale gave on the promotion, with units returned taken off and the cap applied. The buyer's button, **Check and send**, works the claim out once more, so a claim never leaves on figures that the sales no longer give. A promotion of the retailer's own, which no supplier pays for, gets the same results with *The supplier pays* set to *Nothing (our own promotion)*, and never a claim.
 
@@ -23,6 +23,7 @@ What a partner usually changes:
 - **The results:** `spf.results_of` (units, units on the promotion, sales before tax, discount, funding, net cost, margin with funding, lift against as many days before, in words by `spf.lift_words`, the last like promotion as the forecast).
 - **The clash list:** `spf.clashes_of` (another active promotion on a funded item, at a shared store, on a shared day).
 - **Who sends and accepts the claim:** the *Check and send* button's `roles`, and the workflow in `manifest.json` (Purchase Manager presses **Agree** and reopens; only the app's service takes the step to *Sent*, right after its check). The retailer can change both in Desk, because the button and the workflow are records on their site. Leave the step to *Sent* with the app's role: a person who holds it sends unchecked figures.
+- **The steps:** a check before a claim is sent, or a state after it: the retailer's administrator adds either in the workflow's form ([the clicks](../../recipes/supplier_funding.md#when-the-retailer-changes-the-steps)).
 - **The statement:** the print *PP SPF Supplier claim* in `manifest.json`.
 - **The names:** the record types in `manifest.json`; `SPF_PREFIX` names them for the service.
 
@@ -32,8 +33,8 @@ More: the [recipe](../../recipes/supplier_funding.md).
 
 **The customer sets, in this order:**
 
-1. If the app is already on the site at an earlier version, **Update** on its card under *Your apps* in the App library. From a version before 0.5.0, the update asks you to agree to one new service, the one behind **Check and send**. *Work out* and its service stay on, and the fundings and claims are kept. If the retailer's administrator changed the claim's workflow, open it after the update. On either release, a buyers' role of the retailer's own goes on the *Check and send* button too (its **Retail Desk Action**), which comes with *Purchase Manager* alone. On release 26.12.0 the update writes the workflow as this version ships it: put that role back on **Agree**, **Reopen** and the states *Sent* and *Agreed*, but leave the step from *Draft* to *Sent* alone. From 27.1.0 an update keeps their workflow, and its unchecked step to *Sent*: give that step the role *PP SPF Integration* and the condition `doc.checked_move == "Send" and (doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))`.
-2. The role **PP SPF Promotions** for the promotions team (the install makes it with no user, and gives it the look-ups it needs: promotions, suppliers and items). Buyers keep the *Purchase Manager* role they have. Both open the app by typing *Promotion funding* in Desk's search bar.
+1. If the app is already on the site at an earlier version, **Update** on its card under *Your apps* in the App library. From a version before 0.5.0, the update asks you to agree to one new service, the one behind **Check and send**. *Work out* and its service stay on, and the fundings and claims are kept. If the retailer's administrator changed the claim's workflow, open it after the update. On either release, a buyers' role of the retailer's own goes on the *Check and send* button too (its **Retail Desk Action**), which comes with *Purchase Manager* alone. On release 26.12.0 an update from before 0.5.0 writes the workflow as the app ships it: put that role back on **Agree**, **Reopen** and the states *Sent* and *Agreed*, but leave the step to *Sent* with the app. An update from 0.5.0 leaves the workflow alone. From 27.1.0 every update keeps their workflow, so one from before 0.5.0 keeps its unchecked step to *Sent*: give that step the role *PP SPF Integration* and the condition `doc.checked_move == "Send" and (doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))`.
+2. The role **Promotions** (`PP SPF Promotions`) for the promotions team (the install makes it with no user, and gives it the look-ups it needs: promotions, suppliers and items). Buyers keep the *Purchase Manager* role they have. Both open the app by typing *Promotion funding* in Desk's search bar.
 3. On each promotion a supplier pays for, a **Promotion funding**: the promotion (with its start and end dates), the supplier, how the supplier pays and the rate, the cap if there is one, and the items the supplier funds (empty: every item on the promotion). Set **Status** to *Agreed* once the supplier has accepted the terms. On a promotion of your own that you want the results of, a Promotion funding with *The supplier pays* set to *Nothing (our own promotion)*: no supplier, status or cap.
 
    ![The supplier pays set to Nothing (our own promotion), with its help text](screenshots/03_own_promotion.png)
@@ -60,7 +61,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 ## Try it
 
 - In Desk, make a promotion on two items at two stores, with start and end dates that include today.
-- Make a *PP SPF Funding* on it: a supplier, *Per unit sold* at 1.50, a cap; set *Status* to *Agreed*.
+- Make a *Promotion funding* on it: a supplier, *Per unit sold* at 1.50, a cap; set *Status* to *Agreed*.
 - Ring a few sales of those items at the till, and return one.
 - Press **Work out**: the units, sales, discount and funding so far, and any other promotion on those items.
 - Close the till day. The day after the promotion's last day, press again: the claim, by store and item, the returned unit taken off, the cap applied.
@@ -84,6 +85,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - A press that cannot finish its reads in the time Desk waits writes nothing and says so: press again.
 - The app words each refusal (the app's user, its role) with what to check.
 - A press never changes a claim sent to the supplier: the buyer reopens it first. The app does not take a return made after the claim was sent off the claim; *Work out* on the funding says what the sales give now.
+- **A claim that waits in a step the retailer added** changes only in *Draft*. **Work out** and **Check and send** name the state, the two amounts and the way back.
 - **Check and send** writes twice: the checked figures with a hidden mark (`checked_move`), then the step to *Sent*, which only the mark and the app's own user open. A press cut off between the two leaves the claim in *Draft*: press again.
 
 ## What it does not do
@@ -96,6 +98,14 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
 
 ## Versions
+
+### 0.6.0
+
+- **A retailer's own step before *Sent*.** An administrator can add one, for example *Area manager checked*. Until now a claim that waited there could never be sent: only **Check and send** sends a claim, and the button was on a draft alone. Now the button sends the claim from the state that the retailer's own step leads to, and on a draft it says that another step comes first.
+- **The amount that was checked is the amount that is sent.** Goods returned, a late sale, or a new rate, cap or supplier while the claim waits holds it. The answer gives both amounts and nothing on the claim is written: it goes back to *Draft*, is worked out and checked again. As before, a claim whose amount stays the same (at its cap, or for a fixed sum) is sent with its lines brought up to date. **Work out** on the funding no longer says that a waiting claim *was sent*.
+- **A step after *Sent*,** for example *Part paid*, leaves the claim sent, by a hidden mark (`finished_as`) that the service writes as it sends. The statement of a claim that waits says *Not yet sent to the supplier*.
+- **The app is now called *Promotion funding*,** and its role for the promotions team reads *Promotions*. Its id, prefix, addresses and record types stay.
+- The workflow, the two services, the lock and the app's rights are as they were in 0.5.0, so an update from it keeps the retailer's steps and a claim that waits at one. **Check and send** sends it once the workflow's *Send* row starts at that step: the administrator moves the row ([step 4](../../recipes/supplier_funding.md#when-the-retailer-changes-the-steps)), which the README of 0.5 said to leave alone. A claim that was already moved past *Sent* before the update has no mark: it stays sent, so do not press its button or send it back. The change test is `tests/test_retailer_steps.py`.
 
 ### 0.5.1
 
