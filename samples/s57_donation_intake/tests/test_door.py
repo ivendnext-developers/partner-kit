@@ -56,7 +56,9 @@ class DoorTest(unittest.TestCase):
 
     def test_no_receipt_yet_lists_the_donors_waiting_oldest_first(self):
         r = REPORTS[f"{P} No receipt yet"]
-        self.assertEqual(r["filters"], [["workflow_state", "=", f"{P} Received"], ["receipt", "=", "Wanted"]])
+        # every donation not finished, a step of the retailer's own included, never Received alone (test_retailer_steps)
+        self.assertEqual(r["filters"], [["workflow_state", "not in", [f"{P} Receipt given", f"{P} Cancelled"]],
+                                        ["finished_as", "is", "not set"], ["receipt", "=", "Wanted"]])
         self.assertEqual(r["order_by"], "received_on asc")
         self.assertLessEqual(set(r["columns"]) - {"name"}, set(F))
 

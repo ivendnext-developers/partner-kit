@@ -72,8 +72,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_no_tick_box_the_receipt_reads_the_step(self):
         # read-only is the browser's rule only (the API sets a box) and Desk's Duplicate copies a box but never the
-        # workflow's own step (no_copy): so nothing here is a tick, and the receipt reads the step
-        self.assertFalse([s["state"] for s in WF["states"] if "update_field" in s])
+        # workflow's own step, nor the mark it writes (no_copy, test_retailer_steps): so nothing here is a tick
         self.assertFalse([n for n, x in fields(DONATION).items() if x["fieldtype"] == "Check"])
         html = PF["html"]
         self.assertIn('state.endswith(" Cancelled")', html)
@@ -92,7 +91,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(set(LOCK["states"]), {f"{P} Receipt given", f"{P} Cancelled"})
         # the customer's own name is fetched again at each save: locking it would refuse every later save after the
         # customer is renamed, so the customer link is locked and the name follows the customer (README, bounds)
-        printed = set(re.findall(r"\bdoc\.(\w+)", PF["html"])) - {"get_formatted", "name", "workflow_state", "customer_name", "store_name"}
+        printed = set(re.findall(r"\bdoc\.(\w+)", PF["html"])) - {"get_formatted", "name", "workflow_state", "finished_as", "customer_name", "store_name"}
         self.assertLessEqual(printed | {"goods", "customer"}, set(LOCK["locked_fields"]))
         self.assertNotIn("customer_name", LOCK["locked_fields"])
         self.assertEqual(fields(DONATION)["store_name"]["fetch_from"], "store.warehouse_name")
@@ -116,7 +115,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_donations_lists_those_not_cancelled_newest_first(self):
         r = MANIFEST["reports"][0]
-        self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]), (DONATION, [["workflow_state", "!=", f"{P} Cancelled"]], "received_on desc"))
+        self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]), (DONATION, [["workflow_state", "!=", f"{P} Cancelled"], ["finished_as", "!=", "Cancelled"]], "received_on desc"))
         self.assertLessEqual(set(r["columns"]) - {"name"}, set(fields(DONATION)))
         # a Check the report filters on is never a standard filter: Desk turns the saved filter into the unticked box and
         # drops it (runs 11 and 20)
@@ -190,6 +189,7 @@ class ManifestTest(unittest.TestCase):
         (en,) = [t["words"] for t in m["translations"] if t["language"] == "en"]
         self.assertEqual(sorted(n for n in names if n.startswith(m["prefix"]) and n not in en), [])
         self.assertTrue(all(w and not w.startswith(m["prefix"]) for w in en.values()))
+        self.assertEqual(en[m["prefix"]], m["title"])     # the heading of the app's own menu in Desk
 
 
 if __name__ == "__main__":
