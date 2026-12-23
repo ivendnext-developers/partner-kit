@@ -74,7 +74,7 @@ class ServiceTest(unittest.TestCase):
         sales = [c for c in self.shop.calls if c[0] == "rows" and c[1] == "POS Invoice" and c[3]]
         self.assertEqual(len(sales), 4)
         for c in sales:
-            self.assertIn(["customer", "not in", ["Walk-in", "Walk-in B"]], c[2])
+            self.assertIn(["customer", "not in", ["Cash D", "Walk-in", "Walk-in B"]], c[2])
             self.assertIn(["docstatus", "=", 1], c[2])
         since = sorted(f[2] for c in sales for f in c[2] if f[0] == "posting_date")
         self.assertEqual(since, ["2025-12-16", "2025-12-16", "2026-09-17", "2026-09-17"])
@@ -83,6 +83,104 @@ class ServiceTest(unittest.TestCase):
         self.run_pass()
         self.assertFalse([w for w in self.shop.writes[before:] if w[1] == seg.ACTIVITY])
         self.assertFalse([c for c in self.shop.calls if c[0] == "rows" and c[1] == "POS Invoice"])
+
+    def test_a_stores_own_walk_in_customer_is_left_out_and_one_already_on_a_list_leaves_it_paused_too(self):
+        s = self.shop
+        s.customer("Cash D")
+        s.sale("D-1", "Cash D", "2026-12-09", 70.0, till="Till D")
+        s.sale("D-2", "C3", "2026-12-09", 40.0, till="Till D")          # a named customer at the same store
+        s.no_warehouse_right = True                                       # not updated yet: as before
+        active, paused = s.segment("Everyone"), s.segment("Kept")
+        self.run_pass()
+        self.assertEqual(s.members(active), ["C1", "C2", "C3", "Cash D"])
+        s.records[paused]["workflow_state"] = seg.PAUSED
+        s.no_warehouse_right = False
+        self.next_night()
+        self.assertEqual(sorted(s.activity()), ["C1", "C2", "C3"])
+        self.assertEqual((s.members(active), s.members(paused)), (["C1", "C2", "C3"], ["C1", "C2", "C3"]))
+        self.assertEqual((s.records[paused]["size_now"], s.records[active]["size_now"]), (3, 3))       # what each list says it holds
+        self.assertEqual(s.activity()["C3"]["visits_90"], 1)
+        asked = [c for c in s.calls if c[1] == "Warehouse"]
+        self.assertEqual([c[2] for c in asked], [[["custom_cash_customer", "is", "set"]]] * 2)
+
+    def test_an_activity_that_could_not_be_deleted_is_asked_for_again_at_the_next_pass(self):
+        s = self.shop
+        active = s.segment("Everyone")
+        self.run_pass()
+        s.customers["C2"]["disabled"] = 1                                   # the till's erase
+        row = s.activity()["C2"]["name"]
+        s.refuse.add(row)
+        self.assertEqual(self.next_night()["night"], "1 still to write")
+        s.refuse.clear()
+        self.assertEqual(self.run_pass()["night"], "done")
+        self.assertEqual((sorted(s.activity()), s.members(active)), (["C1", "C3"], ["C1", "C3"]))
+
+    def test_a_warehouse_read_that_fails_stops_the_night_and_never_reads_as_no_walk_in(self):
+        rows = self.shop.rows
+
+        def slow(doctype, *a, **k):
+            if doctype == "Warehouse":
+                raise app.TenantError("GET Warehouse -> TimeoutError")
+            return rows(doctype, *a, **k)
+        self.shop.rows = slow
+        self.assertIn("error", self.run_pass())
+        self.assertEqual((self.shop.activity(), self.shop.settings["worked_out_on"]), ({}, None))
+
+    def test_an_order_cancelled_whole_is_no_visit_and_gives_back_the_last_visit_before_it(self):
+        s = self.shop
+        often = s.segment("Often", by_visits=1, visits_period="365 days", visits_min=4)
+        s.sale("O1", "C2", "2026-12-14", 90.0, till="Till B", mode="Order")
+        s.customer("C4"), s.customer("C5")
+        s.sale("O4", "C4", "2026-12-14", 60.0, mode="Order")                  # C4 never bought anything else
+        s.sale("S5", "C5", "2025-11-01", 20.0)                                # C5's last sale is over a year old
+        s.sale("O5", "C5", "2026-12-14", 60.0, mode="Order")
+        s.sale("O3", "C3", "2026-12-14", 100.0, mode="Order")
+        self.run_pass()
+        act = s.activity()
+        self.assertEqual([(act[c]["visits_90"], act[c]["last_visit"]) for c in ("C2", "C4", "C5", "C3")],
+                         [(4, "2026-12-14"), (1, "2026-12-14"), (1, "2026-12-14"), (1, "2026-12-14")])
+        self.assertEqual(s.members(often), ["C1", "C2"])
+        s.cancel("X1", "O1", "2026-12-15", 90.0)
+        s.cancel("X4", "O4", "2026-12-15", 60.0)
+        s.cancel("X5", "O5", "2026-12-15", 60.0)
+        s.cancel("X3", "O3", "2026-12-15", 40.0)                              # in part: 60.00 of it was handed over
+        self.next_night()
+        act = s.activity()
+        self.assertEqual({k: act["C2"][k] for k in ("visits_90", "visits_365", "spend_90", "last_visit", "home_store")},
+                         {"visits_90": 3, "visits_365": 3, "spend_90": 80.0, "last_visit": "2026-12-01", "home_store": "Store A"})
+        self.assertNotIn("C4", act)                                           # the order was all there was
+        self.assertEqual((act["C5"]["visits_365"], act["C5"]["spend_365"], act["C5"]["last_visit"]), (0, 0, "2025-11-01"))
+        self.assertEqual((act["C3"]["visits_90"], act["C3"]["spend_90"], act["C3"]["last_visit"]), (1, 60.0, "2026-12-14"))
+        self.assertEqual(s.members(often), ["C1"])
+        before = len(s.writes)
+        self.next_night()
+        self.assertEqual([w for w in s.writes[before:] if w[1] == seg.ACTIVITY], [])
+
+    def test_an_order_changed_and_then_cancelled_is_no_visit_either(self):
+        s = self.shop
+        s.sale("O1", "C2", "2026-12-14", 90.0, mode="Order")
+        s.sale("O2", "C2", "2026-12-15", 120.0, mode="Order", changes="O1")
+        s.cancel("X2", "O2", "2026-12-15", 120.0)
+        self.run_pass()
+        act = s.activity()["C2"]
+        self.assertEqual((act["visits_90"], act["spend_90"], act["last_visit"]), (3, 80.0, "2026-12-01"))
+
+    def test_an_order_with_a_line_cancelled_and_then_changed_counts_at_its_last_value(self):
+        s = self.shop
+        s.sale("O1", "C2", "2026-12-14", 100.0, mode="Order")
+        s.cancel("X1", "O1", "2026-12-14", 40.0)                              # one line, in Desk
+        s.sale("O2", "C2", "2026-12-15", 60.0, mode="Order", changes="O1")
+        self.run_pass()
+        act = s.activity()["C2"]
+        self.assertEqual((act["visits_90"], act["spend_90"], act["last_visit"]), (4, 140.0, "2026-12-15"))
+
+    def test_an_order_from_before_the_period_and_cancelled_in_it_takes_nothing_off_the_period(self):
+        s = self.shop
+        s.sale("O1", "C2", "2026-09-10", 90.0, mode="Order")                  # 97 days ago; cancelled 50 days ago
+        s.cancel("X1", "O1", "2026-10-27", 90.0)
+        self.run_pass()
+        act = s.activity()["C2"]
+        self.assertEqual((act["visits_90"], act["spend_90"], act["visits_365"], act["spend_365"]), (3, 80.0, 3, 80.0))
 
     def test_an_active_segment_gets_its_members_within_the_pass_and_a_change_of_its_figures_moves_them(self):
         s = self.shop.segment("Lapsing regulars", by_visits=1, visits_period="365 days", visits_min=6,

@@ -49,6 +49,143 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.run_pass("2026-12-02")["made"], 0)           # read again: nothing new written
         self.assertEqual([w for w in self.shop.writes if w[0] == "insert"], [w for w in self.shop.writes][:1])
 
+    def test_a_stores_own_walk_in_customer_gets_no_record_and_one_already_open_closes(self):
+        s = self.shop
+        s.not_updated = True                                                  # as listed: the till's own customer alone is known
+        s.sale("S1", "Cash B", "2026-11-17", [("PILLS", 1)], store="Store B")
+        s.sale("S2", "C1", "2026-11-17", [("PILLS", 1)], store="Store B")   # a named customer beside it
+        s.sale("S3", "Cash B", "2026-11-16", [("LENS-2.00", 1)], store="Store B")
+        self.run_pass("2026-12-15")
+        due = s.due()
+        self.assertEqual({k: r["workflow_state"] for k, r in due.items()},
+                         {("Cash B", "PILLS"): rpt.DUE_STATE, ("C1", "PILLS"): rpt.DUE_STATE, ("Cash B", "LENS-2.00"): rpt.WAITING})
+        s.not_updated = False
+        s.sale("S4", "Cash B", "2026-12-15", [("PILLS", 1)], store="Store B")
+        out = self.run_pass("2026-12-15", 14)
+        self.assertEqual({k: (r["workflow_state"], r.get("closed_why")) for k, r in s.due().items()},
+                         {("Cash B", "PILLS"): (rpt.CLOSED, rpt.WALK_IN), ("Cash B", "LENS-2.00"): (rpt.CLOSED, rpt.WALK_IN),
+                          ("C1", "PILLS"): (rpt.DUE_STATE, None)})
+        self.assertEqual((out["walk_ins"], out["failed"], out["made"]), (2, 0, 0))
+        s.writes.clear()
+        self.run_pass("2026-12-15", 15)
+        self.assertEqual(s.writes, [])                                        # closed once
+        self.assertEqual({tuple(map(tuple, c[2])) for c in s.calls if c[1] == "Warehouse"}, {(("custom_cash_customer", "is", "set"),)})
+
+    def test_a_walk_in_customers_record_already_on_a_reminder_stays_as_it_is(self):
+        s = self.shop
+        s.not_updated = True
+        s.purposes[rpt.PURPOSE]["needs_no_consent"] = 1
+        s.customer("Cash B", phone="+1 555 0199")
+        s.sale("S1", "Cash B", "2026-11-17", [("PILLS", 1)], store="Store B")
+        self.run_pass("2026-12-15")
+        self.assertEqual(len(s.reminders()), 1)                               # the fault: a message for nobody
+        was = dict(s.due()[("Cash B", "PILLS")])
+        s.not_updated = False
+        self.run_pass("2026-12-15", 14)
+        self.assertEqual((s.due()[("Cash B", "PILLS")], len(s.reminders())), (was, 1))
+
+    def test_a_walk_in_whose_record_the_site_would_not_close_gets_no_reminder(self):
+        s = self.shop
+        s.not_updated = True
+        s.sale("S1", "Cash B", "2026-11-17", [("PILLS", 1)], store="Store B")
+        s.customer("Cash B", phone="+1 555 0199")
+        s.consent("Cash B", "SMS")
+        self.run_pass("2026-12-15", 6)                                        # Due, before the reminders' hours
+        s.not_updated = False
+        s.refuse.add(s.due()[("Cash B", "PILLS")]["name"])
+        self.assertEqual(self.run_pass("2026-12-15", 10)["failed"], 1)
+        self.assertEqual(s.reminders(), [])
+
+    def test_a_warehouse_read_that_fails_stops_the_pass_and_never_reads_as_no_walk_in(self):
+        rows = self.shop.rows
+
+        def slow(doctype, *a, **k):
+            if doctype == "Warehouse":
+                raise app.TenantError("GET Warehouse -> TimeoutError")
+            return rows(doctype, *a, **k)
+        self.shop.rows = slow
+        with self.assertRaises(app.TenantError):
+            self.run_pass("2026-12-15")
+        self.assertEqual(self.shop.writes, [])
+
+    def test_an_order_changed_to_another_item_closes_the_first_items_record(self):
+        s = self.shop
+        s.sale("O1", "C1", "2026-11-17", [("PILLS", 1), ("LENS-2.00", 1)], mode="Order")
+        s.consent("C1", "SMS")
+        self.run_pass("2026-12-14")                                           # PILLS is due on the 17th: on a reminder
+        s.sale("O2", "C1", "2026-12-14", [("SOAP", 1), ("LENS-2.00", 2)], time="12:00:00", mode="Order", changes="O1")
+        out = self.run_pass("2026-12-14", 14)
+        due = s.due()
+        self.assertEqual([due[("C1", "PILLS")].get(k) for k in ("workflow_state", "closed_why", "last_sale")], [rpt.CLOSED, rpt.CHANGED, "O1"])
+        self.assertEqual([due[("C1", "LENS-2.00")].get(k) for k in ("workflow_state", "closed_why", "last_sale", "units")],
+                         [rpt.WAITING, "", "O2", 2.0])                       # the item the new order still holds
+        self.assertEqual((out["changed"], out["failed"], len(s.reminders())), (1, 0, 1))
+        s.sale("S3", "C1", "2026-12-15", [("PILLS", 1)])                     # bought after all: it starts again
+        self.run_pass("2026-12-16")
+        self.assertEqual([due[("C1", "PILLS")].get(k) for k in ("workflow_state", "closed_why", "last_sale")], [rpt.WAITING, "", "S3"])
+
+    def test_an_order_changed_before_the_pass_makes_no_record_for_the_item_it_lost(self):
+        s = self.shop
+        s.sale("O1", "C1", "2026-12-14", [("PILLS", 1)], mode="Order")
+        s.sale("O2", "C1", "2026-12-14", [("LENS-2.00", 1)], time="12:00:00", mode="Order", changes="O1")
+        self.run_pass("2026-12-14", 14)
+        self.assertEqual({k: r["last_sale"] for k, r in s.due().items()}, {("C1", "LENS-2.00"): "O2"})
+
+    def test_an_item_marked_today_makes_no_record_of_an_order_changed_weeks_ago_on_a_site_not_updated_too(self):
+        s = self.shop
+        s.not_updated = True
+        s.consent("C1", "SMS")
+        s.sale("S0", "C1", "2026-12-14", [("PILLS", 1)])                     # the reads of the changes start a week before this one
+        self.run_pass("2026-12-15", 10)
+        s.item("SALVE", 0)
+        s.sale("O1", "C1", "2026-11-17", [("SALVE", 1)], mode="Order")
+        s.sale("O2", "C1", "2026-11-17", [("SOAP", 1)], time="12:00:00", mode="Order", changes="O1")
+        s.items[-1][rpt.field()] = 30
+        self.run_pass("2026-12-15", 11)
+        self.assertEqual((sorted(s.due()), s.reminders()), ([("C1", "PILLS")], []))
+
+    def test_an_order_changed_long_ago_is_found_by_the_nights_pass_once_the_site_is_updated(self):
+        s = self.shop
+        s.not_updated = True
+        s.sale("O1", "C1", "2026-10-01", [("LENS-2.00", 1)], mode="Order")
+        self.run_pass("2026-10-01", 14)
+        s.sale("O2", "C1", "2026-10-02", [("SOAP", 1)], mode="Order", changes="O1")
+        s.customer("C2")
+        s.sale("S2", "C2", "2026-12-14", [("PILLS", 1)])                     # the reads start a week before the newest sale
+        self.assertEqual(self.run_pass("2026-12-15", 2)["failed"], 0)         # not updated: the record stays, nothing refused
+        r = s.due()[("C1", "LENS-2.00")]
+        self.assertEqual(r["workflow_state"], rpt.WAITING)
+        s.not_updated = False
+        self.run_pass("2026-12-15", 14)
+        self.assertEqual(r["workflow_state"], rpt.WAITING)
+        self.run_pass("2026-12-16", 2)
+        self.assertEqual((r["workflow_state"], r["closed_why"]), (rpt.CLOSED, rpt.CHANGED))
+
+    def test_a_record_whose_newer_order_was_refused_waits_for_the_next_pass_and_is_never_closed(self):
+        s = self.shop
+        s.sale("O1", "C1", "2026-12-14", [("PILLS", 1)], mode="Order")
+        self.run_pass("2026-12-14", 11)
+        r = s.due()[("C1", "PILLS")]
+        s.sale("O2", "C1", "2026-12-14", [("PILLS", 3)], time="12:00:00", mode="Order", changes="O1")
+        s.fail_write = (lambda b: b.get("last_sale") == "O2", app.TenantError("PUT -> TimeoutError"))
+        self.run_pass("2026-12-14", 14)
+        self.assertEqual((r["workflow_state"], r["last_sale"]), (rpt.WAITING, "O1"))
+        self.run_pass("2026-12-14", 15)
+        self.assertEqual((r["workflow_state"], r["last_sale"], r["units"]), (rpt.WAITING, "O2", 3.0))
+
+    def test_a_record_at_a_step_the_retailer_added_closes_at_night_where_the_step_has_the_apps_close(self):
+        s = self.shop
+        s.added = {("Called", rpt.CLOSED): "Close"}
+        s.sale("O1", "C1", "2026-12-14", [("PILLS", 1)], mode="Order")
+        self.run_pass("2026-12-14", 11)
+        r = s.due()[("C1", "PILLS")]
+        r["workflow_state"] = "Called"
+        s.sale("O2", "C1", "2026-12-14", [("SOAP", 1)], time="12:00:00", mode="Order", changes="O1")
+        self.run_pass("2026-12-14", 14)
+        self.assertEqual(r["workflow_state"], "Called")
+        self.run_pass("2026-12-15", 2)
+        self.assertEqual((r["workflow_state"], r["closed_why"]), (rpt.CLOSED, rpt.CHANGED))
+
     def test_a_variant_takes_its_templates_days(self):
         self.shop.sale("S1", "C1", "2026-12-01", [("LENS-2.00", 1)])
         self.run_pass("2026-12-02")
@@ -180,7 +317,7 @@ class ServiceTest(unittest.TestCase):
         self.run_pass("2026-12-02")
         first = [c for c in self.shop.calls if c[0] == "rows" and c[1] == "POS Invoice"]
         self.assertIn(["posting_date", ">=", "2026-06-05"], first[0][2])
-        self.assertIn(["customer", "not in", ["Walk-in"]], first[0][2])
+        self.assertIn(["customer", "not in", ["Cash B", "Walk-in"]], first[0][2])
         self.shop.calls.clear()
         self.run_pass("2026-12-03")
         sales = [c for c in self.shop.calls if c[0] == "rows" and c[1] == "POS Invoice"]
@@ -366,6 +503,8 @@ class ServiceTest(unittest.TestCase):
             s.customer(f"عميل المتجر الكبير رقم {i:03}", phone="+1 555 0101")
             s.sale(f"ACC-PSINV-2026-{i:05}", f"عميل المتجر الكبير رقم {i:03}", "2026-11-17", [(codes[i % 50], 1)])
             s.sale(f"ACC-PSINV-RET-{i:05}", f"عميل المتجر الكبير رقم {i:03}", "2026-11-18", [("SOAP", 1)])
+        for i in range(150):                                              # and 150 orders changed at the till in the week
+            s.sale(f"ACC-PSINV-ORD-{i:05}", "C1", "2026-12-14", [("SOAP", 1)], mode="Order", changes=f"ACC-PSINV-OLD-{i:05}")
         s.consent("C1", "SMS")
         door, read = app.Tenant("https://shop.example", "k", "s"), s.rows
 

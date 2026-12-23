@@ -192,19 +192,6 @@ class FreshShop(F.Shop):
                 if self._match(r, filters):
                     out.append({f: r.get(f) for f in fields})
             return out[:limit]
-        if doctype == "Stock Entry" and any(f.startswith("items.") for f in fields):
-            self.calls.append(("rows", doctype, json.loads(json.dumps(filters)), group_by))
-            out = []
-            for e in self.db.get(doctype, {}).values():
-                if self._match(e, filters):
-                    for r in e["items"]:
-                        row = {}
-                        for f in fields:
-                            src, _, alias = f.partition(" as ")
-                            v = r.get(src.split(".", 1)[1]) if src.startswith("items.") else e.get(src)
-                            row[alias or src] = v
-                        out.append(row)
-            return out[:limit]
         return super().rows(doctype, fields, filters, limit, start, order_by, group_by)
 
 
@@ -287,7 +274,7 @@ class Board(Fresh):
 class Made(Fresh):
     def test_a_batch_is_the_engines_manufacture_at_its_ingredients_cost(self):
         a = self.call("/pst/make", worker="Dee", item="LOAF", qty=10, req="make-0001")
-        self.assertEqual((a["state"], a["what"], a["value"]), ("posted", "made", 9.0))
+        self.assertEqual((a["state"], a["what"], self.shop.db["Stock Entry"][a["entry"]]["total_incoming_value"]), ("posted", "made", 9.0))
         (e,) = self.entries("Manufacture")
         self.assertEqual((e["bom_no"], e["fg_completed_qty"], e["docstatus"]), ("BOM-LOAF-001", 10, 1))
         self.assertEqual((e[pst.FIELD_STATION], e[pst.FIELD_REQ]), ("PST-S-00003", "make-0001"))
@@ -371,7 +358,7 @@ class Wasted(Fresh):
     def test_waste_is_a_material_issue_whose_type_is_the_reason(self):
         self.call("/pst/make", worker="Dee", item="LOAF", qty=10, req="make-0101")
         a = self.call("/pst/waste", worker="Dee", item="LOAF", qty=2, reason="Expired", req="waste-0001")
-        self.assertEqual((a["state"], a["what"], a["value"], a["reason"]), ("posted", "wasted", 1.8, "Expired"))
+        self.assertEqual((a["state"], a["what"], self.shop.db["Stock Entry"][a["entry"]]["total_outgoing_value"], a["reason"]), ("posted", "wasted", 1.8, "Expired"))
         (e,) = self.entries("Material Issue")
         self.assertEqual((e["stock_entry_type"], e[pst.FIELD_STATION]), ("Expired", "PST-S-00003"))
         self.assertEqual(self.shop.stock[("LOAF", BAKERY)], 8)
@@ -393,7 +380,7 @@ class CutV15(Fresh):
 
     def test_the_cuts_add_up_to_the_carcass_cost_exactly_split_by_weight_times_price(self):
         a = self.cut()
-        self.assertEqual((a["state"], a["what"], a["value"], a["no_value"]), ("posted", "cut", 500.0, ["Bone"]))
+        self.assertEqual((a["state"], a["what"], self.shop.db["Stock Entry"][a["entry"]]["total_incoming_value"], a["no_value"]), ("posted", "cut", 500.0, ["Bone"]))
         (e,) = self.entries("Repack")
         self.assertEqual((e["docstatus"], e["value_difference"]), (1, 0))
         amt = {r["item_code"]: r["basic_amount"] for r in e["items"] if r.get("t_warehouse")}
@@ -483,7 +470,7 @@ class CutV16(CutV15):
 
     def test_the_cuts_add_up_to_the_carcass_cost_exactly_split_by_weight_times_price(self):
         a = self.cut()
-        self.assertEqual((a["state"], a["value"]), ("posted", 500.0))
+        self.assertEqual((a["state"], self.shop.db["Stock Entry"][a["entry"]]["total_incoming_value"]), ("posted", 500.0))
         (e,) = self.entries("Manufacture")
         self.assertEqual((e["bom_no"], e["fg_completed_qty"], e["docstatus"]), ("BOM-RIB-001", 40, 1))
         self.assertFalse(any(r.get("set_basic_rate_manually") for r in e["items"]))     # the engine splits it
@@ -534,6 +521,20 @@ class CutV16(CutV15):
                               {"FOREQ": "Kg", "RIBEYE": "Kg", "BRISKET": "Kg", "BONE": "Kg"})
         row = next(r for r in e["items"] if r["item_code"] == "BRISKET")
         self.assertEqual((row["set_basic_rate_manually"], row["basic_rate"]), (1, 2.0))
+
+    def test_a_manual_rows_rate_is_read_for_that_row_alone(self):
+        """The brisket's rate is set by hand, 70.00 for 35 Kg; the bone's is not: its cost never leaves the site."""
+        brisket, bone = self.shop.db["BOM"]["BOM-RIB-001"]["secondary_items"]
+        brisket.update(valuation_type="Manual", base_cost=70.0, cost=70.0)
+        bone.update(base_cost=12.0, cost=12.0)
+        seen, rows = [], self.shop.rows
+        self.shop.rows = lambda *a, **k: [seen.append(r) or r for r in rows(*a, **k)]
+        self.assertEqual(self.cut()["state"], "posted")
+        (e,) = self.entries("Manufacture")
+        row = next(r for r in e["items"] if r["item_code"] == "BRISKET")
+        self.assertEqual((row["set_basic_rate_manually"], row["valuation_type"]), (1, "Manual"))
+        self.assertEqual(next(b for b in self.svc.boms(self.shop, F.SITE, ["BOM-RIB-001"]).values())["secondary_items"][0]["base_cost"], 70.0)
+        self.assertEqual([r.get("base_cost") for r in seen if "base_cost" in r], [70.0])
 
     def test_a_recipe_with_a_process_loss_gets_the_batch_the_engine_checks(self):
         b = dict(self.shop.db["BOM"]["BOM-RIB-001"], process_loss_percentage=10)
@@ -694,13 +695,43 @@ class Day(Fresh):
         W = "2026-10-28"
         back = {"transaction_mode": "Sale Return", "custom_original_transaction_mode": "Sale", "pos_invoice_item": "row-0"}
         paid = dict(back, custom_original_transaction_mode="FulFillment")
-        out = {"transaction_mode": "Delivery", "custom_original_transaction_mode": "FulFillment", "pos_invoice_item": "row-0"}
+        out = {"transaction_mode": "Delivery", "custom_original_transaction_mode": "FulFillment", "pos_invoice_item": "row-0",
+               "header": {"custom_deliver_against": "SALE-0"}}
         self.assertEqual(self.planned((W, 8, {}), (W, -4, back)), 1)
         later = {"transaction_mode": "FulFillment"}
         self.assertEqual(self.planned((W, 4, later), (W, 8, {}), (W, -4, paid)), 2)           # paid, given back, never left
         self.assertEqual(self.planned((W, 4, later), (W, 4, out), (W, 8, {}), (W, -4, paid)), 2)     # collected, then returned
-        gone = dict(out, header={"docstatus": 2})                                        # its hand-over canceled: never left
+        gone = dict(out, header={"docstatus": 2, "custom_deliver_against": "SALE-0"})                                        # its hand-over canceled: never left
         self.assertEqual(self.planned((W, 4, later), (W, 4, gone), (W, 8, {}), (W, -4, paid)), 2)
+        asked = [c[2] for c in self.shop.calls if c[1] == app.TILL and any(f[-3] == "pos_invoice_item" for f in c[2])]
+        self.assertEqual(asked, [])                                     # by its sale: a site keeps no index on the row it hands over
+
+    def test_a_part_that_is_not_stocked_is_asked_for_by_the_recipe_its_line_names(self):
+        """The loaf's cream is not stocked and has no default recipe: its line names one, 1 Kg of it from 2 Kg of sugar."""
+        self.shop.put("Item", "CREAM", item_name="Cream", item_group="Ingredients", stock_uom="Kg", is_stock_item=0, default_bom="", disabled=0)
+        self.shop.put("Item", "SUGAR", item_name="Sugar", item_group="Ingredients", stock_uom="Kg", is_stock_item=1, default_bom="", disabled=0)
+        self.shop.put("BOM", "BOM-CREAM-002", item="CREAM", quantity=1, docstatus=1, is_active=1, scrap_items=[], items=[{"item_code": "SUGAR", "stock_qty": 2, "stock_uom": "Kg"}])
+        self.shop.db["BOM"]["BOM-LOAF-001"]["items"][1] = {"item_code": "CREAM", "stock_qty": 1, "stock_uom": "Kg", "bom_no": "BOM-CREAM-002"}
+        self.shop.stock[("FLOUR", BAKERY)] = 0
+        self.press("PST-D-00001", {"needed_by": "2026-11-05"})                       # 10 loaves
+        (mr,) = self.shop.db["Material Request"].values()
+        self.assertEqual({r["item_code"]: r["qty"] for r in mr["items"]}, {"FLOUR": 5.0, "SUGAR": 2.0})
+
+    def test_no_recipe_and_no_stock_entry_is_opened_whole(self):
+        """Opened whole, each brings every item's cost. Named fields alone, and no cost among them."""
+        self.shop.stock[("FLOUR", BAKERY)] = 99
+        self.call("/pst/make", worker="Dee", item="LOAF", qty=6, req="make-0501")
+        self.call("/pst/make", worker="Dee", item="LOAF", qty=6, req="make-0501")          # its answer lost: found again
+        self.call("/pst/waste", worker="Dee", item="LOAF", qty=1, reason="Expired", req="waste-0501")
+        self.call("/pst/waste", worker="Dee", item="LOAF", qty=1, reason="Expired", req="waste-0501")
+        self.shop.stock[("FLOUR", BAKERY)] = 0
+        self.press("PST-D-00001", {"needed_by": "2026-11-05"})
+        self.assertEqual(len(self.shop.db["Stock Entry"]), 2)
+        opened = [c for c in self.shop.calls if c[0] == "doc" and c[1] in ("BOM", "Stock Entry")]
+        self.assertEqual(len(opened), 2, opened)                        # each new entry's own answer (the stand-in's), never a read
+        cost = {f.split(" as ")[0] for t, fields in self.shop.asked if t in ("BOM", "Stock Entry") for f in fields if any(
+            w in f for w in ("cost", "rate", "amount", "valuation", "price", "*"))}
+        self.assertEqual(cost, {f"secondary_items.{f}" for f in ("cost_allocation_per", "valuation_type")})
 
     def test_a_requisition_works_the_day_out_again(self):
         self.press("PST-D-00001")                                                      # 10 loaves to make
@@ -762,9 +793,9 @@ class Day(Fresh):
         return (day, BAKERY, item, qty, dict({"transaction_mode": "Delivery", "custom_original_transaction_mode": "Order", "so_detail": f"{so}-{item}", "header": {
             "name": name, "custom_sale_order_reference_number": so, "custom_deliver_against": of, "creation": f"{day} {at}"}}, **line))
 
-    def note(self, name, *rows, day=W, at="15:00:00", back=None, state=1, by="against_sales_order"):
+    def note(self, name, *rows, day=W, at="15:00:00", back=None, state=1, by="against_sales_order", who="Ada"):
         """A delivery note of ``rows`` (order or invoice, units[, item[, store]])."""
-        self.shop.notes.append({"name": name, "posting_date": day, "creation": f"{day} {at}", "docstatus": state, "is_return": int(bool(back)), "return_against": back, "items": [
+        self.shop.notes.append({"name": name, "posting_date": day, "creation": f"{day} {at}", "docstatus": state, "is_return": int(bool(back)), "return_against": back, "customer": who, "items": [
             {"name": f"{name}-{i}", "against_sales_order": None, "so_detail": None, "against_sales_invoice": None, "si_detail": None, "item_code": item, "stock_qty": q, "qty": 1, "warehouse": wh,
              by: so, {"against_sales_order": "so_detail", "against_sales_invoice": "si_detail"}[by]: f"{so}-{item}"}
             for i, (so, q, item, wh) in enumerate((*r, *("LOAF", BAKERY)[len(r) - 2:]) for r in rows)]})
@@ -869,14 +900,26 @@ class Day(Fresh):
         self.assertEqual(self.loaves([now], (("N0", ("INV1", 4)), {"by": inv, "at": "10:00:01"})), 1)
         self.assertEqual(self.notes_read(), 1)
 
-    def test_a_sale_is_looked_up_by_its_invoice_among_92_days_only(self):
-        """A site keeps no index on a sale's invoice: the read is held to the 92 days before the delivery."""
-        inv = {"by": "against_sales_invoice"}
-        for day, want in (("2026-07-28", 1), ("2026-07-20", 0)):
-            sale = (day, BAKERY, "LOAF", 4, {"transaction_mode": "FulFillment", "header": {"name": "S1", "consolidated_invoice": "INV1"}})
-            self.assertEqual(self.loaves([sale], (("N1", ("INV1", 4)), inv)), want, day)
-        asked = [c[2] for c in self.shop.calls if c[1] == app.TILL and any(f[0] == "consolidated_invoice" for f in c[2])]
-        self.assertTrue(asked and all(any(f[0] == "posting_date" for f in fs) for fs in asked), asked)
+    def test_a_paid_sale_is_found_however_long_before_its_delivery_by_its_customer_and_invoice(self):
+        """A site keeps no index on a sale's invoice and one on its customer: by the invoice alone it reads every sale it ever rang."""
+        inv = {"by": "against_sales_invoice", "who": "Zoë"}
+        for day in ("2026-07-29", "2026-07-27", "2025-01-08"):          # 91 and 93 days before the delivery, and 658
+            sale = (day, BAKERY, "LOAF", 4, {"transaction_mode": "FulFillment", "header": {"name": "S1", "consolidated_invoice": "INV1", "customer": "Zoë"}})
+            self.assertEqual(self.loaves([sale], (("N1", ("INV1", 4)), inv)), 1, day)
+        asked = [[f[-3:] for f in c[2]] for c in self.shop.calls if c[1] == app.TILL and any(f[0] == "consolidated_invoice" for f in c[2])]
+        by_day, by_buyer = [fs for fs in asked if any(f[0] == "posting_date" for f in fs)], [fs for fs in asked if ["customer", "in", ["Zoë"]] in fs]
+        self.assertEqual((len(by_day), len(by_buyer), len(asked)), (3, 3, 6))      # the plan's own four days, or the customer: never neither
+
+    def test_the_customers_of_hundreds_of_paid_sales_fit_a_request_line(self):
+        n = 300
+        sales = [("2026-05-01", BAKERY, "LOAF", 4, {"transaction_mode": "FulFillment", "header": {
+            "name": f"S{i}", "consolidated_invoice": f"ACC-SINV-2026-{i:05d}", "customer": f"Supérette Côte d'Émeraude {i}"}}) for i in range(n)]
+        notes = [((f"N{i}", (f"ACC-SINV-2026-{i:05d}", 4)), {"by": "against_sales_invoice", "who": f"Supérette Côte d'Émeraude {i}"}) for i in range(n)]
+        self.assertEqual(self.loaves(sales, *notes), n)
+
+    def test_the_customer_is_asked_for_a_paid_sales_note_alone(self):
+        self.assertEqual(self.loaves([self.order(4)], (("N1", ("SO1", 4)), {})), 1)
+        self.assertFalse([f for _t, fields in self.shop.asked for f in fields if "customer" in f])
 
     def test_a_full_page_of_notes_writes_no_plan(self):
         self.press("PST-D-00001")
@@ -921,7 +964,7 @@ class Day(Fresh):
             code, part = f"PASTELARIA PÃO Nº {i:04d}", f"INGREDIENTE Ç {i:04d}"
             self.shop.put("Item", part, item_name=part, item_group="Ingredients", stock_uom="Kg", is_stock_item=1, default_bom="", disabled=0)
             self.shop.put("Item", code, item_name=code, item_group="Bakery", stock_uom="Nos", is_stock_item=1, default_bom=f"BOM-{i}", disabled=0)
-            self.shop.put("BOM", f"BOM-{i}", item=code, quantity=1, docstatus=1, is_active=1, secondary_items=[],
+            self.shop.put("BOM", f"BOM-{i}", item=code, quantity=1, docstatus=1, is_active=1, scrap_items=[],
                           items=[{"item_code": part, "stock_qty": 1, "stock_uom": "Kg"}])
             self.shop.sales.append(("2026-10-28", BAKERY, code, 4))
         msg = self.press("PST-D-00001", {"needed_by": "2026-11-05"})

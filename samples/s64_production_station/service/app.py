@@ -110,7 +110,6 @@ LEASE_S = 60                         # a cart written this recently is being pos
 CACHE_MAX = 2000
 TAGS_MAX = 5000                      # tags one cart, or one read of a report, takes
 TAGS_SHOWN = 100                     # 0.3.0: this cart's tags listed on the station, newest first
-PAID_DAYS = 92                       # a sale paid in full is looked for by its invoice this many days before its delivery
 GROUP_PAGE, RAW_PAGE, RAW_PAGES = 5000, 1000, 20   # a grouped read; else rows read a page at a time
 STATIC = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js", "text/javascript; charset=utf-8"),
           "/code128.js": ("code128.js", "text/javascript; charset=utf-8"),
@@ -129,6 +128,12 @@ CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a n
 LATE = "The tags took the press's time, so nothing was written. Name fewer days and press again."
 LATE_DAY = "The press took its time and did not finish. Press again."
 CHANGED_DAY = "The day was changed while this was worked out. Reload it, then press again."
+# a recipe is read by these fields, never its costs: a cut's own is read for a row whose rate the recipe sets by hand (MANUAL)
+RECIPE = ["name", "item", "item_name", "uom", "quantity", "docstatus", "is_active", "process_loss_percentage"]
+PART = ["idx", "item_code", "item_name", "qty", "stock_qty", "uom", "stock_uom", "bom_no"]
+OUTPUT = ["idx", "name", "item_code", "item_name", "uom", "stock_uom", "stock_qty", "secondary_item_type", "valuation_type", "cost_allocation_per"]
+MANUAL = ["base_cost", "cost"]
+SCRAP = ["idx", "item_code", "item_name", "stock_uom", "stock_qty"]
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]     # S72's: a price
 # for one customer, one supplier or one lot is not the item's, and never leaves the retailer's site
 OTHER_CUTS = " A carcass is asked for by its main cut alone: check the other cuts' lines."
@@ -626,6 +631,12 @@ class Service:
                                                   ["docstatus", "=", 1]], limit=1, order_by="creation asc")
         return got[0]["name"] if got else None
 
+    @staticmethod
+    def moved(door, entry: str) -> list:
+        """A stock entry's lines, by named fields: opened whole it brings each item's cost."""
+        return sorted(whole(door.rows("Stock Entry", [f"items.{f} as {f}" for f in ("idx", "item_code", "qty", "stock_uom", "t_warehouse")],
+                                      [["name", "=", entry]], limit=TAGS_MAX)), key=lambda r: r["idx"])
+
     def _written(self, door, cart: str, body: dict) -> dict | None:
         """The cart written with its own ``modified``: None when another call wrote it since (that call is posting it)."""
         try:
@@ -703,7 +714,7 @@ class Service:
         name = cart["name"]
         se = self._posted(door, name, "Material Receipt")
         if se:
-            pieces = sum(pst.num(r.get("qty")) for r in door.doc("Stock Entry", se).get("items") or [])
+            pieces = sum(pst.num(r.get("qty")) for r in self.moved(door, se))
         else:
             todo = door.rows(pst.dt("Tag"), ["name"], self.unsent(s["name"]), limit=TAGS_MAX)
             for i in range(0, len(todo), 500):
@@ -734,12 +745,12 @@ class Service:
         name, to = cart["name"], cart.get("destination")
         se = self._posted(door, name, "Material Transfer")
         if not se:
-            items = door.doc("Stock Entry", cart["receipt"]).get("items") or []
+            items = self.moved(door, cart["receipt"])
             src = next((r.get("t_warehouse") for r in items if r.get("t_warehouse")), "")
             if to == src:               # kept where it was received: done, nothing moves
                 return self._written(door, name, {"open_for": None, "modified": cart.get("modified")}) or {"state": "busy"}
             lines = [(r["item_code"], r["qty"]) for r in items]
-            uoms = {r["item_code"]: r.get("stock_uom") or r.get("uom") for r in items}
+            uoms = {r["item_code"]: r["stock_uom"] for r in items}
             try:
                 se = door.insert("Stock Entry", pst.transfer(company, src, to, name, lines, uoms), timeout=POST_S)["name"]
             except TenantError as e:
@@ -784,33 +795,47 @@ class Service:
             self._keep(self._items, (site, "types"), kept)
         return kept[0]
 
-    def bom(self, door, site: str, name) -> dict | None:
-        """A recipe, kept ten minutes (a submitted recipe does not change; a new one is a new name), or None."""
-        if not isinstance(name, str) or not name:
-            return None
-        kept = self._kept(self._boms, (site, name), BOM_KEEP_S)
-        if kept is None:
-            try:
-                kept = (door.doc("BOM", name),)
-            except TenantError as e:
-                if e.code != 404:
-                    raise
-                kept = (None,)
-            self._keep(self._boms, (site, name), kept)
-        return kept[0]
+    def boms(self, door, site: str, names) -> dict:
+        """{recipe: it, or None when the site has none}, kept ten minutes (a submitted recipe does not change; a new one is a
+        new name). By named fields: a recipe opened whole brings every ingredient's cost."""
+        out = {n: self._kept(self._boms, (site, n), BOM_KEEP_S) for n in {n for n in names if isinstance(n, str) and n}}
+        cold = [n for n, kept in out.items() if kept is None]
+        if cold:
+            def table(field, columns, names=cold, only=()):
+                rows: dict = {}
+                for r in door.rows_in("BOM", ["name", *(f"{field}.{c} as {c}" for c in columns if c != "name"), f"{field}.name as row"], ["name"], names, only):
+                    if r.get("row"):
+                        rows.setdefault(r["name"], []).append(dict(r, name=r["row"]))
+                return {n: sorted(some, key=lambda r: r.get("idx") or 0) for n, some in rows.items()}
+
+            def others():
+                try:
+                    rows = table("secondary_items", OUTPUT)
+                except TenantError as e:
+                    if e.code != 417 and e.kind != "AttributeError":          # v15 has no such table: its list read fails so
+                        raise
+                    return "scrap_items", table("scrap_items", SCRAP)
+                by_hand = [n for n, some in rows.items() if any(r["valuation_type"] == "Manual" for r in some)]
+                if by_hand:
+                    rates = {r["name"]: r for some in table("secondary_items", MANUAL, by_hand, [["BOM Secondary Item", "valuation_type", "=", "Manual"]]).values() for r in some}
+                    rows.update({n: [{**rates.get(r["name"], {}), **r} for r in rows[n]] for n in by_hand})
+                return "secondary_items", rows
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                heads, parts, more = (pool.submit(door.rows_in, "BOM", RECIPE, ["name"], cold), pool.submit(table, "items", PART), pool.submit(others))
+                heads, parts, (field, more) = {r["name"]: r for r in heads.result()}, parts.result(), more.result()
+            for n in cold:
+                out[n] = (dict(heads[n], items=parts.get(n, []), **{field: more.get(n, [])}) if n in heads else None,)
+                self._keep(self._boms, (site, n), out[n])
+        return {n: kept[0] for n, kept in out.items()}
 
     def recipes(self, door, site: str, counter: dict) -> tuple[dict, dict, dict, list]:
         """({item: its row}, {item: its recipe to make}, {recipe: carcass recipe}, reasons) for a counter."""
         rows, reasons = self.fresh_items(door, site, counter)
         stocked = {r["name"]: r for r in rows if isinstance(r.get("name"), str) and pst.num(r.get("is_stock_item"))}
         make, cut = {}, {}
-        cold = sorted({r.get("default_bom") for r in stocked.values() if r.get("default_bom")
-                       and self._kept(self._boms, (site, r["default_bom"]), BOM_KEEP_S) is None})
-        if len(cold) > 1:               # the recipes not kept, read side by side (a call has seconds, not minutes)
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(cold))) as pool:
-                list(pool.map(lambda n: self.bom(door, site, n), cold))
+        boms = self.boms(door, site, [r.get("default_bom") for r in stocked.values()])
         for code, r in stocked.items():
-            b = self.bom(door, site, r.get("default_bom"))
+            b = boms.get(r.get("default_bom"))
             kind = pst.recipe_kind(b)
             if kind and pst.text(b.get("item")) == code:
                 if kind == "make":
@@ -849,14 +874,15 @@ class Service:
         return w if w and w in pst.crew(settings, counter) else ""
 
     def _again(self, door, site: str, s: dict, req: str | None) -> dict | None:
-        """The entry a tap already posted (its answer was lost, or it was a draft waiting for its rates), or None."""
+        """The entry a tap already posted (its answer was lost), or None. A v15 cut's draft, waiting for its rates, comes whole: its
+        lines are sent back with them."""
         if not req:
             return None
         since = (self.site_now(door, site).date() - datetime.timedelta(days=1)).isoformat()
         got = door.rows("Stock Entry", ["name", "docstatus"],
                         [["posting_date", ">=", since], [pst.FIELD_REQ, "=", req], [pst.FIELD_STATION, "=", s["name"]],
                          ["docstatus", "in", [0, 1]]], limit=1)
-        return door.doc("Stock Entry", got[0]["name"]) if got else None
+        return (got[0] if pst.num(got[0].get("docstatus")) else door.doc("Stock Entry", got[0]["name"])) if got else None
 
     def _once(self, req: str | None) -> bool:
         """Hold a tap while it posts: False when this copy is posting the same tap already (a slow answer tapped
@@ -898,11 +924,7 @@ class Service:
 
     @staticmethod
     def _posted_answer(se: dict, what: str, **more) -> dict:
-        value = sum(float(r.get("basic_amount") or r.get("amount") or 0) for r in se.get("items") or []
-                    if r.get("t_warehouse") and not r.get("s_warehouse"))
-        if what == "wasted":
-            value = sum(float(r.get("basic_amount") or r.get("amount") or 0) for r in se.get("items") or [])
-        return dict({"state": "posted", "what": what, "entry": se.get("name"), "value": round(value, 2)}, **more)
+        return dict({"state": "posted", "what": what, "entry": se.get("name")}, **more)
 
     def make(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict) -> dict:
         """A batch made at the counter: the engine's own Manufacture from the item's default recipe."""
@@ -1089,12 +1111,12 @@ class Service:
             rest = pool.submit(self.no_till, door, when, stores, items) if notes else None
             left, back, rest = left.result(), back.result(), rest.result() if notes else []
         if back:                        # a return of goods never handed over: they never left, so nothing came back
-            went = {r.get("row") for r in door.rows_in(
-                TILL, ["items.pos_invoice_item as row"], [TILL_LINE, "pos_invoice_item"],
-                {r["row"] for r in back if r.get("row")}, [["docstatus", "=", 1], [*mode, "=", "Delivery"],
-                                                           [TILL_LINE, "item_code", "in", sorted({r["item"] for r in back})]])}
+            sales = {r["name"]: r.get("consolidated_invoice") for r in door.rows_in(
+                TILL, ["name", "consolidated_invoice"], [TILL_LINE, "name"], {r["row"] for r in back if r.get("row")})}
+            went = {r.get("row") for r in door.rows_in(     # by the sale that holds the row: a site keeps no index on the row itself
+                TILL, ["items.pos_invoice_item as row"], ["custom_deliver_against"], sales, [["docstatus", "=", 1], [*mode, "=", "Delivery"]])}
             back = [dict(r, units=-float(r.get("units") or 0)) for r in back if r.get("row") and r["row"] not in went]
-            left += self.never_left(door, back) if notes and back else back
+            left += self.never_left(door, back, sales) if notes and back else back
         self.left(t0)
         out: dict = {}
         for r in left + rest:
@@ -1102,11 +1124,11 @@ class Service:
                 out[r["item"]] = out.get(r["item"], 0.0) + float(r.get("units") or 0)
         return out
 
-    def never_left(self, door, back: list) -> list:
+    def never_left(self, door, back: list, sales: dict) -> list:
         """The rows of ``back`` (returns, their units above 0, of goods no till handed over), less what a delivery note took
-        out of the store before: a sale paid in full, delivered by the back office, and brought back to the till."""
-        invoice = {o["name"]: o["consolidated_invoice"] for o in door.rows_in(
-            TILL, ["name", "consolidated_invoice"], ["name"], {r["sale"] for r in back if r.get("sale")}) if o.get("consolidated_invoice")}
+        out of the store before: a sale paid in full, delivered by the back office, and brought back to the till. ``sales``: {the
+        sale that holds the row given back: its invoice}."""
+        invoice = {name: inv for name, inv in sales.items() if inv}
         try:
             noted = self.delivered(door, {without_till.KINDS[1][0]: set(invoice.values())}, sales=[{"name": k, "key": v} for k, v in invoice.items()])
         except TenantError as e:
@@ -1139,7 +1161,7 @@ class Service:
         hand = ["custom_sale_order_reference_number", "consolidated_invoice", "custom_deliver_against"]
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             notes = pool.submit(door.rows_in, without_till.NOTE, [
-                "name", "posting_date as day", "items.name as line", "items.item_code as item", "items.stock_qty as units",
+                "name", "items.name as line", "items.item_code as item", "items.stock_qty as units",
                 *(f"items.{by} as {by}" for by, *_ in kinds)], [note, "item_code"], items,
                 [*line, [note, "warehouse", "in", stores]])
             hands = pool.submit(door.rows_in, TILL, ["name", *hand, "items.name as line", "items.item_code as item", "items.stock_qty as units"],
@@ -1181,9 +1203,7 @@ class Service:
         if not named:
             return []
         seen = {n["line"] for n in notes}
-        first = min(str(n["day"])[:10] for n in notes)
-        since = (datetime.date.fromisoformat(first) - datetime.timedelta(days=PAID_DAYS)).isoformat()
-        return [{"item": n["item_code"], "units": float(n["left"])} for n in self.delivered(door, named, since=since) if n["line"] in seen]
+        return [{"item": n["item_code"], "units": float(n["left"])} for n in self.delivered(door, named) if n["line"] in seen]
 
     def done_on(self, door, settings: dict, counter: dict, day: datetime.date) -> tuple[dict, dict]:
         """({item: made}, {item: wasted}) at the counter's stations on ``day``."""
@@ -1283,16 +1303,11 @@ class Service:
             got = door.rows_in("Item", ["name", "is_stock_item", "default_bom", "stock_uom"], ["name"], todo)
             items.update({r["name"]: r for r in got if isinstance(r.get("name"), str)})
             todo = set()
-            for r in got:
-                if r.get("name") in short or not pst.num(r.get("is_stock_item")):
-                    for bn in {pst.text(r.get("default_bom"))} - {""}:
-                        boms.setdefault(bn, self.bom(door, site, bn) or {})
-                        for row in boms[bn].get("items") or []:
-                            todo.add(pst.text(row.get("item_code")))
-                            sub = pst.text(row.get("bom_no"))
-                            if sub and sub not in boms:
-                                boms[sub] = self.bom(door, site, sub) or {}
-                                todo |= {pst.text(x.get("item_code")) for x in boms[sub].get("items") or []}
+            mine = self.boms(door, site, [pst.text(r.get("default_bom")) for r in got if r.get("name") in short or not pst.num(r.get("is_stock_item"))])
+            rows = [row for b in mine.values() for row in (b or {}).get("items") or []]
+            mine.update(self.boms(door, site, {pst.text(row.get("bom_no")) for row in rows} - {""} - set(boms)))
+            boms.update({n: b or {} for n, b in mine.items()})
+            todo |= {pst.text(row.get("item_code")) for b in mine.values() for row in (b or {}).get("items") or []}
             todo.discard("")
         others = OTHER_CUTS if any(not pst.text((items.get(i) or {}).get("default_bom")) for i in short) else ""
         want = pst.need_of(short, items, boms, {})
