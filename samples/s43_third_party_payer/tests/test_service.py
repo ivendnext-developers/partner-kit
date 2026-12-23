@@ -157,7 +157,7 @@ class Calls(Base):
         got = [r for doctype, r in self.shop.sent if doctype == "Item Price"]
         self.assertEqual(sorted(r["price_list_rate"] for r in got), [25, 120, 200, 205])
         self.assertEqual({r["customer"] for r in got}, {None, "C1"})      # no name but this sale's own customer's
-        self.assertEqual({k for r in got for k in r}, {"item_code", "uom", "customer", "price_list_rate", "valid_from", "valid_upto"})
+        self.assertEqual({k for r in got for k in r}, {"item_code", "uom", "customer", "price_list_rate", "packing_unit", "valid_from", "valid_upto"})
 
     def test_of_two_prices_in_force_the_plan_takes_the_one_the_engine_takes_however_they_were_written(self):
         """This customer's own first, then the newest *Valid From*; the line's unit before the stock unit. Each case is
@@ -182,9 +182,130 @@ class Calls(Base):
                 self.assertEqual(line, takes, some)
         self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "uom": u, "price_list_rate": rate} | extra
                                           for u, rate, extra in (("Box", 0, old), ("Nos", 12, new), ("Box", 100, new), ("Nos", 0, old), ("Nos", 13, old | mine))]
-        for uom, takes in (("Box", 100), ("Nos", 13), ("Strip", 130)):      # her own is per tablet: a box has its price, a strip of ten none
+        for uom, takes in (("Box", 130), ("Nos", 13), ("Strip", 130)):      # her own is per tablet; the box's 100 pays too, so nothing is asked
             self.assertEqual(self.svc.list_prices(self.svc.shop, {"price_list": "Generic Insurer Prices"}, [
                 {"line_id": "r1", "item_code": "PHD-AMOX-500", "uom": uom, "conversion_factor": 10}], "2026-10-23", "C1")["r1"], takes, uom)
+
+    def two_units(self, box, tablet, everyones=None, **more):
+        """Amoxicillin on the plan's list by the box of ten for everyone, and by the tablet for this customer."""
+        rows = [(box, {"uom": "Box"} | more), (tablet, {"uom": "Nos", "customer": "C1"})] + ([(everyones, {"uom": "Nos"})] if everyones is not None else [])
+        self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "price_list_rate": r} | e for r, e in rows] + [
+            {"item_code": "PHD-PARA-500", "price_list": "Generic Insurer Prices", "uom": "Nos", "price_list_rate": 25}]
+
+    def of_the_box(self, qty=1, uom="Box", factor=10, amount=120):
+        """The plan's share of that line (the plan pays 80%), why not, and how often the store was asked for its price."""
+        self.shop.asked.clear()
+        code, out = self.coverage(lines=[LINES[1], dict(LINES[0], uom=uom, conversion_factor=factor, qty=qty, amount=amount)])
+        self.assertEqual((code, out["answer"]), (200, "cover"))
+        return out["lines"][1]["payer_share_minor"] / 100, out["lines"][1]["reason"], len(self.shop.asked)
+
+    def test_a_plan_with_an_order_never_set_splits_as_its_default(self):
+        """A store leaves an empty field out of a record and sends it empty in a list: both are the plan's default."""
+        plain = self.coverage()[1]
+        self.shop.find("PP ICP Plan", "Generic Silver").update(discount_order=None, copay_order=None, no_partial_refund=None)
+        lines = [dict(LINES[0], amount=200, discount=40), LINES[1]]
+        out = self.coverage(lines=lines)[1]
+        self.shop.find("PP ICP Plan", "Generic Silver").update(discount_order="Before the limit", copay_order="Before the discount")
+        self.assertEqual((plain["answer"], out), ("cover", self.coverage(lines=lines)[1]))
+
+    def test_a_customers_own_price_by_the_tablet_beside_everyones_by_the_box_goes_by_the_release_the_store_runs(self):
+        """26.12.0 sells a box at the box's price, 27.1.0 at the customer's own by the tablet. The till charges that, or the
+        store's own price where it is 0."""
+        paid, zero = (96.0, None), (0.0, "zero_on_list")
+        for box, tablet, by_release in ((0, 12, (zero, paid)), (120, 0, (paid, zero))):
+            for some in (0, 1):
+                self.two_units(box, tablet)
+                self.shop.tables["Item Price"][:2] = self.shop.tables["Item Price"][:2][::1 - 2 * some]
+                for self.shop.release, takes in zip(("26.12.0", "27.1.0"), by_release):
+                    self.assertEqual(self.of_the_box(), (*takes, 1), (box, tablet, self.shop.release))
+                    self.assertEqual(self.of_the_box(uom="Nos", factor=1)[:2], paid if tablet else zero)     # by the tablet: her own, on both
+
+    def test_the_store_is_asked_for_its_price_only_where_the_releases_part(self):
+        self.assertEqual(self.of_the_box(uom="Nos", factor=1), (96.0, None, 0))                 # the ordinary day
+        for box, tablet in ((120, 13), (0, 0)):
+            self.two_units(box, tablet)
+            self.assertEqual(self.of_the_box(), (96.0, None, 0) if box else (0.0, "zero_on_list", 0))
+        self.two_units(0, 12)
+        self.of_the_box(qty=3)
+        (ask,) = self.shop.asked
+        self.assertEqual({k: ask[k] for k in ("item_code", "customer", "uom", "stock_uom", "conversion_factor", "qty", "price_list", "currency", "transaction_date")},
+                         {"item_code": "PHD-AMOX-500", "customer": "C1", "uom": "Box", "stock_uom": "Nos", "conversion_factor": 10, "qty": 3,
+                          "price_list": "Generic Insurer Prices", "currency": "KES", "transaction_date": "2026-10-23"})
+        self.assertNotIn("rate", ask)                           # with a rate in it a store may write a price of its own
+        self.assertEqual((ask["ignore_pricing_rule"], ask["price_list_uom_dependant"]), (1, 0))     # the list's price, by the unit, as the till asks
+        self.assertEqual((ask["doctype"], ask["company"], "warehouse" in ask), ("POS Invoice", "-", False))      # with a store, stock would answer too
+
+    def test_a_store_that_falls_back_to_its_default_list_still_pays_nothing_for_an_item_at_zero(self):
+        self.shop.default_list = {"PHD-AMOX-500": 150}
+        for (box, tablet), self.shop.release in (((0, 12), "26.12.0"), ((120, 0), "27.1.0")):
+            self.two_units(box, tablet)
+            self.assertEqual(self.of_the_box(), (0.0, "zero_on_list", 1))
+        self.two_units(0, "0.0004")                             # a price of a fraction of a cent is a price
+        self.shop.default_list, self.shop.tables["Item Price"][1]["price_list_rate"] = {}, 0.0004
+        self.assertEqual(self.of_the_box()[1], None)
+        self.shop.release = "26.12.0"
+        self.assertEqual(self.of_the_box()[1], "zero_on_list")
+
+    def test_a_store_that_does_not_answer_its_price_splits_nothing(self):
+        def down(*a):
+            raise app.ShopUnreadable("the shop answered 403")
+        self.two_units(0, 12)
+        box, real, clock = dict(LINES[0], uom="Box", conversion_factor=10, qty=1, amount=120), app.time.monotonic, [0.0]
+        self.shop.line_price, price = down, self.shop.line_price
+        self.assertEqual(self.coverage(lines=[LINES[1], box])[0], 503)
+        app.time.monotonic = lambda: clock[0]                   # nor one that takes the door's time: no line is asked for after it
+        self.addCleanup(setattr, app.time, "monotonic", real)
+
+        def slow(*a):
+            clock[0] += app.ANSWER_BY + 0.1
+            return price(*a)
+        self.shop.line_price, keep = slow, app.AT_ONCE
+        app.AT_ONCE = 1
+        self.addCleanup(setattr, app, "AT_ONCE", keep)
+        self.shop.asked.clear()
+        self.assertEqual(self.coverage(lines=[LINES[1], box, dict(box, line_id="r3")])[0], 503)
+        self.assertEqual(len(self.shop.asked), 1)
+
+    def test_a_price_whose_packing_unit_the_quantity_does_not_fit_is_passed_over(self):
+        old, new = {"valid_from": "2026-01-01"}, {"valid_from": "2026-10-23"}
+        for rows, few, ten in (([(0, old), (120, new | {"packing_unit": 10})], (0.0, "zero_on_list"), (96.0, None)),
+                               ([(120, old), (0, new | {"packing_unit": 10})], (96.0, None), (0.0, "zero_on_list")),
+                               ([(120, new | {"packing_unit": 10})], (0.0, "not_on_list"), (96.0, None))):
+            for some in (rows, rows[::-1]):
+                self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "uom": "Nos", "price_list_rate": r} | e
+                                                  for r, e in some] + [{"item_code": "PHD-PARA-500", "price_list": "Generic Insurer Prices", "uom": "Nos", "price_list_rate": 25}]
+                self.assertEqual([self.of_the_box(qty=q, uom="Nos", factor=1)[:2] for q in (3, 10)], [few, ten], some)
+
+    def test_a_box_kept_in_stock_and_sold_by_the_tablet_is_a_whole_box_at_thirty(self):
+        """Stock by the box of thirty; everyone's tablet at 0, her own box at 360.00 by the whole box. A tablet is 0.033333333 of a box."""
+        self.shop.find("Item", "PHD-AMOX-500")["stock_uom"], self.shop.release = "Box", "27.1.0"
+        self.two_units(360, 0)
+        her, everyones = self.shop.tables["Item Price"][:2]
+        her.update(customer="C1", packing_unit=1)
+        everyones.update(customer=None)
+        self.assertEqual(self.of_the_box(qty=30, uom="Nos", factor=0.033333333, amount=360), (288.0, None, 1))
+        self.assertEqual(self.of_the_box(qty=20, uom="Nos", factor=0.033333333, amount=240)[:2], (0.0, "zero_on_list"))
+
+    def test_the_service_agrees_with_both_releases_on_any_list(self):
+        """Two thousand random lists: whether the plan pays is always what the release's own price says."""
+        import random
+        rnd, asked = random.Random(77), 0
+        for n in range(2000):
+            some = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "uom": rnd.choice(["Nos", "Box", "Box", "", None, "Strip"]),
+                     "price_list_rate": rnd.choice([0, 0, 12, 90]), "customer": rnd.choice([None, "", "C1"]), "packing_unit": rnd.choice([0, 0, 0, 2, 5]),
+                     "valid_from": rnd.choice([None, "2026-01-01", "2026-10-23", "2026-10-24"]), "valid_upto": rnd.choice([None, None, "2026-10-22"])}
+                    for _ in range(rnd.randint(1, 5))]                 # two of one unit, customer and day: no release says which is first
+            self.shop.tables["Item Price"] = list({(r["uom"] or "", r["customer"] or "", r["valid_from"]): r for r in some}.values())
+            uom = rnd.choice(["Box", "Box", "Nos"])
+            line = {"line_id": "r1", "item_code": "PHD-AMOX-500", "uom": uom, "conversion_factor": 10 if uom == "Box" else 1, "qty": rnd.choice([1, 2, 5])}
+            for self.shop.release in ("26.12.0", "27.1.0"):
+                self.shop.asked.clear()
+                got = self.svc.list_prices(self.svc.shop, {"price_list": "Generic Insurer Prices"}, [dict(line)], "2026-10-23", "C1")["r1"]
+                asked += len(self.shop.asked)
+                takes = self.shop.line_price("", "", {"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "customer": "C1", "uom": uom, "stock_uom": "Nos",
+                                                      "conversion_factor": line["conversion_factor"], "qty": line["qty"], "transaction_date": "2026-10-23"})
+                self.assertEqual((got or 0) > 0, (takes or 0) > 0, (self.shop.release, line, self.shop.tables["Item Price"]))
+        self.assertTrue(20 < asked < 1000, asked)
 
     def test_a_payer_that_starts_or_stops_paying_on_a_day_splits_the_sale_so(self):
         for rates, reason, share in (((0, 120), None, 22880), ((120, 0), "zero_on_list", 0)):
@@ -232,8 +353,8 @@ class Calls(Base):
         self.assertEqual(self.coverage(lines=[dict(LINES[0]), dict(LINES[1], line_id="r1")])[0], 400)
 
     def test_a_slow_shop_answers_503_before_the_doors_five_seconds(self):
-        slow = self.shop.get_one
-        self.shop.get_one = lambda *a: (time.sleep(0.05), slow(*a))[1]
+        slow = self.shop.get_list
+        self.shop.get_list = lambda *a, **k: (time.sleep(0.05), slow(*a, **k))[1]
         keep, app.ANSWER_BY = app.ANSWER_BY, 0.01
         try:
             self.assertEqual(self.coverage()[0], 503)
@@ -625,6 +746,20 @@ class Claims(Base):
         for kept in ("0700 000 001", "amara@example.com", "4 Hill Rd", "for her back", "Cash", "-2.25"):    # the last: a line detail no claim takes
             self.assertNotIn(kept, str(self.shop.sent))
 
+    def test_who_made_a_payer_a_plan_or_a_member_never_leaves_the_store(self):
+        """A cover, a split, a claim, its return, the clerk's move and the file: only the claim, which is written back, is read
+        whole; the payer, the plan, the member, the formulary, the price list and the sale's payer record by their fields."""
+        self.payer({"call": "covers", "customer": "C1", "date": "2026-10-23"})
+        self.coverage()
+        self.booked()
+        self.build()
+        self.call("/icp/press/file", press("PP ICP Payer", "GEN-INS"), "file")
+        self.assertEqual({c[1] for c in self.shop.calls if c[0] == "one"} - {"PP ICP Claim"}, set())
+        for dt in ("PP ICP Payer", "PP ICP Plan", "PP ICP Member", "PP ICP Formulary", "Price List", app.RECORD):
+            self.assertTrue([r for d, r in self.shop.sent if d == dt], dt)
+        self.assertNotIn("mary@store.example", str(self.shop.sent))
+        self.assertEqual({k for d, r in self.shop.sent if d == "Price List" for k in r}, {"currency"})
+
     def test_the_claims_file_names_the_sale_and_its_lines_and_every_amount_is_the_booked_one(self):
         # the file the insurer reads: the receipt's sale number and each line's position, never the till's long
         # reference or a row id; each line's money exactly as the payer door booked it (the renaming moves no amount)
@@ -952,6 +1087,16 @@ class Claims(Base):
         finally:
             urllib.request.build_opener = keep
         self.assertEqual(got, {"refused": "Bill back an amount above zero."})
+
+    def test_a_lines_price_is_asked_in_the_calls_body_and_an_answer_without_one_is_no_answer(self):
+        api, sent = app.ShopApi(), []
+        for answer, takes in (({"message": {"price_list_rate": 90.0, "item_name": "X"}}, 90.0), ({"message": {"item_name": "X"}}, None)):
+            api._call = lambda url, key, method, path, query=None, body=None, **k: sent.append((method, path, query, body)) or answer
+            self.assertEqual(api.line_price("https://x", "k", {"customer": "Ruth"}), takes)
+        self.assertEqual(sent[0], ("POST", "/api/method/ivendnext_mpos.api.v1.get_item_details", None, {"args": {"customer": "Ruth"}}))
+        for answer in ({}, {"message": None}, {"duplicate": True}):
+            api._call = lambda *a, **k: answer
+            self.assertRaises(app.ShopUnreadable, api.line_price, "https://x", "k", {})
 
     def test_a_ready_claim_cannot_be_billed_back(self):
         self.booked()
@@ -1718,12 +1863,12 @@ class AsTheyStand(Base):
         def slow(*a):
             clock[0] += 4.0
             return handle(*a)
-        self.svc.handle_sale, one = slow, self.shop.get_one
+        self.svc.handle_sale, reads = slow, self.shop.get_list
 
-        def late(*a):                                               # the reads before them can take the time as well: one is put on
+        def late(*a, **k):                                               # the reads before them can take the time as well: one is put on
             clock[0] += 5.0 * (a[2] == "PP ICP Payer")
-            return one(*a)
-        self.shop.get_one = late
+            return reads(*a, **k)
+        self.shop.get_list = late
         self.assertEqual(self.file(), "No file yet: 1 returns were put on their claims and 1 are left. Press again.")
         self.assertEqual(self.shop.rows("PP ICP Claim Batch"), [])
         self.assertIn("2 claims in ", self.file())
