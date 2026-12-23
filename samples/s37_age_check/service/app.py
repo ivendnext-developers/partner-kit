@@ -73,6 +73,7 @@ ANSWER_S = {"scan": 2.2, "check": 3.2}   # how long a call may read the site: th
                                          # function that is just starting, and for its answer, in the US and Europe; from
                                          # further away such a call may end after the till's wait. Slower: the down answer
 CODES_BYTES = 2500                       # item codes in one read, as they travel: a site refuses a request line over 4,094 bytes
+STOP_S = 8                               # at SIGTERM, how long a call in hand is waited for: the platform kills at about 10
 ITEMS_MAX = 20000                    # item ages kept per running copy; past it the copy forgets them all and reads again
 #        route        (secret key, read the context)
 ROUTES = {"/age/scan": ("scan", agecheck.scan_context),
@@ -366,9 +367,18 @@ def main():
         raise SystemExit("set IVN_SCAN_SECRET, IVN_CHECK_SECRET, IVN_SHOP_URL and IVN_SHOP_KEY (one shop), "
                          "or IVN_LIBRARY_APP with a store (many shops): the app does not start without a way to check a call")
     srv = make_server(Service(conf), int(conf.get("PORT") or 8080))
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    srv.daemon_threads = False                          # server_close() waits for the calls in hand
+
+    def stop(*_):
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+        limit = threading.Timer(STOP_S, os._exit, (0,))         # a caller that never finishes is not waited for past this
+        limit.daemon = True
+        limit.start()
+
+    signal.signal(signal.SIGTERM, stop)     # a platform stops a container with SIGTERM: finish the call in hand, then exit 0
     print(json.dumps({"listening": srv.server_address[1]}), flush=True)
     srv.serve_forever()
+    srv.server_close()
 
 
 if __name__ == "__main__":

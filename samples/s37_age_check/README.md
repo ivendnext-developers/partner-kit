@@ -62,6 +62,7 @@ ivn try
 - At Checkout, a retailer with no selling hours never waits for the store's time zone.
 - A variant's own age and its template's come in one read, where they took two, one after the other.
 - A sale with more than about 160 different items went on unchecked: a site refuses a request line over 4,094 bytes. A long list is now read in parts.
+- Run as a container, the service finishes the call in hand when the platform stops it (`STOP_S`, the app template's lines).
 - The app's title is now *Age-restricted sales* (it was *Age-restricted sale check*), and its description names no record type or setting by its code. Manifest 0.4.0. The two services, the feed registration and the rights are unchanged, so an update asks for no new consent.
 
 ### 1.2.0
