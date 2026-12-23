@@ -110,7 +110,7 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
 - **The first press.** After the first press, restart the tills (or sign them in again) before they go offline: a till started before any lot had a lot price keeps selling lots offline at the item's price, above the markdown on the label. After the first press on version 1.1.2 of the sample (which marks down the other selling lists too), restart each store's tills again, so their offline price check knows the new lot prices.
 - **No answer in time.** If the service does not answer in time, some lots may already be marked down: press again, and a repeat writes nothing.
 - **One set of steps per item group,** one price list per site in the settings; every other selling list in its currency that prices the item is marked down from that list's price; up to 100 lots a press.
-- **A price changed.** A lot already marked down keeps the price made from the item's old price until the next press, also when a new price starts on a later day: press Mark down again on lots already marked down.
+- **A price changed.** A lot already marked down keeps the price made from the item's old price until the next press: press Mark down again on lots already marked down. When a new price starts on a later day, press on that day or after.
 - **Removing the app** leaves the lot prices it wrote. Delete them first (Item Price filtered on *Note*); nothing removes them after, and while they exist the tills do not sell lot-tracked items offline.
 
 ## Technical notes
