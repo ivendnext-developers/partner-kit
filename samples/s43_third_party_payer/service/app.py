@@ -260,7 +260,7 @@ def picks(rows, line, stock_unit) -> tuple:
     in_stock = [r for r in rows if r.get("uom") in (None, "", stock_unit)]
     was = now = first(in_unit, qty) if in_unit else next(iter(in_stock), None)     # with none in its unit, packing is not asked
     if in_unit and unit != stock_unit and not (was or {}).get("customer"):
-        own = first(in_stock, qty * factor)
+        own = first(in_stock, round(qty * factor, 3))           # as the engine keeps a stock quantity: 30 x 0.033333333 is 1
         now = own if own and own.get("customer") else was
     return rate(was), rate(now)
 
@@ -443,7 +443,7 @@ class Service:
         def settle(one):
             (l, unit, was, now), self.local.t0 = one, t0            # each thread keeps the call's own time
             self._late()
-            got = self.api.line_price(shop["url"], shop["key"], {
+            got = self.api.line_price(shop["url"], shop["key"], {       # no real company or store: with one, stock and lots answer too
                 "doctype": "POS Invoice", "company": "-", "customer": customer, "item_code": l["item_code"], "qty": l.get("qty") or 1,
                 "uom": l.get("uom"), "stock_uom": unit, "conversion_factor": l.get("conversion_factor") or 1, "transaction_date": today,
                 "price_list": plan["price_list"], "selling_price_list": plan["price_list"], "currency": plan.get("currency"),

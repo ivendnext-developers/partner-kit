@@ -232,6 +232,8 @@ class Calls(Base):
                          {"item_code": "PHD-AMOX-500", "customer": "C1", "uom": "Box", "stock_uom": "Nos", "conversion_factor": 10, "qty": 3,
                           "price_list": "Generic Insurer Prices", "currency": "KES", "transaction_date": "2026-10-23"})
         self.assertNotIn("rate", ask)                           # with a rate in it a store may write a price of its own
+        self.assertEqual((ask["ignore_pricing_rule"], ask["price_list_uom_dependant"]), (1, 0))     # the list's price, by the unit, as the till asks
+        self.assertEqual((ask["doctype"], ask["company"], "warehouse" in ask), ("POS Invoice", "-", False))      # with a store, stock would answer too
 
     def test_a_store_that_falls_back_to_its_default_list_still_pays_nothing_for_an_item_at_zero(self):
         self.shop.default_list = {"PHD-AMOX-500": 150}
@@ -248,8 +250,21 @@ class Calls(Base):
         def down(*a):
             raise app.ShopUnreadable("the shop answered 403")
         self.two_units(0, 12)
-        self.shop.line_price = down
-        self.assertEqual(self.coverage(lines=[LINES[1], dict(LINES[0], uom="Box", conversion_factor=10, qty=1, amount=120)])[0], 503)
+        box, real, clock = dict(LINES[0], uom="Box", conversion_factor=10, qty=1, amount=120), app.time.monotonic, [0.0]
+        self.shop.line_price, price = down, self.shop.line_price
+        self.assertEqual(self.coverage(lines=[LINES[1], box])[0], 503)
+        app.time.monotonic = lambda: clock[0]                   # nor one that takes the door's time: no line is asked for after it
+        self.addCleanup(setattr, app.time, "monotonic", real)
+
+        def slow(*a):
+            clock[0] += app.ANSWER_BY + 0.1
+            return price(*a)
+        self.shop.line_price, keep = slow, app.AT_ONCE
+        app.AT_ONCE = 1
+        self.addCleanup(setattr, app, "AT_ONCE", keep)
+        self.shop.asked.clear()
+        self.assertEqual(self.coverage(lines=[LINES[1], box, dict(box, line_id="r3")])[0], 503)
+        self.assertEqual(len(self.shop.asked), 1)
 
     def test_a_price_whose_packing_unit_the_quantity_does_not_fit_is_passed_over(self):
         old, new = {"valid_from": "2026-01-01"}, {"valid_from": "2026-10-23"}
@@ -260,6 +275,16 @@ class Calls(Base):
                 self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "uom": "Nos", "price_list_rate": r} | e
                                                   for r, e in some] + [{"item_code": "PHD-PARA-500", "price_list": "Generic Insurer Prices", "uom": "Nos", "price_list_rate": 25}]
                 self.assertEqual([self.of_the_box(qty=q, uom="Nos", factor=1)[:2] for q in (3, 10)], [few, ten], some)
+
+    def test_a_box_kept_in_stock_and_sold_by_the_tablet_is_a_whole_box_at_thirty(self):
+        """Stock by the box of thirty; everyone's tablet at 0, her own box at 360.00 by the whole box. A tablet is 0.033333333 of a box."""
+        self.shop.find("Item", "PHD-AMOX-500")["stock_uom"], self.shop.release = "Box", "27.1.0"
+        self.two_units(360, 0)
+        her, everyones = self.shop.tables["Item Price"][:2]
+        her.update(customer="C1", packing_unit=1)
+        everyones.update(customer=None)
+        self.assertEqual(self.of_the_box(qty=30, uom="Nos", factor=0.033333333, amount=360), (288.0, None, 1))
+        self.assertEqual(self.of_the_box(qty=20, uom="Nos", factor=0.033333333, amount=240)[:2], (0.0, "zero_on_list"))
 
     def test_the_service_agrees_with_both_releases_on_any_list(self):
         """Two thousand random lists: whether the plan pays is always what the release's own price says."""

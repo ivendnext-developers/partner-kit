@@ -161,7 +161,7 @@ class FakeShop:
         if take:
             take = fitting(take, qty)
             if self.release == "27.1.0" and not (take and take[0].get("customer")) and ask["uom"] != ask["stock_uom"]:
-                own = fitting(found(ask["stock_uom"]), qty * factor)
+                own = fitting(found(ask["stock_uom"]), round(qty * factor, 3))
                 take = own if own and own[0].get("customer") else take
         else:
             take = found(ask["stock_uom"])[:1]
