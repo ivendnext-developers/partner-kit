@@ -15,7 +15,8 @@ read on Item Price and Item (and on the files the pictures are).
     valid today (the date on this machine, or --date). A disabled item is left out and listed.
   * A photo the shop will not give (deleted, not readable, or redirected to another host) is a grey box and listed too; the
     program never follows a redirect to another host, so the key never leaves the shop.
-  * Where an item has two prices in one unit, the one with the later start date is printed.
+  * Where an item has two prices in one unit, the one with the later start date is printed. A price by the pack (*Packing
+    Unit*: 10 for a price that counts for 10, 20 or 30 units) is printed beside the price for one, and says so.
 Python 3 standard library only. It only reads: it never writes to the shop."""
 from __future__ import annotations
 
@@ -111,18 +112,24 @@ def _day(v):
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
 
 
+def pack(row) -> int:
+    """How many units the price counts for at a time; 0 for a price for one."""
+    n = int(float(row.get("packing_unit") or 0))
+    return n if n > 1 else 0
+
+
 def read_prices(shop, price_list, today):
-    """The list's general prices valid today, one per item and unit (the later start date wins)."""
-    rows = _all(shop, "Item Price", ["item_code", "item_name", "uom", "price_list_rate", "currency", "valid_from", "valid_upto"],
+    """The list's general prices valid today, one per item, unit and pack (the later start date wins)."""
+    rows = _all(shop, "Item Price", ["item_code", "item_name", "uom", "price_list_rate", "currency", "valid_from", "valid_upto", "packing_unit"],
                 [["price_list", "=", price_list], *GENERAL])
     best = {}
     for r in rows:
         if (_day(r.get("valid_from")) or "") > today or (_day(r.get("valid_upto")) or "9999") < today:
             continue
-        k = (r["item_code"], r.get("uom") or "")
+        k = (r["item_code"], r.get("uom") or "", pack(r))
         if k not in best or (_day(r.get("valid_from")) or "") > (_day(best[k].get("valid_from")) or ""):
             best[k] = r
-    return sorted(best.values(), key=lambda r: (r["item_code"], r.get("uom") or ""))
+    return sorted(best.values(), key=lambda r: (r["item_code"], r.get("uom") or "", pack(r)))
 
 
 def read_items(shop, codes):
@@ -184,8 +191,8 @@ def build(shop, price_list, today, max_kb=800):
             missing.append({"item": p["item_code"], "why": why})
         rows.append({"group": it.get("item_group") or UNGROUPED, "code": p["item_code"],
                      "name": it.get("item_name") or p.get("item_name") or p["item_code"], "uom": p.get("uom") or it.get("stock_uom") or "",
-                     "rate": money(p["price_list_rate"]), "plain": money(p["price_list_rate"], sep=""), "currency": p.get("currency") or "", "picture": pic})
-    rows.sort(key=lambda r: (r["group"] == UNGROUPED, r["group"], r["name"], r["code"]))
+                     "rate": money(p["price_list_rate"]), "plain": money(p["price_list_rate"], sep=""), "currency": p.get("currency") or "", "picture": pic, "pack": pack(p)})
+    rows.sort(key=lambda r: (r["group"] == UNGROUPED, r["group"], r["name"], r["code"], r["uom"], r["pack"]))
     return {"rows": rows, "report": {"prices": len(prices), "with_picture": sum(1 for r in rows if r["picture"]),
                                      "without_picture": missing, "disabled": disabled,
                                      "item_not_readable": unreadable}}
@@ -212,7 +219,7 @@ def render_html(rows, distributor, list_name, today):
         pic = f"<img src=\"{r['picture']}\" alt=\"{e(r['name'])}\">" if r["picture"] else "No photo"
         out.append(f"<div class=\"card\"><div class=\"ph\">{pic}</div><div class=\"n\">{e(r['name'])}</div>"
                    f"<div class=\"c\">{e(r['code'])}{' · ' + e(r['uom']) if r['uom'] else ''}</div>"
-                   f"<div class=\"p\">{e(r['currency'])} {e(r['rate'])}</div></div>")
+                   f"<div class=\"p\">{e(r['currency'])} {e(r['rate'])}{' each, by the ' + str(r['pack']) if r['pack'] else ''}</div></div>")
     out.append("</div></body></html>\n" if group is not None else "<p>No prices on this list.</p></body></html>\n")
     return "".join(out)
 
@@ -220,10 +227,10 @@ def render_html(rows, distributor, list_name, today):
 def render_csv(rows):
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\r\n")
-    w.writerow(["Group", "Item code", "Item name", "Unit", "Currency", "Rate", "Photo"])
+    w.writerow(["Group", "Item code", "Item name", "Unit", "Currency", "Rate", "Photo", "By the"])
     for r in rows:
         w.writerow([r["group"], r["code"], r["name"], r["uom"], r["currency"], r["plain"],
-                    "yes" if r["picture"] else "no"])
+                    "yes" if r["picture"] else "no", r["pack"] or ""])
     return buf.getvalue()
 
 

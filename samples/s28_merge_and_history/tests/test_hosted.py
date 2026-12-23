@@ -59,6 +59,9 @@ class FakeShop:
     def full_names(self, users):
         return {}
 
+    def billed(self, invoices):
+        return set()
+
 
 class Doors(Base):
     def service(self, user=True):

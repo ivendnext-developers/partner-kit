@@ -66,9 +66,9 @@ def rule(**k):
 def _match(row, filters):
     for f, op, v in filters:
         x = row.get(f)
-        if op not in ("=", "in", ">=", "<="):
+        if op not in ("=", "in", "not in", ">=", "<="):
             raise AssertionError(f"the stand-in does not know the operator {op}")
-        if op == "=" and x != v or op == "in" and x not in v or op == ">=" and not (x is not None and str(x) >= str(v)) \
+        if op == "=" and x != v or op == "in" and x not in v or op == "not in" and (x or "") in v or op == ">=" and not (x is not None and str(x) >= str(v)) \
                 or op == "<=" and not (x is not None and str(x) <= str(v)):
             return False
     return True
@@ -108,7 +108,7 @@ class FakeTenant:
             return copy.deepcopy(self.tills)
         if doctype == "POS Invoice":
             got = sorted((s for s in self.sales if _match(s, filters)), key=lambda s: s["creation"])
-            return copy.deepcopy(got[:limit] if limit else got)
+            return [{f: s[f] for f in fields if f in s} for s in (got[:limit] if limit else got)]     # what was asked for
         if doctype == fb.REQUEST:
             return [{f: q.get(f) for f in fields} for q in self.requests.values() if _match(q, filters)]
         if doctype == "Customer":
@@ -209,6 +209,7 @@ class ServiceTest(unittest.TestCase):
         f = json.loads(reads[0][2])
         self.assertIn(["docstatus", "=", 1], f)
         self.assertIn(["is_return", "=", 0], f)
+        self.assertIn(["transaction_mode", "not in", ["Delivery", "AR-SO", "AR / Advance Payment", "Quotation"]], f)
         self.assertIn(["pos_profile", "in", ["POS-A"]], f)
         self.assertIn(["posting_date", ">=", "2026-10-23"], f)
         self.assertEqual((reads[0][3], reads[0][4]), ("creation asc", app.SALES_MAX))
@@ -241,6 +242,35 @@ class ServiceTest(unittest.TestCase):
                                                  "asked in the rule's days back.")       # both of C1's sales today
         code, out = self.press()                        # pressed again, nothing sold since: the walk-in's sale is read
         self.assertEqual(out["message"]["body"], "No new feedback requests: no new customer sale to ask about.")
+
+    def test_s33_an_order_is_asked_about_once_when_it_is_placed(self):
+        """Pressed each day for four days, the rule reaching one day back: ordered, changed, paid in part, handed over."""
+        old = "custom_pos_recall_reference"
+        self.shop.sales = [sale("S1", "C1", day="2026-10-20", transaction_mode="Order"),
+                           sale("S2", "C1", day="2026-10-22", transaction_mode="Order", **{old: "S1"}),
+                           sale("S3", "C1", day="2026-10-23", transaction_mode="AR-SO"),
+                           sale("S4", "C1", day="2026-10-24", transaction_mode="Delivery", **{old: "S2"}),
+                           sale("S5", "C2", day="2026-10-20", transaction_mode="Sale"),
+                           sale("S6", "C2", day="2026-10-24", transaction_mode="Delivery", **{old: "S5"}),      # paid in full, collected later
+                           sale("S7", "C3", day="2026-10-22", transaction_mode="Order", **{old: "Q1"}),         # made from a quotation
+                           sale("S8", "C2", day="2026-10-24", transaction_mode="Sale")]                         # another visit
+        quote = sale("Q1", "C3", day="2026-10-22", transaction_mode="Quotation", docstatus=0)
+        every, asked = self.shop.sales, []
+        for d in (20, 21, 22, 23, 24):
+            self.shop.sales = [quote] + [s for s in every if s["posting_date"] <= f"2026-10-{d}"]
+            self.svc = app.Service(CONF, tenant=self.shop, now=NOW - (24 - d) * 86400)
+            before = set(self.shop.requests)
+            self.press()
+            asked.append(sorted(set(self.shop.requests) - before))
+        self.assertEqual(asked, [["S1", "S5"], [], ["S7"], [], ["S8"]])
+        self.assertIn(["name", "in", ["Q1", "S1"]], [f for c in self.shop.calls if c[1] == "POS Invoice" for f in json.loads(c[2])])
+
+    def test_s34_an_order_changed_the_same_day_is_asked_about_as_it_was_placed(self):
+        self.shop.sales = [sale("S1", "C1", transaction_mode="Order"),
+                           sale("S2", "C1", transaction_mode="Order", custom_pos_recall_reference="S1")]
+        code, out = self.press()
+        self.assertEqual(set(self.shop.requests) - {"OLD"}, {"S1"})
+        self.assertEqual(out["message"]["body"], "Made 1 feedback request.")
 
     def test_s5_no_rule_profiles_covers_every_till(self):
         self.shop.rules["Dubai"]["profiles"] = []

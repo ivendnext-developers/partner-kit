@@ -21,6 +21,9 @@ How it picks up exactly where it stopped:
             closing's grand total and the invoices it lists). A day that does not agree is named; an invoice booked in a day
             that is not closed yet is listed apart (after the shop is asked that it still has it booked), not as a difference.
 A cancelled sale stays in the warehouse as ``cancelled`` and is never revenue.
+An ORDER counts once, as it was last changed and on the day of that change. The till books a change as a new order beside the old
+one: the old one stays as ``replaced``. The order's hand-over is a ``delivery`` and a payment on it a ``payment``: neither is a
+sale. A file made before 1.0.1 has these as sales: ``rebuild`` it.
 """
 
 from __future__ import annotations
@@ -40,33 +43,47 @@ import feed_client as F  # noqa: E402
 SCHEMA = """
 create table if not exists fact_sale (invoice text primary key, kind text not null, status text not null, posting_date text, customer text,
     grand_total real, net_total real, tax_total real, discount real, pos_profile text, return_against text, creation text, modified text,
-    extracted_at text default (datetime('now')));
+    extracted_at text default (datetime('now')), mode text, replaces text);
 create table if not exists fact_line (invoice text, idx integer, item_code text, qty real, rate real, amount real, primary key (invoice, idx));
 create table if not exists fact_payment (invoice text, idx integer, mode text, amount real, primary key (invoice, idx));
 create table if not exists watermark (record_type text primary key, last_modified text, records integer not null default 0);
 """
 FIELDS = ["name", "docstatus", "is_return", "return_against", "posting_date", "customer", "grand_total", "net_total", "total_taxes_and_charges",
-          "discount_amount", "pos_profile", "creation", "modified"]
+          "discount_amount", "pos_profile", "creation", "modified", "transaction_mode", "custom_pos_recall_reference"]
+KINDS = {"Delivery": "delivery", "AR-SO": "payment", "AR / Advance Payment": "payment"}      # the till's documents that sell nothing new
 WANT = ("sale.booked", "return.booked", "sale.cancelled")
 
 
 def init(db):
     db.executescript(SCHEMA)
+    have = {r[1] for r in db.execute("pragma table_info(fact_sale)")}
+    for c in ("mode", "replaces"):                      # a file made before 1.0.1
+        if c not in have:
+            db.execute(f"alter table fact_sale add column {c} text")
+    db.execute("create index if not exists fact_sale_replaces on fact_sale (replaces)")
 
 
 def upsert(db, doc) -> str | None:
     """Replace one invoice's rows (header, lines, payments) and move its record type's watermark. A draft is not extracted."""
     if doc["docstatus"] not in (1, 2):
         return None
-    kind = "return" if doc.get("is_return") else "sale"
+    mode = doc.get("transaction_mode") or "Sale"
+    kind = "return" if doc.get("is_return") else KINDS.get(mode, "sale")
     name = doc["name"]
+    replaces = doc.get("custom_pos_recall_reference") if mode == "Order" and kind == "sale" else None
+    # either may be read first: the change, or the order it replaced (with the returns that cancelled a line of it)
+    order = doc.get("return_against") if mode == "Order" and kind == "return" else name
+    gone = db.execute("select 1 from fact_sale where replaces=? and status<>'cancelled'", (order,)).fetchone()
+    status = "cancelled" if doc["docstatus"] == 2 else "replaced" if gone else "booked"
+    if replaces and status != "cancelled":
+        db.execute("update fact_sale set status='replaced' where status='booked' and mode='Order' and (invoice=? or return_against=?)", (replaces, replaces))
     db.execute("delete from fact_line where invoice=?", (name,))
     db.execute("delete from fact_payment where invoice=?", (name,))
     db.execute("insert or replace into fact_sale (invoice, kind, status, posting_date, customer, grand_total, net_total, tax_total, discount, "
-               "pos_profile, return_against, creation, modified) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-               (name, kind, "cancelled" if doc["docstatus"] == 2 else "booked", doc["posting_date"], doc.get("customer"), float(doc["grand_total"]),
+               "pos_profile, return_against, creation, modified, mode, replaces) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+               (name, kind, status, doc["posting_date"], doc.get("customer"), float(doc["grand_total"]),
                 float(doc.get("net_total") or 0), float(doc.get("total_taxes_and_charges") or 0), float(doc.get("discount_amount") or 0),
-                doc.get("pos_profile"), doc.get("return_against"), doc["creation"], doc["modified"]))
+                doc.get("pos_profile"), doc.get("return_against"), doc["creation"], doc["modified"], mode, replaces))
     for i, ln in enumerate(doc.get("items") or []):
         db.execute("insert into fact_line values (?,?,?,?,?,?)", (name, i, ln["item_code"], float(ln["qty"]), float(ln["rate"]), float(ln["amount"])))
     for i, p in enumerate(doc.get("payments") or []):
@@ -85,7 +102,7 @@ def read_invoice(api: F.Api, name: str):
         raise
 
 
-PAGE = 200
+PAGE = 80         # invoices named in one read: a site refuses an address over 4,094 bytes
 LINE_FIELDS = ["name", "items.idx as line_idx", "items.item_code as item_code", "items.qty as qty", "items.rate as rate", "items.amount as amount"]
 PAY_FIELDS = ["name", "payments.idx as line_idx", "payments.mode_of_payment as mode_of_payment", "payments.amount as amount"]
 
@@ -150,8 +167,9 @@ def backfill(api: F.Api, db) -> dict:
     """Per record type, the invoices modified at or after its watermark (equal times are read again; an upsert is harmless twice)."""
     out = {}
     for kind, is_return in (("sale", 0), ("return", 1)):
-        row = db.execute("select last_modified from watermark where record_type=?", (kind,)).fetchone()
-        flt = [["docstatus", "in", [1, 2]], ["is_return", "=", is_return]] + ([["modified", ">=", row[0]]] if row else [])
+        # a hand-over and a payment are no return: they come with the sales, whose place is the newest of the three
+        row = db.execute("select max(last_modified) from watermark where (record_type='return')=?", (is_return,)).fetchone()
+        flt = [["docstatus", "in", [1, 2]], ["is_return", "=", is_return]] + ([["modified", ">=", row[0]]] if row[0] else [])
         n = 0
         for page in pages([r["name"] for r in _names(api, flt)]):
             docs = read_invoices(api, page)
@@ -194,7 +212,7 @@ def control(api: F.Api, db, since: str) -> dict:
         d = days.setdefault(day, {"sales": 0, "sales_total": 0.0, "returns": 0, "returns_total": 0.0, "cancelled": 0})
         if status == "cancelled":
             d["cancelled"] += n
-        else:
+        elif status == "booked" and kind in ("sale", "return"):
             d["sales" if kind == "sale" else "returns"] += n
             d["sales_total" if kind == "sale" else "returns_total"] = tot
     diffs, closings, listed = [], [], set()
@@ -215,7 +233,9 @@ def control(api: F.Api, db, since: str) -> dict:
         elif abs(mine - row["shop_total"]) > 0.005:
             diffs.append(dict(row, what="the closing's grand total differs from the warehouse's total for its invoices"))
     open_day = []
-    for (name,) in db.execute("select invoice from fact_sale where status='booked' and creation >= ? order by invoice", (since,)).fetchall():
+    # an order is in no closing, ever (its hand-over is): it is not looked for
+    for (name,) in db.execute("select invoice from fact_sale where status='booked' and coalesce(mode, 'Sale') <> 'Order' and creation >= ? "
+                              "order by invoice", (since,)).fetchall():
         if name in listed:
             continue
         doc = read_invoice(api, name)       # no closing lists it: it is in an open day only if the shop STILL has it booked

@@ -130,14 +130,17 @@ class PriceListFormat(unittest.TestCase):
         txt = re.sub(r"\{#.*?#\}", "", self.html, flags=re.S)
         for expr in re.findall(r"\{[{%]-?(.*?)-?[}%]\}", txt, flags=re.S):
             roots = set(re.findall(r"(?<![\w.\"'])([A-Za-z_]\w*)", re.sub(r"\"[^\"]*\"|'[^']*'", "", expr)))
-            roots -= {"if", "endif", "for", "endfor", "in", "set", "asc"}
+            roots -= {"if", "endif", "for", "endfor", "in", "set", "asc", "and"}
             self.assertLessEqual(roots, {"doc", "r", "photo", "start", "ivn_rows", "ivn_value", "filters", "fields",
                                          "order_by", "limit", "name", "field"}, expr.strip())
         self.assertNotRegex(txt, r"get_all|get_value|get_doc|\.db\.|fr" r"appe|erp" r"next")
 
     @NEED_JINJA
     def test_every_general_price_prints_with_its_photo_page_by_page(self):
-        prices = [{"item_code": f"IT-{i:04d}", "item_name": f"Item {i}", "price_list_rate": i, "uom": "Nos"} for i in range(450)]
+        prices = [{"item_code": f"IT-{i:04d}", "item_name": f"Item {i}", "price_list_rate": i, "uom": "Nos", "packing_unit": 0, "valid_from": "2026-01-01",
+                   "valid_upto": None} for i in range(450)]
+        prices[7].update(valid_upto="2026-06-30")
+        prices[8].update(packing_unit=10)
         calls = []
 
         def ivn_rows(dt, filters=None, fields=None, order_by=None, limit=50, start=0):
@@ -152,9 +155,11 @@ class PriceListFormat(unittest.TestCase):
         self.assertEqual(out.count("<tr style=\"border-bottom"), 450)
         self.assertEqual(out.count("<img "), 1)
         self.assertIn('src="/files/it-0001.png"', out)
+        self.assertEqual((out.count("from 2026-01-01"), out.count("until 2026-06-30"), out.count("8 / Nos, by the 10"), out.count("by the")), (450, 1, 1, 1))
         self.assertEqual([c[2] for c in calls], [0, 200, 400, 600, 800])
         self.assertEqual({c[3] for c in calls}, {200})
-        self.assertEqual(calls[0][1], {"price_list": "Distributor A", "customer": ["is", "not set"], "batch_no": ["is", "not set"]})
+        self.assertEqual(calls[0][1], {"price_list": "Distributor A", "customer": ["is", "not set"], "supplier": ["is", "not set"],
+                                       "batch_no": ["is", "not set"]})
 
 
 @NEED_JINJA
@@ -289,6 +294,15 @@ class Catalogue(unittest.TestCase):
         # a price for one customer, supplier or batch never left the shop, nor a name of one
         self.assertEqual(sorted(r["price_list_rate"] for r in shop.left), [1, 2, 5, 6, 100])
         self.assertFalse({"customer", "supplier", "batch_no"} & {k for r in shop.left for k in r})
+
+    def test_a_price_by_the_pack_is_printed_beside_the_price_for_one_and_says_so(self):
+        shop = self.shop(items=[item("PH-1"), item("PH-2")], prices=[
+            price("PH-1", 10, valid_from="2026-01-01"), price("PH-1", 8, valid_from="2026-09-01", packing_unit=10), price("PH-2", 5, packing_unit=1)])
+        rows = self.cat(shop)["rows"]
+        self.assertEqual([(r["code"], r["rate"], r["pack"]) for r in rows], [("PH-1", "10.00", 0), ("PH-1", "8.00", 10), ("PH-2", "5.00", 0)])
+        page = C.render_html(rows, "A", "L", "2026-10-16")
+        self.assertEqual((page.count("USD 10.00</div>"), page.count("USD 8.00 each, by the 10</div>"), page.count("by the")), (1, 1, 1))
+        self.assertIn("PH-1,PH-1,Nos,USD,8.00,no,10", C.render_csv(rows))
 
     def test_a_name_is_escaped(self):
         shop = self.shop(items=[item("PH-1", name="<b>x</b> & \"y\"", image="/files/ph1.png")], prices=[price("PH-1", 1)])

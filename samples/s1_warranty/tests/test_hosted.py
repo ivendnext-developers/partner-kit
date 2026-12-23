@@ -122,6 +122,8 @@ class SaleTenant(FakeTenant):
             return super().list(doctype, fields, filters, order_by, limit)
         rows = [(n, d) for n, d in self.sales.get(doctype, {}).items()]
         for field, op, value in filters:
+            if field in ("custom_sale_order_reference_number", "transaction_mode", "posting_date") and op in ("in", "="):
+                rows = [(n, d) for n, d in rows if (d.get(field) in value if op == "in" else d.get(field) == value)]
             if op == ">=":
                 rows = [(n, d) for n, d in rows if d.get(field, "") >= value]
         rows.sort(key=lambda x: x[1]["modified"], reverse="desc" in order_by)
@@ -195,6 +197,19 @@ class RegisteringPass(Base):
         t = SaleTenant(self.TERM, {"POS Invoice": {"R-1": self.sale(is_return=1)}, "Sales Invoice": {"C-1": self.sale(is_consolidated=1)}})
         app.scheduled(self.started(self.service(t)), "pass", 900)
         self.assertEqual(t.comments, [])
+
+    def test_an_order_gets_its_warranty_once_when_the_goods_leave(self):
+        so, line = {"custom_sale_order_reference_number": "SO-1"}, {"item_code": "PHONE"}
+        t = SaleTenant(self.TERM, {
+            "POS Invoice": {"ORDER": self.sale(transaction_mode="Order", items=[line], **so), "PAID": self.sale(transaction_mode="AR-SO", items=[]),
+                            "HANDED": self.sale(transaction_mode="Delivery", **so),
+                            "LATER": self.sale(transaction_mode="Sale", items=[{**line, "transaction_mode": "FulFillment"}])},
+            "Sales Invoice": {"BILL": self.sale(items=[{**line, "sales_order": "SO-1"}]),                     # the hand-over's own
+                              "DESK": self.sale(items=[{**line, "serials": ["SN-2"], "sales_order": "SO-2"}]),       # the back office delivered it
+                              # and this one billed the rest of the first order on another day
+                              "REST": self.sale(items=[{**line, "serials": ["SN-3"], "sales_order": "SO-1"}], posting_date="2026-11-04")}})
+        app.scheduled(self.started(self.service(t)), "pass", 900)
+        self.assertEqual(sorted(c[1] for c in t.comments), ["DESK", "HANDED", "REST"])
 
     def test_a_sale_committed_late_with_an_older_stamp_is_still_found(self):  # tills commit out of order
         t = SaleTenant(self.TERM, {"POS Invoice": {"S-3": self.sale(modified=f"{self.TODAY} 10:00:05")}, "Sales Invoice": {}})

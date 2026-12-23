@@ -6,7 +6,9 @@ The service counts, for each main item and week (Monday to Sunday, by the sale's
 it and, for every other item in them, the baskets that hold both: one *Tally* per main item and week, kept on the
 retailer's own site, at most ``TOP`` (100) companions each. Each basket is read once (the run that read it marks where it read
 up to) and counts once into a tally (a tally carries the end of the last read it took, so a pass stopped half way never
-counts a basket twice).
+counts a basket twice). An order the till changed or cancelled after it was counted is put right when the change is read
+(``put_right``): the till books a change as a new order beside the old one, so the old one comes off its week; a cancel
+takes off what it cancelled.
 
 Over the last ``WEEKS`` weeks a companion is **suggested** for a main item when it was bought with it in at least
 ``FEWEST`` baskets, in at least ``SHARE`` % of the main item's baskets, and at least ``TIMES`` times as often as in all
@@ -108,9 +110,44 @@ def baskets_of(rows: list) -> dict:
     return out
 
 
+def put_right(changes: list, cancels: list, orders: list, back: list, first: str) -> dict:
+    """What changed and cancelled orders do to the counts, as baskets for ``count`` with ``n`` 1 or -1, made when the order
+    was changed or cancelled and dated by the order's own day (its week holds it).
+
+    ``changes``: the orders that replace another (``name``, ``creation``, ``sale``: the order replaced, which comes off; the
+    new one is a basket of its own); ``cancels``: the returns that cancel an order (the same fields; what is left of the
+    order stays); ``orders``: the lines of the orders they name (``name``, ``creation``, ``posting_date``, ``item_code``,
+    ``qty``), orders alone; ``back``: every line cancelled of them (``name``: the cancel, ``sale``, ``creation``,
+    ``item_code``, ``qty``, below 0). An order made before ``first``, the first day the counts cover, is in none of them."""
+    of: dict = {}
+    for r in orders:
+        if r.get("name") and stamp(r.get("creation")) >= stamp(first):
+            o = of.setdefault(r["name"], {"day": str(r.get("posting_date") or "")[:10], "units": {}})
+            o["units"][r.get("item_code")] = o["units"].get(r.get("item_code"), 0) + num(r.get("qty"))
+
+    def left(sale, upto):                   # the order's items once the cancels ``upto`` (a moment, a name) are taken off
+        units = dict(of[sale]["units"])
+        for r in back:
+            if r.get("sale") == sale and (stamp(r.get("creation")), r.get("name")) <= upto:
+                units[r.get("item_code")] = units.get(r.get("item_code"), 0) + num(r.get("qty"))
+        return {i for i, q in units.items() if i and q > 0.0005}
+
+    out = {}
+    for cancel, r in [(False, c) for c in changes] + [(True, c) for c in cancels]:
+        sale, made = r.get("sale"), stamp(r.get("creation"))
+        if sale not in of:
+            continue
+        basket = {"made": made, "day": of[sale]["day"]}
+        out[(r["name"], "off")] = {**basket, "items": left(sale, (made, "")), "n": -1}
+        if cancel:
+            out[(r["name"], "left")] = {**basket, "items": left(sale, (made, r["name"])), "n": 1}
+    return out
+
+
 def count(baskets: dict, mains: set, since: dict) -> dict:
     """{(main item, week): {"baskets": n, "with": {companion: n}}}: each basket once into each main item it holds,
-    each other item once a basket; a basket made before the tally's own *Counted up to* (``since``) is left out."""
+    each other item once a basket (a basket of ``put_right`` by its ``n``); a basket made before the tally's own *Counted
+    up to* (``since``) is left out."""
     out = {}
     for b in baskets.values():
         if not b["day"]:
@@ -121,21 +158,22 @@ def count(baskets: dict, mains: set, since: dict) -> dict:
             if b["made"] < stamp(since.get(key)):
                 continue
             t = out.setdefault(key, {"baskets": 0, "with": {}})
-            t["baskets"] += 1
+            t["baskets"] += b.get("n", 1)
             for c in b["items"] - {m}:
-                t["with"][c] = t["with"].get(c, 0) + 1
+                t["with"][c] = t["with"].get(c, 0) + b.get("n", 1)
     return out
 
 
 def merge(lines: list, adds: dict, top: int = TOP) -> list:
-    """A tally's companion lines with a count added: the ``top`` most bought kept (ties by name, so a rerun agrees)."""
+    """A tally's companion lines with a count added: the ``top`` most bought kept (ties by name, so a rerun agrees), none
+    that was bought in no basket."""
     have = {}
     for ln in lines or []:
         if ln.get("companion"):
             have[ln["companion"]] = have.get(ln["companion"], 0) + int(num(ln.get("together")))
     for c, n in adds.items():
         have[c] = have.get(c, 0) + n
-    best = sorted(have.items(), key=lambda kv: (-kv[1], kv[0]))[:top]
+    best = sorted(((c, n) for c, n in have.items() if n > 0), key=lambda kv: (-kv[1], kv[0]))[:top]
     return [{"companion": c, "together": n} for c, n in best]
 
 

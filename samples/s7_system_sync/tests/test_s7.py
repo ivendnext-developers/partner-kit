@@ -68,13 +68,19 @@ class FakeShop:
     def invoice(self, name):
         return self.invoices.get(name)
 
+    def replaced_by(self, name):
+        return next((i["name"] for i in self.invoices.values() if i["previous"] == name and i["mode"] == "Order"), None)
+
+    def cancels_of(self, name):
+        return [i["name"] for i in self.invoices.values() if i["is_return"] and i["mode"] == "Order" and i["return_against"] == name]
+
     def invoices_since(self, since):
         return [dict(i, is_return=i["is_return"]) for i in self.invoices.values() if i["docstatus"] == 1 and i["creation"] >= since]
 
-    def sell(self, name, code, qty, price, day="2026-10-04", ret_against=None):
+    def sell(self, name, code, qty, price, day="2026-10-04", ret_against=None, mode="Sale", previous=None):
         sign = -1 if ret_against else 1
         self.invoices[name] = {"name": name, "is_return": 1 if ret_against else 0, "return_against": ret_against, "posting_date": day,
-                               "customer": "c", "grand_total": sign * qty * price, "docstatus": 1, "creation": f"{day} 10:00:{len(self.invoices):02d}",
+                               "customer": "c", "grand_total": sign * qty * price, "docstatus": 1, "mode": mode, "previous": previous, "creation": f"{day} 10:00:{len(self.invoices):02d}",
                                "items": [{"item_code": code, "qty": sign * qty, "amount": sign * qty * price}]}
 
 
@@ -312,6 +318,81 @@ class InTests(Base):
         self.feed.add("return.booked", "R1")
         self.inn()
         self.assertEqual(self.erp.db.execute("select count(*) from documents where kind='return'").fetchone()[0], 1)
+
+    def order_and_all(self):
+        """An order of 2, changed to 3, a payment on it, its hand-over; then 1 brought back (named against the order)."""
+        for name, qty, mode, previous in (("O1", 2, "Order", None), ("O2", 3, "Order", "O1"), ("P1", 0, "AR-SO", None), ("D1", 3, "Delivery", "O1")):
+            self.shop.sell(name, "PP-SYN-A", qty, 100.0, mode=mode, previous=previous)
+        self.shop.sell("R1", "PP-SYN-A", 1, 100.0, ret_against="O2", mode="Sale Return", previous="O1")
+
+    def test_an_order_is_one_order_in_the_erp_as_it_was_last_changed(self):
+        self.order_and_all()
+        for e in ("O1", "O2", "P1", "D1"):
+            self.feed.add("sale.booked", e)
+        self.feed.add("return.booked", "R1")
+        self.assertEqual(self.inn()["handled"], 5)
+        docs = self.erp.db.execute("select shop_invoice, cancelled from documents order by 1").fetchall()
+        self.assertEqual([tuple(d) for d in docs], [("O1", 1), ("O2", 0), ("R1", 0)])
+        self.assertEqual(self.erp.on_hand("A"), 18.0)                                    # 20 - 3 + 1
+        self.assertEqual(self.erp.document_by_shop("R1")["return_of"], self.erp.document_by_shop("O2")["erp_doc_id"])
+
+    def test_an_order_whose_event_comes_after_its_changes_is_replaced_already(self):
+        self.order_and_all()
+        for e in ("O2", "O1"):
+            self.feed.add("sale.booked", e)
+        self.inn()
+        self.assertEqual(self.erp.on_hand("A"), 17.0)
+
+    def test_a_line_cancelled_and_the_rest_changed_after_whichever_event_comes_first(self):
+        for names in (("O1", "C1", "O2"), ("O2", "C1", "O1")):
+            self.setUp()
+            self.shop.sell("O1", "PP-SYN-A", 2, 100.0, mode="Order")
+            self.shop.sell("C1", "PP-SYN-A", 1, 100.0, ret_against="O1", mode="Order")
+            self.shop.sell("O2", "PP-SYN-A", 3, 100.0, mode="Order", previous="O1")
+            for n in names:
+                self.feed.add("return.booked" if n == "C1" else "sale.booked", n)
+            self.inn()
+            self.assertEqual(self.erp.on_hand("A"), 17.0, names)
+
+    def test_an_order_cancelled_at_the_till_is_a_return_of_it(self):
+        self.shop.sell("O1", "PP-SYN-A", 2, 100.0, mode="Order")
+        self.shop.sell("C1", "PP-SYN-A", 2, 100.0, ret_against="O1", mode="Order")
+        self.feed.add("sale.booked", "O1")
+        self.feed.add("return.booked", "C1")
+        self.inn()
+        self.assertEqual(self.erp.on_hand("A"), 20.0)
+
+    def test_the_invoice_is_read_with_its_mode_and_the_order_it_replaces(self):
+        asked = []
+
+        class Api:
+            def call(self, method, path, params=None, body=None):
+                if params is None:
+                    return {"data": {"name": "O2", "is_return": 0, "posting_date": "d", "grand_total": 1, "docstatus": 1, "creation": "c",
+                                     "transaction_mode": "Order", "custom_pos_recall_reference": "O1", "items": []}}
+                asked.append(json.loads(params["filters"]))
+                return {"data": [{"name": "X"}]}
+        shop = S.Shop(Api(), "W", "Co")
+        self.assertEqual([shop.invoice("O2")[k] for k in ("mode", "previous")], ["Order", "O1"])
+        self.assertEqual((shop.replaced_by("O1"), shop.cancels_of("O1")), ("X", ["X"]))
+        self.assertIn(["custom_pos_recall_reference", "=", "O1"], asked[0])
+        self.assertIn(["is_return", "=", 0], asked[0])
+        self.assertIn(["return_against", "=", "O1"], asked[1])
+        self.assertTrue(all(["transaction_mode", "=", "Order"] in f for f in asked))
+
+    def test_the_nights_report_asks_for_no_hand_over_and_leaves_a_replaced_order_out(self):
+        asked = []
+
+        class Api:
+            def call(self, method, path, params=None, body=None):
+                asked.append(json.loads(params["filters"]))
+                row = {"is_return": 0, "return_against": None, "grand_total": 1, "transaction_mode": "Order", S.PREVIOUS: None}
+                return {"data": [{**row, "name": "O1"}, {**row, "name": "O2", S.PREVIOUS: "O1"}, {**row, "name": "S1", "transaction_mode": "Sale"},
+                                 {**row, "name": "R1", "is_return": 1, "transaction_mode": "Sale Return", S.PREVIOUS: "S1", "return_against": "S1"},
+                                 {**row, "name": "C1", "is_return": 1, "return_against": "O1"}]}
+        got = S.Shop(Api(), "W", "Co").invoices_since("2026-10-04")
+        self.assertEqual([r["name"] for r in got], ["O2", "S1", "R1"])
+        self.assertIn(["transaction_mode", "not in", ["Delivery", "AR-SO", "AR / Advance Payment", "Quotation"]], asked[0])
 
     def test_a_cancelled_sale_is_no_longer_a_sale(self):
         self.shop.sell("S1", "PP-SYN-A", 2, 100.0)

@@ -6,8 +6,8 @@ This recipe copies the retailer's **sales, lines, payments and returns** into a 
 
 ## What it keeps
 
-- `fact_sale`: one row per POS Invoice, with kind (*sale* or *return*), status (*booked* or *cancelled*), day, customer, grand total, net, tax, discount, profile, the sale a return is against, and the creation and modified times.
-- `fact_line` and `fact_payment`.
+- `fact_sale`: one row per POS Invoice, with kind (*sale*, *return*, *delivery*: an order's hand-over, or *payment*: a payment on an order), status (*booked*, *cancelled*, or *replaced* by a later change of the order), day, customer, grand total, net, tax, discount, profile, the sale a return is against, and the creation and modified times.
+- `fact_line` and `fact_payment`, for every row of `fact_sale`. To add up units or payments, join to `fact_sale` and keep status *booked*; for units, also keep kind *sale* or *return*: a hand-over has the order's lines again.
 - A **watermark per record type** (sale, return: the latest `modified` extracted).
 - The feed's **seen-set**: the events already handled.
 
@@ -50,6 +50,7 @@ The retailer's report for a day is the **POS Closing Entry**: the till's end-of-
 
 ## Limits to know before you build
 
+- **An order is one sale.** The till books a change as a new order beside the old one: the old one stays in the file as `replaced`. A hand-over is a `delivery` and a payment on an order a `payment` (the column `kind`); the control totals count neither.
 - **Rows are as of extraction.** The feed follows a sale booked, a return booked and a sale canceled. It does **not follow** any other later change to a booked invoice. `backfill` reads again by `modified` if you need other changes.
 - `backfill` moves forward from the watermark only. It does **not read again** a row deleted from the middle of the file: run `rebuild` for that.
 - Today you **cannot limit the feed grant** to one application (`recipes/event_feed.md` §3).
