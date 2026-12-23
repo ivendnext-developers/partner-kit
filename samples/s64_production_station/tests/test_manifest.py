@@ -173,7 +173,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(rights[("POS Invoice", INT)], ["read", "report"])
         self.assertEqual([e["report"] for e in self.m["role_rights"] if "report" in e], ["POS Sale Report"])
         self.assertEqual({d for (d, r) in rights if r == MGR}, {"Warehouse", "Item Group", "Company"})
-        self.assertIn("reads no customer and sends nothing elsewhere", self.m["description"])
+        self.assertEqual([rights[(d, MGR)] for d in ("Warehouse", "Item Group", "Company")], [["select"], ["select"], ["read"]])
+        # the settings take the currency from the company: with Select alone Desk opens *Cannot Fetch Values* over the form
+        self.assertIn("It sends nothing elsewhere.", self.m["description"])
+        self.assertIn("It reads no other customer, no address and no phone.", self.m["description"])
         self.assertIn("Read and Report on POS Invoice", self.m["description"])
         self.assertFalse(any("cancel" in x for x in rights.values()))
         self.assertEqual([d for (d, r), x in rights.items() if "delete" in x], ["Stock Entry"])   # a refused v15 draft

@@ -40,7 +40,7 @@ More: the [recipe](../../recipes/production_station.md).
 
 **The customer sets, in this order:**
 
-1. The role **PP PST Manager** for the production lead (the install makes it with no user; a System Manager can do everything it does). The lead keeps the settings, the stations, the carts' *Pounds* and the production reports, and picks the company on the settings (the install gives the role *Select* on Company, Warehouse and Item Group).
+1. The role **PP PST Manager** for the production lead (the install makes it with no user; a System Manager can do everything it does). The lead keeps the settings, the stations, the carts' *Pounds* and the production reports, and picks the company on the settings (the install gives the role *Read* on Company, for its currency, and *Select* on Warehouse and Item Group).
 2. **Tag colour** on each category item: one item per category and color (an item group *Women's tops* with an item for Blue, Green, Pink …), each on the site's price-in-barcode mask (*Barcode Mask* on the item) and each with a separate barcode. The install adds this one small field to Item.
 3. **PP PST Settings**, one for the company: the processing room; the tag's width and height (50 by 30 mm unless changed); the colors in rotation order and the day the first one starts (*Colour for one day* and *On* when the lead needs to override one day); the workers' names; the price points of each category; the places a cart can go, each a warehouse. The app counts the stores among them for sell-through when they are marked *Is Retail Store*.
 4. A **PP PST Station** for each station, with **Make link** pressed and the link opened on the station's browser.
@@ -51,9 +51,9 @@ The manifest's `role_rights` give the app's role what its service needs:
 
 - read on Item, Warehouse and System Settings (the site's time zone, for today's color);
 - read, write, create and submit on Stock Entry (the carts' two entries), and the lookups those need;
-- for sell-through and the day's plan, Read on POS Invoice (the till's sales) and, from 0.6.0, for the plan, on Delivery Note (what the back office or a Handheld delivered of the till's orders: the order, the item, the quantity, the store and the day, never the customer or the address). The role still holds *Report* on it and the retailer's *POS Sale Report*, which the service ran until 0.5.0.
+- for sell-through and the day's plan, Read on POS Invoice (the till's sales) and, from 0.6.0, for the plan, on Delivery Note (what the back office or a Handheld delivered of the till's orders: the order, the item, the quantity, the store and the day; from 0.6.1 also the customer's name on a note made from an invoice, to find the till sale it delivers; never an address or a phone). The role still holds *Report* on it and the retailer's *POS Sale Report*, which the service ran until 0.5.0.
 
-From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM. It creates and submits Material Request, makes and submits a lot-tracked item's Serial and Batch Bundle (read on Batch), and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no customer and sends nothing elsewhere.
+From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM. It creates and submits Material Request, makes and submits a lot-tracked item's Serial and Batch Bundle (read on Batch), and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no other customer and sends nothing elsewhere. When the app makes a stock entry or a requisition, iVendNext answers with the whole new record, each item's cost included: the service keeps none of it, and uses it only on v15, to share a carcass's cost among its cuts.
 
 ![A bakery's station: Made, the walk loaf chosen and how many typed, ready to post](screenshots/05_fresh_made.png)
 
@@ -77,7 +77,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (231 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (236 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -95,6 +95,16 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 
 ## Versions
 
+### 0.6.1
+
+- **Work out the day**, **Raise requisition** and a production report's **Work out** no longer stop at a chain with a great many sales. Two reads used a field on which a site keeps no index, so the site went through its sales one by one: among a million, more than its database held in memory, 5 to 6 seconds and 10 to 14. The service waits 4, so no plan was written for as long as the delivery or the return was on one of the plan's four weekdays.
+  - **A sale paid in full and delivered from its invoice** (since 0.6.0) was looked up by the invoice alone, among 92 days. The 92 days did not help. The service now reads the note's customer as well and finds the sale by both, in a few hundredths of a second. So the limit of 92 days is gone: a sale paid long before its delivery is in the plan.
+  - **A paid sale given back before it was collected** (since 0.5.0): its hand-over was looked up by the row it hands over. It is now found by the sale that holds the row. A production report's *Work out* made this read too.
+- **A recipe and a stock entry are read by named fields.** Opened whole, each brought every item's cost to the service (a stock entry since 0.1.0, a recipe since 0.2.0), and the station's answer to *Made*, *Wasted* and *Cut* held the entry's value, which the page never showed. A cut's cost is still read where the recipe sets its rate by hand (*Manual*). iVendNext still answers each record the service makes with the whole record: no call of its API answers less.
+- The lead no longer meets *Cannot Fetch Values* when choosing the company in the settings: **PP PST Manager** has *Read* on Company in place of *Select*. An update asks for that one right.
+- Every other figure stays as it was, and a site on an earlier version has the quick press as soon as the service is updated. From then the service also reads that customer's name there.
+- In a copy of S64: take `service/app.py`, `service/without_till.py`, the manifest and `tests/`.
+
 ### 0.6.0
 
 - **An order the back office delivers is in the plan and its requisition.** Goods a customer ordered at the till, or paid for in full, and that left with a delivery note made in Desk or on iVendNext Handheld were not counted, so **Work out the day** planned too little and **Raise requisition** asked the main store for too little (since 0.5.0). They now count once, on the note's day and at its store; a till's own hand-over makes a delivery note too, and it is never counted a second time. Goods brought back to the back office come off on the day they came back. The rule is S22's, copied as it is (`service/without_till.py`, `without_the_till`), and `no_till` in `service/app.py` reads the notes. A production report's *Sold* still counts the till's own lines alone: a tagged piece leaves by a till.
@@ -102,7 +112,7 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 - A day whose requisition was canceled no longer names it when the next press raises none.
 - On v15, a cut's selling price is the item's own: a price made for one customer, one supplier or one lot could pass for it (since 0.2.0), and it no longer leaves the site.
 - An update from 0.5.0 asks for one new right, *Read* on Delivery Note. The services, the feed registration and the buttons are unchanged. A site on an earlier version keeps its plan as it was until it updates; the week-ahead plan and the price come from the service, so it gets those at once.
-- Not counted: goods delivered by a Sales Invoice with *Update Stock*, which makes no delivery note; an order typed in Desk that no till took; and a sale paid in full more than 92 days before its delivery (a site keeps no index on a sale's invoice, so the lookup is held to those days). Goods the till handed over and the back office took back stay counted.
+- Not counted: goods delivered by a Sales Invoice with *Update Stock*, which makes no delivery note; an order typed in Desk that no till took; and a sale paid in full more than 92 days before its delivery (0.6.1 has no such limit). Goods the till handed over and the back office took back stay counted.
 - In a copy of S64: take `service/app.py`, `service/without_till.py`, `pst.py`, the manifest and `app.json` (its package names the new file).
 
 ### 0.5.0
