@@ -130,7 +130,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_english_words_cover_every_name_the_store_sees(self):
         (en,) = [t for t in self.m["translations"] if t["language"] == "en"]
         words = en["words"]
-        names = {d["name"] for d in self.m["doctypes"]}
+        names = {d["name"] for d in self.m["doctypes"]} | {self.m["prefix"]}      # the prefix heads Desk's side menu
         for key in ("print_formats", "reports", "registered_applications", "sale_attributes", "workspaces",
                     "number_cards", "notifications"):
             names |= {x["name"] for x in self.m.get(key, [])}
