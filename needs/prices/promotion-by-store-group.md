@@ -4,7 +4,7 @@ title: A promotion or coupon for a group of stores
 area: prices
 topic: promotions
 asks: Run a promotion in one region or one format, and have a new store pick up its region's promotions and coupons by itself
-status: ready
+status: ready-with-limits
 door: outside-app
 blocked-by: -
 recipe: recipes/store_groups.md
