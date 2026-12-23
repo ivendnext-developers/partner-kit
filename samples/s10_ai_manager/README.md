@@ -39,7 +39,7 @@ IVN_BASE=https://shop.example python3 tools/mcp_server/server.py --http localhos
 
 ### 1.0.1
 
-- A price change finds the price list's own price. A price made for one customer, one supplier or one batch is never the one it shows or changes, even when it is the item's only one. The profiles tell a real assistant the same.
+- A price change finds the price list's own price. A price made for one customer, one supplier or one batch is never the one it shows or changes, even when it is the item's only one. Nor is one by the pack, or one that has ended; of a price that starts later, it says the day. The profiles tell a real assistant the same.
 
 ### 1.0.0
 

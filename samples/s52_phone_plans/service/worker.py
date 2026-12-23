@@ -20,6 +20,7 @@ so a call whose answer was lost, asked again on the next pass, gets the same num
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
@@ -92,8 +93,10 @@ def sync_prices(svc, t, s: dict, catalogue: list | None = None) -> dict:
     # the list's own price: one the retailer made for a customer, a supplier or a batch is theirs, and never read or changed
     rows = t.list("Item Price", [["price_list", "=", s["price_list"]], ["item_code", "in", codes],
                                  *([f, "is", "not set"] for f in ("customer", "supplier", "batch_no"))],
-                  ["name", "item_code", "price_list_rate"]) if codes else []
-    current = {r["item_code"]: r for r in rows}
+                  ["name", "item_code", "price_list_rate", "valid_from", "valid_upto", "packing_unit"]) if codes else []
+    today = datetime.date.today().isoformat()            # nor one by the pack; of the rest, the newest in force
+    now = [r for r in rows if not float(r.get("packing_unit") or 0) and str(r.get("valid_from") or "") <= today <= str(r.get("valid_upto") or today)]
+    current = {r["item_code"]: r for r in sorted(now, key=lambda r: str(r.get("valid_from") or ""))}
     wrote, refused = 0, 0
     for ch in plans.price_changes(catalogue, current):
         try:

@@ -455,10 +455,11 @@ class AfterPayment(Base):
 
     def test_a_price_made_for_somebody_is_never_moved(self):
         t, sync = self.shop(A), lambda: worker.sync_prices(self.svc, self.shop(A), self.svc.settings(self.shop(A)))
-        theirs = {f"IP-{f}": t.put("Item Price", f"IP-{f}", item_code="PP-TEL-S", price_list="Standard Selling", price_list_rate=11.0, **{f: "X"})
-                  for f in ("customer", "supplier", "batch_no")}
+        others = {"customer": "X", "supplier": "X", "batch_no": "X", "packing_unit": 10, "valid_upto": "2020-01-01", "valid_from": "2099-01-01"}
+        theirs = {f"IP-{f}": t.put("Item Price", f"IP-{f}", item_code="PP-TEL-S", price_list="Standard Selling", price_list_rate=11.0, **{f: v})
+                  for f, v in others.items()}                      # for somebody, by the pack, ended, not started
         self.assertEqual(sync()["prices_written"], 3)              # the list's own prices are made beside them
-        for f in ("customer", "supplier", "batch_no"):             # one standing last is not taken for the list's own either
+        for f in others:                                           # one standing last is not taken for the list's own either
             t.db["Item Price"][f"IP-{f}"] = t.db["Item Price"].pop(f"IP-{f}")
         self.assertEqual(sync()["prices_written"], 0)
         self.faults(price_change=50)

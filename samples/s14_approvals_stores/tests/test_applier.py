@@ -359,6 +359,66 @@ class StoreUnits(CountedOnce, Base):
         self.assertLess(max(longest), 3500)
 
 
+class ByThePack(Base):
+    """A price by the pack (*Packing Unit* 10: it counts for 10, 20 or 30 units) is not the price of one, and never written over."""
+
+    def note(self, r):
+        return self.door.req(r)["service_note"]
+
+    def test_the_price_now_is_the_price_of_one(self):
+        self.door.price("SELL", 80.0, frm="2026-11-01", packing_unit=10)                    # newer than the price of one
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual((self.door.req(r)["price_now"], self.door.req(r)["margin_change"]), ("100.00", "450.00"))
+        self.assertEqual(self.note(r), "A change of 10.00% from 100.00. This list also has a price for packs of 10: 80.00 each. From the day the "
+                                       "new price starts, packs sell at the new price too. To keep a price for packs, enter it again from a later day.")
+
+    def test_the_cost_is_the_cost_of_one_unless_the_pack_s_is_the_only_one(self):
+        self.door.price("BUY", 40.0, frm="2026-11-01", packing_unit=100)
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual((self.door.req(r)["cost"], self.door.req(r)["margin_pct"]), ("70.00", "36.36"))
+        del self.door.data["Item Price"]["p002"]
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["cost"], "40.00")
+
+    def test_an_item_sold_by_the_pack_alone_has_no_price_now(self):
+        self.door.data["Item Price"]["p001"]["packing_unit"] = 10
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertIsNone(self.door.req(r).get("price_now"))
+
+    def test_the_pack_s_price_is_neither_written_over_nor_ended(self):
+        early = self.door.price("SELL", 80.0, frm="2026-11-01", packing_unit=10)
+        same = self.door.price("SELL", 85.0, frm="2026-12-14", packing_unit=20)             # starts on the new price's own day
+        theirs = {n: dict(self.door.data["Item Price"][n]) for n in (early, same)}
+        r = self.door.request("Head Office Approved" if self.shape.stores else "Approved", 110.0, effective_from="2026-12-14")
+        self.assertEqual(self.app.handle(r), "set")
+        self.assertEqual({n: self.door.data["Item Price"][n] for n in theirs}, theirs)
+        ones = [(x["price_list_rate"], x["valid_from"], x.get("valid_upto")) for x in self.door.rows_of("SELL") if not x.get("packing_unit")]
+        self.assertEqual(ones, [(100.0, "2026-01-01", "2026-12-13"), ("110.00", "2026-12-14", None)])
+        self.assertIn("a price for packs of 20: 85.00 each.", self.note(r))
+
+    def test_a_pack_s_price_that_ended_or_starts_later_or_is_for_a_case_is_not_named(self):
+        self.door.price("SELL", 80.0, frm="2026-02-01", upto="2026-03-01", packing_unit=10)
+        self.door.price("SELL", 80.0, frm="2027-01-01", packing_unit=10)
+        self.door.price("SELL", 800.0, frm="2026-02-01", uom="Case", packing_unit=5)
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.note(r), "A change of 10.00% from 100.00.")
+
+
+class PackAtTheFloor(ByThePack):
+    shape = APS
+
+    def test_a_quantity_cost_never_passes_the_floor_for_the_store(self):
+        self.door.data[APS.floor]["Milk"] = {"name": "Milk", "item_group": "Milk", "min_margin_pct": 50}
+        self.door.price("BUY", 40.0, frm="2026-11-01", packing_unit=100)                    # 63.64% by it, 36.36% by the cost of one
+        r = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertIn("the margin 36.36% is below the 50% floor", self.note(r))
+
+
 class LeftBlank(Base):
     def test_figures_the_site_keeps_as_0_are_not_written_again(self):
         del self.door.data["Item Price"]["p002"]                    # no cost: the site keeps 0 where nothing is written

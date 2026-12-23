@@ -40,7 +40,7 @@ Swap `plan` for `apply`, `verify` or `remove`. `remove` retires a store with a b
 
 ### 1.0.1
 
-- The script leaves out a price made for one customer, one supplier or one batch. In 1.0.0 it could take such a price for the price list's own and write the file's price on it.
+- The script leaves out a price made for one customer, one supplier or one batch, one by the pack (*Packing Unit*) and one that has ended, and of two prices takes the one in force. In 1.0.0 it could take such a price for the price list's own and write the file's price on it.
 
 ### 1.0.0
 

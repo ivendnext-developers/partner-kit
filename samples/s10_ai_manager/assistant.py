@@ -155,19 +155,21 @@ class Assistant:
                            f"I will switch '{p['description']}' {'on' if want else 'off'} (it is {'off' if want else 'on'} now).")
 
     def _price(self, item, rate):
-        # the list's own price: one made for a customer, a supplier or a batch is never the one the manager means
+        # the list's own price: one made for a customer, a supplier or a batch, one by the pack, or one that ended is never the one meant
         err, body = self.tool("listPartnerRecords", {
-            "record_type": "Item Price", "fields": '["name","price_list","price_list_rate"]',
+            "record_type": "Item Price", "fields": '["name","price_list","price_list_rate","valid_from","valid_upto","packing_unit"]',
             "filters": json.dumps([["item_code", "=", item], ["selling", "=", 1], ["customer", "is", "not set"],
                                    ["supplier", "is", "not set"], ["batch_no", "is", "not set"]])})
         if err:
             return self._done(f"The shop would not show me the prices ({_why(body)}).")
-        rows = body["data"]
+        today = datetime.date.today().isoformat()
+        rows = [r for r in body["data"] if not float(r.get("packing_unit") or 0) and str(r.get("valid_upto") or today) >= today]
         if len(rows) != 1:
             return self._done(f"I found {len(rows)} selling prices for {item}, so I will not guess which to change.")
         r = rows[0]
+        starts = f" (this price starts on {r['valid_from']})" if str(r.get("valid_from") or "") > today else ""
         return self._write("Item Price", r["name"], {"price_list_rate": rate},
-                           f"I will change {item} in the price list '{r['price_list']}' from {float(r['price_list_rate']):,.2f} to {rate:,.2f}.")
+                           f"I will change {item} in the price list '{r['price_list']}' from {float(r['price_list_rate']):,.2f} to {rate:,.2f}{starts}.")
 
 
 def _day(when, today):

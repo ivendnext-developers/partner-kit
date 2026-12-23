@@ -194,10 +194,10 @@ class Rollout(unittest.TestCase):
         self.assertEqual(orphans, [{"dt": "Item Price", "name": "PP EST North / CABLE-USBC-1M (row IP-hand)"}])
 
     def test_a_customers_own_price_is_never_taken_for_the_lists(self):
-        """A price made for one customer, one supplier or one batch, on the estate's list, before the list's own row and after it."""
+        """A price made for one customer, one supplier or one batch, by the pack, or ended, on the estate's list."""
         pl, item = self.est["regions"][0]["price_list"], next(iter(self.est["regions"][0]["prices"]))
         theirs = {}
-        for who in ({"customer": "Acacia Hotel"}, {"supplier": "Coastal Dairies"}, {"batch_no": "LOT-7"}):
+        for who in ({"customer": "Acacia Hotel"}, {"supplier": "Coastal Dairies"}, {"batch_no": "LOT-7"}, {"packing_unit": 10}, {"valid_from": "2020-01-01", "valid_upto": "2020-06-30"}):
             row = {"name": f"IP-{who}", "item_code": item, "price_list": pl, "price_list_rate": 61.01, "selling": 1, **who}
             self.shop.db[("Item Price", row["name"])] = theirs[row["name"]] = dict(row)
         self.run_steps()                                   # they stand first: the list's own price is made beside them
@@ -210,6 +210,14 @@ class Rollout(unittest.TestCase):
         self.assertEqual(R.compute(self.shop, est)[3], [])  # and verify calls none of them an orphan
         R.remove_all(self.shop, est)
         self.assertEqual({n: r for (dt, n), r in self.shop.db.items() if dt == "Item Price"}, theirs)
+
+    def test_of_two_prices_the_one_in_force_is_the_lists(self):
+        pl, item = self.est["regions"][0]["price_list"], next(iter(self.est["regions"][0]["prices"]))
+        for n, frm in (("IP-new", "2099-01-01"), ("IP-old", "2024-01-01"), ("IP-now", "2025-01-01")):
+            self.shop.db[("Item Price", n)] = {"name": n, "item_code": item, "price_list": pl, "price_list_rate": 1.0, "valid_from": frm}
+        steps, _u, _b, orphans = R.compute(self.shop, self.est)
+        self.assertEqual([s["id"] for s in steps if s["dt"] == "Item Price" and s["op"] == "update"], ["IP-now"])
+        self.assertEqual(sorted(o["name"][-7:-1] for o in orphans), ["IP-new", "IP-old"])        # named, never changed
 
     def test_a_promotion_reaches_only_its_regions_stores(self):
         self.run_steps()

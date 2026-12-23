@@ -270,16 +270,20 @@ class T(unittest.TestCase):
 
     def test_a_price_made_for_somebody_is_never_the_one_changed(self):
         theirs = {n: {"name": n, "item_code": "PP-MGR-1", "price_list": "Retail", "price_list_rate": 61.01, "selling": 1, **who}
-                  for n, who in (("IP-2", {"customer": "Acacia Hotel"}), ("IP-3", {"supplier": "Coastal Dairies"}), ("IP-4", {"batch_no": "LOT-7"}))}
+                  for n, who in (("IP-2", {"customer": "Acacia Hotel"}), ("IP-3", {"supplier": "Coastal Dairies"}), ("IP-4", {"batch_no": "LOT-7"}),
+                                 ("IP-5", {"packing_unit": 10}), ("IP-6", {"valid_from": "2020-01-01", "valid_upto": "2020-06-30"}))}
         STATE["prices"].update({n: dict(r) for n, r in theirs.items()})
         self.assertTrue(self.asst().ask("Change the price of PP-MGR-1 to 120")["wrote"])
-        self.assertEqual({n: r["price_list_rate"] for n, r in STATE["prices"].items()}, {"IP-1": 120.0, "IP-2": 61.01, "IP-3": 61.01, "IP-4": 61.01})
+        self.assertEqual({n: r["price_list_rate"] for n, r in STATE["prices"].items()}, {"IP-1": 120.0, **{n: 61.01 for n in theirs}})
         for n in ("IP-1", "IP-3", "IP-4"):                # a customer's is the item's only price: nothing is changed
             del STATE["prices"][n]
         r = self.asst().ask("Change the price of PP-MGR-1 to 130")
         self.assertFalse(r["wrote"])
         self.assertIn("I found 0 selling prices", r["answer"])
-        self.assertEqual(STATE["prices"], {"IP-2": theirs["IP-2"]})
+        self.assertEqual(STATE["prices"], {n: theirs[n] for n in ("IP-2", "IP-5", "IP-6")})
+        STATE["prices"]["IP-7"] = dict(theirs["IP-6"], name="IP-7", valid_from="2099-01-01", valid_upto=None)
+        self.asst().ask("Change the price of PP-MGR-1 to 130")
+        self.assertIn("(this price starts on 2099-01-01)", self.said[-1])
 
     def test_a_price_change_and_switching_a_promotion_off(self):
         a = self.asst()
