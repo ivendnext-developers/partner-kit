@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S, R, MF = "service/app.py", "store_groups.py", "manifest.json"
 T, N = "test_service.ServiceTest.", "test_service.ManyTest."
 P, W = "test_rules.PlanTest.", "test_rules.NoteTest."
-M = "test_manifest.ManifestTest."
+M, D = "test_manifest.ManifestTest.", "test_door.DoorTest."
 
 CANARIES = [
     # the store rows
@@ -96,6 +96,10 @@ CANARIES = [
     ("a note carries the group's stamp", S, '{"could_not_update": says, "modified": g["modified"]}', '{"could_not_update": says}',
      T + "test_a_group_someone_saves_after_the_list_keeps_their_save"),
     ("a long note is cut", R, "said[:LINES]", "said[:]", W + "test_a_long_note_says_how_many_more"),
+    # the door
+    ("a key follows no redirect", S, "urllib.request.build_opener(_NoRedirect)", "urllib.request.build_opener()", D + "test_a_redirect_is_an_error_and_the_key_goes_nowhere_else"),
+    ("an error's text holds none of the site's words", S, 'raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code,', 'raise TenantError(f"{method} {what} -> HTTP {e.code} {e.msg} {kind and body}", e.code,',
+     D + "test_an_error_gives_its_kind_and_never_the_sites_words"),
     # many retailers
     ("one retailer's trouble stops no other", S, "            except (TenantError, sg.Unread) as e:\n                out[site] = {\"error\": str(e)}\n            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops the next one's pass\n                out[site] = {\"error\": type(e).__name__}\n", "            except ZeroDivisionError:\n                pass\n",
      N + "test_each_retailer_is_brought_in_step_and_one_ones_trouble_stops_no_other"),
