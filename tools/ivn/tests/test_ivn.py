@@ -752,7 +752,7 @@ class AddAndTake(Base):
         self.assertEqual(rc, 0, out)
         self.assertIn("Added to a new draft", out)
         with unittest.mock.patch.object(Stub, "ROUTES", {**Stub.ROUTES, "/v1/add": lambda s, b: (_ for _ in ()).throw(Refuse(
-                "M04", "Not added: S22 Customer-owned loyalty must change the entry x, which you changed. Nothing in your app was "
+                "M04", "Not added: S22 Cash-back loyalty must change the entry x, which you changed. Nothing in your app was "
                        "changed. Put that entry back as it was, or add S22's part by hand."))}):
             rc, out = self.run_ivn("take", "s22")
         self.assertEqual(rc, 1)
@@ -842,7 +842,7 @@ class FoundOnTheRealDoors(Base):
 
 
 class Status(Base):
-    INDEX = {"samples": [{"name": "s22_customer_loyalty", "short": "Customer-owned loyalty", "version": "9.9.0",
+    INDEX = {"samples": [{"name": "s22_customer_loyalty", "short": "Cash-back loyalty", "version": "9.9.0",
                           "versions": [{"version": "9.9.0", "lines": ["A better wallet."]}]}]}
 
     def test_status_says_sent_to_and_the_newer_version_with_its_lines(self):  # ⭐ UX-72 (J6-09), §14

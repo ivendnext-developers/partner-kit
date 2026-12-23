@@ -21,7 +21,7 @@ Your service keeps the balance; the till asks it what this sale may use, takes i
 - Online only: neither a wallet nor store credit is offered on an offline till.
 - The wallet payment method needs our Payments Core app on the site, in every release from 26.12.0 (not run).
 - When your service is down, the till says it did not answer and the cashier takes another payment.
-- Cash back earned by our Customer-owned loyalty app is not spent at the till yet.
+- Cash back earned by our Cash-back loyalty app is not spent at the till yet.
 
 ## Tell the customer
 Customers pay with store credit, or with a balance your service keeps, at the till while it is online; a return gives the money back to the same place.

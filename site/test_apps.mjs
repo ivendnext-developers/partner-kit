@@ -199,7 +199,7 @@ check("J1-02: the shortlist's needs tick their samples, list the Desk one, keep 
 check("J1-02, J1-14: what the address brought", JSON.stringify(a.readStart("?needs=a-b,cc")) === JSON.stringify({ needs: ["a-b", "cc"], sample: "" }) &&
   a.readStart("?sample=s23_till_guard").sample === "s23_till_guard" && a.readStart("?sample=../x") === null && a.readStart("") === null);
 check("J2-05: the bar's words", a.barText([by.s23_till_guard, by.s22_customer_loyalty]) ===
-  "2 samples ticked: S23 Till guard rules, S22 Customer-owned loyalty." && a.barText([]) === "Tick one or several samples.");
+  "2 samples ticked: S23 Till guard rules, S22 Cash-back loyalty." && a.barText([]) === "Tick one or several samples.");
 check("J2-06: the name and its line", G.name === "Name your app" && G.appName === "App name" && G.make === "Make the app" &&
   a.recordsStart("ACME MEMBER TILL") === "In Desk its records start with ACME MEMBER TILL." && G.change === "Change" &&
   G.yourNameHint === "Your first word, then one or two words of your own. Installed names never change, so choose with care.");
@@ -360,7 +360,7 @@ check("J8-13: a try that stops offers Try again under its words, one press", src
 check("MAKEEASY: the title starts as the ticked samples' titles, shortened only past 60 characters (F9)",
   a.defaultTitle(["Till guard rules"]) === "Till guard rules" &&
   a.defaultTitle(["Bin locations", "Price-deviation audit"]) === "Bin locations and Price-deviation audit" &&
-  a.defaultTitle(["Bin locations", "Price-deviation audit", "Customer-owned loyalty"]) === "Bin locations and 2 more");
+  a.defaultTitle(["Bin locations", "Price-deviation audit", "Cash-back loyalty"]) === "Bin locations and 2 more");
 check("MAKEEASY: a long title stays inside the field's 60 characters", a.defaultTitle(["x".repeat(40), "y".repeat(50)]) === "x".repeat(40) + " and 1 more" &&
   a.defaultTitle(["x".repeat(90)]).length === 60);
 check("MAKEEASY: a refusal stands under the name, and the door answers the name as it is typed (F1, F4, item 7)",
