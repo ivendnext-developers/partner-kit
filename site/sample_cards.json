@@ -177,7 +177,7 @@
  "s48_customer_code_check": [
   {
    "app": "ivendnext_ccc",
-   "title": "Customer code check"
+   "title": "One-time code check"
   }
  ],
  "s49_post_sale_feedback": [
@@ -384,10 +384,10 @@
    "title": "Tip sharing"
   }
  ],
- "s86_compare_items": [
+ "s84_store_groups": [
   {
-   "app": "ivendnext_cmp",
-   "title": "Compare items"
+   "app": "ivendnext_grp",
+   "title": "Store groups"
   }
  ]
 }
