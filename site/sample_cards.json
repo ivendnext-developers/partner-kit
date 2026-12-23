@@ -389,5 +389,11 @@
    "app": "ivendnext_grp",
    "title": "Store groups"
   }
+ ],
+ "s85_tool_rental": [
+  {
+   "app": "ivendnext_rnt",
+   "title": "Tool rental"
+  }
  ]
 }
