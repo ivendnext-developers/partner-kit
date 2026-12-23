@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S37 — *Age-restricted sale check*: the service behind the shop's capture on scan and its check before payment
+"""S37 — *Age-restricted sales*: the service behind the shop's capture on scan and its check before payment
 (standard library only).
 
     POST /age/scan    the shop's signed scan (``capture/1``)   →  200 {"verdict": "notice", "message": …, "sale_attributes": […]}
@@ -14,9 +14,10 @@ answers presses.
 Each route is checked with ITS OWN secret, the one the install made for that service: ``<app>:sub:scan`` for the scan,
 ``<app>:sub:check`` for the check. A sale that sells nothing (a refund) is allowed at once, without reading the shop.
 Otherwise the shop's settings (``<prefix> Settings``, the record ``Default``) and its item groups (with their
-``<prefix>_min_age``) are read with the app's integration key and kept one minute (``KEPT_TTL``), and the items' own ages
-are read for the codes not already kept (one call, kept one minute), then the templates of variants with no age of their
-own (a variant does not inherit a field its template gained later). Since 0.3 the settings carry the *Selling hours*
+``<prefix>_min_age``) are read with the app's integration key and kept one minute (``KEPT_TTL``), and the items' own ages,
+with their templates' (a variant does not inherit a field its template gained later), for the codes not already kept (kept
+one minute). Every read of a call runs side by side, and the call has one deadline (``ANSWER_S``), set by how long the till
+waits: a slow site is waited for, and the till is never left without an answer. Since 0.3 the settings carry the *Selling hours*
 table, and the store's time zone (Warehouse ``custom_mpos_time_zone``) is read beside them and kept one minute: a store
 the app's role may not read (a site still on 0.2, before the role's Read on Warehouse) or that has no zone counts on the
 settings' hours from UTC. The service writes nothing to the shop.
@@ -52,6 +53,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as TooLate      # its own class before Python 3.11
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -65,8 +67,13 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-KEPT_TTL, READ_TIMEOUT = 60, 0.45    # three steps of reads at most (settings and groups; the items; their templates), each
-                                     # 0.45 s per wait on its connection, inside the scan's 3 s; a slower store gets the down answer
+KEPT_TTL = 60
+ANSWER_S = {"scan": 2.2, "check": 3.2}   # how long a call may read the site: the till waits 3 s at the scan and 4 s at Checkout
+                                         # (timeout_seconds in manifest.json); the 0.8 s left is for the call to reach a
+                                         # function that is just starting, and for its answer, in the US and Europe; from
+                                         # further away such a call may end after the till's wait. Slower: the down answer
+CODES_BYTES = 2500                       # item codes in one read, as they travel: a site refuses a request line over 4,094 bytes
+STOP_S = 8                               # at SIGTERM, how long a call in hand is waited for: the platform kills at about 10
 ITEMS_MAX = 20000                    # item ages kept per running copy; past it the copy forgets them all and reads again
 #        route        (secret key, read the context)
 ROUTES = {"/age/scan": ("scan", agecheck.scan_context),
@@ -90,7 +97,7 @@ class ShopApi:
         req = urllib.request.Request(f"{url.rstrip('/')}{path}{q}",
                                      headers={"Authorization": f"token {key}", "Accept": "application/json"})
         try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=READ_TIMEOUT) as r:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=max(ANSWER_S.values())) as r:
                 return json.loads(r.read() or b"{}") or {}
         except urllib.error.HTTPError as e:
             e.close()
@@ -131,11 +138,24 @@ class ShopApi:
             "fields": json.dumps(["name", "lft", "rgt", f"{p}_min_age"]), "limit_page_length": 0}), list)
 
     def items(self, url: str, key: str, prefix: str, codes: list) -> list:
-        """The named items' own ages, and the template each variant is made from."""
+        """The named items' own ages, and for a variant its template's (one read: the site follows ``variant_of``)."""
         p = prefix.lower().replace(" ", "_")
         return self._data(self._get(url, key, "/api/resource/Item", {
-            "fields": json.dumps(["name", f"{p}_min_age", "variant_of"]), "filters": json.dumps([["name", "in", codes]]),
-            "limit_page_length": 0}), list)
+            "fields": json.dumps(["name", f"{p}_min_age", f"variant_of.{p}_min_age as template_age"]),
+            "filters": json.dumps([["name", "in", codes]]), "limit_page_length": 0}), list)
+
+
+def in_reads(codes: list) -> list:
+    """The item codes in lists that each fit one read's address (``CODES_BYTES``)."""
+    out, size = [[]], 0
+    for c in codes:
+        n = len(urllib.parse.quote_plus(json.dumps(c) + ", "))
+        if out[-1] and size + n > CODES_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(c)
+        size += n
+    return out
 
 
 class Service:
@@ -162,50 +182,34 @@ class Service:
         shop = {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
         return site or "", secrets, shop
 
-    def zone(self, name: str, shop: dict, store: str) -> str:
-        """The store's time zone, kept KEPT_TTL seconds for that shop and store; ``""`` when it has none or the role may
-        not read it (the settings' hours from UTC then count). A read that fails is not kept: the last zone read stands."""
-        now, mine = self.clock(), (name, shop["key"], store)
-        with self.lock:
-            hit = self.zones.get(mine)
-        if hit and now - hit[0] < KEPT_TTL:
-            return hit[1]
-        try:
-            zone = self.api.store_zone(shop["url"], shop["key"], store) if store else ""
-        except ShopUnreadable:                          # a slow store read never fails the call, and is never kept:
-            return hit[1] if hit else ""                # the last zone read, else the hours from UTC; read again next call
-        with self.lock:
-            if len(self.zones) >= ITEMS_MAX:
-                self.zones.clear()
-            self.zones[mine] = (now, zone)
-        return zone
-
-    def ages(self, name: str, shop: dict | None, codes: list, store: str = "") -> tuple[dict, dict, dict, str]:
-        """(the shop's settings, its item groups, the named items' own ages and templates, the store's time zone), each
-        kept KEPT_TTL seconds for that shop and that key: one step for the settings, the groups and the store's zone, one
-        for the items not already kept, and one for the templates of variants with no age of their own."""
+    def ages(self, name: str, shop: dict | None, codes: list, store: str, until: float,
+             dated: bool) -> tuple[dict, dict, dict, str | None]:
+        """(the shop's settings, its item groups, the named items' ages, the store's time zone), each kept KEPT_TTL seconds
+        for that shop and that key. What is not kept is read side by side, and nothing is waited for past ``until``. The time
+        zone is waited for only where it counts: when the answer shows a date (``dated``), or the shop has selling hours;
+        it is ``None`` when it could not be read and none was read before (``""``: the store has none)."""
         if not shop:
             raise ShopUnreadable("the shop has not handed over its integration user's key")
         url, key, now = shop["url"], shop["key"], self.clock()
-        mine = (name, key)                              # an item's age is kept for this shop and this key only
-        items = {}
+        mine = (name, key)                              # what is kept is for this shop and this key only
         with self.lock:
-            hit = self.kept.get(name)
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            z = pool.submit(self.zone, name, shop, store)
-            if not (hit and hit[1] == key and now - hit[0] < KEPT_TTL):
-                s = pool.submit(self.api.settings, url, key, self.prefix)
-                g = pool.submit(self.api.groups, url, key, self.prefix)
-                hit = (now, key, (agecheck.settings_of(s.result()), agecheck.groups_of(g.result(), self.prefix)))
+            hit, zone = self.kept.get(mine), self.zones.get((*mine, store))
+            items = {c: v[1] for c in codes if (v := self.item_ages.get((*mine, c))) and now - v[0] < KEPT_TTL}
+        missing = sorted(set(codes) - set(items))
+        pool = ThreadPoolExecutor(max_workers=8)
+        try:
+            fresh = hit and now - hit[0] < KEPT_TTL
+            s, g = (None, None) if fresh else (pool.submit(self.api.settings, url, key, self.prefix),
+                                               pool.submit(self.api.groups, url, key, self.prefix))
+            timed = dated or not fresh or hit[1][0]["selling"]
+            z = pool.submit(self.api.store_zone, url, key, store) if store and timed and not (zone and now - zone[0] < KEPT_TTL) else None
+            reads = [pool.submit(self.api.items, url, key, self.prefix, some) for some in in_reads(missing)] if missing else []
+            if not fresh:
+                hit = (now, (agecheck.settings_of(self.result(s, until)), agecheck.groups_of(self.result(g, until), self.prefix)))
                 with self.lock:
-                    self.kept[name] = hit
-            zone = z.result()
-        for _step in range(2):                          # the items, then the templates of those with no age of their own
-            with self.lock:
-                items.update({c: v[1] for c in codes if (v := self.item_ages.get((*mine, c))) and now - v[0] < KEPT_TTL})
-            missing = sorted(set(codes) - set(items))
+                    self.kept[mine] = hit
             if missing:
-                read = agecheck.items_of(self.api.items(url, key, self.prefix, missing), self.prefix)
+                read = agecheck.items_of([row for r in reads for row in self.result(r, until)], self.prefix)
                 if set(missing) - set(read):
                     raise ShopUnreadable("an item could not be read")
                 with self.lock:
@@ -213,14 +217,32 @@ class Service:
                         self.item_ages.clear()
                     self.item_ages.update({(*mine, c): (now, read[c]) for c in missing})
                 items.update(read)
-            codes = sorted({t for age, t in items.values() if t and not age})
-        return hit[2][0], hit[2][1], items, zone
+            if z and (dated or hit[1][0]["selling"]):
+                try:
+                    zone = (now, self.result(z, until))
+                    with self.lock:
+                        if len(self.zones) >= ITEMS_MAX:
+                            self.zones.clear()
+                        self.zones[(*mine, store)] = zone
+                except ShopUnreadable:                  # never kept, and read again next call; the last zone read stands
+                    pass
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)      # a read still out is not waited for
+        return *hit[1], items, zone[1] if zone else None if z else ""
 
-    def scan(self, name: str, shop: dict | None, ctx: dict) -> dict:
+    def result(self, read, until: float):
+        """A read's answer, waited for until the call's deadline and no longer."""
+        try:
+            return read.result(timeout=max(0, until - self.clock()))
+        except TooLate:
+            raise ShopUnreadable("the shop took too long") from None
+
+    def scan(self, name: str, shop: dict | None, ctx: dict, until: float) -> dict:
         line, ref, store = ctx["line"], ctx.get("sale_ref") or "", ctx.get("store") or ""
-        settings, groups, items, zone = self.ages(name, shop, [line["item_code"]], store)
-        local = agecheck.local_now(settings, zone, self.now())
-        shut = agecheck.closed(line.get("item_group") or "", groups, settings, store, local)
+        settings, groups, items, zone = self.ages(name, shop, [line["item_code"]], store, until, dated=True)
+        local = agecheck.local_now(settings, zone or "", self.now())
+        # a clock that could not be read judges no hours: the age is asked, and Checkout holds the hours
+        shut = agecheck.closed(line.get("item_group") or "", groups, settings, store, local) if zone is not None else None
         if shut:
             return agecheck.on_scan_closed(*shut)       # outside its selling hours: no ID makes it sellable now
         age = agecheck.age_of(line["item_code"], line.get("item_group") or "", items, groups)
@@ -229,24 +251,30 @@ class Service:
         self.asked.remember(name, ref, age)
         return agecheck.on_scan(ctx, age, settings, local.date(), self.prefix)
 
-    def check(self, name: str, shop: dict | None, ctx: dict) -> dict:
+    def check(self, name: str, shop: dict | None, ctx: dict, until: float) -> dict:
         if not agecheck.sells(ctx):
             return {"verdict": "allow"}                 # a refund: nothing leaves the shop, nothing to read
         store = ctx.get("store") or ""
-        settings, groups, items, zone = self.ages(name, shop, sorted({x["item_code"] for x in ctx["lines"]}), store)
-        if settings["selling"]:
+        settings, groups, items, zone = self.ages(name, shop, sorted({x["item_code"] for x in ctx["lines"]}), store, until,
+                                                  dated=False)
+        if settings["selling"] and zone is not None:
             local = agecheck.local_now(settings, zone, self.now())
             shut = agecheck.on_check_closed(ctx, [agecheck.closed(x["item_group"], groups, settings, store, local)
                                                   for x in ctx["lines"]])
             if shut:
                 return shut                             # the hours first: no ID makes the line sellable now
         ages = [agecheck.age_of(x["item_code"], x["item_group"], items, groups) for x in ctx["lines"]]
-        return agecheck.on_check(ctx, ages, agecheck.checked_age(ctx, self.prefix), agecheck.checked_as_read(ctx, self.prefix))
+        said = agecheck.on_check(ctx, ages, agecheck.checked_age(ctx, self.prefix), agecheck.checked_as_read(ctx, self.prefix))
+        if zone is None and said["verdict"] == "allow" and any(
+                x["qty_milli"] > 0 and agecheck.hours_groups(x["item_group"], groups, settings["selling"]) for x in ctx["lines"]):
+            raise ShopUnreadable("the store's time zone could not be read")     # its hours were not judged: flagged, never a plain allow
+        return said
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path not in ROUTES:
             return 404, {"error": "not found"}
         route_key, read = ROUTES[path]
+        until = self.clock() + ANSWER_S[route_key]
         try:
             name, secrets, shop = self.caller(route_key, headers)
         except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was checked
@@ -261,7 +289,7 @@ class Service:
         except ValueError as e:         # json's own errors are ValueErrors too
             return 400, {"error": str(e)}
         try:
-            return 200, (self.scan if route_key == "scan" else self.check)(name, shop, ctx)
+            return 200, (self.scan if route_key == "scan" else self.check)(name, shop, ctx, until)
         except (ShopUnreadable, ValueError) as e:       # the shop did not answer, or not with records: nothing was judged
             print(json.dumps({"error": str(e) if isinstance(e, ShopUnreadable) else type(e).__name__}), file=sys.stderr, flush=True)   # why the shop was not read; any other error: the class only
             return 503, {"error": "the shop cannot be read"}
@@ -339,9 +367,18 @@ def main():
         raise SystemExit("set IVN_SCAN_SECRET, IVN_CHECK_SECRET, IVN_SHOP_URL and IVN_SHOP_KEY (one shop), "
                          "or IVN_LIBRARY_APP with a store (many shops): the app does not start without a way to check a call")
     srv = make_server(Service(conf), int(conf.get("PORT") or 8080))
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    srv.daemon_threads = False                          # server_close() waits for the calls in hand
+
+    def stop(*_):
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+        limit = threading.Timer(STOP_S, os._exit, (0,))         # a caller that never finishes is not waited for past this
+        limit.daemon = True
+        limit.start()
+
+    signal.signal(signal.SIGTERM, stop)     # a platform stops a container with SIGTERM: finish the call in hand, then exit 0
     print(json.dumps({"listening": srv.server_address[1]}), flush=True)
     srv.serve_forever()
+    srv.server_close()
 
 
 if __name__ == "__main__":
