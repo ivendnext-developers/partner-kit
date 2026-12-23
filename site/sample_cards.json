@@ -383,5 +383,11 @@
    "app": "ivendnext_tip",
    "title": "Tip sharing"
   }
+ ],
+ "s87_missing_prices": [
+  {
+   "app": "ivendnext_msp",
+   "title": "Missing prices"
+  }
  ]
 }
