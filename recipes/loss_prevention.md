@@ -91,7 +91,7 @@ POST /api/resource/PP%20LPC%20Event
 
 ## Limits
 
-- Events are read after the sale, on the next pass (within about a quarter of an hour). Nothing is stopped at the till: *Till guard rules* does that, and *Below list price* records each line sold below list.
+- Events are read after the sale, on the next pass (within about a quarter of an hour). Nothing is stopped at the till: *Checkout limits* does that, and *Below list price* records each line sold below list.
 - A record the site refuses to take as an event is skipped and named in the pass's log line (`failed`); a record type the app may not read is named there as `missed`.
 - The app keeps no loyalty account and changes no sale.
 

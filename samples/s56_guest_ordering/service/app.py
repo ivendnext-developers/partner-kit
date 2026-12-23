@@ -82,6 +82,8 @@ STATIC = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js"
           "/guest.css": ("guest.css", "text/css; charset=utf-8")}          # pinned (kit/design/README.md §1)
 CODE_FIELDS = ["name", "kind", "store", "place", "kiosk_name", "number", "modified"]
 ROW_FIELDS = ["parent", "store", "register", "tables_on", "kiosk_on", "course", "most_lines", "most_qty"]
+REGISTER_FIELDS = ["currency", "item_groups.item_group", "item_groups.idx"]     # by name: opened whole, a register brings the
+                                     # sign-in name of everyone assigned to it
 UNASSIGNED = ("ProfileNotAssignedError", "AssignedProfileDisabledError", "DuplicateStoreAssignmentError",
               "StoreAssignmentIncompleteError")
 SET_UP = ("TableServiceOffError", "PermissionError", "DeviceRequiredError") + UNASSIGNED
@@ -269,8 +271,11 @@ class Service:
             return kept[1], kept[2]
         known = {c: p for c, p in (kept[3] if kept else {}).items() if p is not LATE}   # a late menu prices what it missed
         t0 = self.clock()
-        reg = door.doc("POS Profile", register)
-        groups = [g.get("item_group") for g in reg.get("item_groups") or [] if isinstance(g, dict) and g.get("item_group")]
+        reg = door.rows("POS Profile", REGISTER_FIELDS, [["name", "=", register]], limit=0)    # one row per menu group
+        if not reg:
+            raise TenantError("GET POS Profile -> not shown", 403)     # hidden from the app's user, as an opened record is refused
+        groups = [g["item_group"] for g in sorted(reg, key=lambda g: gor.num(g.get("idx"))) if g.get("item_group")]
+        currency = reg[0].get("currency") or ""
         if not groups:
             raise gor.Refused("")                         # no menu groups on the register: the guest asks staff
         items = door.rows("Item", ["name", "item_name", "item_group", "image", "variant_of"],
@@ -301,8 +306,8 @@ class Service:
             if len(self._menus) >= MENU_CACHE_MAX:
                 self._menus.pop(next(iter(self._menus)))
             kept_at = self.clock() - (MENU_KEEP_S - MENU_SHORT_S if late else 0)
-            self._menus[key] = (kept_at, menu, reg.get("currency") or "", prices)
-        return menu, reg.get("currency") or ""
+            self._menus[key] = (kept_at, menu, currency, prices)
+        return menu, currency
 
     def names(self, door, site: str, store: str, lang: str, menu: list[dict], t0: float | None = None) -> dict:
         """The store's own translation, in the guest's language, of the names on the menu: ``{item code: name}`` for the items

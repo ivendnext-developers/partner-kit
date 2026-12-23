@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S23 — *Till guard rules*: the service behind the shop's check before payment and its capture on scan (standard
+"""S23 — *Checkout limits*: the service behind the shop's check before payment and its capture on scan (standard
 library only).
 
     POST /tgr/check   the shop's signed check (``check/1``)   →  200 {"verdict": "allow" | "refuse" | "approve" | "ask", ...}
@@ -20,20 +20,20 @@ every rule off. The service writes nothing to the shop.
 
 *Question to ask at Pay for a walk-in sale* (a question in the settings record; blank = off) asks that question at the
 check of a sale that every other rule allows, when its customer is the store's walk-in: the warehouse's cash customer or the
-POS Profile's customer, read from the shop (Warehouse and POS Profile, kept one minute). When those cannot be read the sale is
+POS Profile's customer, each read by that one field's name (Warehouse and POS Profile, kept one minute). When those cannot be read the sale is
 allowed: it is a reminder, not a gate. A named customer is never asked.
 
 *Lowest prices* (the settings record names one of the retailer's price lists) reads the shop at a check that sells a
 priced line and is not refused: that list's Item Price rows of the basket's items in the sale's currency that name no
-customer, supplier or batch, about ``PRICE_CHUNK`` bytes of item codes a call, none started once less than ``READ_LEAST`` is left of
+customer, supplier or batch (a price by the pack counts for whole packs, and dates are the store's: ``dated``), about ``PRICE_CHUNK`` bytes of item codes a call, none started once less than ``READ_LEAST`` is left of
 ``CHECK_BUDGET`` (counted from the call's arrival, the settings read included, inside the check's 3 s); each
 item's rows kept one minute and standing in for ten while the shop cannot be read, as the settings are. After that a large
 sale is still sent to its approval, saying its lowest prices could not be checked; any other sale gets 503, and the till
 applies the down answer. The refusals are worked out first, so a price list that cannot be read never stops one. The integration user
-needs read on Item Price (given in Role Permissions, as for Batch).
+needs read on Item Price (the manifest's ``role_rights`` give it, as for Batch).
 
 *Warn of a shorter-dated batch* reads the shop at each scan: one call to ``ivendnext_mpos.api.v1.get_batch_qty`` for the
-store's batches of the item with stock, and each batch's expiry date from its Batch record, kept a day (a batch's expiry
+store's batches of the item with stock, and each batch's expiry date, by that field's name, kept a day (a batch's expiry
 does not change). The answer aims at SCAN_BUDGET (1 s, inside the scan's 1.5 s): each read is given only the time left, a
 read is not started once it has run out, and then the answer is a plain allow — a warning missed, never a late one. Bound:
 a timeout limits each step of a read (the connection, each piece of the answer), not the read as a whole, so a shop that
@@ -56,6 +56,7 @@ TGR_PREFIX (default PP TGR; IVENDNEXT TGR for the library's app) · PORT (defaul
 from __future__ import annotations
 
 import http.client
+import datetime
 import json
 import os
 import signal
@@ -65,6 +66,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zoneinfo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,7 +83,8 @@ import testcall  # noqa: E402
 SETTINGS_TTL, SETTINGS_STALE, READ_TIMEOUT = 60, 600, 1.0   # each step of the read inside the scan's 1.5 s (per step, not a wall clock)
 WALK_TTL = 60                                 # the store's walk-in names, kept a minute
 SCAN_BUDGET, EXPIRY_TTL, EXPIRY_MAX = 1.0, 86400, 5000       # the shelf-life answer's whole time; a batch's expiry, kept a day
-PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from", "valid_upto"]
+PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from", "valid_upto", "packing_unit"]
+ZONE = "custom_mpos_time_zone"                # the store's time zone on its Warehouse (*Time Zone*); blank: a price's dates are read in UTC
 PRICE_CHUNK = 2000                            # the item codes' bytes per read, as sent (a request line stays under 4 KB)
 CHECK_BUDGET, READ_LEAST = 2.0, 0.2           # a check's own time, from its arrival, inside the till's 3 s; the least a read is given
 #        route          (secret key, read the context,     answer)
@@ -150,10 +153,20 @@ def read_batches(url: str, key: str, item: str, store: str, timeout: float) -> l
     return [(str(r.get("batch_no")), float(r.get("qty") or 0)) for r in rows if isinstance(r, dict) and r.get("batch_no")]
 
 
+def read_field(url: str, key: str, doctype: str, name: str, field: str, timeout: float) -> str:
+    """One field of one of the shop's records, asked for by name, so that nothing else of the record leaves the shop: a batch
+    opened whole brings its supplier, a POS Profile the sign-in name of everyone assigned to it, a store its phone and address.
+    ``""`` when it is blank. A record the shop does not show is an empty list, and unreadable."""
+    q = urllib.parse.urlencode({"fields": json.dumps([field]), "filters": json.dumps([["name", "=", name]]), "limit_page_length": 1})
+    rows = _get(url, key, "/api/resource/" + urllib.parse.quote(doctype) + "?" + q, timeout).get("data")
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        raise ShopUnreadable("the shop did not show the record")
+    return str(rows[0].get(field) or "")
+
+
 def read_expiry(url: str, key: str, batch: str, timeout: float) -> str:
     """A batch's expiry date (``YYYY-MM-DD``), or ``""`` when it has none."""
-    data = _get(url, key, "/api/resource/Batch/" + urllib.parse.quote(batch, safe=""), timeout).get("data") or {}
-    return str(data.get("expiry_date") or "")[:10]
+    return read_field(url, key, "Batch", batch, "expiry_date", timeout)[:10]
 
 
 def read_lowest(url: str, key: str, price_list: str, items: list[str], currency: str,
@@ -171,8 +184,8 @@ def read_lowest(url: str, key: str, price_list: str, items: list[str], currency:
 
 def read_walk_in(url: str, key: str, store: str, profile: str, left=lambda: READ_TIMEOUT) -> tuple[str, str]:
     """The store's walk-in names, as the till decides them: ``(the warehouse's cash customer, the POS Profile's customer)``,
-    each ``""`` when blank or when the shop's record has no such field. ``left()`` is the time the check has left, asked
-    again before each read, so both reads share one deadline. The integration user needs read on Warehouse and POS Profile
+    each ``""`` when blank, and that field alone (``read_field``). ``left()`` is the time the check has left, asked again
+    before each read, so both reads share one deadline. The integration user needs read on Warehouse and POS Profile
     (the manifest's ``role_rights`` give it)."""
     def one(doctype: str, name: str, field: str) -> str:
         if not name:
@@ -180,16 +193,17 @@ def read_walk_in(url: str, key: str, store: str, profile: str, left=lambda: READ
         time_left = left()
         if time_left < READ_LEAST:
             raise ShopUnreadable("the walk-in took too long")
-        path = "/api/resource/" + urllib.parse.quote(doctype) + "/" + urllib.parse.quote(name, safe="")
-        data = _get(url, key, path, min(time_left, READ_TIMEOUT)).get("data")
-        if type(data) is not dict:
-            raise ShopUnreadable("the shop's record is not an object")
-        return str(data.get(field) or "")
+        return read_field(url, key, doctype, name, field, min(time_left, READ_TIMEOUT))
     return one("Warehouse", store, "custom_cash_customer"), one("POS Profile", profile, "customer")
 
 
-def utc_today() -> str:
-    return time.strftime("%Y-%m-%d", time.gmtime())
+def read_zone(url: str, key: str, store: str, timeout: float) -> str:
+    """The store's time zone, or ``""`` when its Warehouse has none."""
+    return read_field(url, key, "Warehouse", store, ZONE, timeout)
+
+
+def utc_now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
 
 
 def _chunks(items: list[str]):
@@ -208,12 +222,13 @@ def _chunks(items: list[str]):
 
 class Service:
     def __init__(self, conf: dict, store=None, reader=read_settings, clock=time.monotonic,
-                 batches=read_batches, expiry=read_expiry, prices=read_lowest, today=utc_today, walk=read_walk_in):
+                 batches=read_batches, expiry=read_expiry, prices=read_lowest, now=utc_now, zone=read_zone, walk=read_walk_in):
         self.prefix = (conf.get("TGR_PREFIX") or "PP TGR").strip()
         self.app = oneshop.value(conf, oneshop.MANY)
         self.reader, self.clock, self.cache, self.lock = reader, clock, {}, threading.Lock()
         self.batches, self.expiry, self.expiries = batches, expiry, {}
-        self.prices, self.today, self.lowest_cache = prices, today, {}
+        self.prices, self.now, self.lowest_cache = prices, now, {}
+        self.zone, self.zone_cache = zone, {}
         self.walk, self.walk_cache = walk, {}
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
@@ -253,7 +268,7 @@ class Service:
         return rules
 
     def lowest(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:
-        """*Lowest prices*: ``{(item, unit): price}`` for the basket's priced sold items, read in chunks (``_chunks``) for the
+        """*Lowest prices*: ``guard.lowest_prices`` of the basket's priced sold items, read in chunks (``_chunks``) for the
         items not read in the last SETTINGS_TTL; an item's last rows stand in for SETTINGS_STALE while the shop cannot be read."""
         plist = rules["lowest_list"]
         items = sorted({ln["item_code"] for ln in guard.sold_lines(ctx) if ln["rate_minor"] > 0 and ln.get("item_code")})
@@ -291,7 +306,34 @@ class Service:
                     if not (hits[it] and now - hits[it][0] < SETTINGS_STALE):
                         raise
                     rows += hits[it][1]
-        return guard.lowest_prices(rows, ctx.get("currency") or "", self.today())
+        return self.dated(name, shop, ctx, rows, t0)
+
+    def dated(self, name: str, shop: dict | None, ctx: dict, rows: list, t0: float) -> dict:
+        """The lowest prices on the store's own day. Its time zone is read (and kept a minute) only when a price that starts or
+        ends about today makes the day matter; the last one read stands in while it cannot be. With none set, or none read yet, the day
+        is UTC's."""
+        now = self.now()
+        days = [(now + datetime.timedelta(days=n)).date().isoformat() for n in (0, -1, 1)]
+        lowest = [guard.lowest_prices(rows, ctx.get("currency") or "", d) for d in days]
+        if lowest[0] == lowest[1] == lowest[2]:
+            return lowest[0]
+        store = ctx.get("store") or ""
+        with self.lock:
+            hit = self.zone_cache.get((name, store))
+        left = CHECK_BUDGET - (self.clock() - t0)
+        if shop and store and left >= READ_LEAST and (not hit or self.clock() - hit[0] >= WALK_TTL):
+            try:
+                hit = (self.clock(), self.zone(shop["url"], shop["key"], store, min(READ_TIMEOUT, left)))
+                with self.lock:
+                    if len(self.zone_cache) >= EXPIRY_MAX:
+                        self.zone_cache.clear()
+                    self.zone_cache[(name, store)] = hit
+            except ShopUnreadable:
+                pass
+        try:
+            return lowest[days.index(now.astimezone(zoneinfo.ZoneInfo(hit[1])).date().isoformat())] if hit and hit[1] else lowest[0]
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            return lowest[0]
 
     def reminder(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:
         """*Question to ask at Pay for a walk-in sale*, for a sale the other rules allow. The store's walk-in is read once a

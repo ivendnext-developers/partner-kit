@@ -201,7 +201,7 @@ class CheckRules(unittest.TestCase):
 class LinesAndLowestPrices(unittest.TestCase):
     """1.3.0: the most lines on one sale, and a line below its item's lowest price (the retailer's price list)."""
     rules = guard.settings_of(dict(SETTINGS, approval_from=0, max_lines_per_sale=3, lowest_price_list="Lowest"))
-    LOW = {("BREAD", "Nos"): 10.0, ("BREAD", "Box"): 100.0}
+    LOW = {("BREAD", "Nos"): [(10.0, 0)], ("BREAD", "Box"): [(100.0, 0)]}
 
     def test_more_lines_than_the_most_are_refused_and_exactly_the_most_allowed(self):
         three = [line(n) for n in (1, 2, 3)]
@@ -244,11 +244,11 @@ class LinesAndLowestPrices(unittest.TestCase):
     def test_a_line_exactly_at_its_lowest_after_the_sale_discount_is_allowed(self):
         ctx = context([line(1, "BREAD", rate=43)])
         ctx["totals"].update(net_minor=115, discount_minor=100)     # 43 x 115 / 215 is exactly 23
-        self.assertEqual(guard.on_check(ctx, dict(self.rules, lowest_price=0), {("BREAD", "Nos"): 0.23}), {"verdict": "allow"})
+        self.assertEqual(guard.on_check(ctx, dict(self.rules, lowest_price=0), {("BREAD", "Nos"): [(0.23, 0)]}), {"verdict": "allow"})
 
     def test_a_lowest_price_is_never_rounded_down(self):
         self.assertEqual(guard.on_check(context([line(1, rate=12)]), dict(self.rules, lowest_price=0),
-                                        {("BREAD", "Nos"): 0.125})["verdict"], "approve")
+                                        {("BREAD", "Nos"): [(0.125, 0)]})["verdict"], "approve")
 
     def test_the_most_lines_stays_under_what_the_check_is_sent(self):
         self.assertEqual(guard.settings_of(dict(SETTINGS, max_lines_per_sale=600))["max_lines"], 499)
@@ -289,11 +289,23 @@ class LinesAndLowestPrices(unittest.TestCase):
                 {"item_code": "BREAD", "uom": "Nos", "price_list_rate": 80, "currency": "AED", "supplier": "S1", "valid_from": "2026-10-25"},
                 {"item_code": "MILK", "uom": "Nos", "price_list_rate": 3, "currency": "AED", "valid_upto": "2026-10-27"},
                 {"item_code": "JAM", "uom": "Nos", "price_list_rate": 0, "currency": "AED"}, "not a row"]
-        self.assertEqual(guard.lowest_prices(rows, "AED", "2026-10-28"), {("BREAD", "Nos"): 10.0})
+        self.assertEqual(guard.lowest_prices(rows, "AED", "2026-10-28"), {("BREAD", "Nos"): [(10.0, 0), (8.0, 0), (12.0, 0)]})
+
+    def test_a_price_by_the_pack_counts_for_whole_packs_only(self):
+        each = {"item_code": "BREAD", "uom": "Nos", "price_list_rate": 9, "currency": "AED", "valid_from": "2026-10-01"}
+        ten = dict(each, price_list_rate=7, packing_unit=10, valid_from="2026-10-20")
+        for by_ten in (ten, dict(ten, valid_from="2026-10-01")):              # newer, or entered the same day
+            low = guard.lowest_prices([each, by_ten], "AED", "2026-10-28")
+            one, tens = (guard.on_check(context([line(1, qty=n, rate=750)]), self.rules, low) for n in (1, 10))
+            self.assertEqual(one, {"verdict": "approve", "reason":
+                             "Line 1: BREAD is 7.50 AED, below its lowest price of 9.00 AED. It needs a manager's approval."})
+            self.assertEqual(tens, {"verdict": "allow"})
+        out = guard.on_check(context([line(1, qty=3, rate=750)]), self.rules, guard.lowest_prices([ten], "AED", "2026-10-28"))
+        self.assertEqual(out["reason"], "Line 1: BREAD has a lowest price only by the 10, not for 3. It needs a manager's approval.")
 
     def test_every_new_sentence_is_plain_and_at_most_140(self):
         code = "X" * 60 + "<b>"
-        low = {(code, "Nos"): 10.0}
+        low = {(code, "Nos"): [(10.0, 0)]}
         rules = dict(self.rules, approval_from=1.0, approval_answer="ask")
         for out in (guard.on_check(context([line(1, code, rate=999), line(2, code, rate=500)]), rules, low),
                     guard.on_check(context([line(n, code) for n in range(1, 9)]), rules, low)):

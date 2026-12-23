@@ -22,7 +22,7 @@ A setting in iVendNext Desk: *Most Lines on One Sale* in Retail Setting. The til
 - It counts the lines the cashier sees; the receipt can print more (a promotion that splits a line, or a line taken from several lots). For a printer's or a fiscal device's limit, set it a few lines lower.
 - An order's change is judged too; a restaurant's open check is judged only when it is paid.
 - A till reads a changed limit when it next starts a sale; a sale made offline before that is not refused when it arrives.
-- Our Till guard rules app has the same rule at Pay, for a store that already uses it: set one of the two.
+- Our Checkout limits app has the same rule at Pay, for a store that already uses it: set one of the two.
 
 ## Tell the customer
 The till stops the line that would take a sale over your limit and tells the cashier to ring the rest as another sale.

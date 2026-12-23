@@ -4,7 +4,7 @@ A grocery, bakery or pharmacy marks down stock whose expiry date is near, so it 
 
 **Reference implementation:** `samples/s38_expiry_markdown/`.
 
-**When to use it.** The retailer already tracks its perishables by lot, with expiry dates (Item: *Has Batch No*, *Has Expiry Date*). The till already prices a lot by its lot Item Price when the retailer has one, and already prints a lot's label with its price and expiry date. What is missing is the rule: which lots are inside a step today, at what price, and taking it off again. For a warning to the cashier when a shorter-dated lot is scanned, see S23 (*Till guard rules*); for a reminder before a lot expires, S27's batch-expiry reminder.
+**When to use it.** The retailer already tracks its perishables by lot, with expiry dates (Item: *Has Batch No*, *Has Expiry Date*). The till already prices a lot by its lot Item Price when the retailer has one, and already prints a lot's label with its price and expiry date. What is missing is the rule: which lots are inside a step today, at what price, and taking it off again. For a warning to the cashier when a shorter-dated lot is scanned, see S23 (*Checkout limits*); for a reminder before a lot expires, S27's batch-expiry reminder.
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when someone presses the button. The service writes only the lot prices that carry its note. It never changes a price the retailer typed for a lot. It never overwrites an edit that someone saved after the service read the price. It never changes a price after the cashier has seen it: a lot's price is set before the sale, the way the retailer sets any price.
 

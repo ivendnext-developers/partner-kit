@@ -1,4 +1,4 @@
-"""S23 — *Till guard rules*: the pure core (no framework, no network), shared by the service and its tests.
+"""S23 — *Checkout limits*: the pure core (no framework, no network), shared by the service and its tests.
 
 Two extension points, one app:
 
@@ -143,10 +143,11 @@ def sold_lines(ctx: dict) -> list:
 
 
 def lowest_prices(rows: list, currency: str, today: str) -> dict:
-    """The lowest price of each item in each unit, ``{(item, unit): price}``, from the retailer's Item Price rows of its
-    *Lowest prices* list: rows in the sale's currency that name no customer, supplier or batch, valid on ``today`` (ISO,
-    UTC). Of several rows for one item and unit, the one valid from the latest date wins, as the engine picks a dated price."""
-    best: dict = {}
+    """The lowest prices of each item in each unit, ``{(item, unit): [(price, packing unit), ...]}``, from the retailer's Item
+    Price rows of its *Lowest prices* list: rows in the sale's currency that name no customer, supplier or batch, valid on
+    ``today`` (ISO, the store's day). ``lowest_of`` takes the first that fits a line's quantity: the one valid from the latest
+    date, as the engine picks a dated price, and of one date the price by the larger pack."""
+    found: dict = {}
     for r in rows or []:
         if not isinstance(r, dict) or r.get("customer") or r.get("supplier") or r.get("batch_no"):
             continue
@@ -158,10 +159,13 @@ def lowest_prices(rows: list, currency: str, today: str) -> dict:
         price = _number(r.get("price_list_rate"))
         if not price or not r.get("item_code"):
             continue
-        key = (str(r["item_code"]), str(r.get("uom") or ""))
-        if key not in best or (start, price) > best[key][0]:
-            best[key] = ((start, price), price)
-    return {k: v[1] for k, v in best.items()}
+        found.setdefault((str(r["item_code"]), str(r.get("uom") or "")), []).append((start, _number(r.get("packing_unit")), price))
+    return {k: [(price, pack) for _start, pack, price in sorted(v, reverse=True)] for k, v in found.items()}
+
+
+def lowest_of(line: dict, prices: list) -> float | None:
+    """The first of ``prices`` that the line's quantity fits: one with a *Packing Unit* counts for whole packs only."""
+    return next((price for price, pack in prices if not pack or line["qty_milli"] % max(1, round(pack * 1000)) == 0), None)
 
 
 def _approval(rules: dict, why: str) -> dict:
@@ -218,18 +222,22 @@ def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: bool
         code, unit = line.get("item_code") or "", line.get("uom") or ""
         if line["rate_minor"] <= 0:                    # a free line, priced 0, is never judged
             continue
-        if (code, unit) in lowest:
-            low = math.ceil(round(lowest[(code, unit)] * 10 ** exp, 6))      # a lowest price is never rounded down
+        lowest_here = lowest_of(line, lowest.get((code, unit)) or [])
+        if lowest_here is not None:
+            low = math.ceil(round(lowest_here * 10 ** exp, 6))      # a lowest price is never rounded down
             paid = line["rate_minor"] * share[0] // share[1]
             if paid < low:
                 below.append((line, paid, low))
-        elif code in priced:                           # a lowest price in another unit only: never a way round it
+        elif code in priced:                           # a lowest price in another unit or by the pack only: never a way round it
             below.append((line, None, None))
     if below:
         line, paid, low = below[0]
         more = len(below) - 1
         item = plain(line.get("item_name") or line.get("item_code") or "", 40)
-        if low is None:
+        packs = [pack for _price, pack in lowest.get((line.get("item_code") or "", line.get("uom") or "")) or []]
+        if low is None and packs:
+            head = f"Line {line.get('line_no') or ''}: {item} has a lowest price only by the {min(packs):g}, not for {_qty(line['qty_milli'])}."
+        elif low is None:
             head = f"Line {line.get('line_no') or ''}: {item} is sold in {plain(line.get('uom') or '', 20)}, which has no lowest price."
         else:
             after = " after the sale's discount" if share[0] < share[1] else ""

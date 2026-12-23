@@ -148,7 +148,7 @@ const plan = require(path.join(out, "assets/plan.js"));
 const by = Object.fromEntries(index.samples.map((s) => [s.name, s]));
 
 check("J2-05: the empty list and New app", G.noApps === "You have no apps yet." && G.newApp === "New app");
-check("J1-03: the search's label and the three tabs", G.search === "Search by sample (S23, till guard) or by what your customer asked" &&
+check("J1-03: the search's label and the three tabs", G.search === "Search by sample (S23, checkout limits) or by what your customer asked" &&
   JSON.stringify(G.tabs.map((t) => t[1])) === JSON.stringify(["By industry", "By what it does", "By recipe"]));
 check("J1-05: the App library's twelve industries", a.INDUSTRIES.length === 12 && a.INDUSTRIES.includes("Distribution and warehousing"));
 check("J1-06: the doors' plain words, as the row's examples", a.doorWords("Check before payment") === "A check when the cashier presses Pay" &&
@@ -160,8 +160,8 @@ check("J1-06: every door a sample has is said in plain words", doors.every((d) =
 
 let f = a.search(index, catalogue, "S23");
 check("J1-13: S23 is first, once", f.samples[0].name === "s23_till_guard" && f.samples.filter((s) => s.name === "s23_till_guard").length === 1);
-f = a.search(index, catalogue, "till guard");
-check("J1-13: till guard finds S23 first", f.samples[0] && f.samples[0].name === "s23_till_guard");
+f = a.search(index, catalogue, "checkout limits");
+check("J1-13: checkout limits finds S23 first", f.samples[0] && f.samples[0].name === "s23_till_guard");
 f = a.search(index, catalogue, "no more than 50 of one item");
 check("J1-04: a need in the customer's words finds its sample, with the need it serves", f.samples.length > 0 &&
   Object.values(f.forNeeds).flat().some((n) => /50/.test(n)), JSON.stringify(f.samples.map((s) => s.name)));
@@ -199,7 +199,7 @@ check("J1-02: the shortlist's needs tick their samples, list the Desk one, keep 
 check("J1-02, J1-14: what the address brought", JSON.stringify(a.readStart("?needs=a-b,cc")) === JSON.stringify({ needs: ["a-b", "cc"], sample: "" }) &&
   a.readStart("?sample=s23_till_guard").sample === "s23_till_guard" && a.readStart("?sample=../x") === null && a.readStart("") === null);
 check("J2-05: the bar's words", a.barText([by.s23_till_guard, by.s22_customer_loyalty]) ===
-  "2 samples ticked: S23 Till guard rules, S22 Cash-back loyalty." && a.barText([]) === "Tick one or several samples.");
+  "2 samples ticked: S23 Checkout limits, S22 Cash-back loyalty." && a.barText([]) === "Tick one or several samples.");
 check("J2-06: the name and its line", G.name === "Name your app" && G.appName === "App name" && G.make === "Make the app" &&
   a.recordsStart("ACME MEMBER TILL") === "In Desk its records start with ACME MEMBER TILL." && G.change === "Change" &&
   G.yourNameHint === "Your first word, then one or two words of your own. Installed names never change, so choose with care.");
@@ -238,7 +238,7 @@ check("J6-08: Take it and Not now", G.take === "Take it" && G.notNow === "Not no
 const cv = a.covers({ app: "acme_x", needs: { built: [built.id], desk: [desk.id], cannot: [nope.id], asked: [nope.id] } }, catalogue);
 check("J6-12: What it covers, from the needs the app was started from", cv.built[0].id === built.id && cv.desk[0].id === desk.id &&
   a.coversText({ app: "acme_x" }, cv, "2026-11-01").includes("Cannot be built today: " + nope.asks + " (asked 2026-11-01)"));
-check("the samples index names each sample by its own title, and each recipe", by.s23_till_guard.short === "Till guard rules" &&
+check("the samples index names each sample by its own title, and each recipe", by.s23_till_guard.short === "Checkout limits" &&
   index.samples.filter((s) => s.recipe).every((s) => s.recipe_title && !/the recipe$/.test(s.recipe_title)));
 
 // the review's folds: the shortlist search runs; the gallery's search keeps its id; a buildable need with no sample shows
@@ -358,7 +358,7 @@ check("J8-13: a try that stops offers Try again under its words, one press", src
   "button(T.tryAgain, function (ev) { ev.target.disabled = true; data.tryS = null; startTry(data.appId); })"));
 // ── EASYLOOK: what two people who had not read the spec stalled on ──
 check("MAKEEASY: the title starts as the ticked samples' titles, shortened only past 60 characters (F9)",
-  a.defaultTitle(["Till guard rules"]) === "Till guard rules" &&
+  a.defaultTitle(["Checkout limits"]) === "Checkout limits" &&
   a.defaultTitle(["Bin locations", "Below list price"]) === "Bin locations and Below list price" &&
   a.defaultTitle(["Bin locations", "Below list price", "A third sample with a long title of its own"]) === "Bin locations and 2 more");
 check("MAKEEASY: a long title stays inside the field's 60 characters", a.defaultTitle(["x".repeat(40), "y".repeat(50)]) === "x".repeat(40) + " and 1 more" &&
