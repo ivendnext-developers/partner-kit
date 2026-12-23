@@ -110,6 +110,7 @@ class ManifestTest(unittest.TestCase):
         (en,) = [t["words"] for t in m["translations"] if t["language"] == "en"]
         self.assertEqual(sorted(n for n in names if n.startswith(m["prefix"]) and n not in en), [])
         self.assertTrue(all(w and not w.startswith(m["prefix"]) for w in en.values()))
+        self.assertEqual(en[m["prefix"]], m["title"])        # the heading of the app's left menu in Desk
 
 
 if __name__ == "__main__":
