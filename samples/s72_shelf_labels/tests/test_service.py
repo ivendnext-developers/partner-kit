@@ -1,8 +1,9 @@
 """S72's service against a stand-in for the retailer's iVendNext: a pass makes one list per store with changes and
 nothing when nothing changed, no price row of a customer, a supplier or a lot reaches the service, each store's labels
-carry what its own till charges its walk-in customer, the next list starts where the last one ended, a dated price is listed on its day, a store
-with no label format is named, a site without the Handheld is read again without its field, a refused write leaves the
-other stores' lists, the reads are the app's rights and nothing else, and health answers.
+carry what its own till charges its walk-in customer, a wrong price taken back in any way brings the right label back, the next
+list starts where the last one ended, a dated price is listed on its day, a store with no label format is named, a site
+without the Handheld is read again without its field, a refused write or a till that does not answer leaves the other
+stores' lists, the reads are the app's rights and nothing else, and health answers.
 
     python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 'test_*.py'
 """
@@ -13,6 +14,7 @@ import datetime
 import json
 import os
 import sys
+import threading
 import unittest
 import urllib.parse
 import zoneinfo
@@ -56,6 +58,8 @@ class Shop:
         self.received: list = []        # each answer's rows
         self.asked: list = []           # (POS Profile, items) of each question to a till
         self.sizes: list = []
+        self.steps: list = []           # each till asked and each list written, in order
+        self.lock = threading.Lock()    # stores are worked side by side
         self.fail: dict = {}
         self.put("System Settings", "System Settings", time_zone=ZONE)
         self.put("Thermal Label", "Shelf 40x30", label_type="Item")
@@ -109,6 +113,9 @@ class Shop:
                 and (not or_filters or any(_match(r, f) for f in or_filters))]
         if group_by and fields == [group_by]:
             return self._answer([{group_by: v} for v in sorted({r.get(group_by) for r in recs})])
+        if group_by == "parent":                             # parent, count(name) as labels
+            return self._answer([{"parent": p, "labels": sum(r["parent"] == p for r in recs)}
+                                 for p in sorted({r["parent"] for r in recs})])
         if group_by:                                         # warehouse, max(<field>) as made_up_to
             out = {}
             for r in recs:
@@ -124,15 +131,19 @@ class Shop:
     def insert(self, doctype, body):
         self.calls.append(("insert", doctype))
         self._fail("insert", doctype)
-        name = f"ILP-{len(self.db.get(doctype, {})) + 1:04d}"
-        self.put(doctype, name, **body)
+        with self.lock:
+            name = f"ILP-{len(self.db.get(doctype, {})) + 1:04d}"
+            self.put(doctype, name, **body)
+            self.steps.append(("list", body["warehouse"]))
         return {"name": name}
 
     def call(self, name, body):
         self.calls.append(("call", name))
+        self._fail("call", body["pos_profile"])
         assert name == "item_prices" and len(body["items"]) <= slp.PRICES_MAX
         self.sizes.append((name, len(body["items"])))
-        self.asked.append((body["pos_profile"], body["items"]))
+        self.asked.append((body["pos_profile"], sorted(body["items"])))
+        self.steps.append(("till", body["pos_profile"]))
         mine = {**self.till, **self.tills.get(body["pos_profile"], {})}
         return {"pos_profile": body["pos_profile"],
                 "items": [{"item_code": c, "price_list_rate": mine.get(c, 0)} for c in body["items"]]}
@@ -281,8 +292,169 @@ class ServiceTest(unittest.TestCase):
         self.svc.pass_site(self.shop)
         self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 2.29, ("B", "Nos"): 1.10},
                                          "Store 2": {("A", "Nos"): 1.99, ("B", "Nos"): 1.10}})
-        # B, which no customer has a price of its own for, is asked once for the list
-        self.assertEqual(sorted(self.shop.asked), [("Store 1 POS", ["A"]), ("Store 1 POS", ["B"]), ("Store 2 POS", ["A"])])
+        # one question a store, to its own till, for all its items
+        self.assertEqual(sorted(self.shop.asked), [("Store 1 POS", ["A", "B"]), ("Store 2 POS", ["A", "B"])])
+
+    def test_a_store_whose_walk_in_customer_has_a_price_list_of_its_own_changes_no_other_stores_labels(self):
+        self.second_store()                                     # Store 1's till rings the airport's list
+        self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")
+        self.shop.tills = {"Store 1 POS": {"A": 26.0}}          # no price row names a customer: nothing tells them apart
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 26.0}, "Store 2": {("A", "Nos"): 2.49}})
+
+    def a_wrong_price_is_listed(self):
+        """A at 10.00; at 08:30 somebody makes a row at 150.00 from today; the 09:00 pass prints it."""
+        self.shop.price("right", "A", 10.0, "2026-12-01 08:00:00.000000", frm="2026-12-01")
+        self.shop.price("wrong", "A", 150.0, "2026-12-15 08:30:00.000000", frm="2026-12-15")
+        self.shop.till["A"] = 150.0
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 150.0}})
+        self.now, self.shop.till["A"] = at("2026-12-15T10:00:00"), 10.0
+
+    def next_list(self):
+        self.svc.pass_site(self.shop)
+        return [{(r["item"], r["uom"]): r["price"] for r in m[slp.ROWS]} for m in self.shop.lists()[1:]]
+
+    def test_a_wrong_price_moved_to_a_later_day_brings_the_right_label_back_and_is_listed_on_its_day(self):
+        self.a_wrong_price_is_listed()
+        self.shop.db["Item Price"]["wrong"].update(valid_from="2026-12-22", modified="2026-12-15 09:20:00.000000")
+        self.assertEqual(self.next_list(), [{("A", "Nos"): 10.0}])
+        self.now = at("2026-12-15T11:00:00")
+        self.assertEqual(self.next_list(), [{("A", "Nos"): 10.0}])                     # once
+        self.now, self.shop.till["A"] = at("2026-12-22T00:05:00"), 150.0
+        self.assertEqual(self.next_list(), [{("A", "Nos"): 10.0}, {("A", "Nos"): 150.0}])
+
+    def test_a_wrong_price_deleted_brings_the_right_label_back(self):
+        self.a_wrong_price_is_listed()
+        del self.shop.db["Item Price"]["wrong"]
+        self.assertEqual(self.next_list(), [{("A", "Nos"): 10.0}])
+
+    def test_a_wrong_price_given_to_the_customer_it_was_for_brings_the_right_label_back(self):
+        self.a_wrong_price_is_listed()
+        self.shop.db["Item Price"]["wrong"].update(customer="Contract Foods", modified="2026-12-15 09:20:00.000000")
+        self.assertEqual(self.next_list(), [{("A", "Nos"): 10.0}])
+
+    def test_a_wrong_price_typed_over_is_listed_once(self):
+        self.a_wrong_price_is_listed()
+        self.shop.db["Item Price"]["wrong"].update(price_list_rate=10.0, modified="2026-12-15 09:20:00.000000")
+        self.assertEqual(self.next_list(), [{("A", "Nos"): 10.0}])
+
+    def test_a_deleted_price_of_a_pack_no_tap_rings_brings_its_right_label_back(self):
+        self.shop.put("UOM Conversion Detail", "u1", parent="A", uom="Box", conversion_factor=6)
+        self.shop.price("unit", "A", 2.0, "2026-12-01 08:00:00.000000")
+        self.shop.price("wrong", "A", 99.0, "2026-12-15 08:30:00.000000")
+        self.shop.db["Item Price"]["wrong"]["uom"] = "Box"
+        self.svc.pass_site(self.shop)
+        del self.shop.db["Item Price"]["wrong"]
+        self.now = at("2026-12-15T10:00:00")
+        self.assertEqual(self.next_list(), [{("A", "Box"): 12.0}])
+
+    def test_a_variants_label_goes_back_when_its_templates_wrong_price_is_deleted(self):
+        self.shop.put("Item", "SHIRT", item_name="Shirt", stock_uom="Nos", has_variants=1)
+        self.shop.put("Item", "SHIRT-RED", item_name="Shirt red", stock_uom="Nos", variant_of="SHIRT")
+        self.shop.put("Bin", "SR-S1", item_code="SHIRT-RED", warehouse="Store 1")
+        self.shop.price("right", "SHIRT", 19.0, "2026-12-01 08:00:00.000000", frm="2026-12-01")
+        self.shop.price("wrong", "SHIRT", 190.0, "2026-12-15 08:30:00.000000", frm="2026-12-15")
+        self.shop.till["SHIRT-RED"] = 190.0
+        self.svc.pass_site(self.shop)
+        del self.shop.db["Item Price"]["wrong"]
+        self.shop.till["SHIRT-RED"], self.now = 19.0, at("2026-12-15T10:00:00")
+        self.assertEqual(self.next_list(), [{("SHIRT-RED", "Nos"): 19.0}])
+        self.shop.asked.clear()
+        self.now = at("2026-12-15T11:00:00")
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.shop.asked, [])                   # the template's own row says the label is right
+
+    def test_an_hour_with_no_change_asks_no_till_about_labels_that_are_right(self):
+        self.second_store()
+        self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")
+        self.shop.price("row-2", "B", 1.10, "2026-12-15 08:30:00.000000")
+        self.shop.tills = {"Store 2 POS": {"B": 1.05}}          # Store 2's walk-in customer has a price of its own
+        self.svc.pass_site(self.shop)
+        self.shop.asked.clear()
+        self.now = at("2026-12-15T10:00:00")
+        self.shop.received.clear()
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+        self.assertEqual(self.shop.asked, [("Store 2 POS", ["B"])])
+        # nor is the stock of an item whose label is right read again, in any warehouse
+        self.assertEqual({r["item_code"] for rows in self.shop.received for r in rows if set(r) == {"item_code", "warehouse"}}, {"B"})
+
+    def test_only_the_newest_label_of_the_last_days_is_looked_at_again(self):
+        def label(name, mark, price, item="A"):
+            self.shop.put(slp.LIST, name, warehouse="Store 1", format="Shelf 40x30", **{slp.FIELD: mark, slp.ROWS: [
+                {"item": item, "uom": "Nos", "price": price, "quantity_to_print": 1}]})
+        self.shop.price("right", "A", 2.49, "2026-12-01 08:00:00.000000")
+        self.shop.price("right-b", "B", 1.10, "2026-12-01 08:00:00.000000")
+        label("L2", "2026-12-15 08:00:00.000000", 1.10, "B")    # the store's last list
+        label("L1", "2026-12-14 08:00:00.000000", 2.49)
+        label("L0", "2026-12-13 08:00:00.000000", 9.0)          # an older label, already printed over
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+        label("L1", "2026-12-07 08:00:00.000000", 9.0)          # eight days old: not looked at
+        label("L0", "2026-12-06 08:00:00.000000", 9.0)
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+        label("L1", "2026-12-09 08:00:00.000000", 9.0)          # six days old
+        self.assertEqual(self.svc.pass_site(self.shop)["labels"], 1)
+
+    def test_a_wrong_label_two_lists_back_is_put_right_and_a_right_one_is_not_repeated(self):
+        self.a_wrong_price_is_listed()                          # A at 150.00
+        self.shop.till["A"] = 150.0
+        self.shop.price("row-b", "B", 1.10, "2026-12-15 09:30:00.000000")
+        self.assertEqual(self.next_list(), [{("B", "Nos"): 1.10}])       # A still rings 150.00: its label stays
+        del self.shop.db["Item Price"]["wrong"]                 # taken back two lists later
+        self.shop.till["A"], self.now = 10.0, at("2026-12-15T11:00:00")
+        self.assertEqual(self.next_list(), [{("B", "Nos"): 1.10}, {("A", "Nos"): 10.0}])
+        self.now = at("2026-12-15T12:00:00")                    # B's label is not on the last list, and is right
+        self.assertEqual(self.next_list(), [{("B", "Nos"): 1.10}, {("A", "Nos"): 10.0}])
+
+    def test_a_week_of_very_many_labels_is_read_from_its_newest_lists(self):
+        self.shop.price("right", "A", 2.49, "2026-12-01 08:00:00.000000")
+        self.shop.price("right-b", "B", 1.10, "2026-12-01 08:00:00.000000")
+        for n, (item, day) in enumerate((("A", "10"), ("B", "12"), ("Z", "14"))):
+            self.shop.put(slp.LIST, f"L{n}", warehouse="Store 1", format="Shelf 40x30", **{
+                slp.FIELD: f"2026-12-{day} 08:00:00.000000", slp.ROWS: [{"item": item, "uom": "Nos", "price": 9.0}]})
+        most, slp.LOOK_AGAIN_ROWS = slp.LOOK_AGAIN_ROWS, 2
+        self.addCleanup(setattr, slp, "LOOK_AGAIN_ROWS", most)
+        self.svc.pass_site(self.shop)
+        self.assertEqual([r["item"] for r in self.shop.lists()[-1][slp.ROWS]], ["B"])      # A's list is the oldest
+        slp.LOOK_AGAIN_ROWS = 0                                 # a last list too long to read is left too: the pass goes on
+        self.shop.received.clear()
+        self.svc.pass_site(self.shop)
+        self.assertEqual([r for rows in self.shop.received for r in rows if "price" in r], [])
+
+    def test_a_list_older_than_a_week_is_still_where_the_next_one_starts(self):
+        self.shop.price("row-1", "A", 2.49, "2026-12-01 08:59:30.000000")
+        self.shop.price("row-b", "B", 1.10, "2026-11-20 08:00:00.000000")
+        self.shop.put(slp.LIST, "OLD", warehouse="Store 1", format="Shelf 40x30", **{slp.FIELD: "2026-12-01 09:00:00.000000",
+                      slp.ROWS: [{"item": c, "uom": "Nos", "price": p, "quantity_to_print": 1} for c, p in (("A", 2.49), ("B", 9.0))]})
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+
+    def test_a_store_is_done_before_the_next_ones_till_is_asked(self):
+        self.second_store()                                     # a pass cut short keeps the stores it finished
+        self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")
+        most, app.STORES = app.STORES, 1
+        self.addCleanup(setattr, app, "STORES", most)
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.shop.steps, [("till", "Store 1 POS"), ("list", "Store 1"), ("till", "Store 2 POS"), ("list", "Store 2")])
+
+    def test_a_price_saved_again_unchanged_is_not_listed_again(self):
+        self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")
+        self.svc.pass_site(self.shop)
+        self.shop.price("row-2", "B", 1.10, "2026-12-15 09:30:00.000000")
+        self.now = at("2026-12-15T10:00:00")
+        self.svc.pass_site(self.shop)                           # the store's last list holds B alone
+        self.shop.price("row-1", "A", 2.49, "2026-12-15 10:30:00.000000")        # a price sync writes A again
+        self.now = at("2026-12-15T11:00:00")
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+
+    def test_a_till_that_does_not_answer_leaves_the_other_stores_lists_and_its_own_come_an_hour_later(self):
+        self.second_store()
+        self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")
+        self.shop.fail[("call", "Store 1 POS")] = 504
+        out = self.svc.pass_site(self.shop)
+        self.assertEqual((out["lists"], out["failed"], set(self.labels())), (1, 1, {"Store 2"}))
+        self.now = at("2026-12-15T10:00:00")
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 1)
+        self.assertEqual(self.labels()["Store 1"], {("A", "Nos"): 2.49})
 
     def test_a_store_with_no_till_takes_the_general_price(self):
         self.second_store()
@@ -293,7 +465,7 @@ class ServiceTest(unittest.TestCase):
         self.svc.pass_site(self.shop)
         self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 2.29}, "Store 2": {("A", "Nos"): 2.49}})
 
-    def test_a_variant_whose_template_has_a_customers_price_is_asked_at_each_stores_till(self):
+    def test_a_variant_rings_its_own_stores_price(self):
         self.second_store()
         self.shop.put("Item", "SHIRT", item_name="Shirt", stock_uom="Nos", has_variants=1)
         self.shop.put("Item", "SHIRT-RED", item_name="Shirt red", stock_uom="Nos", variant_of="SHIRT")
@@ -345,8 +517,8 @@ class ServiceTest(unittest.TestCase):
             self.shop.price(f"row-{code}", code, rate, "2026-12-15 08:30:00.000000")
         self.shop.price("walk-in", "A", 2.29, "2026-12-01 08:00:00.000000", customer="Walk-in 7")
         self.svc.pass_site(self.shop)
-        self.assertEqual(len([p for p, items in self.shop.asked if items == ["A"]]), 101)     # once a store
-        self.assertEqual(len([p for p, items in self.shop.asked if items == ["B"]]), 1)       # once for the list
+        self.assertEqual(sorted({p for p, _ in self.shop.asked}), sorted(p for p in self.shop.db["POS Profile"]))
+        self.assertEqual((len(self.shop.asked), {tuple(i) for _, i in self.shop.asked}), (101, {("A", "B")}))  # one each
 
     def test_a_save_just_before_the_last_mark_is_read_again_and_not_listed_twice(self):
         self.shop.price("row-1", "A", 2.49, "2026-12-15 08:59:59.000000")

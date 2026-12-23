@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""S72 — *Shelf labels for price changes*: the service that makes each store's label list (standard library only).
+"""S72 — *Shelf labels*: the service that makes each store's label list (standard library only).
 
     a schedule ``pass`` (every hour): for each connected retailer, reads the stores, their POS Profiles and label
-                        formats, each store's last *Price changes* list, the price rows changed since, the items, the
-                        stores' stock records and barcodes, and the till's own price (``item_prices``), and makes ONE new
-                        *Item Label Printing* list per store that has changes (``slp``)
+                        formats, each store's *Price changes* lists of the last week, the price rows changed since the
+                        last one, the items, the stores' stock records and barcodes, and each store's own till's price
+                        (``item_prices``), and makes ONE new *Item Label Printing* list per store that has labels to
+                        change (``slp``)
     GET  /health        200 {"ok": 1, "zones": …}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
 There is nothing to press: the store opens its label list in iVendNext Desk and presses *Print Labels*. Every read and
 write is made with the app's own integration user's key (that user's rights): read on Warehouse, POS Profile, Item,
 Item Price, Bin, Thermal Label and System Settings, read and create on Item Label Printing, and the till's
-``item_prices``. It reads no customer and no sale: every price row it asks for is a general one (``slp.GENERAL``), and of
-the rows for one customer it asks only which items have one, never whose or at what price. It keeps nothing between
-passes: where a store's next list starts is read from that store's last list on the site.
+``item_prices``. It reads no customer and no sale: every price row it asks for is a general one (``slp.GENERAL``). It keeps
+nothing between passes: where a store's next list starts, and what its labels say, is read from its lists on the site.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user)
@@ -61,8 +61,7 @@ import slp  # noqa: E402
 READ_S = 30.0                        # one read in the pass, where nobody waits
 WRITE_S = 120.0                      # one list written
 READERS = 6                          # reads at once
-WRITERS = 4                          # lists written at once
-TILLS = 4                            # stores' tills asked at once
+STORES = 4                           # stores at once, each from its till's prices to its list
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 
 
@@ -233,7 +232,7 @@ class Service:
     @staticmethod
     def till_prices(door, profile: str, codes: list) -> dict:
         """The till's own list price today for each item, as a tap at that POS Profile's till rings it to the store's
-        walk-in customer (one call at a time for one till; ``TILLS`` stores' tills at once at most, since the tills
+        walk-in customer (one call at a time for one till; ``STORES`` tills at once at most, since the tills
         share the site's workers with the pass)."""
         out = {}
         for part in slp.chunks(sorted(codes), slp.PRICES_MAX, by_bytes=False) if profile else []:
@@ -242,19 +241,35 @@ class Service:
                     out[row["item_code"]] = row.get("price_list_rate")
         return out
 
-    def last_lists(self, door, todo: list, last: dict) -> dict:
-        """Each store's last *Price changes* list's rows, (item, unit, price): what a new list need not hold again."""
+    def labels_made(self, door, todo: list, last: dict, now: datetime.datetime) -> tuple[dict, dict]:
+        """From the stores' *Price changes* lists: each store's last list's rows, (item, unit, price), which a new list need
+        not hold again; and the price on its newest label of the last days, by (item, unit)."""
         marks = {s["name"]: slp.when(last.get(s["name"])) for s in todo if last.get(s["name"])}
         if not marks:
-            return {}
+            return {}, {}
+        week = now - datetime.timedelta(days=slp.LOOK_AGAIN_DAYS)
         lists = self.chunked(door, slp.LIST, ["name", "warehouse", slp.FIELD],
-                             [[slp.FIELD, ">=", min(marks.values()).strftime(slp.STAMP)]], "warehouse", list(marks))
-        names = {d["name"]: d["warehouse"] for d in lists if marks.get(d.get("warehouse")) == slp.when(d.get(slp.FIELD))}
-        rows = self.chunked(door, slp.DETAIL, ["parent", "item", "uom", "price"], [], "parent", list(names), parent=slp.LIST)
-        out: dict = {}
-        for r in rows:
-            out.setdefault(names.get(r.get("parent")), []).append(r)
-        return {store: slp.held(rs) for store, rs in out.items() if store}
+                             [[slp.FIELD, ">=", min([week, *marks.values()]).strftime(slp.STAMP)]], "warehouse", list(marks))
+        made = {d["name"]: (d["warehouse"], slp.when(d[slp.FIELD])) for d in lists if d.get("warehouse") in marks
+                and slp.when(d.get(slp.FIELD)) and slp.when(d[slp.FIELD]) >= min(week, marks[d["warehouse"]])}
+        sizes = {r.get("parent"): int(r.get("labels") or 0) for r in self.chunked(
+            door, slp.DETAIL, ["parent", "count(name) as labels"], [], "parent", list(made), parent=slp.LIST, group_by="parent")}
+        read = 0
+        for name in sorted(made, key=lambda n: made[n][1], reverse=True):
+            read += sizes.get(name, 0)
+            if read > slp.LOOK_AGAIN_ROWS:
+                del made[name]
+        if read > slp.LOOK_AGAIN_ROWS:
+            print(json.dumps({"labels_of_the_week": read, "looked_at": slp.LOOK_AGAIN_ROWS}), flush=True)
+        rows = self.chunked(door, slp.DETAIL, ["parent", "item", "uom", "price"], [], "parent", list(made), parent=slp.LIST)
+        held, shelf = {}, {}
+        for r in sorted((r for r in rows if r.get("item") and r.get("parent") in made), key=lambda r: made[r["parent"]][1]):
+            store, at = made[r["parent"]]
+            if at == marks[store]:
+                held.setdefault(store, []).append(r)
+            if at >= week:                                      # oldest first: the newest label's price stays
+                shelf.setdefault(store, {})[(r["item"], r.get("uom") or "")] = slp.money(r.get("price"))
+        return {store: slp.held(rs) for store, rs in held.items()}, shelf
 
     def pass_site(self, door) -> dict:
         """One retailer: one new label list per store whose labels changed, nothing else written."""
@@ -292,13 +307,15 @@ class Service:
             ["valid_from", ">", firsts[pl].date().isoformat()],
             ["valid_upto", ">=", firsts[pl].date().isoformat()]]) for pl in lists])))
         pairs = {s["name"]: slp.changes_for(changed[s["price_list"]], s["since"], today) for s in todo}
-        todo = [s for s in todo if pairs[s["name"]]]
+        already, shelf = self.labels_made(door, todo, last, now)
+        todo = [s for s in todo if pairs[s["name"]] or shelf.get(s["name"])]
         if not todo:
             print(json.dumps({"site_pass": out}), flush=True)
             return out
         codes = sorted({c for s in todo for c, _ in pairs[s["name"]]})
         named, kids = together([
-            lambda: self.chunked(door, "Item", slp.ITEM_FIELDS, [], "name", codes),
+            lambda: self.chunked(door, "Item", slp.ITEM_FIELDS, [], "name",
+                                 sorted({*codes, *(c for s in todo for c, _ in shelf.get(s["name"], ()))})),
             # a price on a template prices its variants
             lambda: self.chunked(door, "Item", slp.ITEM_FIELDS, [], "variant_of", codes),
         ])
@@ -308,66 +325,57 @@ class Service:
             variants.setdefault(k.get("variant_of"), []).append(k["name"])
         for s in todo:
             pairs[s["name"]] = slp.with_variants(pairs[s["name"]], variants)
-        every = sorted(items)
-        bins, barcodes, factors, own, *price_rows = together([
-            # every store's stock records for these items, the stores kept in memory: a chain's store names never
-            # ride the request line
-            lambda: self.chunked(door, "Bin", ["item_code", "warehouse"], [], "item_code", every),
-            lambda: self.chunked(door, "Item Barcode", ["parent", "barcode", "uom"], [], "parent", every, parent="Item"),
+            already[s["name"]] = already.get(s["name"], set()) | {(c, u, p) for (c, u), p in shelf.get(s["name"], {}).items()}
+        lists = [pl for pl in lists if any(s["price_list"] == pl for s in todo)]
+        every = sorted({*items, *(i["variant_of"] for i in items.values() if i.get("variant_of"))})
+        factors, *price_rows = together([
             lambda: self.chunked(door, "UOM Conversion Detail", ["parent", "uom", "conversion_factor"], [], "parent",
                                  every, parent="Item"),
-            # the items that some customer has a price of its own for: their codes alone. A store's walk-in customer may
-            # be one, so these items are asked at each store's own till
-            lambda: self.chunked(door, "Item Price", ["item_code"], [["customer", "is", "set"]], "item_code",
-                                 sorted({*every, *(i["variant_of"] for i in items.values() if i.get("variant_of"))}),
-                                 group_by="item_code"),
         ] + [lambda pl=pl: self.chunked(door, "Item Price", slp.PRICE_FIELDS, [["price_list", "=", pl]] + slp.GENERAL,
                                         "item_code", every) for pl in lists])
         rows_of = {pl: slp.by_item(rs) for pl, rs in zip(lists, price_rows)}
-        barcodes = slp.by_item(barcodes, "parent")
         factors = {(f.get("parent"), f.get("uom")): f.get("conversion_factor") for f in factors}
+        for s in todo:
+            # of the labels of the last days, those whose general price is still the one on them need nothing more
+            pairs[s["name"]] |= {(c, u) for (c, u), price in slp.look_again(pairs[s["name"]], shelf.get(s["name"], {}), items).items()
+                                 if c in items and price != slp.money(slp.price_of(items[c], u, {}, rows_of[s["price_list"]], factors, today))}
+        todo = [s for s in todo if pairs[s["name"]]]
+        codes = sorted({c for s in todo for c, _ in pairs[s["name"]] if c in items})
+        bins, barcodes = together([
+            # every store's stock records for these items, the stores kept in memory: a chain's store names never
+            # ride the request line
+            lambda: self.chunked(door, "Bin", ["item_code", "warehouse"], [], "item_code", codes),
+            lambda: self.chunked(door, "Item Barcode", ["parent", "barcode", "uom"], [], "parent", codes, parent="Item"),
+        ])
+        barcodes = slp.by_item(barcodes, "parent")
         mine = {s["name"] for s in todo}
         stocked = {}
         for b in bins:
             if b.get("warehouse") in mine:
                 stocked.setdefault(b["warehouse"], set()).add(b.get("item_code"))
-        # the till's own price for what each store stocks, in the unit a tap rings: once a price list, but for an item
-        # (or its template) that some customer has a price of its own for, once a store: each store's till rings it to
-        # that store's walk-in customer. A store with no till takes the general price (``slp.dated_price``)
-        own = {r.get("item_code") for r in own}
-        asked = {s["name"]: {c for c, u in pairs[s["name"]] if c in items and slp.rung(items[c], u, factors)
-                             and c in stocked.get(s["name"], ())} for s in todo}
-        apart = {s["name"]: {c for c in asked[s["name"]] if c in own or items[c].get("variant_of") in own} for s in todo}
-        priced = {}
-        for pl in lists:
-            on = [s for s in todo if s["price_list"] == pl]
-            profile = next((s["profile"] for s in on if s["profile"]), "")
-            priced[pl] = self.till_prices(door, profile, sorted({c for s in on for c in asked[s["name"]] - apart[s["name"]]}))
-        stores_own = dict(zip([s["name"] for s in todo], together([
-            lambda s=s: self.till_prices(door, s["profile"], sorted(apart[s["name"]])) for s in todo], TILLS)))
-        already = self.last_lists(door, todo, last)
-        made = []
-        for s in todo:
-            rows = slp.label_rows(pairs[s["name"]], items, stocked.get(s["name"], set()),
-                                  {**priced[s["price_list"]], **stores_own[s["name"]]}, rows_of[s["price_list"]],
-                                  barcodes, factors, today, already.get(s["name"], set()))
-            if rows:
-                made.append((s["name"], slp.new_list(s, rows, now)))
 
-        def write(store, body):
-            def run():
-                try:
-                    door.insert(slp.LIST, body)
-                    return len(body[slp.ROWS])
-                except TenantError as e:
-                    print(json.dumps({"list_failed": store, "error": str(e)}), flush=True)
-                    return None
-            return run
+        def one(s):
+            """One store, from its till's prices to its list, so a store that is done stays done if the pass is cut short: its
+            next list starts where this one ends. Its own till is asked for what the store stocks, in the unit a tap rings:
+            two stores on one price list each charge their own walk-in customer's price. A store with no till takes the
+            general price (``slp.dated_price``). The labels on its new list; None when its till or its list was refused: the
+            next pass takes that store again."""
+            name, rows = s["name"], rows_of[s["price_list"]]
+            ask = {c for c, u in pairs[name] if c in items and slp.rung(items[c], u, factors) and c in stocked.get(name, ())}
+            try:
+                labels = slp.label_rows(pairs[name], items, stocked.get(name, set()), self.till_prices(door, s["profile"], list(ask)),
+                                        rows, barcodes, factors, today, already[name])
+                if labels:
+                    door.insert(slp.LIST, slp.new_list(s, labels, now))
+                return len(labels)
+            except TenantError as e:
+                print(json.dumps({"store_failed": name, "error": str(e)}), flush=True)
+                return None
 
-        for n in together([write(st, b) for st, b in made], WRITERS):
+        for n in together([lambda s=s: one(s) for s in todo], STORES):
             if n is None:
                 out["failed"] += 1
-            else:
+            elif n:
                 out["lists"] += 1
                 out["labels"] += n
         print(json.dumps({"site_pass": out}), flush=True)

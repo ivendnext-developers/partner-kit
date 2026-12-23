@@ -1,4 +1,4 @@
-# Shelf labels for price changes
+# Shelf labels
 
 When a price changes, each store has to reprint the shelf labels that now show the wrong price. A store does not know which labels those are unless something tells it. This recipe builds a label list for each store, made on a schedule from the price changes, ready to print from iVendNext Desk. **Reference implementation:** `samples/s72_shelf_labels/`.
 
@@ -13,12 +13,12 @@ It adds nothing to the till and no record type of its own.
 
 **Who meets it:** whoever prints labels in each store (a few taps each morning); head office, who taps the *Price changes* mark to see the app's lists, each with its *Store* beside it.
 
-**Who needs a licence** for *Shelf labels for price changes*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Shelf labels*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the field *Price changes up to* on Item Label Printing, the field *Shelf label format* on Warehouse, the *Store* column on the label list, the roles *PP SLP Labels* and *PP SLP Integration*, and a separate user for the app.
-2. **Give *PP SLP Labels*** to the people who print labels: each needs a Desk login and a user permission on their own store (without it they see every store's lists).
+1. **Install the app** (`ivn try`, or from the App library). The install makes the field *Price changes up to* on Item Label Printing, the field *Shelf label format* on Warehouse, the *Store* column on the label list, the role *Labels* (its full name is *PP SLP Labels*), and a separate user for the app with a role of its own.
+2. **Give the role *Labels*** to the people who print labels: each needs a Desk login and a user permission on their own store (without it they see every store's lists).
 3. **Give each store a label format.** Set *Shelf label format* on the store, as a user who may change a warehouse (*Item Manager*; with *System Manager* alone, opening the warehouse shows *Page warehouse not found*). If it is blank, the app uses iVendNext Handheld's *Default Label Format*, else the site's only label format.
 
    ![A store's warehouse with its Shelf label format set](../samples/s72_shelf_labels/screenshots/01_store_format.png)
@@ -33,13 +33,13 @@ It adds nothing to the till and no record type of its own.
 For a few items, print each label at that store's till. For everything since a day:
 
 1. On **Item Label Printing**, filter by the store, and delete its lists marked *Price changes* that were made since that day, as an administrator (*System Manager*). Leave the last one made before it: the next pass starts where that list ended.
-2. Within the hour the store has one new list: every item whose price changed since then, at the price its till charges today. A store with no earlier list left gets the last day's changes only. If the store's very first list needs printing again too, keep that one, delete the later ones, and print the first list's items at the till.
+2. Within the hour the store has one new list: every item whose price changed since then, at the price its till charges today. A store with no earlier list left gets the last day's changes only. An item whose wrong price was deleted, moved to a later day or given to one customer is not on it, and neither is one that is back at the price on a list you kept: print those at the till. If the store's very first list needs printing again too, keep that one, delete the later ones, and print the first list's items at the till.
 
 ## The pass
 
 Every hour, for each retailer, the service reads the following, side by side:
 - the warehouses, the POS Profiles and the label formats;
-- each store's newest *Price changes* list (the list API's `max` of *Price changes up to*, grouped by store);
+- each store's newest *Price changes* list (the list API's `max` of *Price changes up to*, grouped by store), then the labels on its lists of the last seven days;
 - the site's time zone.
 
 **The stores.** A store is a warehouse that an enabled POS Profile sells from, or one marked a retail store. Its price list is the one its POS Profiles sell from; the warehouse's own *Selling Price List* wins when a profile uses it.
@@ -51,8 +51,10 @@ Every hour, for each retailer, the service reads the following, side by side:
 
 A store with no list yet looks back a day. A price on a variant's template lists the variants.
 
+**A wrong price taken back.** Reading what changed is not enough: a row that was deleted, moved to a later day or given to one customer leaves nothing among the changes, and the wrong label stays on the shelf. So the service also compares what it already printed with the price of today: for each label of the last seven days, an item's newest one, it works out the general price from the rows it reads, and asks the store's till where the two differ. Where the till's price is not the label's, the item is on the next list. So a till is asked again only about a label that is not the general price: every hour for a store whose walk-in customer has prices of its own, and not at all for the others while their labels are right.
+
 **The price.** Only the items the store has a stock record for are listed. For each one, the service works out the price that store's till charges today:
-- for the unit a tap rings (the item's *Default Sales Unit of Measure*, else its stock unit), the till's own `item_prices` (today's row, a variant's template, the default list). It answers for one POS Profile: the price that store charges its walk-in customer, **Cash Customer** on its warehouse. So an item that some customer has a price of its own for is asked at each store's own till, and any other item once for the whole list. The service asks the site which items those are, and gets item codes alone;
+- for the unit a tap rings (the item's *Default Sales Unit of Measure*, else its stock unit), the till's own `item_prices` (today's row, a variant's template, the default list). It answers for one POS Profile: the price that store charges its walk-in customer, **Cash Customer** on its warehouse. **Ask each store's own till for its own items, never one till for a whole price list:** two stores on one list can charge two prices, because a walk-in customer can have prices, or a price list, of its own (from iVendNext 27.1.0 the answer follows that list, in the till's currency; on 26.12.0 it does not, so that store's labels show the POS Profile list's price, not what its till charges). A till that does not answer leaves its own store for the next pass;
 - for any other unit, the newest row in force today for the unit, else a row with no unit, else the unit price times the unit's size; a variant with no row takes its template's.
 
 An item with no price today is left out.
@@ -60,7 +62,7 @@ An item with no price today is left out.
 **The list.** Each store with changes gets one new *Item Label Printing* list:
 - its label format;
 - one row per item and unit, with quantity 1, the price and the barcode;
-- *Price changes up to*, set to the moment the pass took before it read the price rows. The next pass reads changes from two minutes before that mark, so a save stamped just before a pass and kept just after it is not lost; an item the last list already holds at the same price is not listed again.
+- *Price changes up to*, set to the moment the pass took before it read the price rows. The next pass reads changes from two minutes before that mark, so a save stamped just before a pass and kept just after it is not lost; a price already on an item's newest label of the last seven days is not listed again. Write each store's list as soon as its till has answered: a pass that is cut short keeps the stores it finished.
 
 The app never changes a list after it makes it.
 
@@ -68,11 +70,12 @@ The app never changes a list after it makes it.
 
 - A promotion is the till's, so it is not on the label.
 - A store with no label format, because the site has several and the store has none set, gets no list: check its format first.
-- A change to a price made for a store's own walk-in customer makes no list by itself, and in a unit other than the one a tap rings the label carries the general price.
+- A change to a price made for a store's own walk-in customer, or on that customer's own price list, makes no list by itself (nor does an update from 26.12.0 to 27.1.0, or a new **Cash Customer**: print that store's labels again), and in a unit other than the one a tap rings the label carries the general price.
 - An item sold in a pack that has no price of its own (the till rings the unit price times its size) is listed in its unit when the unit price changes, not in its pack: print the pack's label at the till.
-- A price row deleted by hand leaves nothing to read; with Selling Settings' fallback to the default list on, a change on the default list reaches only stores whose own list prices the item.
+- A wrong price taken back more than seven days after its label was listed makes no list, and an item left with no price at all gets no label. With Selling Settings' fallback to the default list on, a change on the default list reaches only stores whose own list prices the item.
+- Where a store's price list is in another currency than its till, 26.12.0 answers the list's figure as it stands: print that store's labels at its till. From 27.1.0 the answer is in the till's currency.
 - The barcode is the item's own barcode: a barcode mask stays the till's.
 
 ## Make it your own
 
-`SLP_PREFIX` carries the app's prefix. `tools/manifest/rename.py` makes your copy. The rules are in `slp.py`: what counts as a change (`changes_for`) and what a row holds (`label_rows`).
+`SLP_PREFIX` carries the app's prefix. `tools/manifest/rename.py` makes your copy. The rules are in `slp.py`: what counts as a change (`changes_for`), which labels are looked at again (`look_again`) and what a row holds (`label_rows`).
