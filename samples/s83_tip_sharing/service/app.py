@@ -156,10 +156,8 @@ class Tenant:
     def doc(self, doctype: str, name: str, timeout: float | None = None) -> dict:
         return self._data("GET", f"{doctype}/{name}", timeout=timeout)
 
-    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None, group_by: str = "") -> list:
+    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None) -> list:
         query = {"fields": fields, "filters": filters, "limit_page_length": 0}
-        if group_by:
-            query["group_by"] = group_by
         return [r for r in self._data("GET", doctype, query=query, kind=list, timeout=timeout) if isinstance(r, dict)]
 
     def insert(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
@@ -422,7 +420,12 @@ class Service:
         back = today - datetime.timedelta(weeks=tip.READ_WEEKS + 1)          # a week may start up to six days before the first read
         sheets = door.rows(tip.SHEET, SHEET_FIELDS, [["week_to", ">=", f"{back}"]], timeout=t.left())
         old = door.rows(tip.SHEET, SHEET_FIELDS, [["week_to", "<", f"{back}"], ["workflow_state", "=", tip.DRAFT]], timeout=t.left())
-        drafts = [s for s in sheets + [s for s in old if not s.get("tips_complete")] if s.get("workflow_state") == tip.DRAFT and s.get("store") in rules]
+        old = [s for s in old if not s.get("tips_complete")]
+        if old:         # a till day nobody closes for weeks: its sheet says so already, and must not have every date since read each hour
+            still = door.rows("POS Opening Entry", DAY_FIELDS, [["docstatus", "=", 1], ["status", "!=", "Closed"], ["posting_date", ">=", min(str(s["week_from"]) for s in old)],
+                                                                ["posting_date", "<=", f"{back}"]], timeout=t.left())
+            old = [s for s in old if not any(stores.get(o.get("pos_profile")) == s.get("store") and str(s["week_from"]) <= str(o.get("posting_date"))[:10] <= str(s["week_to"]) for o in still)]
+        drafts = [s for s in sheets + old if s.get("workflow_state") == tip.DRAFT and s.get("store") in rules]
         missing = {}
         for store, rule in rules.items():
             have = [(tip.day(s.get("week_from")), tip.day(s.get("week_to"))) for s in sheets if s.get("store") == store]
@@ -435,8 +438,9 @@ class Service:
             if o.get("pos_profile") in stores:
                 openings.setdefault(stores[o["pos_profile"]], []).append(o)
         shifts: dict = {}
-        for s in self.shifts(door, since, today, t, []):
-            shifts.setdefault(s.get("store") or "", []).append(s)
+        for only in [["store", "in", c] for c in chunks(sorted(rules))] + [["store", "is", "not set"]]:     # no other store's hours
+            for s in self.shifts(door, since, today, t, [only]):
+                shifts.setdefault(s.get("store") or "", []).append(s)
         dates = [f"{since + n * one}" for n in range((today - since).days + 1)]
         tips: dict = {}
         for x in self.tips(door, dates, {o["name"]: str(o.get("posting_date"))[:10] for got in openings.values() for o in got}, stores, t):
@@ -465,7 +469,9 @@ class Service:
 
         for store, rule in sorted(rules.items()):
             def list_people():
-                seen = {s.get("person") for s in shifts.get(store, [])} | {x["person"] for x in tips.get(store, [])}
+                weeks = [(today - (tip.LISTED_DAYS - 1) * one, today)] + [(s["week_from"], s["week_to"]) for s in drafts if s["store"] == store]
+                weeks += [w for w in missing[store] if within(tips.get(store, []), *w, "day")]
+                seen = {r["person"] for a, b in weeks for r in within(shifts.get(store, []), a, b, "clock_in") + within(tips.get(store, []), a, b, "day")}
                 new = tip.rule_update(rule, seen, today)
                 if new:                         # the site answers the rule with each new person's name on it: the sheets use it
                     rules[store] = door.update(tip.RULE, rule["name"], {**new, "modified": rule.get("modified")}, timeout=t.left())

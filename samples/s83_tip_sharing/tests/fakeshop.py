@@ -106,11 +106,13 @@ class Shop:
             return bool(x) == (v == "set")
         if op == "in":
             return x in v
+        if op == "!=":
+            return x != v
         if x is None:
             return False
         return {"=": x == v, ">": x > v, ">=": str(x) >= str(v), "<": str(x) < str(v), "<=": str(x) <= str(v)}[op]
 
-    def rows(self, doctype, fields, filters, timeout=None, group_by=""):
+    def rows(self, doctype, fields, filters, timeout=None):
         self._called("rows", doctype, json.dumps(filters))
         if doctype == tip.RULE and any(f.startswith("people.") for f in fields):
             return [{"name": r["name"], "person": p["person"]} for r in self.rules.values() for p in r["people"]]

@@ -77,6 +77,7 @@ class ManifestTest(unittest.TestCase):
         (report,) = self.m["reports"]
         self.assertIn([tip.MARK, "=", "Approved"], report["filters"])
         self.assertIn("shares.total", report["columns"])
+        self.assertEqual(set(report["roles"]), {MANAGER, APPROVER, PAYROLL, "System Manager"})
 
     def test_the_apps_user_reads_what_the_card_says_and_writes_its_own_records_only(self):
         rights = {(r["doctype"], r["role"]): r["rights"] for r in self.m["role_rights"]}
@@ -87,6 +88,11 @@ class ManifestTest(unittest.TestCase):
         may = {p["role"]: {k for k, v in p.items() if v and k != "role"} for d in self.m["doctypes"] if d["name"] == tip.SHEET for p in d["permissions"]}
         self.assertEqual((may[MANAGER], may[APPROVER], may[PAYROLL], may[APP]),
                          ({"read", "write", "report", "print"}, {"read", "write", "report", "print"}, {"read", "report", "export"}, {"read", "write", "create"}))
+
+    def test_a_rule_duplicated_for_another_store_takes_neither_its_first_day_nor_its_people(self):
+        """The first day copied, the new store's weeks before its rule, paid already, would each get a sheet and be paid again."""
+        rule = self.f[tip.RULE]
+        self.assertEqual({n for n, x in rule.items() if x.get("no_copy")}, {"first_sheet_from", "people"})
 
     def test_nobody_is_listed_twice_and_no_role_has_two_parts(self):
         self.assertEqual([(r["child_table"], r["field"]) for r in self.m["save_rules"][1:]], [("people", "person"), ("roles", "tip_role")])

@@ -437,7 +437,8 @@
      "fieldtype": "Date",
      "label": "First sheet starts on",
      "read_only": 1,
-     "description": "The first whole week after this rule was made. Filled in within the hour."
+     "no_copy": 1,
+     "description": "Filled in within the hour. The first Tip sheet appears within an hour of the first tip taken at Pay on or after this date."
     },
     {
      "fieldname": "section_roles",
@@ -460,6 +461,7 @@
      "fieldtype": "Table",
      "label": "People",
      "options": "PP TIP Rule Person",
+     "no_copy": 1,
      "description": "Within the hour the app lists everyone who clocked in or took a tip at this store in the last 14 days. Answer Yes or No for each."
     }
    ]
@@ -686,7 +688,7 @@
      "fieldtype": "Table",
      "label": "Lines added by hand",
      "options": "PP TIP Hand Line",
-     "description": "A tip the till did not take, or a correction of an earlier week: 10.00 to one person and -10.00 to another. Save, then press Check and send."
+     "description": "A tip the till did not take: leave Staff member empty. A correction of an earlier week: 10.00 to one person and -10.00 to another. Save, then press Check and send."
     },
     {
      "fieldname": "section_shifts",
@@ -710,7 +712,7 @@
      "label": "Tips by till day",
      "options": "PP TIP Day",
      "read_only": 1,
-     "description": "Set it beside each till day's close: the same tips."
+     "description": "Compare each date with that day's till closes."
     },
     {
      "fieldname": "section_log",
@@ -1035,7 +1037,8 @@
     "shares.person_name",
     "shares.total",
     "shares.hours",
-    "shares.tip_role"
+    "shares.tip_role",
+    "shares.person"
    ],
    "filters": [
     [
@@ -1053,6 +1056,7 @@
    "roles": [
     "Retail Manager",
     "PP TIP Approver",
+    "iVendNext POS Payroll",
     "System Manager"
    ]
   }

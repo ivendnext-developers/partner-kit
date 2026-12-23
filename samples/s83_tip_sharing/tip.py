@@ -305,7 +305,8 @@ def work(sheet: dict, rule: dict, taken: dict, by_day: dict, shifts: list, openi
     ``taken`` and ``by_day``: ``taken_from`` or ``taken_on``; ``shifts``: the week's at this store and those with no store;
     ``openings``: the week's till days at this store; ``final``: ``seen`` of the till days the tips were read after, once the
     week had ended and every one was closed; ``listed``: everyone on any store's rule."""
-    start, end = day(sheet.get("week_from")), day(sheet.get("week_to"))
+    end = day(sheet.get("week_to"))
+    ended = bool(end and today > end)
     site, own = places(currency, settings)
     how = rule.get("how") if rule.get("how") in (HOURS, ROLES) else HOURS
     parts = [(text(r.get("tip_role")), num(r.get("percent"))) for r in rule.get("roles") or []] if how == ROLES else []
@@ -330,7 +331,9 @@ def work(sheet: dict, rule: dict, taken: dict, by_day: dict, shifts: list, openi
         hours[who] = round(hours.get(who, 0.0) + num(s.get("hours")), 2)
         covered.setdefault(who, []).append((text(s.get("clock_in"))[:10], text(s.get("clock_out"))[:10] or "9999"))
         if pool.get(who) != NO:                 # the hours of someone who is not in the pool move no amount
-            if text(s.get("status")) == "Clocked in":
+            if text(s.get("status")) == "Clocked in" and not (ended or text(s.get("clock_in"))[:10] < f"{today}"):
+                pass                            # on duty now: nothing to put right yet
+            elif text(s.get("status")) == "Clocked in":
                 wrong.append((s, STILL_IN))
             elif num(s.get("needs_review")):
                 wrong.append((s, REVIEW))
@@ -361,19 +364,18 @@ def work(sheet: dict, rule: dict, taken: dict, by_day: dict, shifts: list, openi
 
     # what stops it, in the order a manager puts it right
     stop = []
-    ended = bool(end and today > end)
     if not ended:
-        stop.append(f"The week ends on {day_words(end)}. The figures grow until then.")
+        stop.append(f"The week ends on {day_words(end)}. The figures grow until then: press Check and send after that day.")
     elif still:
-        tills = [f"{text(o.get('till')) or text(o.get('pos_profile'))}, {day_words(day(o.get('posting_date')))}" for o in still]
-        more = f" and {len(tills) - 3} more" if len(tills) > 3 else ""
-        stop.append(f"{_s(len(still), 'till day is', 'till days are')} still open: {'; '.join(tills[:3])}{more}. "
-                    f"Close {'it' if len(still) == 1 else 'them'}, then press again after the next hour.")
+        tills = [f"{(text(o.get('till')) or text(o.get('pos_profile')))[:40]}, {day_words(day(o.get('posting_date')))}" for o in still]
+        more = f" and {len(tills) - 2} more" if len(tills) > 2 else ""
+        stop.append(f"{_s(len(still), 'till day is', 'till days are')} still open: {'; '.join(tills[:2])}{more}. "
+                    f"Close {'it' if len(still) == 1 else 'them'}, then press Check and send again in an hour.")
     elif not final:
-        stop.append("The last till day's tips are still coming in. Press again after the next hour.")
+        stop.append("The last till day's tips are still coming in. Press Check and send again in an hour.")
     if ended and wrong:
-        stop.append(f"{_s(len(wrong), 'shift needs', 'shifts need')} you: see Shifts to put right. Correct the time or the store, untick "
-                    "Needs review, then press Check and send.")
+        stop.append(f"{_s(len(wrong), 'shift needs', 'shifts need')} you: see Shifts to put right. Enter the missing Clocked out time, or correct "
+                    "the time or the store. Untick Needs review, then press Check and send.")
     answer = [p for p in everyone if (hours.get(p) or p in taken) and pool.get(p) not in (YES, NO)]
     if answer:
         stop.append(f"{names_words([names.get(p, p) for p in answer])} {'needs' if len(answer) == 1 else 'need'} a Yes or No under In the "
@@ -384,18 +386,18 @@ def work(sheet: dict, rule: dict, taken: dict, by_day: dict, shifts: list, openi
     if ended and how == HOURS and not any(hours.get(p) and pool.get(p) == YES for p in everyone):
         stop.append("Nobody in the pool has hours this week. Add the shifts in Retail Time Clock Entry, then press again.")
     if got["percents"] > 100:
-        stop.append(f"The roles' parts add up to {pct(got['percents'])}. Put the Tip rule right.")
+        stop.append(f"The percents under Roles that get a share add up to {pct(got['percents'])}. Lower them in the Tip rule.")
     if got["not_shared"] < 0:
-        stop.append(f"The lines added by hand give out {money(-got['not_shared'])} more than there is. Lower one, or take the same amount "
-                    "off someone else with a minus line.")
+        stop.append(f"The lines added by hand give out {money(-got['not_shared'])} more than there is. For a tip the till did not take, "
+                    "leave Staff member empty. To move money between people, add a minus line too.")
     below = [p for p in sorted(got["totals"]) if got["totals"][p] < 0]
     if below:
-        stop.append(f"{names.get(below[0], below[0])}'s total is {money(got['totals'][below[0]])}. Lower the minus line.")
+        stop.append(f"{names.get(below[0], below[0])}'s total is {money(got['totals'][below[0]])}. Make the minus line smaller.")
 
     # what is said, and stops nothing
     said = []
     if got["not_shared"] > 0 and got["percents"] <= 100:
-        why = f" {names_words(got['empty_roles'])} {'has' if len(got['empty_roles']) == 1 else 'have'} a part and nobody with hours." if got["empty_roles"] else ""
+        why = f" {names_words(got['empty_roles'])} {'has' if len(got['empty_roles']) == 1 else 'have'} a part and nobody with hours: if they worked, add their shift instead." if got["empty_roles"] else ""
         said.append(f"{money(got['not_shared'])} is on Not shared.{why} To give it to someone, add a line by hand with their name.")
     for p in sorted(taken):
         if pool.get(p) == NO:
@@ -406,7 +408,10 @@ def work(sheet: dict, rule: dict, taken: dict, by_day: dict, shifts: list, openi
     if how == ROLES:
         for p in everyone:
             if hours.get(p) and pool.get(p) == YES and role.get(p) and not got["totals"].get(p) and role[p] not in dict(parts):
-                said.append(f"{names.get(p, p)} has {hours[p]:g} hours and no part: {role[p]} has no share in the rule.")
+                said.append(f"{names.get(p, p)} has {hours[p]:g} hours and gets nothing: {names.get(p, p)} took no tips, and {role[p]} is not under Roles that get a share.")
+    absent = [names[p] for p in sorted(pool) if pool[p] == YES and not hours.get(p)] if ended else []
+    if absent:
+        said.append(f"In the pool with no hours this week: {names_words(absent)}. If they worked, add the shift in Retail Time Clock Entry.")
     if strangers:
         said.append(f"{_s(strangers, 'shift', 'shifts')} this week {'names' if strangers == 1 else 'name'} no store, and "
                     f"{'its person is' if strangers == 1 else 'their people are'} on no Tip rule: look in Retail Time Clock Entry.")

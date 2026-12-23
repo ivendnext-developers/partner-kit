@@ -58,7 +58,7 @@ The step itself is the service's own. It writes the figures with a mark, then ta
 
 ## When the customer's administrator changes it
 
-The service writes only a sheet in your first state, and never lists the open ones: a sheet at a state it doesn't know is left as it is. So the retailer can add *Area manager checked* before *Approved*, or *Paid* after it. Each added state goes on the lock rule too (**From these workflow states on**), or its figures can be edited there; and a state after *Approved* needs the same *Update Field* and *Update Value*. [More on changed workflows](approvals.md#when-the-customers-administrator-changes-it).
+The service writes only a sheet in your first state, and never lists the open ones: a sheet at a state it doesn't know is left as it is. So the retailer can add *Area manager checked* before *Approved*, or *Paid* after it. A step of theirs goes after *Waiting for approval*, never before it: the button does not go round it, and says so. Each added state goes on the lock rule too (**From these workflow states on**), or its figures can be edited there; and a state after *Approved* needs the same *Update Field* and *Update Value*. [More on changed workflows](approvals.md#when-the-customers-administrator-changes-it).
 
 ## A shift with no store
 
@@ -69,6 +69,9 @@ On release 27.1.0 someone who works in several stores and clocks in before choos
 - The app books nothing and pays nobody.
 - A role can't be limited to a state, so payroll's user sees drafts: its integration asks for `finished_as` = *Approved*.
 - A shared till sign-in gives one person everybody's tips under *Tip-out by role*.
+- A closing canceled after the sheet was sent needs a **Reject**, then the button again. A time corrected after the approval does not change the sheet.
+- On release 27.1.0 a *Limited User* can't clock in.
+- Give a date your service keeps on a rule `no_copy`, and the list of people too: people use **Duplicate** to make the next store's rule, and a copied start date would bring back weeks already paid.
 - Times are the site's: a store in another time zone has the edge of its week moved by the difference.
 
 ## Make it your own

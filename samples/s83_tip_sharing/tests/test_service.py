@@ -187,16 +187,16 @@ class Amounts(Case):
             self.assertEqual(self.press(), app.MOVED)
             self.assertEqual((self.got(), self.sheet()["not_shared"], self.sheet()["added_by_hand"]), (want, left, lines[0][1] if not lines[0][0] else 0))
         self.shop.by_hand(WEEK, ("ben", 10))
-        self.assertEqual(self.press(), "Not sent. The lines added by hand give out 10.00 more than there is. Lower one, or take the same amount off someone else with a minus line.")
+        self.assertEqual(self.press(), "Not sent. The lines added by hand give out 10.00 more than there is. For a tip the till did not take, leave Staff member empty. To move money between people, add a minus line too.")
         self.shop.by_hand(WEEK, ("ben", -200), ("ana", 200))
-        self.assertEqual(self.press(), "Not sent. Ben's total is -40.00. Lower the minus line.")
+        self.assertEqual(self.press(), "Not sent. Ben's total is -40.00. Make the minus line smaller.")
 
     def test_a_line_pays_a_cook_whose_shifts_are_missing(self):
         self.crew(tip.ROLES)
         self.worked({"ana": 30, "ben": 20, "cleo": 25})
         self.tips(ana=700, ben=400, maya=100)
         self.run_pass()
-        self.assertIn("120.00 is on Not shared. Kitchen has a part and nobody with hours.", self.sheet()["worth_knowing"])
+        self.assertIn("120.00 is on Not shared. Kitchen has a part and nobody with hours: if they worked, add their shift instead.", self.sheet()["worth_knowing"])
         self.shop.by_hand(WEEK, ("dev", 120))
         self.assertEqual(self.press(), app.MOVED)
         self.assertEqual((self.got()["dev"], self.sheet()["not_shared"]), (120, 0))
@@ -214,6 +214,23 @@ class Amounts(Case):
             self.tips(ana=amount)
             self.run_pass()
             self.assertEqual(self.got(), want)
+
+
+    def test_each_stores_company_has_its_own_currency(self):
+        self.crew()
+        self.worked()
+        self.tips(ana=1000)
+        self.shop.t["Company"].append({"name": "Harbor Japan", "default_currency": "JPY"})
+        self.shop.t["POS Profile"].append({"name": "Tokyo-1", "warehouse": "Tokyo - HJ", "company": "Harbor Japan"})
+        self.shop.rule("Tokyo - HJ", people=[("kei", "Yes", None), ("rin", "Yes", None), ("yui", "Yes", None)])
+        for p in ("kei", "rin", "yui"):
+            self.shop.shift(p, "2026-12-29T09:00:00", 8, "Tokyo - HJ")
+        o = self.shop.open("2026-12-29", "Tokyo-1")
+        self.shop.sell(o, "kei", [(CARD, 1000)])
+        self.shop.close(o)
+        self.run_pass()
+        tokyo = "TIP-Tokyo - HJ-2026-12-28"
+        self.assertEqual((self.sheet()["currency"], self.sheet(tokyo)["currency"], self.got(tokyo)), ("USD", "JPY", {"kei": 334, "rin": 333, "yui": 333}))
 
 
 class Days(Case):
@@ -308,10 +325,10 @@ class Days(Case):
         self.worked()
         o = self.tips(close=False, ana=100)
         self.run_pass()
-        self.assertEqual(self.press(), "Not sent. 1 till day is still open: Grill-1, Monday 28 December. Close it, then press again after the next hour.")
+        self.assertEqual(self.press(), "Not sent. 1 till day is still open: Grill-1, Monday 28 December. Close it, then press Check and send again in an hour.")
         self.shop.sell(o, "ben", [(CARD, 50)])
         self.shop.close(o)
-        self.assertEqual(self.press(), "Not sent. The last till day's tips are still coming in. Press again after the next hour.")
+        self.assertEqual(self.press(), "Not sent. The last till day's tips are still coming in. Press Check and send again in an hour.")
         self.run_pass()
         self.assertEqual(self.sheet()["to_share"], 150)
         self.sent()
@@ -348,6 +365,9 @@ class Days(Case):
         self.now = at("2027-01-05")
         self.run_pass()
         self.now = at("2027-03-01")
+        self.shop.calls.clear()
+        self.run_pass()                                             # months open: the pass does not read every date since
+        self.assertLess(len([c for c in self.shop.calls if c[1] == "POS Invoice"]), 45)
         self.shop.close(o)
         self.run_pass()
         self.sent()
@@ -383,6 +403,39 @@ class People(Case):
         self.tips(cleo=5)
         self.run_pass()
         self.assertEqual([(p["person"], p["in_pool"], p["tip_role"]) for p in r["people"]], [("ana", "Yes", "Server"), ("ben", None, None), ("cleo", None, None)])
+
+    def test_another_stores_long_week_lists_nobody_who_left_and_reads_no_other_stores_hours(self):
+        self.shop.till("Pier - HG", "Pier-1")
+        self.shop.rule("Pier - HG", people=[("ana", "Yes", None)])
+        o = self.shop.open("2026-12-28", "Pier-1")
+        self.shop.sell(o, "ana", [(CARD, 5)])                       # a week still in Draft at the Pier pulls the reads back
+        self.now = at("2027-01-20")
+        self.shop.made = "2027-01-18 09:00:00"
+        r = self.shop.rule()
+        self.shop.shift("left", "2026-12-29T09:00:00", 8)
+        self.shop.shift("here", "2027-01-19T09:00:00", 8)
+        self.shop.shift("other", "2027-01-19T09:00:00", 8, "No rule here - HG")
+        self.run_pass()
+        self.assertEqual([p["person"] for p in r["people"]], ["here"])
+        asked = [json.loads(c[2])[-1] for c in self.shop.calls if c[1] == "Retail Time Clock Entry"]
+        self.assertEqual(asked, [["store", "in", [STORE, "Pier - HG"]], ["store", "is", "not set"]])
+
+    def test_on_duty_now_is_nothing_to_put_right(self):
+        self.crew()
+        self.shop.shift("ana", "2026-12-29T18:00:00")
+        self.shop.shift("ben", "2026-12-30T09:00:00")
+        self.tips(ana=10)
+        self.now = at("2026-12-30", 12)
+        self.run_pass()
+        self.assertEqual([r["person"] for r in self.sheet()["shifts"]], ["ana"])            # since yesterday: forgotten
+
+    def test_who_gets_nothing_and_who_has_no_hours_is_said(self):
+        self.crew(tip.ROLES)
+        self.worked({"ana": 30, "ben": 20, "cleo": 25, "dev": 40})
+        self.tips(ana=100)
+        self.run_pass()
+        self.assertEqual(self.sheet()["worth_knowing"], "Ben has 20 hours and gets nothing: Ben took no tips, and Server is not under Roles that get a share.\n"
+                                                        "In the pool with no hours this week: Eli. If they worked, add the shift in Retail Time Clock Entry.")
 
     def test_a_manager_saving_the_rule_in_the_same_second_is_not_written_over(self):
         self.shop.rule()
@@ -425,7 +478,7 @@ class People(Case):
         self.tips(ben=150)
         one, both, none = (self.shop.shift(w, "2027-01-02T09:00:00", 8, None) for w in ("ben", "ana", "nia"))
         self.run_pass()
-        said = "Not sent. {} you: see Shifts to put right. Correct the time or the store, untick Needs review, then press Check and send."
+        said = "Not sent. {} you: see Shifts to put right. Enter the missing Clocked out time, or correct the time or the store. Untick Needs review, then press Check and send."
         self.assertEqual(self.press(), said.format("2 shifts need"))
         self.assertTrue(self.press("TIP-Pier - HG-2026-12-28").startswith("Not sent. 1 shift needs you"))
         for s in (self.sheet(), self.sheet("TIP-Pier - HG-2026-12-28")):
@@ -481,7 +534,7 @@ class Sending(Case):
         self.tips(ana=100)
         self.now = at("2027-01-03", 23)
         self.run_pass()
-        self.assertEqual(self.press(), "Not sent. The week ends on Sunday 3 January. The figures grow until then.")
+        self.assertEqual(self.press(), "Not sent. The week ends on Sunday 3 January. The figures grow until then: press Check and send after that day.")
         self.assertEqual(self.state(), "Draft")
 
     def test_4_a_shift_still_running_or_to_be_reviewed(self):
@@ -526,7 +579,7 @@ class Sending(Case):
         self.shop.rules[STORE]["roles"] = [{"tip_role": "Bar", "percent": 60}, {"tip_role": "Kitchen", "percent": 55}]
         self.tips(ana=100)
         self.run_pass()
-        self.assertEqual(self.press(), "Not sent. The roles' parts add up to 115%. Put the Tip rule right.")
+        self.assertEqual(self.press(), "Not sent. The percents under Roles that get a share add up to 115%. Lower them in the Tip rule.")
         self.assertEqual((self.got(), self.sheet()["not_shared"]), ({}, 100))
         self.shop.rules[STORE]["roles"][1]["percent"] = 40
         self.press()
@@ -608,6 +661,34 @@ class Sending(Case):
         self.assertTrue(self.press().startswith("Tip sharing may not read the shifts"))
 
 
+    def test_a_press_with_no_time_left_writes_nothing(self):
+        self.crew()
+        self.worked()
+        self.tips(ana=1200)
+        self.run_pass()
+        clock = [0.0]
+        self.svc.clock = lambda: clock[0]
+        n = len(self.shop.writes)
+        for spent in (app.BUDGET_S - 1, app.BUDGET_S + 1):          # too little for the saves; nothing left for a read
+
+            def slow(w):
+                if w[1] == "POS Opening Entry":
+                    clock[0] = spent
+            clock[0], self.shop.refuse = 0.0, slow
+            self.assertEqual(self.press(), app.LATE)
+        self.assertEqual((len(self.shop.writes), self.state()), (n, "Draft"))
+
+    def test_four_long_till_names_fit_the_answer(self):
+        self.crew()
+        for n in range(4):
+            till = f"Las Vegas Hotel Restaurant - Terrace bar till number {n}"
+            self.shop.till(STORE, till)
+            self.shop.open("2026-12-30", till)
+        self.tips(ana=1200)
+        self.run_pass()
+        self.assertTrue(self.press().endswith("and 2 more. Close them, then press Check and send again in an hour. And 1 more: see What to do next."))
+
+
 class RetailersSteps(Case):
     """The change test: the retailer changes the workflow as an administrator does in its form; every amount stays."""
     CHECKED, PAID, AREA = "Area manager checked", "Paid", "Area Manager"
@@ -666,6 +747,14 @@ class RetailersSteps(Case):
         self.step(tip.DRAFT, "Review", self.CHECKED, self.AREA)
         self.assertEqual(self.press(), app.OWN_STEP)
         self.assertEqual((self.state(), self.sheet()["checked_move"], self.sheet().get("sent_by")), ("Draft", None, None))
+
+
+class Addresses(unittest.TestCase):
+    def test_a_long_list_of_names_is_cut_so_the_address_stays_short(self):
+        names = [f"Las Vegas Hotel Restaurant {n:03d} - Terrace bar - DR" for n in range(130)]
+        cut = app.chunks(names)
+        self.assertEqual([n for c in cut for n in c], names)
+        self.assertLess(max(len(app.urllib.parse.quote(json.dumps(c))) for c in cut), 2600)
 
 
 class ManyRetailers(unittest.TestCase):

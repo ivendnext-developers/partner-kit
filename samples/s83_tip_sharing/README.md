@@ -4,8 +4,8 @@ This app shares a week's tips among a store's staff. It adds up the tips taken a
 
 | Where | What happens |
 |---|---|
-| **Tip rule**, one a store | the store manager says how tips are shared (*By hours* or *Tip-out by role*), whether cash tips count, and the first day of the week. Within the hour the service lists on it whoever clocked in or took a tip there in the last 14 days; the manager answers **Yes** or **No** for each |
-| **Tip sheet** (*Draft*), one a store and week | the service makes it at the week's first tip and keeps it up to date every hour. *What to do next* names what is missing: a till day not closed, a shift nobody ended, a person with no answer |
+| **Tip rule**, one for each store | the store manager says how tips are shared (*By hours* or *Tip-out by role*), whether cash tips count, and the first day of the week. Within the hour the service lists on it whoever clocked in or took a tip there in the last 14 days; the manager answers **Yes** or **No** for each |
+| **Tip sheet** (*Draft*), one for each store and week | the service makes it at the week's first tip and keeps it up to date every hour. *What to do next* names what is missing: a till day not closed, a shift nobody ended, a person with no answer |
 | **Tip sheet** → **Check and send** | the button works the shares out again. If anybody's amount moved, it shows the new figures and waits for another press; if not, the sheet goes to *Waiting for approval* |
 | **Tip sheet** → **Actions** | the approver takes **Approve** or **Reject**. From *Waiting for approval* on, no figure changes, for anybody |
 | **Tips by person** | the approved amounts, a row a person, the newest week first |
@@ -38,7 +38,7 @@ ivn new acme_tips --from s83
 ## What to change
 
 - **The rule:** `share` in `tip.py`: points a role, a share by the day, a minimum of hours.
-- **The steps:** the workflow in `manifest.json`. The retailer can add steps of their own after *Waiting for approval* too: the service writes only a sheet in *Draft*, and knows an approved one by the mark the workflow writes.
+- **The steps:** the workflow in `manifest.json`. The retailer can add steps of their own after *Waiting for approval* too, never before it: the service writes only a sheet in *Draft*, and knows an approved one by the mark the workflow writes.
 - **How long a waiting sheet is read again:** `READ_WEEKS`.
 - **The names:** the record types in `manifest.json`; `TIP_PREFIX` names them for the service.
 
@@ -54,7 +54,7 @@ More: the [recipe](../../recipes/tip_sharing.md).
 4. Within the hour, **Yes** or **No** for each person on it and, by role, their tip role. The first sheet covers the first whole week that starts on or after the day the rule was made.
 5. The role **Tip approver** (`PP TIP Approver`) for whoever signs off tips, and *iVendNext POS Payroll* for the payroll provider's user.
 
-What the app's role may do, and no more: read and write the rules and the sheets, and make sheets; read POS Invoice, Journal Entry, Retail Open Check, Retail Time Clock Entry, POS Opening Entry, POS Profile, Company, Mode of Payment and System Settings; look up a store or a user. Every read of a retailer's record but System Settings names its fields: no customer, no item and no sale's total is asked for.
+What the app's role may do, and no more: read and write the rules and the sheets, and make sheets; read POS Invoice, Journal Entry, Retail Open Check, Retail Time Clock Entry, POS Opening Entry, POS Profile, Company, Mode of Payment and System Settings; look up a store or a user. Every read of a retailer's record but System Settings names its fields: no customer, no item and no sale's total is asked for. Tips are read for the whole site, one date at a time; hours are read only for stores with a Tip rule, and shifts with no store.
 
 ## Run it
 
@@ -76,7 +76,7 @@ The tests: `python3 -m unittest discover -s samples/s83_tip_sharing/tests -p 'te
 
 - It books nothing: the tips stay in the *Tips Payable Account* until the accountant books the payout.
 - Tips and the time clock work while the till is online. After an outage the manager adds a cash tip on the sheet and a missed shift in Desk.
-- A tip written on a card slip afterwards, and a service charge, are no tips at Pay and are not on the sheet.
+- A tip written on a card slip afterwards, and a service charge, are not tips taken at Pay and are not on the sheet.
 - There is no way back from *Approved*: payroll may have paid from it. A mistake is put right by hand on the next sheet, +10.00 for one person and -10.00 for another.
 - Payroll's user can see drafts too, because a role can't be limited to a state: ask for the sheets with *Finished as* (`finished_as`) *Approved* only.
 - In some countries managers may not share in tips. The app doesn't know: the store answers **No** for them.
