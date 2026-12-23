@@ -1,4 +1,4 @@
-# S66: Store tasks and audits (`pp_tsk`)
+# S66: Store checklists (`pp_tsk`)
 
 This app runs a store's daily checklists on a phone, with a sign-off and findings. A supermarket chain's stores run the same checklists every day: pre-opening, section readiness, close-down, promotion readiness, the night hand-over. Staff on the shop floor open **Checklists** under **Apps** on iVendNext Handheld, signed in as themselves, with no Desk login: the page opens at the store they chose on the Handheld. Supervisors, section heads and managers who sign in to iVendNext Desk open the same **Checklists** in Desk, on any phone or PC, and pick their store once. They tap today's checklist and answer it: one tap an item, a figure where an item has a range, a photo where it asks for one. A *No*, or a figure outside its range, raises a **finding** at once, with an owner, a fix-by date and a to-do for the owner. The owner sets it *Resolved* when it is fixed. A supervisor opens **Certify checklists**, which names any required item still without an answer, and certifies the run itself in Desk with **Certify** (offered once every required item has an answer). Each run carries a **score**: the share of its items in order (required items, and optional ones answered).
 
@@ -25,13 +25,15 @@ What a partner usually changes:
 - **The page:** `service/page.js` and `service/page.css`, drawn with the kit's design files.
 - **The names:** the record types in `manifest.json`; `TSK_PREFIX` names them for the service.
 
+- **The steps:** both workflows are the retailer's to change ([how, and what your service must then do](../../recipes/store_tasks.md#when-the-retailer-changes-the-steps)).
+
 More: the [recipe](../../recipes/store_tasks.md).
 
 **Who needs a licence:** a Desk user for store colleagues; from release 27.1.0 their handheld works too, no seat of their own. A Limited user cannot open it. A Desk user for supervisors and managers.
 
 **The customer sets, in this order:**
 
-1. The role **PP TSK Supervisor** for the people who certify and the store managers who fix findings (the install makes it with no user). Anyone who answers needs a Handheld login or a Desk login, and nothing more: every Handheld user may open *Checklists* under *Apps*, and every Desk user in Desk. To keep a page from someone, name roles on its subscription under *Who may open the page*. Each handheld signed in uses one handheld licence.
+1. The role **Checklist supervisor** (`PP TSK Supervisor`) for the people who certify and the store managers who fix findings (the install makes it with no user). Anyone who answers needs a Handheld login or a Desk login, and nothing more: every Handheld user may open *Checklists* under *Apps*, and every Desk user in Desk. To keep a page from someone, name roles on its subscription under *Who may open the page*. Each handheld signed in uses one handheld licence.
 2. On each store's warehouse, **Checklist findings go to**: the store's manager. A question may name a different owner on the template (*Finding goes to*). With neither, the finding goes to whoever last saved the template (head office), and the page says who has it. If the warehouse shows *Page warehouse not found*, the person lacks the role that may change warehouses on that site, often *Item Manager*: *System Manager* alone does not open one.
 3. The three example templates (*Pre-opening*, *Close-down*, *Promotion readiness*): change the questions to yours, tick **Opens every day**, set *Opens at* and *Due by* (the site's time zone, the same for every store), and list the stores (blank: every warehouse marked a retail store). To run a template that does not open every day, make a run in Desk: the checklist, the store, the day.
 4. Nothing on each handheld (iVendNext release 27.1.0 or later): once the app is installed, **Apps** on iVendNext Handheld's home lists **Checklists**, and a tap opens it at the store the person chose there. In Desk, **Answer this checklist** on a run opens the page at that run. A partner running the service for one retailer sets `IVN_HANDHELD_SECRET` too, handed back at install as `pp_tsk:sub:handheld`; without it the page on the Handheld asks the person to open it again.
@@ -44,7 +46,7 @@ What the app's role may do, and no more:
 - make and close to-dos and attach photos, which every user may do on records they can write;
 - since 0.4.0, read a person's full name, so the page names who answered and who fixes a finding: the site gives every Desk user *Select* on User, with the full name as its search field. A site that refuses it gets no names, and the page says *the person who fixes it*, never an e-mail address.
 
-*PP TSK Supervisor* reads and writes the templates, runs and findings, and may pick a store (select on Warehouse). The app reads no customer and posts nothing.
+*Checklist supervisor* reads and writes the templates, runs and findings, and may pick a store (select on Warehouse). The app reads no customer and posts nothing.
 
 ## Run it
 
@@ -61,7 +63,7 @@ The tests: `python3 -m unittest discover -s samples/s66_store_tasks/tests -p 'te
 
 - In Desk, open the *Pre-opening* template, tick *Opens every day*, list a store and set *Opens at* to a time that has passed.
 - Within a quarter of an hour the run is open. On iVendNext Handheld, tap **Apps** on the home screen (the template must list the store chosen on the Handheld), or in Desk type *Checklists* in the search (on release 26.12.0 type *Partner page*, open it, then *Checklists*), and pick the store. Open *Pre-opening* and answer it: type 7 for the chiller.
-- The finding is in *PP TSK Finding* (and *PP TSK Open findings*) and the store's owner has a to-do. Open *Certify checklists* as a supervisor: it says which required items have no answer, and names the run to open in Desk (**Checklist run**), where **Certify** is offered once every required item has an answer.
+- The finding is in *Checklist finding* (and *Open checklist findings*) and the store's owner has a to-do. Open *Certify checklists* as a supervisor: it says which required items have no answer, and names the run to open in Desk (**Checklist run**), where **Certify** is offered once every required item has an answer.
 - Use **Actions**, **Resolve** on the finding (or close its to-do): the next pass closes the to-do (or resolves the finding).
 
 ## How it knows who is answering
@@ -79,10 +81,20 @@ The site opens the page with a context that it signs with the page's secret, and
 
 - It changes no iVendNext Handheld screen: *Checklists* is the app's own page, framed under **Apps**.
 - Shelf gaps stay the engine's reorder level, which raises a Material Request.
-- Answering an item again in order does not withdraw its finding: the owner resolves it.
+- Answering an item again in order does not withdraw its finding: the owner resolves it. Out of order again once the finding is closed, the item makes a new one.
 - Removing the app does not touch the to-dos it made: resolve or cancel the open findings and let a pass run first, or a to-do still open stays in its owner's list (the site then refuses to edit it, as its record type is gone).
 
 ## Versions
+
+### 0.5.0
+The app is now called *Store checklists*, its role *Checklist supervisor*; its id, record types and addresses stay.
+- **A closed finding says so.** The page went on saying *It is on the to-do list of …* after a finding was resolved or cancelled. It now says *Resolved by* or *Cancelled by*, with the person's name.
+- **An item out of order again, after its finding was closed, makes a new finding** with its own to-do. Before, nobody was told.
+- **The retailer may add steps to both workflows.** With a step before *Resolved*, a to-do closed early made the site refuse the pass, and every later part of the pass stopped with it: no to-do of a resolved finding closed any more. With a step after *Certified*, each pass asked for a step that is not there, and a run moved on within the quarter of an hour was signed in the name of whoever moved it. Now a refused step leaves its record where it is and the pass goes on; no pass puts a record back; only a run still at *Certified* is signed. A checklist waiting at the retailer's own step takes no answers until it is sent back.
+- **What the owner wrote under *What was done* stays** when they then close the to-do: the pass wrote *Closed from its to-do.* over it.
+- In Desk, a run's *Answers* show the person's name; the login moved inside the row. Answers given before the update show their name after the run is next saved.
+
+No new right, and the services, the feed, the button and both workflows are as they were, so an update keeps them and the retailer's steps. **In a copy of S66,** take `tsk.py`, `service/app.py`, `service/page.js` and `service/page.html` again.
 
 ### 0.4.0
 The page, from the walk of *Checklists* on iVendNext Handheld by a store colleague with no Desk login:

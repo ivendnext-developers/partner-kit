@@ -345,8 +345,11 @@ class PassTest(Base):
         self.assertEqual((out["resolved"], out["closed"]), (1, 0))
         f = self.shop.db["PP TSK Finding"][f1]
         self.assertEqual((f["workflow_state"], f["status"], f["action"]), ("PP TSK Resolved", "Resolved", "Closed from its to-do."))
+        self.shop.db["PP TSK Finding"][f2]["action"] = "Swapped the front fire extinguisher"       # typed, saved, to-do closed
+        next(x for x in self.shop.db["ToDo"].values() if x["reference_name"] == f2)["status"] = "Closed"
+        self.assertEqual(self.svc.pass_all()[fs.SITE]["resolved"], 1)
+        self.assertEqual(self.shop.db["PP TSK Finding"][f2]["action"], "Swapped the front fire extinguisher")
         # the workflow's Resolve, taken by the app's own role: the state and the typed Status in one write
-        self.assertEqual(self.shop.db["PP TSK Finding"][f2]["status"], "Open")
         self.assertEqual(self.svc.pass_all()[fs.SITE]["resolved"], 0)
 
 
@@ -460,7 +463,7 @@ class RoutesTest(Base):
                       "Still open", ": Actions, Resolve on it once it is fixed.", "Take a photo, or pick one from your files.",
                       "if (run.store) state.store = run.store;",
                       # 0.4.0, the F229 walk: a closing Done, a person's name, a note only saved, a figure only, the next question
-                      'show("finish", !supervisor() && run.status !== "Certified");', "This question still needs an answer.",
+                      'show("finish", !supervisor() && run.status !== "Certified" && !run.step);', "This question still needs an answer.",
                       " is done. Your answers are saved, and your supervisor can see them.", "You need do nothing more.",
                       'r.answered_by_name ? " Answered by " + r.answered_by_name + "." : "";', '"the person who fixes it"',
                       'r.kind === "Text" ? "Saved."', 'r.kind === "Photo" ? "Photo kept."', "toNext(a.run);",

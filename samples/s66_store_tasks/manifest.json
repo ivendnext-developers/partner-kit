@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_tsk",
  "prefix": "PP TSK",
- "title": "Store tasks and audits",
- "version": "0.4.0",
+ "title": "Store checklists",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
- "description": "A store's checklists (pre-opening, close-down, promotion readiness and any the retailer writes) answered on a page in Desk, or under Apps on iVendNext Handheld, one tap an item, with photos. PP TSK Template holds the questions (Yes or no, Number with the range that is in order, Photo, Text), whether each is required, who gets its finding and in how many days, and which stores it opens in every day (blank: every warehouse marked a retail store). The service's pass, every 15 minutes, makes each store's PP TSK Run for the day and closes the to-dos of findings that are resolved. Two Desk pages, each sent the signed-in user: Checklists (every Desk user) and Certify checklists (PP TSK Supervisor); and since 0.3.0 Checklists placed on iVendNext Handheld, sent the signed-in user and the store chosen there, open to every Handheld user. An answer No, or a number outside its range, makes a PP TSK Finding (store, question, answer, owner, fix-by date, status) and a ToDo for its owner, once; a photo is a private File attached to the run. Certification is refused while a required item has no answer. A field on Warehouse, Checklist findings go to, names a store's owner. A Notification e-mails a finding's owner the day after its fix-by date while it is open. The install makes the roles and the app's own user; role_rights give PP TSK Integration read on Warehouse and System Settings, and PP TSK Supervisor select on Warehouse. It reads no customer and posts nothing. allowed_urls is the programme bench's address; a partner writes its own. Since 0.2.0 a supervisor certifies a run on the run itself in Desk, with the workflow step Certify, offered once every required item has an answer; Certify checklists lists the runs and names each one to open in Desk. A finding is resolved or cancelled with its own workflow's steps; closing its to-do still resolves it at the next pass. The typed Status follows each step.",
+ "description": "A store's checklists (pre-opening, close-down, promotion readiness and any the retailer writes) answered on a page in Desk, or under Apps on iVendNext Handheld, one tap an item, with photos. A checklist template holds the questions (Yes or no, Number with the range that is in order, Photo, Text), whether each is required, who gets its finding and in how many days, and which stores it opens in every day (blank: every warehouse marked a retail store). The service's pass, every 15 minutes, makes each store's checklist run for the day and closes the to-dos of findings that are resolved. Two Desk pages, each sent the signed-in user: Checklists (every Desk user) and Certify checklists (Checklist supervisor); and since 0.3.0 Checklists placed on iVendNext Handheld, sent the signed-in user and the store chosen there, open to every Handheld user. An answer No, or a number outside its range, makes a checklist finding (store, question, answer, owner, fix-by date, status) and a to-do for its owner, once; a photo is a private File attached to the run. A field on Warehouse, Checklist findings go to, names a store's owner. A Notification e-mails a finding's owner the day after its fix-by date while it is open. A supervisor certifies a run on the run itself in Desk, with the workflow step Certify, offered once every required item has an answer; Certify checklists lists the runs and names each one to open in Desk. A finding is resolved or cancelled with its own workflow's steps, and the page then says who closed it; closing its to-do resolves it at the next pass. Both workflows are the retailer's to change: a checklist waiting at a step they add takes no answers there, and the pass takes nothing round such a step. The typed Status follows each step. The install makes the roles Checklist supervisor and Store checklists service and the app's own user; role_rights give the service's role read on Warehouse and System Settings, and Checklist supervisor select on Warehouse. It reads no customer and posts nothing. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/tsk/run/",
   "https://host.docker.internal:8125/tsk/hh/",
@@ -299,8 +299,17 @@
     {
      "fieldname": "answered_by",
      "fieldtype": "Link",
-     "label": "Answered by",
+     "label": "Answered by (login)",
      "options": "User",
+     "read_only": 1,
+     "in_list_view": 0,
+     "columns": 2
+    },
+    {
+     "fieldname": "answered_by_name",
+     "fieldtype": "Data",
+     "label": "Answered by",
+     "fetch_from": "answered_by.full_name",
      "read_only": 1,
      "in_list_view": 1,
      "columns": 2
@@ -979,6 +988,10 @@
   {
    "language": "en",
    "words": {
+    "PP TSK": "Store checklists",
+    "PP TSK Store tasks feed": "Store checklists feed",
+    "PP TSK Supervisor": "Checklist supervisor",
+    "PP TSK Integration": "Store checklists service",
     "PP TSK Template": "Checklist template",
     "PP TSK Run": "Checklist run",
     "PP TSK Answer": "Checklist answer",

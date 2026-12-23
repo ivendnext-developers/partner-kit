@@ -82,6 +82,25 @@ class PageTest(unittest.TestCase):
         self.assertIn("the to-do list of the person who fixes it", nameless["rows"][0]["text"])
         self.assertNotIn("Answered by", nameless["rows"][0]["text"])
 
+    def test_a_closed_finding_says_who_closed_it_never_that_it_waits_on_a_to_do_list(self):
+        f = dict(finding="TSK-F-2", sent_to=MIA, sent_to_name="Mia Wanjiru")
+        rows = [row("a", result="Finding", closed="Resolved", closed_by=MIA, closed_by_name="Mia Wanjiru", **f),
+                row("b", result="Finding", closed="Cancelled", closed_by=ANA, closed_by_name="Ana Otieno", **f),
+                row("c", result="Finding", closed="Resolved", closed_by="", closed_by_name="", **f),
+                row("d", result="In order", closed="Resolved", closed_by=MIA, closed_by_name="Mia Wanjiru", **f)]
+        texts = [r["text"] for r in page(case="draw", run=run(rows))["rows"]]
+        for text, words in zip(texts, ("Not in order. Resolved by Mia Wanjiru.Answered by you.", "Not in order. Cancelled by you.Answered by you.",
+                                       "Not in order. Resolved.Answered by you.", "In order. Answered by you.It was not in order. Resolved by Mia Wanjiru.")):
+            self.assertTrue(text.endswith(words), text)
+        self.assertNotIn("to-do", "".join(texts))
+        self.assertIn("Not in order (TSK-F-2). Resolved by Mia", page(case="draw", mode="certify", run=run(rows))["rows"][0]["text"])
+
+    def test_a_checklist_at_the_retailers_own_step_says_so_and_takes_no_answers(self):
+        p = page(case="draw", run=run([row("a", result="In order"), row("b", "Number", result="In order")], step="Area manager checked"))
+        self.assertEqual((p["progress"], p["finish_hidden"]), ("2 of 2 done · at Area manager checked", True))
+        self.assertEqual(p["shut"], [True] * 6)                       # Yes, No, Add photo; the figure, Save, Add photo
+        self.assertEqual(page(case="draw", run=run([row("a", result="In order")], step=""))["shut"], [False] * 3)
+
     def test_a_message_is_said_on_its_own_question_once(self):
         p = page(case="draw", run=run([row("a"), row("b", kind="Number")]), say={"row": 1, "words": "Type a number."})
         self.assertEqual([r["msg"] for r in p["rows"]], ["", "Type a number."])

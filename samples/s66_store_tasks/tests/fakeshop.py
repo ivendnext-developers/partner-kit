@@ -44,6 +44,7 @@ class Shop:
         self.hooks: dict = {}            # op -> a function run once before that op (another write in between)
         self.retail_mark = True          # the site has the retail-store mark on Warehouse
         self.fail: dict = {}             # op -> "refuse" | "lose"
+        self.flow = None                 # the site's workflows, when a test has them (test_retailer_steps.Flow)
         self.put("System Settings", "System Settings", time_zone=zone)
         self.put("Warehouse", STORE, custom_is_retail_store=1, is_group=0, disabled=0, pp_tsk_owner=MANAGER)
         self.put("Warehouse", STORE2, custom_is_retail_store=1, is_group=0, disabled=0)
@@ -132,7 +133,9 @@ class Shop:
             body.setdefault("status", "Open")
             if APP_USER not in (body.get("allocated_to"), body.get("assigned_by")):
                 raise app.TenantError("POST ToDo -> HTTP 403", 403, "PermissionError")
-        return json.loads(json.dumps(self.put(doctype, name, **body)))
+        if self.flow and doctype in self.flow.steps:
+            body.setdefault("workflow_state", self.flow.states[doctype][0]["state"])      # every record starts at the first
+        return json.loads(json.dumps(self.put(doctype, name, **dict({"modified_by": APP_USER}, **body))))
 
     def update(self, doctype, name, body):
         self.calls.append(("update", doctype, name))
@@ -141,6 +144,8 @@ class Shop:
         if "modified" in body and body["modified"] != rec["modified"]:
             raise app.TenantError("PUT -> HTTP 417", 417, "TimestampMismatchError")
         body = {k: v for k, v in body.items() if k != "modified"}
+        if self.flow and body.get("workflow_state") not in (None, rec.get("workflow_state")):
+            body.update(self.flow.move(doctype, rec, body["workflow_state"]))
         if "answers" in body:
             rows = []
             for i, r in enumerate(body["answers"], 1):
@@ -150,7 +155,7 @@ class Shop:
                 rows.append(r)
             body["answers"] = rows
         rec.update(body)
-        rec["modified"] = self.stamp()
+        rec["modified"], rec["modified_by"] = self.stamp(), APP_USER
         return json.loads(json.dumps(rec))
 
     # ── the retailer's records, made as Desk would ──

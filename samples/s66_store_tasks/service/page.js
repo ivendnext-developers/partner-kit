@@ -160,6 +160,7 @@
     if (supervisor()) words += " · score " + run.score + " %";
     if (run.findings) words += " · " + run.findings + " not in order";
     if (run.status === "Certified") words += " · certified" + (run.certified_by_name ? " by " + run.certified_by_name : "");
+    else if (run.step) words += " · at " + run.step;       /* a step the retailer added: no answers there */
     else if (left) words += " · " + left + " required left";
     else if (answered) words += " · The checklist is done.";
     text($("progress"), words);
@@ -185,7 +186,7 @@
     text($("certify-run"), run.name);   /* Desk's frame may not open the window: the words name the place (partner_page.md) */
     show("sign-desk", !run.legacy); show("sign-here", !!run.legacy);   /* a retailer still on 0.1.2 certifies here, as before */
     /* the closing step (the F229 walk: the list ended with no Done) */
-    show("finish", !supervisor() && run.status !== "Certified");
+    show("finish", !supervisor() && run.status !== "Certified" && !run.step);
     text($("finish-words"), left ? left + (left === 1 ? " required question still needs" : " required questions still need") +
       " an answer." : "Every required question is answered. Tap Done: your supervisor sees this checklist in iVendNext.");
     state.msg = null;
@@ -197,7 +198,7 @@
     if (r.required) { head.appendChild(document.createTextNode(" ")); head.appendChild(make("span", "tsk-req", "Required")); }
     li.appendChild(head);
     if (r.range) li.appendChild(make("p", "tsk-q-range", "In order: " + r.range));
-    var closed = run.status === "Certified";
+    var closed = run.status === "Certified" || !!run.step;
     var act = make("div", "tsk-q-act");
     if (r.kind === "Yes or no") {
       ["Yes", "No"].forEach(function (v) {
@@ -237,7 +238,13 @@
     var mine = r.sent_to === state.user;
     var who = r.sent_to_name || "the person who fixes it";
     var code = supervisor() && r.finding ? " (" + r.finding + ")" : "";
-    if (r.result === "Finding") {
+    /* 0.5.0: a finding that is closed says so, never that it is still on a to-do list */
+    var over = !r.closed ? "" : r.closed + (r.closed_by === state.user && r.closed_by ? " by you" :
+      r.closed_by_name ? " by " + r.closed_by_name : "") + ".";
+    if (r.result === "Finding" && over) {
+      li.appendChild(make("p", "tsk-q-res tsk-q-found", "Not in order" + code + ". " + over));
+      if (by) li.appendChild(make("p", "tsk-q-by", by.trim()));
+    } else if (r.result === "Finding") {
       /* what happens next, as the owner's to-do says it (tsk.py), the to-dos one tap away (KITAPPSOWED3) */
       li.appendChild(line("tsk-q-res tsk-q-found", mine ?
         ["Not in order" + code + ". It is on ", TODO_PLACE, ": fix it, then Actions, Resolve on it, or close the to-do."] :
@@ -249,7 +256,8 @@
       var kept = r.kind === "Text" ? "Saved." : r.kind === "Photo" ? "Photo kept." : "In order.";
       li.appendChild(make("p", "tsk-q-res", kept + by));
       /* a finding stays with its owner, even when the item is answered again in order */
-      if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", mine ?
+      if (r.finding && over) li.appendChild(make("p", "tsk-q-res", "It was not in order" + code + ". " + over));
+      else if (r.finding) li.appendChild(make("p", "tsk-q-res tsk-q-found", mine ?
         "Still open" + code + ": Actions, Resolve on it once it is fixed." : "Still being fixed" + code + " by " + who + "."));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));

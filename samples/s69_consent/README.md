@@ -84,6 +84,9 @@ python3 tests/canaries.py
 
 ## Versions
 
+### 0.4.0
+Words only: the app's description names its records and its role as a person reads them, no longer by their code names, and Desk's side menu heads the app's lists *Consent*. An update changes no field, rule or step.
+
 ### 0.3.0
 Words only. Each of the five save rules that ask for a field now says what to fill in and, for a request, which step to choose again under **Actions**, never a bare *… is required.* An update writes the words on a site that has 0.2.0, each rule kept on or off as the retailer set it; no field changes, nothing is asked again. The recipe says how to answer a customer already erased who asks again.
 

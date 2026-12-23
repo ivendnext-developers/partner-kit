@@ -1,4 +1,4 @@
-# Store tasks and audits on a phone
+# Store checklists on a phone
 
 A chain's stores run the same checks every day: pre-opening, section readiness, close-down, promotion readiness, the night hand-over. This recipe builds them as checklists on a page that opens under **Apps** on iVendNext Handheld, as the person signed in there, and in iVendNext Desk on any phone or PC. Staff answer each item with one tap and add photos. A supervisor signs off the checklist. Every item out of order becomes a finding, with an owner and a due date. **Reference implementation:** `samples/s66_store_tasks/`.
 
@@ -12,12 +12,12 @@ It changes no iVendNext Handheld screen: *Checklists* is the app's own page, fra
 
 **Who uses it:** the store's colleagues answer on the Handheld, and its Desk users (supervisors, section heads, managers) in Desk, every day, in every store; a supervisor certifies; the store's manager fixes what was found; head office keeps the templates and reads the scores.
 
-**Who needs a licence** for *Store tasks and audits*: the app itself needs none. Its people: a Desk user for store colleagues; from release 27.1.0 their handheld works too, no seat of their own. A Limited user cannot open it. A Desk user for supervisors and managers. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Store checklists*: the app itself needs none. Its people: a Desk user for store colleagues; from release 27.1.0 their handheld works too, no seat of their own. A Limited user cannot open it. A Desk user for supervisors and managers. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP TSK Supervisor*, a separate user for the app, the two Desk pages, *Checklists* and *Certify checklists*, and *Checklists* on the Handheld, and hands the service their secrets.
-2. **Give *PP TSK Supervisor*** to the people who certify and the store managers who fix findings. Anyone who answers needs a Desk login, or from release 27.1.0 a Handheld login, and nothing more (*Checklists* is for every Handheld user and every Desk user). To keep it from someone, name roles under *Who may open the page*. Each handheld signed in uses one handheld licence.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *Checklist supervisor*, a separate user for the app, the two Desk pages, *Checklists* and *Certify checklists*, and *Checklists* on the Handheld, and hands the service their secrets.
+2. **Give *Checklist supervisor*** (`PP TSK Supervisor`) to the people who certify and the store managers who fix findings. Anyone who answers needs a Desk login, or from release 27.1.0 a Handheld login, and nothing more (*Checklists* is for every Handheld user and every Desk user). To keep it from someone, name roles under *Who may open the page*. Each handheld signed in uses one handheld licence.
 3. **On each store's warehouse**, set *Checklist findings go to*: the person who fixes that store's findings, usually its manager. If the warehouse shows *Page warehouse not found*, the person lacks the role that may change warehouses on that site, often *Item Manager*: *System Manager* alone does not open one.
 4. **Write the templates** (below), tick *Opens every day*, and name the stores.
 5. **On each handheld**, nothing (iVendNext release 27.1.0 or later): **Apps** on the Handheld's home lists *Checklists*, and a tap opens it at the store the person chose there. In Desk, a person types *Checklists* in the search from release 27.1.0; on 26.12.0 they type *Partner page*, open it, then *Checklists* (a store colleague's Desk has no other link to it), and *Answer this checklist* on a run opens the page at that run.
@@ -29,7 +29,7 @@ It changes no iVendNext Handheld screen: *Checklists* is the app's own page, fra
 
 ### Templates
 
-A template (*PP TSK Template*) is a checklist: its questions in order. Each question has:
+A template (*Checklist template*) is a checklist: its questions in order. Each question has:
 
 - **Answer:** one of four kinds:
   - *Yes or no*: write the question so that *Yes* is in order, and *No* is a finding;
@@ -45,13 +45,13 @@ The install ships three examples, opened nowhere until you tick *Opens every day
 
 ### Runs
 
-A run (*PP TSK Run*) is one store's checklist for one day. The service copies its questions from the template the first time someone opens it, so a later change to the template never changes what was asked. On the page:
+A run (*Checklist run*) is one store's checklist for one day. The service copies its questions from the template the first time someone opens it, so a later change to the template never changes what was asked. On the page:
 
 - **Pick your store** once (the phone remembers it), then tap the checklist.
 - **Answer each item:** *Yes* or *No*; a figure and *Save*; *Take photo*. Any item may carry a photo (*Add photo*). The page shows who answered and whether it is in order.
 - **A finding** is raised at once, as described under *Findings*.
 - **The score** is the share of the run's items in order: of its required items and the optional ones answered (an optional item left blank counts neither way).
-- **Certify** (sample version 0.2.0: the run's own workflow step in Desk, for *PP TSK Supervisor*): offered only once every required item has an answer; its condition reads the run's rows, `doc.answers and not [a for a in doc.answers if a.required and not a.result]` (a run nobody has opened has no rows yet, and is never certified empty), the same rule *Certify checklists* names in words: *Not yet: 2 required items have no answer: Chiller temperature, Fresh counters stocked and labelled.* That page names the run; open **Checklist run** in Desk, pick it, type a note if you like, save, then **Actions**, **Certify**. The next pass fills *Certified by* and *Certified at* from the step. A step's webhook runs after the step is saved and could not refuse, so the rule is the step's condition, not a service. Open findings do not stop it. A certified run takes no more answers. For a hand-over, the person taking over certifies: that is the acknowledgement.
+- **Certify** (sample version 0.2.0: the run's own workflow step in Desk, for *Checklist supervisor*): offered only once every required item has an answer; its condition reads the run's rows, `doc.answers and not [a for a in doc.answers if a.required and not a.result]` (a run nobody has opened has no rows yet, and is never certified empty), the same rule *Certify checklists* names in words: *Not yet: 2 required items have no answer: Chiller temperature, Fresh counters stocked and labelled.* That page names the run; open **Checklist run** in Desk, pick it, type a note if you like, save, then **Actions**, **Certify**. The next pass fills *Certified by* and *Certified at* from the step. A step's webhook runs after the step is saved and could not refuse, so the rule is the step's condition, not a service. Open findings do not stop it. A certified run takes no more answers. For a hand-over, the person taking over certifies: that is the acknowledgement.
 
 ![A checklist run in Desk with Actions open on Certify, offered once every required item has an answer](../samples/s66_store_tasks/screenshots/03_certify.png)
 
@@ -59,7 +59,7 @@ A run (*PP TSK Run*) is one store's checklist for one day. The service copies it
 
 ### Findings
 
-A finding (*PP TSK Finding*) has:
+A finding (*Checklist finding*) has:
 
 - the store, the checklist and its run;
 - the question, and the answer with the range it was outside;
@@ -67,15 +67,32 @@ A finding (*PP TSK Finding*) has:
 - who fixes it (*Finding goes to*) and by when (*Fix by*);
 - a to-do for the owner with that date, which Desk shows on the finding as its assignment.
 
-Answering the item again, in order, does not withdraw the finding. The owner fixes it, writes *What was done*, and uses **Actions**, **Resolve** (a supervisor may **Cancel** it), or closes its to-do: the next pass resolves the finding through the same step, as the app's own role. The next pass closes the to-do. If someone closes the to-do in Desk instead, the next pass resolves the finding, with *Closed from its to-do.* When a finding is still open the day after its *Fix by* date, the service e-mails its owner. *PP TSK Open findings* lists the open ones by their date.
+Answering the item again, in order, does not withdraw the finding. Out of order again once the finding is closed, the item makes a new finding, with its own to-do. The owner fixes it, writes *What was done*, and uses **Actions**, **Resolve** (a supervisor may **Cancel** it), or closes its to-do: the next pass resolves the finding through the same step, as the app's own role. The next pass closes the to-do. If someone closes the to-do in Desk instead, the next pass resolves the finding, with *Closed from its to-do.* under *What was done* when the owner left it empty. The page then says who closed it: *Resolved by Mia Wanjiru.* When a finding is still open the day after its *Fix by* date, the service e-mails its owner. *Open checklist findings* lists the open ones by their date.
 
-The owner needs *PP TSK Supervisor* to open a finding in Desk: give the role to the store managers who fix them. (The app does not use iVendNext's *Non Conformance* record: its module is kept out of Desk on a retail site.)
+The owner needs *Checklist supervisor* to open a finding in Desk: give the role to the store managers who fix them. (The app does not use iVendNext's *Non Conformance* record: its module is kept out of Desk on a retail site.)
 
-*PP TSK Checklist runs* lists the runs by day and store with their score; group it by store for a score per store.
+*Checklist runs* lists the runs by day and store with their score; group it by store for a score per store.
 
 ![A finding in Desk with Actions open on Resolve and Cancel: its owner, fix-by date, what was done, and what was found](../samples/s66_store_tasks/screenshots/04_finding.png)
 
 *A finding in Desk: **Actions**, **Resolve** when it is fixed, or **Cancel**.*
+
+## When the retailer changes the steps
+
+Both workflows are the retailer's to change. A state of their own, *Area manager checked* for example, is one your service does not know, so S66 keeps to four rules (`service/app.py`):
+
+- **A step the site refuses leaves the record where it is, and the pass goes on** (`moved`, which reads the refusal's `exc_type`, `WorkflowPermissionError`). A finding whose to-do was closed early waits for the retailer's check; the pass resolves it once the check is done.
+- **Only a record still at the first state is put in step** (`into_steps`), never every record that is not where you expect it.
+- **A name read from the last save is read only while the record is at your own state** (`sign_certified`): once it was moved on, the last save is somebody else's.
+- **At a step of theirs a checklist takes no answers** (`at_step`), so nobody changes what was checked. The page names the step and says to have it sent back.
+
+To add a check before *Certified*: search Desk for **Workflow** and open the one for *Checklist run*. Under **Document States** add *Area manager checked*, with *Checklist supervisor* under **Only Allow Edit For** (the person who still types the note). Under **Transitions**:
+
+1. Add a row from *Open*, **Approve** to *Area manager checked*, for the role that checks, with the **Condition** copied from the *Certify* row: without it a checklist that is not finished can be passed.
+2. Add a row back: *Area manager checked*, **Reject**, *Open*, for the same role.
+3. On **both** rows that lead to *Certified*, change the **State** from *Open* to *Area manager checked*. One is the app's own; left as it is, it is a way round the check.
+
+For *Checklist finding*, the same with every row that leads to *Resolved* and *Cancelled*, and no condition. For a state after *Certified*, *Resolved* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it, and take that step a quarter of an hour after *Certify* at the earliest: the pass fills *Certified by* only while the run is at *Certified*. Never rename or delete the app's own states and actions.
 
 ## How the page knows who is answering
 
@@ -94,6 +111,6 @@ The page makes each photo at most 1,280 pixels on its longer side, as a JPEG. It
 
 ## Technical notes
 
-- **The pass** (`pass`, every 15 minutes, `app.json` `schedule`): for each template opened every day whose hour has come, one run per store per day, keyed by a unique field (`run_key`), so two passes at once make one; then the pass closes each open to-do that the app's user made on a finding that is no longer open.
+- **The pass** (`pass`, every 15 minutes, `app.json` `schedule`): for each template opened every day whose hour has come, one run per store per day, keyed by a unique field (`run_key`), so two passes at once make one; then the pass closes each open to-do that the app's user made on a finding that is no longer open, and resolves each open finding whose to-do its owner closed.
 - **A finding is made once:** before it is made, the service looks for one naming the run and the item (`run`, `row`), and for a to-do on it, so a retry after a lost answer finds both.
 - **What it sends outside:** nothing. The service reads and writes the site as the app's user: the templates, runs and answers, the stores, the site's time zone, the findings and to-dos it makes, and the photos it attaches.

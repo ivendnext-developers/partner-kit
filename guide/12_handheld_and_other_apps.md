@@ -13,7 +13,7 @@
 
 Use it when a customer says "when the warehouse receives goods, our system must know", "when a count is posted, our ERP must update" or "when stock moves between stores, tell us". Your service meets the need by following iVendNext's feed. Nothing in Handheld changes.
 
-If the need is a job of its own that a store colleague does on the Handheld (a checklist, a form, a look-up of your system), place your page on the Handheld: [S66 Store tasks](../samples/s66_store_tasks/) does it for the store's daily checklists. If the need is to change what a Handheld screen does or shows, that is product work on Handheld, and there is no door for it (below). Say so in the request form (chapter 9). Name the compositions you tried and why each falls short.
+If the need is a job of its own that a store colleague does on the Handheld (a checklist, a form, a look-up of your system), place your page on the Handheld: [S66 Store checklists](../samples/s66_store_tasks/) does it for the store's daily checklists. If the need is to change what a Handheld screen does or shows, that is product work on Handheld, and there is no door for it (below). Say so in the request form (chapter 9). Name the compositions you tried and why each falls short.
 
 ## Steps: react to what Handheld books
 
