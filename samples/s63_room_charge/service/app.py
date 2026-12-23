@@ -46,7 +46,10 @@ import testcall  # noqa: E402
 from shop import Shop, ShopError  # noqa: E402
 
 CHECK, ROUTE = "room", "/rmc/check"      # the check's key in the manifest, and its address
-SKEW_S, READ_TIMEOUT, HOTEL_TIMEOUT = 300, 0.9, 1.5        # one read of the shop and the hotel call, inside the till's 3 seconds
+SKEW_S, HOTEL_TIMEOUT = 300, 1.5
+STOP_S = 8          # at SIGTERM, how long a call in hand is waited for: the platform kills at about 10
+ANSWER_S = 2.2      # how long the check may take: the till waits 3 s (timeout_seconds in manifest.json); 0.8 s is for the call to
+                    # reach a hosted function and for its answer. The read of the settings and the hotel call share it.
 
 
 def verify(timestamp, signature, raw: bytes, secret: str, now=None) -> bool:
@@ -96,7 +99,7 @@ class Service:
             return {"site": site, "url": record["url"], "key": "", "secret": ""}, secrets
         return {"site": site, "url": record["url"], "key": key, "secret": secret}, secrets
 
-    def shop(self, who: dict, timeout: float = READ_TIMEOUT):
+    def shop(self, who: dict, timeout: float = ANSWER_S):
         if not who.get("key"):
             raise ShopError(0, "the shop has not handed over its app user's key")
         return self.opener(who["url"], who["key"], who["secret"], timeout)
@@ -120,13 +123,14 @@ class Service:
         except (ValueError, KeyError, TypeError):
             return 400, {"error": "not a call from the till"}
         try:
+            until = time.monotonic() + ANSWER_S
             stores = self.settings(self.shop(who))
         except ShopError as e:          # the shop could not be read: the till applies the check's down answer
             print(json.dumps({"site": who.get("site"), "error": f"shop {e.status}"}), file=sys.stderr, flush=True)
             return 503, {"error": "the shop cannot be read"}
-        return 200, self.check(ctx, stores.get(ctx.get("store") or ""))
+        return 200, self.check(ctx, stores.get(ctx.get("store") or ""), until)
 
-    def check(self, ctx: dict, s: dict | None) -> dict:
+    def check(self, ctx: dict, s: dict | None, until: float) -> dict:
         mode = (s or {}).get("mode") or rooms.MODE
         if ctx.get("stage") != "sale":
             return rooms.check_return(ctx, mode)
@@ -136,7 +140,8 @@ class Service:
         if answer:
             return answer
         try:
-            return rooms.found(H.adapter(self.conf, s, HOTEL_TIMEOUT).find(room, guest), room, guest)
+            left = min(HOTEL_TIMEOUT, H.Deadline(until - time.monotonic()).left())      # none left: the hotel is "not answering"
+            return rooms.found(H.adapter(self.conf, s, left).find(room, guest), room, guest)
         except (H.HotelDown, H.HotelLost):
             return rooms.hotel_down(room)
         except H.HotelRefused as e:
@@ -218,9 +223,18 @@ def main():
     srv = make_server(svc, int(conf.get("PORT") or 8080))
     import worker
     threading.Thread(target=worker.serve, args=(svc,), daemon=True).start()   # the feed, beside the till
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    srv.daemon_threads = False                          # server_close() waits for the calls in hand
+
+    def stop(*_):
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+        limit = threading.Timer(STOP_S, os._exit, (0,))         # a caller that never finishes is not waited for past this
+        limit.daemon = True
+        limit.start()
+
+    signal.signal(signal.SIGTERM, stop)     # a platform stops a container with SIGTERM: finish the call in hand, then exit 0
     print(json.dumps({"listening": srv.server_address[1], "many": bool(svc.app)}), flush=True)
     srv.serve_forever()
+    srv.server_close()
 
 
 if __name__ == "__main__":

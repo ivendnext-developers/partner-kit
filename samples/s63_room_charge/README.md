@@ -54,6 +54,17 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 
 ## Versions
 
+### 0.1.8
+
+- **A room charge rung while the store's settings are wrong is no longer lost.** Up to 0.1.7, a charge rung while the store had no row, or while its row named another mode of payment, left no record and never reached the folio, and nothing said so. It is now on the auditor's list as **Waiting**, with why, and goes once by itself when the row is right. A charge stays *Waiting* too when its store's row goes missing, or is saved before its connection is filled in (it turned *Refused*).
+- **What is listed.** When the settings do not match the sale: a room was typed, and it was paid on *Room Charge* or another *Custom* tile. A guest who typed a room and then paid by card or in cash is not listed. One who paid on another *Custom* tile, such as a voucher, is: tick **Done**.
+- **Before you add a store's row, tick Done on its waiting charges that are already on the folio.** The rest go by themselves within a minute. A charge marked **Done** while it waits is never sent.
+- **A row that names a card or cash puts no card payment on a folio.** Up to 0.1.7 it did.
+- **A return whose sale has no record here is *Refused*, for the auditor.** Up to 0.1.7 it took the amount off the folio, even when the charge had never reached it.
+- **A site slow for a moment no longer lets the check go unanswered.** The read of the settings had 0.9 seconds; it now shares 2.2 seconds with the hotel call.
+- All this is in the hosted service, so every site has it, updated or not. The update changes words only (the page, the help of **Done** and of the settings' **Stores**, and the left menu's heading, *Room charge*): the services stay switched on, with no consent asked again.
+- **Charges lost earlier are not found again.** To look for one, compare the day's *Room Charge* sales with the *Room charges* report.
+
 ### 0.1.7
 
 - A refund goes on a room only when the room paid the sale. On the return of a sale the room did not pay (by card or in cash), and on a refund without its sale, the **Room Charge** tile is dimmed: *Room Charge is only for a sale that went on a room. Pay it back another way.* (without its sale: *To put a Room Charge back on the room, find its sale in Returns.*) The cashier pays it back on another tender the store allows in returns, the card or cash that took it as a rule. A room-charged sale's return is unchanged: Room Charge stays live, and the other tenders are dimmed. Only the hosted service changes: the services stay switched on, with no consent asked again.

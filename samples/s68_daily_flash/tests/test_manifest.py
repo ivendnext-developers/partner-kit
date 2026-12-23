@@ -39,7 +39,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_every_figure_the_service_writes_is_a_read_only_field_of_the_flash(self):
         f = flash()
-        written = set(f) - {"flash_date", "company"} | {"worked_out_at", "flash_version", "reopened"}
+        written = set(f) - {"flash_date", "company"} | {"worked_out_at", "flash_version", "reopened", fls.MARK}
         self.assertTrue(written <= set(self.report), written - set(self.report))
         self.assertTrue(all(self.report[k].get("read_only") for k in written))
         for table in fls.TABLES:
@@ -54,14 +54,16 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.types[fls.TARGET]["autoname"], "format:{store}-{target_date}")
         self.assertTrue(self.types[fls.REPORT]["track_changes"])     # the earlier version stays in its history
 
-    def test_the_workflow_accounts_manager_approves_and_reopens_and_a_reopen_marks_the_flash(self):
+    def test_the_workflow_accounts_manager_approves_and_reopens_and_both_mark_the_flash(self):
         (wf,) = self.m["workflows"]
         self.assertEqual([s["state"] for s in wf["states"]], [fls.DRAFT, fls.APPROVED, fls.REOPENED])
         self.assertEqual(sorted((t["state"], t["next_state"], t["allowed"]) for t in wf["transitions"]),
                          sorted([(fls.DRAFT, fls.APPROVED, "Accounts Manager"), (fls.APPROVED, fls.REOPENED, "Accounts Manager"),
                                  (fls.REOPENED, fls.APPROVED, "Accounts Manager")]))
-        (re,) = [s for s in wf["states"] if s["state"] == fls.REOPENED]
-        self.assertEqual((re["update_field"], re["update_value"]), ("reopened", "1"))
+        self.assertEqual({s["state"]: (s.get("update_field"), s.get("update_value")) for s in wf["states"]},
+                         {fls.DRAFT: (None, None), fls.APPROVED: (fls.MARK, fls.WAS_APPROVED), fls.REOPENED: (fls.MARK, fls.WAS_REOPENED)})
+        mark = self.report[fls.MARK]
+        self.assertEqual((mark["read_only"], mark["hidden"], mark["no_copy"]), (1, 1, 1))     # a duplicate was never approved
 
     def test_0_1_2_the_flash_says_who_it_is_mailed_to_and_is_found_by_sales_mail(self):
         self.assertEqual(self.report["mailed_to"]["default"], "Everyone with the role Daily flash reader, once approved")
@@ -74,7 +76,7 @@ class ManifestTest(unittest.TestCase):
     def test_an_approved_flash_is_locked_whole(self):
         (rule,) = self.m["save_rules"]
         self.assertEqual((rule["kind"], rule["states"], rule["mode"]), ("locked_in_state", [fls.APPROVED], "refuse"))
-        figures = {k for k, x in self.report.items() if x["fieldtype"] not in ("Section Break", "Column Break")} - {"reopened", "mailed_to"}   # mailed_to: fixed words, not a figure
+        figures = {k for k, x in self.report.items() if x["fieldtype"] not in ("Section Break", "Column Break")} - {"reopened", fls.MARK, "mailed_to"}   # mailed_to: fixed words, not a figure
         self.assertEqual(set(rule["locked_fields"]), figures)
 
     def test_the_approved_flash_is_mailed_with_its_print_to_the_reader_role(self):
@@ -87,7 +89,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_print_says_a_draft_is_not_approved(self):
         html = self.m["print_formats"][0]["html"]
-        self.assertIn('{% if not state.endswith(" Approved") %}', html)
+        # approved stays approved in a state the retailer added after it; sent back to Draft, it may change again
+        self.assertIn('{% if not state.endswith(" Approved") and (doc.finished_as != "Approved" or state.endswith(" Draft")) %}', html)
         self.assertIn("letter_head and not no_letterhead", html)
 
     def test_one_button_for_finance_on_a_flash_not_approved_sending_its_name(self):
@@ -131,8 +134,16 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.report["hour_lines"]["options"], "PP FLS Hour Line")
         html = self.m["print_formats"][0]["html"]
         self.assertIn('{% if r.till_sales > 0 %}{{ r.capture }}%{% endif %}', html)    # a stored blank share is 0
-        self.assertEqual(self.m["version"], "0.2.0")
         self.assertIn("capture", self.m["reports"][0]["columns"])     # a week's share, flash by flash
+
+    def test_0_3_no_code_name_where_a_person_reads_and_orders_are_said(self):
+        self.assertNotIn(self.m["prefix"], self.m["description"])
+        self.assertEqual(self.m["translations"][0]["words"][self.m["prefix"]], self.m["title"])     # the left menu's heading
+        for d in self.m["doctypes"]:
+            for f in d["fields"]:
+                self.assertNotIn(self.m["prefix"], f.get("description") or "", f.get("fieldname"))
+        self.assertIn("Till orders", self.report["invoice_sales"]["description"])
+        self.assertIn("An order is not here", self.report["till_sales"]["description"])
 
     def test_the_feed_registration_is_frozen(self):
         self.assertEqual(self.m["registered_applications"], [FEED])

@@ -175,7 +175,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(body["tills_not_closed"], 3)
         self.assertEqual(body["currency"], "KES")
         self.assertEqual(body["worked_out_at"], "2026-12-10 07:00:00")        # the site's own clock, Nairobi
-        self.assertEqual(body["takings"], 3450.0)           # the change given (30) taken off the report's cash
+        self.assertEqual(body["takings"], 3480.0)           # the report's own: it has the change off already (26.12.0)
         self.assertNotIn("flash_version", body)
 
     def test_s13_customers_named_and_till_use_are_written_as_counts_only(self):
@@ -218,12 +218,13 @@ class ServiceTest(unittest.TestCase):
         calls = [c for c in self.shop.calls if c[0] in ("rows", "report")]
         till = [json.loads(c[2]) for c in calls if c[1] == "POS Invoice"]
         nothing_sold = ["base_net_total", "!=", 0]          # a payment on account at the till sold nothing
-        self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY], nothing_sold], till)
-        self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", "2025-12-10"], nothing_sold], till)
+        no_order = ["transaction_mode", "not in", ["Order", "Delivery", "Quotation"]]     # what an order sold is on its invoice
+        self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY], no_order, nothing_sold], till)
+        self.assertIn([["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", "2025-12-10"], no_order, nothing_sold], till)
         self.assertEqual(sorted(c[3] for c in calls if c[1] == "POS Invoice"), ["", "pos_profile, custom_pos_terminal", "pos_profile, custom_pos_terminal"])
         (one,) = [c for c in calls if c[1] == "POS Invoice" and not c[3]]      # the day's sales one by one: the day's
         self.assertEqual(json.loads(one[2]), [["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY],
-                                              nothing_sold])
+                                              no_order, nothing_sold])
         inv = [json.loads(c[2]) for c in calls if c[1] == "Sales Invoice"]
         self.assertTrue(inv and all(["is_consolidated", "=", 0] in f for f in inv))
         self.assertIn(("rows", fls.TARGET, json.dumps([["target_date", "=", DAY]]), ""), self.shop.calls)

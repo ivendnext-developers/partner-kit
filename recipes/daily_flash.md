@@ -30,12 +30,12 @@ It adds nothing to the till.
 
 Each *PP FLS Report* covers one company and one day, and is named by them. Every morning the service makes yesterday's flash for each company that sold, in its first state, *Draft*. Every hour it works out each draft of the last four days again, so a till closed late is in the flash by the morning. The *Work out again* button does the same for one flash at once. The service writes, in one save:
 
-- the day's **sales before tax**, the **till** against the **invoices**, the **takings** of every tender, and how many **stores** sold;
+- the day's **sales before tax**, the **till** against the **invoices** (a till order counts here once, on the day it is handed over or the back office bills it), the **takings** of every tender, and how many **stores** sold;
 - **by store:** sales, target and the share of it, last year and the change on it, *like-for-like* (sold on both days), the till and the invoices;
 - **tills not closed:** each till day (named by its POS Terminal, else its POS Profile) still open, or closed with its closing queued or failed, with its store, cashier and when it opened;
 - **customers named:** how many of each cashier's till sales, and each store's, named a customer rather than the till's or the store's cash customer (refunds are not counted), and the share;
 - **till use by hour:** each store's sales and refunds in each quarter of each hour, with how many tills rang them, for planning the checkouts' staff;
-- **by till** (each POS Terminal, else its POS Profile), and **by store and tender** (with the change given shown as a separate tender, taken off);
+- **by till** (each POS Terminal, else its POS Profile), and **by store and tender** (what the tills kept, the change given off);
 - a **summary** in one paragraph, which the mail carries.
 
 ![By store, tills not closed and by till on a demo site: two airport stores against target and last year, one till still open](../samples/s68_daily_flash/screenshots/02_stores.png)
@@ -44,7 +44,7 @@ Each *PP FLS Report* covers one company and one day, and is named by them. Every
 
 ![Till use by hour: each store's sales and refunds in each quarter of the hour, and how many tills rang them](../samples/s68_daily_flash/screenshots/05_till_use.png)
 
-The service does not write a flash again when nothing has changed. When an Accounts Manager clicks **Approve**, a save rule locks the figures. The notification then mails the summary and the print, as a PDF, to everyone who has *PP FLS Reader*. An Accounts Manager can click **Reopen**, and the workflow state marks the flash reopened. The next work-out raises its *Version* by one, and **Approve** sends that version. The earlier figures stay in the record's history, because the record type tracks its changes. The earlier mail and its PDF stay on the record.
+The service does not write a flash again when nothing has changed. When an Accounts Manager clicks **Approve**, a save rule locks the figures. The notification then mails the summary and the print, as a PDF, to everyone who has *PP FLS Reader*. An Accounts Manager can click **Reopen**. The workflow marks the flash at both steps (`finished_as`), so the next work-out raises its *Version* by one, and **Approve** sends that version. The earlier figures stay in the record's history, because the record type tracks its changes. The earlier mail and its PDF stay on the record.
 
 ![The approved flash's PDF, as the readers receive it: version 2 after a reopen](../samples/s68_daily_flash/screenshots/03_print.png)
 
@@ -60,15 +60,16 @@ A store with no target shows no share of a target in the mail and the print (its
 
 - **Last year** is the same weekday 52 weeks back. A different retail calendar is a partner's version.
 - **The day** is the site's: its time zone.
-- **The invoices' store** is their *Set Source Warehouse*; an invoice with none is under *No store*.
+- **An order delivered by the back office and not billed yet** is not in the flash: it counts on the day of its invoice.
+- **The invoices' store** is their *Set Source Warehouse*, or that of the invoice a credit note names; an invoice with neither is under *No store*.
 - **One currency:** every figure is the company's; a flash is per company.
 - The approval is not refused while a till is not closed: finance decides; the summary says how many were not.
 
 ## Technical notes
 
-- **Sums, not lines:** the till's totals come from `GET /api/resource/POS Invoice` with `fields` `sum(base_net_total) as net`, `sum(base_total_taxes_and_charges) as tax`, `sum(base_grand_total) as gross`, `count(name) as count`, `sum(base_change_amount) as change_given` with `custom_pos_terminal as terminal` and `group_by` `pos_profile, custom_pos_terminal` (a till is its terminal, else its profile), leaving out a sale with nothing sold (`base_net_total` 0); the invoices' from Sales Invoice with `is_consolidated` 0 and `group_by` `set_warehouse`. One read each, for the day and for last year.
+- **Sums, not lines:** the till's totals come from `GET /api/resource/POS Invoice` with `fields` `sum(base_net_total) as net`, `sum(base_total_taxes_and_charges) as tax`, `sum(base_grand_total) as gross`, `count(name) as count` with `custom_pos_terminal as terminal` and `group_by` `pos_profile, custom_pos_terminal` (a till is its terminal, else its profile), leaving out a sale with nothing sold (`base_net_total` 0) and every order, hand-over and quotation (`["transaction_mode", "not in", ["Order", "Delivery", "Quotation"]]`: what an order sold is on its Sales Invoice, [the event feed recipe, section 4](event_feed.md#4-the-published-labels)); the invoices' from Sales Invoice with `is_consolidated` 0 and `group_by` `set_warehouse, return_against.set_warehouse` (a credit note has no store of its own). One read each, for the day and for last year.
 - **The engine's report:** `POST /api/method/ivendnext_mpos.api.v1.run_report` with `report_name` *Tender Collection Report* and `filters` `{"report_by": "POS", "from_date", "to_date", …}` (every filter sent, blank as `""`). The report refuses a user that lacks a look-up on a filter's record type (417), so the app's role has *Select* on Mode of Payment and User. See [reports](shop_reports.md).
 - **The closed-till check** reads POS Opening Entry (with `custom_shift_start_on_terminal`, the till day's terminal, which a suspend or a closing leaves in place) and POS Closing Entry: a till that never closed has no closing, and a closing's merge leaves its till day *Open* until it works, so a closing still *Queued* or *Failed*, of any day, is read first.
 - **One sale a row, counted:** `GET /api/resource/POS Invoice` with `fields` `pos_profile as till`, `custom_pos_terminal as terminal`, `owner as cashier`, `customer`, `posting_time`, `is_return` and the sums' own filters, no `group_by`. The cash customers are a store's `custom_cash_customer` and the `customer` of each POS Profile of that store; a till is the sale's `custom_pos_terminal`, else its POS Profile; an hour is on the store's own clock (`custom_mpos_time_zone`, else the site's); read with `fields` `["*"]` on Warehouse: naming a field a site's record type lacks is refused with 417, the wildcard never is. The service writes only counts.
-- **The change given:** the report adds up cash as it was handed over; the POS Invoices' `sum(base_change_amount)` by till is taken off, as the till's close does.
+- **The change given:** since release 26.12.0 the report counts cash less the change, so take nothing off yourself.
 - **What it sends outside:** nothing to anyone else. The service reads the site as the app's user: totals, and each till sale's till, cashier, customer and time, which it only counts. It writes only the app's flash. The mail goes from the retailer's site to the retailer's people.

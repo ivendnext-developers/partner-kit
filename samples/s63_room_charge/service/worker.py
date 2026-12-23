@@ -5,6 +5,9 @@ Per shop, each pass (a hosted function: once a minute; the container: every PP_W
   2. the feed: ``sale.booked`` and ``return.booked`` write a row and post it; ``sale.cancelled`` lands on *Refused*;
   3. the rows *Waiting* are sent again, oldest first.
 
+A room charge rung while the store's row, or the mode it names, is wrong is written *Waiting* with why, and goes once the
+settings are right. One the auditor marked Done while it waited is never sent.
+
 ONCE PER SALE. The ``PP RMC Post`` row is NAMED by the invoice and written *Sending* before the hotel system is called. A
 second delivery of the event fails on the name and calls nobody. All state is that row: the service keeps none.
 """
@@ -32,6 +35,10 @@ WANTED = ("sale.booked", "return.booked", "sale.cancelled")
 LOST = "Sent, and the hotel system never answered. Check the folio: post it by hand if it isn't there."
 STOPPED = "We stopped while sending this. Check the folio: post it by hand if it isn't there."
 CANCELLED = "Cancelled in Desk. The cancel took it off the clearing account: no entry, unless this sale is in a day's clearing entry; then reverse that part."
+NO_ROW = "This store has no row in the app's settings. If this is already on the folio, tick Done. If not, ask your administrator to add the row, and it goes by itself."
+OTHER_TILE = "Paid by {0}, but this store's row in the app's settings names {1}. If {0} is your room tile, ask your administrator to name it there, and this goes by itself. If not, or if this is already on the folio, tick Done."
+SETTLED = "Marked Done while it waited, so we did not send it."
+GONE = "This sale is no longer in iVendNext, so we did not send it. Check the folio."
 DOWN = "The hotel system isn't answering. We keep trying."
 TIP_JOURNAL = "Tip"          # the till's tip journals: custom_reference_1 the sale, _2 "Tip", _3 the paying mode (POS tip.py)
 ROUNDUP_JOURNAL = "Round-up"  # its round-up journals (POS build 2.1.0.737 on): the same references, _2 "Round-up"
@@ -54,15 +61,16 @@ class Pass:
 
     def send(self, row: dict) -> None:
         """One row, already written *Sending*, to the hotel system."""
-        name, s = row["name"] if "name" in row else row["sale"], self.stores.get(row["store"])
-        if not s:
-            return self.write(name, "Refused", message="This store has no row in the app's settings.")
+        name, s = row["name"] if "name" in row else row["sale"], self.stores[row["store"]]
         if row.get("return_of"):
             state, why = rooms.return_gate(self.t.get(self.table, row["return_of"]))
             if state != "go":
                 return self.write(name, state, message=why)
         try:
             hotel = H.adapter(self.svc.conf, s, POST_TIMEOUT_S)
+        except H.HotelRefused as e:         # the row's hotel system or connection is not filled in: nothing was sent
+            return self.write(name, "Waiting", message=rooms.plain(str(e), 280))
+        try:
             folio = row.get("folio") or self.folio_for(row, hotel)
             refs = hotel.post(folio, rooms.lines_of(row, s), name, row["currency"])
         except H.HotelDown as e:
@@ -112,19 +120,60 @@ class Pass:
             return round(sum(float(r.get("total_debit") or 0) for r in rows if r.get("custom_reference_2") == kind), 6)
         return total(TIP_JOURNAL), total(ROUNDUP_JOURNAL)
 
+    def work(self, inv: dict) -> dict | None:
+        """The row this sale or return writes: *Sending*, or *Waiting* with why when the store's settings do not name the tile it
+        was paid on. None: not a room charge. A sale on another tile with a room typed is listed too: only a person knows
+        whether that tile is the room's, and a charge left out in silence is the worse mistake."""
+        store = inv.get("set_warehouse") or ""
+        s, tile = self.stores.get(store), rooms.tile_of(inv)
+        if s and rooms.share_of(inv, s["mode"]):
+            return rooms.work_of(inv, s, *self.leg_extras(inv, s["mode"]))
+        if not tile:
+            return None
+        if not (s and tile == rooms.MODE) and not rooms.details_of_sale(inv).get(rooms.ROOM) and not (
+                inv.get("return_against") and self.t.get(self.table, inv["return_against"])):
+            return None                     # no room typed: the store's own tile (a return may carry none: its sale's row says it)
+        work = rooms.work_of(inv, {"store": store, "mode": tile}, *self.leg_extras(inv, tile))
+        return work and dict(work, status="Waiting", message=self.why(inv, s))
+
+    @staticmethod
+    def why(inv: dict, s: dict | None) -> str:
+        return OTHER_TILE.format(rooms.tile_of(inv) or "another payment", s["mode"]) if s else NO_ROW
+
+    def ready(self, row: dict) -> dict | None:
+        """A *Waiting* row as it goes now, or None: marked Done, or its store's settings still do not match it. While
+        its row is missing or names another tile nothing is written, so a night of passes adds nothing to its changes."""
+        name = row["name"]
+        if row.get("done"):
+            return self.write(name, "Refused", message=SETTLED)
+        s, inv = self.stores.get(row.get("store") or ""), self.t.get("POS Invoice", name)
+        if not inv:
+            return self.write(name, "Refused", message=GONE)
+        share = rooms.share_of(inv, s["mode"]) if s else 0.0
+        if s and abs(share - float(row.get("amount") or 0)) < 0.005:
+            return self.with_roundup(row)
+        if share:                       # the row now names another of this sale's tiles: worked out again
+            fresh = dict({"roundup": 0}, **self.work(inv))
+            self.t.update(self.table, name, {k: v for k, v in fresh.items() if k != "sale"})
+            return dict(row, **fresh)
+        self.count["waiting"] += 1
+        if row.get("message") != self.why(inv, s):
+            self.t.update(self.table, name, {"message": self.why(inv, s)})
+        return None
+
     def booked(self, name: str) -> None:
         inv = self.t.get("POS Invoice", name)
         if not inv or inv.get("docstatus") != 1:
             return
-        s = self.stores.get(inv.get("set_warehouse") or "")
-        work = rooms.work_of(inv, s, *self.leg_extras(inv, s["mode"])) if s else None
+        work = self.work(inv)
         if not work:
             return
         try:
             self.t.insert({"doctype": self.table, **work})
         except Duplicate:               # delivered twice: the first delivery owns this sale
             return
-        self.send(work)
+        if work["status"] != "Waiting":
+            self.send(work)
 
     def cancelled(self, name: str) -> None:
         row = self.t.get(self.table, name)
@@ -137,8 +186,7 @@ class Pass:
                 said += f" {row['message']}"
             return self.write(name, "Refused", message=said)
         inv = self.t.get("POS Invoice", name)
-        s = self.stores.get((inv or {}).get("set_warehouse") or "")
-        work = rooms.work_of(inv, s, *self.leg_extras(inv, s["mode"])) if inv and s else None
+        work = self.work(inv) if inv else None
         if work:
             said += rooms.stays(work)
             try:
@@ -167,7 +215,7 @@ class Pass:
         """A row to send again, with its round-up. A site still on an earlier package has no Round-up field, so its row
         keeps the round-up only inside Clearing: read it again from the sale's journal, or the resend would post the
         charge without it (the first send posted both)."""
-        if "roundup" in row or row.get("return_of") or not float(row.get("clearing") or 0) > float(row.get("amount") or 0):
+        if row.get("roundup") or row.get("return_of") or not float(row.get("clearing") or 0) > float(row.get("amount") or 0):
             return row
         inv, s = self.t.get("POS Invoice", row["name"]), self.stores.get(row.get("store") or "")
         tip, roundup = self.leg_extras(inv, s["mode"]) if inv and s else (0.0, 0.0)
@@ -184,8 +232,10 @@ class Pass:
             self.write(row["name"], "Refused", message=STOPPED)
         self.read_feed()
         for row in self.rows("Waiting"):
-            self.t.update(self.table, row["name"], {"status": "Sending"})
-            self.send(self.with_roundup(row))
+            row = self.ready(row)
+            if row:
+                self.t.update(self.table, row["name"], {"status": "Sending"})
+                self.send(row)
         return self.count
 
 

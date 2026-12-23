@@ -21,7 +21,7 @@ CO = "Chain Ltd"
 A, B, C = "Store A - CL", "Store B - CL", "Store C - CL"
 TILLS = {"A-1": A, "A-2": A, "B-1": B, "C-1": C}
 STORES = {A, B, C, "Depot - CL"}
-TILL_ROWS = [{"till": "A-1", "net": 1000.0, "tax": 160.0, "gross": 1160.0, "count": 10, "change_given": 30.0},
+TILL_ROWS = [{"till": "A-1", "net": 1000.0, "tax": 160.0, "gross": 1160.0, "count": 10},
              {"till": "A-2", "net": 500.0, "tax": 80.0, "gross": 580.0, "count": 4},
              {"till": "B-1", "net": 2000.0, "tax": 320.0, "gross": 2320.0, "count": 20},
              {"till": "C-1", "net": 300.0, "tax": 48.0, "gross": 348.0, "count": 3},
@@ -118,13 +118,13 @@ class Figures(unittest.TestCase):
         self.assertEqual(by[A]["last_year"], 1200.0)     # iVendNext holds A's last year: the imported figure is not used
         self.assertEqual((by[C]["last_year"], by[C]["like_for_like"]), (250.0, 1))   # a first year: the imported one
 
-    def test_takings_by_store_and_tender_from_the_report_less_the_change_given(self):
+    def test_takings_by_store_and_tender_are_the_reports_own(self):
         more = TENDERS + [{"store": A, "pos": "A-2", "tender": "Cash", "sales": 100.0, "refund": 0, "net": 100.0}]
         f = flash(tender_rows=more)
         self.assertEqual([(r["store"], r["tender"], r["takings"], r["refunds"]) for r in f["tender_lines"]],
-                         [(A, "Card", 480.0, 0.0), (A, "Cash", 780.0, -20.0), (A, fls.CHANGE, -30.0, 0.0),
+                         [(A, "Card", 480.0, 0.0), (A, "Cash", 780.0, -20.0),
                           (B, "Card", 2320.0, 0.0)])
-        self.assertEqual(f["takings"], 3550.0)          # what the tills kept: the change went back out
+        self.assertEqual(f["takings"], 3580.0)          # what the tills kept: the report has the change off already
 
 
 class CustomersNamed(unittest.TestCase):
@@ -206,8 +206,8 @@ class NotClosed(unittest.TestCase):
 
 class ByTerminal(unittest.TestCase):
     """A till on the flash is the POS Terminal: a store with four terminals on one POS Profile shows four tills."""
-    ROWS = [{"till": "A-1", "terminal": "Till 1", "net": 600.0, "tax": 96.0, "gross": 696.0, "count": 6, "change_given": 10.0},
-            {"till": "A-1", "terminal": "Till 2", "net": 400.0, "tax": 64.0, "gross": 464.0, "count": 4, "change_given": 20.0},
+    ROWS = [{"till": "A-1", "terminal": "Till 1", "net": 600.0, "tax": 96.0, "gross": 696.0, "count": 6},
+            {"till": "A-1", "terminal": "Till 2", "net": 400.0, "tax": 64.0, "gross": 464.0, "count": 4},
             {"till": "A-2", "terminal": None, "net": 500.0, "tax": 80.0, "gross": 580.0, "count": 4},     # no terminal on it
             {"till": "A-2", "terminal": "Till 2", "net": 50.0, "tax": 8.0, "gross": 58.0, "count": 1},   # one terminal, two profiles
             {"till": "X-9", "terminal": "Till 9", "net": 9999.0, "tax": 0, "gross": 9999.0, "count": 1}]
@@ -287,7 +287,11 @@ class Changed(unittest.TestCase):
         self.assertEqual(fls.next_version({"workflow_state": fls.REOPENED, "reopened": "1", "flash_version": 2}),
                          {"flash_version": 3, "reopened": 0})
         self.assertEqual(fls.next_version({"workflow_state": fls.REOPENED, "reopened": 0, "flash_version": 2}), {})
-        self.assertEqual(fls.next_version({"workflow_state": fls.DRAFT, "reopened": 1, "flash_version": 1}), {})
+        # sent back to Draft by a step of the retailer's own: still the next version, never the approved one written over
+        self.assertEqual(fls.next_version({"workflow_state": fls.DRAFT, "reopened": 1, "flash_version": 1}),
+                         {"flash_version": 2, "reopened": 0})
+        self.assertEqual(fls.next_version({"workflow_state": fls.DRAFT, "finished_as": "Approved", "reopened": 0, "flash_version": 1}),
+                         {"flash_version": 2, "reopened": 0, "finished_as": ""})
 
 
 class Press(unittest.TestCase):

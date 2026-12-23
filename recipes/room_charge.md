@@ -29,12 +29,14 @@ Each sale or return gets one **PP RMC Post** row, *named by the invoice*. The wo
 | The hotel system was down (no connection, a 408, a 429, a 503) | *Waiting*, sent again each pass | nothing reached it |
 | It was sent and no clear answer came (no reply, any other 5xx) | *Refused*, for the auditor | it may be on the folio: never sent twice |
 | The worker stopped mid-call | *Refused*, for the auditor | the same |
+| The store has no row in the settings, its row names another mode of payment, or the row's connection is not filled in | *Waiting*, with why, and sent once the row is right | the till took a room charge the settings do not match |
+| The auditor ticked *Done* on a waiting charge | *Refused*, never sent | it was settled by hand |
 | The hotel system said no (a guest who left, a blocked folio) | *Refused*, with its sentence | |
 | Someone canceled the sale in Desk | *Refused*, reading *Cancelled in Desk* | a posted one also names the folio line to take off |
 
 A **charity round-up** the guest adds at Pay with the room (POS build `2.1.0.737` on, where the POS Profile ticks *Offer a Round-up at Pay*) is a line of its own on the folio, on the store's round-up code. The till books it from the Room Charge payment's clearing account to the round-up account, and the worker reads that payment's *Round-up* journal with its *Tip* one. A card payer's round-up stays on the card.
 
-A **return** posts its Room Charge row as a negative line, on the sale's folio, and posts nothing if it has none. The tip and the round-up stay posted, as the till's own do. A return waits while its sale is still *Waiting*. The worker refuses the return if its sale never reached the folio.
+A **return** posts its Room Charge row as a negative line, on the sale's folio, and posts nothing if it has none. The tip and the round-up stay posted, as the till's own do. A return waits while its sale is still *Waiting*. The worker refuses the return, for the auditor, if its sale never reached the folio or has no record.
 
 An **exchange** of a Room Charge sale is refused at the till: the check dims every tender that did not pay the sale, Store Credit with them. Return it and ring it again.
 
@@ -67,4 +69,6 @@ Read your hotel system's "do not post" flag: some systems do not enforce it on t
 - **The clearing entry** takes the report by *Posted on*, so a charge that waited overnight is in the next one. Its amount is the total of the **Clearing** column: each charge, plus a tip rung on the till's tip chip and a round-up. That is what the till put on the clearing account. A tip typed in the *Tip* detail reaches the folio but was never in iVendNext's books, so it is not in *Clearing*.
 - **The guest's surname stays on the sale** as a sale detail, so the auditor can settle a dispute.
 - **The Folio detail** carries the room and guest it was found for, such as `R-1001 (412 Smith)`. If staff correct the room after the check, the service looks it up again, and never posts to the first guest.
-- The service does nothing for a store that the settings do not name.
+- **How the service knows a room charge when the settings do not match it:** a room was typed on the sale, and it was paid on *Room Charge* or on another mode of type *Custom*. A card or cash has its own type, so a guest who typed a room and then paid by card is not listed. A guest who typed a room and then paid on another *Custom* tile, such as a voucher, is listed: the auditor ticks *Done*.
+- **Before you add a store's row,** tick *Done* on its waiting charges that staff already put on the folio. The rest go by themselves.
+- The service does nothing for a sale with no room typed at a store that the settings do not name.
