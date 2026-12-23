@@ -84,8 +84,8 @@ class Api:
         rec = self.codes.get(name)
         return {k: rec.get(k) for k in app.codecheck.CODE_FIELDS} if rec else None
 
-    def used(self, url, key, prefix, name, now):
-        self.calls.append(("used", url, key, prefix, name, now))
+    def used(self, url, key, prefix, name, now, given=None):
+        self.calls.append(("used", url, key, prefix, name, now, given))
         if self.write_down:
             raise app.ShopUnreadable("down")
         self.codes[name].update(status="Used", code="", verified_at=now)
@@ -123,8 +123,15 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.call(code_ctx(given)), (200, {"verdict": "ok"}))
         self.assertEqual(self.api.codes[CHALLENGE]["status"], "Used")
         self.assertEqual(self.api.codes[CHALLENGE]["code"], "")
-        self.assertIn(("used", "https://shop.example", "k:s", "PP CCC", CHALLENGE, NOW + 120), self.api.calls)
+        self.assertIn(("used", "https://shop.example", "k:s", "PP CCC", CHALLENGE, NOW + 120, None), self.api.calls)    # a site not updated: no time of its own
         self.assertEqual(self.call(code_ctx(given))[1], {"verdict": "refuse", "reason": app.codecheck.ENDED})
+
+    def test_a_right_code_is_stamped_on_the_sites_own_clock(self):
+        self.call(context(group="Members"))
+        self.api.codes[CHALLENGE]["sent_on"] = "2026-12-24 09:58:30.250000"        # as an updated site stamps its save
+        self.wall.t += 125
+        self.assertEqual(self.call(code_ctx(self.api.codes[CHALLENGE]["code"])), (200, {"verdict": "ok"}))
+        self.assertEqual([c for c in self.api.calls if c[0] == "used"][0][-2:], (NOW + 125, "2026-12-24 10:00:35"))
 
     def test_a_wrong_code_is_refused_and_spends_nothing(self):
         self.call(context(group="Members"))
@@ -430,12 +437,16 @@ class ShopApi(unittest.TestCase):
 
     def test_reads_one_code_record_and_only_its_fields(self):
         self.assertEqual(self.api.code(self.url, "k:s", "PP CCC", CHALLENGE),
-                         {"name": CHALLENGE, "code": "482913", "status": "Sent", "sent_at": NOW})
+                         {"name": CHALLENGE, "code": "482913", "status": "Sent", "sent_at": NOW, "sent_on": None})
 
     def test_a_missing_code_record_is_none_and_a_refused_one_unreadable(self):
         self.assertIsNone(self.api.code(self.url, "k:s", "PP CCC", "f" * 32))
         with self.assertRaises(app.KeyRefused):
             self.api.code(self.url, "k:s", "Locked", "f" * 32)
+
+    def test_a_right_code_is_spent_with_the_sites_own_time_where_it_has_one(self):
+        self.api.used(self.url, "k:s", "PP CCC", CHALLENGE, NOW, "2026-12-24 10:00:35")
+        self.assertEqual(self.seen[-1][3], {"status": "Used", "code": "", "verified_at": NOW, "given_on": "2026-12-24 10:00:35"})
 
     def test_spends_a_right_code(self):
         self.api.used(self.url, "k:s", "PP CCC", CHALLENGE, NOW)

@@ -1,4 +1,4 @@
-# Customer code check
+# One-time code check
 
 This recipe asks for a one-time code before the till uses a customer's account. A till puts any customer on a sale, and with them their loyalty points, store credit and account. Retailers ask for proof that the customer is at the counter: a code texted to the **member's phone** before they spend their points, or an **account customer's** code before they buy on account. Your service adds that check from outside iVendNext, through the capture on customer select:
 
@@ -10,11 +10,11 @@ This recipe asks for a one-time code before the till uses a customer's account. 
 
 The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
-**Reference implementation:** `samples/s48_customer_code_check/` (*Customer code check*).
+**Reference implementation:** `samples/s48_customer_code_check/` (*One-time code check*).
 
 **When to use it.** Use it when someone who only knows a customer's name or number must not use the customer's account, and iVendNext sends text messages through the retailer's SMS gateway. A partner wallet that asks for a separate code (`wallet/1`, `otp_required`) covers only that wallet's balance; this recipe covers the customer, whatever they pay with.
 
-**Who needs a licence** for *Customer code check*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *One-time code check*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the cashier sees
 
@@ -33,13 +33,13 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
 1. Declare two record types and the capture in **your manifest** (`samples/s48_customer_code_check/manifest.json`):
    - `<PREFIX> Rule`, one record per customer group, named by it (`"autoname": "field:customer_group"`, a **Link** to *Customer Group*, unique): *Switched on*, **A code** (a **Select**: *Ask for a code* or *Never ask*, so a group below one that asks can be let off), **Without a mobile number** (a **Select**: *Take them off the sale* or *Let them on*) and the cashier's words (a **Data** field of at most 120 characters). Give **System Manager** the rights to edit it and your integration role **read only**. Whoever keeps the rules needs *Select* on *Customer Group* for the rule's lookup (check that the retailer's System Manager has it: a site can remove it, and iVendNext then refuses the lookup);
-   - `<PREFIX> Code`, one record per code, named by the till's code-check id (`"autoname": "field:challenge"`): the customer (a **Link** to *Customer*), their name, `mobile` (a **Data** field with the option *Phone*, which the retailer's Notification texts), `code`, the store, the POS Profile, the cashier, `status` (*Sent* or *Used*), `sent_at` and `verified_at` (whole seconds, UTC). Give it **one** permission row: your integration role's read, write and create. The install adds a System Manager row, as every record type has: no cashier reads a code;
+   - `<PREFIX> Code`, one record per code, named by the till's code-check id (`"autoname": "field:challenge"`): the customer (a **Link** to *Customer*), their name, `mobile` (a **Data** field with the option *Phone*, which the retailer's Notification texts), `code`, the store, the POS Profile, the cashier, `status` (*Sent* or *Used*), and when it was sent and given. Set `"title_field": "customer_name"`, or people read the till's 32-character id as the title; cut a phone number typed as a name to its last two digits (`title_of`). Keep each time twice: hidden whole seconds (`sent_at`, which your service judges the ten minutes by, and `verified_at`), and a **Datetime** that people read (`sent_on` and `given_on`). `sent_on` has the default `Now`, so iVendNext stamps it on the site's own clock. Give it **one** permission row: your integration role's read, write and create. The install adds a System Manager row, as every record type has: no cashier reads a code;
    - name the role `<PREFIX> Integration`, so the install makes it;
    - one `capture` subscription with `"settings": {"event": "customer_select"}` at your service's address, and that address alone in `allowed_urls`: the pick and the code come to the same address;
    - a feed registration, one per app, with no user named (its description at most 140 characters, the limit iVendNext's install keeps): from POS version 2.1.0.667 the install makes a separate user for your app, `<app>@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it), and names it, and the retailer's site hands that user's key to your hosted service after the install or an update (*Connect again* only if the site could not reach the app, or a key was lost or changed);
    - a help address on each record type (a `documentation` property setter).
 
-2. Choose what happens when your service is down. Customer code check declares `allow_and_flag`: an outage of your service never stops a store from selling. The customer stays on, and iVendNext flags the sale on *Sales to review*. A retailer who must never let a customer on without their code changes their subscription to `refuse`, once the site has handed your service its user's key. Every pick of a customer then waits on your service. A key withdrawn or a user disabled (401 or 403) also means your service cannot read the retailer's iVendNext: log it apart from an outage.
+2. Choose what happens when your service is down. One-time code check declares `allow_and_flag`: an outage of your service never stops a store from selling. The customer stays on, and iVendNext flags the sale on *Sales to review*. A retailer who must never let a customer on without their code changes their subscription to `refuse`, once the site has handed your service its user's key. Every pick of a customer then waits on your service. A key withdrawn or a user disabled (401 or 403) also means your service cannot read the retailer's iVendNext: log it apart from an outage.
 
 3. Check every call with **the capture's secret** (`<app>:sub:<key>`; the sample's key is `on_select`), and refuse a timestamp more than five minutes from yours, or longer than 12 digits.
 
@@ -49,7 +49,7 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
 6. **Ask, or let on.** Ask on every pick. The till uses up a right code's pass when the sale books, so the next sale asks again, and a pass that your service keeps would undo that. With no mobile number (the first number in the record's phone has fewer than six digits), refuse in words, or allow, as the rule says. Otherwise make a code from a secure source (six digits), **write the code record first**, and only then answer `{"verdict":"challenge","prompt":"…","length":6}`. If iVendNext refuses the write, or the write never reached iVendNext, answer 503. If your service sent it whole and no answer came in time, still answer the challenge. If the write was saved, the code works. If not, every code fails until the check ends. Name the last two digits of the number in your prompt, so the customer can say *that is not my number*.
 
-7. **On a code** (`event: "verify"`, the `challenge_id` and the code): read the record the id names. If the record is not there (404), not *Sent*, empty, or older than ten minutes, refuse in words. The till usually tells the cashier first: its check ends at ten minutes and shows *"This code check has ended."* The wrong code: refuse in words (the retailer's server counts the tries; three end the check). The right code, compared in constant time: write the record *Used* with the code cleared and `verified_at`, then answer `{"verdict":"ok"}`; if that write fails, answer 503.
+7. **On a code** (`event: "verify"`, the `challenge_id` and the code): read the record the id names. If the record is not there (404), not *Sent*, empty, or older than ten minutes, refuse in words. The till usually tells the cashier first: its check ends at ten minutes and shows *"This code check has ended."* The wrong code: refuse in words (the retailer's server counts the tries; three end the check). The right code, compared in constant time: write the record *Used* with the code cleared, `verified_at`, and `given_on` (the record's `sent_on` plus the seconds since `sent_at`, so your service needs no time zone), then answer `{"verdict":"ok"}`; if that write fails, answer 503.
 
 8. **The retailer decides** who may change the phone. You text the number that the customer record has, and the till's edit sheet lets a cashier change it. If a cashier changes it to their number, the code goes there.
 

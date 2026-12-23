@@ -169,6 +169,21 @@ class Codes(unittest.TestCase):
                                "pos_profile": "Cairo Tills", "operator": "c@shop.example", "status": "Sent", "sent_at": 1234})
 
 
+    def test_the_title_is_the_name_and_never_a_whole_phone_number(self):
+        for name, title in (("Mona Adel", "Mona Adel"), ("0501234567", "Customer ending 67"), ("+971 50 123-4567", "Customer ending 67"),
+                            ("Ali 050 123 4567", "Ali ending 67"), ("050/123/4567", "Customer ending 67"), ("Suite 1204 Ltd", "Suite 1204 Ltd"), ("٠٥٠١٢٣٤٥٦٧", "Customer ending ٦٧"),
+                            ("", "CUST-1")):
+            ctx = context()
+            ctx["customer"]["customer_name"] = name
+            self.assertEqual(codecheck.code_record(ctx, "004213", 1)["customer_name"], title)
+
+    def test_the_time_given_is_the_sites_own_and_none_where_it_has_none(self):
+        rec = {"sent_at": 1000, "sent_on": "2026-12-24 23:59:30"}
+        self.assertEqual(codecheck.given_on(rec, 1045.9), "2026-12-25 00:00:15")
+        for bad in (None, "", "soon"):
+            self.assertIsNone(codecheck.given_on(dict(rec, sent_on=bad), 1045))
+
+
 class RulesOf(unittest.TestCase):
     def test_a_row_with_no_group_is_left_out(self):
         self.assertEqual(codecheck.rules_of([{"customer_group": None, "ask": "Ask for a code"}, {"ask": "Never ask"}]), {})

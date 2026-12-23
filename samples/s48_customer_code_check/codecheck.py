@@ -1,4 +1,4 @@
-"""S48 — *Customer code check*: the pure core (no framework, no network), shared by the service and its tests.
+"""S48 — *One-time code check*: the pure core (no framework, no network), shared by the service and its tests.
 
 A **capture on customer select** (``capture/1``, event ``customer_select``) that answers **challenge**: when the cashier
 puts an existing customer on a sale, the shop's server sends the customer (with their phone and customer group, read by
@@ -27,6 +27,7 @@ S46's ``payrules.py``), copied: a defect there is a defect here.
 from __future__ import annotations
 
 import base64
+import datetime
 import hashlib
 import hmac
 import re
@@ -40,12 +41,13 @@ CODE_TTL_S = 600      # a code is good for ten minutes, as the shop's own challe
 MOBILE_MIN = 6        # fewer digits than this on the record is no mobile number
 MOBILE_MAX = 20       # the shop's Phone field holds at most 20 characters
 LEAD = re.compile(r"[+ (]*[0-9][0-9 ()\-.]*")   # the number a record's phone starts with (a second number, an extension: dropped)
+IN_NAME = re.compile(rf"[+(]*\d(?:[ ()\-./]*\d){{{MOBILE_MIN - 1},}}")   # a phone number typed in a customer's name
 ASK, NEVER = "Ask for a code", "Never ask"
 TAKE_OFF, LET_ON = "Take them off the sale", "Let them on"
 SENT, USED = "Sent", "Used"
 RULE_FIELDS = ("name", "customer_group", "ask", "without_mobile", "words")
 TREE_FIELDS = ("name", "lft", "rgt")
-CODE_FIELDS = ("name", "code", "status", "sent_at")
+CODE_FIELDS = ("name", "code", "status", "sent_at", "sent_on")
 WRONG = "That code is not right."
 ENDED = "This code has ended. Pick the customer again."
 
@@ -214,11 +216,28 @@ def new_code() -> str:
     return f"{secrets.randbelow(10 ** LENGTH):0{LENGTH}d}"
 
 
+def title_of(name: str) -> str:
+    """The customer's name, which titles the code record: a phone number in it (a customer saved by their number) shows
+    its last two digits only, in plain letters, as a retailer's own text message may greet by it."""
+    text = IN_NAME.sub(lambda m: "ending " + "".join(c for c in m.group(0) if c.isdigit())[-2:], plain(name, 140))
+    return (f"Customer {text}" if text.startswith("ending ") else text)[:140]
+
+
+def given_on(record: dict, now: float) -> str | None:
+    """When the right code was given, on the site's own clock: the site stamps ``sent_on`` as it saves the record, and the
+    seconds since are the same on every clock. ``None`` on a site whose app has no ``sent_on`` yet (before 0.3.0)."""
+    try:
+        sent = datetime.datetime.fromisoformat(str(record.get("sent_on"))[:19])
+        return str(sent + datetime.timedelta(seconds=max(0, int(now) - record["sent_at"])))
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return None
+
+
 def code_record(ctx: dict, code: str, now: float) -> dict:
     """The shop's code record for one challenge, named by the till's ``challenge_id``: what the shop's Notification texts
     (``code`` to ``mobile``), and what ``on_verify`` and the next pick read back."""
     who = ctx["customer"]
-    return {"challenge": ctx["challenge_id"], "customer": who["customer"], "customer_name": plain(who.get("customer_name") or "", 140),
+    return {"challenge": ctx["challenge_id"], "customer": who["customer"], "customer_name": title_of(who.get("customer_name") or who["customer"]),
             "mobile": mobile_of(who["phone"]), "code": code, "store": ctx["store"][:140], "pos_profile": ctx["pos_profile"][:140],
             "operator": ctx["operator"][:140], "status": SENT, "sent_at": int(now)}
 
