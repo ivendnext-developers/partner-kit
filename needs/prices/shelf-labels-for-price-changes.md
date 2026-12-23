@@ -11,7 +11,7 @@ recipe: recipes/shelf_labels.md
 sample: samples/s72_shelf_labels
 request: -
 related: shelf-price-check, electronic-shelf-labels, shelf-labels-from-till
-verified: 2026-12-24 · laptop (143 tests, 112 of 112 canaries RED) · our test bench (three label faults before and after, each label equal to its own till's price: a price by the pack, a pack at the unit's price, a walk-in customer's own price changed alone; an unchanged pass made nothing; a clean uninstall)
+verified: 2026-12-24 · laptop (145 tests, 114 of 114 canaries RED) · our test bench (three label faults before and after, each label equal to its own till's price: a price by the pack, a pack at the unit's price, a walk-in customer's own price changed alone; an unchanged pass made nothing; a clean uninstall)
 ---
 ## What you build
 A service that runs every hour and makes, for each store whose prices changed, one list on iVendNext's own label list (*Item Label Printing*): the items the store stocks whose price changed since its last list, or whose dated price started or ended, or whose wrong price was taken back, or a pack that rings the changed unit's price, each at the price that store's own till charges today, with its barcode. The store prints the list with the list's own *Print Labels*, as it prints labels from receiving. A mark, *Price changes*, labels the app's lists, and the list shows each one's store.

@@ -380,6 +380,10 @@ CANARIES = [
      SH + "test_the_app_librarys_app_serves_each_retailers_page_with_its_own_secret"),
     ("Done on an ended round says so", PJ, "    if (r.ended) {\n      localStorage", "    if (false) {\n      localStorage",
      PG + "test_done_on_a_round_that_ended_by_itself_says_so"),
+    ("a call that names no site asks for none", S, "door = self.door(site) if record else None", "door = self.door(site)",
+     SH + "test_a_call_that_names_no_site_is_refused_and_asks_the_store_for_none"),
+    ("a scan with the cursor nowhere is not lost", PJ, "test(at.tagName || \"\")) ready();", "test(at.tagName || \"\")) return;",
+     PG + "test_a_scan_with_the_cursor_nowhere_goes_to_the_scan_box"),
 ]
 
 

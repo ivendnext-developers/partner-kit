@@ -23,7 +23,8 @@ function El(tag, id) {
 const $ = (id) => els[id] || (els[id] = El("div", id));
 const storage = (kept) => ({ getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = String(v); }, removeItem: (k) => { delete kept[k]; } });
 const kept = Object.assign({}, opts.kept || {}), tab = {};
-global.document = { getElementById: $, createElement: (t) => El(t) };
+const keys = [];
+global.document = { getElementById: $, createElement: (t) => El(t), activeElement: null, addEventListener: (k, f) => { if (k === "keydown") keys.push(f); } };
 global.location = { hash: "#ctx=signed", pathname: "/slp/desk/" };
 global.history = { replaceState() {} };
 global.sessionStorage = storage(tab);
@@ -69,6 +70,7 @@ function see() {
     else if (what === "save") $("price-form").fire("submit");
     else if (what === "pick") $(a).children.filter((c) => c.tag === "button")[b || 0].fire("click");
     else if (what === "back") $("checks").children[a].children[1].fire("click");
+    else if (what === "key") { document.activeElement = b ? { tagName: b } : null; focused.push("nowhere"); keys.forEach((f) => f(Object.assign({ key: a }))); }
     else if (what === "hours") { const t = Date.now; Date.now = () => t() + a * 3600000; }
     await wait(what === "wait" ? a : what === "now" ? 0 : 15);
     out.push(see());

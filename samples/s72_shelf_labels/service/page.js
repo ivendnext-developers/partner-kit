@@ -346,7 +346,7 @@
     if (r.charged_more || r.charged_less) out.push("The till charges more than the label on " + r.charged_more + ", less on " + r.charged_less + ".");
     if (r.no_label) out.push("No label: " + r.no_label + ".");
     if (r.tags) out.push("Promotion or markdown tags, not compared: " + r.tags + ".");
-    if (r.not_compared) out.push("Not compared, no till price for sure: " + r.not_compared + ".");
+    if (r.not_compared) out.push("Not compared: " + r.not_compared + ".");
     if (r.labels) out.push(many(r.labels, "label is", "labels are") + " on a list to print, in Item Label Printing.");
     return out;
   }
@@ -382,6 +382,14 @@
     text($("count"), stuck ? many(stuck, "check is", "checks are") + " not sent yet." : many(n, "label", "labels") + " checked");
     show("resend", stuck > 0);
   }
+
+  /* a scanner types wherever the cursor is: a tap beside the buttons, or a second tap where one stood, takes it out of the
+     scan box, and the next scan would go nowhere. So the first key typed outside a box goes to the scan box */
+  document.addEventListener("keydown", function (ev) {
+    var at = document.activeElement;
+    if (!state.store || !ev.key || ev.key.length !== 1 || ev.key === " " || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (!at || !/^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName || "")) ready();
+  });
 
   function newKey() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
