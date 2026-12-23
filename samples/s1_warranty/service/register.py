@@ -10,6 +10,17 @@ from datetime import date, datetime, timedelta
 import core
 
 DOCTYPES = ("Sales Invoice", "POS Invoice")
+NOT_YET = ("Order", "Quotation", "AR-SO", "AR / Advance Payment")      # a till document's transaction_mode: no goods left the store with it
+LATER = "FulFillment"                  # a line's own: paid for now, handed over later
+
+
+def handed_over_at_the_till(tenant, doc: dict) -> bool:
+    """Whether this Sales Invoice is the one a till's hand-over of an order made: the hand-over (a POS Invoice in mode
+    *Delivery*) gave the warranty. An order the back office delivered has no such hand-over that day."""
+    orders = sorted({r["sales_order"] for r in doc.get("items") or [] if r.get("sales_order")})
+    return bool(orders) and bool(tenant.list("POS Invoice", ["name"], [
+        ["custom_sale_order_reference_number", "in", orders], ["transaction_mode", "=", "Delivery"], ["docstatus", "=", 1],
+        ["posting_date", "=", doc["posting_date"]]], "name asc", 1))
 
 
 def process(store, tenant, doctype: str, name: str, via: str) -> str:
@@ -24,7 +35,11 @@ def process(store, tenant, doctype: str, name: str, via: str) -> str:
             # a return gives no new warranty; a consolidated invoice repeats POS sales already handled
             store.record(doctype, name, [], None, via)
             return "skipped (return or consolidated)"
-        items = [r for r in doc.get("items") or [] if r.get("item_code")]
+        # a warranty starts when the goods leave: at an order's hand-over, not on the order, and once
+        if doc.get("transaction_mode") in NOT_YET or doctype == "Sales Invoice" and handed_over_at_the_till(tenant, doc):
+            store.record(doctype, name, [], None, via)
+            return "skipped (no goods left with it, or their hand-over has it)"
+        items = [r for r in doc.get("items") or [] if r.get("item_code") and r.get("transaction_mode") != LATER]
         terms = store.terms()
         terms["item_group"] = tenant.item_groups([r["item_code"] for r in items])
         lines = [{"item_code": r["item_code"],

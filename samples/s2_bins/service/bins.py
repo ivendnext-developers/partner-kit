@@ -15,6 +15,10 @@ from tenant import TenantError
 ITEM_IN_BIN, BIN, LOCATION = "PP BLN Item In Bin", "PP BLN Bin", "PP BLN Location"
 
 
+NOT_YET = ("Order", "Quotation", "AR-SO", "AR / Advance Payment")      # a till document's transaction_mode: no goods left with it
+LATER = "FulFillment"                  # a line's own: paid for now, handed over later
+
+
 class Refused(Exception):
     pass
 
@@ -84,14 +88,19 @@ def pick(tenant, company, item, qty, from_bin, to_bin, pos_profile) -> dict:
 
 
 def booked_sale(tenant, doctype, name) -> dict:
-    """A booked sale takes its items off the shop-floor bins of the store it sold from — once (core.sale_decrements)."""
+    """A booked sale takes its items off the shop-floor bins of the store it sold from — once (core.sale_decrements), when the
+    goods leave: an order at its hand-over (a POS Invoice in mode *Delivery*), and so a line paid for now and collected later."""
     sale = tenant.get(doctype, name)
     if sale.get("docstatus") != 1 or sale.get("is_return") or sale.get("is_consolidated"):
         return {"skipped": "not a booked sale that moved stock from a till (returns and roll-ups are not counted)"}
+    if sale.get("transaction_mode") in NOT_YET:
+        return {"skipped": "no goods left the store with it: an order's leave at its hand-over"}
     if doctype == "Sales Invoice" and not sale.get("update_stock"):
         return {"skipped": "this sale moved no stock"}
     by_store = {}
     for it in sale.get("items") or []:
+        if it.get("transaction_mode") == LATER:
+            continue
         wh = it.get("warehouse") or sale.get("set_warehouse")
         by_store.setdefault(wh, []).append({"item_code": it["item_code"], "qty": it.get("stock_qty") or it.get("qty")})
     applied = []

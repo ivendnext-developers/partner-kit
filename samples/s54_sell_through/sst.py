@@ -195,8 +195,36 @@ def delivered_of(rows: list, items: dict) -> dict:
     return out
 
 
+def order_lines_off(lines: list, changes: list, cancels: list, since: datetime.date) -> list:
+    """The order lines POS Sale Report counted that are no sale since ``since``, for ``delivered_of`` to take off. The till
+    books a changed order as a new one that names the order it replaces, and both stay submitted; the report adds up both.
+
+    ``changes``: the orders that replace another (``name``, ``previous``); ``cancels``: the returns that cancel an order
+    (``name``, ``sale``: the order); ``lines``: the lines of all of those and of the orders they name (``name``, ``day``,
+    ``item_code``, ``qty``, ``warehouse``), orders alone: a quotation an order was made from is not among them.
+
+    An order counts once, as it was last changed, on the day it was first placed. So these come off: an order that a
+    later one replaced; an order first placed before ``since`` and changed after it; and the cancel of either (its units are
+    below 0, so taking them off puts them back; the back office can cancel one line, and the rest be changed after). A cancel
+    of an order that counts stays: it takes the order off."""
+    day = {r["name"]: _text(str(r.get("day") or ""))[:10] for r in lines if isinstance(r, dict) and r.get("name")}
+    before = {c.get("name"): c.get("previous") for c in changes if c.get("previous") in day}
+    order_of_cancel, replaced = {c.get("name"): c.get("sale") for c in cancels}, set(before.values())
+
+    def placed(name) -> str:                    # the day the order was first placed: up the chain of its changes
+        seen = set()
+        while name in before and name not in seen:
+            seen.add(name)
+            name = before[name]
+        return day.get(name, "")
+
+    first = since.isoformat()
+    return [r for r in lines if isinstance(r, dict) and day.get(r.get("name"), "") >= first      # else the report never counted it
+            and (order_of_cancel.get(r["name"], r["name"]) in replaced or placed(order_of_cancel.get(r["name"], r["name"])) < first)]
+
+
 def less_deliveries(sold: dict, delivered: dict) -> dict:
-    """``sold`` ({store: {item: units}}) with each store's deliveries of orders taken off."""
+    """``sold`` ({store: {item: units}}) with each store's deliveries of orders, and its ``order_lines_off``, taken off."""
     return {store: {item: max(0.0, q - delivered.get(store, {}).get(item, 0.0)) for item, q in by.items()}
             for store, by in sold.items()}
 

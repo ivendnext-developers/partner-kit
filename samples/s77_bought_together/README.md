@@ -95,6 +95,13 @@ The app's prefix is a setting (`BTG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.2.2
+
+Manifest 0.2.2 (the description only).
+
+- **A changed order counts once, and a canceled one not at all.** The till books a change as a new order beside the old one, so an order changed twice was three visits, and a canceled order was one. When a count reads the change, the order it replaced comes off the week that holds it; when it reads a cancel, what was canceled comes off (`put_right` in `btg.py`). Visits counted twice, and canceled orders counted, before 0.2.2 stay until their week is 13 weeks old.
+- *Times as often* still compares with every till sale of the 13 weeks, changed and canceled orders included, so that figure can be a little off for a store that changes many of its orders.
+
 ### 0.2.1
 
 - **An item's cost, its suppliers and customers' own codes for it stay on the retailer's site.** To add an accepted companion the service read the main item's whole record, and iVendNext answered the save with the whole record again. Now the service reads the item's companion rows alone and saves through a call that answers with nothing of the item. It kept nothing of what it received, and no suggestion, companion row or count changes.

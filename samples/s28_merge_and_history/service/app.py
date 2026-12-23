@@ -114,8 +114,25 @@ class Shop:
         if doctype == history.SI:
             filters.append(["is_consolidated", "=", 0])
             fields.append("is_consolidated")
+        else:
+            filters.append(["transaction_mode", "not in", list(history.NOT_A_VISIT)])
+            fields += ["is_return", "transaction_mode", history.PREVIOUS]
         return self._list(doctype, filters=filters, fields=fields, order_by="posting_date desc, posting_time desc",
                           limit_page_length=count)
+
+    def billed(self, invoices: list[str]) -> set:
+        """The Sales Invoices among these that bill an order taken at the till: the order is the visit."""
+        if not invoices:
+            return set()
+        of: dict = {}
+        for r in self._list(history.SI, filters=[["name", "in", invoices]], fields=["name", "items.sales_order as sales_order"], limit_page_length=0):
+            if r.get("sales_order"):
+                of.setdefault(r["sales_order"], set()).add(r["name"])
+        if not of:
+            return set()
+        rows = self._list(history.POS, filters=[["custom_sale_order_reference_number", "in", sorted(of)]],
+                          fields=["custom_sale_order_reference_number as sales_order"], limit_page_length=0)
+        return {name for r in rows for name in of.get(r.get("sales_order"), ())}
 
     def sale(self, doctype: str, name: str) -> dict:
         return self._call("GET", f"{doctype}/{name}")["data"]
@@ -189,8 +206,10 @@ class Service:
             return 200, {**out, "state": "no_customer"}
         try:
             count = history.count_of(self.shop.settings())
-            picked = history.pick(self.shop.sales(history.POS, customer, count),
-                                  self.shop.sales(history.SI, customer, count), customer, count)
+            most = 2 * count               # room for the orders a change replaced and the invoices that bill an order
+            invoices = self.shop.sales(history.SI, customer, most)
+            picked = history.pick(self.shop.sales(history.POS, customer, most), invoices, customer, count,
+                                  self.shop.billed([r["name"] for r in invoices]))
             with ThreadPoolExecutor(max_workers=5) as pool:     # each read is a round trip: read the sales side by side
                 docs = list(pool.map(lambda p: (p[0], self.shop.sale(*p)), picked))
             docs = [(dt, d) for dt, d in docs if d.get("customer") == customer]    # never another customer's

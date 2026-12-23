@@ -390,6 +390,104 @@ class AfterPayment(Base):
         self.assertEqual(F.poll(feed, seen, worker.handler(self.svc, t))["handled"], 1)
         self.assertEqual(self.row(A)["status"], "Activated")
 
+    def feed(self, *names):
+        """One pass over the feed: the sales named, each as ``sale.booked`` (the retailer's label for a hand-over too)."""
+        t, feed = self.shop(A), FakeFeed([{"id": n, "doc_type": "POS Invoice", "doc_name": n, "event": "sale.booked"} for n in names])
+        got = F.poll(feed, F.Store(os.path.join(self.tmp, "feed.sqlite")), worker.handler(self.svc, t))
+        return got, {k: r["status"] for k, r in t.db.get("PP TEL Activation", {}).items()}
+
+    def test_an_order_is_activated_once_when_it_is_handed_over(self):
+        t = self.shop(A)
+        paid_sale(t, "ORD-1", serial="", mode="Order")
+        paid_sale(t, "ORD-2", serial="", mode="Order", plan="PP-TEL-M")        # the customer changed the plan: a new order
+        self.assertEqual(self.feed("ORD-1", "ORD-2")[1], {})
+        self.assertEqual(self.tel.activations, {})
+        paid_sale(t, "DLV-1", serial="IMEI-9", mode="Delivery", plan="PP-TEL-M")
+        self.assertEqual(self.feed("DLV-1")[1], {"DLV-1:2": "Activated"})
+        row = self.row(A, "DLV-1:2")
+        self.assertEqual((row["plan"], row["serial_no"], len(self.tel.activations)), ("PP-TEL-M", "IMEI-9", 1))
+
+    def test_an_order_an_earlier_version_activated_is_not_activated_again_at_its_hand_over(self):
+        t = self.shop(A)
+        for n, f in (("1", "custom_pos_recall_reference"), ("2", "custom_deliver_against")):
+            t.put("PP TEL Activation", f"ORD-{n}:2", activation_key=f"ORD-{n}:2", sale=f"ORD-{n}", plan="PP-TEL-S", status="Activated")
+            paid_sale(t, f"DLV-{n}", mode="Delivery", plans=["PP-TEL-S", "PP-TEL-M"], phones=2, serial="IMEI-1\nIMEI-2")[f] = f"ORD-{n}"
+        self.assertEqual({k: v for k, v in self.feed("DLV-1", "DLV-2")[1].items() if k.startswith("DLV")}, {"DLV-1:3": "Activated", "DLV-2:3": "Activated"})
+        self.assertEqual(len(self.tel.activations), 2)             # the second plan of each, sold with it and never activated
+
+    def test_a_sale_paid_now_and_collected_later_is_activated_at_the_hand_over(self):
+        t = self.shop(A)
+        paid_sale(t, "POS-1", serial="", line_mode="FulFillment")
+        self.assertEqual(self.feed("POS-1")[1], {})
+        paid_sale(t, "DLV-1", serial="IMEI-9", mode="Delivery")
+        self.assertEqual(self.feed("DLV-1")[1], {"DLV-1:2": "Activated"})
+        self.assertEqual(len(self.tel.activations), 1)
+
+    def test_two_phones_on_one_plan_one_taken_now_and_one_collected_later_are_two_activations(self):
+        t = self.shop(A)
+        inv = paid_sale(t, "POS-1", phones=1, plans=["PP-TEL-S", "PP-TEL-S"])
+        inv["items"].insert(1, dict(inv["items"][0], idx=4, serial_no="", transaction_mode="FulFillment"))
+        inv["items"][-1]["transaction_mode"] = "FulFillment"
+        self.assertEqual(self.feed("POS-1")[1], {"POS-1:2": "Activated"})
+        paid_sale(t, "DLV-1", serial="IMEI-9", mode="Delivery")["custom_pos_recall_reference"] = "POS-1"
+        self.assertEqual(self.feed("DLV-1")[1], {"POS-1:2": "Activated", "DLV-1:2": "Activated"})
+        self.assertEqual(len(self.tel.activations), 2)
+
+    def test_a_plan_given_back_in_an_exchange_is_not_activated(self):
+        inv = paid_sale(self.shop(A), "POS-1", serial="IMEI-5", plans=["PP-TEL-S", "PP-TEL-M"])
+        inv["items"][1].update(qty=-1, transaction_mode="Item Return")
+        self.assertEqual(self.feed("POS-1")[1], {"POS-1:3": "Activated"})
+
+    def test_of_two_open_prices_the_newest_moves(self):
+        t = self.shop(A)
+        for n, frm in (("IP-new", "2025-06-01"), ("IP-old", "2024-01-01")):                 # the older one is read last
+            t.put("Item Price", n, item_code="PP-TEL-S", price_list="Standard Selling", price_list_rate=11.0, valid_from=frm)
+        worker.sync_prices(self.svc, t, self.svc.settings(t))
+        self.assertEqual([t.db["Item Price"][n]["price_list_rate"] for n in ("IP-new", "IP-old")], [25.0, 11.0])
+
+    def test_a_plan_taken_now_goes_on_the_phone_collected_later(self):
+        inv = paid_sale(self.shop(A), "POS-1", serial="")
+        inv["items"][0]["transaction_mode"] = "FulFillment"
+        self.assertEqual(self.feed("POS-1")[1], {"POS-1:2": "Activated"})
+
+    def test_a_plan_sold_while_the_settings_item_group_is_blank_or_wrong_is_activated(self):
+        for i, group in enumerate(("", "Accessories", "Phones")):        # Phones: the group its phones are in
+            with self.subTest(group):
+                self.shop(A).db["PP TEL Settings"]["Default"]["plan_item_group"] = group
+                paid_sale(self.shop(A), f"POS-{i}")
+                rows = self.feed(f"POS-{i}")[1]
+                self.assertEqual({k: v for k, v in rows.items() if k.startswith(f"POS-{i}")}, {f"POS-{i}:2": "Activated"})
+
+    def test_a_pass_asks_for_the_plans_once_and_ends_there_while_the_telecom_company_is_silent(self):
+        names = [f"POS-{i}" for i in range(5)]
+        for n in names:
+            paid_sale(self.shop(A), n)
+        feed = FakeFeed([{"id": n, "doc_type": "POS Invoice", "doc_name": n, "event": "sale.booked"} for n in names])
+        who = {"site": A, "url": f"https://{A}", "key": "k", "secret": "s"}
+        with mock.patch.object(worker.F, "DoorFeed", lambda api: feed):
+            self.faults(down=True)
+            with self.assertRaises(telecom.TelecomDown):
+                worker.one_pass(self.svc, who)
+            self.assertEqual((feed.backlog(), feed.notes, len(self.tel.calls)), (5, {}, 1))      # no sale is read, none is marked failed
+            self.faults(down=False)
+            self.tel.calls.clear()
+            out = worker.one_pass(self.svc, who)
+        self.assertEqual((out["feed"]["handled"], out["prices_written"], feed.backlog()), (5, 3, 0))
+        self.assertEqual(sum(c["path"] == "/v1/plans" for c in self.tel.calls), 1)
+
+    def test_a_price_made_for_somebody_is_never_moved(self):
+        t, sync = self.shop(A), lambda: worker.sync_prices(self.svc, self.shop(A), self.svc.settings(self.shop(A)))
+        others = {"customer": "X", "supplier": "X", "batch_no": "X", "packing_unit": 10, "valid_upto": "2020-01-01", "valid_from": "2099-01-01"}
+        theirs = {f"IP-{f}": t.put("Item Price", f"IP-{f}", item_code="PP-TEL-S", price_list="Standard Selling", price_list_rate=11.0, **{f: v})
+                  for f, v in others.items()}                      # for somebody, by the pack, ended, not started
+        self.assertEqual(sync()["prices_written"], 3)              # the list's own prices are made beside them
+        for f in others:                                           # one standing last is not taken for the list's own either
+            t.db["Item Price"][f"IP-{f}"] = t.db["Item Price"].pop(f"IP-{f}")
+        self.assertEqual(sync()["prices_written"], 0)
+        self.faults(price_change=50)
+        self.assertEqual(sync()["prices_written"], 3)
+        self.assertEqual({r["price_list_rate"] for n, r in t.db["Item Price"].items() if n in theirs}, {11.0})
+
     def test_the_plans_prices_follow_this_retailers_account(self):
         self.assertEqual(worker.sync_prices(self.svc, self.shop(A), self.svc.settings(self.shop(A)))["prices_written"], 3)
         self.assertEqual(worker.sync_prices(self.svc, self.shop(B), self.svc.settings(self.shop(B)))["prices_written"], 2)

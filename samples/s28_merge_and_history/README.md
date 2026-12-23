@@ -40,6 +40,10 @@ ivn try
 
 ## Versions
 
+### 0.3.3
+
+- **An order is one visit on the history page.** The page showed an order, each change of it, a payment on it, its hand-over and the invoice that bills it as separate visits. It now shows the order as it was last changed. The app reads the lines of the back office's invoices to find the ones that bill a till order, with the Read the role already has. The manifest is unchanged.
+
 ### 0.3.2
 
 - The page's copy of the design kit script is the kit's current one: a dialog that closes no longer takes the cursor back from a field the page has focused. No logic changed.

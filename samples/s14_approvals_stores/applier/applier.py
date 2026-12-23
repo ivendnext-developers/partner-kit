@@ -1,7 +1,7 @@
 """The price-change applier: what it works out and writes for one request (standard library only, no network).
 
-This is the service of the App library's *Price change approvals* (``ivendnext_apr``) and *Price change approvals across
-stores* (``ivendnext_aps``), which keep the request shape of S14 0.3 (an *Approved* state, then *Price set*). The kit's S14
+This is the service of the App library's *Price approvals* (``ivendnext_apr``) and *Store price requests*
+(``ivendnext_aps``), which keep the request shape of S14 0.3 (an *Approved* state, then *Price set*). The kit's S14
 sample itself sets its price with iVendNext's own approval task since 0.4.0; this folder is for the listed copies, which
 also run on sites where that task does not (v15), and which date a price and count the tills that took it.
 
@@ -12,7 +12,8 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
                              store app, a price below its item group's margin floor, or on a price list another store
                              also sells from, says it goes to head office. The margin and its change are without the
                              tax in the price (``Applier.tax``): the cost has none. Where that tax cannot be read they
-                             are not worked out (the site shows 0) and the request says so, and a group's floor then sends it to head office.
+                             are left blank and the request says so, and a group's floor then sends it to head office. A till
+                             order counts once in the units (``Applier.units``).
   APPROVED (company app),    the price written on its list from the day it takes effect (a new Item Price row; the row
   HEAD OFFICE APPROVED,      in force before ends the day before; a row already dated that day is updated), then the
   STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, on a list another store
@@ -38,6 +39,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import urllib.parse
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 WAIT = "Waiting for head office"
@@ -51,13 +53,22 @@ FOUR_WEEKS = 28
 ROLLOUT_DAYS = 30
 NET = "On Net Total"
 UNREAD = "The margin could not be worked out without tax"
+NO_COST = "No buying price{} is in force for this item, so it has no margin."
 NO_SALE = "no sale yet shows whether these prices include tax"
 # A sale's own tax rows, one answer row each: no customer's name, no amount
 TAX_ROWS = ["name", "company", "tax_category", "set_warehouse", "taxes.charge_type", "taxes.account_head", "taxes.rate",
             "taxes.included_in_print_rate", "taxes.set_by_item_tax_template"]
+# A till order is several POS Invoices: the order, each change of it (a new order that names the one it replaces; both
+# stay booked), its cancel and its hand-over. What it sold is on the hand-over's, or the back office's, own Sales Invoice.
+NOT_SOLD = ["Order", "Delivery", "Quotation"]
+PREVIOUS = "custom_pos_recall_reference"
+NAMES_BYTES = 2000                 # an ``in`` list is read in parts: a site refuses an address over about 4,000 bytes
 NAMES_SHOWN = 20
 FIGURES = ("price_now", "cost", "margin_pct", "units_4w", "margin_change")
-PRICE_FIELDS = ["name", "uom", "price_list_rate", "valid_from", "valid_upto", "currency"]
+# A site keeps 0 for a figure left blank, so each of these marks (1: not worked out) hides its figure on the form, from
+# ivendnext_apr 1.2.0 and ivendnext_aps 1.5.0. A request on an earlier version has no such field, and none is written.
+NOT_KNOWN = {"no_margin": "margin_pct", "no_margin_change": "margin_change"}
+PRICE_FIELDS = ["name", "uom", "price_list_rate", "valid_from", "valid_upto", "currency", "packing_unit"]
 # A price row marked for one customer, one supplier or one lot never leaves the retailer's site: the read leaves it out. A
 # cost is often one supplier's price, so the cost's read (``COSTS``) keeps suppliers' rows, and asks for no supplier's name.
 COSTS = [["customer", "is", "not set"], ["batch_no", "is", "not set"]]
@@ -86,8 +97,27 @@ def money(v: Decimal | None, places: int = 2) -> str | None:
     return None if v is None else str(v.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP))
 
 
+def price(v: Decimal | None) -> str | None:
+    """A price as a person reads it: 11.00, and 0.375 where a currency has three decimals (never 0.38)."""
+    return None if v is None else money(v) if D(money(v, 3)) == D(money(v)) else money(v, 3)
+
+
 def day(v) -> str:
     return str(v or "")[:10]
+
+
+def parts(names) -> list[list[str]]:
+    """The names in lists short enough for an address, by their length as sent (an Arabic letter is eight bytes)."""
+    out: list[list[str]] = []
+    size = 0
+    for n in sorted(names):
+        more = len(urllib.parse.quote(json.dumps(n))) + 6
+        if not out or size + more > NAMES_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(n)
+        size += more
+    return out
 
 
 def pct(v: Decimal) -> str:
@@ -138,6 +168,11 @@ def in_force(rows: list[dict], on: str) -> list[dict]:
     return sorted(ok, key=lambda r: (day(r.get("valid_from")), r["name"]), reverse=True)
 
 
+def packed(row: dict) -> bool:
+    """A price by the pack: its *Packing Unit* is 10, say, so it counts for 10, 20 or 30 units and never for one."""
+    return bool(D(row.get("packing_unit")))
+
+
 def lineage(group: str, parents: dict[str, str]) -> list[str]:
     out = []
     while group and group not in out:
@@ -155,8 +190,11 @@ def floor_for(group: str, parents: dict[str, str], floors: dict[str, Decimal]) -
 
 
 def same(a, b) -> bool:
-    """One value as the site holds it and as the service would write it: 12.5 and "12.50" are the same price."""
+    """One value as the site holds it and as the service would write it: 12.5 and "12.50" are the same price, and a figure
+    left blank is the 0 the site keeps for it."""
     da, db = D(a), D(b)
+    if da == 0 and b in (None, ""):
+        return True
     if da is not None and db is not None:
         return da == db
     return str(a if a is not None else "") == str(b if b is not None else "")
@@ -164,7 +202,9 @@ def same(a, b) -> bool:
 
 def per_unit(rows: list[dict], unit: str | None, uoms: list[dict]) -> Decimal | None:
     """The cost of one stock unit from the buying rows in force (newest first): a row in the stock unit, else the newest
-    row in another unit divided by that unit's conversion factor on the item (a case of 12 at 120 is 10 a unit)."""
+    row in another unit divided by that unit's conversion factor on the item (a case of 12 at 120 is 10 a unit). A price
+    by the pack counts only where the item has no other."""
+    rows = [r for r in rows if not packed(r)] or rows
     for r in rows:
         if not unit or r.get("uom") == unit:
             return D(r["price_list_rate"])
@@ -333,13 +373,14 @@ class Applier:
 
     def figures(self, req: dict, item: dict, today: str, approved: bool = False) -> tuple[dict, str]:
         """Price now, cost, margin, units in the last four weeks and the margin change at those units, both margins
-        without the tax in the price; and what the request says of that tax ("" when the price holds none)."""
+        without the tax in the price, and which of the two is not known; and what the request says of that tax, or of a
+        missing cost ("" when there is nothing to say)."""
         rate = D(req.get("new_rate"))
         plist = req["price_list"]
         currency = (self.door.doc("Price List", plist) or {}).get("currency")
-        sell = self.door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", plist], ["item_code", "=", req["item"]], *GENERAL])
+        sell = self.selling(req)
         unit = item.get("stock_uom")
-        now_rows = [r for r in in_force(sell, today) if r.get("uom") == unit] if unit else in_force(sell, today)
+        now_rows = [r for r in in_force(sell, today) if not packed(r) and (not unit or r.get("uom") == unit)]
         now = D(now_rows[0]["price_list_rate"]) if now_rows else None
         buy = [r for r in self.door.rows("Item Price", PRICE_FIELDS, [["item_code", "=", req["item"]], ["buying", "=", 1], *COSTS])
                if not currency or r.get("currency") == currency]
@@ -354,30 +395,93 @@ class Applier:
                 says = f"The margin is without the {pct(tax)}% tax in the price." if tax else ""
             except Unread as e:
                 says = f"{UNREAD}: {e}. Check it by hand before you approve."
-            if cost is None:                                     # no margin to speak of: the item has no cost
-                says = ""
-        return {"price_now": money(now), "cost": money(cost), "margin_pct": money(margin_pct(net, cost)),
-                "units_4w": money(units, 3) if units is not None else None,
-                "margin_change": money((net - net_now) * units)
-                if (net is not None and net_now is not None and units is not None) else None}, says
+        if cost is None:
+            says = NO_COST.format(f" in {currency}" if currency else "")
+        out = {"price_now": price(now), "cost": price(cost), "margin_pct": money(margin_pct(net, cost)),
+               "units_4w": money(units, 3),
+               "margin_change": money((net - net_now) * units) if net is not None and net_now is not None else None}
+        return out | {k: int(out[f] is None) for k, f in NOT_KNOWN.items() if k in req}, says
 
-    def units(self, req: dict, today: str) -> Decimal | None:
-        """Units of the item sold in the four weeks before ``today``, returns netted: in the store app at the request's
-        store's till; in the company app at every till and invoice selling from the request's price list."""
+    def units(self, req: dict, today: str) -> Decimal:
+        """Units of the item sold in the four weeks before ``today``, returns netted, a till order counted once. In the
+        store app: at the request's store's till, an order on the day it was placed (``ordered``), since a Sales Invoice
+        names no till. In the company app: at every till and on every invoice selling from the request's price list, an
+        order when it is invoiced (its hand-over makes that invoice, or the back office does)."""
         since = str(_dt.date.fromisoformat(today) - _dt.timedelta(days=FOUR_WEEKS))
-        till = [["POS Invoice Item", "item_code", "=", req["item"]], ["docstatus", "=", 1], ["posting_date", ">=", since],
-                ["posting_date", "<", today]]
-        till.append(["pos_profile", "=", req["store"]] if self.shape.stores else ["selling_price_list", "=", req["price_list"]])
-        total = Decimal(0)
-        for r in self.door.rows("POS Invoice", ["sum(`tabPOS Invoice Item`.stock_qty) as qty"], till):
-            total += D(r.get("qty")) or 0
-        if not self.shape.stores:          # a Desk invoice; an invoice a till's day close made is the till's sales again
-            for r in self.door.rows("Sales Invoice", ["sum(`tabSales Invoice Item`.stock_qty) as qty"],
-                                    [["Sales Invoice Item", "item_code", "=", req["item"]], ["docstatus", "=", 1],
-                                     ["posting_date", ">=", since], ["posting_date", "<", today], ["is_consolidated", "=", 0],
-                                     ["selling_price_list", "=", req["price_list"]]]):
-                total += D(r.get("qty")) or 0
-        return total
+        days = [["docstatus", "=", 1], ["posting_date", ">=", since], ["posting_date", "<", today]]
+
+        def sold(dt: str, where: list) -> Decimal:
+            got = self.door.rows(dt, [f"sum(`tab{dt} Item`.stock_qty) as qty"],
+                                 [[f"{dt} Item", "item_code", "=", req["item"]], *days, *where])
+            return sum((D(r.get("qty")) or Decimal(0) for r in got), Decimal(0))
+
+        till = [["transaction_mode", "not in", NOT_SOLD]]
+        if self.shape.stores:
+            return sold("POS Invoice", [*till, ["pos_profile", "=", req["store"]]]) + self.ordered(req, since, today)
+        plist = [["selling_price_list", "=", req["price_list"]]]       # an invoice a till's day close made is its sales again
+        return sold("POS Invoice", till + plist) + sold("Sales Invoice", [["is_consolidated", "=", 0], *plist])
+
+    def ordered(self, req: dict, since: str, today: str) -> Decimal:
+        """Units of the item on the orders placed at the request's store's till in those days, each order once: as it stands
+        now, on the day it was first placed, less what was cancelled (at any till: a store's other counter may cancel it). An
+        order changed or cancelled today is read too."""
+        def orders(fields: list, where: list) -> list[dict]:
+            return self.door.rows("POS Invoice", fields, [["docstatus", "=", 1], ["transaction_mode", "=", "Order"], *where])
+
+        def named(fields: list, field: str, names, *where) -> list[dict]:
+            return [r for part in parts(names) for r in orders(fields, [[field, "in", part], *where])]
+
+        item, lately = ["POS Invoice Item", "item_code", "=", req["item"]], ["posting_date", ">=", since]
+
+        units: dict[str, Decimal] = {}
+        placed: dict[str, str] = {}
+        before: dict[str, str] = {}                      # the order one replaced (or its quotation) -> the order as it is now
+        for r in orders(["name", "posting_date", PREVIOUS, "items.stock_qty"],
+                        [item, ["pos_profile", "=", req["store"]], ["is_return", "=", 0], lately]):
+            units[r["name"]] = units.get(r["name"], Decimal(0)) + (D(r.get("stock_qty")) or Decimal(0))
+            placed[r["name"]] = day(r.get("posting_date"))
+            if r.get(PREVIOUS):
+                before[r[PREVIOUS]] = r["name"]
+        # a later order took its place, with or without this item (its day keeps the site from reading every sale ever rung)
+        for r in named([PREVIOUS], PREVIOUS, units, ["is_return", "=", 0], lately):
+            units.pop(r[PREVIOUS], None)
+        before = {old: now for old, now in before.items() if now in units}
+        while before:                                    # back to the day each was first placed
+            earlier = {}
+            for r in named(["name", "posting_date", PREVIOUS], "name", before, ["is_return", "=", 0]):
+                now = before[r["name"]]
+                placed[now] = day(r.get("posting_date"))
+                if r.get(PREVIOUS):
+                    earlier[r[PREVIOUS]] = now
+            before = earlier
+        for r in named(["return_against", "items.stock_qty"], "return_against", units, item, ["is_return", "=", 1], lately):
+            units[r["return_against"]] += D(r.get("stock_qty")) or Decimal(0)                                      # below 0
+        return sum((q for n, q in units.items() if since <= placed[n] < today), Decimal(0))
+
+    def by_the_pack(self, req: dict, item: dict, eff: str, sure: bool) -> str:
+        """What the request says when its list also has a price by the pack for the same unit, in force on the day the new
+        price starts (``eff``; not ``sure`` yet while a request without a day waits for its yes). The till takes the newest
+        price that fits the quantity, so the new one then counts for a pack too. The pack's own row is left as it is: it is
+        not this request's to change."""
+        rows: dict[Decimal, dict] = {}
+        for r in in_force(self.selling(req), eff):           # the newest for each size of pack
+            if packed(r) and r.get("uom") == item.get("stock_uom"):
+                rows.setdefault(D(r["packing_unit"]), r)
+        if not rows:
+            return ""
+        said = f"{req['price_list']} also prices by quantity: " + ", ".join(
+            f"{price(D(r['price_list_rate']))} each in {pct(n)}s" for n, r in sorted(rows.items())) + " (Packing Unit)."
+        ties = [pct(n) for n, r in sorted(rows.items()) if day(r.get("valid_from")) == eff]      # the product settles no order there
+        if len(ties) < len(rows):
+            said += (f" From {eff if sure else 'the day the new price starts'} those quantities sell at the new price. To bring one back, "
+                     f"add a new Item Price with its Packing Unit and a Valid From after {eff if sure else 'that day'}.")
+        for n in ties:
+            said += f" The price in {n}s also starts on {eff}, and the till may take either: move its Valid From to a later day."
+        return said
+
+    def selling(self, req: dict) -> list[dict]:
+        """The item's prices on the request's list, those for everyone."""
+        return self.door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", req["price_list"]], ["item_code", "=", req["item"]], *GENERAL])
 
     def below_floor(self, req: dict, item: dict, figures: dict) -> str | None:
         """Why a store's yes is not enough (store app only): a margin below the floor, or a change beyond the limit."""
@@ -387,7 +491,7 @@ class Applier:
         m = D(figures.get("margin_pct"))
         if got and (m is None or m < got[1]):
             return (f"the margin {m}% is below the {pct(got[1])}% floor for {got[0]}" if m is not None
-                    else f"{got[0]} has a {pct(got[1])}% floor and " + ("the item has no cost on a buying price list"
+                    else f"{got[0]} has a {pct(got[1])}% floor and " + ("there is no margin to check it by"
                                                                        if figures.get("cost") is None else "the margin is not known"))
         return None
 
@@ -410,11 +514,13 @@ class Applier:
             why.append(f"{plist} is also the price at {len(others)} other {'store' if len(others) == 1 else 'stores'} ({shown})")
         return "; ".join(why) or None
 
-    def over_limit(self, req: dict, figures: dict) -> str | None:
+    def over_limit(self, req: dict, figures: dict, pack: str) -> str | None:
         """The approver's own limit (the Approval Rule of the person who approved for the store)."""
         rules = self.door.rows(self.shape.rule, ["*"], [["user", "=", req.get("modified_by") or ""]])   # "*": a site on 1.3.0
         lim = D(rules[0].get("limit_pct")) if rules and rules[0].get("level") == "Store" else None   # has no user_name
         change = change_pct(D(req.get("new_rate")), D(figures.get("price_now")))
+        if lim and pack and figures.get("price_now") is None:      # not a first price: the item sells by the pack alone
+            return "the item has a price for packs only, so the change in percent is not known"
         if lim and change is not None and change > lim:
             who = rules[0].get("user_name") or req["modified_by"]       # the name the user record holds, fetched on the rule
             return f"a change of {change}% is above {who}'s limit of {pct(lim)}%"
@@ -429,25 +535,27 @@ class Applier:
         if state != self.shape.requested and state not in self.shape.apply_from:
             return "nothing"
         today = day(req.get("modified"))                    # the site's own day: the save that sent the event
+        eff = max(day(req.get("effective_from")) or today, today)
         item = self.item(req["item"])
+        pack = self.by_the_pack(req, item, eff, bool(req.get("effective_from")) or state != self.shape.requested)
         figs, says = self.figures(req, item, today, self.shape.apply_from.get(state) == "head")
         if state == self.shape.requested:
             why = "; ".join(w for w in (self.below_floor(req, item, figs), self.other_stores(req)) if w)
             change = change_pct(D(req.get("new_rate")), D(figs.get("price_now")))
             moves = f" A change of {change}% from {figs['price_now']}." if change is not None else ""
-            note = (f"{GOES}: {why}. Head office approves it." if why else "") + moves + (f" {says}" if says else "")
+            note = (f"{GOES}: {why}. Head office approves it." if why else "") + moves + (f" {says}" if says else "") + (f" {pack}" if pack else "")
             return self._write(req, dict(figs, service_note=note.strip()), "worked out")
         if self.shape.apply_from[state] == "store":
             if (req.get("service_note") or "").startswith(WAIT):   # held for head office: a later save by anyone sets
                 self._write(req, figs, "waiting")                   # nothing; head office reads the figures as they are
                 return "waiting"
-            why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs)
+            why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs, pack)
             if why:
-                return self._write(req, dict(figs, service_note=f"{WAIT}: {why}. Head office approves it. {says}".strip()), "held")
-        eff = max(day(req.get("effective_from")) or today, today)
+                return self._write(req, dict(figs, service_note=" ".join(x for x in (f"{WAIT}: {why}. Head office approves it.", says, pack) if x)), "held")
         row = self.write_price(req, item, eff)
         done = dict(figs, price_set_on=row.get("modified"),
-                    service_note=f"Price {money(D(req['new_rate']))} written on {req['price_list']} from {eff} ({row['name']}).")
+                    service_note=f"Price {price(D(req['new_rate']))} written on {req['price_list']} from {eff} ({row['name']})."
+                                 + (f" {pack}" if pack else ""))
         if self.shape.apply_from[state] == "store":          # the step's condition needs the mark, written by this user first
             change = {k: v for k, v in done.items() if not same(req.get(k), v)}
             self.door.update(self.shape.request, req["name"], dict(change, checked_move=MARK))   # always: a save meanwhile
@@ -465,14 +573,16 @@ class Applier:
 
     def write_price(self, req: dict, item: dict, eff: str) -> dict:
         """The price on its list from ``eff``: a new row (or the row already dated that day), and the row in force before
-        ended the day before. Only general rows of the item's unit are touched (no customer, supplier or lot)."""
-        rows = self.door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", req["price_list"]], ["item_code", "=", req["item"]], *GENERAL])
+        ended the day before. Only general rows of the item's unit are touched (no customer, supplier or lot, and no price
+        by the pack)."""
+        rows = [r for r in self.selling(req) if not packed(r)]
         uom = item.get("stock_uom") or (in_force(rows, eff) or [{}])[0].get("uom")   # the price is per stock unit, as
         mine = [r for r in rows if r.get("uom") == uom]                               # the request's price now is
         dated = [r for r in mine if day(r.get("valid_from")) == eff]
-        body = {"price_list_rate": money(D(req["new_rate"])), "note": self.shape.stamp(req["name"])}
+        rate = D(req["new_rate"])                                                      # as it was typed, never rounded
+        body = {"price_list_rate": money(rate) if rate == D(money(rate)) else str(rate), "note": self.shape.stamp(req["name"])}
         if dated:
-            row = self.door.update("Item Price", dated[0]["name"], body)
+            row = self.door.update("Item Price", dated[0]["name"], dict(body, valid_upto=None))   # an offer's own end day goes
         else:
             row = self.door.insert("Item Price", dict(body, item_code=req["item"], price_list=req["price_list"], uom=uom,
                                                       valid_from=eff))

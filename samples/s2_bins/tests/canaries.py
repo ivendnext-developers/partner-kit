@@ -22,6 +22,8 @@ W = "service/where.py"
 CANARIES = [
     ("the signature is checked", W, "if not secrets or not verified(secrets, headers, raw):", "if not secrets:",
      "test_where.OneShop.test_a_wrong_secret_or_an_old_timestamp_is_refused"),
+    ("an order's goods are still in the store", "service/bins.py", '    if sale.get("transaction_mode") in NOT_YET:', "    if False:", "test_tenant.BookedSale.test_an_order_takes_its_goods_once_when_they_leave"),
+    ("a line collected later is still in the store", "service/bins.py", '        if it.get("transaction_mode") == LATER:', "        if False:", "test_tenant.BookedSale.test_an_order_takes_its_goods_once_when_they_leave"),
     ("an old timestamp is refused", W, "abs(time.time() - int(ts)) > SKEW_S", "False",
      "test_where.OneShop.test_a_wrong_secret_or_an_old_timestamp_is_refused"),
     ("the signature covers the body", W, 'ts.encode() + b"." + raw', 'ts.encode() + b"."',

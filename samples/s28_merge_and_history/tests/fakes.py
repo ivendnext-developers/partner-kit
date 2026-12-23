@@ -74,8 +74,11 @@ class FakeShop:
         rows = [s for s in self.sales_rows.values() if s["doctype"] == doctype and s["customer"] == customer
                 and s["docstatus"] == 1]     # roll-ups included: the page's own check must drop them
         rows.sort(key=lambda s: (s["posting_date"], s.get("posting_time", "")), reverse=True)
-        return [{k: s.get(k) for k in ("name", "customer", "docstatus", "posting_date", "posting_time", "is_consolidated")}
-                for s in rows[:count]]
+        return [{k: s.get(k) for k in ("name", "customer", "docstatus", "posting_date", "posting_time", "is_consolidated", "is_return",
+                                       "transaction_mode", history.PREVIOUS)} for s in rows[:count]]
+
+    def billed(self, invoices):
+        return {n for n in invoices if self.sales_rows[n].get("bills_an_order")}
 
     def sale(self, doctype, name):
         return json.loads(json.dumps(self.sales_rows[name]))
@@ -85,8 +88,8 @@ class FakeShop:
 
 
 def sale(name, customer, date, doctype=history.POS, owner="cashier1@demo.example", discount=0, pct=0, items=None,
-         docstatus=1, is_consolidated=0, store="Store 1 - DR", total=100):
-    return {"doctype": doctype, "name": name, "customer": customer, "posting_date": date, "posting_time": "12:00:00",
+         docstatus=1, is_consolidated=0, store="Store 1 - DR", total=100, **more):
+    return {**more, "doctype": doctype, "name": name, "customer": customer, "posting_date": date, "posting_time": "12:00:00",
             "docstatus": docstatus, "is_consolidated": is_consolidated, "owner": owner, "set_warehouse": store,
             "currency": "USD", "grand_total": total, "discount_amount": discount, "additional_discount_percentage": pct,
             "items": items or [{"item_code": "EARBUDS", "item_name": "Earbuds", "qty": 1, "discount_amount": 0,

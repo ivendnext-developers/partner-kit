@@ -9,7 +9,7 @@ a merchandiser accepts (standard library only).
         2. once a day at 01:00 on the site's own clock, or at any pass while the last count read up to more than two
            days ago (the first install reads 13 weeks back, a day at a time, over several passes): the till's sales
            holding a main item, made since the last *Done* run, are read once with all their lines and counted into the
-           weekly tallies; each main item counted gets its suggestions; a *Run* record says what it did.
+           weekly tallies, and an order changed or cancelled since comes off the week that holds it; each main item counted gets its suggestions; a *Run* record says what it did.
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -72,6 +72,7 @@ BATCH, NAMES_BYTES = 50, 2600        # names in one read's filter, and their len
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (S71's)
 KEEP_S = 120                         # a count stops reading this long before the pass's time runs out, for its writes
 STAMP = "%Y-%m-%d %H:%M:%S.%f"
+PREVIOUS = "custom_pos_recall_reference"     # on a changed order: the order it replaces (an order made from a quotation names that)
 
 
 class TenantError(Exception):
@@ -384,6 +385,24 @@ class Service:
             "POS Invoice", ["name", "creation", "posting_date", f"{line}.item_code as item_code"], [["name", "in", b]]),
             [h["name"] for h in hits]))
 
+    def put_right(self, door, start: str, end: str, first: str) -> dict:
+        """The orders changed or cancelled in [start, end), as ``btg.put_right`` counts them."""
+        made = [["docstatus", "=", 1], ["transaction_mode", "=", "Order"], ["creation", ">=", start], ["creation", "<", end]]
+        changes, cancels = self.together([
+            lambda: door.rows("POS Invoice", ["name", "creation", f"{PREVIOUS} as sale"],
+                              made + [["is_return", "=", 0], [PREVIOUS, "is", "set"]]),
+            lambda: door.rows("POS Invoice", ["name", "creation", "return_against as sale"],
+                              made + [["is_return", "=", 1], ["return_against", "is", "set"]])])
+        line = "`tabPOS Invoice Item`"
+        units = [f"{line}.item_code as item_code", f"{line}.qty as qty"]
+        orders = self.batched(lambda b: door.rows("POS Invoice", ["name", "creation", "posting_date", *units],
+                                                  [["name", "in", b], ["transaction_mode", "=", "Order"]]),
+                              [r.get("sale") for r in changes + cancels])
+        back = self.batched(lambda b: door.rows("POS Invoice", ["name", "creation", "return_against as sale", *units],
+                                                [["return_against", "in", b], ["docstatus", "=", 1], ["is_return", "=", 1],
+                                                 ["transaction_mode", "=", "Order"]]), [r.get("sale") for r in changes + cancels])
+        return btg.put_right(changes, cancels, orders, back, first)
+
     def count_site(self, door, now: datetime.datetime, last: str, deadline: float) -> dict:
         """Read the baskets since the last Done run (a day at a time, until the time left), count them into the
         tallies, delete what is older than WEEKS, and plan the suggestions of every main item counted. A Run record
@@ -402,8 +421,9 @@ class Service:
             while upto < end and (upto == start or self.clock() < deadline - KEEP_S):     # one day at least
                 nxt = min(end, btg.stamp(datetime.datetime.strptime(upto, STAMP) + datetime.timedelta(days=1)))
                 baskets.update(self.read_baskets(door, mains, upto, nxt))
+                baskets.update(self.put_right(door, upto, nxt, btg.stamp(first)))
                 upto = nxt
-            out["read_to"], out["baskets"] = upto, len(baskets)
+            out["read_to"], out["baskets"] = upto, sum("n" not in b for b in baskets.values())
             touched = sorted({m for b in baskets.values() for m in b["items"] & mains})
             cut = btg.week_of((now - datetime.timedelta(weeks=btg.WEEKS)).date())
             kept = self.batched(lambda b: door.rows(btg.TALLY, ["name", "main_item", "week", "counted_to", "baskets"],
@@ -419,9 +439,9 @@ class Service:
                         if t:
                             doc = door.doc(btg.TALLY, t["name"])
                             door.update(btg.TALLY, t["name"], {
-                                "baskets": int(btg.num(doc.get("baskets"))) + add["baskets"], "counted_to": upto,
+                                "baskets": max(0, int(btg.num(doc.get("baskets"))) + add["baskets"]), "counted_to": upto,
                                 "lines": btg.merge(doc.get("lines") or [], add["with"])})
-                        else:
+                        elif add["baskets"] > 0:
                             door.insert(btg.TALLY, {"main_item": key[0], "week": key[1], "baskets": add["baskets"],
                                                     "counted_to": upto, "lines": btg.merge([], add["with"])})
                         return 1
