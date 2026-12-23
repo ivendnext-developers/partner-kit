@@ -127,6 +127,7 @@ class FakeDoor:
         if self.listed and dt == self.shape.rule and "user_name" in fields:   # 1.3.0's rule has no such field: the site
             raise RuntimeError("417 Field not permitted in query: user_name")  # answers 417, as for any field it lacks
         got = [dict(r) for r in self.data.get(dt, {}).values() if self._ok(r, filters)]
+        assert all(f.startswith("uoms.") for f in fields if "." in f), fields       # a real site would send another table's values
         if any(f.startswith("uoms.") for f in fields):    # a left join: one answer row a unit, one of blanks for an item with none
             return [{f.split(".")[-1]: (u if f.startswith("uoms.") else r).get(f.split(".")[-1]) for f in fields}
                     for r in got for u in r.get("uoms") or [{}]]
@@ -820,8 +821,9 @@ class _WhatLeaves:
         self.assertIsNone(self.raised()["price_now"])
         self.nothing_of_theirs_left()
 
-    def test_a_price_that_starts_later_beside_theirs(self):
+    def test_a_price_that_starts_later_or_has_ended_beside_theirs(self):
         self.theirs()
+        self.door.price("SELL", 95.0, frm="2026-12-02", upto="2026-12-09")
         self.door.price("SELL", 65.05, frm="2026-12-20", customer="Baobab Cafe")
         self.door.price("SELL", 105.0, frm="2026-12-20")
         self.assertEqual(self.raised()["price_now"], "100.00")

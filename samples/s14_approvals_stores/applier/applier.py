@@ -12,7 +12,7 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
                              store app, a price below its item group's margin floor, or on a price list another store
                              also sells from, says it goes to head office. The margin and its change are without the
                              tax in the price (``Applier.tax``): the cost has none. Where that tax cannot be read they
-                             stay blank and the request says so, and a group's floor then sends it to head office.
+                             are not worked out (the site shows 0) and the request says so, and a group's floor then sends it to head office.
   APPROVED (company app),    the price written on its list from the day it takes effect (a new Item Price row; the row
   HEAD OFFICE APPROVED,      in force before ends the day before; a row already dated that day is updated), then the
   STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, on a list another store
@@ -28,7 +28,7 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
 list has no store) that have been in touch with the site since the price was written (``Retail Device Trust.last_contact``:
 any contact, not the price delta itself).
 
-What it asks for names no customer: a price made for one customer or one lot is left out by the read itself (``GENERAL``,
+It asks for no customer's name: a price row marked for one customer or one lot is left out by the read itself (``GENERAL``,
 ``COSTS``), and of an item, a store and a sale it asks for the fields it uses, never the whole record.
 
 Money is ``Decimal`` from end to end.
@@ -58,8 +58,8 @@ TAX_ROWS = ["name", "company", "tax_category", "set_warehouse", "taxes.charge_ty
 NAMES_SHOWN = 20
 FIGURES = ("price_now", "cost", "margin_pct", "units_4w", "margin_change")
 PRICE_FIELDS = ["name", "uom", "price_list_rate", "valid_from", "valid_upto", "currency"]
-# A price row made for one customer, one supplier or one lot never leaves the retailer's site: the read leaves it out. A
-# cost is often one supplier's price, so the cost's read (``COSTS``) keeps those rows, and asks for no supplier's name.
+# A price row marked for one customer, one supplier or one lot never leaves the retailer's site: the read leaves it out. A
+# cost is often one supplier's price, so the cost's read (``COSTS``) keeps suppliers' rows, and asks for no supplier's name.
 COSTS = [["customer", "is", "not set"], ["batch_no", "is", "not set"]]
 GENERAL = [*COSTS, ["supplier", "is", "not set"]]
 # Of an item and of a store, these fields alone: their whole records name customers (Item: Customer Items; POS Profile: its
