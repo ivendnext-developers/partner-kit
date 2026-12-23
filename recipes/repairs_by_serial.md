@@ -1,4 +1,4 @@
-# Repairs and service history by serial number
+# Repairs kept by serial number
 
 A store repairs and services the units it sells, and each unit has a serial number (or an IMEI). This recipe gives the retailer a **repair** record in iVendNext Desk, kept against the unit's serial. The repair records the fault, the condition at intake, the tests and their results, the work and the parts fitted, from the counter to the hand-over, and where a unit went that you sent on to its maker or a repair centre. It prints a slip for the customer. Every repair shows under its serial number, so the unit's **service history** is one list. The recipe also shows how a store runs a **recall by serial** with what iVendNext already has, with no app. It is for an iVendNext Partner, or the CitiXsys Consulting Team, who wants to move a store's repair records from paper to iVendNext, with no code inside the retailer's iVendNext.
 
