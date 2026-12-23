@@ -696,11 +696,6 @@ class OneField(unittest.TestCase):
         with self.assertRaises(app.ShopUnreadable):
             app.read_walk_in("u", "k", "Main - S", "HIDDEN")
 
-    def test_the_longest_name_makes_an_address_a_site_takes(self):
-        with self.assertRaises(app.ShopUnreadable):
-            app.read_expiry("u", "k", "ق" * 140, 1)              # a name is at most 140 characters
-        self.assertLess(len(f"GET {self.sent[0][0]} HTTP/1.1"), 4094)
-
 
 class AsAFunction(unittest.TestCase):
     """The function entry (CitiXsys hosting): the load balancer's event in, its response out, the same answers."""

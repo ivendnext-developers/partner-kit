@@ -30,7 +30,7 @@ customer, supplier or batch, about ``PRICE_CHUNK`` bytes of item codes a call, n
 item's rows kept one minute and standing in for ten while the shop cannot be read, as the settings are. After that a large
 sale is still sent to its approval, saying its lowest prices could not be checked; any other sale gets 503, and the till
 applies the down answer. The refusals are worked out first, so a price list that cannot be read never stops one. The integration user
-needs read on Item Price (given in Role Permissions, as for Batch).
+needs read on Item Price (the manifest's ``role_rights`` give it, as for Batch).
 
 *Warn of a shorter-dated batch* reads the shop at each scan: one call to ``ivendnext_mpos.api.v1.get_batch_qty`` for the
 store's batches of the item with stock, and each batch's expiry date, by that field's name, kept a day (a batch's expiry

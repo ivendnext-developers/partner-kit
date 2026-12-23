@@ -57,7 +57,7 @@ The hosted service reserves 10 of the account's concurrent copies, shared by eve
 
 ### 1.3.4
 
-- **The staff's sign-in names stay on the retailer's site.** Up to 1.3.3 each menu read opened the store's register (its POS Profile) whole, and with it the sign-in name of everyone assigned to that till. The service kept none of it. It now asks for the register's currency and its item groups by name, in one read (`REGISTER_FIELDS` in `service/app.py`). The menu, its order and its prices are the same. In a copy of S56, take `service/app.py` again.
+- **The people assigned to a till are no longer read.** Up to 1.3.3 each menu read opened the store's register (its POS Profile) whole, and with it the sign-in name of everyone assigned to that till. The service kept none of it. It now asks for the register's currency and its item groups by name, in one read (`REGISTER_FIELDS` in `service/app.py`). The menu, its order and its prices are the same. In a copy of S56, take `service/app.py` again.
 - The manifest's description names the roles and records as Desk shows them, and the app's own role has a plain name. Manifest 0.2.8.
 
 ### 1.3.3

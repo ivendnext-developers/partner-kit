@@ -34,7 +34,7 @@ What a partner usually changes:
 - **The words the cashier reads:** the messages in `guard.py`.
 - **What it reads of the retailer's records:** one field at a time, by name (`read_field` in `service/app.py`). Never open a POS Profile or a batch by its name: the whole record holds the sign-in name of everyone assigned to the till, or the batch's supplier.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
-- **Once your app is installed at a retailer's, leave the check's entry in the manifest as it is, its label too.** On release 26.12.0, an update that changes the entry takes *May ask for a manager's approval* off the check, and says nothing of it. A sale that needs a manager then goes on, flagged, until the retailer ticks it again.
+- **The services' names:** `label` on the two services in `manifest.json`. Choose them before your first install, and then leave the check's entry as it is, its label too. On release 26.12.0, an update that changes the entry takes *May ask for a manager's approval* off the check, and says nothing of it. A sale that needs a manager then goes on, flagged, until the retailer ticks it again.
 
 More: the [recipe](../../recipes/till_guard.md).
 
@@ -64,8 +64,8 @@ ivn try
 
 ### 1.7.0
 
-- **The staff's sign-in names and a batch's supplier stay on the retailer's site.** Up to 1.6.0 the service opened three records whole. With the walk-in question on, it opened the store and the till's POS Profile, about once a minute for each till that sells: the store's phone and address, and the sign-in name of everyone assigned to the till. With the shelf-life warning on, it opened each batch, its supplier included. It kept none of that. It now asks for one field of each, by name (`read_field` in `service/app.py`): the store's cash customer, the POS Profile's customer, the batch's expiry date. No rule, question or warning changes. In a copy of S23, take `service/app.py` again.
-- The app has a new name: it was *Till guard rules*. Its id, its address and its record types stay. Desk says *Checkout limits settings*, and in the sample's manifest the two services are *Checkout limits* and *Checkout limits: confirm item*. (Our listed app keeps its services' earlier names: see *What to change*.) The manifest's `role_rights` give every read, so two settings no longer ask the administrator to give one. Manifest 0.8.0.
+- **The people assigned to a till, a store's phone and a batch's supplier are no longer read.** Up to 1.6.0 the service opened three records whole. With the walk-in question on, it opened the store and the till's POS Profile, about once a minute for each till that sells: the store's phone and address, and the sign-in name of everyone assigned to the till. With the shelf-life warning on, it opened each batch, its supplier included. It kept none of that. It now asks for one field of each, by name (`read_field` in `service/app.py`): the store's cash customer, the POS Profile's customer, the batch's expiry date. No rule, question or warning changes. The till's own call still names the cashier and the sale's customer, as the check's and the capture's contracts say; S23 uses the customer alone. In a copy of S23, take `service/app.py` again.
+- The app has a new name: it was *Till guard rules*. Its id, its address and its record types stay. Desk says *Checkout limits settings*. The two services keep their earlier names, *Till guard rules* and *Till guard* (*What to change* says why). The manifest's `role_rights` give every read, so two settings no longer ask the administrator to give one. Manifest 0.8.0.
 
 ### 1.6.0
 

@@ -27,7 +27,7 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
    - a feed registration (`registered_applications`), one per app, with no user named. The install makes a separate user for your app, `<app>@integration.example`, and names it in the registration. (An install before release 27.1.0 made it as `@integration.invalid`.) After the install or an update, the retailer's site hands that user's key to your hosted service. The retailer presses *Connect again* only if the site could not reach the app, or a key was lost or changed;
    - a help address on the settings record type (a `documentation` property setter), so Desk's help on the record opens your page at its settings.
 
-2. **Plan for an outage.** Choose what happens when your service is down. Checkout limits declares `allow_and_flag` for both services: an outage never stops a retailer selling, and iVendNext flags each sale on *Sales to review*. A retailer who wants a rule to apply in an outage changes the subscription to `refuse` (the [check recipe](rule_guard.md) lists the check's three down answers).
+2. **Plan for an outage.** Choose what happens when your service is down. *Checkout limits* declares `allow_and_flag` for both services: an outage never stops a retailer selling, and iVendNext flags each sale on *Sales to review*. A retailer who wants a rule to apply in an outage changes the subscription to `refuse` (the [check recipe](rule_guard.md) lists the check's three down answers).
 
 3. **Check each route's secret.** Check every call with the secret of its route. The install makes one secret for each service, `<app>:sub:<key>`. The check's address accepts only the check's secret, and the scan's address only the scan's secret (`service/app.py`, `ROUTES`).
 
