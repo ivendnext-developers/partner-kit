@@ -734,7 +734,7 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual(self.words(self.send()[1]), app.CHANGED)
             self.assertEqual(self.claim(), (spf.DRAFT, 26.0, None))
 
-    def test_s28c_a_work_out_that_lands_between_the_mark_and_the_step_leaves_no_mark(self):
+    def test_s28c_a_work_out_that_lands_between_the_mark_and_the_step_writes_nothing(self):
         self.shop.fundings["SPF-1"]["cap"] = 20
         self.press()
         self.shop.rows_sold[1] = shape(B, 4, 3.2)
@@ -742,17 +742,17 @@ class ServiceTest(unittest.TestCase):
 
         def doc(doctype, name, timeout=None):       # Work out read the claim before the mark, and saves after it
             got = real(doctype, name, timeout)
-            return {**got, "checked_move": None} if doctype == spf.CLAIM and late else got
+            return {**got, "checked_move": None, "modified": "0"} if doctype == spf.CLAIM and late else got
 
         def work_out(body):
             self.shop.after_update = None
             late.append(1)
             self.shop.rows_sold[1] = shape(B, 3, 2.4)
-            self.press()
+            self.assertEqual(self.words(self.press()[1]), app.MEANWHILE)
             late.clear()
         self.shop.doc, self.shop.after_update = doc, work_out
-        self.assertEqual(self.words(self.send()[1]), app.CHANGED)
-        self.assertEqual(self.claim(), (spf.DRAFT, 20.0, None))
+        self.assertTrue(self.words(self.send()[1]).startswith("Checked: "))
+        self.assertEqual(self.claim(), (spf.SENT, 20.0, None))
 
     def test_s29_no_claim_to_send_says_why_and_writes_nothing(self):
         self.press()

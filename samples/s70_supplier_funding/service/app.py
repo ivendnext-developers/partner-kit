@@ -104,9 +104,11 @@ REFUSED = ("Promotion funding may not read the promotion or the sales, or write 
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
 CHANGED = "Someone changed this claim meanwhile, so it was not sent. Reload the page, then press Check and send again."
+MEANWHILE = "Someone changed the claim meanwhile, so nothing was written. Press Work out again."
 TWICE = "Another press of Check and send came first. Reload the page to see the claim: nothing more to do if it is Sent."
 STALE = "TimestampMismatchError"     # the record was saved after the service read it
 BACK = "Have it sent back to Draft (a step in Actions), then press Check and send there."     # a claim at a state of the retailer's
+KEEP = "If the supplier already has it, leave it as it is."       # sent and moved on before 0.6, so it has no mark
 NO_STEP = ("WorkflowPermissionError", "WorkflowTransitionError")    # the retailer's own workflow does not let the app send
 
 
@@ -567,16 +569,20 @@ class Service:
             if spf.finished(have):
                 return have, f"Its claim {have['name']} was sent, so it stays as sent{'' if stands else two}. "
             if not spf.in_draft(have):    # it waits in a step of the retailer's: what was checked does not change behind them
-                return have, (f"Its claim {have['name']} is at {spf.state_words(have)}, so it stays"
-                              + (" as it is. " if stands else f"{two}. For the new figures, have it sent back to Draft (a step in "
-                                 "Actions), then press Work out again. "))
+                word = f"Its claim {have['name']} is at {spf.state_words(have)}, so it stays"
+                if stands and not spf.changed(have, body, spf.CLAIM_TERMS, ()):
+                    return have, word + " as it is. "
+                word += " as it is, but the supplier or the terms changed since" if stands else two
+                return have, word + ". To change it, have it sent back to Draft (a step in Actions), then press Work out again. " + KEEP + " "
             if not have.get("checked_move") and not have.get(spf.MARK) and not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
                 return have, f"Its claim {have['name']}: {spf._money(claim['claim_amount'])} {currency}, unchanged. "
             if t.rest() < SAVE_FROM:
                 raise TenantError("the press ran out of time")
-            # 0.5: always without a mark: one a cut-off Check and send left, or one written since this press read the claim
+            # 0.5: always without a mark, one a cut-off Check and send left
             # (0.6: nor what an earlier send left, on a claim reopened since)
-            door.update(spf.CLAIM, have["name"], {**body, "checked_move": None, spf.MARK: None}, timeout=t.left(SAVE_S))
+            # and never over a step or a save made since it read the claim: the area manager's check, say
+            door.update(spf.CLAIM, have["name"], {**body, "checked_move": None, spf.MARK: None, "modified": have.get("modified")},
+                        timeout=t.left(SAVE_S))
             was = spf._num(have.get("claim_amount"))        # an amount that moved says from what
             was = f" (it was {spf._money(was)})" if abs(was - claim["claim_amount"]) >= 0.005 else ""
             return have, f"Its claim {have['name']} worked out again: {spf._money(claim['claim_amount'])} {currency}{was}. "
@@ -604,7 +610,7 @@ class Service:
         draft, at_state = spf.in_draft(have), spf.state_words(have)
         if not draft and moved:
             return (f"Not sent: this claim is at {at_state} with {spf._money(was)}{cur}, and it now comes to {spf._money(now)}{cur}. "
-                    + BACK, "warning")
+                    f"{BACK} {KEEP}", "warning")
         if not draft and spf.changed(have, body, spf.CLAIM_TERMS, ()):
             return f"Not sent: the supplier or the terms of the funding changed since this claim came to {at_state}. {BACK}", "warning"
         if t.rest() < SAVE_FROM:
@@ -626,8 +632,8 @@ class Service:
                         "Have it taken under Actions, then press Check and send again.", "warning")
             if e.kind in NO_STEP:               # a second step of theirs, or the app's own row still starts elsewhere
                 return (f"Not sent: the claim is right at {spf._money(now)}{cur}. If another step comes before Sent, have it taken "
-                        "under Actions, then press Check and send again. If none does, ask your administrator to start the Send "
-                        f"step at {at_state}.", "warning")
+                        "under Actions, then press Check and send again. If none does, and it was never sent, ask your "
+                        f"administrator to start the Send step at {at_state}.", "warning")
             raise
         # the claim is settled: the funding's figures follow it, and a save that fails leaves them to the next Work out
         status = spf.ENDED if funding.get("status") == spf.AGREED_TERMS else funding.get("status")
@@ -647,11 +653,13 @@ class Service:
     def move(self, door, have: dict, body: dict, t: Clock) -> None:
         """The claim to *Sent*, in two writes, as S61 pays a payout: the checked figures with the mark, then the step, whose
         condition (the mark, and an installed app's own user the last saver) the site reads on the record as it was before
-        the save. Each write carries ``modified``, so a press never writes over another save."""
+        the save. Each write carries ``modified``, so a press never writes over another save. In a step the retailer added the
+        figures go with the step: where the site refuses it, nothing but the mark was written, and that is cleared."""
+        first, last = ({**body, spf.MARK: None}, {}) if spf.in_draft(have) else ({}, body)
         try:
-            marked = door.update(spf.CLAIM, have["name"], {**body, "checked_move": spf.SEND_MOVE, spf.MARK: None, "modified": have.get("modified")},
+            marked = door.update(spf.CLAIM, have["name"], {**first, "checked_move": spf.SEND_MOVE, "modified": have.get("modified")},
                                  timeout=t.left(SAVE_S))
-            door.update(spf.CLAIM, have["name"], {"workflow_state": spf.SENT, "checked_move": None, spf.MARK: spf.SENT_AS,
+            door.update(spf.CLAIM, have["name"], {**last, "workflow_state": spf.SENT, "checked_move": None, spf.MARK: spf.SENT_AS,
                                                   "modified": marked.get("modified")}, timeout=max(min(t.rest(), SAVE_S), 1.0))
         except TenantError as e:
             if e.kind != STALE:     # a save meanwhile left no mark of ours: a person is the last saver, Work out writes none
@@ -696,6 +704,8 @@ class Service:
             if e.code == 404:
                 return 200, spf.message(f"{name}, its promotion or its last like promotion was not found: check both on "
                                         "the funding, then press again.", "warning", title)
+            if e.kind == STALE:
+                return 200, spf.message(MEANWHILE, "warning", title)
             if str(e).endswith("ran out of time"):
                 return 200, spf.message(LATE, "warning", title)
             # the retailer tells the user "did not answer in time. Check the record before you try again"

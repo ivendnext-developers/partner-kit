@@ -101,10 +101,11 @@ class Steps(unittest.TestCase):
         n, was = len(self.shop.writes), copy.deepcopy(self.shop.fundings["SPF-1"])
         for _ in (1, 2):
             self.assertEqual(self.send(), "Not sent: this claim is at Area manager checked with 30.00 KES, and it now comes to 26.00 KES. "
-                                          "Have it sent back to Draft (a step in Actions), then press Check and send there.")
+                                          "Have it sent back to Draft (a step in Actions), then press Check and send there. If the supplier already "
+                                          "has it, leave it as it is.")
         self.assertEqual((len(self.shop.writes), self.claim(), self.shop.fundings["SPF-1"]), (n, (CHECKED, 30.0, None, None), was))
         self.assertTrue(self.work().startswith("Its claim SPF-CLM-1 is at Area manager checked, so it stays at 30.00 KES; the sales now give "
-                                               "26.00 KES. For the new figures, have it sent back to Draft (a step in Actions), then press Work out again."))
+                                               "26.00 KES. To change it, have it sent back to Draft (a step in Actions), then press Work out again."))
         self.assertEqual((self.claim(), [w[0] for w in self.shop.writes[n:]]), ((CHECKED, 30.0, None, None), [spf.FUNDING]))
         self.shop.person(CLM, "Reject", AREA)
         self.assertIn("worked out again: 26.00 KES (it was 30.00)", self.work())
@@ -138,6 +139,22 @@ class Steps(unittest.TestCase):
             self.assertTrue(self.send().startswith("Not sent: the supplier or the terms of the funding changed since this claim came to Area "
                                                    "manager checked. Have it sent back to Draft"), change)
             self.assertEqual((len(self.shop.writes), self.claim(), self.shop.claims[CLM]["supplier"]), (n, (CHECKED, 30.0, None, None), "Dairy Co"))
+            self.assertTrue(self.work().startswith("Its claim SPF-CLM-1 is at Area manager checked, so it stays as it is, but the supplier or the "
+                                                   "terms changed since. To change it, have it sent back to Draft"), change)
+
+    def test_b5b_a_new_rate_cap_or_period_at_the_same_amount(self):
+        for first, change in (({"cap": 20}, {"per_unit": 3}), ({}, {"cap": 30})):
+            self.setUp()
+            self.shop.fundings["SPF-1"].update(first)
+            self.before()
+            self.waits()
+            self.shop.fundings["SPF-1"].update(change)
+            self.assertTrue(self.send().startswith("Not sent: the supplier or the terms"), change)
+        self.setUp()
+        self.before()
+        self.waits()
+        self.shop.masters["P-MILK"]["start_date"] = "2026-11-30"
+        self.assertTrue(self.send().startswith("Not sent: the supplier or the terms"))
 
     def test_b6_sent_twice_and_a_double_click(self):
         self.before()
@@ -184,8 +201,8 @@ class Steps(unittest.TestCase):
         self.shop.flow.append({"state": CHECKED, "action": "Approve", "next_state": finance, "allowed": "Finance"})
         self.waits()
         self.assertEqual(self.send(), "Not sent: the claim is right at 30.00 KES. If another step comes before Sent, have it taken under Actions, "
-                                      "then press Check and send again. If none does, ask your administrator to start the Send step at Area "
-                                      "manager checked.")
+                                      "then press Check and send again. If none does, and it was never sent, ask your administrator to start the Send "
+                                      "step at Area manager checked.")
         self.assertEqual(self.claim(), (CHECKED, 30.0, None, None))
         self.shop.person(CLM, "Approve", "Finance")
         self.send()
@@ -209,6 +226,23 @@ class Steps(unittest.TestCase):
         self.assertIn("Have it sent back to Draft", self.send())
         self.shop.fundings["SPF-1"]["supplier"] = "Dairy Co"
         self.assertIn("start the Send step at", self.send())
+
+    def test_b12_work_out_never_writes_over_the_check_made_meanwhile(self):
+        self.before()
+        self.work()
+        self.goods_back()
+        real = self.shop.doc
+
+        def doc(doctype, name, timeout=None):                        # approved right after Work out read the claim in Draft
+            got = real(doctype, name, timeout)
+            if doctype == spf.CLAIM:
+                self.shop.doc = real
+                self.shop.person(CLM, "Approve", AREA)
+            return got
+        self.shop.doc = doc
+        self.assertEqual(self.work(), app.MEANWHILE)
+        self.assertEqual(self.claim(), (CHECKED, 30.0, None, None))
+        self.assertIn("with 30.00 KES, and it now comes to 26.00 KES", self.send())
 
     def test_c1_moved_on_after_sent_it_stays_sent(self):
         self.after()
@@ -254,12 +288,37 @@ class Steps(unittest.TestCase):
         self.assertTrue(self.send().startswith("Checked: "))
         self.assertEqual((self.claim(), self.figures()), ((spf.SENT, 30.0, None, "Sent"), self.as_ever()))
 
+    def test_c3b_reopened_and_pressed_in_draft_it_is_not_taken_for_sent(self):
+        self.before()
+        for s in self.shop.flow:
+            s.pop("sets", None)
+        self.waits()
+        self.send()
+        self.shop.person(CLM, "Reopen", "Buyer")
+        self.assertTrue(self.send().startswith("Not sent yet"))
+        self.shop.person(CLM, "Approve", AREA)
+        self.assertTrue(self.send().startswith("Checked: "))
+        self.assertEqual((self.claim(), self.figures()), ((spf.SENT, 30.0, None, "Sent"), self.as_ever()))
+
     def test_c4_reopened_on_the_workflow_as_it_ships_one_press_sends_it(self):
         self.work()
         self.send()
         self.shop.person(CLM, "Reopen", "Buyer")
         self.assertTrue(self.send().startswith("Checked: "))
         self.assertEqual((self.claim(), self.figures()), ((spf.SENT, 30.0, None, "Sent"), self.as_ever()))
+
+    def test_c5_sent_and_moved_on_before_the_update_it_has_no_mark_and_nothing_on_it_changes(self):
+        self.after()
+        self.shop.fundings["SPF-1"]["cap"] = 20
+        self.work()
+        self.send()
+        self.shop.person(CLM, "Review", "Buyer")
+        self.shop.claims[CLM][spf.MARK] = None                       # sent by the version before, which wrote no mark
+        self.goods_back()                                            # still 20.00, at its cap, on fewer units
+        was = self.figures()
+        self.assertIn("and it was never sent, ask your administrator", self.send())
+        self.work()
+        self.assertEqual((self.claim(), self.figures()), ((PAID, 20.0, None, None), was))
 
     def test_d_a_site_not_updated_sends_as_before(self):
         self.shop.updated = False

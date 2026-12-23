@@ -93,7 +93,7 @@ What the service does for it, to copy into your own app:
 
 **A state after *Sent*,** for example *Part paid*: the claim stays sent there.
 
-1. **Document States**, **Add row**: the new state, with **Only Allow Edit For** *Purchase Manager*, who still types the credit note's number. Set **Update Field** *finished_as* and **Update Value** *Sent*, so that a claim sent before this version is marked as it moves on.
+1. **Document States**, **Add row**: the new state, with **Only Allow Edit For** *Purchase Manager*, who still types the credit note's number. Set **Update Field** *finished_as* and **Update Value** *Sent*, so that a claim sent before this version is marked as it moves on. A claim that was already past *Sent* when the site updated has no mark, so **Check and send** still shows on it and its statement says *Not yet sent to the supplier*. Its figures do not change: do not press its button or send it back, and take it on to *Agreed* as usual.
 2. **Transitions**, **Add row**: from *Sent* to the new state, with an **Action** and the role that takes it, and from the new state to *Agreed*.
 3. Add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*), so that the figures stay locked.
 
