@@ -383,5 +383,11 @@
    "app": "ivendnext_tip",
    "title": "Tip sharing"
   }
+ ],
+ "s86_compare_items": [
+  {
+   "app": "ivendnext_cmp",
+   "title": "Compare items"
+  }
  ]
 }

@@ -1,0 +1,91 @@
+{
+ "manifest_version": 2,
+ "app": "pp_cmp",
+ "prefix": "PP CMP",
+ "title": "Compare items",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Two or three items side by side at the till: the picture, the list price, how many are on hand here, the warranty in days, a variant's own attributes and the details the retailer typed on the item. The key Compare opens a page of the service's as a sheet over the till, on a counter and on a tablet, also with nothing rung up. It is sent the store and the POS Profile, and no sale, customer or user. The page is read-only: the salesperson closes it and scans the item the customer chose. The app adds one field to the Item, Details to compare, where the retailer types one detail a line. The service, outside your site, reads as the app's own user, whose role gets Read and Report on Item, Read on Item Alternative and Bin, and the report Stock Projected Quantity; it also asks the till's own list prices (item_prices) and barcode lookup. It writes nothing, and reads no customer, cashier, sale or cost. allowed_urls is the programme bench's address; a partner writes its own.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/cmp/"
+ ],
+ "custom_fields": [
+  {
+   "dt": "Item",
+   "fieldname": "pp_cmp_section",
+   "fieldtype": "Section Break",
+   "label": "Compare at the till",
+   "insert_after": "allowed_companies"
+  },
+  {
+   "dt": "Item",
+   "fieldname": "pp_cmp_details",
+   "fieldtype": "Small Text",
+   "label": "Details to compare",
+   "insert_after": "pp_cmp_section",
+   "description": "One detail a line: its name, a colon, its value. For example: Screen size: 6.1 in. The till's Compare page lines items up by these names. A template's lines show on its variants too."
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP CMP Compare items feed",
+   "description": "the compare page's service reads items, their alternatives, prices and stock as this user",
+   "events": [
+    "Item"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "compare",
+   "point": "page",
+   "label": "Compare",
+   "endpoint_url": "https://host.docker.internal:8125/cmp/",
+   "page_placement": "Till key",
+   "page_height": 100,
+   "page_send_user": 0,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Item",
+   "role": "PP CMP Integration",
+   "rights": [
+    "read",
+    "report"
+   ]
+  },
+  {
+   "doctype": "Item Alternative",
+   "role": "PP CMP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP CMP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "report": "Stock Projected Quantity",
+   "role": "PP CMP Integration"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP CMP": "Compare items",
+    "PP CMP Compare items feed": "Compare items feed",
+    "PP CMP Integration": "Compare items service"
+   }
+  }
+ ]
+}
