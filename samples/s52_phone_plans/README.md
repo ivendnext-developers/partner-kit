@@ -64,7 +64,7 @@ python3 standin/telecom_api.py
 
 - **An order activates its plan once.** Before, the plan was activated when the order was placed, again for each change of it, and again at the hand-over; the telecom company may bill each one. Now it is activated with the document the customer takes the goods on (`handed_over` in `service/plans.py`). A plan that 0.2.0 already activated on the order is not activated again.
 - **A plan sold while the settings name no item group, or another one, is activated.** Before, it was sold and never activated, and nothing said so. The service now knows a plan by the telecom company's own list too, which it asks for once at the start of each pass; while the telecom company does not answer, the sales wait in the feed.
-- The price sync leaves a price made for one customer, one supplier or one batch alone, and one by the pack, ended or not yet started. Before, it could take such a price for the list's own and change it.
+- The price sync leaves a price made for one customer, one supplier or one batch alone. It also leaves alone a price by the pack, one that has ended and one that has not started. Before, it could take such a price for the list's own and change it.
 
 ### 0.2.0
 

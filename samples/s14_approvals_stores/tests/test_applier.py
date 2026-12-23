@@ -23,6 +23,9 @@ TILL = {"company": "Co", "taxes_and_charges": "VAT", "disabled": 0}          # w
 APP_USER = "ivendnext_aps@integration.invalid"
 
 
+NO_COST = "No buying price in KES is in force for this item, so it has no margin."
+
+
 class Doc:
     """A record as a workflow condition reads it (``doc.field``; a field the record lacks reads as None)."""
 
@@ -370,8 +373,9 @@ class ByThePack(Base):
         r = self.door.request("Requested", 110.0)
         self.app.handle(r)
         self.assertEqual((self.door.req(r)["price_now"], self.door.req(r)["margin_change"]), ("100.00", "450.00"))
-        self.assertEqual(self.note(r), "A change of 10.00% from 100.00. This list also has a price for packs of 10: 80.00 each. From the day the "
-                                       "new price starts, packs sell at the new price too. To keep a price for packs, enter it again from a later day.")
+        self.assertEqual(self.note(r), "A change of 10.00% from 100.00. SELL also prices by quantity: 80.00 each in 10s (Packing Unit). From the "
+                                       "day the new price starts those quantities sell at the new price. To bring one back, add a new Item Price with its "
+                                       "Packing Unit and a Valid From after that day.")
 
     def test_the_cost_is_the_cost_of_one_unless_the_pack_s_is_the_only_one(self):
         self.door.price("BUY", 40.0, frm="2026-11-01", packing_unit=100)
@@ -397,7 +401,9 @@ class ByThePack(Base):
         self.assertEqual({n: self.door.data["Item Price"][n] for n in theirs}, theirs)
         ones = [(x["price_list_rate"], x["valid_from"], x.get("valid_upto")) for x in self.door.rows_of("SELL") if not x.get("packing_unit")]
         self.assertEqual(ones, [(100.0, "2026-01-01", "2026-12-13"), ("110.00", "2026-12-14", None)])
-        self.assertIn("a price for packs of 20: 85.00 each.", self.note(r))
+        self.assertIn("SELL also prices by quantity: 80.00 each in 10s, 85.00 each in 20s (Packing Unit). From 2026-12-14 those quantities sell at the "
+                      "new price. To bring one back, add a new Item Price with its Packing Unit and a Valid From after 2026-12-14. The price in 20s also "
+                      "starts on 2026-12-14, and the till may take either: move its Valid From to a later day.", self.note(r))
 
     def test_a_pack_s_price_that_ended_or_starts_later_or_is_for_a_case_is_not_named(self):
         self.door.price("SELL", 80.0, frm="2026-02-01", upto="2026-03-01", packing_unit=10)
@@ -414,9 +420,22 @@ class PackAtTheFloor(ByThePack):
     def test_a_quantity_cost_never_passes_the_floor_for_the_store(self):
         self.door.data[APS.floor]["Milk"] = {"name": "Milk", "item_group": "Milk", "min_margin_pct": 50}
         self.door.price("BUY", 40.0, frm="2026-11-01", packing_unit=100)                    # 63.64% by it, 36.36% by the cost of one
+        self.door.price("SELL", 80.0, frm="2026-11-01", packing_unit=10)
         r = self.door.request("Store Approved", 110.0)
         self.assertEqual(self.app.handle(r), "held")
         self.assertIn("the margin 36.36% is below the 50% floor", self.note(r))
+        self.assertIn("80.00 each in 10s", self.note(r))                                     # head office reads it on a held request too
+
+
+    def test_an_item_sold_by_the_pack_alone_is_not_a_first_price_to_the_limit(self):
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 10}
+        self.door.data["Item Price"]["p001"]["packing_unit"] = 10
+        r = self.door.request("Store Approved", 4.0)
+        self.assertEqual(self.app.handle(r), "held")
+        self.assertIn("the item has a price for packs only, so the change in percent is not known", self.note(r))
+        del self.door.data["Item Price"]["p001"]                                             # no price at all: a first price, as listed
+        r = self.door.request("Store Approved", 110.0)
+        self.assertEqual(self.app.handle(r), "set")
 
 
 class LeftBlank(Base):
@@ -483,6 +502,22 @@ class Applying(Base):
         self.app.handle(r)
         self.assertEqual([(x["price_list_rate"], x["valid_from"]) for x in self.door.rows_of("SELL")],
                          [(100.0, "2026-01-01"), ("110.00", "2026-12-14")])
+
+    def test_a_dated_offer_written_over_does_not_end_the_new_price(self):
+        self.door.price("SELL", 80.0, frm="2026-12-14", upto="2026-12-21")                      # a week's offer
+        r = self.door.request("Approved", 110.0, effective_from="2026-12-14")
+        self.app.handle(r)
+        self.assertEqual([(str(x["price_list_rate"]), x["valid_from"], x.get("valid_upto")) for x in self.door.rows_of("SELL")],
+                         [("100.0", "2026-01-01", "2026-12-13"), ("110.00", "2026-12-14", None)])       # after the 21st too
+
+    def test_a_price_in_three_decimals_is_written_as_typed(self):
+        for typed, want in ((0.375, "0.375"), (0.38, "0.38"), (11, "11.00"), (12.5, "12.50")):
+            with self.subTest(typed):
+                self.setUp()
+                r = self.door.request("Approved", typed)
+                self.app.handle(r)
+                self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], want)
+                self.assertIn(f"Price {want} written", self.door.req(r)["service_note"])
 
     def test_a_persons_row_for_one_customer_is_never_touched(self):
         p = self.door.price("SELL", 90.0, customer="C1")
@@ -842,9 +877,9 @@ class TaxInThePrice(Base):
 
     def test_an_item_with_no_cost_says_it_has_no_margin(self):
         self.door.data["Item Price"] = {k: r for k, r in self.door.data["Item Price"].items() if r["price_list"] != "BUY"}
-        self.assertEqual(self.raised(), (None, None, "A change of 8.03% from 24.90. " + A.NO_COST))
+        self.assertEqual(self.raised(), (None, None, "A change of 8.03% from 24.90. " + NO_COST))
         self.door.sale([("VAT", 15.0, 1, 0)])
-        self.assertEqual(self.raised(), (None, "78.26", "A change of 8.03% from 24.90. " + A.NO_COST))
+        self.assertEqual(self.raised(), (None, "78.26", "A change of 8.03% from 24.90. " + NO_COST))
 
     def test_a_tax_read_at_one_price_only_shows_no_margin(self):
         self.door.sale([("VAT", 15.0, 1, 0)])

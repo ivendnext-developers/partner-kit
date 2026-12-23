@@ -51,7 +51,10 @@ def activate_sale(svc, t, s: dict, sale: str, site: str = "-", catalogue: list |
     act, done = f"{svc.prefix} Activation", []
     # a hand-over names its order, or the sale it was paid for on: versions before 0.3.0 activated the plan there
     first = [inv[f] for f in ("custom_pos_recall_reference", "custom_deliver_against") if inv.get(f)]
-    before = {r["plan"] for r in t.list(act, [["sale", "in", first], ["status", "=", "Activated"]], ["plan"])} if work and first else set()
+    before = set()
+    for name in first if work else []:                   # a plan the customer took at that sale is another one
+        there = {f"{name}:{ln.get('idx')}" for ln in plans.handed_over(t.get("POS Invoice", name) or {})}
+        before |= {r["plan"] for r in t.list(act, [["sale", "=", name], ["status", "=", "Activated"]], ["plan"]) if r["name"] not in there}
     work = [w for w in work if w["plan"] not in before]
     for w in work:
         row = t.get(act, w["key"])

@@ -74,7 +74,8 @@ class Shop(http.server.BaseHTTPRequestHandler):
             like = [v.strip("%").lower() for f, op, v in flt if f == "description"]      # the shop's LIKE, one word
             return self._reply(200, {"data": [dict(p) for p in STATE["promos"].values() if all(w in p["description"].lower() for w in like)]})
         if parts == ["Item Price"]:
-            return self._reply(200, {"data": [dict(p) for p in STATE["prices"].values() if all(
+            want = json.loads(q.get("fields") or '["name"]')          # the site sends the fields asked for, and no other
+            return self._reply(200, {"data": [{f: p.get(f) for f in want} for p in STATE["prices"].values() if all(
                 bool(p.get(f)) == (v == "set") if op == "is" else p.get(f) == v for f, op, v in flt)]})
         if parts == ["Customer"]:
             return self._reply(200, {"data": [{"name": "SECRET-CUSTOMER"}]})
@@ -279,7 +280,7 @@ class T(unittest.TestCase):
             del STATE["prices"][n]
         r = self.asst().ask("Change the price of PP-MGR-1 to 130")
         self.assertFalse(r["wrote"])
-        self.assertIn("I found 0 selling prices", r["answer"])
+        self.assertIn("I found 0 current selling prices for one unit of", r["answer"])
         self.assertEqual(STATE["prices"], {n: theirs[n] for n in ("IP-2", "IP-5", "IP-6")})
         STATE["prices"]["IP-7"] = dict(theirs["IP-6"], name="IP-7", valid_from="2099-01-01", valid_upto=None)
         self.asst().ask("Change the price of PP-MGR-1 to 130")

@@ -165,7 +165,7 @@ class Assistant:
         today = datetime.date.today().isoformat()
         rows = [r for r in body["data"] if not float(r.get("packing_unit") or 0) and str(r.get("valid_upto") or today) >= today]
         if len(rows) != 1:
-            return self._done(f"I found {len(rows)} selling prices for {item}, so I will not guess which to change.")
+            return self._done(f"I found {len(rows)} current selling prices for one unit of {item}, so I will not guess which to change.")
         r = rows[0]
         starts = f" (this price starts on {r['valid_from']})" if str(r.get("valid_from") or "") > today else ""
         return self._write("Item Price", r["name"], {"price_list_rate": rate},

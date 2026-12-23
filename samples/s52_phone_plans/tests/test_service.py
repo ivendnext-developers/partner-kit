@@ -423,6 +423,23 @@ class AfterPayment(Base):
         self.assertEqual(self.feed("DLV-1")[1], {"DLV-1:2": "Activated"})
         self.assertEqual(len(self.tel.activations), 1)
 
+    def test_two_phones_on_one_plan_one_taken_now_and_one_collected_later_are_two_activations(self):
+        t = self.shop(A)
+        inv = paid_sale(t, "POS-1", phones=1, plans=["PP-TEL-S", "PP-TEL-S"])
+        inv["items"].insert(1, dict(inv["items"][0], idx=4, serial_no="", transaction_mode="FulFillment"))
+        inv["items"][-1]["transaction_mode"] = "FulFillment"
+        self.assertEqual(self.feed("POS-1")[1], {"POS-1:2": "Activated"})
+        paid_sale(t, "DLV-1", serial="IMEI-9", mode="Delivery")["custom_pos_recall_reference"] = "POS-1"
+        self.assertEqual(self.feed("DLV-1")[1], {"POS-1:2": "Activated", "DLV-1:2": "Activated"})
+        self.assertEqual(len(self.tel.activations), 2)
+
+    def test_of_two_open_prices_the_newest_moves(self):
+        t = self.shop(A)
+        for n, frm in (("IP-new", "2025-06-01"), ("IP-old", "2024-01-01")):                 # the older one is read last
+            t.put("Item Price", n, item_code="PP-TEL-S", price_list="Standard Selling", price_list_rate=11.0, valid_from=frm)
+        worker.sync_prices(self.svc, t, self.svc.settings(t))
+        self.assertEqual([t.db["Item Price"][n]["price_list_rate"] for n in ("IP-new", "IP-old")], [25.0, 11.0])
+
     def test_a_plan_taken_now_goes_on_the_phone_collected_later(self):
         inv = paid_sale(self.shop(A), "POS-1", serial="")
         inv["items"][0]["transaction_mode"] = "FulFillment"

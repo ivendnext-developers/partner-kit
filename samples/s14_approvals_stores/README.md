@@ -63,6 +63,8 @@ It runs on sites whose release has no *Apply the approved price* task (26.12.0, 
 - The sample is called *Store price requests*, and the App library's two apps are *Price approvals* (`ivendnext_apr` 1.2.0) and *Store price requests* (`ivendnext_aps` 1.5.0). Ids, record types and addresses stay.
 - **The price service counts a till order once** in the units sold and in the margin change. In `ivendnext_apr` an order handed over counted three times, in `ivendnext_aps` twice, and each change of it once more, so for an item sold by order an approver saw two or three times the margin at stake.
 - **A price by the pack is left alone.** An item can have a price each and another that counts only for 10, 20 or 30 units (*Packing Unit* on its Item Price). The service took the newest of the two as the price now, or as the cost. It ended the pack's price without a word, and where both started on one day it wrote the new price over it, so one unit had no price. It now shows and writes the price of one, takes a cost by the pack only where the item has no other, and says on the request that packs sell at the new price from its day.
+- A new price that starts on the day of a dated price (a week's offer, say) takes its place and has no end day. Before, it kept the offer's *Valid Upto*, and the item had no price after that day.
+- A price is written as it was typed, in three decimals too (0.375 was written as 0.38).
 - A margin that cannot be worked out stays blank on the form (0% before), and a request with such a figure is saved once, not three times.
 - A request still open keeps the figures it shows until it is saved again: before you approve it, the requester adds a word to *Reason* and saves. A request already set keeps its old figures.
 

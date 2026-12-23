@@ -53,7 +53,7 @@ FOUR_WEEKS = 28
 ROLLOUT_DAYS = 30
 NET = "On Net Total"
 UNREAD = "The margin could not be worked out without tax"
-NO_COST = "The item has no cost on a buying price list, so it has no margin."
+NO_COST = "No buying price{} is in force for this item, so it has no margin."
 NO_SALE = "no sale yet shows whether these prices include tax"
 # A sale's own tax rows, one answer row each: no customer's name, no amount
 TAX_ROWS = ["name", "company", "tax_category", "set_warehouse", "taxes.charge_type", "taxes.account_head", "taxes.rate",
@@ -95,6 +95,11 @@ class Unread(Exception):
 
 def money(v: Decimal | None, places: int = 2) -> str | None:
     return None if v is None else str(v.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP))
+
+
+def price(v: Decimal | None) -> str | None:
+    """A price as it was typed, to two decimals or more: 11.00, and 0.375 where a currency has three (never 0.38)."""
+    return None if v is None else str(v) if v != v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) else money(v)
 
 
 def day(v) -> str:
@@ -391,8 +396,8 @@ class Applier:
             except Unread as e:
                 says = f"{UNREAD}: {e}. Check it by hand before you approve."
         if cost is None:
-            says = NO_COST
-        out = {"price_now": money(now), "cost": money(cost), "margin_pct": money(margin_pct(net, cost)),
+            says = NO_COST.format(f" in {currency}" if currency else "")
+        out = {"price_now": price(now), "cost": price(cost), "margin_pct": money(margin_pct(net, cost)),
                "units_4w": money(units, 3),
                "margin_change": money((net - net_now) * units) if net is not None and net_now is not None else None}
         return out | {k: int(out[f] is None) for k, f in NOT_KNOWN.items() if k in req}, says
@@ -453,13 +458,26 @@ class Applier:
             units[r["return_against"]] += D(r.get("stock_qty")) or Decimal(0)                                      # below 0
         return sum((q for n, q in units.items() if since <= placed[n] < today), Decimal(0))
 
-    def by_the_pack(self, req: dict, item: dict, eff: str) -> str:
+    def by_the_pack(self, req: dict, item: dict, eff: str, sure: bool) -> str:
         """What the request says when its list also has a price by the pack for the same unit, in force on the day the new
-        price starts. The till takes the newest price that fits the quantity, so the new one then counts for a pack too. The
-        pack's own row is left as it is: it is not this request's to change."""
-        rows = [r for r in in_force(self.selling(req), eff) if packed(r) and r.get("uom") == item.get("stock_uom")]
-        return (f"This list also has a price for packs of {pct(D(rows[0]['packing_unit']))}: {money(D(rows[0]['price_list_rate']))} each. From the day "
-                "the new price starts, packs sell at the new price too. To keep a price for packs, enter it again from a later day.") if rows else ""
+        price starts (``eff``; not ``sure`` yet while a request without a day waits for its yes). The till takes the newest
+        price that fits the quantity, so the new one then counts for a pack too. The pack's own row is left as it is: it is
+        not this request's to change."""
+        rows: dict[Decimal, dict] = {}
+        for r in in_force(self.selling(req), eff):           # the newest for each size of pack
+            if packed(r) and r.get("uom") == item.get("stock_uom"):
+                rows.setdefault(D(r["packing_unit"]), r)
+        if not rows:
+            return ""
+        said = f"{req['price_list']} also prices by quantity: " + ", ".join(
+            f"{price(D(r['price_list_rate']))} each in {pct(n)}s" for n, r in sorted(rows.items())) + " (Packing Unit)."
+        ties = [pct(n) for n, r in sorted(rows.items()) if day(r.get("valid_from")) == eff]      # the product settles no order there
+        if len(ties) < len(rows):
+            said += (f" From {eff if sure else 'the day the new price starts'} those quantities sell at the new price. To bring one back, "
+                     f"add a new Item Price with its Packing Unit and a Valid From after {eff if sure else 'that day'}.")
+        for n in ties:
+            said += f" The price in {n}s also starts on {eff}, and the till may take either: move its Valid From to a later day."
+        return said
 
     def selling(self, req: dict) -> list[dict]:
         """The item's prices on the request's list, those for everyone."""
@@ -473,7 +491,7 @@ class Applier:
         m = D(figures.get("margin_pct"))
         if got and (m is None or m < got[1]):
             return (f"the margin {m}% is below the {pct(got[1])}% floor for {got[0]}" if m is not None
-                    else f"{got[0]} has a {pct(got[1])}% floor and " + ("the item has no cost on a buying price list"
+                    else f"{got[0]} has a {pct(got[1])}% floor and " + ("there is no margin to check it by"
                                                                        if figures.get("cost") is None else "the margin is not known"))
         return None
 
@@ -496,11 +514,13 @@ class Applier:
             why.append(f"{plist} is also the price at {len(others)} other {'store' if len(others) == 1 else 'stores'} ({shown})")
         return "; ".join(why) or None
 
-    def over_limit(self, req: dict, figures: dict) -> str | None:
+    def over_limit(self, req: dict, figures: dict, pack: str) -> str | None:
         """The approver's own limit (the Approval Rule of the person who approved for the store)."""
         rules = self.door.rows(self.shape.rule, ["*"], [["user", "=", req.get("modified_by") or ""]])   # "*": a site on 1.3.0
         lim = D(rules[0].get("limit_pct")) if rules and rules[0].get("level") == "Store" else None   # has no user_name
         change = change_pct(D(req.get("new_rate")), D(figures.get("price_now")))
+        if lim and pack and figures.get("price_now") is None:      # not a first price: the item sells by the pack alone
+            return "the item has a price for packs only, so the change in percent is not known"
         if lim and change is not None and change > lim:
             who = rules[0].get("user_name") or req["modified_by"]       # the name the user record holds, fetched on the rule
             return f"a change of {change}% is above {who}'s limit of {pct(lim)}%"
@@ -517,7 +537,7 @@ class Applier:
         today = day(req.get("modified"))                    # the site's own day: the save that sent the event
         eff = max(day(req.get("effective_from")) or today, today)
         item = self.item(req["item"])
-        pack = self.by_the_pack(req, item, eff)
+        pack = self.by_the_pack(req, item, eff, bool(req.get("effective_from")) or state != self.shape.requested)
         figs, says = self.figures(req, item, today, self.shape.apply_from.get(state) == "head")
         if state == self.shape.requested:
             why = "; ".join(w for w in (self.below_floor(req, item, figs), self.other_stores(req)) if w)
@@ -529,12 +549,12 @@ class Applier:
             if (req.get("service_note") or "").startswith(WAIT):   # held for head office: a later save by anyone sets
                 self._write(req, figs, "waiting")                   # nothing; head office reads the figures as they are
                 return "waiting"
-            why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs)
+            why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs, pack)
             if why:
                 return self._write(req, dict(figs, service_note=f"{WAIT}: {why}. Head office approves it. {says} {pack}".strip()), "held")
         row = self.write_price(req, item, eff)
         done = dict(figs, price_set_on=row.get("modified"),
-                    service_note=f"Price {money(D(req['new_rate']))} written on {req['price_list']} from {eff} ({row['name']})."
+                    service_note=f"Price {price(D(req['new_rate']))} written on {req['price_list']} from {eff} ({row['name']})."
                                  + (f" {pack}" if pack else ""))
         if self.shape.apply_from[state] == "store":          # the step's condition needs the mark, written by this user first
             change = {k: v for k, v in done.items() if not same(req.get(k), v)}
@@ -559,9 +579,9 @@ class Applier:
         uom = item.get("stock_uom") or (in_force(rows, eff) or [{}])[0].get("uom")   # the price is per stock unit, as
         mine = [r for r in rows if r.get("uom") == uom]                               # the request's price now is
         dated = [r for r in mine if day(r.get("valid_from")) == eff]
-        body = {"price_list_rate": money(D(req["new_rate"])), "note": self.shape.stamp(req["name"])}
+        body = {"price_list_rate": price(D(req["new_rate"])), "note": self.shape.stamp(req["name"])}
         if dated:
-            row = self.door.update("Item Price", dated[0]["name"], body)
+            row = self.door.update("Item Price", dated[0]["name"], dict(body, valid_upto=None))   # an offer's own end day goes
         else:
             row = self.door.insert("Item Price", dict(body, item_code=req["item"], price_list=req["price_list"], uom=uom,
                                                       valid_from=eff))
