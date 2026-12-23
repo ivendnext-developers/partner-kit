@@ -57,6 +57,16 @@ ivn try
 
 ## Versions
 
+### 1.4.1
+
+Manifest 0.5.1. No new right, and every figure stays as it was.
+
+- **Issue ingredients** no longer stops at a chain with a great many sales. Two of its reads used a field on which a site keeps no index, so the site went through every sale ever rung. Among a million sales, more than the site's database held in memory, each took 6 to 9 seconds. The service waits 3, so nothing was issued for as long as the read was needed: some days.
+  - **A sale paid in full and delivered from its invoice** was looked up by the invoice alone. The service now reads the note's customer as well, and finds the sale by both in a few thousandths of a second.
+  - **An order or a paid sale given back before its hand-over**: the hand-over was looked up by the row it hands over. It is now found by the sale that holds the row.
+- The app's own issue lines get an index on the sale and on the till's row, with the update of the manifest, so the press stays quick as they grow.
+- The customer's name on such a note is used for that lookup alone. It is not kept, and no address or phone is asked for.
+
 ### 1.4.0
 
 Manifest 0.5.0. The app is called **Recipes and food cost**; its id, its address and its record types stay.
