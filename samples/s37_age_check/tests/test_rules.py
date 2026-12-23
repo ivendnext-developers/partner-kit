@@ -29,9 +29,9 @@ GROUPS = [   # the tree: All > Drinks > Alcohol > Spirits; Alcohol > Beer (its o
 ITEMS = [{"name": "WHISKY", "pp_age_min_age": 0}, {"name": "KNIFE", "pp_age_min_age": 18},
          {"name": "BREAD", "pp_age_min_age": None}, {"name": "VAPE", "pp_age_min_age": 0}, {"name": "LAGER", "pp_age_min_age": 0},
          {"name": "COLA", "pp_age_min_age": 0},
-         {"name": "POD", "pp_age_min_age": 21, "variant_of": None},             # a template in a group of no age
-         {"name": "POD-MINT", "pp_age_min_age": 0, "variant_of": "POD"},        # its variant: the field was not copied
-         {"name": "POD-MILD", "pp_age_min_age": 18, "variant_of": "POD"}]       # a variant with its own age
+         {"name": "POD", "pp_age_min_age": 21, "template_age": None},             # a template in a group of no age
+         {"name": "POD-MINT", "pp_age_min_age": 0, "template_age": 21},        # its variant: the field was not copied
+         {"name": "POD-MILD", "pp_age_min_age": 18, "template_age": 21}]       # a variant with its own age
 SETTINGS = {"hours_from_utc": 4, "look_under": 25}
 G, I = agecheck.groups_of(GROUPS, "PP AGE"), agecheck.items_of(ITEMS, "PP AGE")
 
@@ -83,7 +83,6 @@ class Ages(unittest.TestCase):
     def test_a_variant_with_no_age_of_its_own_takes_its_templates(self):
         self.assertEqual(agecheck.age_of("POD-MINT", "Food", I, G), 21)
         self.assertEqual(agecheck.age_of("POD-MILD", "Food", I, G), 18)
-        self.assertEqual(I["POD-MINT"], (0, "POD"))
 
     def test_no_age_anywhere_is_zero(self):
         self.assertEqual(agecheck.age_of("BREAD", "Food", I, G), 0)

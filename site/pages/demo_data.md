@@ -75,7 +75,7 @@ A vertical app adds fields to items and item groups: the age a buyer must be, a 
 
 | App | Department | What Refresh fills |
 |---|---|---|
-| Age-restricted sale check | Liquor and wine | the age a buyer must be: 21 |
+| Age-restricted sales | Liquor and wine | the age a buyer must be: 21 |
 | Duty-free allowance and boarding pass | Travel retail | the allowance, 4 litres a passenger, and what each bottle counts as |
 | Liquor excise returns | Liquor and wine | each item's millilitres and strength |
 | Optical prescriptions and lab orders | Optical | the contact-lens mark on each box of contact lenses, the app's settings, and one prescription in date for **Demo VIP Customer** |
@@ -105,7 +105,7 @@ Your app carries your field names, which a pack cannot know. Fill those fields y
 
 Its five people (two cashiers, a store manager, a stock officer and an owner) show with their till IDs and passwords when the load ends, and under **Show its logins** afterwards.
 
-With **Duty-free allowance and boarding pass** and **Age-restricted sale check** installed, **Refresh** fills each group's allowance and age and what each item counts as.
+With **Duty-free allowance and boarding pass** and **Age-restricted sales** installed, **Refresh** fills each group's allowance and age and what each item counts as.
 
 Beside another company on the same site, Travel retail does not change the site's settings: the site's default company, clock, number and date formats stay as they are. Load takes about 3 minutes; Remove about 3 minutes.
 

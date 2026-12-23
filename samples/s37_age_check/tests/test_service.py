@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -128,12 +129,12 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.scan(scan(sale_ref="sale-9"))[1]["verdict"], "notice")
         self.assertEqual(self.scan(scan(sale_ref="sale-9"))[1], {"verdict": "allow"})
 
-    def test_a_variant_is_judged_by_its_templates_age_read_in_a_second_step(self):
+    def test_a_variant_is_judged_by_its_templates_age_read_with_its_own(self):
         out = self.check(context([line("POD-MINT", "Food", n=1, name="Mint pods")]))[1]
         self.assertIn("Mint pods", out["reason"]); self.assertRegex(out["reason"], r"\b1\b.*\b21\b")
-        self.assertEqual([c[3] for c in self.api.calls if c[0] == "items"], [("POD-MINT",), ("POD",)])
+        self.assertEqual([c[3] for c in self.api.calls if c[0] == "items"], [("POD-MINT",)])
         self.assertEqual(self.check(context([line("POD-MINT", "Food")], checked="21"))[1], {"verdict": "allow"})
-        self.assertEqual(len([c for c in self.api.calls if c[0] == "items"]), 2)          # both kept a minute
+        self.assertEqual(len([c for c in self.api.calls if c[0] == "items"]), 1)          # kept a minute
 
     def test_an_item_with_no_age_is_allowed_with_nothing_shown(self):
         self.assertEqual(self.scan(scan("BREAD", "Food"))[1], {"verdict": "allow"})
@@ -184,14 +185,14 @@ class OneShop(unittest.TestCase):
         self.check(context())
         self.clock.t += 59
         self.check(context())
-        self.assertEqual(sorted(self.api.calls[:2]), [("groups", URL, "k:s", "PP AGE"), ("settings", URL, "k:s", "PP AGE")])
-        self.assertEqual(self.api.calls[2:], [("items", URL, "k:s", ("WHISKY",))])     # the two above are read side by side
+        self.assertEqual(sorted(self.api.calls), [("groups", URL, "k:s", "PP AGE"), ("items", URL, "k:s", ("WHISKY",)),
+                                                  ("settings", URL, "k:s", "PP AGE")])     # read side by side
         self.check(context([line("WHISKY", "Spirits"), line("KNIFE", "Food")]))
         self.assertEqual(self.api.calls[-1], ("items", URL, "k:s", ("KNIFE",)))           # only the item not kept
         self.clock.t += 2
         self.check(context())
         self.assertEqual(len([c for c in self.api.calls if c[0] == "settings"]), 2)
-        self.assertEqual(self.api.calls[-1], ("items", URL, "k:s", ("WHISKY",)))
+        self.assertEqual([c for c in self.api.calls if c[0] == "items"][-1], ("items", URL, "k:s", ("WHISKY",)))
 
     def test_no_settings_record_is_utc_and_see_their_id(self):
         self.api.settings_by[URL] = None
@@ -220,11 +221,89 @@ class OneShop(unittest.TestCase):
         raw = raw_of(scan(), "capture/1")
         out = svc.answer("/age/scan", signed(raw, SCAN), raw)[1]
         self.assertEqual(out["sale_attributes"][0]["sale_attribute"], "IVENDNEXT AGE ID Checked")
-        self.assertEqual(self.api.calls[0][3], "IVENDNEXT AGE")
+        self.assertEqual({c[3] for c in self.api.calls if c[0] != "items"}, {"IVENDNEXT AGE"})
         raw = raw_of(context(checked="18", prefix="PP AGE"))      # another app's sale detail is not this app's check
         self.assertEqual(svc.answer("/age/check", signed(raw, CHECK), raw)[1]["verdict"], "refuse")
         raw = raw_of(context(checked="18", prefix="IVENDNEXT AGE"))
         self.assertEqual(svc.answer("/age/check", signed(raw, CHECK), raw)[1], {"verdict": "allow"})
+
+
+class SlowSite(unittest.TestCase):
+    """How long the service waits for the site: as long as the till waits for the service, and no longer."""
+
+    class Api(Api):
+        def __init__(self, waits):
+            super().__init__()
+            self.waits = waits                   # seconds each read takes, by its name
+
+        def wait(self, read):
+            time.sleep(self.waits.get(read, 0))
+
+        def settings(self, *a):
+            self.wait("settings")
+            return super().settings(*a)
+
+        def groups(self, *a):
+            self.wait("groups")
+            return super().groups(*a)
+
+        def items(self, *a):
+            self.wait("items")
+            return super().items(*a)
+
+        def store_zone(self, *a):
+            self.wait("store")
+            return super().store_zone(*a)
+
+    READS = ("settings", "groups", "items", "store")
+
+    def ask(self, route, waits):
+        """(the status, the answer, how long it took)."""
+        svc = app.Service(ONE, api=self.Api(waits), now=lambda: NOW)
+        raw = raw_of(scan(), "capture/1") if route == "scan" else raw_of(context())
+        t = time.monotonic()
+        code, out = svc.answer(f"/age/{route}", signed(raw, {"scan": SCAN, "check": CHECK}[route]), raw)
+        return code, out.get("verdict"), time.monotonic() - t
+
+    def test_every_read_slow_at_once_is_waited_for_and_judged(self):
+        for route, verdict in (("scan", "notice"), ("check", "refuse")):
+            with self.subTest(route):
+                code, said, took = self.ask(route, dict.fromkeys(self.READS, 1.2))
+                self.assertEqual((code, said), (200, verdict))
+                self.assertLess(took, 2.0)                           # side by side: one wait, not one after the other
+
+    def test_a_read_that_never_comes_is_the_down_answer_in_time(self):
+        with unittest.mock.patch.dict(app.ANSWER_S, scan=0.3, check=0.3):
+            for route in ("scan", "check"):
+                for read in ("settings", "groups", "items"):
+                    with self.subTest(route=route, read=read):
+                        code, _said, took = self.ask(route, {read: 1.5})
+                        self.assertEqual(code, 503)
+                        self.assertLess(took, 1.0)
+                with self.subTest(route=route, read="store"):        # its hours from UTC count, as ever
+                    code, _said, took = self.ask(route, {"store": 1.5})
+                    self.assertEqual(code, 200)
+                    self.assertLess(took, 1.0)
+
+    def test_the_service_answers_before_the_till_stops_waiting(self):
+        subs = json.loads((HERE.parent / "manifest.json").read_text())["extension_subscriptions"]
+        waits = {s["key"]: s["timeout_seconds"] for s in subs}
+        self.assertEqual(set(waits), set(app.ANSWER_S))
+        for key, seconds in waits.items():
+            self.assertLessEqual(app.ANSWER_S[key] + 0.8, seconds, key)        # room to reach the function and to answer
+
+    def test_a_long_basket_is_read_in_addresses_a_site_takes(self):
+        api, lines = app.ShopApi(), []
+        codes = [f"WINE/ROUGE & BLANC 75 CL-{n:04d}" for n in range(400)]
+
+        def get(url, key, path, query=None, missing=False):
+            lines.append(f"GET {path}?{urllib.parse.urlencode(query)} HTTP/1.1")
+            return {"data": [{"name": c, "ivendnext_age_min_age": 0} for c in json.loads(query["filters"])[0][2]]}
+        api._get = get
+        read = [r["name"] for some in app.in_reads(codes) for r in api.items(URL, "k:s", "IVENDNEXT AGE", some)]
+        self.assertEqual(read, codes)
+        self.assertLess(max(map(len, lines)), 4094)
+        self.assertLess(len(lines), 12)
 
 
 class SellingHours(unittest.TestCase):
@@ -349,8 +428,8 @@ class ManyShops(unittest.TestCase):
         self.check("check-b", self.B)
         self.check("check-a", self.A)
         self.assertEqual(len([c for c in self.api.calls if c[0] == "settings"]), 2)
-        self.assertEqual(self.scan("scan-a", self.A)[1]["verdict"], "notice")
-        self.assertEqual(self.scan("scan-b", self.B)[1]["verdict"], "notice")      # the same sale reference, another shop
+        self.assertEqual(self.scan("scan-b", self.B)[1]["verdict"], "notice")      # asked at 21
+        self.assertEqual(self.scan("scan-a", self.A)[1]["verdict"], "notice")      # at 18: the same sale reference, another shop
 
     def test_a_new_key_reads_the_shop_again(self):
         self.check("check-a", self.A)
@@ -434,7 +513,7 @@ class ShopApi(unittest.TestCase):
         self.api.items(self.url, "k:s", "PP AGE", ["WHISKY"])
         a = self.args()
         self.assertEqual((json.loads(a["fields"]), json.loads(a["filters"]), a["limit_page_length"]),
-                         (["name", "pp_age_min_age", "variant_of"], [["name", "in", ["WHISKY"]]], "0"))
+                         (["name", "pp_age_min_age", "variant_of.pp_age_min_age as template_age"], [["name", "in", ["WHISKY"]]], "0"))
 
     def test_a_refusal_or_an_answer_that_is_not_records_is_unreadable(self):
         for prefix in ("LOCKED", "LIST"):

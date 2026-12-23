@@ -1,4 +1,4 @@
-"""S37 — *Age-restricted sale check*: the pure core (no framework, no network), shared by the service and its tests.
+"""S37 — *Age-restricted sales*: the pure core (no framework, no network), shared by the service and its tests.
 
 Two extension points, one app:
 
@@ -243,23 +243,19 @@ def groups_of(records, prefix: str) -> dict:
 
 
 def items_of(records, prefix: str) -> dict:
-    """The items' own ages and templates: ``{item_code: (age, template or "")}`` (age 0: the group's age applies). A variant
-    does not inherit a field its template gained later (the shop copies only the fields its Item Variant Settings list),
-    so ``age_of`` falls back to the template's own age."""
+    """The items' ages: ``{item_code: age}``, the item's own, else its template's (0: the group's age applies). A variant
+    does not inherit a field its template gained later (the shop copies only the fields its Item Variant Settings list)."""
     field = prefix.lower().replace(" ", "_") + "_min_age"
     if not isinstance(records, list) or not all(isinstance(r, dict) and isinstance(r.get("name"), str) for r in records):
         raise ValueError("the shop's items are not a list of records")
-    return {r["name"]: (_age(r.get(field)), r.get("variant_of") if isinstance(r.get("variant_of"), str) else "")
-            for r in records}
+    return {r["name"]: _age(r.get(field)) or _age(r.get("template_age")) for r in records}
 
 
 def age_of(item_code: str, item_group: str, items: dict, groups: dict) -> int:
-    """The age a customer must be to buy this item: its own when above 0, else its template's own (a variant), else the
-    nearest group with one (the group itself, then each group above it), else 0."""
-    own, template = items.get(item_code) or (0, "")
-    own = own or (items.get(template) or (0, ""))[0]
-    if own:
-        return own
+    """The age a customer must be to buy this item: its own or its template's (``items_of``), else the nearest group with
+    one (the group itself, then each group above it), else 0."""
+    if items.get(item_code):
+        return items[item_code]
     g = groups.get(item_group)
     if not g:
         return 0

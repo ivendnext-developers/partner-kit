@@ -1,4 +1,4 @@
-# S37: Age-restricted sale check
+# S37: Age-restricted sales
 
 This sample is a capture on scan and a check before payment. A retailer who sells alcohol, tobacco, vapes, knives or some medicines must see the customer's ID before they sell them. Each restricted item group (or item) gets a minimum age. When the cashier scans a restricted item, the till shows the latest date of birth that is allowed, and one tap records the check on the sale. At **Pay**, the till refuses a restricted line that the sale's check does not cover, with words that say what to do. The app does not ask for or keep a date of birth or an ID number: the sale records the age band that the cashier confirmed. Since 1.2 it also keeps **selling hours**: a restricted group may be sold only at the hours the retailer sets, by store and by day (a store without the licence: no hours), counted on the store's own clock; outside them the scan refuses the item and Pay refuses the line. The app never judges a refund.
 
@@ -20,6 +20,7 @@ What a partner usually changes:
 - **The length of a message:** the till takes at most 140 characters, so keep each sentence within it (`TEXT_MAX`; `plain` cuts a longer one, and `on_check` shortens the item's name first).
 - **The settings record:** `hours_from_utc` and `look_under` on `PP AGE Settings` in `manifest.json` (the retailer's hours from UTC; ask for ID from anyone who looks under that age), and its table `PP AGE Selling Hours`.
 - **How the hours are judged:** `hours_of`, `open_now` and `closed` in `agecheck.py` (for each day the most specific rows win: the store's for that day, the store's every day, every store's for that day, every store's every day; past midnight counts on the next day); the words in `on_scan_closed` and `on_check_closed`.
+- **How long the service waits for a slow site:** `ANSWER_S` in `service/app.py`, in seconds for the scan and the check. Keep each at least 0.8 seconds under that service's `timeout_seconds` in `manifest.json` (a test checks it).
 - **The age:** the field *Customers must be at least this old* on Item Group and on Item, in `custom_fields`.
 - **The sale detail:** `PP AGE ID Checked` in `sale_attributes`.
 - **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there.
@@ -53,6 +54,13 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.0
+
+- **A site that is slow for a moment no longer lets a restricted item go on unchecked.** Each read of the site had 0.45 seconds per wait. When a read took longer, the service gave no answer: the till added the item, or took the payment, and flagged it. The service now waits as long as the till's own limit allows: 2.2 of the scan's 3 seconds and 3.2 of the check's 4 (`ANSWER_S`). It makes all its reads side by side, so the slowest read alone sets the wait. A site slower than that still gets the down answer, in time.
+- A variant's own age and its template's come in one read, where they took two, one after the other.
+- A sale with a very long list of different items (more than about 160) is read in parts: a site refuses a request line over 4,094 bytes, and such a sale went on unchecked.
+- The app's title is now *Age-restricted sales* (it was *Age-restricted sale check*), and its description names no code. Manifest 0.4.0. The two services, the feed registration and the rights are unchanged, so an update asks for no new consent.
 
 ### 1.2.0
 
