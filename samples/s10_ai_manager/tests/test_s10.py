@@ -74,7 +74,8 @@ class Shop(http.server.BaseHTTPRequestHandler):
             like = [v.strip("%").lower() for f, op, v in flt if f == "description"]      # the shop's LIKE, one word
             return self._reply(200, {"data": [dict(p) for p in STATE["promos"].values() if all(w in p["description"].lower() for w in like)]})
         if parts == ["Item Price"]:
-            return self._reply(200, {"data": [dict(p) for p in STATE["prices"].values() if p["item_code"] == next((v for f, _, v in flt if f == "item_code"), None)]})
+            return self._reply(200, {"data": [dict(p) for p in STATE["prices"].values() if all(
+                bool(p.get(f)) == (v == "set") if op == "is" else p.get(f) == v for f, op, v in flt)]})
         if parts == ["Customer"]:
             return self._reply(200, {"data": [{"name": "SECRET-CUSTOMER"}]})
         return self._reply(404, {})
@@ -266,6 +267,19 @@ class T(unittest.TestCase):
         self.assertIn("Nothing was changed", r["answer"])
         self.assertEqual(STATE["promos"]["PROMO-AIRPODS"]["active"], 0)
         self.assertEqual([h[2] for h in HITS if h[0] == "PUT"], ["reader"], "it carried the reader's own key, and the shop said no")
+
+    def test_a_price_made_for_somebody_is_never_the_one_changed(self):
+        theirs = {n: {"name": n, "item_code": "PP-MGR-1", "price_list": "Retail", "price_list_rate": 61.01, "selling": 1, **who}
+                  for n, who in (("IP-2", {"customer": "Acacia Hotel"}), ("IP-3", {"supplier": "Coastal Dairies"}), ("IP-4", {"batch_no": "LOT-7"}))}
+        STATE["prices"].update({n: dict(r) for n, r in theirs.items()})
+        self.assertTrue(self.asst().ask("Change the price of PP-MGR-1 to 120")["wrote"])
+        self.assertEqual({n: r["price_list_rate"] for n, r in STATE["prices"].items()}, {"IP-1": 120.0, "IP-2": 61.01, "IP-3": 61.01, "IP-4": 61.01})
+        for n in ("IP-1", "IP-3", "IP-4"):                # a customer's is the item's only price: nothing is changed
+            del STATE["prices"][n]
+        r = self.asst().ask("Change the price of PP-MGR-1 to 130")
+        self.assertFalse(r["wrote"])
+        self.assertIn("I found 0 selling prices", r["answer"])
+        self.assertEqual(STATE["prices"], {"IP-2": theirs["IP-2"]})
 
     def test_a_price_change_and_switching_a_promotion_off(self):
         a = self.asst()

@@ -38,6 +38,10 @@ Swap `plan` for `apply`, `verify` or `remove`. `remove` retires a store with a b
 
 ## Versions
 
+### 1.0.1
+
+- The script leaves out a price made for one customer, one supplier or one batch. In 1.0.0 it could take such a price for the price list's own and write the file's price on it.
+
 ### 1.0.0
 
 - First version in the kit: fifty stores and three regions rolled out from one file.

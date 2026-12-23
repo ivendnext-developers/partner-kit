@@ -3,7 +3,8 @@ company and writes the number to the retailer's own records. Each pass also keep
 
 Per retailer, each pass (the container: every PP_WATCH seconds, default 30; CitiXsys hosting: each scheduled call):
   1. the retailer's feed (the kit's ``tools/feed_client``), with that retailer's app user key and its own
-     handled-events note (``PP_STATE/<site's hash>/``): a paid sale (``sale.booked``) with plan lines is activated;
+     handled-events note (``PP_STATE/<site's hash>/``): a paid sale, or an order's hand-over, (``sale.booked``) with plan lines is
+     activated. An order is not, nor a change of it: the phone, and its serial number, leave with the hand-over;
   2. the plans' prices: the telecom company's price for THIS retailer's account, written to the retailer's price list
      (``Item Price``) where it differs, so the till sells the plan at that price.
 
@@ -37,16 +38,27 @@ from shop import Duplicate, ShopError  # noqa: E402
 PASS_DEADLINE_S = 25
 
 
-def activate_sale(svc, t, s: dict, sale: str, site: str = "-") -> list[dict]:
-    """Activate every plan line of one paid sale; returns what happened to each. The telecom company's idempotency key is
+def catalogue_of(tel, kept: dict) -> list[dict]:
+    """The telecom company's plans, asked once a pass (``kept``). When it does not answer, each sale of the pass waits."""
+    if "plans" not in kept:
+        try:
+            kept["plans"] = tel.plans()
+        except telecom.TelecomDown as e:
+            kept["plans"] = e
+    if isinstance(kept["plans"], Exception):
+        raise kept["plans"]
+    return kept["plans"]
+
+
+def activate_sale(svc, t, s: dict, sale: str, site: str = "-", kept: dict | None = None) -> list[dict]:
+    """Activate every plan line the customer took with one paid sale or hand-over; returns what happened to each. The telecom company's idempotency key is
     the retailer's site and the sale line, so two retailers' sales of the same name are never one activation, whatever
     way a real telecom company scopes its keys."""
     inv = t.get("POS Invoice", sale)
-    if not inv:
+    if not inv or not plans.handed_over(inv):
         return []
     tel = svc.telecom(s, timeout=float(svc.conf.get("TEL_ACTIVATE_TIMEOUT") or 10))
-    work = plans.activation_work(inv, s, tel.plans() if any(
-        s["plan_group"] and ln.get("item_group") == s["plan_group"] for ln in inv.get("items") or []) else [])
+    work = plans.activation_work(inv, s, catalogue_of(tel, {} if kept is None else kept))
     act, done = f"{svc.prefix} Activation", []
     for w in work:
         row = t.get(act, w["key"])
@@ -85,7 +97,9 @@ def sync_prices(svc, t, s: dict) -> dict:
     ours = {r["name"] for r in t.list("Item", [["item_group", "=", s["plan_group"]]], ["name"])} if s["plan_group"] else set()
     catalogue = [p for p in catalogue if p["code"] in ours]   # only the retailer's plan items: never another price on its list
     codes = [p["code"] for p in catalogue]
-    rows = t.list("Item Price", [["price_list", "=", s["price_list"]], ["item_code", "in", codes]],
+    # the list's own price: one the retailer made for a customer, a supplier or a batch is theirs, and never read or changed
+    rows = t.list("Item Price", [["price_list", "=", s["price_list"]], ["item_code", "in", codes],
+                                 *([f, "is", "not set"] for f in ("customer", "supplier", "batch_no"))],
                   ["name", "item_code", "price_list_rate"]) if codes else []
     current = {r["item_code"]: r for r in rows}
     wrote, refused = 0, 0
@@ -103,9 +117,11 @@ def sync_prices(svc, t, s: dict) -> dict:
 
 
 def handler(svc, t, site: str = "-"):
+    kept: dict = {}
+
     def handle(ev: dict, _db):
         if ev.get("doc_type") == "POS Invoice" and ev.get("event") == "sale.booked":
-            return activate_sale(svc, t, svc.settings(t), ev["doc_name"], site)
+            return activate_sale(svc, t, svc.settings(t), ev["doc_name"], site, kept)
         return None                      # every other event: marked done unread
     return handle
 

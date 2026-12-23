@@ -390,6 +390,68 @@ class AfterPayment(Base):
         self.assertEqual(F.poll(feed, seen, worker.handler(self.svc, t))["handled"], 1)
         self.assertEqual(self.row(A)["status"], "Activated")
 
+    def feed(self, *names):
+        """One pass over the feed: the sales named, each as ``sale.booked`` (the retailer's label for a hand-over too)."""
+        t, feed = self.shop(A), FakeFeed([{"id": n, "doc_type": "POS Invoice", "doc_name": n, "event": "sale.booked"} for n in names])
+        got = F.poll(feed, F.Store(os.path.join(self.tmp, "feed.sqlite")), worker.handler(self.svc, t))
+        return got, {k: r["status"] for k, r in t.db.get("PP TEL Activation", {}).items()}
+
+    def test_an_order_is_activated_once_when_it_is_handed_over(self):
+        t = self.shop(A)
+        paid_sale(t, "ORD-1", serial="", mode="Order")
+        paid_sale(t, "ORD-2", serial="", mode="Order", plan="PP-TEL-M")        # the customer changed the plan: a new order
+        self.assertEqual(self.feed("ORD-1", "ORD-2")[1], {})
+        self.assertEqual(self.tel.activations, {})
+        paid_sale(t, "DLV-1", serial="IMEI-9", mode="Delivery", plan="PP-TEL-M")
+        self.assertEqual(self.feed("DLV-1")[1], {"DLV-1:2": "Activated"})
+        row = self.row(A, "DLV-1:2")
+        self.assertEqual((row["plan"], row["serial_no"], len(self.tel.activations)), ("PP-TEL-M", "IMEI-9", 1))
+
+    def test_a_sale_paid_now_and_collected_later_is_activated_at_the_hand_over(self):
+        t = self.shop(A)
+        paid_sale(t, "POS-1", serial="", line_mode="FulFillment")
+        self.assertEqual(self.feed("POS-1")[1], {})
+        paid_sale(t, "DLV-1", serial="IMEI-9", mode="Delivery")
+        self.assertEqual(self.feed("DLV-1")[1], {"DLV-1:2": "Activated"})
+        self.assertEqual(len(self.tel.activations), 1)
+
+    def test_a_plan_taken_now_goes_on_the_phone_collected_later(self):
+        inv = paid_sale(self.shop(A), "POS-1", serial="")
+        inv["items"][0]["transaction_mode"] = "FulFillment"
+        self.assertEqual(self.feed("POS-1")[1], {"POS-1:2": "Activated"})
+
+    def test_a_plan_sold_while_the_settings_item_group_is_blank_or_wrong_is_activated(self):
+        for i, group in enumerate(("", "Accessories")):
+            with self.subTest(group):
+                self.shop(A).db["PP TEL Settings"]["Default"]["plan_item_group"] = group
+                paid_sale(self.shop(A), f"POS-{i}")
+                self.assertEqual(self.feed(f"POS-{i}")[1][f"POS-{i}:2"], "Activated")
+
+    def test_the_catalogue_is_asked_once_a_pass_and_a_silent_telecom_company_leaves_the_sales_waiting(self):
+        names = [f"POS-{i}" for i in range(5)]
+        for n in names:
+            paid_sale(self.shop(A), n)
+        self.faults(down=True)
+        got, rows = self.feed(*names)
+        self.assertEqual((got["failed"], got["handled"], rows, len(self.tel.calls)), (5, 0, {}, 1))
+        self.faults(down=False)
+        self.tel.calls.clear()
+        got, rows = self.feed(*names)
+        self.assertEqual((got["handled"], len(rows)), (5, 5))
+        self.assertEqual(sum(c["path"] == "/v1/plans" for c in self.tel.calls), 1)
+
+    def test_a_price_made_for_somebody_is_never_moved(self):
+        t, sync = self.shop(A), lambda: worker.sync_prices(self.svc, self.shop(A), self.svc.settings(self.shop(A)))
+        theirs = {f"IP-{f}": t.put("Item Price", f"IP-{f}", item_code="PP-TEL-S", price_list="Standard Selling", price_list_rate=11.0, **{f: "X"})
+                  for f in ("customer", "supplier", "batch_no")}
+        self.assertEqual(sync()["prices_written"], 3)              # the list's own prices are made beside them
+        for f in ("customer", "supplier", "batch_no"):             # one standing last is not taken for the list's own either
+            t.db["Item Price"][f"IP-{f}"] = t.db["Item Price"].pop(f"IP-{f}")
+        self.assertEqual(sync()["prices_written"], 0)
+        self.faults(price_change=50)
+        self.assertEqual(sync()["prices_written"], 3)
+        self.assertEqual({r["price_list_rate"] for n, r in t.db["Item Price"].items() if n in theirs}, {11.0})
+
     def test_the_plans_prices_follow_this_retailers_account(self):
         self.assertEqual(worker.sync_prices(self.svc, self.shop(A), self.svc.settings(self.shop(A)))["prices_written"], 3)
         self.assertEqual(worker.sync_prices(self.svc, self.shop(B), self.svc.settings(self.shop(B)))["prices_written"], 2)

@@ -99,8 +99,8 @@ class Service:
     def __init__(self, conf: dict, store=None, keys=None, apis=api_of, clock=_dt.datetime.utcnow):
         prefix = (conf.get("APR_PREFIX") or "").strip()
         if not prefix:
-            raise SystemExit("set APR_PREFIX: IVENDNEXT APR for Price change approvals, IVENDNEXT APS (with APR_STORES=1) "
-                             "for Price change approvals across stores")
+            raise SystemExit("set APR_PREFIX: IVENDNEXT APR for Price approvals, IVENDNEXT APS (with APR_STORES=1) "
+                             "for Store price requests")
         self.shape = A.Shape(prefix, (conf.get("APR_STORES") or "").strip() == "1")
         self.app, self.keys, self.apis, self.clock = oneshop.value(conf, oneshop.MANY), keys, apis, clock
         if self.app:

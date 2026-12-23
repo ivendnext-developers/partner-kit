@@ -16,6 +16,10 @@ from __future__ import annotations
 from decimal import Decimal
 
 TEXT_MAX, PHONES_MAX = 140, 50
+# A POS Invoice, and each of its lines, says how it was sold (``transaction_mode``). On these the goods are still in the
+# store: an order (and each change of it), a line paid now and collected later, a quotation. The hand-over that follows is
+# a POS Invoice of its own, in mode *Delivery*, with the same lines and the phone's serial number.
+STILL_HERE = ("Order", "FulFillment", "Quotation")
 
 
 def plain(text: str, n: int = TEXT_MAX) -> str:
@@ -123,14 +127,26 @@ def check(ctx: dict, s: dict, offers) -> dict:
 
 # ---- after payment: the activation, and the price list kept in step ------------------------------------------------
 
+def handed_over(invoice: dict) -> list[dict]:
+    """The lines the customer took with this document: none on a return, an order or a quotation. So a plan is activated
+    once: at the sale, or at the hand-over when it was ordered or paid for first."""
+    if int(invoice.get("docstatus") or 0) != 1 or invoice.get("is_return") or invoice.get("transaction_mode") in STILL_HERE:
+        return []
+    return [ln for ln in invoice.get("items") or [] if ln.get("transaction_mode") not in STILL_HERE]
+
+
 def activation_work(invoice: dict, s: dict, catalogue: list[dict]) -> list[dict]:
-    """One piece of work per plan line of a paid sale: the plan, the phone it goes on, and the line's own key."""
-    if int(invoice.get("docstatus") or 0) != 1 or invoice.get("is_return"):
+    """One piece of work per plan line the customer took with this document: the plan, the phone it goes on, and the line's
+    own key. A plan is a line the telecom company's catalogue names, or one in the settings' item group: a sale rung while
+    that group is blank or wrong is activated all the same."""
+    taken = handed_over(invoice)
+    if not taken:
         return []
     items = invoice.get("items") or []
     plans = {p["code"]: p for p in catalogue}
-    wanted = [ln for ln in items if s["plan_group"] and ln.get("item_group") == s["plan_group"]]
-    phones = [ln for ln in items if ln not in wanted]
+    plan_lines = [ln for ln in items if ln.get("item_code") in plans or (s["plan_group"] and ln.get("item_group") == s["plan_group"])]
+    phones = [ln for ln in items if ln not in plan_lines]
+    wanted = [ln for ln in plan_lines if ln in taken]
     # one unit per phone sold, each with its own serial number (a line of 2 carries two, one per line of its serial_no)
     units = [(ln, k) for ln in phones for k in range(int(float(ln.get("qty") or 0)))]
     work = []

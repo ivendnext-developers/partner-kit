@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "applier"))
@@ -60,8 +61,10 @@ class FakeDoor:
         for f in filters:
             field, op, value = f[-3:]
             v = row.get(field)
-            if op not in ("=", ">=", "<", "is"):
+            if op not in ("=", ">=", "<", "is", "in", "not in"):
                 raise AssertionError(f"the stand-in does not answer {op}")
+            if op in ("in", "not in") and ((v or "") in value) != (op == "in"):      # a blank is in no list, as on a site
+                return False
             if op == "is" and bool(v) != (value == "set"):
                 return False
             if op == "=" and not (str(v if v is not None else "") == str(value)):
@@ -115,6 +118,13 @@ class FakeDoor:
         return got
 
     def _rows(self, dt, fields, filters, order, limit):
+        if dt == "POS Invoice" and ["transaction_mode", "=", "Order"] in filters:      # an order's lines, or its own fields
+            line = "items.stock_qty" in fields
+            assert line == any(len(f) == 4 and f[0] == "POS Invoice Item" for f in filters) and not limit
+            assert not any("customer" in f for f in fields)
+            got = [s for s in self.sales if s["doctype"] == dt and self._ok(s, [f[-3:] for f in filters])]
+            got = [{f.split(".")[-1]: s.get(f.split(".")[-1]) for f in fields} for s in got]
+            return got if line else [dict(x) for x in {tuple(g.items()): g for g in got}.values()]
         if dt in ("POS Invoice", "Sales Invoice") and not fields[0].startswith("sum("):
             assert order == "creation desc"
             return self._tax_sales(dt, fields, filters, limit)
@@ -156,6 +166,13 @@ class FakeDoor:
         return dict(self.data[dt][name])
 
     # the test's own hands
+    def sold(self, name, qty, on, mode="Sale", store="Store A", doctype="POS Invoice", item="MILK", **k):
+        """One line of a booked document: a till's sale, order or hand-over (``mode``), or a Desk invoice."""
+        self.sales.append({"doctype": doctype, "name": name, "item_code": item, "stock_qty": qty, "docstatus": 1, "posting_date": on,
+                           "is_return": int(qty < 0), "selling_price_list": "SELL",
+                           **({"transaction_mode": mode, "pos_profile": store} if doctype == "POS Invoice" else {"is_consolidated": 0}), **k})
+        return name
+
     def price(self, plist, rate, frm="2026-01-01", upto=None, uom="Nos", **k):
         self.n += 1
         name = f"p{self.n:03d}"
@@ -232,6 +249,153 @@ class Figures(Base):
         r = self.door.request("Requested", 110.0)
         self.app.handle(r)
         self.assertEqual((self.door.req(r).get("cost"), self.door.req(r).get("margin_pct")), (None, None))
+
+
+class CountedOnce:
+    """What one item sold in four weeks, one kind of sale at a time. ``WANT``: (the store app, the company app)."""
+    D1, D2, D3 = "2026-12-01", "2026-12-03", "2026-12-05"
+    WANT = {"sold": (2, 2), "sold, one returned": (1, 1), "sold before the till wrote modes": (2, 2), "quoted": (0, 0), "waiting": (2, 0),
+            "handed over": (2, 2), "handed over, all returned": (0, 0), "handed over in two visits": (5, 5),
+            "billed by the back office": (2, 2), "changed, waiting": (3, 0), "changed twice, handed over": (4, 4),
+            "changed to another item": (0, 0), "made from a quotation": (2, 0), "cancelled whole": (0, 0),
+            "cancelled in part": (3, 0), "paid now, collected later": (2, 2)}
+
+    def case(self, c):
+        s, d1, d2, d3 = self.door.sold, self.D1, self.D2, self.D3
+        prev, inv = "custom_pos_recall_reference", dict(doctype="Sales Invoice")
+        self.door.sales.clear()
+        if c.startswith("sold"):
+            s("P1", 2, d1, mode=None if "modes" in c else "Sale")
+            if "returned" in c:
+                s("P2", -1, d2, mode="Sale Return")
+            s("ROLL", 2, d1, **inv, is_consolidated=1)
+        elif c == "paid now, collected later":
+            s("P1", 2, d1), s("D1", 2, d2, "Delivery")
+        else:
+            if c in ("quoted", "made from a quotation"):
+                s("Q1", 2, d1, "Quotation")
+            if c != "quoted":
+                s("O1", {"cancelled in part": 5, "handed over in two visits": 5}.get(c, 2), d1, "Order",
+                  **({prev: "Q1"} if "quotation" in c else {}))
+            if c.startswith("handed over"):
+                for i, q in enumerate((2, 3) if "visits" in c else (2,)):          # a hand-over names the order too
+                    s(f"D{i}", q, d2, "Delivery", **{prev: "O1"}), s(f"I{i}", q, d2, **inv)
+                if "returned" in c:
+                    s("R1", -2, d3, "Sale Return", **{prev: "O1"})
+            if c == "billed by the back office":
+                s("I1", 2, d2, **inv)
+            if c.startswith("changed"):
+                s("O2", 3, d2, "Order", **{prev: "O1"}, item="CREAM" if "another" in c else "MILK")
+            if "twice" in c:
+                s("O3", 4, d3, "Order", **{prev: "O2"}), s("D1", 4, d3, "Delivery"), s("I1", 4, d3, **inv)
+            if c.startswith("cancelled"):
+                s("C1", -2, d2, "Order", return_against="O1")
+
+    def test_each_kind_of_sale_counts_once(self):
+        for c, want in self.WANT.items():
+            with self.subTest(c):
+                self.case(c)
+                self.assertEqual(self.app.units({"item": "MILK", "price_list": "SELL", "store": "Store A"}, TODAY), want[self.shape is APR])
+
+
+class CompanyUnits(CountedOnce, Base):
+    def test_another_lists_sales_are_not_counted(self):
+        self.door.sales.clear()
+        self.door.sold("P1", 2, self.D1)
+        self.door.sold("P2", 7, self.D1, selling_price_list="OTHER"), self.door.sold("I2", 7, self.D1, doctype="Sales Invoice", selling_price_list="OTHER")
+        self.assertEqual(self.app.units({"item": "MILK", "price_list": "SELL"}, TODAY), 2)
+
+
+class StoreUnits(CountedOnce, Base):
+    shape = APS
+    REQ = {"item": "MILK", "price_list": "SELL", "store": "Store A"}
+    PREV = "custom_pos_recall_reference"
+
+    def units(self):
+        return self.app.units(self.REQ, TODAY)
+
+    def test_an_order_counts_on_the_day_it_was_first_placed(self):
+        self.door.sales.clear()
+        s = self.door.sold
+        s("O1", 2, "2026-12-08", "Order"), s("O2", 3, TODAY, "Order", **{self.PREV: "O1"})      # changed today: as it stands now
+        self.assertEqual(self.units(), 3)
+        s("X1", 50, "2026-11-01", "Order"), s("X2", 60, "2026-12-01", "Order", **{self.PREV: "X1"}), s("X3", 70, "2026-12-02", "Order", **{self.PREV: "X2"})
+        self.assertEqual(self.units(), 3)                          # placed before the four weeks, changed twice within them
+        s("N1", 9, TODAY, "Order")
+        self.assertEqual(self.units(), 3)                          # placed today: tomorrow's
+
+    def test_a_cancel_comes_off_its_own_order_only(self):
+        self.door.sales.clear()
+        s = self.door.sold
+        s("O1", 5, "2026-12-08", "Order"), s("C1", -5, TODAY, "Order", return_against="O1")
+        s("X1", 40, "2026-11-01", "Order"), s("C2", -40, "2026-12-01", "Order", return_against="X1")   # its order was never counted
+        self.assertEqual(self.units(), 0)
+
+    def test_an_order_with_the_item_on_two_lines_counts_both(self):
+        self.door.sales.clear()
+        self.door.sold("O1", 2, "2026-12-01", "Order"), self.door.sold("O1", 3, "2026-12-01", "Order")
+        self.assertEqual(self.units(), 5)
+
+    def test_another_stores_orders_are_its_own(self):
+        self.door.sales.clear()
+        self.door.sold("O1", 2, "2026-12-01", "Order", store="Store B")
+        self.assertEqual(self.units(), 0)
+
+    def test_hundreds_of_orders_fit_in_an_address(self):
+        self.door.sales.clear()
+        for i in range(400):
+            self.door.sold(f"ACC-PSINV-2026-{i:05d}", 1, "2026-12-01", "Order")
+        for i in range(0, 400, 2):
+            self.door.sold(f"ACC-PSINV-2026-{i + 1000:05d}", 2, "2026-12-02", "Order", **{self.PREV: f"ACC-PSINV-2026-{i:05d}"})
+        longest, rows = [], self.door.rows
+
+        def measured(dt, fields, filters, *a, **k):
+            longest.append(len(urllib.parse.urlencode({"fields": json.dumps(fields), "filters": json.dumps(filters)})))
+            return rows(dt, fields, filters, *a, **k)
+        self.door.rows = measured
+        self.assertEqual(self.units(), 200 + 400)
+        self.assertLess(max(longest), 3500)
+
+
+class LeftBlank(Base):
+    def test_figures_the_site_keeps_as_0_are_not_written_again(self):
+        del self.door.data["Item Price"]["p002"]                    # no cost: the site keeps 0 where nothing is written
+        r = self.door.request("Requested", 110.0, cost=0, margin_pct=0, price_now=0, units_4w=0, margin_change=0)
+        self.assertEqual(self.app.handle(r), "worked out")
+        self.assertEqual((self.door.req(r)["cost"], self.door.req(r)["margin_pct"]), (0, 0))
+        n = len(self.door.writes)
+        self.assertEqual((self.app.handle(r), len(self.door.writes)), ("unchanged", n))
+
+    def test_a_cost_taken_away_blanks_the_margin_it_gave(self):
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["margin_pct"], "36.36")
+        del self.door.data["Item Price"]["p002"]
+        self.assertEqual(self.app.handle(r), "worked out")
+        self.assertIsNone(self.door.req(r)["margin_pct"])
+
+    def test_a_margin_that_cannot_be_worked_out_is_marked_and_a_true_0_is_not(self):
+        flags = {"no_margin": 0, "no_margin_change": 0}
+        read = lambda r: tuple(self.door.req(r).get(k) for k in ("no_margin", "no_margin_change"))      # noqa: E731
+        for why, spoil, want in (("all known", lambda: None, (0, 0)), ("sold at cost", lambda: self.door.price("BUY", 110.0, frm="2026-06-01"), (0, 0)),
+                                 ("no price yet", lambda: self.door.data["Item Price"].pop("p001"), (0, 1)),
+                                 ("no cost either", lambda: [self.door.data["Item Price"].pop(k) for k in list(self.door.data["Item Price"])], (1, 1)),
+                                 ("the tax unread", lambda: self.door.taxed.clear(), (1, 1))):
+            with self.subTest(why):
+                self.setUp()
+                spoil()
+                r = self.door.request("Requested", 110.0, **flags)
+                self.app.handle(r)
+                self.assertEqual(read(r), want)
+                self.assertEqual(self.app.handle(r), "unchanged")
+                r = self.door.request("Approved", 110.0, **flags)          # and it stays so once the price is set
+                self.assertEqual((self.app.handle(r), read(r)[0]), ("set", want[0]))
+
+    def test_a_request_on_an_earlier_version_is_sent_no_mark(self):
+        r = self.door.request("Requested", 110.0)
+        self.app.handle(r)
+        self.assertFalse(set(A.NOT_KNOWN) & set(self.door.req(r)))
+        self.assertEqual(self.app.handle(r), "unchanged")
 
 
 class Applying(Base):
@@ -731,7 +895,8 @@ class Arithmetic(unittest.TestCase):
 
     def test_twelve_and_a_half_is_twelve_fifty(self):
         self.assertTrue(A.same(12.5, "12.50"))
-        self.assertFalse(A.same(0, None))
+        self.assertTrue(A.same(0, None))                  # the site keeps 0 for a figure left blank
+        self.assertFalse(A.same(None, 0))
 
 
 class Hosted(unittest.TestCase):

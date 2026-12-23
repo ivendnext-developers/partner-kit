@@ -1,7 +1,7 @@
 """The price-change applier: what it works out and writes for one request (standard library only, no network).
 
-This is the service of the App library's *Price change approvals* (``ivendnext_apr``) and *Price change approvals across
-stores* (``ivendnext_aps``), which keep the request shape of S14 0.3 (an *Approved* state, then *Price set*). The kit's S14
+This is the service of the App library's *Price approvals* (``ivendnext_apr``) and *Store price requests*
+(``ivendnext_aps``), which keep the request shape of S14 0.3 (an *Approved* state, then *Price set*). The kit's S14
 sample itself sets its price with iVendNext's own approval task since 0.4.0; this folder is for the listed copies, which
 also run on sites where that task does not (v15), and which date a price and count the tills that took it.
 
@@ -12,7 +12,8 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
                              store app, a price below its item group's margin floor, or on a price list another store
                              also sells from, says it goes to head office. The margin and its change are without the
                              tax in the price (``Applier.tax``): the cost has none. Where that tax cannot be read they
-                             are not worked out (the site shows 0) and the request says so, and a group's floor then sends it to head office.
+                             are left blank and the request says so, and a group's floor then sends it to head office. A till
+                             order counts once in the units (``Applier.units``).
   APPROVED (company app),    the price written on its list from the day it takes effect (a new Item Price row; the row
   HEAD OFFICE APPROVED,      in force before ends the day before; a row already dated that day is updated), then the
   STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, on a list another store
@@ -38,6 +39,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import urllib.parse
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 WAIT = "Waiting for head office"
@@ -55,8 +57,16 @@ NO_SALE = "no sale yet shows whether these prices include tax"
 # A sale's own tax rows, one answer row each: no customer's name, no amount
 TAX_ROWS = ["name", "company", "tax_category", "set_warehouse", "taxes.charge_type", "taxes.account_head", "taxes.rate",
             "taxes.included_in_print_rate", "taxes.set_by_item_tax_template"]
+# A till order is several POS Invoices: the order, each change of it (a new order that names the one it replaces; both
+# stay booked), its cancel and its hand-over. What it sold is on the hand-over's, or the back office's, own Sales Invoice.
+NOT_SOLD = ["Order", "Delivery", "Quotation"]
+PREVIOUS = "custom_pos_recall_reference"
+NAMES_BYTES = 2000                 # an ``in`` list is read in parts: a site refuses an address over about 4,000 bytes
 NAMES_SHOWN = 20
 FIGURES = ("price_now", "cost", "margin_pct", "units_4w", "margin_change")
+# A site keeps 0 for a figure left blank, so each of these marks (1: not worked out) hides its figure on the form, from
+# ivendnext_apr 1.2.0 and ivendnext_aps 1.5.0. A request on an earlier version has no such field, and none is written.
+NOT_KNOWN = {"no_margin": "margin_pct", "no_margin_change": "margin_change"}
 PRICE_FIELDS = ["name", "uom", "price_list_rate", "valid_from", "valid_upto", "currency"]
 # A price row marked for one customer, one supplier or one lot never leaves the retailer's site: the read leaves it out. A
 # cost is often one supplier's price, so the cost's read (``COSTS``) keeps suppliers' rows, and asks for no supplier's name.
@@ -88,6 +98,20 @@ def money(v: Decimal | None, places: int = 2) -> str | None:
 
 def day(v) -> str:
     return str(v or "")[:10]
+
+
+def parts(names) -> list[list[str]]:
+    """The names in lists short enough for an address, by their length as sent (an Arabic letter is eight bytes)."""
+    out: list[list[str]] = []
+    size = 0
+    for n in sorted(names):
+        more = len(urllib.parse.quote(json.dumps(n))) + 6
+        if not out or size + more > NAMES_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(n)
+        size += more
+    return out
 
 
 def pct(v: Decimal) -> str:
@@ -155,8 +179,11 @@ def floor_for(group: str, parents: dict[str, str], floors: dict[str, Decimal]) -
 
 
 def same(a, b) -> bool:
-    """One value as the site holds it and as the service would write it: 12.5 and "12.50" are the same price."""
+    """One value as the site holds it and as the service would write it: 12.5 and "12.50" are the same price, and a figure
+    left blank is the 0 the site keeps for it."""
     da, db = D(a), D(b)
+    if da == 0 and b in (None, ""):
+        return True
     if da is not None and db is not None:
         return da == db
     return str(a if a is not None else "") == str(b if b is not None else "")
@@ -333,7 +360,8 @@ class Applier:
 
     def figures(self, req: dict, item: dict, today: str, approved: bool = False) -> tuple[dict, str]:
         """Price now, cost, margin, units in the last four weeks and the margin change at those units, both margins
-        without the tax in the price; and what the request says of that tax ("" when the price holds none)."""
+        without the tax in the price, and which of the two is not known; and what the request says of that tax ("" when
+        the price holds none)."""
         rate = D(req.get("new_rate"))
         plist = req["price_list"]
         currency = (self.door.doc("Price List", plist) or {}).get("currency")
@@ -356,28 +384,70 @@ class Applier:
                 says = f"{UNREAD}: {e}. Check it by hand before you approve."
             if cost is None:                                     # no margin to speak of: the item has no cost
                 says = ""
-        return {"price_now": money(now), "cost": money(cost), "margin_pct": money(margin_pct(net, cost)),
-                "units_4w": money(units, 3) if units is not None else None,
-                "margin_change": money((net - net_now) * units)
-                if (net is not None and net_now is not None and units is not None) else None}, says
+        out = {"price_now": money(now), "cost": money(cost), "margin_pct": money(margin_pct(net, cost)),
+               "units_4w": money(units, 3),
+               "margin_change": money((net - net_now) * units) if net is not None and net_now is not None else None}
+        return out | {k: int(out[f] is None) for k, f in NOT_KNOWN.items() if k in req}, says
 
-    def units(self, req: dict, today: str) -> Decimal | None:
-        """Units of the item sold in the four weeks before ``today``, returns netted: in the store app at the request's
-        store's till; in the company app at every till and invoice selling from the request's price list."""
+    def units(self, req: dict, today: str) -> Decimal:
+        """Units of the item sold in the four weeks before ``today``, returns netted, a till order counted once. In the
+        store app: at the request's store's till, an order on the day it was placed (``ordered``), since a Sales Invoice
+        names no till. In the company app: at every till and on every invoice selling from the request's price list, an
+        order when it is invoiced (its hand-over makes that invoice, or the back office does)."""
         since = str(_dt.date.fromisoformat(today) - _dt.timedelta(days=FOUR_WEEKS))
-        till = [["POS Invoice Item", "item_code", "=", req["item"]], ["docstatus", "=", 1], ["posting_date", ">=", since],
-                ["posting_date", "<", today]]
-        till.append(["pos_profile", "=", req["store"]] if self.shape.stores else ["selling_price_list", "=", req["price_list"]])
-        total = Decimal(0)
-        for r in self.door.rows("POS Invoice", ["sum(`tabPOS Invoice Item`.stock_qty) as qty"], till):
-            total += D(r.get("qty")) or 0
-        if not self.shape.stores:          # a Desk invoice; an invoice a till's day close made is the till's sales again
-            for r in self.door.rows("Sales Invoice", ["sum(`tabSales Invoice Item`.stock_qty) as qty"],
-                                    [["Sales Invoice Item", "item_code", "=", req["item"]], ["docstatus", "=", 1],
-                                     ["posting_date", ">=", since], ["posting_date", "<", today], ["is_consolidated", "=", 0],
-                                     ["selling_price_list", "=", req["price_list"]]]):
-                total += D(r.get("qty")) or 0
-        return total
+        days = [["docstatus", "=", 1], ["posting_date", ">=", since], ["posting_date", "<", today]]
+
+        def sold(dt: str, where: list) -> Decimal:
+            got = self.door.rows(dt, [f"sum(`tab{dt} Item`.stock_qty) as qty"],
+                                 [[f"{dt} Item", "item_code", "=", req["item"]], *days, *where])
+            return sum((D(r.get("qty")) or Decimal(0) for r in got), Decimal(0))
+
+        till = [["transaction_mode", "not in", NOT_SOLD]]
+        if self.shape.stores:
+            return sold("POS Invoice", [*till, ["pos_profile", "=", req["store"]]]) + self.ordered(req, since, today)
+        plist = [["selling_price_list", "=", req["price_list"]]]       # an invoice a till's day close made is its sales again
+        return sold("POS Invoice", till + plist) + sold("Sales Invoice", [["is_consolidated", "=", 0], *plist])
+
+    def ordered(self, req: dict, since: str, today: str) -> Decimal:
+        """Units of the item on the orders placed at the request's store's till in those days, each order once: as it stands
+        now, on the day it was first placed, less what was cancelled. An order changed or cancelled today is read too."""
+        def orders(fields: list, where: list) -> list[dict]:
+            return self.door.rows("POS Invoice", fields, [["docstatus", "=", 1], ["transaction_mode", "=", "Order"], *where])
+
+        def named(fields: list, field: str, names, *where) -> list[dict]:
+            return [r for part in parts(names) for r in orders(fields, [[field, "in", part], ["is_return", "=", 0], *where])]
+
+        units: dict[str, Decimal] = {}
+        placed: dict[str, str] = {}
+        before: dict[str, str] = {}                      # the order one replaced (or its quotation) -> the order as it is now
+        cancelled: list[tuple[str, Decimal]] = []
+        for r in orders(["name", "posting_date", PREVIOUS, "is_return", "return_against", "items.stock_qty"],
+                        [["POS Invoice Item", "item_code", "=", req["item"]], ["pos_profile", "=", req["store"]],
+                         ["posting_date", ">=", since]]):
+            qty = D(r.get("stock_qty")) or Decimal(0)
+            if int(r.get("is_return") or 0):
+                cancelled.append((r.get("return_against") or "", qty))
+                continue
+            units[r["name"]] = units.get(r["name"], Decimal(0)) + qty
+            placed[r["name"]] = day(r.get("posting_date"))
+            if r.get(PREVIOUS):
+                before[r[PREVIOUS]] = r["name"]
+        # a later order took its place, with or without this item (its day keeps the site from reading every sale ever rung)
+        for r in named([PREVIOUS], PREVIOUS, units, ["posting_date", ">=", since]):
+            units.pop(r[PREVIOUS], None)
+        before = {old: now for old, now in before.items() if now in units}
+        while before:                                    # back to the day each was first placed
+            earlier = {}
+            for r in named(["name", "posting_date", PREVIOUS], "name", before):
+                now = before[r["name"]]
+                placed[now] = day(r.get("posting_date"))
+                if r.get(PREVIOUS):
+                    earlier[r[PREVIOUS]] = now
+            before = earlier
+        for order, qty in cancelled:                     # below 0
+            if order in units:
+                units[order] += qty
+        return sum((q for n, q in units.items() if since <= placed[n] < today), Decimal(0))
 
     def below_floor(self, req: dict, item: dict, figures: dict) -> str | None:
         """Why a store's yes is not enough (store app only): a margin below the floor, or a change beyond the limit."""

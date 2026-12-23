@@ -1,6 +1,6 @@
 # S52: Phone plans (`pp_tel`)
 
-This app lets a phone retailer sell mobile plans from a telecom company at its tills, with the phone. Each retailer has a separate account with the telecom company. The cashier scans the phone and presses **Plans** to see the plans that fit it, with their prices. The cashier adds the chosen plan as a separate item, priced from the retailer's price list, which your service keeps in sync with the telecom company's prices. At Pay, the check confirms the plan with the telecom company. After payment, the app activates the plan and writes its number back to a row under the sale.
+This app lets a phone retailer sell mobile plans from a telecom company at its tills, with the phone. Each retailer has a separate account with the telecom company. The cashier scans the phone and presses **Plans** to see the plans that fit it, with their prices. The cashier adds the chosen plan as a separate item, priced from the retailer's price list, which your service keeps in sync with the telecom company's prices. At Pay, the check confirms the plan with the telecom company. After payment, the app activates the plan and writes its number back to a row under the sale. A plan on an order, or paid for now and collected later, is activated once, when the till hands the goods over.
 
 **Industries:** Electronics and phones
 
@@ -52,7 +52,18 @@ python3 standin/telecom_api.py
 - Add a plan as a separate line and press Checkout; the till confirms it with the telecom company.
 - Close the till day when you are done.
 
+## Limits to tell the customer
+
+- An order that the back office delivers with a delivery note, with no hand-over at a till, activates nothing: the store activates that plan with the telecom company itself.
+- The check at Pay knows a plan by the settings' item group. While that group is blank or wrong, a plan is sold without being confirmed, and still activated after payment.
+
 ## Versions
+
+### 0.3.0
+
+- **An order activates its plan once.** Before, the plan was activated when the order was placed, again for each change of it, and again at the hand-over; the telecom company may bill each one. Now it is activated with the document the customer takes the goods on (`handed_over` in `service/plans.py`). Hand over any order whose plan 0.2.0 already activated before you deploy this version, or it is activated once more.
+- **A plan sold while the settings name no item group, or another one, is activated.** Before, it was sold and never activated, and nothing said so. The service now knows a plan by the telecom company's own list too, which it asks once a pass.
+- The price sync leaves a price made for one customer, one supplier or one batch alone. Before, it could take such a price for the list's own and change it.
 
 ### 0.2.0
 

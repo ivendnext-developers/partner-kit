@@ -91,7 +91,7 @@ What was checked (the store, the competitor, the item, their price and the two t
 ## What it does not do
 
 - It changes no iVendNext Handheld screen: *Competitor prices* is the app's own page, framed under **Apps**.
-- It writes no price: changing a price stays *Price change approvals* or the retailer's own Item Price.
+- It writes no price: changing a price stays *Price approvals* or the retailer's own Item Price.
 - It does not collect prices from competitors' websites: a partner's data service writes those as checks.
 - It does not read a phone's camera: a handheld's scanner, a code typed, or a name searched.
 

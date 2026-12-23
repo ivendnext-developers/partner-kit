@@ -148,7 +148,9 @@ class Reader:
             "POS Profile": {r["name"]: r for r in shop.list("POS Profile", [["name", "like", like]],
                                                            ["name", "warehouse", "selling_price_list", "print_format", "company", "disabled"])},
         }
-        ips = shop.list("Item Price", [["price_list", "like", like]], ["name", "item_code", "price_list", "price_list_rate"])
+        # a price made for one customer, one supplier or one batch is the retailer's own: never read, changed or removed here
+        ips = shop.list("Item Price", [["price_list", "like", like], ["customer", "is", "not set"], ["supplier", "is", "not set"],
+                                       ["batch_no", "is", "not set"]], ["name", "item_code", "price_list", "price_list_rate"])
         self.has["Item Price"], self.dup_prices = {}, []
         for r in ips:                       # a second row for the same item and list is not the first one's business: it is named
             key = f"{r['price_list']} / {r['item_code']}"
