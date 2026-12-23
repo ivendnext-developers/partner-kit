@@ -733,7 +733,7 @@ class Worklist(unittest.TestCase):
         return {r["batch"]: (r["price"].split(" until")[0], r["action"]) for r in self.doc()["near"]}
 
     def test_w8_a_price_made_for_one_customer_never_leaves_the_site_and_is_not_the_lots(self):
-        """A lot one customer has a price for read *Marked down*, where everyone else pays the full price."""
+        """A lot one customer has a price for read *Marked down*, though nobody had marked it down."""
         self.price(5, customer="Weaverbird Clinic")
         self.assertEqual(self.near(), {"PARA-A": ("", "To check"), "TRAM-X": ("", "To check")})
         self.assertEqual(self.shop.received, [])

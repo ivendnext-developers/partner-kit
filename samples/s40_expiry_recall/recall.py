@@ -368,8 +368,8 @@ ACTIONS = ("", "To check", "Marked down", "Returned to supplier", "Moved to quar
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
-# the read of the lots' prices asks for the shop's general rows alone: a price made for one customer or one supplier stays on
-# the site, and is not the lot's price for everyone else
+# the read of the lots' prices asks for the retailer's general rows alone: a price made for one customer or one supplier stays on
+# the site, and is not the lot's own price
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"]]
 
 
