@@ -95,6 +95,7 @@ ROUTES = {"/icp/payer": ("payer", "payer"),
           "/icp/press/billback": ("billback", "desk_action")}
 NOW = ("payer", "claims", "file", "remit", "ready", "settle", "billback")      # the subscriptions this version installs
 DOOR_METHOD = "/api/method/ivendnext_mpos.api.v1.payer_bill_back"
+DETAILS_METHOD = "/api/method/ivendnext_mpos.api.v1.get_item_details"
 # What the payer door stores for a sale and its lines (payer.md §4b; a return's give-back, §4c): on the sale's payer
 # record, which the sale names in LINK; each record line names its sale line by position (``line``, the line's idx).
 # A payer service reads the sale through the event feed, then its record.
@@ -112,6 +113,15 @@ LINE_DETAIL = "POS Invoice Transaction Item Attribute"     # that table's record
 SALE_FIELDS = ["name", LINK, "is_return", "posting_date", "set_warehouse", "customer"]
 ITEM_FIELDS = ["idx", "name", "item_code", "barcode", "qty", "uom", "warehouse", "pos_invoice_item"]
 DETAIL_FIELDS = ["row_no_ref", "transaction_item_attribute", "attribute_value"]
+# and of the records behind it: each is asked for by its fields, so who made it (a person's sign-in name) stays in the store
+PAYER_FIELDS = ["name", "title", "customer", "active", "valid_from", "valid_to", "needs_member_number", "needs_card_serial",
+                "needs_prescription", "needs_gtin", "needs_dose_frequency"]
+PLAN_FIELDS = ["name", "title", "payer", "active", "valid_from", "valid_to", "price_list", "covers", "formulary", "copay_percent",
+               "invoice_upper_limit", "max_patient_amount", "discount_order", "copay_order", "no_partial_refund", "promotions_apply"]
+MEMBER_FIELDS = ["name", "customer", "plan", "active", "valid_from", "valid_to", "member_number", "card_serial", "policy_number"]
+FORMULARY_FIELDS = ["idx", "item_code", "item_group", "covered", "extra_pay", "max_qty"]
+RECORD_FIELDS = [DOOR[k] for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber", "prescriber_licence", "journal")]
+RECORD_LINES = ["idx", "line"] + [DOOR[k] for k in ("line_payer", "line_patient", "line_qty", "line_gtin", "line_back")]
 NO_END = "9999-12-31"   # a cover with no end date: the door takes a date
 SALES = {"sale.booked": "POS Invoice", "return.booked": "POS Invoice", "invoice.booked": "Sales Invoice"}
 
@@ -204,6 +214,14 @@ class ShopApi:
         return (self._call(url, key, "POST", f"/api/method/ivendnext_mpos.api.feed.{call}", body=body) or {}).get(
             "message") or {}
 
+    def line_price(self, url, key, ask):
+        """iVendNext's own price of one line on a price list: its *item details*, the read Desk's form makes as a line is
+        entered. It writes nothing; sent as a POST, so the customer it names is in no address."""
+        out = self._call(url, key, "POST", DETAILS_METHOD, body={"args": ask}).get("message")
+        if not isinstance(out, dict):
+            raise ShopUnreadable("the shop's answer is not a line's details")
+        return out.get("price_list_rate")
+
     def bill_back(self, url, key, body):
         """The payer door's bill-back (payer.md §4c). None when the shop's POS app has no such door yet."""
         out = self._call(url, key, "POST", DOOR_METHOD, body=body, missing=True, refusal=True)
@@ -221,6 +239,30 @@ def _refusal(err) -> str:
     finally:
         err.close()
     return str(text or "The payer door refused it.")[:REFUSAL_MAX]
+
+
+def picks(rows, line, stock_unit) -> tuple:
+    """The price the engine takes for a line of an item's ``rows`` in force, or None: up to release 26.12.0, and from
+    release 27.1.0. Both take the line's own unit before the stock unit (its price times the line's conversion factor), this
+    customer's own before everyone's, then the newest *Valid From*, and pass over a price whose *Packing Unit* the quantity does
+    not fit. From 27.1.0 this customer's own price in the stock unit also comes before everyone's in the line's.
+    The order is made here, not by one on the read: a store keeps an empty *Customer* in two ways, which its order tells
+    apart and the engine does not."""
+    rows = sorted(rows, key=lambda r: (bool(r.get("customer")), r.get("valid_from") or "", r.get("uom") or ""), reverse=True)
+    unit, qty, factor = line.get("uom"), C.D(line.get("qty")) or C.Decimal(1), C.D(line.get("conversion_factor")) or C.Decimal(1)
+
+    def first(some, q):
+        return next((r for r in some if not C.D(r.get("packing_unit")) or q % C.D(r["packing_unit"]) == 0), None)
+
+    def rate(r):
+        return None if r is None else C.D(r.get("price_list_rate")) * (1 if not unit or r.get("uom") == unit else factor)
+    in_unit = [r for r in rows if not unit or r.get("uom") in (None, "", unit)]
+    in_stock = [r for r in rows if r.get("uom") in (None, "", stock_unit)]
+    was = now = first(in_unit, qty) if in_unit else next(iter(in_stock), None)     # with none in its unit, packing is not asked
+    if in_unit and unit != stock_unit and not (was or {}).get("customer"):
+        own = first(in_stock, qty * factor)
+        now = own if own and own.get("customer") else was
+    return rate(was), rate(now)
 
 
 class Service:
@@ -271,6 +313,26 @@ class Service:
         self._late()
         return self.api.get_one(shop["url"], shop["key"], doctype, name) if name else None
 
+    def _fields(self, shop, doctype, name, fields, table="", of=()) -> dict | None:
+        """The named fields of one record, and of its rows in ``table`` in their order, or None. An empty field is left out, as
+        in a record read on its own."""
+        rows = self._list(shop, doctype, [*fields, *(f"{table}.{f} as line_{f}" for f in of)], [["name", "=", name]]) if name else []
+        if not rows:
+            return None
+        out = {f: rows[0][f] for f in fields if rows[0].get(f) is not None}
+        if table:
+            out[table] = sorted(({f: r.get(f"line_{f}") for f in of} for r in rows if r.get("line_idx")), key=lambda r: r["idx"])
+        return out
+
+    def payer(self, shop, name):
+        return self._fields(shop, self.dt("Payer"), name, PAYER_FIELDS)
+
+    def plan(self, shop, name):
+        return self._fields(shop, self.dt("Plan"), name, PLAN_FIELDS)
+
+    def member(self, shop, name):
+        return self._fields(shop, self.dt("Member"), name, MEMBER_FIELDS)
+
     def today(self) -> str:
         return datetime.date.fromtimestamp(self.now()).isoformat()
 
@@ -293,8 +355,8 @@ class Service:
                                                          "valid_to", "active"], [["customer", "=", customer]])
         out = []
         for m in members:
-            plan = self._one(shop, self.dt("Plan"), m.get("plan"))
-            payer = self._one(shop, self.dt("Payer"), (plan or {}).get("payer"))
+            plan = self.plan(shop, m.get("plan"))
+            payer = self.payer(shop, (plan or {}).get("payer"))
             if not (plan and payer and all(C._in_force(r, today) for r in (m, plan, payer))) or \
                     not payer.get("customer") or payer["customer"] == customer or \
                     not self.billable(shop, payer["customer"]):
@@ -334,16 +396,16 @@ class Service:
         if sum(l["amount_minor"] for l in lines) != body["total_minor"]:
             raise ValueError("the lines do not add up to the sale's total")
         body = dict(body, date=body.get("date") or self.today())
-        member = self._one(shop, self.dt("Member"), body.get("member"))
+        member = self.member(shop, body.get("member"))
         if member and member.get("customer") != customer:
             member = None                                   # a member reference of another customer is no cover
-        plan = self._one(shop, self.dt("Plan"), (member or {}).get("plan"))
-        payer = self._one(shop, self.dt("Payer"), (plan or {}).get("payer"))
+        plan = self.plan(shop, (member or {}).get("plan"))
+        payer = self.payer(shop, (plan or {}).get("payer"))
         if plan:
-            form = self._one(shop, self.dt("Formulary"), plan.get("formulary"))
+            form = self._fields(shop, self.dt("Formulary"), plan.get("formulary"), ["name"], "rows", FORMULARY_FIELDS)
             plan = dict(plan, formulary=(form or {}).get("rows") or [])
             if plan.get("price_list"):
-                plan["currency"] = (self._one(shop, "Price List", plan["price_list"]) or {}).get("currency")
+                plan["currency"] = (self._fields(shop, "Price List", plan["price_list"], ["currency"]) or {}).get("currency")
             codes = sorted({str(l.get("item_code")) for l in lines if l.get("item_code")})
             missing_groups = [c for c in codes if not any(l.get("item_code") == c and l.get("item_group")
                                                           for l in lines)]
@@ -358,43 +420,47 @@ class Service:
 
     def list_prices(self, shop, plan, lines, today, customer) -> dict:
         """{line_id: that line's price on the plan's list today, or None}: read from the list itself, never from the
-        line. A row counts for a line only as the engine applies it: in force today, and in the line's unit, or else in
-        the item's stock unit times the line's conversion factor, or in no unit. Of several, the one the engine takes:
-        this customer's own, then the newest *Valid From*. The choice is made here, not by an order on the read: a store
-        keeps an empty *Customer* in two ways, which its order tells apart and the engine does not. The site is asked only
-        for the rows for everyone and this sale's own customer's: a price for another customer, a supplier or a batch (a
-        batch's own price is not the list's) never leaves it."""
+        line. The plan pays a line whose price is above 0. Of an item's prices in force the engine takes one (``picks``), and
+        from release 27.1.0 not always the one it took before: where one of the two is above 0 and the other is not,
+        iVendNext is asked for its own price of the line, so the answer is right on the release the store runs. The list is
+        read only for the rows for everyone and this sale's own customer's: a price for another customer, a supplier or a
+        batch (a batch's own price is not the list's) never leaves the store."""
         codes = sorted({str(l.get("item_code")) for l in lines if l.get("item_code")})
         stock = {r["name"]: r.get("stock_uom") for r in self._among(shop, "Item", ["name", "stock_uom"], "name", codes)}
-        rows = self._among(shop, "Item Price", ["item_code", "uom", "customer", "price_list_rate", "valid_from", "valid_upto"],
+        rows = self._among(shop, "Item Price", ["item_code", "uom", "customer", "price_list_rate", "packing_unit", "valid_from", "valid_upto"],
                            "item_code", codes, ["price_list", "=", plan["price_list"]], ["customer", "in", ["", customer]],
                            ["supplier", "is", "not set"], ["batch_no", "is", "not set"])
-        out = {}
+        rows = [r for r in rows if (r.get("valid_from") or "") <= today and (not r.get("valid_upto") or r["valid_upto"] >= today)]
+        out, apart = {}, []
         for l in lines:
-            best = None
-            for r in rows:
-                if r["item_code"] != l.get("item_code") or \
-                        (r.get("valid_from") and r["valid_from"] > today) or \
-                        (r.get("valid_upto") and r["valid_upto"] < today):
-                    continue
-                rate = C.D(r.get("price_list_rate"))
-                if not r.get("uom") or not l.get("uom") or r["uom"] == l["uom"]:
-                    fits = 1
-                elif r["uom"] == stock.get(l.get("item_code")):
-                    fits, rate = 0, rate * (C.D(l.get("conversion_factor")) or C.Decimal(1))
-                else:
-                    continue                                 # another unit, neither the line's nor the stock unit
-                rank = (fits, bool(r.get("customer")), r.get("valid_from") or "", r.get("uom") or "")
-                if best is None or rank > best[0]:
-                    best = (rank, rate)
-            out[l.get("line_id")] = None if best is None else best[1]
+            unit = stock.get(l.get("item_code"))
+            was, now = picks([r for r in rows if r["item_code"] == l.get("item_code")], l, unit)
+            out[l.get("line_id")] = now
+            if ((was or 0) > 0) != ((now or 0) > 0):
+                apart.append((l, unit, was, now))
+        t0 = getattr(self.local, "t0", None)
+
+        def settle(one):
+            (l, unit, was, now), self.local.t0 = one, t0            # each thread keeps the call's own time
+            self._late()
+            got = self.api.line_price(shop["url"], shop["key"], {
+                "doctype": "POS Invoice", "company": "-", "customer": customer, "item_code": l["item_code"], "qty": l.get("qty") or 1,
+                "uom": l.get("uom"), "stock_uom": unit, "conversion_factor": l.get("conversion_factor") or 1, "transaction_date": today,
+                "price_list": plan["price_list"], "selling_price_list": plan["price_list"], "currency": plan.get("currency"),
+                "price_list_currency": plan.get("currency"), "plc_conversion_rate": 1, "conversion_rate": 1,
+                "ignore_conversion_rate": 1, "price_list_uom_dependant": 0, "ignore_pricing_rule": 1})
+            # compared with the price above 0, not with 0: a store may have an item at 0 answered from its default list
+            pays, not_paid = (now, was) if (now or 0) > 0 else (was, now)
+            return l.get("line_id"), pays if abs(C.D(got) - pays) * 1000 < pays else not_paid
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            out.update(pool.map(settle, apart))
         return out
 
     # ── claims from booked sales (the event feed) ────────────────────────────
 
     def record(self, shop, doc: dict | None) -> dict:
         """The payer record a sale names (payer.md §4b), or {} for a sale no payer pays."""
-        return (self._one(shop, RECORD, doc.get(LINK)) if doc and doc.get(LINK) else None) or {}
+        return self._fields(shop, RECORD, (doc or {}).get(LINK), RECORD_FIELDS, "lines", RECORD_LINES) or {}
 
     def payer_sale(self, doc: dict, doctype: str, rec: dict) -> dict | None:
         """The door's record of a sale (payer.md §4b), from the sale and its payer record, or None when no payer leg
@@ -511,8 +577,8 @@ class Service:
                 "returns": "\n".join(filter(None, [claim.get("returns"), name])),
                 "lines": K.rows(claim["lines"])})
             return "reduced"
-        payer = self._one(shop, self.dt("Payer"), sale["payer"]) or {}
-        member = self._one(shop, self.dt("Member"), sale["member"]) or {}
+        payer = self.payer(shop, sale["payer"]) or {}
+        member = self.member(shop, sale["member"]) or {}
         claim = K.build_claim(sale, payer, member)
         doc = {k: v for k, v in claim.items() if k != "name"}
         doc["lines"] = [{k: l.get(k) for k in K.LINE_FIELDS} for l in claim["lines"]]
@@ -532,7 +598,7 @@ class Service:
         Ready claims the file already holds: the next press finds them by the file itself and marks them, and makes no
         second file of them."""
         t0, claim = time.monotonic(), self.dt("Claim")
-        payer = self._one(shop, self.dt("Payer"), payer_name)
+        payer = self.payer(shop, payer_name)
         if not payer:
             raise ValueError("no such payer")
         claims = self.not_sent(shop, payer_name)
@@ -826,7 +892,7 @@ class Service:
             return wrong
         if to == K.PAID and c["status"] != K.SHORT:
             return {"text": "Only a short-paid claim is settled as it stands.", "level": "warning"}
-        payer = self._one(shop, self.dt("Payer"), c.get("payer")) or {}
+        payer = self.payer(shop, c.get("payer")) or {}
         try:
             K.move(c, to, payer=payer)
         except ValueError as e:

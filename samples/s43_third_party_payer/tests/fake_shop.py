@@ -1,9 +1,10 @@
 """A stand-in shop for S43's service tests: the records the service reads and writes behind the same calls as
-``service/app.py``'s ``ShopApi`` (``get_list``, ``get_one``, ``insert``, ``update``, ``feed``, ``bill_back``). Filters
+``service/app.py``'s ``ShopApi`` (``get_list``, ``get_one``, ``insert``, ``update``, ``feed``, ``line_price``, ``bill_back``). Filters
 are the shapes the service sends: ``[field, "=" | "in" | "!=" | "like" | ">=" | "is", value]``, or the same after a child table; a
 blank in an ``in`` list also finds a field never set, as the store's read does. ``sent`` keeps every row a list read answered. An insert whose name exists answers the shop's
 duplicate. ``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down); ``door`` False makes
-``bill_back`` answer as a POS app with no payer door; ``refuse`` makes the door refuse it in those words."""
+``bill_back`` answer as a POS app with no payer door; ``refuse`` makes the door refuse it in those words; ``release`` is
+the release whose price ``line_price`` answers."""
 
 from __future__ import annotations
 
@@ -34,13 +35,16 @@ class FakeShop:
         self.done: set = set()
         self.failed: list = []
         self.billed: list = []
+        self.asked: list = []
         self.fail = False
         self.door = True
         self.refuse = None
+        self.release = "26.12.0"
+        self.default_list = {}
         self.seq = itertools.count(1)
 
     def add(self, doctype, **rec):
-        self.tables.setdefault(doctype, []).append(dict({"modified": "2026-10-23 11:00:00.000000"}, **copy.deepcopy(rec)))
+        self.tables.setdefault(doctype, []).append(dict({"modified": "2026-10-23 11:00:00.000000", "owner": "mary@store.example"}, **copy.deepcopy(rec)))
         return rec
 
     def rows(self, doctype):
@@ -133,6 +137,36 @@ class FakeShop:
             return {"done": len(body["ids"])}
         self.failed.append(body)
         return {}
+
+    def line_price(self, url, key, ask):
+        """iVendNext's own price of a line, written from its code of each release (``release``), not from the service's: the
+        rows in the line's unit, the first whose packing unit the quantity fits; with none, the stock unit's first; from 27.1.0
+        a customer's own in the stock unit before everyone's. ``default_list`` {item: price}: a store that falls back to its
+        default list answers that where the price is 0 or none."""
+        self._down(("price", ask["item_code"], ask["uom"]))
+        self.asked.append(copy.deepcopy(ask))
+        day, me, qty, factor = ask["transaction_date"], ask["customer"], ask["qty"], ask["conversion_factor"]
+
+        def found(unit):
+            some = [r for r in self.rows("Item Price") if r["item_code"] == ask["item_code"] and r["price_list"] == ask["price_list"]
+                    and (r.get("uom") or "") in ("", unit) and not r.get("batch_no") and not r.get("supplier")
+                    and (r.get("customer") or "") in ("", me) and (r.get("valid_from") or "2000-01-01") <= day <= (r.get("valid_upto") or "2500-12-31")]
+            for f in ("uom", "valid_from", "customer"):
+                some.sort(key=lambda r: r.get(f) or "", reverse=True)
+            return some
+
+        def fitting(some, n):
+            return [r for r in some if not r.get("packing_unit") or n % r["packing_unit"] == 0][:1]
+        take = found(ask["uom"])
+        if take:
+            take = fitting(take, qty)
+            if self.release == "27.1.0" and not (take and take[0].get("customer")) and ask["uom"] != ask["stock_uom"]:
+                own = fitting(found(ask["stock_uom"]), qty * factor)
+                take = own if own and own[0].get("customer") else take
+        else:
+            take = found(ask["stock_uom"])[:1]
+        price = None if not take else take[0]["price_list_rate"] * (1 if take[0].get("uom") == ask["uom"] else factor)
+        return price or self.default_list.get(ask["item_code"], price)
 
     def bill_back(self, url, key, body):
         self._down(("bill_back", body.get("claim_ref")))
