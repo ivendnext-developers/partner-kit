@@ -76,7 +76,7 @@ The till refuses in words, with **nothing added to the sale**, never a partial a
 ## What is coming
 
 - **Keys declared from data:** a System Manager adds the Retail Remote App Key record manually (step 6), or your manifest declares it (`remote_keys`: `recipes/manifest.md`). A key your manifest declares is on every store's till from the install, under the install's one consent.
-- **Shipped since:** a check before tender that may allow, refuse with a reason, or ask the cashier, before payment: a separate door ([the till guard recipe](till_guard.md), `samples/s23_till_guard/`).
+- **Shipped since:** a check before tender that may allow, refuse with a reason, or ask the cashier, before payment: a separate door ([the checkout limits recipe](till_guard.md), `samples/s23_till_guard/`).
 
 ## Technical notes
 

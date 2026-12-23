@@ -129,7 +129,7 @@ def bump_middle(v: str) -> str:
 class Part:
     sample: str                 # s23_till_guard
     folder: pathlib.Path        # the sample's folder in the kit
-    title: str                  # Till guard rules
+    title: str                  # Checkout limits
     tag: str                    # tgr
     tagged: bool                # names carry the tag (an app of several samples, or an added sample)
     prefix: str                 # the sample's names' prefix in the app: ACME HK TGR (or ACME HK untagged)

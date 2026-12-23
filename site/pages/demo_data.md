@@ -150,7 +150,7 @@ Ashgrove & Vane is a fashion and footwear chain with stores in New York (SoHo), 
 | Imogen Harte | `imogen` | `imogen.harte@ashgrove-vane.example` | Back office, Desk |
 | Everett Lowry | `everett` | `everett.lowry@ashgrove-vane.example` | Owner, Desk |
 
-Its apps: alterations, sell-through by size, click and collect, refund rules, till guard rules. Load takes about 20 minutes; Remove 7 to 8 minutes.
+Its apps: alterations, sell-through by size, click and collect, refund rules, checkout limits. Load takes about 20 minutes; Remove 7 to 8 minutes.
 
 ## Grocery and supermarkets
 
@@ -244,7 +244,11 @@ Larkspur Lane Thrift is a thrift and resale chain with stores in Columbus and Da
 | Priyanka Sandoval | `priyanka` | `priyanka.sandoval@larkspur-lane.example` | Accounts user, Desk |
 | Hollis Beaumont | `hollis` | `hollis.beaumont@larkspur-lane.example` | Accounts manager, Desk |
 
+<<<<<<< HEAD
 Its apps: donation intake, consignment payouts, coupon rules, till guard rules, refund rules, price approvals, lucky draw, post-sale feedback. Load takes about 4 minutes; Remove about 2 minutes.
+=======
+Its apps: donation intake, consignment payouts, coupon rules, checkout limits, refund rules, price change approvals, lucky draw, post-sale feedback. Load takes about 4 minutes; Remove about 2 minutes.
+>>>>>>> origin/main
 
 ## Distribution and warehousing
 
