@@ -132,9 +132,9 @@ class Calls(Base):
         self.assertEqual((out["lines"][1]["payer_share_minor"], out["lines"][1]["patient_share_minor"]), (0, 18000))
 
     def test_a_list_row_counts_only_as_the_engine_applies_it(self):
-        # the plan's list carries the item only in another unit, for another customer, or for a batch: not listed
+        # the plan's list carries the item only in another unit, for another customer, for a supplier, or for a batch: not listed
         para = {"item_code": "PHD-PARA-500", "price_list": "Generic Insurer Prices", "price_list_rate": 25}
-        for extra in ({"uom": "Box"}, {"customer": "C9"}, {"batch_no": "LOT-1"}):
+        for extra in ({"uom": "Box"}, {"customer": "C9"}, {"supplier": "S9"}, {"batch_no": "LOT-1"}):
             self.shop.tables["Item Price"] = [dict({"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices",
                                                     "price_list_rate": 120}, **extra), dict(para)]
             out = self.coverage()[1]
@@ -143,6 +143,28 @@ class Calls(Base):
         self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices",
                                            "price_list_rate": 120, "customer": "C1"}]
         self.assertEqual(self.coverage(lines=[dict(LINES[0])])[1]["answer"], "cover")   # this customer's own row
+
+    def test_a_price_for_another_customer_a_supplier_or_a_batch_never_leaves_the_store(self):
+        """What one payer sale receives of the list: the rows for everyone and this customer's own, and no name on them."""
+        plain = self.coverage()[1]                              # the ordinary day: general rows alone
+        self.shop.sent.clear()
+        for i, extra in enumerate(({"customer": "C1"}, {"customer": "C9"}, {"supplier": "S9"}, {"batch_no": "LOT-1"},
+                                   {"customer": "C9", "batch_no": "LOT-1"}, {"valid_from": "2026-10-24"},
+                                   {"customer": "C9", "valid_from": "2026-10-24"})):
+            self.shop.add("Item Price", item_code="PHD-AMOX-500", price_list="Generic Insurer Prices", uom="Nos",
+                          price_list_rate=200 + i, **extra)
+        self.assertEqual(self.coverage()[1], plain)             # and no figure moves
+        got = [r for doctype, r in self.shop.sent if doctype == "Item Price"]
+        self.assertEqual(sorted(r["price_list_rate"] for r in got), [25, 120, 200, 205])
+        self.assertEqual({k for r in got for k in r}, {"item_code", "uom", "price_list_rate", "valid_from", "valid_upto"})
+
+    def test_a_price_that_starts_later_lists_the_item_from_its_day(self):
+        self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices", "uom": "Nos",
+                                           "price_list_rate": 120, "valid_from": "2026-10-24"},
+                                          {"item_code": "PHD-PARA-500", "price_list": "Generic Insurer Prices", "uom": "Nos",
+                                           "price_list_rate": 25}]
+        self.assertEqual([self.coverage(date=day)[1]["lines"][0]["reason"] for day in ("2026-10-23", "2026-10-24")],
+                         ["not_on_list", None])
 
     def test_two_lines_of_one_item_in_two_units_are_judged_each_on_its_own_unit(self):
         self.shop.tables["Item Price"] = [{"item_code": "PHD-AMOX-500", "price_list": "Generic Insurer Prices",
@@ -1684,6 +1706,8 @@ class AsTheyStand(Base):
         svc.payer_legs(shop, [{"event": "sale.booked", "doc_type": "POS Invoice", "doc_name": c["sale"]} for c in claims])
         svc.not_sent(shop, "NORTHGATE HEALTH INSURANCE")
         svc.list_prices(shop, {"price_list": "A price list"}, [{"item_code": f"MEDICINE-{i:06d}"} for i in range(200)], "2026-12-22", "C1")
+        long = "\u0635" * 140                                    # the longest names a store can give, each letter eight bytes as sent
+        svc.list_prices(shop, {"price_list": long}, [{"item_code": f"MEDICINE-{i:06d}"} for i in range(200)], "2026-12-22", long)
         self.assertGreater(len(sent), 20)
         self.assertLess(max(map(len, sent)), 4094)
 

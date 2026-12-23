@@ -82,7 +82,8 @@ FILE_MOST = 300         # claims in one file: what a press can read and write be
 BILLED = ", already billed to the customer: check it"     # said first: only a person can put that right
 SAID_MAX = 230          # *Match*'s answer, which the door cuts at 280 characters
 WRITTEN = ("status", "received", "rejection_reason", "returns", "resubmissions")    # what *Match* writes on a claim, in one save
-NAMES_BYTES = 2800      # names asked for in one list read, as they travel in the address: a store refuses a longer line
+NAMES_BYTES = 2800      # names asked for in one list read, as they travel in the address, or fewer where the rest of
+ADDRESS_MOST = 3900     # the address leaves less room: a store refuses a line over 4,094 bytes
 LINES_MAX = 200
 #        route                   (secret key, point)
 ROUTES = {"/icp/payer": ("payer", "payer"),
@@ -132,12 +133,12 @@ def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str
     return "" if hmac.compare_digest(want, sig.encode()) else "the signature does not match"
 
 
-def parts(names) -> list[list[str]]:
-    """The names, in lists that each fit one read's address (``NAMES_BYTES``)."""
-    out, size = [], NAMES_BYTES + 1
+def parts(names, room=NAMES_BYTES) -> list[list[str]]:
+    """The names, in lists that each fit one read's address (``room`` bytes as sent)."""
+    out, size = [], room + 1
     for n in sorted(names):
         b = len(urllib.parse.quote_plus(json.dumps(n) + ", "))
-        if size + b > NAMES_BYTES:
+        if size + b > room:
             out, size = out + [[]], 0
         out[-1].append(n)
         size += b
@@ -255,8 +256,10 @@ class Service:
     def _among(self, shop, doctype, fields, field, names, *more) -> list:
         """``_list`` where ``field`` is one of ``names``, in as many reads as their length needs."""
         self._late()
+        rest = len(urllib.parse.urlencode({"fields": json.dumps(fields), "filters": json.dumps([[field, "in", []], *more])}))
         with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
-            got = list(pool.map(lambda some: self._list(shop, doctype, fields, [[field, "in", some], *more]), parts(names)))
+            got = list(pool.map(lambda some: self._list(shop, doctype, fields, [[field, "in", some], *more]),
+                                parts(names, min(NAMES_BYTES, ADDRESS_MOST - rest))))
         return [r for rows in got for r in rows]
 
     def _one(self, shop, doctype, name):
@@ -350,20 +353,20 @@ class Service:
 
     def list_prices(self, shop, plan, lines, today, customer) -> dict:
         """{line_id: that line's price on the plan's list today, or None}: read from the list itself, never from the
-        line. A row counts for a line only as the engine applies it: in force today, for no other customer, for no
-        batch (a batch's own price is not the list's), and in the line's unit, or else in the item's stock unit times
-        the line's conversion factor, or in no unit."""
+        line. A row counts for a line only as the engine applies it: in force today, and in the line's unit, or else in
+        the item's stock unit times the line's conversion factor, or in no unit. The site is asked only for the rows
+        for everyone and this sale's own customer's: a price for another customer, a supplier or a batch (a batch's own
+        price is not the list's) never leaves it."""
         codes = sorted({str(l.get("item_code")) for l in lines if l.get("item_code")})
         stock = {r["name"]: r.get("stock_uom") for r in self._among(shop, "Item", ["name", "stock_uom"], "name", codes)}
-        rows = self._among(shop, "Item Price", ["item_code", "uom", "customer", "batch_no", "price_list_rate",
-                                                "valid_from", "valid_upto"],
-                           "item_code", codes, ["price_list", "=", plan["price_list"]])
+        rows = self._among(shop, "Item Price", ["item_code", "uom", "price_list_rate", "valid_from", "valid_upto"],
+                           "item_code", codes, ["price_list", "=", plan["price_list"]], ["customer", "in", ["", customer]],
+                           ["supplier", "is", "not set"], ["batch_no", "is", "not set"])
         out = {}
         for l in lines:
             best = None
             for r in rows:
-                if r["item_code"] != l.get("item_code") or r.get("batch_no") or \
-                        (r.get("customer") and r["customer"] != customer) or \
+                if r["item_code"] != l.get("item_code") or \
                         (r.get("valid_from") and r["valid_from"] > today) or \
                         (r.get("valid_upto") and r["valid_upto"] < today):
                     continue
