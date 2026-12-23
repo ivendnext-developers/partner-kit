@@ -3,8 +3,10 @@ sums), the workflow's mark, and the stock count's own rules the app leans on. It
 its own, as the site does. It enforces no rights and no steps: a test site does (the recipe's *Try it*)."""
 
 import datetime
+import functools
 import os
 import sys
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
@@ -15,8 +17,18 @@ import ccp  # noqa: E402
 SR, ROW = "Stock Reconciliation", "Stock Reconciliation Item"
 
 
+def alone(call):
+    """One call at a time, as a database serves them: the service works on several stores at once."""
+    @functools.wraps(call)
+    def run(self, *a, **k):
+        with self.lock:
+            return call(self, *a, **k)
+    return run
+
+
 class Shop:
     def __init__(self, now):
+        self.lock = threading.RLock()
         self.now = now                       # the service's clock: a function giving the time
         self.docs, self.n = {}, 0
         self.zone, self.first_day = "Asia/Kolkata", "Monday"
@@ -83,6 +95,7 @@ class Shop:
             have = str(have or "")
         return {"=": have == v, "!=": have != v, ">": have > v, "<": have < v, ">=": have >= v, "<=": have <= v}[op]
 
+    @alone
     def rows(self, doctype, fields, filters, order_by="", limit=0, group_by="", start=0):
         self._call("GET", doctype)
         kids = self.tables.get(doctype, {})
@@ -127,6 +140,7 @@ class Shop:
             got = list(groups.values())
         return got[start:start + limit] if limit else got[start:]
 
+    @alone
     def doc(self, doctype, name):
         self._call("GET", doctype)
         if doctype == "System Settings":
@@ -135,6 +149,7 @@ class Shop:
         return {k: [{a: b for a, b in row.items() if b not in (None, "")} for row in v] if isinstance(v, list) else v
                 for k, v in d.items() if v not in (None, "")}
 
+    @alone
     def insert(self, doctype, body):
         self._call("POST", doctype)
         self.n += 1
@@ -159,11 +174,13 @@ class Shop:
         self.all(doctype)[d["name"]] = d
         return dict(d)
 
+    @alone
     def update(self, doctype, name, body):
         self._call("PUT", doctype)
         self.all(doctype)[name].update(body)
         return dict(self.all(doctype)[name])
 
+    @alone
     def delete(self, doctype, name):
         self._call("DELETE", doctype)
         assert doctype == SR and self.all(SR)[name]["docstatus"] == 0 and self.all(SR)[name].get(ccp.field("list"))
