@@ -15,7 +15,7 @@ writes anything: the service writes the payout itself, with its own API key and 
 
 **A supplier as consignor** (1.2.0): a consignor may name a Supplier and take *Cost per unit sold* terms instead of *Share of
 the sale*. Its line is then paid at the agreed cost, the supplier's buying Item Price for the item in the item's stock unit
-and the company's currency, valid on the sale's date (the latest *Valid from* wins), times the units sold in the stock unit
+and the company's currency, valid on the sale's date (the price for one unit; of those the latest *Valid from* wins), times the units sold in the stock unit
 (``stock_qty``); a return's units are negative. The sale line's tax (``tax_amount``, in the company's currency) is shown
 beside each line and is never part of what is owed. Terms left blank are a share, as before.
 
@@ -200,8 +200,10 @@ def cost_amount(qty: Decimal, unit_cost: Decimal) -> Decimal:
 
 def cost_on(prices: list[dict], day: datetime.date, uom: str, currency: str) -> tuple[Decimal | None, str]:
     """(the agreed cost per stock unit on ``day``, or None and why). ``prices``: the supplier's buying Item Prices for one
-    item. A price counts in the item's stock unit (or with no unit) and in the company's currency, valid on the day;
-    the latest *Valid from* wins, as the site's own price lookup does. Two prices from the same day that differ: none."""
+    item. A price counts in the item's stock unit (or with no unit) and in the company's currency, valid on the day.
+    **What one unit costs** (1.6.1): a price with no *Packing Unit* above 1 comes first, as the site's own price lookup
+    takes it for one unit, and of those the latest *Valid from*. A price by the pack counts only on a day with no
+    price for one unit, and then the smallest pack's. Two that differ, for the same pack and from the same day: none."""
     valid, other_money = [], False
     for p in prices:
         start, end = date_of(p.get("valid_from")), date_of(p.get("valid_upto"))
@@ -213,7 +215,8 @@ def cost_on(prices: list[dict], day: datetime.date, uom: str, currency: str) -> 
         if currency and p.get("currency") and p.get("currency") != currency:
             other_money = True
             continue
-        valid.append((start or datetime.date.min, rate))
+        pack = money(p.get("packing_unit") or 0) or 0
+        valid.append(((-pack if pack > 1 else 0, start or datetime.date.min), rate))
     if not valid:
         return None, "currency" if other_money else "none"
     top = max(s for s, _ in valid)
@@ -297,6 +300,8 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
             uom = (items.get(code) or {}).get("stock_uom") or ""
             priced = date_of(ln.get("origin_date")) or date_of(head.get("origin_date")) or day
             unit_cost, why = cost_on(prices.get(code) or [], priced, uom, currency)
+            if money(ln.get("paid_cost")):      # a return takes back what its sale was paid at, whatever the price is now
+                unit_cost = money(ln["paid_cost"])
             if units is None or unit_cost is None:
                 missing.append((code, priced, uom, why))
                 continue
@@ -350,13 +355,13 @@ def _no_cost(missing: list[tuple], supplier: str, currency: str) -> str:
     code, day, uom, why = rows[0]
     unit = f" per {uom}" if uom else ""
     if why == "two":
-        return (f"Item {code} has two different buying prices from {supplier} from the same day, valid on {day.isoformat()}. "
-                f"Keep one (Item Price), then work the payout out again.")
+        return (f"Item {code} has two different buying prices from {supplier} from the same day, valid on {day.isoformat()}, "
+                f"with the same Packing Unit. Keep one of the two (Item Price), then work the payout out again.")
     if why == "currency":
         return (f"Item {code}'s buying price from {supplier} on {day.isoformat()} is not in {currency}, the company's "
                 f"currency. Add one in {currency}{unit} (Item Price), then work the payout out again.")
     return (f"Item {code} sold on {day.isoformat()} has no buying price from {supplier}{unit} that day: the agreed cost. "
-            f"Add it (Item Price, Buying, supplier {supplier}, valid from on or before that day), then work the payout "
+            f"Add it (Item Price, Buying, supplier {supplier}, no Batch No, valid from on or before that day), then work the payout "
             f"out again.")
 
 

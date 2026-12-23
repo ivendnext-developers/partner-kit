@@ -23,9 +23,9 @@ from test_service import CONF, ITEM, body, shop, signed  # noqa: E402
 DAY = datetime.date
 
 
-def price(item, rate, start=None, end=None, supplier="SUP-1", uom="Nos", currency="USD", buying=1):
+def price(item, rate, start=None, end=None, supplier="SUP-1", uom="Nos", currency="USD", buying=1, pack=0, lot=None):
     return {"item_code": item, "price_list_rate": rate, "valid_from": start, "valid_upto": end, "supplier": supplier,
-            "uom": uom, "currency": currency, "buying": buying}
+            "uom": uom, "currency": currency, "buying": buying, "packing_unit": pack, "batch_no": lot}
 
 
 class CostOn(unittest.TestCase):
@@ -49,6 +49,28 @@ class CostOn(unittest.TestCase):
         self.assertEqual(consign.cost_on(ps, DAY(2026, 10, 2), "Nos", "USD"), (None, "two"))
         ps = [price("A", 5, "2026-10-01"), price("A", 5, "2026-10-01")]       # the same cost twice is one cost
         self.assertEqual(consign.cost_on(ps, DAY(2026, 10, 2), "Nos", "USD"), (D(5), ""))
+
+    # 1.6.1: a price by the pack (Packing Unit) is never one unit's cost while the supplier has a price for one
+    def test_the_price_each_comes_before_a_newer_one_by_the_ten(self):
+        ps = [price("A", 10, "2026-01-01"), price("A", 8, "2026-11-01", pack=10)]
+        for some in (ps, ps[::-1]):
+            self.assertEqual(consign.cost_on(some, DAY(2026, 12, 10), "Nos", "USD"), (D(10), ""))
+
+    def test_a_price_each_and_one_by_the_ten_from_one_day_are_no_contradiction(self):
+        ps = [price("A", 10, "2026-11-01"), price("A", 8, "2026-11-01", pack=10)]
+        self.assertEqual(consign.cost_on(ps, DAY(2026, 12, 10), "Nos", "USD"), (D(10), ""))
+
+    def test_a_price_by_the_pack_counts_where_it_is_the_only_one_that_day(self):
+        self.assertEqual(consign.cost_on([price("A", 8, "2026-11-01", pack=10)], DAY(2026, 12, 10), "Nos", "USD"), (D(8), ""))
+        ps = [price("A", 10, "2026-01-01", "2026-10-31"), price("A", 8, "2026-11-01", pack=10)]
+        self.assertEqual(consign.cost_on(ps, DAY(2026, 12, 10), "Nos", "USD"), (D(8), ""))
+        self.assertEqual(consign.cost_on(ps, DAY(2026, 10, 10), "Nos", "USD"), (D(10), ""))
+        ps = [price("A", 8, "2026-11-01", pack=10), price("A", 7, "2026-12-01", pack=20)]      # the smallest pack's, whichever is newer
+        self.assertEqual(consign.cost_on(ps, DAY(2026, 12, 10), "Nos", "USD"), (D(8), ""))
+
+    def test_a_packing_unit_of_one_is_a_price_each(self):
+        ps = [price("A", 10, "2026-01-01"), price("A", 9, "2026-11-01", pack=1)]
+        self.assertEqual(consign.cost_on(ps, DAY(2026, 12, 10), "Nos", "USD"), (D(9), ""))
 
     def test_cost_amount_to_the_cent_half_away_from_zero(self):
         self.assertEqual(consign.cost_amount(D("3"), D("1.005")), D("3.02"))
@@ -160,8 +182,8 @@ class SupplierService(unittest.TestCase):
         code, out = self.press()
         self.assertEqual(out["message"]["level"], "warning")
         self.assertEqual(out["message"]["body"], "Item BREAD sold on 2026-10-05 has no buying price from SUP-1 per Nos "
-                         "that day: the agreed cost. Add it (Item Price, Buying, supplier SUP-1, valid from on or before "
-                         "that day), then work the payout out again.")
+                         "that day: the agreed cost. Add it (Item Price, Buying, supplier SUP-1, no Batch No, valid from on "
+                         "or before that day), then work the payout out again.")
         self.assertEqual(self.s.payouts["SUP-P-1"]["lines"], [])
 
     def test_cost_terms_need_the_supplier(self):
@@ -313,6 +335,7 @@ class SupplierFolds(unittest.TestCase):
         self.s.prices.append(price("MILK", 0.95, "2026-10-10"))
         out = self.press()[1]["message"]["body"]
         self.assertTrue(out.startswith("Item MILK has two different buying prices from SUP-1 from the same day"), out)
+        self.assertIn("with the same Packing Unit. Keep one of the two", out)
         self.s.prices = [price("MILK", 0.8, "2026-09-01", currency="EUR"), price("BREAD", 1.1, "2026-09-01")]
         out = self.press()[1]["message"]["body"]
         self.assertEqual(out, "Item MILK's buying price from SUP-1 on 2026-10-05 is not in USD, the company's currency. "
@@ -321,6 +344,77 @@ class SupplierFolds(unittest.TestCase):
         out = self.press()[1]["message"]["body"]
         self.assertTrue(out.startswith("2 items have no single buying price from SUP-1 in USD on the day they sold: "
                                        "MILK on 2026-10-05, BREAD on 2026-10-05."), out)
+
+
+class PackCosts(unittest.TestCase):
+    """1.6.1. Jam at 10.00 each since January, 8.00 each by the ten since November,
+    6.00 for one lot since December; 14 sold one at a time in December. Owed: 140.00."""
+
+    def setUp(self):
+        self.s = shop()
+        self.s.consignors["S1"] = {"share": None, "since": "2026-01-01", "terms": consign.COST_TERMS, "supplier": "SUP-1"}
+        self.s.items.append({"name": "JAM", "item_name": "Fig jam", "stock_uom": "Nos", ITEM + "consignor": "S1"})
+        self.each, self.ten = price("JAM", 10, "2026-01-01"), price("JAM", 8, "2026-11-01", pack=10)
+        self.lot = price("JAM", 6, "2026-12-01", lot="JAM-L1")
+        self.s.sale("POS Invoice", "J-1", [("j1", "JAM", 280.0)], day="2026-12-05", qty=14)
+        self.s.payout("P-1", consignor="S1", up_to="2026-12-31")
+        self.svc = app.Service(CONF, self.s)
+
+    def tearDown(self):
+        consign.use_prefix("PP CSG")
+
+    def press(self, sub="work", name="P-1"):
+        raw = body(name)
+        return self.svc.handle("POST", f"/csg/{sub}", signed(raw, CONF[f"PP_{sub.upper()}_SECRET"]), raw)[1]["message"]["body"]
+
+    def owed(self, *prices, name="P-1"):
+        self.s.prices = list(prices)
+        self.press(name=name)
+        return [(r["unit_cost"], r["payout"]) for r in self.s.payouts[name]["lines"]]
+
+    def test_every_mix_of_prices_pays_the_price_each(self):
+        both_one_day = dict(self.ten, valid_from="2026-01-01")
+        for prices in ((self.each,), (self.each, self.ten), (self.ten, self.each), (self.each, both_one_day),
+                       (self.each, self.lot), (self.each, self.ten, self.lot)):
+            with self.subTest(prices=[(p["price_list_rate"], p["packing_unit"]) for p in prices]):
+                self.assertEqual(self.owed(*prices), [(10.0, 140.0)])
+        self.assertEqual(self.owed(self.ten), [(8.0, 112.0)])                   # the only one there is
+
+    def test_a_lots_own_price_stays_on_the_site(self):
+        self.s.prices = [self.lot]
+        self.assertTrue(self.press().startswith("Item JAM sold on 2026-12-05 has no buying price from SUP-1 per Nos that day"))
+
+    def test_a_payout_paid_too_little_is_cancelled_and_worked_out_again(self):
+        """What the guide says to do: 112.00 was paid by 1.6.0; *Cancel* it, work out a new one, and pay the difference."""
+        self.paid_low()
+        day = datetime.date.today().isoformat()
+        self.s.payout("P-2", consignor="S1", up_to="2026-12-31")
+        self.assertIn("Nothing", self.press(name="P-2"))                               # never changed by itself
+        self.assertEqual(self.s.payouts["P-2"]["lines"], [])
+        self.s.payouts["P-1"].update(workflow_state=consign.CANCELLED, modified=day + " 10:00:00")
+        self.press(name="P-2")
+        self.assertEqual([(r["unit_cost"], r["payout"]) for r in self.s.payouts["P-2"]["lines"]], [(10.0, 140.0)])
+
+
+    def paid_low(self):
+        """P-1 as 1.6.0 paid it: 14 at 8.00."""
+        day = datetime.date.today().isoformat()
+        self.s.prices = [self.each, self.ten]
+        self.press()
+        self.s.payouts["P-1"]["lines"][0].update(unit_cost=8.0, payout=112.0)
+        self.s.payouts["P-1"].update(workflow_state=consign.PAID, payout_total=112.0, paid_with="Cash", paid_on=day,
+                                     lines_paid=1, settled_to=(datetime.date.today() - datetime.timedelta(days=1)).isoformat(),
+                                     modified=day + " 09:00:00")
+
+    def test_a_return_takes_back_what_its_sale_was_paid_at(self):
+        self.paid_low()
+        self.s.sale("POS Invoice", "J-R", [("jr", "JAM", -280.0)], day="2026-12-20", is_return=1, qty=14, return_against="J-1")
+        self.s.payout("P-2", consignor="S1", up_to="2026-12-31")
+        self.press(name="P-2")
+        self.assertEqual([(r["unit_cost"], r["payout"]) for r in self.s.payouts["P-2"]["lines"]], [(8.0, -112.0)])    # never -140.00
+        self.s.payouts["P-1"].update(workflow_state=consign.CANCELLED)      # put right: the sale and its return at the right cost
+        self.press(name="P-2")
+        self.assertEqual([(r["unit_cost"], r["payout"]) for r in self.s.payouts["P-2"]["lines"]], [(10.0, 140.0), (10.0, -140.0)])
 
 
 class ThriftUnchanged(unittest.TestCase):
