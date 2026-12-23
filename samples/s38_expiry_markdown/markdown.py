@@ -21,13 +21,20 @@ import base64
 import datetime
 import hashlib
 import hmac
+import json
 import time
+import urllib.parse
 from decimal import ROUND_FLOOR, Decimal
 
 PREFIX = "PP EXM"
 DAYS, PCT = ("pp_exm_days_1", "pp_exm_days_2"), ("pp_exm_pct_1", "pp_exm_pct_2")
 SKEW_S = 300             # a request stamped further than this from our clock is refused (a replay window, not a clock)
 MOST_LOTS = 100          # the Desk action's own limit for a list press
+# every read of a price asks for the shop's general rows alone, a lot's own among them: a price made for one customer or one
+# supplier stays on the site
+GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"]]
+NAMES_BYTES, LISTS_BYTES = 2000, 1000     # an `in` list's names, and its price lists, AS SENT: a site refuses an address over
+                                          # 4,094 bytes
 
 
 def use_prefix(prefix: str):
@@ -73,6 +80,19 @@ def lots_of(body: dict) -> list[str]:
 def _whole(v) -> int | None:
     """A whole number the shop typed, or None (blank, 0 counts as a value only for days)."""
     return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def chunks(names, most: int) -> list[list]:
+    """``names`` in groups that stay under ``most`` bytes as an address carries them (a quote is three bytes there)."""
+    out, size = [], 0
+    for n in names:
+        more = len(urllib.parse.quote_plus(json.dumps(n) + ", "))
+        if not out or size + more > most:
+            out.append([])
+            size = 0
+        out[-1].append(n)
+        size += more
+    return out
 
 
 def steps_of(row: dict) -> list[tuple[int, float]]:
@@ -168,12 +188,12 @@ def _key(row: dict) -> tuple:
 
 
 def base_rows(rows: list[dict], item: str, today: datetime.date) -> dict:
-    """The item's own prices on the list, valid today, for no particular customer or supplier: ``{(uom, packing unit):
-    row}``, the latest ``valid_from`` of each."""
+    """The item's own prices on the list, valid today: ``{(uom, packing unit): row}``, the latest ``valid_from`` of each.
+    ``rows`` are general ones (``GENERAL``): no customer's and no supplier's price is among them."""
     out = {}
     for r in rows:
-        if r.get("item_code") != item or not _blank(r.get("batch_no")) or not _blank(r.get("customer")) \
-                or not _blank(r.get("supplier")) or not isinstance(r.get("price_list_rate"), (int, float)):
+        if r.get("item_code") != item or not _blank(r.get("batch_no")) \
+                or not isinstance(r.get("price_list_rate"), (int, float)):
             continue
         frm, upto = date_of(r.get("valid_from")), date_of(r.get("valid_upto"))
         if (frm and frm > today) or (upto and upto < today):
@@ -273,8 +293,8 @@ def _sync(lot: dict, mine: list[dict], base: dict, prices: dict, upto: str, note
             writes.append(("create", dict(want, item_code=lot["item"], price_list=price_list, uom=k[0],
                                           packing_unit=k[1], batch_no=lot["name"], valid_from=today.isoformat())))
             continue
-        # the shop's price lookup takes the newest valid_from first and the lot only after it (``get_item_price``), so a
-        # lot's row older than the item's own row is never read: move it to today with the new price
+        # release 26.12.0's price lookup takes a lot's row before the item's own, whichever is newer; an earlier one took the
+        # newest valid_from first, so a lot's row older than the item's own is moved to today with the new price
         older = (date_of(r.get("valid_from")) or datetime.date.min) < (date_of(base[k].get("valid_from")) or datetime.date.min)
         if older or any(r.get(f) != v for f, v in want.items()):
             writes.append(("update", r, dict(want, valid_from=today.isoformat(), modified=r.get("modified"))))
@@ -376,7 +396,8 @@ def answer(outcomes: dict, done: int, total: int, swept: int = 0, shown=(), curr
     rate, valid_upto, unit)``). ``refresh`` reloads the list or the lot."""
     parts = [w.format(_n(outcomes[k], one, many)) for k, w, one, many in WORDS if outcomes.get(k)]
     if done < total:
-        parts.insert(0, f"Did {done} of {total} lots. Press Mark down again for the rest.")
+        parts.insert(0, f"Did {done} of {total} lots. Press Mark down again for the rest." if done else
+                     "Some prices are written, not all. Press Mark down again to finish.")     # one lot, many price lists
     if swept:
         parts.append(f"Removed {_n(swept, 'expired markdown', 'expired markdowns')}.")
     lines = price_lines(shown, currency, exponent) + due_lines(waiting)   # the prices first: they are what the press did

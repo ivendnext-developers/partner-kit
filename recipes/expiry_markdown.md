@@ -59,17 +59,18 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
 
 5. **Write the service** (`samples/s38_expiry_markdown/markdown.py` and `service/app.py`, standard library). For each press:
    - check the signature (the subscription's secret);
-   - read these with the app's user, one list read each (`GET /api/resource/<type>?fields=…&filters=…&limit_page_length=0`):
+   - read these with the app's user, as list reads (`GET /api/resource/<type>?fields=…&filters=…&limit_page_length=0`):
      - the settings record *Default*;
      - its price list (a selling list that is switched on) and the list's currency (its smallest unit);
      - the ticked lots (`item`, `expiry_date`, `batch_qty`, `disabled`) and their items' groups;
      - the item group tree with the steps (`lft`, `rgt`);
-     - the other selling price lists that are switched on in the same currency, and those items' prices on all of them;
+     - the other selling price lists that are switched on in the same currency, and those items' prices on all of them. Ask for general rows alone: *Customer* and *Supplier* not set, at the read (`GENERAL` in `markdown.py`). A row that your service drops has already left the retailer's site. Do not filter on the lot: you need those rows too;
+     - cut a long list of names into several reads: a site refuses an address over 4,094 bytes (`chunks` in `markdown.py`);
    - for each lot: the days left (the retailer's day); the steps of its group or the nearest group above with any; the step reached (the one with the fewest days the lot has reached); the item's price valid today for any customer, per unit;
-   - a lot with a price the retailer typed (no note of yours): leave it and say so;
+   - a lot with a price the retailer typed for everyone (no note of yours): leave it and say so. A price for the lot made for one customer is not one: your service never reads it, it stays as it is, and the lot is marked down for everyone else;
    - a lot past its date, with no stock, outside every step, or whose item has no price: delete your row for it, if any;
    - otherwise write the lot's row (`POST /api/resource/Item Price` with `batch_no`, `price_list_rate`, `valid_from` today, `valid_upto` the expiry date and your `note`), or change your row when the step moved (`PUT` with the row's `modified` as read). Write nothing when it is already right. Do the same on each other selling list in that currency that prices the item, from that list's price, and take your row off a list that no longer prices it;
-   - stop starting new lots after 6 seconds (iVendNext waits 10). Then delete up to 20 of your rows whose date has passed, anywhere. Answer `{"refresh": true, "message": …}` with a count for each outcome and each marked lot's price now, in the item's stock unit, until its expiry date (whole lines only, within the 280 characters; the rest counted). The person who pressed then sees what the lot rings at.
+   - stop writing after 5 seconds (iVendNext waits 10) and say how many lots are left; a lot has one write a selling list that prices it, so at a chain with a list a store one lot may need more than one press. Then delete up to 20 of your rows whose date has passed, anywhere (ask for general rows here too). Answer `{"refresh": true, "message": …}` with a count for each outcome and each marked lot's price now, in the item's stock unit, until its expiry date (whole lines only, within the 280 characters; the rest counted). The person who pressed then sees what the lot rings at.
 
 6. **Check it** before it reaches a retailer: `python3 tools/check/check.py samples/s38_expiry_markdown` (iVendNext's checker and its install's two extra refusals).
 
@@ -102,15 +103,14 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
 - **Lot-tracked items only.** An item with no lots has no expiry date.
 - **The till offline.** While any lot on the site has a lot price (expired ones included), the retailer's tills do not sell a lot-tracked item offline. The till's offline price list has no lot in it, so the till refuses the line rather than promise one price and book another. The next press removes expired prices, up to 20 a press; the tills sell lots offline again from their next start once none is left.
 - **Before the till prices the line,** the item's tile and a scan can show another lot's price; the line and the receipt carry the right one.
-- **A line from several lots** is priced once; scan each lot's label. **A customer with a customer price** pays it on a scanned lot, not the markdown.
-- **A newer item price.** A new price for the item, or one dated to start later, takes the markdown off a scanned lot label from that day until the next press, which moves the lot's price to it.
+- **A line from several lots** is priced once; scan each lot's label. **A customer with a price of their own**, for the item or for the lot, pays it on a scanned lot, not the markdown. On an item's barcode iVendNext picks the lot and every customer pays the lot's markdown: scan the lot's label for such a customer. A price list kept for one customer or payer is a selling list like the others: your service reads its prices and marks lots down on it.
 - **A price you edit on the app's row** (its note starts with the app's prefix) is the app's again at the next press: write a different note to keep it.
 - **Which lot rings.** A scanned lot label names its lot. An item's barcode lets iVendNext pick the lot (Stock Settings *Pick Serial / Batch Based On*): with *Expiry*, the lot nearest its date sells first.
 - **Regulated prices.** Put steps only on item groups whose every item may be sold below its price: a group below takes its parent's steps, and a step of 0 is no step, so a group of price-regulated medicines must not sit under one with steps.
 - **The first press.** After the first press, restart the tills (or sign them in again) before they go offline: a till started before any lot had a lot price keeps selling lots offline at the item's price, above the markdown on the label. After the first press on version 1.1.2 of the sample (which marks down the other selling lists too), restart each store's tills again, so their offline price check knows the new lot prices.
 - **No answer in time.** If the service does not answer in time, some lots may already be marked down: press again, and a repeat writes nothing.
 - **One set of steps per item group,** one price list per site in the settings; every other selling list in its currency that prices the item is marked down from that list's price; up to 100 lots a press.
-- **A list's price changed.** A lot already marked down keeps the price made from the list's old price until the next press: after you change a list's price, press Mark down again on lots already marked down.
+- **A price changed.** A lot already marked down keeps the price made from the item's old price until the next press, also when a new price starts on a later day: press Mark down again on lots already marked down.
 - **Removing the app** leaves the lot prices it wrote. Delete them first (Item Price filtered on *Note*); nothing removes them after, and while they exist the tills do not sell lot-tracked items offline.
 
 ## Technical notes
@@ -118,7 +118,7 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
 ### What the service sends and writes
 
 - **Each press sends** the ticked lots' names, items and expiry dates, the pressing user (an e-mail address) and the language. The consent the System Manager reads lists exactly these.
-- **The service reads** the settings, the price list and its currency, the other selling lists in that currency, the lots, their items' groups, the item group tree and those items' prices on those lists, **and writes** each lot's Item Price. It keeps nothing of a press. A hosted copy keeps each retailer's press secret and the app user's API key, which the retailer's site hands over, until the retailer removes the app.
+- **The service reads** the settings, the price list and its currency, the other selling lists in that currency, the lots, their items' groups, the item group tree and those items' general prices on those lists, **and writes** each lot's Item Price. It never asks for a price made for one customer or one supplier. It keeps nothing of a press. A hosted copy keeps each retailer's press secret and the app user's API key, which the retailer's site hands over, until the retailer removes the app.
 - **The rounding** is down, to the currency's digits from its number format (`#,###.##` → 2, `#,###.###` → 3, `#,###` → 0; the yen counts 100 sen and shows none), so the customer never pays more than the step promises at that grain. The rounding is to the currency's digits (its number format); a site whose currency precision is set to fewer digits rounds the line again, which can add up to half of its smallest unit.
 - **The service never overwrites** an edit saved meanwhile: an update carries the row's `modified` as read, and iVendNext refuses a stale one (`TimestampMismatchError`); the answer asks for another press. Two presses that create the same lot's row at once: iVendNext refuses the second as a duplicate, and its answer asks for another press, which finds the row right.
 - **No error text from iVendNext** reaches the user. The service branches on the error's type (`exc_type`) and never shows its message.
