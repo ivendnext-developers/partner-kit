@@ -10,7 +10,7 @@ This app shares a week's tips among a store's staff. It adds up the tips taken a
 | **Tip sheet** → **Actions** | the approver takes **Approve** or **Reject**. From *Waiting for approval* on, no figure changes, for anybody |
 | **Tips by person** | the approved amounts, a row a person, the newest week first |
 
-![A tip sheet waiting for approval on our test bench: 1,256.59 shared among five people by role, with a line added by hand for two of them](screenshots/01_tip_sheet.png)
+![An approved tip sheet on our test bench: 1,256.59 shared among five people by role, with a line added by hand for two of them](screenshots/01_tip_sheet.png)
 
 ![The store's tip rule: Bar 5%, Kitchen 10%, and Yes or No for each person](screenshots/02_tip_rule.png)
 

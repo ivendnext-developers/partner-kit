@@ -11,7 +11,7 @@ recipe: recipes/tip_sharing.md
 sample: samples/s83_tip_sharing
 request: -
 related: tips-at-pay, staff-clock-in-at-till
-verified: 2026-12-24 · laptop (65 tests, 50 of 50 canaries RED) · our test bench, v16 (tips taken at the till by four people, shifts, both ways of sharing, sent, rejected, approved, a closing cancelled, a shift with no store; the workflow with a step of the retailer's own before and after the approval; 50 stores and a million till sales in one pass of 20 seconds)
+verified: 2026-12-24 · laptop (73 tests, 58 of 58 canaries RED) · our test bench, v16 (tips taken at the till by four people, shifts, both ways of sharing, sent, rejected, approved, a closing cancelled, a shift with no store; the workflow with a step of the retailer's own before and after the approval; 50 stores and a million till sales in one pass of 20 seconds)
 ---
 ## What you build
 Your manifest adds a *Tip rule* for each store (by hours, or a percent for each role) and a *Tip sheet* for each store and week. Your service works the sheet out every hour from the till's tip journals and the time clock. The store manager presses one button, which works the shares out again and sends the sheet only when no amount moved; an approver says yes in a workflow; payroll reads the approved sheets.

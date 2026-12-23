@@ -25,7 +25,7 @@ Test the arithmetic before you build a screen. Work in whole cents, round each p
 
 ## The tip sheet
 
-![A tip sheet on our test bench, 1,256.59 shared among five people, waiting for approval](../samples/s83_tip_sharing/screenshots/01_tip_sheet.png)
+![An approved tip sheet on our test bench: 1,256.59 shared among five people, and nothing for the manager who covered the till](../samples/s83_tip_sharing/screenshots/01_tip_sheet.png)
 
 *What to do next* lists what stops the sheet, in the order the manager puts it right. *Worth knowing* says what stops nothing: someone who took tips on a day with no shift, for example.
 
