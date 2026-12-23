@@ -63,6 +63,15 @@ ivn try
 
 ## Versions
 
+### 1.3.9
+
+- **A lot's supplier no longer reaches the service, nor a notice's customers at *Move to quarantine*.** iVendNext answers a `PUT` with the whole record as saved. So each lot that the app blocked, or unblocked for its own stock entry and blocked again, came back whole, its supplier with it (since 1.0.0). *Block these batches* (since 1.0.0) and *Move to quarantine* (since 1.2.0) also read the notice whole and got it back at the save, with the customers already traced. Now every save goes through `bulk_update`, which answers only what the site refused (`save` in `service/app.py`), and the notice is read without its tables (`notice`).
+- **An item's cost still reaches the service, with each stock entry that the app makes** (*Move to quarantine* makes one per company, *Make stock entry* one per disposal record). iVendNext answers with the whole entry, and has no v1 call yet that makes a record and answers its name alone. The service does not use the cost or keep it. Say so where you say what leaves the site.
+- ***Prepare the disposal*, once every pack is destroyed or sold,** says that no stock is left, and names the stock entry that took it off. It said to press *Move to quarantine* first. A pack that a customer gave back on a till day still open is named, with what to press after the close.
+- ***Move to quarantine* in a chain:** an answer holds 280 characters, and many stores' names cut off *Press again after the day's close*. What a person does next now comes before what was moved. Where the names do not fit, the stores that need someone's hands keep their first names and the other lists are totals (*Moved 270 from 30 stores into …*). *Recall store progress* has every store.
+- *Refresh* no longer writes the worklist's store and counts to the service's log.
+- In a copy of S40, take `recall.py`, `service/app.py` and `tests/` again. Of the manifest only the description changed (0.4.10).
+
 ### 1.3.8
 
 - **A stock entry or count no longer reads an item's costs, suppliers or customers' codes.** Where the regulator's visit is needed for *Items with a listed schedule*, each stock entry and each stock count read the whole record of every item on it (since 1.0.0). The service used only the schedule field. Now it asks for that field alone (`schedules` in `service/app.py`). The field may be a table or a plain one, so it asks twice: iVendNext leaves a table out of a list read, and then the table's own two columns are asked for by name. Every entry and count is stopped or let through as before, but for one fault: with the schedule in a plain field, an item that had none was refused, as if the field were missing (a record read leaves an empty field out). It is now let through. A table that has no *schedule* column, or one that the app's role may not read, is refused in words, where it used to let every item through.
