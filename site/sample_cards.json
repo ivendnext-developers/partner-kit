@@ -377,5 +377,11 @@
    "app": "ivendnext_ccp",
    "title": "Cycle count planner"
   }
+ ],
+ "s83_tip_sharing": [
+  {
+   "app": "ivendnext_tip",
+   "title": "Tip sharing"
+  }
  ]
 }

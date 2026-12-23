@@ -77,7 +77,8 @@
       "s55_front_of_house",
       "s56_guest_ordering",
       "s59_kitchen_screen",
-      "s63_room_charge"
+      "s63_room_charge",
+      "s83_tip_sharing"
     ],
     "Liquor and wine": [
       "s22_customer_loyalty",
