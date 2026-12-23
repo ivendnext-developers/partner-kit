@@ -5,7 +5,9 @@ against the day's target, last year (the same weekday 364 days back) and the lik
 not closed, named. The service works it out on a schedule and on the Desk button *Work out again*, from:
 
 - the record API's own sums on the day's submitted **POS Invoices** by till (the till channel) and **Sales Invoices** not
-  made by a till's close by store (the invoices channel), the day and the same weekday last year;
+  made by a till's close by store (the invoices channel), the day and the same weekday last year. **An order counts once,
+  on its invoice** (0.3): the till books an order, each change of it and its hand-over as POS Invoices with the same goods
+  (``NOT_SOLD``: left out), and what it sold is on the Sales Invoice its hand-over makes, or the back office bills it with;
 - the engine's **Tender Collection Report** (*Report By* POS), through ``run_report``: each till's takings by tender;
 - **POS Opening Entry** and **POS Closing Entry**: a till day still open, or its closing still Queued or Failed;
 - the tills (**POS Profile**: store, company; a till on the flash is the **POS Terminal** a sale or till day names, else its profile), the company's stores (**Warehouse**) and the day targets (*PP FLS Target*).
@@ -29,12 +31,15 @@ REPORT, TARGET = "PP FLS Report", "PP FLS Target"
 DRAFT, APPROVED, REOPENED = "PP FLS Draft", "PP FLS Approved", "PP FLS Reopened"
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
 LAST_YEAR_DAYS = 364            # the same weekday, 52 weeks back
+MARK, WAS_APPROVED, WAS_REOPENED = "finished_as", "Approved", "Reopened"   # the workflow writes it at each of the two, and
+                                # it stays whatever state of the retailer's own follows (0.3; before it: only ``reopened``)
+NOT_SOLD = ("Order", "Delivery", "Quotation")  # a POS Invoice's transaction_mode: an order (a change of it and its cancel
+                                # too), its hand-over, a quotation. What an order sold is on its Sales Invoice
 TENDER_REPORT = "Tender Collection Report"
-NO_STORE = "No store"           # an invoice with no Set Source Warehouse
+NO_STORE = "No store"           # an invoice with no Set Source Warehouse, nor on the invoice it credits
 TILL, INVOICES = "Till", "Invoices"
 WHY_OPEN, WHY_WAITING, WHY_FAILED = "Still open", "Closing queued", "Closing failed"
 NOT_CLOSED = {"Queued": WHY_WAITING, "Failed": WHY_FAILED}
-CHANGE = "Change given"         # a tender line of its own: the cash handed back, taken off the takings
 FIGURES = ("sales", "till_sales", "invoice_sales", "target", "vs_target", "last_year", "vs_last_year", "lfl_sales",
            "lfl_last_year", "vs_lfl", "takings", "tills_not_closed", "stores", "summary", "currency", "capture")
 TABLES = ("store_lines", "till_lines", "tender_lines", "open_tills", "cashier_lines", "hour_lines")
@@ -278,6 +283,11 @@ def _growth(now: float, before: float) -> float | None:
     return round((now - before) / before * 100, 1) if before else None
 
 
+def _invoice_store(r: dict) -> str:
+    """An invoice's store: its Set Source Warehouse; a credit note, which iVendNext makes with none, its invoice's."""
+    return _text(r.get("store")) or _text(r.get("against_store")) or NO_STORE
+
+
 def _r(x: float) -> float:
     return round(x, 6)          # the site rounds to its currency's places on save
 
@@ -288,9 +298,8 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
             offsets: dict | None = None) -> dict:
     """The report's fields and rows.
 
-    ``till_rows``: POS Invoice sums by till and terminal (``till``: the POS Profile, ``terminal``, ``net``, ``tax``, ``gross``, ``count``, ``change_given``: the change
-    given in cash, which the till's close takes off the cash it counts); ``invoice_rows``: Sales
-    Invoice sums by store (``store``, ``net``, ``count``); the same two for last year; ``tender_rows``: the Tender
+    ``till_rows``: POS Invoice sums by till and terminal (``till``: the POS Profile, ``terminal``, ``net``, ``tax``, ``gross``, ``count``); ``invoice_rows``: Sales
+    Invoice sums by store (``store``, ``against_store``: the store of the invoice a credit note names, ``net``, ``count``); the same two for last year; ``tender_rows``: the Tender
     Collection Report's rows (``store``, ``pos``, ``tender``, ``sales``, ``refund``, ``net``); ``targets``: PP FLS Target
     rows (``store``, ``amount``, ``last_year``: the store's sales on last year's same weekday, imported for the days before
     iVendNext held any) of the day; ``tills``: {till: store} of the company; ``stores``: the company's stores;
@@ -316,7 +325,7 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
         line[2] += _num(r.get("gross"))
         line[3] += int(_num(r.get("count")))
     for r in invoice_rows:
-        s = store_row(_text(r.get("store")) or NO_STORE)
+        s = store_row(_invoice_store(r))
         s["invoice_sales"] += _num(r.get("net"))
         s["transactions"] += int(_num(r.get("count")))
     for r in ly_till_rows:
@@ -327,7 +336,7 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
             s["ly_sold"] = True
     for r in ly_invoice_rows:
         if _num(r.get("net")):
-            s = store_row(_text(r.get("store")) or NO_STORE)
+            s = store_row(_invoice_store(r))
             s["last_year"] += _num(r.get("net"))
             s["ly_sold"] = True
     for r in targets:
@@ -371,12 +380,8 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
         if till not in tills:          # another company's till
             continue
         t = by_tender.setdefault((tills[till], _text(r.get("tender"))), [0.0, 0.0])
-        t[0] += _num(r.get("net"))
+        t[0] += _num(r.get("net"))     # the money kept: the report takes the change given off the cash itself (26.12.0)
         t[1] += _num(r.get("refund"))
-    for r in till_rows:                # the report adds up cash as handed over: the change given goes back out
-        till = _text(r.get("till"))
-        if till in tills and _num(r.get("change_given")):
-            by_tender.setdefault((tills[till], CHANGE), [0.0, 0.0])[0] -= _num(r.get("change_given"))
     tender_lines = [{"store": st, "tender": tn, "takings": _r(v[0]), "refunds": _r(v[1])}
                     for (st, tn), v in sorted(by_tender.items())]
     takings = sum(v[0] for v in by_tender.values())
@@ -460,7 +465,10 @@ def changed(doc: dict, new: dict) -> bool:
 
 
 def next_version(doc: dict) -> dict:
-    """On a reopened report the next work-out is the next version: {version, reopened} to write, else {}."""
-    if doc.get("workflow_state") == REOPENED and doc.get("reopened") in (1, "1", True):
-        return {"flash_version": int(_num(doc.get("flash_version")) or 1) + 1, "reopened": 0}
-    return {}
+    """The first work-out after an approval is the next version: {version, the marks taken off} to write, else {}. The
+    workflow writes the mark, so a flash that the retailer's own steps brought back to *Draft* is the next version too,
+    never the approved one written over."""
+    marked = doc.get(MARK) in (WAS_APPROVED, WAS_REOPENED)      # a site before 0.3 has no such field: only ``reopened``
+    if not marked and doc.get("reopened") not in (1, "1", True):
+        return {}
+    return {"flash_version": int(_num(doc.get("flash_version")) or 1) + 1, "reopened": 0, **({MARK: ""} if marked else {})}
