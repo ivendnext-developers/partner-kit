@@ -408,7 +408,7 @@ class Service:
         today = self.site_now(door, site, t).date()
         day = today - datetime.timedelta(days=1)
         d = day.isoformat()
-        sold = set()
+        sold = set()                # an order counts here: its deposit is takings, and its till day may not be closed
         for doctype, more in (("POS Invoice", []), ("Sales Invoice", [["is_consolidated", "=", 0]])):
             for r in door.rows(doctype, ["company", "count(name) as count"],
                                [["docstatus", "=", 1], ["posting_date", "=", d]] + more, timeout=t.left(),

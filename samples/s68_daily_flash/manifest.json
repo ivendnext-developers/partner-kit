@@ -689,7 +689,7 @@
      "label": "Takings, all tenders",
      "options": "currency",
      "read_only": 1,
-     "description": "What the tills kept by every tender, with tax: refunds and the change given are off. A deposit on an order is here on the day it is paid."
+     "description": "What the tills kept by every tender, with tax: refunds and the change given are off. A deposit on an order is here on the day it is paid; sales put on account and loyalty points redeemed are here too, each as its own tender."
     },
     {
      "fieldname": "stores",
