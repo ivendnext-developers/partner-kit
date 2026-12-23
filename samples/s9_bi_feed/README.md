@@ -39,7 +39,7 @@ python3 -m unittest discover -s samples/s9_bi_feed/tests -p 'test_*.py'
 
 ### 1.0.1
 
-- **An order counts once.** The warehouse had an order, each change of it, each payment on it and its hand-over as sales, so the day's totals were too high. An order is now one sale, as it was last changed, on the day of that change. The order that a change replaced has the status `replaced`; a hand-over is a `delivery` and a payment on an order a `payment` (`kind`), and the control totals leave them out. Two new columns, the last in `sales.csv`, say what the till booked: `mode` and `replaces`. If you copied S9, take `bi_feed.py` again and run `rebuild --since` your first day: it replaces the whole file, and the rows of a file made before keep their old kind until then.
+- **An order counts once.** The warehouse had an order, each change of it, each payment on it and its hand-over as sales, so the day's totals were too high. An order is now one sale, as it was last changed, on the day of that change. The order that a change replaced has the status `replaced`; a hand-over is a `delivery` and a payment on an order a `payment` (`kind`), and the control totals leave them out. Two new columns, the last in `sales.csv`, say what the till booked: `mode` and `replaces`. `lines.csv` and `payments.csv` still have the rows of every document: join them to `sales.csv`, keep the status `booked`, and for units the kinds `sale` and `return`. If you copied S9, take `bi_feed.py` again and run `rebuild --since` your first day: it replaces the whole file, and the rows of a file made before keep their old kind until then.
 - `rebuild` and `backfill` name 80 invoices in one read, not 200: a site refuses an address over 4,094 bytes.
 
 ### 1.0.0

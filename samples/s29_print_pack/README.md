@@ -38,7 +38,7 @@ python3 -m unittest discover -s samples/s29_print_pack/tests -p 'test_*.py'
 
 ### 1.0.2
 
-- **The price list says when a price is valid and for how many it counts.** The print format printed every price of an item alike: one that ended, one that has not started, one by the pack, and on a buying list each supplier's own. It now prints the days each price is valid and *by the 10* beside a price by the pack, and leaves out a supplier's own price. The print format does not compare with today's date, so an ended price still prints, with its last day. `catalogue.py` prints only today's prices.
+- **The price list says when a price is valid and for how many it counts.** The print format printed every price of an item alike: one that ended, one that has not started, one by the pack, and on a buying list each supplier's own. It now prints the days each price is valid and *by the 10* beside a price by the pack, and leaves out a supplier's own price. The print format does not compare with today's date, so an ended price still prints, with its last day. Where two prices with no last day have started, the one that started later is the price. `catalogue.py` prints only today's prices.
 - `catalogue.py` printed a price by the pack as the price for one when it was the newer. It now prints both, each with its quantity. Such an item has two rows in the CSV, so read its new last column, *By the*, too.
 
 ### 1.0.1

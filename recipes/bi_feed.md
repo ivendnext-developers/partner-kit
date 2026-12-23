@@ -6,8 +6,8 @@ This recipe copies the retailer's **sales, lines, payments and returns** into a 
 
 ## What it keeps
 
-- `fact_sale`: one row per POS Invoice, with kind (*sale* or *return*), status (*booked* or *cancelled*), day, customer, grand total, net, tax, discount, profile, the sale a return is against, and the creation and modified times.
-- `fact_line` and `fact_payment`.
+- `fact_sale`: one row per POS Invoice, with kind (*sale*, *return*, *delivery*: an order's hand-over, or *payment*: a payment on an order), status (*booked*, *cancelled*, or *replaced* by a later change of the order), day, customer, grand total, net, tax, discount, profile, the sale a return is against, and the creation and modified times.
+- `fact_line` and `fact_payment`, for every row of `fact_sale`. To add up units or payments, join to `fact_sale` and keep status *booked*; for units, also keep kind *sale* or *return*: a hand-over has the order's lines again.
 - A **watermark per record type** (sale, return: the latest `modified` extracted).
 - The feed's **seen-set**: the events already handled.
 
