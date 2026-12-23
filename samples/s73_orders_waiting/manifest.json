@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_wfs",
  "prefix": "PP WFS",
- "title": "Customer orders waiting for stock",
- "version": "0.2.0",
+ "title": "Customer back orders",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Know when the item a customer ordered at the iVendNext POS is in stock, so the store can call them. The service's pass, every 15 minutes, follows every order taken at the till in Order mode and keeps one PP WFS Waiting Line per undelivered line, at the store that hands it over. The lines move by a workflow: Waiting while the store lacks the units; In stock once they come in, by any door (a receipt, a transfer, a count), oldest order first; Stock was there when the store had them when the line was first seen (on the install day, check those once: their stock may have come in since the order); Customer told, the staff's own step once they have called; Closed when the order line is delivered, cancelled or its order closed. Only the service moves a line between Waiting, Stock was there, In stock and Closed (each of those steps needs the mark it writes); the staff take Customer told. The workspace Customer orders waiting opens Open customer orders, the lines not yet closed. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked, its sales for later delivery not yet delivered and a set's parts), less what other orders, from the web or Desk, hold there. A field on Warehouse, Customer orders: tell, names the store's person, who gets an e-mail when a line comes in stock (or, for a line already in stock, when they are named). The service reads till orders, Sales Orders, items, stock and stores with the app's own user, never a phone number or an amount (the site fetches the customer's phone onto the line), and writes only its own lines.",
+ "description": "Know when the item a customer ordered at the iVendNext POS is in stock, so the store can call them. The service's pass, every 15 minutes, follows every order taken at the till in Order mode and keeps one customer back order for each line still to hand over, at the store that hands it over. The back orders move by a workflow: Waiting while the store lacks the units; In stock once they come in, by any door (a receipt, a transfer, a count), oldest order first; Stock was there when the store had them when the order was first seen (on the install day, check those once: their stock may have come in since the order); Customer told, the staff's own step once they have called; Closed when the order line is delivered, cancelled or its order closed. Only the service moves a back order between Waiting, Stock was there, In stock and Closed (each of those steps needs the mark it writes); the staff take Customer told. The steps are the retailer's to change: a back order in a state they added is still open until the app closes it. The Desk page Customer back orders opens Open customer orders, the ones not yet closed. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked and what is paid for and not collected yet, a set's parts among them), less what other orders, from the web or Desk, hold there. A field on Warehouse, Customer orders: tell, names the store's person, who gets an e-mail when an item comes in stock (or, for one already in stock, when they are named). The service reads till orders, Sales Orders, items, stock and stores with the app's own user, never a phone number or an amount (the site fetches the customer's phone), and writes only its own back orders. The install makes the role Staff, for the people who read the list and take Customer told, and the app's own user.",
  "doctypes": [
   {
    "name": "PP WFS Waiting Line",
@@ -551,6 +551,11 @@
      "workflow_state",
      "!=",
      "PP WFS Closed"
+    ],
+    [
+     "closed_why",
+     "is",
+     "not set"
     ]
    ],
    "order_by": "ordered_on asc"
@@ -563,7 +568,7 @@
     {
      "type": "header",
      "data": {
-      "text": "<span class=\"h4\">Customer orders waiting</span>",
+      "text": "<span class=\"h4\">Customer back orders</span>",
       "col": 12
      }
     },
@@ -675,7 +680,10 @@
   {
    "language": "en",
    "words": {
-    "PP WFS Waiting Line": "Customer order waiting",
+    "PP WFS": "Customer back orders",
+    "PP WFS Staff": "Staff",
+    "PP WFS Orders waiting feed": "Customer back orders feed",
+    "PP WFS Waiting Line": "Customer back order",
     "PP WFS Waiting": "Waiting",
     "PP WFS Stock was there": "Stock was there",
     "PP WFS Customer told": "Customer told",
@@ -687,7 +695,7 @@
     "PP WFS In stock": "In stock",
     "PP WFS Order in stock": "Customer order in stock",
     "PP WFS Order in stock, newly named": "Customer order in stock (to a newly named person)",
-    "PP WFS Customer orders waiting": "Customer orders waiting",
+    "PP WFS Customer orders waiting": "Customer back orders",
     "PP WFS Open orders": "Open customer orders"
    }
   }

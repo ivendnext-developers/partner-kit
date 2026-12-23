@@ -321,7 +321,7 @@
  "s73_orders_waiting": [
   {
    "app": "ivendnext_wfs",
-   "title": "Customer orders waiting for stock"
+   "title": "Customer back orders"
   }
  ],
  "s74_lost_sales": [
