@@ -14,7 +14,7 @@ This app shares a week's tips among a store's staff. It adds up the tips taken a
 
 ![The store's tip rule: Bar 5%, Kitchen 10%, and Yes or No for each person](screenshots/02_tip_rule.png)
 
-**Industries:** Restaurants, cafés and bars
+**Industries:** Hospitality
 
 **When to use it:** staff share their tips, and somebody adds them up in a spreadsheet at the end of each week.
 
