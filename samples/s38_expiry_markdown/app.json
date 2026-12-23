@@ -1,6 +1,6 @@
 {
  "app": "expiry-markdown",
- "version": "1.1.12",
+ "version": "1.1.13",
  "port": 8080,
  "health": "/health",
  "size": "small",

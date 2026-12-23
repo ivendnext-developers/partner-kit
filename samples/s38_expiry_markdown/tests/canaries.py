@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""S38's canaries: each test that guards a shop's secret, its key, a price the shop typed, a concurrent edit, the step
-chosen, the rounding or the service's words must go RED when that check is removed. For each mutation this copies the sample (and the kit folders it
+"""S38's canaries: each test that guards a shop's secret, its key, a price the shop typed, a price made for one customer, a concurrent
+edit, the step chosen, the rounding or the service's words must go RED when that check is removed. For each mutation this copies the sample (and the kit folders it
 uses) to a temporary folder, runs the one test named on the unmutated copy (it must pass, else BROKEN), applies ONE change
 (the anchor must match exactly once, and the mutant must compile), runs the test again, and reports RED (the test caught
 it) or GREEN (a dead test). The runner is S16's.
@@ -58,23 +58,37 @@ CANARIES = [
      "        if any(r.get(f) != v for f, v in want.items()):", T + "test_s4b_a_newer_item_price_moves_the_lots_row_to_today"),
     ("a moved row takes today", R, '            writes.append(("update", r, dict(want, valid_from=today.isoformat(), modified=r.get("modified"))))',
      '            writes.append(("update", r, dict(want, modified=r.get("modified"))))', T + "test_s4b_a_newer_item_price_moves_the_lots_row_to_today"),
-    ("a customer's own price is not the base", R, ' or not _blank(r.get("customer"))', "",
-     T + "test_s1_a_lot_in_its_first_step_gets_its_own_price_until_its_expiry_date"),
+    ("a customer's price stays on the site", R, '["customer", "is", "not set"], ', "",
+     T + "test_p1_a_price_made_for_one_customer_or_supplier_never_leaves_the_site"),
+    ("a supplier's price stays on the site", R, ', ["supplier", "is", "not set"]', "",
+     T + "test_p1_a_price_made_for_one_customer_or_supplier_never_leaves_the_site"),
+    ("the lots' prices are read general", S, '["price_list", "in", part], *markdown.GENERAL]', '["price_list", "in", part]]',
+     T + "test_p2_a_lot_that_one_customer_or_supplier_has_a_price_for_is_marked_down_for_the_others"),
+    ("the sweep reads general rows", S, "                             *markdown.GENERAL])", "                             ])",
+     T + "test_p1_a_price_made_for_one_customer_or_supplier_never_leaves_the_site"),
+    ("no field names a customer", S, '"batch_no", "price_list_rate"', '"batch_no", "customer", "price_list_rate"',
+     T + "test_p1_a_price_made_for_one_customer_or_supplier_never_leaves_the_site"),
+    ("a lot with many lists stops in time", S, "                if late:\n                    break\n", "",
+     T + "test_p5_a_chain_with_a_priced_list_a_store_is_told_to_press_again_never_left_with_an_error"),
+    ("each press writes at least one", S, "late = bool(wrote) and self.clock()", "late = self.clock()",
+     T + "test_p5_a_chain_with_a_priced_list_a_store_is_told_to_press_again_never_left_with_an_error"),
+    ("a long list of lots is cut", R, "LISTS_BYTES = 2000, 1000", "LISTS_BYTES = 9000, 1000",
+     T + "test_p4_a_full_press_keeps_every_address_a_site_takes"),
+    ("a long list of price lists is cut", R, "LISTS_BYTES = 2000, 1000", "LISTS_BYTES = 2000, 9000",
+     T + "test_p4_a_full_press_keeps_every_address_a_site_takes"),
     ("a price not valid today is not the base", R, "        if (frm and frm > today) or (upto and upto < today):\n            continue\n", "",
      T + "test_s1_a_lot_in_its_first_step_gets_its_own_price_until_its_expiry_date"),
     ("the price ends on the expiry date", R, '    upto, note = expiry.isoformat(), note_for(pct)', '    upto, note = None, note_for(pct)',
      T + "test_s1_a_lot_in_its_first_step_gets_its_own_price_until_its_expiry_date"),
-    ("the sweep takes only expired rows", S, ', ["valid_upto", "<", today.isoformat()]])', "])",
+    ("the sweep takes only expired rows", S, ', ["valid_upto", "<", today.isoformat()],', ",",
      T + "test_s11_the_apps_expired_prices_are_swept_and_the_shops_own_never"),
     ("another lot's price is never the base", R, ' or not _blank(r.get("batch_no"))', "",
      T + "test_s1b_another_lots_markdown_is_never_the_base"),
-    ("a supplier's price is never the base", R, '                or not _blank(r.get("supplier")) or not', "                or not",
-     T + "test_s1_a_lot_in_its_first_step_gets_its_own_price_until_its_expiry_date"),
     ("a disabled lot takes the markdown off", R, ' or lot.get("disabled")', "",
      T + "test_s7c_a_disabled_lot_has_the_apps_price_taken_off"),
     ("out of stock takes the markdown off", R, " or (isinstance(qty, (int, float)) and qty <= 0)", "",
      T + "test_s7_a_lot_past_its_date_out_of_stock_or_out_of_every_step_has_the_apps_price_taken_off"),
-    ("a press stops in time", S, "            if done and self.clock() - t0 > BUDGET_S:\n                break\n", "",
+    ("a press stops in time", S, "late = bool(wrote) and self.clock() - t0 > BUDGET_S", "late = False",
      T + "test_s12_a_press_stops_in_time_and_says_how_many_are_left"),
     ("the shop's day, not UTC", R, "    return (t + datetime.timedelta(hours=hours or 0)).date()", "    return t.date()",
      T + "test_s16_the_shops_day_decides_the_days_left"),

@@ -91,6 +91,7 @@ class FakeTenant:
         self.number_format, self.refuse, self.clock = number_format, refuse, clock
         self.edit_before_update, self.duplicate_on_create = edit_before_update, duplicate_on_create
         self.writes, self.n, self.doctypes = [], 0, set()
+        self.asked, self.sent = [], []      # each list read as asked, and the price rows that left the site
 
     def _refused(self):
         if self.refuse:
@@ -114,9 +115,9 @@ class FakeTenant:
 
     def rows(self, doctype, fields, filters):
         self._refused()
+        self.asked.append((doctype, fields, filters))
         if doctype == "Batch":
-            names = filters[0][2]
-            return [dict(self.lots[n], name=n) for n in names if n in self.lots]
+            return [dict(self.lots[n], name=n) for n in filters[0][2] if n in self.lots]
         if doctype == "Item":
             return [dict(self.items[n], name=n) for n in filters[0][2] if n in self.items]
         if doctype == "Item Group":
@@ -137,7 +138,12 @@ class FakeTenant:
                     out = [r for r in out if isinstance(r.get(f), str) and r[f].lower().startswith(v.rstrip("%").lower())]
                 elif op == "<":
                     out = [r for r in out if r.get(f) and r[f] < v]
-            return copy.deepcopy(out)
+                elif op == "is":
+                    out = [r for r in out if (r.get(f) in (None, "")) == (v == "not set")]
+                else:
+                    raise app.TenantError("GET -> HTTP 417", 417)      # a filter this stand-in does not know is never passed over
+            self.sent += out
+            return [{f: copy.deepcopy(r.get(f)) for f in fields} for r in out]       # the fields asked for, no others
         raise app.TenantError("GET -> HTTP 403", 403)
 
     def create(self, doctype, body):
@@ -211,13 +217,13 @@ class SlowSite(app.Tenant):
 
 
 class Clock:
-    """A clock the tenant moves one second per call: a press stops starting lots after the budget."""
+    """A clock the tenant moves ``step`` seconds per call: a press stops writing after the budget."""
 
-    def __init__(self):
-        self.t = 0.0
+    def __init__(self, step=1.0):
+        self.t, self.step = 0.0, step
 
     def tick(self):
-        self.t += 1.0
+        self.t += self.step
 
     def __call__(self):
         return self.t
@@ -333,6 +339,78 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual([r["note"] for r in self.tenant.lot_rows("MILK-L2")], ["PP EXM: 25% off until it expires"] * 2)
         self.assertIn("Took the markdown off 1 lot.", out["message"]["body"])
 
+    def theirs(self, name, **v):
+        """A price made for one party, beside MILK's general 3.99."""
+        self.tenant.prices[name] = dict({"name": name, "item_code": "MILK", "uom": "Nos", "price_list": PL, "price_list_rate": 1.23,
+                                         "batch_no": None, "customer": None, "supplier": None, "note": None, "modified": "x"}, **v)
+
+    def test_p1_a_price_made_for_one_customer_or_supplier_never_leaves_the_site(self):
+        self.theirs("ip-lot-vip", batch_no="MILK-L1", customer="VIP")
+        self.theirs("ip-lot-dairy", batch_no="MILK-L1", supplier="Dairy Co")
+        self.theirs("ip-old-vip", batch_no="MILK-L4", customer="VIP", valid_upto=day(-1), note="PP EXM: 25% off until it expires")
+        self.press("MILK-L1", "MILK-L2", "BREAD-L1")
+        reads = [(fields, filters) for doctype, fields, filters in self.tenant.asked if doctype == "Item Price"]
+        self.assertEqual(len(reads), 2)          # the prices, and the app's own whose date has passed
+        for fields, filters in reads:
+            self.assertEqual([f for f in filters if f in markdown.GENERAL], markdown.GENERAL)
+            self.assertFalse({"customer", "supplier"} & set(fields))
+        self.assertEqual([r["name"] for r in self.tenant.sent if r.get("customer") or r.get("supplier")], [])
+        self.assertIn("ip-old-vip", self.tenant.prices)
+
+    def test_p2_a_lot_that_one_customer_or_supplier_has_a_price_for_is_marked_down_for_the_others(self):
+        """Before 1.1.13 the party's own lot price read as the shop's own: the lot stayed at full price for everyone."""
+        for party in ({"customer": "VIP"}, {"supplier": "Dairy Co"}, {"customer": "VIP", "note": "PP EXM: 25% off until it expires"}):
+            with self.subTest(party=party):
+                self.use(FakeTenant())
+                self.theirs("ip-theirs", batch_no="MILK-L1", valid_from=day(-1), **party)
+                kept = dict(self.tenant.prices["ip-theirs"])
+                self.assertIn("Marked down 1 lot. MILK-L1 (Fresh milk 1 l): AED 3.99 → 2.99", self.press("MILK-L1")[1]["message"]["body"])
+                self.assertEqual(self.tenant.prices["ip-theirs"], kept)       # theirs is never touched
+                self.assertEqual([r["price_list_rate"] for r in self.tenant.lot_rows("MILK-L1") if r["name"] != "ip-theirs"], [33.75, 2.99])
+
+    def test_p3_the_same_on_another_selling_list(self):
+        self.use(FakeTenant(lists={"Members": {"selling": 1, "enabled": 1, "currency": "AED"}}))
+        self.theirs("ip-member", price_list="Members", price_list_rate=3.6)
+        self.theirs("ip-member-vip", price_list="Members", batch_no="MILK-L1", customer="VIP")
+        self.press("MILK-L1")
+        self.assertEqual([r["price_list_rate"] for r in self.tenant.lot_rows("MILK-L1") if r["price_list"] == "Members" and not r.get("customer")], [2.7])
+
+    def test_p4_a_full_press_keeps_every_address_a_site_takes(self):
+        """100 lots of 100 items with long codes, at a chain with a price list a store: no address over 4,094 bytes."""
+        lists = {f"Larkmoor Market Store {i:03d} Price List": {"selling": 1, "enabled": 1, "currency": "AED"} for i in range(60)}
+        self.use(FakeTenant(lists=lists))
+        names = [f"YOG-STRAWBERRY-500ML-ORG-{i:03d}-LOT-20261222" for i in range(100)]
+        for n in names:
+            self.tenant.lots[n] = {"item": n[:28], "expiry_date": day(4), "batch_qty": 1}
+            self.tenant.items[n[:28]] = {"item_group": "Dairy", "item_name": n[:28], "stock_uom": "Nos"}
+            self.tenant.prices[n] = dict(prices()[0], name=n, item_code=n[:28], modified="x")
+        last = sorted(lists)[-1]                # priced on the last list too: every cut is read, not the first alone
+        self.tenant.prices["far"] = dict(prices()[0], name="far", item_code=names[-1][:28], price_list=last, price_list_rate=4.0, modified="x")
+        self.assertIn("Marked down 100 lots.", self.press(*names)[1]["message"]["body"])
+        self.assertEqual([r["price_list_rate"] for r in self.tenant.lot_rows(names[-1]) if r["price_list"] == last], [3.0])
+        self.assertEqual(sum(len(f[0][2]) for d, _, f in self.tenant.asked if d == "Batch"), 100)
+        for d, fields, filters in self.tenant.asked:
+            size = len("GET  HTTP/1.1") + len(app.Tenant.address("", d, {"fields": fields, "filters": filters, "limit_page_length": 0}))
+            self.assertLess(size, 4094, d)
+
+    def test_p5_a_chain_with_a_priced_list_a_store_is_told_to_press_again_never_left_with_an_error(self):
+        """One lot, 30 lists that price it, a second a call: each press writes what fits and says so, and the presses finish it."""
+        clock = Clock()
+        shop = FakeTenant(clock=clock, lists={f"Store {i:02d}": {"selling": 1, "enabled": 1, "currency": "AED"} for i in range(30)})
+        for i in range(30):
+            shop.prices[f"p{i}"] = dict(prices()[0], name=f"p{i}", price_list=f"Store {i:02d}", price_list_rate=4.0, modified="x")
+        self.use(shop, clock)
+        first = self.press("MILK-L1")[1]["message"]
+        self.assertEqual((first["level"], first["body"]), ("warning", "Some prices are written, not all. Press Mark down again to finish."))
+        n, presses = len(shop.writes), 1
+        self.assertTrue(1 <= n < 10)
+        while "Some prices are written, not all." in self.press("MILK-L1")[1]["message"]["body"] and presses < 60:
+            self.assertGreater(len(shop.writes), n)
+            n, presses = len(shop.writes), presses + 1
+        self.assertEqual(sorted({r["price_list_rate"] for r in shop.lot_rows("MILK-L1") if r["price_list"] != PL}), [3.0])
+        self.assertEqual(len({r["price_list"] for r in shop.lot_rows("MILK-L1")}), 31)
+        self.assertEqual({w[0] for w in shop.writes}, {"create"})
+
     def test_s1b_another_lots_markdown_is_never_the_base(self):
         self.press("MILK-L2")              # L2's own rows now exist, dated today: still not the item's price for L1
         self.press("MILK-L1")
@@ -396,14 +474,15 @@ class ServiceTest(unittest.TestCase):
         self.assertIn(f"Removed {app.SWEEP} expired markdowns.", out["message"]["body"])
 
     def test_s12_a_press_stops_in_time_and_says_how_many_are_left(self):
-        clock = Clock()
+        clock = Clock(0.4)
         self.use(FakeTenant(clock=clock), clock=clock)
         names = [f"MILK-X{i}" for i in range(30)]
         for n in names:
             self.tenant.lots[n] = {"item": "MILK", "expiry_date": day(4), "batch_qty": 1}
         code, out = self.press(*names)
-        done = len({w[2]["batch_no"] for w in self.tenant.writes if w[0] == "create"})
-        self.assertLess(done, 30)
+        made = [w[2]["batch_no"] for w in self.tenant.writes if w[0] == "create"]
+        done = sum(made.count(n) == 2 for n in set(made))       # both units written: a lot stopped between them is left for the next press
+        self.assertTrue(0 < done < 30)
         self.assertEqual(out["message"]["level"], "warning")
         self.assertIn(f"Did {done} of 30 lots. Press Mark down again for the rest.", out["message"]["body"])
 
@@ -422,8 +501,8 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((out["message"]["level"], self.tenant.writes), ("warning", []))
 
     def test_s4b_a_newer_item_price_moves_the_lots_row_to_today(self):
-        """The shop's lookup reads the newest valid_from first and the lot only after it: a lot row older than the item's
-        own row would never be read. A new item price from yesterday: the press moves the lot's row to today, re-priced."""
+        """An earlier release's lookup reads the newest valid_from first and the lot only after it: there a lot row older than
+        the item's own row would never be read. A new item price from yesterday: the press moves the lot's row to today, re-priced."""
         self.tenant.prices["ip-old-lot"] = {"name": "ip-old-lot", "item_code": "MILK", "uom": "Nos", "price_list": PL,
                                             "batch_no": "MILK-L1", "price_list_rate": 2.99, "valid_from": day(-5),
                                             "valid_upto": day(4), "note": "PP EXM: 25% off until it expires", "modified": "x"}

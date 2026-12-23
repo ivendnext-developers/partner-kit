@@ -20,13 +20,13 @@ Markdown steps on each perishable item group (25% off from 5 days before expiry,
 - Lot-tracked items only: an item with no lots has no expiry date.
 - While a lot has a price of its own on a till's selling list, that till does not sell lot-tracked items offline; each press removes up to 20 of the app's expired ones (a lot price you typed yourself stays until you delete it).
 - Before a line is priced, the item's tile or a scan can show another lot's price; the line and the receipt carry the right one.
-- A customer with their own price for the item pays it on a scanned lot, not the markdown.
+- A customer with a price of their own, for the item or for the lot, pays it on a scanned lot, not the markdown.
 - An item's own barcode rings the lot the retailer picks (Stock Settings); a scanned lot label rings that lot.
 - One set of steps per item group. The lot's price goes on your selling list, and the same percent comes off your other selling lists in that currency that price the item; rounded down to the currency's smallest unit; put steps only on groups whose every item may be sold below its price (price-regulated medicines too).
 - After the first press, restart the tills before they go offline.
 - A price the retailer typed for a lot is never changed.
-- A new item price takes the markdown off a scanned lot label until the next press.
-- Up to 100 lots a press, and as many as the service writes in 6 seconds; press again for the rest.
+- A lot already marked down keeps its price when the item's price changes: press Mark down again.
+- Up to 100 lots a press, and as many as the service writes in 5 seconds; press again for the rest.
 
 ## Tell the customer
 Each morning your manager presses one button, and the lots near their expiry date sell at your own markdown until they expire; the cashier does nothing new.

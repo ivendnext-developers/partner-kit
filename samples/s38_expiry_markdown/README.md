@@ -46,6 +46,14 @@ ivn try
 
 ## Versions
 
+### 1.1.13
+
+- **A price made for one customer or one supplier never leaves the site.** Each press asked for every price row of the ticked lots' items, those made for one customer or one supplier included, with their names. The service left them out only after they had arrived; it kept none. Now the read itself leaves them out (`GENERAL` in `markdown.py`), and the service no longer asks for the two fields.
+- **A lot that one customer or supplier has a price for is marked down for everyone else.** That price was taken for the shop's own price for the lot, so the lot got no markdown at any till, and the answer said *1 lot with a price of the shop's own, left as it is.* The customer's own price is not changed. A copy of the app's row that someone had made for one customer could be changed or deleted at the next press; now it stays as it is.
+- **A press on many lots with long names is no longer refused.** A site refuses an address over 4,094 bytes, which 100 ticked lots reach when their names have about 30 characters; many selling price lists add to it. The service now cuts a long list into several reads.
+- **A press at a chain with a price list for each store ends in time.** A lot has one write for each selling list that prices its item, and the service looked at the time only between lots, so one lot on many lists could end in *did not answer in time*. It now stops between two writes and asks for another press.
+- In a copy of S38, take `markdown.py` and `service/app.py` again. Of the manifest only the description changed (0.2.10).
+
 ### 1.1.12
 
 - From the cold walk of 14 Dec (`KITAPPSOWED3`): a press that marked a lot down ends with *A lot's Stock Levels, on its form, show every store that has it.* when it fits after the prices; the question says *wherever it is in stock* for *at every store*. Naming the stores in the answer would need a new right for the app's role, which would ask every updating site's consent again.
