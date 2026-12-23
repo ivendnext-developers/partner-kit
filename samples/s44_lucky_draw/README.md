@@ -64,7 +64,7 @@ If you run the service yourself, it checks the call with the secret the install 
 ### 1.3.0
 
 - **A sale to nobody no longer gives entries, and nobody can win.** Up to 1.2.0 only the customer named on a till's POS Profile was left out, but the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, every anonymous sale gave its entries to that one customer, who could win a prize. Both are now left out.
-- **A campaign still open** loses those entries at its next press. **A campaign already drawn stays as it is,** and **Count entries** still checks it by the count it was drawn from (`NAMED`, `ONCE` and `ALONE` in `draw.py`). If a result names a store's walk-in customer, the prize goes to a reserve.
+- **A campaign still open** loses those entries at its next press. **A campaign already drawn stays as it is,** and **Count entries** still checks it by the count it was drawn from (`NAMED`, `ONCE` and `ALONE` in `draw.py`). If a result names a store's walk-in customer, give that prize to the first reserve yourself.
 - **The app's role reads Warehouse** (that one field, asked for by name). That is a new right, so the retailer agrees to it once, at the update. On a site not updated, the count is as before.
 - The install text and the left menu use plain names. Manifest 0.4.0. In a copy, take `draw.py` and `service/app.py` again and add the right to your manifest.
 

@@ -120,7 +120,9 @@ DESK_DOCTYPE = {"desk_order": "Sales Order", "desk_delivery": "Delivery Note", "
 
 
 class ShopUnreadable(Exception):
-    pass
+    def __init__(self, msg: str = "", code: int | None = None):
+        super().__init__(msg)
+        self.code = code            # the shop's HTTP status, when it answered one
 
 
 class Taken(Exception):
@@ -156,7 +158,7 @@ class ShopApi:
                 return None
             if method == "POST" and code == 409:
                 raise Taken() from None
-            raise ShopUnreadable(f"the shop answered {code}") from None
+            raise ShopUnreadable(f"the shop answered {code}", code) from None
         except (OSError, http.client.HTTPException, ValueError) as e:   # OSError: URLError, timeouts, TLS, a cut
             raise ShopUnreadable(type(e).__name__) from None             # connection; HTTPException: a cut answer
 
@@ -286,7 +288,7 @@ class Service:
             try:
                 custs |= {r["custom_cash_customer"] for r in stores.result() if r.get("custom_cash_customer")}
             except ShopUnreadable as e:
-                if str(e) != "the shop answered 403":
+                if e.code != 403:
                     return custs, False
         with self.lock:
             if len(self.nobody) > 5000:
@@ -652,7 +654,7 @@ class Service:
                     "returned_from": returned_from, "sent": pat.get("sent") or []}
             answer = rxrules.decide(ctx, route, data, today, self.prefix)
             if not walk and not sure and answer["verdict"] != "refuse" and any(
-                    rxrules.needs_name(r) and x["qty"] > 0 for r, x in zip(rules, ctx["lines"])):
+                    rxrules.needs_name(r) and x["qty"] > 0 and not x["linked"] for r, x in zip(rules, ctx["lines"])):
                 raise ShopUnreadable("whether the customer is a store's walk-in")    # nothing is reserved
             ph = pat["pharmacist"] or {}
             if answer.get("record"):     # the register's pharmacist (0.1.3): a licensed pharmacist's own name, else none;

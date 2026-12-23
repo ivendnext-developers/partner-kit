@@ -75,7 +75,7 @@ the state, so the service that answers presses keeps nothing.
    from yours.
 
 3. **Work out each line's rule.**
-   - Read the schedules and item groups once a minute, and the walk-in customers on your schedule.
+   - Read the schedules and item groups once a minute, and the walk-in customers in your every-minute job.
    - Read the lines' items with `variant_of` and `stock_uom`.
    - Read their schedule rows (`GET /api/resource/<PREFIX> Item Schedule?parent=Item`, filtered by `parent`) and units
      (`UOM Conversion Detail`, `parent=Item`).
@@ -95,7 +95,7 @@ the state, so the service that answers presses keeps nothing.
      to this till.*);
    - a named customer, never the walk-in: the *Cash Customer* on the store's Warehouse (`custom_cash_customer`), where the
      till rings a sale nobody is named on, the `customer` set on each POS Profile, and the settings' list. Read the first
-     two side by side, by that one field each, on your schedule, ahead of the sales. HTTP 403 on Warehouse is a site that
+     two side by side, for that one field each, in your every-minute job, ahead of the sales. HTTP 403 on Warehouse is a site that
      has not agreed to the right yet: judge as without it. On any other failure judge what you still can (a cap, a
      walk-in customer you know, prescription medicine at the front), and answer 503 for a line that needs a named
      customer: never let it through as if the customer were known;

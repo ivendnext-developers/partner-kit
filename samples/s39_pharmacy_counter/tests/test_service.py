@@ -410,6 +410,17 @@ class People(Base):
     def cold(self, customer, sale_ref="sale-1", n=1, route="/rxc/dispensary"):
         return self.sell(("COLD", "Food", n), customer=customer, sale_ref=sale_ref, route=route)
 
+    def test_the_shops_own_refusal_carries_its_status(self):
+        import io
+        import urllib.error
+        from unittest import mock
+        for status in (403, 500):
+            refused = urllib.error.HTTPError("https://x", status, "no", {}, io.BytesIO(b"{}"))
+            with mock.patch.object(app.urllib.request, "build_opener", return_value=mock.Mock(open=mock.Mock(side_effect=refused))):
+                with self.assertRaises(app.ShopUnreadable) as e:
+                    app.ShopApi().get_list("https://x", "k:s", "Warehouse", ["custom_cash_customer"])
+            self.assertEqual(e.exception.code, status)
+
     def test_a_stores_own_cash_customer_is_a_walk_in_at_the_till_and_on_the_desk(self):
         self.cold_relief()
         for route in ("/rxc/dispensary", "/rxc/front"):
@@ -447,6 +458,8 @@ class People(Base):
         self.assertEqual(self.sell(("PARA", "OTC", 2)), (200, {"verdict": "allow"}))      # a sale that needs no name goes on
         self.assertIn("No more than 2", self.sell(("PARA", "OTC", 3))[1]["reason"])
         self.assertIn("at the dispensary", self.sell(("AMOX", "Rx", 21), route="/rxc/front")[1]["reason"])     # still refused, never flagged on
+        linked = desk_body("Delivery Note", "DN-1", [{"item_code": "COLD", "item_group": "Food", "stock_qty": 1000, "against_sales_order": "SO-1", "so_detail": "r1"}])
+        self.assertEqual(self.call("/rxc/desk/delivery", linked)[1]["verdict"], "allow")      # judged when its order was submitted
         self.shop.refuses.clear()
         self.assertEqual(self.cold("Ann"), (200, {"verdict": "allow"}))          # the failure was not kept
 
@@ -464,6 +477,10 @@ class People(Base):
         self.shop.rows("Warehouse").append({"name": "Store D", "custom_cash_customer": "Bob"})
         self.svc.sweep("-", shop)
         self.assertIn("walk-in", self.cold("Bob")[1]["reason"])                  # each sweep reads them afresh
+        tick[0] = 260.0                                                          # a copy the sweep no longer reaches reads them itself
+        self.shop.rows("Warehouse").append({"name": "Store E", "custom_cash_customer": "Ann"})
+        self.assertIn("walk-in", self.cold("Ann")[1]["reason"])
+        self.shop.rows("Warehouse").pop()
         self.shop.refuses["Warehouse"] = 500                                     # a sweep that cannot read them still does its own work
         self.shop.add(f"{P} Dispensing", name="Ann~0001", key="Ann~0001", seq=1, customer="Ann", status="Reserved", source="till", sale_ref="sold",
                       pos_opening="DAY-1", day="2026-10-22", lines_json="{}")

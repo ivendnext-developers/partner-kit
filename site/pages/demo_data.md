@@ -300,4 +300,4 @@ Install the pharmacy apps after Load, then press Refresh. Refresh gives the disp
 | Ifeoma Nnaji | `claims` | `claims@demo-pharmacy.example` | Claims clerk, back office (no till) |
 | Chidi Okeke | `owner` | `owner@demo-pharmacy.example` | Owner, back office (no till) |
 
-Its apps: pharmacy counter rules, expiry and recall, drug register, third-party payer, age check, unit codes at the scan, expiry markdown, call-centre orders. Load takes about 4 minutes; Remove about 5 minutes.
+Its apps: pharmacy counter, expiry and recall, drug register, third-party payer, age check, unit codes at the scan, expiry markdown, call-centre orders. Load takes about 4 minutes; Remove about 5 minutes.

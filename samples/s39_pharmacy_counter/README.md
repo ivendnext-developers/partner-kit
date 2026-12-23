@@ -81,7 +81,7 @@ ivn try
 
 ## A store's walk-in customer
 
-The till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. A POS Profile may name a customer too, often the same one, and often another at a new store. Both stand for nobody, and so does each name in *Walk-in customers, one per line* in the app's settings. The service asks for the two lists by one field each and keeps them for two and a half minutes. Its minute-by-minute sweep reads them ahead of the sales, so a check finds them read already. A check reads them itself only when the service has just started.
+The till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. A POS Profile may name a customer too, often the same one, and often another at a new store. Both stand for nobody, and so does each name in *Walk-in customers, one per line* in the app's settings. The service asks for the customer alone in both lists and keeps them for two and a half minutes. Its sweep reads them each minute, ahead of the sales, so a check mostly finds them read already. A check reads them itself, both at once, when the copy of the service that answers it has none that recent.
 
 When iVendNext cannot give the stores' list, the check still says what it knows: a walk-in customer a POS Profile names is refused, a line over its cap is refused, prescription medicine at the front still goes to the dispensary, and a sale that needs no name goes on. A line that needs a named customer is not judged (503), so the service's own down answer applies: the dispensary's and Desk's checks refuse it, the front's lets it through with a flag. On a site that has not updated the app, the answer is HTTP 403 (no right on Warehouse yet), and the check works as before the update.
 

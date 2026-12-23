@@ -62,7 +62,7 @@ class FakeShop:
         if self.fail:
             raise app.ShopUnreadable("down")
         if doctype in self.refuses:
-            raise app.ShopUnreadable(f"the shop answered {self.refuses[doctype]}")
+            raise app.ShopUnreadable(f"the shop answered {self.refuses[doctype]}", self.refuses[doctype])
         specs = [self._field(f) for f in fields]
         with self.lock:
             rows = [r for r in self.rows(doctype) if self._match(r, filters)]

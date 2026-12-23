@@ -42,7 +42,7 @@
      "fieldname": "walk_in_customers",
      "fieldtype": "Small Text",
      "label": "Walk-in customers, one per line",
-     "description": "Customers that stand for an unnamed sale. Each POS Profile's own default customer counts as one already. A prescription or a frequency-capped medicine is never sold to them."
+     "description": "Other customers that stand for an unnamed sale. Each store's Cash Customer (on its Warehouse) and each POS Profile's customer count already. A medicine that needs a prescription, an identity or a cap per patient is never sold to them."
     },
     {
      "fieldname": "keep_section",

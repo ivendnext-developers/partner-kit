@@ -21,7 +21,7 @@ verified: run on our test bench 2026-10-23 · the retailer's own till sales and 
 - Each sale is counted alone: small sales do not add up.
 - An order counts on the day it is placed, at its whole total, a deposit paid or all of it.
 - Till sales only: a Desk sale or a web order does not count.
-- A sale counts only when the cashier has added the customer; a sale on a till's walk-in customer is never an entry.
+- A sale counts only when the cashier has added the customer; a sale on a store's walk-in customer is never an entry.
 - Draw once every till has sent its sales: a sale that arrives after the draw is not in it.
 - One press reads the whole campaign: if a campaign is too large for one press, the press writes nothing; split it by till.
 - A credit note made in Desk after the day closed takes no entries off; the till's own returns do.
