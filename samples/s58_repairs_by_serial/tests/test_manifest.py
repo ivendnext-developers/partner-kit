@@ -96,6 +96,7 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(all(f.get("no_copy") for f in typed))       # a duplicate is another repair: it went nowhere
         help_ = {f["fieldname"]: f.get("description", "") for f in typed}
         self.assertIn("Fill this and Due back, save, then press Send away", help_["sent_to"])      # Desk says nothing of a step it hides
+        self.assertIn("today or later", help_["due_back"])
         self.assertIn("For a second trip, type the new day", help_["due_back"])
         self.assertFalse([f for f in trip if f.get("hidden") or f.get("depends_on")])
         self.assertEqual(state("At the repair centre")["allow_edit"], "Sales User")                # who changes Due back
@@ -104,7 +105,7 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(f["insert_after"], after)
             after = f["fieldname"]
         self.assertEqual({(t["condition"], t["condition_words"]) for t in WF["transitions"] if t["action"] == f"{P} Send away"},
-                         {("doc.sent_to and doc.due_back", "Sent to and Due back are filled")})
+                         {("doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()", "Sent to is filled, and Due back is today or later")})
         self.assertFalse([t for t in WF["transitions"] if t.get("condition") and t["action"] != f"{P} Send away"])
         (bell,) = MANIFEST["notifications"]
         self.assertEqual((bell["document_type"], bell["event"], bell["date_changed"], bell["days_in_advance"], bell["channel"]),

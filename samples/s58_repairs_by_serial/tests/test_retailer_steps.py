@@ -6,6 +6,7 @@ Ready to collect; a call between Ready to collect and Collected; a step after Co
     python3 -m unittest discover -s samples/s58_repairs_by_serial/tests -p 'test_*.py'
 """
 import copy
+import datetime
 import json
 import unittest
 from pathlib import Path
@@ -23,6 +24,10 @@ COUNTER, MANAGER, LEAD = "Sales User", "Sales Manager", "Workshop Lead"
 CHECKED, CALLED, FILED = "Checked by the lead", "Customer called", "Filed"
 (BELL,), (REPORT,), (LOCK,) = MANIFEST["notifications"], MANIFEST["reports"], MANIFEST["save_rules"]
 WORDS = ("New screen", "Screen test", "Glass 6.1")
+
+
+TODAY = datetime.datetime(2026, 12, 24, 9, 30)                 # the repair's last save
+day = lambda n: (TODAY + datetime.timedelta(days=n)).date()    # noqa: E731
 
 
 class Doc(dict):
@@ -60,7 +65,7 @@ class Site:
 
 
 def new(state=RECEIVED, **values):
-    return Doc({"name": "RPR-00001", "workflow_state": state, "kind": "Repair", "serial_no": "SN1", "fault": "Cracked", "work_done": WORDS[0],
+    return Doc({"name": "RPR-00001", "workflow_state": state, "kind": "Repair", "serial_no": "SN1", "modified": TODAY, "fault": "Cracked", "work_done": WORDS[0],
                 "tests": [Doc(test=WORDS[1], result="Passed")], "parts": [Doc(part=WORDS[2], quantity=1)], **values})
 
 
@@ -116,7 +121,7 @@ class RetailerSteps(unittest.TestCase):
     def test_a_repair_sent_away_and_back(self):
         for start in (RECEIVED, WORK):
             s, d = Site(), new(start)
-            for typed in ({}, {"sent_to": "Maker"}, {"sent_to": None, "due_back": "2026-12-30"}):
+            for typed in ({}, {"sent_to": "Maker"}, {"due_back": day(-1)}, {"sent_to": None, "due_back": day(6)}):
                 d.update(typed)
                 self.assertFalse(s.take(d, "Send away"), typed)     # who has it and by when, first
             d["sent_to"] = "Maker"
@@ -128,6 +133,15 @@ class RetailerSteps(unittest.TestCase):
             self.now(d, True, EARLY)                                # back: no bell, though the date stands
             self.assertTrue(s.take(d, "Ready") and s.take(d, "Hand over"))
             self.now(d, False, FOR_PICK_UP, "Collected")
+
+    def test_a_second_trip_waits_for_its_own_day(self):
+        """The first trip's day is still on the repair: with it Send away would go at once, and the bell would never ring."""
+        s, d = Site(), new(WORK, sent_to="Maker", due_back=day(0))
+        self.assertTrue(s.take(d, "Send away") and s.take(d, "Back from repair centre"))
+        d["modified"] = TODAY + datetime.timedelta(days=9)
+        self.assertFalse(s.take(d, "Send away"))
+        d["due_back"] = day(9)
+        self.assertTrue(s.take(d, "Send away"))
 
     def test_the_bell_says_which_unit_who_has_it_and_what_to_do(self):
         d = new(AWAY, sent_to="Volt", item_name="Phone X2", their_reference="V-88")
@@ -142,7 +156,7 @@ class RetailerSteps(unittest.TestCase):
         """The recipe's own conditions, read from its page; the site asks them only when the step changed."""
         page = (Path(__file__).resolve().parents[3] / "recipes" / "repairs_by_serial.md").read_text()
         sent, back = (next(ln for ln in page.splitlines() if ln.startswith(f"   - when it is {w}: `")).split("`")[1] for w in ("sent", "back"))
-        s, d, out = Site(), new(sent_to="Volt", due_back="2026-12-30", customer_phone="+1"), []
+        s, d, out = Site(), new(sent_to="Volt", due_back=day(6), customer_phone="+1"), []
         for action in ("Start work", "Send away", "Back from repair centre", "Ready", "Back to work"):
             before = Doc(d)
             self.assertTrue(s.take(d, action))
@@ -185,7 +199,7 @@ class RetailerSteps(unittest.TestCase):
 
     def test_a_finished_repair_moved_on_stays_finished(self):
         for mark in ({}, {"update_field": "finished_as", "update_value": "Collected"}):
-            s, d = Site(), new(READY, due_back="2026-12-30", sent_to="Maker")
+            s, d = Site(), new(READY, due_back=day(6), sent_to="Maker")
             s.state(FILED, **mark)                                  # with no Update Field of its own the mark stays
             s.step(DONE, "Review", FILED)
             self.assertTrue(s.take(d, "Hand over") and s.take(d, "Review"))

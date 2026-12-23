@@ -385,7 +385,7 @@
    "fieldtype": "Date",
    "label": "Due back",
    "insert_after": "sent_to",
-   "description": "The day they promised it back. If it is still away the day after, iVendNext Desk tells the person who took the unit in. For a second trip, type the new day before you press Send away.",
+   "description": "The day they promised it back, today or later. If it is still away the day after, iVendNext Desk tells the person who took the unit in. For a second trip, type the new day: Send away shows after you save it.",
    "read_only_depends_on": "eval:doc.finished_as",
    "no_copy": 1
   },
@@ -517,8 +517,8 @@
      "allowed": "Sales User",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-7",
-     "condition": "doc.sent_to and doc.due_back",
-     "condition_words": "Sent to and Due back are filled"
+     "condition": "doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()",
+     "condition_words": "Sent to is filled, and Due back is today or later"
     },
     {
      "state": "PP RPR In repair",
@@ -527,8 +527,8 @@
      "allowed": "Sales User",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-8",
-     "condition": "doc.sent_to and doc.due_back",
-     "condition_words": "Sent to and Due back are filled"
+     "condition": "doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()",
+     "condition_words": "Sent to is filled, and Due back is today or later"
     },
     {
      "state": "PP RPR At the repair centre",
