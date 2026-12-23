@@ -133,7 +133,8 @@ def scheduled(svc: Service, name: str, seconds: float = 900) -> dict:
     store = function.Claimed(svc.store, seconds)
     state = svc.conf.get("PP_STATE") or os.path.join(HERE, "state")
     # the wait outlasts the call: a shop still at work when the limit comes ends with the call, never thawed into the next
-    return worker.pass_all(store, state, opener=worker.open_shop, deadline=seconds + 60, finished=store.release) or {}
+    return worker.pass_all(store, state, opener=worker.open_shop, deadline=seconds + 60, finished=store.release,
+                           last_daily=function.OncePerDay(svc.store, worker.now_utc())) or {}
 
 
 lambda_handler = function.entry(lambda: Service(dict(os.environ), scheduled=True), handle, scheduled)
@@ -174,9 +175,10 @@ def run_one_shop(conf: dict):
     os.makedirs(state, exist_ok=True)
     seen = F.Store(os.path.join(state, "feed.sqlite"))
     feed = F.DoorFeed(F.Api(one["PP_BASE"], one["PP_KEY"], one["PP_SECRET"]))
+    last_daily = {}
     while True:
         try:
-            print(json.dumps(worker.one_pass(t, feed, seen), default=str), flush=True)
+            print(json.dumps(worker.one_pass(t, feed, seen, nightly=worker.takes_the_night(last_daily, "", worker.now_utc())), default=str), flush=True)
             worker.HEARTBEAT[0] = time.monotonic()
         except Exception as e:                   # noqa: BLE001 — the worker never dies; /health says when it stalls
             print(json.dumps({"worker": type(e).__name__, "detail": str(e)[:200]}), flush=True)

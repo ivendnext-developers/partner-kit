@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-G, C, W, A = "service/gcs.py", "service/cards.py", "service/worker.py", "service/app.py"
+G, C, W, A, S = "service/gcs.py", "service/cards.py", "service/worker.py", "service/app.py", "service/sales.py"
 
 CANARIES = [
     # the rules
@@ -80,7 +80,7 @@ CANARIES = [
      "test_rules.WhoEarns.test_these_never_earn"),
     ("an excluded group never earns", G, "if customer_group and customer_group in s.excluded_groups:", "if False:",
      "test_rules.WhoEarns.test_these_never_earn"),
-    ("a layaway, order or quotation never earns", G, "if (sale.get(\"transaction_mode\") or PLAIN_SALE) != PLAIN_SALE:",
+    ("a layaway, order or quotation never earns", G, "if (sale.get(\"transaction_mode\") or PLAIN_SALE) != mode:",
      "if False:", "test_rules.WhoEarns.test_these_never_earn"),
     ("another currency never earns", G, 'if (sale.get("currency") or "") != s.currency:', "if False:",
      "test_rules.WhoEarns.test_these_never_earn"),
@@ -93,7 +93,7 @@ CANARIES = [
      'return f"{sale}:{int(position)}:" + __import__("uuid").uuid4().hex', "test_cards.Issue.test_a_replayed_sale_earns_no_second_card"),
     ("the card is issued at 0", C, '"total": str(value), "balance": "0",', '"total": str(value), "balance": str(value),',
      "test_cards.Issue.test_a_sale_over_the_threshold_earns_one_card_held_at_0"),
-    ("a number in the shop is never reused", C, "        if t.get(GIFT_CARD, n) is None:", "        if True:",
+    ("a number in the shop is never reused", C, '        if t.row(GIFT_CARD, n, ["name"]) is None:', "        if True:",
      "test_cards.Issue.test_a_number_already_in_the_shop_is_never_reused"),
     ("a gift card that is not ours at 0 is review", C,
      'if not gc or D(gc.get("balance")) != 0 or D(gc.get("total")) != value or _balances(t, number):', "if not gc:",
@@ -124,7 +124,7 @@ CANARIES = [
      "test_cards.Void.test_a_card_already_spent_is_review_and_keeps_its_balance"),
     ("a card used at the till is never voided", C, '    if used or D(gc.get("balance")) != value:',
      '    if D(gc.get("balance")) != value:', "test_cards.Folds.test_a_card_used_at_the_till_is_never_voided_even_at_full_balance"),
-    ("a return voids the last cards first", C, 'key=lambda r: -int(r.get("position") or 0))', 'key=lambda r: int(r.get("position") or 0))',
+    ("a return voids the last cards first", C, 'return sorted(rows, key=lambda r: -int(', 'return sorted(rows, key=lambda r: int(',
      "test_cards.Void.test_a_return_voids_the_last_cards_first"),
     ("a return keeps what the spend still earns", G, "return min(int(max(D(net), Decimal(0)) // t), issued) if t > 0 else 0",
      "return 0", "test_cards.Void.test_a_return_below_the_threshold_voids_and_one_above_keeps"),
@@ -154,6 +154,41 @@ CANARIES = [
      "    spent = gcs.D(sale.get(\"grand_total\"))", "test_earn.Answers.test_stored_value_does_not_earn_at_the_till_either"),
     ("an earn call is signed", "service/app.py", "if not secrets or all(earn.verify(ts, sig, raw, s) for s in secrets):",
      "if False:", "test_earn.OneShopDoor.test_a_bad_or_old_signature_is_refused"),
+    # an order, and what leaves the shop
+    ("what is owed on an order's invoice does not count", S, 'max(D(head["outstanding_amount"]), D(0))', 'D(0)',
+     'test_orders.Orders.test_an_order_the_back_office_delivers_earns_the_night_after_its_bill_is_paid'),
+    ('stored value paid on an order or its hand-over does not count', S, 'if p["type"] in gcs.NO_EARN_TENDERS:', 'if False:',
+     'test_orders.Orders.test_what_stored_value_paid_does_not_count_wherever_it_was_paid'),
+    ("an order's tender discount does not count", S, '-= max(D(d["custom_tender_discount_amount"]), D(0)) + D(', '-= D(',
+     'test_orders.Orders.test_a_tender_discount_does_not_count'),
+    ('one invoice for two orders is shared by their lines', S, 'worth * D(ln["net"]) / net', 'worth',
+     'test_orders.Orders.test_one_invoice_for_two_orders_counts_each_its_own_lines'),
+    ('the part of an order canceled at the till was never billed', S, ', ["transaction_mode", "!=", ORDER]]', ']',
+     'test_orders.Orders.test_the_part_of_an_order_canceled_at_the_till_takes_nothing_off_what_was_billed'),
+    ('goods brought back come off an order', S, '-= gcs.return_spend(', '-= 0 * gcs.return_spend(',
+     'test_orders.Orders.test_goods_brought_back_to_the_till_take_the_card_back'),
+    ('a credit note made in Desk takes the card back', C, '"the order\'s invoices no longer reach what earned this card") for r in mine\n                 if int', '"the order\'s invoices no longer reach what earned this card") for r in mine\n                 if False and int',
+     'test_orders.Orders.test_a_credit_note_made_in_desk_takes_the_card_back'),
+    ("a changed order's card is on the order first booked", C, 'name=o["first"]["name"])', 'name=o["last"]["name"])',
+     'test_orders.Orders.test_a_changed_order_earns_once_on_the_order_first_booked'),
+    ("a till's hand-over is judged at once", C, '    if sales.order_of(t, sale) and', '    if False and',
+     'test_orders.Orders.test_an_order_earns_when_the_till_hands_it_over_once'),
+    ('a site not updated is as it was', C, '        got = sales.orders(t, sales_orders)\n    except ShopError as e:\n        if e.status != 403:', '        got = sales.orders(t, sales_orders)\n    except ShopError as e:\n        if e.status:',
+     'test_orders.Orders.test_a_site_not_updated_is_as_it_was'),
+    ('an invoice from before the set-up earns nothing', S, '["posting_date", ">=", first_day], ', '',
+     'test_orders.Orders.test_an_invoice_from_before_the_app_was_set_up_and_a_desk_sale_earn_nothing'),
+    ("one card the shop refuses stops no other", C, '        if not e.status:\n            raise\n        return f"refused', '        raise\n        return f"refused',
+     'test_orders.OneRefused.test_a_card_the_shop_refuses_stops_no_other_release'),
+    ("a shop that does not answer stops the pass", C, '        if not e.status:\n            raise\n        return f"refused', '        return f"refused',
+     'test_orders.OneRefused.test_a_shop_that_does_not_answer_stops_the_pass'),
+    ('the night is taken once a day', W, '    last_daily[site] = today\n', '',
+     'test_orders.Orders.test_the_night_is_taken_once_a_day'),
+    ('the gift card item is never read whole', C, 'gcs.why_no_card(sale, s, group) or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s)', 'gcs.why_no_card(sale, s, group) or gcs.why_not_item(t.get("Item", s.card_item), s)',
+     'test_orders.WhatLeaves.test_no_record_of_the_retailers_is_read_whole'),
+    ('a sale is never read whole', C, '    sale = sales.read_sale(t, rec["sale"]) or {}', '    sale = t.get(SALE, rec["sale"]) or {}',
+     'test_orders.WhatLeaves.test_no_record_of_the_retailers_is_read_whole'),
+    ("a customer's phone is never asked for", S, '"customer_group", "grand_total"', '"customer_group", "contact_mobile", "grand_total"',
+     'test_orders.WhatLeaves.test_no_record_of_the_retailers_is_read_whole'),
 ]
 
 

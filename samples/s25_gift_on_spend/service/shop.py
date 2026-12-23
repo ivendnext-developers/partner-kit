@@ -106,6 +106,10 @@ class Shop:
             "filters": json.dumps(filters or []), "fields": json.dumps(list(fields)), "order_by": order_by,
             "limit_page_length": limit}).get("data", [])
 
+    def row(self, dt: str, name: str, fields) -> dict | None:
+        """A record of the retailer's, by the fields named and nothing else of it (``get`` receives it whole)."""
+        return next(iter(self.list(dt, [["name", "=", name]], fields, limit=1)), None)
+
     def insert(self, doc: dict) -> str:
         """Create; returns the name. ``Duplicate`` when the name is taken (the unique key)."""
         return self._call("POST", self._q(doc["doctype"]), body=doc)["data"]["name"]

@@ -20,6 +20,7 @@ import time
 
 import cards
 import gcs
+import sales
 
 PATH = "/ivendnext/earn"
 READ_S = 1.5          # each read from the shop: settings, sale, card item fit the 5 seconds the subscription allows
@@ -57,16 +58,16 @@ def answer(t, context: dict) -> dict:
         return NONE
     if context.get("walk_in"):        # the till's own anonymous customer: no named customer could claim a card
         return {"verdict": "none", "lines": [WALK_IN]}
-    sale = t.get(cards.SALE, context.get("invoice") or "")
+    sale = sales.read_sale(t, context.get("invoice") or "")
     if not sale:
         return NONE
     group = context.get("customer_group") or sale.get("customer_group")
     if group is None and sale.get("customer"):
-        group = (t.get("Customer", sale["customer"]) or {}).get("customer_group")
+        group = (t.row("Customer", sale["customer"], ["customer_group"]) or {}).get("customer_group")
     why = gcs.why_no_card(sale, s, group)
     if why == "a walk-in":
         return {"verdict": "none", "lines": [WALK_IN]}
-    if why or gcs.why_not_item(t.get("Item", s.card_item), s):
+    if why or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s):
         return NONE
     spent = gcs.spend(sale)          # the feed's net_spend: a sale just booked has no return against it yet
     n = gcs.cards_for(spent, s)

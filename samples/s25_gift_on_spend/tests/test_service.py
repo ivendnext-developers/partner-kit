@@ -265,13 +265,13 @@ class Scheduled(unittest.TestCase):
         out = self.run_pass()
         self.assertEqual(sorted(out), ["a.example", "b.example"])
         self.assertEqual(sorted(self.shops["a.example"].db["PP GCS Card"]), ["S1:1"])
-        self.assertEqual(self.claims(), [])
+        self.assertEqual([c for c in self.claims() if c.startswith("pass|")], [])
 
     def test_canary_a_shop_another_call_holds_is_left_to_it(self):
         self.assertTrue(self.store.claim("pass|a.example", time.time() + 1000, 1000))
         self.assertEqual(sorted(self.run_pass()), ["b.example"])
         self.assertNotIn("PP GCS Card", {k for k, v in self.shops["a.example"].db.items() if v})
-        self.assertEqual(self.claims(), ["pass|a.example"])
+        self.assertEqual([c for c in self.claims() if not c.startswith("daily|b.")], ["pass|a.example"])
 
     def test_health_answers_200_as_a_function(self):
         self.svc.started -= app.HEALTH_GRACE_S + 1

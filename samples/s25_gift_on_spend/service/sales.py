@@ -1,0 +1,111 @@
+"""S25 — what the service reads of the shop's own records, by the fields its rules use and never a record whole: read whole, a sale
+brings the customer's phone, e-mail and address with it, and an item its cost, its suppliers and customers' own codes.
+
+An order is counted by its INVOICES. A till order sells nothing yet; when its goods leave, the shop makes a Sales Invoice for them
+(``is_consolidated`` 0: the till's hand-over makes it at once, the back office or a Handheld when it bills the delivery). So an
+order's spend is, over all its submitted invoices, what they come to less what is still owed on them, less what was paid with
+stored value, less its tender discount, less what was brought back to the till; a credit note made in Desk is an invoice below
+zero. An order that waits, or is canceled, has no invoice and earns nothing. Its card belongs to the order as FIRST booked: a
+change books a new order beside the old one, and both name the same Sales Order. Needs *Read* on Sales Invoice (the update to
+1.3.0); no customer's detail is asked of an invoice.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.parse
+
+import gcs
+from gcs import D
+
+SALE, INVOICE, ORDER, HAND_OVER = "POS Invoice", "Sales Invoice", "Order", "Delivery"
+SO = "custom_sale_order_reference_number"
+HEAD = ("name", "creation", "docstatus", "is_return", "return_against", "transaction_mode", "currency", "customer", "customer_name",
+        "customer_group", "grand_total", "outstanding_amount", "loyalty_amount", "conversion_rate", "custom_tender_discount_amount",
+        "custom_deliver_against", SO)
+LINE = ("name", "transaction_mode", "net_amount", "custom_tender_discount_apportioned")
+ITEM = ("custom_is_gift_card", "disabled", "custom_recharge", "custom_cashback", "custom_use_as_store_credit", "custom_expiry_days")
+CARD = ("name", "balance", "total", "expired")              # of a Gift Card: never whose it is
+ROOM = 2400         # bytes of names in one address: a site refuses a request line over 4,094
+
+
+def read_sale(t, name: str) -> dict | None:
+    """A till document as ``gcs.py`` judges it: its own fields, its lines, its payments and, when it moves a gift card's value, the
+    tax on its lines."""
+    rows = t.list(SALE, [["name", "=", name]], [*HEAD, *(f"items.{f} as line_{f}" for f in LINE)])
+    if not rows:
+        return None
+    doc = {f: rows[0].get(f) for f in HEAD}
+    doc["items"] = [{f: r.get(f"line_{f}") for f in LINE} for r in rows]
+    doc["payments"] = t.list(SALE, [["name", "=", name]], ["payments.type as type", "payments.amount as amount"])
+    if any(i["transaction_mode"] in gcs.GIFT_CARD_LINES for i in doc["items"]):
+        doc["item_wise_tax_details"] = t.list(SALE, [["name", "=", name]], ["item_wise_tax_details.item_row as item_row",
+                                                                            "item_wise_tax_details.amount as amount"])
+    return doc
+
+
+def order_of(t, doc: dict | None) -> str:
+    """The Sales Order behind a till order, its hand-over, or a return of either; "" for any other sale."""
+    if doc and int(doc.get("is_return") or 0) and doc.get("return_against"):
+        doc = t.row(SALE, doc["return_against"], ["transaction_mode", SO])
+    return (doc.get(SO) or "") if doc and doc.get("transaction_mode") in (ORDER, HAND_OVER) else ""
+
+
+def billed_since(t, day: str, first_day: str) -> list[str]:
+    """The Sales Orders on the invoices made or changed (paid, credited, canceled) since ``day``."""
+    return sorted({r["so"] for r in t.list(INVOICE, [["is_consolidated", "=", 0], ["docstatus", "in", [1, 2]], ["modified", ">=", day],
+                                                     ["posting_date", ">=", first_day], ["Sales Invoice Item", "sales_order", "is", "set"]],
+                                           ["items.sales_order as so"]) if r.get("so")})
+
+
+def orders(t, sales_orders) -> dict:
+    """``{Sales Order: {"first": the till order as first booked, "last": as it stands, "spend": what counts of it}}``. A Sales
+    Order that no till order names is left out."""
+    out, of = {}, {}
+    for some in parts(sales_orders):
+        for o in t.list(SALE, [[SO, "in", some], ["transaction_mode", "=", ORDER], ["docstatus", "=", 1], ["is_return", "=", 0]], HEAD,
+                        order_by="creation asc"):
+            out.setdefault(o[SO], {"first": o, "spend": D(0)})["last"] = o
+            of[o["name"]] = o[SO]
+    for doc in [d for some in parts(of) for d in t.list(SALE, [["custom_deliver_against", "in", some], ["docstatus", "=", 1],
+                                                               ["is_return", "=", 0]], ["name", "custom_deliver_against"])]:
+        of[doc["name"]] = of[doc["custom_deliver_against"]]
+    invoices = set()
+    for some in parts(out):
+        invoices |= {r["name"] for r in t.list(INVOICE, [["Sales Invoice Item", "sales_order", "in", some], ["is_consolidated", "=", 0],
+                                                         ["docstatus", "=", 1]], ["name"])}
+    bills = {}
+    for some in parts(invoices):
+        for r in t.list(INVOICE, [["name", "in", some]], ["name", "is_return", "grand_total", "outstanding_amount", "items.sales_order as so",
+                                                         "items.net_amount as net", "items.transaction_mode as mode"]):
+            bills.setdefault(r["name"], []).append(r)
+    for lines in bills.values():                # one invoice can bill several orders: each counts its own lines' share of it
+        head, net = lines[0], sum((D(ln["net"]) for ln in lines), D(0))
+        worth = D(head["grand_total"]) - (D(0) if int(head["is_return"] or 0) else max(D(head["outstanding_amount"]), D(0)))
+        for ln in lines:
+            if ln["so"] in out and net and ln["mode"] not in gcs.GIFT_CARD_LINES:
+                out[ln["so"]]["spend"] += worth * D(ln["net"]) / net
+    for some in parts(of):
+        for d in t.list(SALE, [["name", "in", some]], ["name", "custom_tender_discount_amount", "loyalty_amount"]):
+            out[of[d["name"]]]["spend"] -= max(D(d["custom_tender_discount_amount"]), D(0)) + D(d["loyalty_amount"])
+        for p in t.list(SALE, [["name", "in", some]], ["name", "payments.type as type", "payments.amount as amount"]):
+            if p["type"] in gcs.NO_EARN_TENDERS:
+                out[of[p["name"]]]["spend"] -= max(D(p["amount"]), D(0))
+        for r in t.list(SALE, [["return_against", "in", some], ["is_return", "=", 1], ["docstatus", "=", 1], ["transaction_mode", "!=", ORDER]],
+                        ["name", "return_against"]):             # an order's cancellation is a return too: its goods never left
+            out[of[r["return_against"]]]["spend"] -= gcs.return_spend(read_sale(t, r["name"]) or {})
+    return out
+
+
+def parts(names, room: int = ROOM):
+    """The names in lists that fit an address, measured as they are sent (copied from S22's ``without_till.parts``)."""
+    some, size = [], 0
+    for n in sorted(set(names)):
+        n_size = len(urllib.parse.quote_plus(json.dumps(n) + ", "))
+        if some and size + n_size > room:
+            yield some
+            some, size = [], 0
+        some.append(n)
+        size += n_size
+    if some:
+        yield some

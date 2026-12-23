@@ -29,6 +29,8 @@ def _match(doc, f) -> bool:
         return v != val
     if op == "in":
         return v in val
+    if op == "is":
+        return bool(v) == (val == "set")
     if v is None:
         return False
     return {"<": v < val, "<=": v <= val, ">": v > val, ">=": v >= val}[op]
@@ -41,22 +43,41 @@ class FakeShop:
         self.fail_after_insert = None
         self.redeemed = set()                # card numbers a POS payment row names (the till's "redeemed")
         self.now = SHOP_NOW
+        self.refused = set()                 # record types the app's role may not read: 403, as the shop answers
+        self.read, self.whole = [], []       # what was read by its fields, and what was read whole
 
     def put(self, dt, name, **fields):
         self.db.setdefault(dt, {})[name] = dict(fields, name=name, doctype=dt)
         return self.db[dt][name]
 
     def get(self, dt, name):
+        if dt in self.refused:
+            raise ShopError(403, f"on {dt}: No permission")
+        if not dt.startswith("PP GCS"):
+            self.whole.append((dt, name))    # the shop would send all of it: the customer's phone and address, an item's cost
         d = self.db.get(dt, {}).get(name)
         return copy.deepcopy(d) if d else None
 
     def list(self, dt, filters=None, fields=("name",), order_by="", limit=0):
-        rows = [d for d in self.db.get(dt, {}).values() if all(_match(d, f) for f in filters or [])]
+        if dt in self.refused:
+            raise ShopError(403, f"on {dt}: No permission")
+        self.read.append((dt, tuple(fields)))
+        own = [f for f in filters or [] if len(f) == 3]
+        of_line = [f[1:] for f in filters or [] if len(f) == 4]           # [the line's record type, field, operator, value]
+        rows = [d for d in self.db.get(dt, {}).values() if all(_match(d, f) for f in own)]
         if order_by:
             key = order_by.split()[0]
             rows.sort(key=lambda d: str(d.get(key) or ""), reverse=order_by.endswith("desc"))
+        table = next((f.split(".")[0] for f in fields if "." in f), "items" if of_line else None)
+        if table:                                                         # a row a line, as the record API joins them
+            names = [f.split(" as ") if " as " in f else (f, f) for f in fields]
+            return [{to: (ln.get(what.split(".")[1]) if "." in what else d.get(what)) for what, to in names}
+                    for d in rows for ln in d.get(table) or [{}] if all(_match(ln, f) for f in of_line)]
         out = [{k: d.get(k) for k in set(fields) | {"name"}} for d in rows]
         return out[:limit] if limit else out
+
+    def row(self, dt, name, fields):
+        return next(iter(self.list(dt, [["name", "=", name]], fields)), None)
 
     def insert(self, doc):
         dt = doc["doctype"]

@@ -8,8 +8,13 @@ second row with the same name, and this service treats that refusal as "already 
 between the shop's write and your own note that you handled it, never writes a second row. The money arithmetic is
 ``money.py``'s, and only there.
 
-Handlers take ``t`` (the shop: ``get``, ``list``, ``insert``, ``update``), ``s`` (``Settings``) and ``today`` (an ISO
-date, so the tests own the clock).
+Handlers take ``t`` (the shop: ``get``, ``row``, ``list``, ``insert``, ``update``, ``save``), ``s`` (``Settings``) and ``today``
+(an ISO date, so the tests own the clock).
+
+What leaves the shop: a record of the retailer's (a customer, a sale, a delivery note) is read by the fields these rules use
+(``read_sale``, ``Shop.row``) and never whole, and a customer is saved with ``Shop.save``, whose answer holds nothing of it: read or
+saved the plain way, the shop sends the whole record, the customer's phone, e-mail and address in it. ``get`` and ``update`` are
+for the app's own records.
 
 The wallet's pieces here (``member_lock``, the settings' wallet fields, and ``on_sale`` earning nothing on a sale paid
 with the wallet) are adapted from CitiXsys's private reference implementation @ 74c99d5; a defect here may be a defect
@@ -21,6 +26,7 @@ from __future__ import annotations
 import contextlib
 import datetime as _dt
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -34,6 +40,12 @@ LEDGER, MEMBER, PLAN, SETTINGS = "PP LYL Ledger", "PP LYL Member", "PP LYL Plan"
 BALANCE = "PP LYL Balance"
 SALE, NOTE = "POS Invoice", without_till.NOTE         # what a ledger row is for: a till document, or a delivery note
 NOT_SOLD_YET = ("Order", "Quotation")    # a till document's transaction_mode while nothing it lists has been sold
+# the fields of a till document that these rules use, and of its lines
+HEAD = ("name", "creation", "customer", "docstatus", "is_return", "return_against", "transaction_mode", "posting_date", "grand_total",
+        "paid_amount", "conversion_rate", "custom_tender_discount_amount", "custom_deliver_against", "custom_pos_recall_reference",
+        "custom_sale_order_reference_number")
+LINE = ("name", "idx", "transaction_mode", "amount", "net_amount", "qty", "stock_qty", "so_detail", "pos_invoice_item",
+        "custom_tender_discount_apportioned")
 CLOSED_DAYS = 8                          # the daily job looks this far back for goods delivered without the till
 LOCKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state", "locks")   # set from PP_STATE at start
 
@@ -92,17 +104,25 @@ class Settings:
         self.loyalty_api = (raw.get("loyalty_api") or "").strip()
         self.loyalty_key = (raw.get("loyalty_api_key") or "").strip()
         self.since = str(raw.get("creation") or "")[:10]    # the install made this record: goods delivered before that day earn nothing
+        self._stores = lambda: []                           # load(): each store's own walk-in customer
 
     @classmethod
     def load(cls, t) -> "Settings":
         plans = t.list(PLAN, [["active", "=", 1]], ["name", "customer_group", "rank", "spend_threshold",
                                                     "discount_percent", "cash_back_percent"], order_by="rank asc")
-        return cls(t.get(SETTINGS, "Default") or {}, plans)
+        s = cls(t.get(SETTINGS, "Default") or {}, plans)
+        s._stores = lambda: _store_walk_ins(t)
+        return s
+
+    @functools.cached_property
+    def stores(self) -> list[str]:
+        """Each store's own walk-in customer, read once for a job, when it is first asked for."""
+        return self._stores()
 
     def is_walk_in(self, customer: str) -> bool:
-        """Named in the settings, in any letter case and spacing: the shop itself takes *Walk-in customer* and *Walk-in Customer* for
-        one customer."""
-        return " ".join(customer.split()).casefold() in self._walk_in
+        """A store's own walk-in customer, or one named in the settings, in any letter case and spacing: the shop itself takes
+        *Walk-in customer* and *Walk-in Customer* for one customer."""
+        return " ".join(customer.split()).casefold() in self._walk_in or customer in self.stores
 
     def plan(self, name) -> dict:
         return self.plans.get(name) or {}
@@ -111,11 +131,38 @@ class Settings:
         return f"{self.currency} {money.rnd(x, self.places):,}".strip()
 
 
+def _store_walk_ins(t) -> list[str]:
+    """The customer that the till puts on a sale nobody is named on: the *Cash Customer* of the store. None on a site whose app
+    has no *Read* on Warehouse yet (installed before 1.7.0 and not updated): the settings' list is then all there is."""
+    try:
+        return sorted({r["custom_cash_customer"] for r in t.list("Warehouse", [["custom_cash_customer", "is", "set"]], ["custom_cash_customer"])})
+    except ShopError as e:
+        if e.status != 403:
+            raise
+        return []
+
+
+def read_sale(t, s: Settings, name: str) -> dict | None:
+    """A till document, by the fields these rules use: its own (``HEAD``), its lines, and, only where they count, its payments (the
+    shop takes Member cash) and the tax on its lines (it moves a gift card's value)."""
+    rows = t.list(SALE, [["name", "=", name]], [*HEAD, *(f"items.{f} as line_{f}" for f in LINE)])
+    if not rows:
+        return None
+    doc = {f: rows[0].get(f) for f in HEAD}
+    doc["items"] = sorted(({f: r.get(f"line_{f}") for f in LINE} for r in rows), key=lambda i: int(i["idx"] or 0))
+    if s.wallet_mode and not s.earn_on_redemption:
+        doc["payments"] = t.list(SALE, [["name", "=", name]], ["payments.mode_of_payment as mode_of_payment", "payments.amount as amount"])
+    if any(i["transaction_mode"] in money.GIFT_CARD_LINES for i in doc["items"]):
+        doc["item_wise_tax_details"] = t.list(SALE, [["name", "=", name]], ["item_wise_tax_details.item_row as item_row",
+                                                                            "item_wise_tax_details.amount as amount"])
+    return doc
+
+
 def enrol(t, s: Settings, customer: str, today: str) -> str:
     """A new customer joins the default plan and its customer group (the group is what the till's promotion reads)."""
     if not customer or s.is_walk_in(customer) or not s.default_plan:
         return "skipped"
-    c = t.get("Customer", customer)
+    c = t.row("Customer", customer, ["customer_group"])
     if not c:
         return "no such customer"
     doc = {"doctype": MEMBER, "customer": customer, "plan": s.default_plan, "status": "Active", "enrolled_on": today}
@@ -125,7 +172,7 @@ def enrol(t, s: Settings, customer: str, today: str) -> str:
     group = s.plan(s.default_plan).get("customer_group")
     if group and c.get("customer_group") not in s.tier_groups:
         try:
-            t.update("Customer", customer, {"customer_group": group})
+            t.save("Customer", customer, {"customer_group": group})
         except ShopError as e:           # the shop refuses this customer as it stands: it earns, and the daily move tries its group
             if e.status != 417:
                 raise
@@ -145,7 +192,7 @@ def on_sale(t, s: Settings, invoice: str, today: str) -> dict:
     """A booked till document earns once, on what was sold with it. An order sells nothing yet: its goods earn when they
     are handed over, on the hand-over's own value, whatever was paid when. A sale paid in full earns on its day, so
     handing its goods over later adds nothing."""
-    inv = t.get("POS Invoice", invoice)
+    inv = read_sale(t, s, invoice)
     if not inv or int(inv.get("docstatus") or 0) != 1:
         return {"result": "not booked"}
     if inv.get("is_return"):
@@ -154,7 +201,7 @@ def on_sale(t, s: Settings, invoice: str, today: str) -> dict:
     if mode in NOT_SOLD_YET:
         return {"result": "earns when it is handed over"}
     if mode == "Delivery":
-        orders = _orders(t, inv.get("custom_deliver_against"))
+        orders = _orders(t, s, inv.get("custom_deliver_against"))
         if not orders:
             return {"result": "its sale earned"}
         _earns_at_the_hand_over(t, s, orders, today)
@@ -194,12 +241,12 @@ def _book(t, s: Settings, m: dict, dt: str, name: str, value, base, posted: str,
     return {"result": "earned" if amount > 0 else "nothing to earn", "earned": str(amount), "row_made": made}
 
 
-def _orders(t, name) -> list[dict]:
+def _orders(t, s: Settings, name) -> list[dict]:
     """The order named, then each order it replaced (a change books a new order that names the one before it, and both
     stay submitted). Empty when the name is no order's: a sale paid in full."""
     out = []
     while name and len(out) < 40 and name not in [o["name"] for o in out]:
-        o = t.get("POS Invoice", name)
+        o = read_sale(t, s, name)
         if not o or o.get("transaction_mode") != "Order" or o.get("is_return"):
             break
         out.append(o)
@@ -207,9 +254,9 @@ def _orders(t, name) -> list[dict]:
     return out
 
 
-def _visits(t, orders: list[dict]) -> list[dict]:
+def _visits(t, s: Settings, orders: list[dict]) -> list[dict]:
     """The till's hand-overs of an order."""
-    return [t.get("POS Invoice", r["name"]) for r in t.list("POS Invoice", [
+    return [read_sale(t, s, r["name"]) for r in t.list("POS Invoice", [
         ["custom_deliver_against", "in", [o["name"] for o in orders]], ["docstatus", "=", 1], ["is_return", "=", 0]])]
 
 
@@ -224,7 +271,7 @@ def _earns_at_the_hand_over(t, s: Settings, orders: list[dict], today: str):
 def _put_back(t, s: Settings, orders: list[dict], today: str) -> bool:
     if "reversed in full" not in [on_cancel(t, s, o["name"], today)["result"] for o in orders]:
         return False
-    for v in _visits(t, orders):
+    for v in _visits(t, s, orders):
         _earn(t, s, v, str(v.get("posting_date"))[:10], today, orders)
     return True
 
@@ -315,7 +362,7 @@ def _earn_notes(t, s: Settings, orders: dict, lines: list[dict], today: str) -> 
                 elif o is those[0]:
                     whole[so] = o["name"]
                 else:                                       # replaced by a change: its goods earn as they are delivered
-                    _put_back(t, s, _orders(t, o["name"]), today)
+                    _put_back(t, s, _orders(t, s, o["name"]), today)
     done, fresh, back = [], {}, {}
     for ln in lines:                                        # what left on each note, and what came back on each
         if ln["left"] < 0:
@@ -334,7 +381,7 @@ def _earn_notes(t, s: Settings, orders: dict, lines: list[dict], today: str) -> 
             o = orders[so][0]
             if money.D(o.get("custom_tender_discount_amount")) > 0 and money.D(o["grand_total"]) > 0:
                 off += money.part_value(doc, [ln for ln in mine if ln["sales_order"] == so]) * money.D(o["custom_tender_discount_amount"]) / money.D(o["grand_total"])
-        paid = [d for ln in mine for d in _orders(t, orders[ln["sales_order"]][0]["name"])] if s.wallet_mode else []
+        paid = [d for ln in mine for d in _orders(t, s, orders[ln["sales_order"]][0]["name"])] if s.wallet_mode else []
         if _book(t, s, m, NOTE, name, value, value - off, str(doc["posting_date"])[:10], any(_paid_with_wallet(s, d) for d in paid)).get("row_made"):
             done.append(name)
         rows.add(key(NOTE, name, "earn"))
@@ -343,7 +390,7 @@ def _earn_notes(t, s: Settings, orders: dict, lines: list[dict], today: str) -> 
                         ["name", "grand_total"]):
             taken = t.list(LEDGER, [["name", "like", key(SALE, r["name"], "return") + ":%"]], ["sale_base"])
             if sum((-money.D(x["sale_base"]) for x in taken), money.D(0)) < abs(money.D(r["grand_total"])):
-                on_return(t, s, t.get("POS Invoice", r["name"]))
+                on_return(t, s, read_sale(t, s, r["name"]))
     for name, those in back.items():
         note, doc = those[0]["return_against"], None
         for dt, sale, mine in ((NOTE, note, [ln for ln in those if ln["sales_order"] not in whole]),
@@ -365,15 +412,17 @@ def _earn_closed(t, s: Settings, names: list[str], today: str) -> list[str]:
     done = []
     for i in range(0, len(names), 50):                      # a site refuses a request line over 4,094 bytes
         some = names[i:i + 50]
+        # nothing names an order before its own day; the shop keeps no index on one of the fields, so the read is held to its days
+        first = min(str(r["posting_date"])[:10] for r in t.list("POS Invoice", [["name", "in", some]], ["posting_date"]))
 
         def naming(field, is_return):
-            return t.list("POS Invoice", [[field, "in", some], ["docstatus", "=", 1], ["is_return", "=", is_return]],
+            return t.list("POS Invoice", [[field, "in", some], ["posting_date", ">=", first], ["docstatus", "=", 1], ["is_return", "=", is_return]],
                           ["name", field, "transaction_mode", "grand_total"])
         # handed over at the till, or replaced by a changed order
         gone = {r[f] for f in ("custom_deliver_against", "custom_pos_recall_reference") for r in naming(f, 0)}
         back = naming("return_against", 1)
         for name in (n for n in some if n not in gone):
-            orders = _orders(t, name)
+            orders = _orders(t, s, name)
             _earns_at_the_hand_over(t, s, orders[1:], today)
             mine = [r for r in back if r["return_against"] == name]
             canceled = sum((money.D(r["grand_total"]) for r in mine if r["transaction_mode"] == "Order"), money.D(0))
@@ -381,13 +430,13 @@ def _earn_closed(t, s: Settings, names: list[str], today: str) -> list[str]:
                 done.append(name)
             for r in mine:                                  # a return booked before the order earned: its event found no row
                 if r["transaction_mode"] != "Order":
-                    on_return(t, s, t.get("POS Invoice", r["name"]))
+                    on_return(t, s, read_sale(t, s, r["name"]))
     return done
 
 
 def _nothing_paid(inv: dict) -> bool:
     """A booked sale with a total and nothing received on it: cash back is earned on money the customer paid."""
-    return "paid_amount" in inv and money.D(inv.get("paid_amount")) <= 0 < money.D(inv.get("grand_total"))
+    return inv.get("paid_amount") is not None and money.D(inv.get("paid_amount")) <= 0 < money.D(inv.get("grand_total"))
 
 
 def tell_outside(s: Settings, customer: str, ref: str, value, earned, idem: str):
@@ -448,7 +497,7 @@ def on_return(t, s: Settings, ret: dict) -> dict:
     the hand-overs that earned on it."""
     sale, worth = ret.get("return_against"), abs(money.D(ret.get("grand_total")))
     this_key = key(SALE, ret["name"], "return")
-    orders = _orders(t, sale)
+    orders = _orders(t, s, sale)
     if not orders:
         return _give_back(t, s, ret, sale, worth, this_key)
     if ret.get("transaction_mode") == "Order":              # the order is canceled: its goods never left
@@ -474,7 +523,7 @@ def _by_hand_over(t, s: Settings, orders: list[dict], ret: dict, worth) -> dict:
         return str(doc.get("creation") or "") <= str(ret.get("creation") or "~")
     took_by = {}
     of = {i["name"]: i.get("so_detail") for o in orders for i in o.get("items") or [] if i.get("name")}
-    for v in _visits(t, orders):
+    for v in _visits(t, s, orders):
         if then(v):
             took_by[SALE, v["name"]] = [(x.get("pos_invoice_item"), None, money.D(x.get("stock_qty") or x.get("qty"))) for x in v.get("items") or []]
     for ln in _delivered(t, orders)[1]:
@@ -578,24 +627,24 @@ def tier_for(s: Settings, spent) -> str | None:
 
 
 def _walk_ins(t, s: Settings) -> tuple[set, list[dict]]:
-    """Every member that the settings name as a walk-in customer, whatever its status: ``(their names, what was done)``. While its
+    """Every member that is a store's own walk-in customer, or that the settings name as one, whatever its status: ``(their names, what was done)``. While its
     customer group is a plan's (one switched off counts too: its promotion may still run), it leaves that group: for the one it had
     before it joined, when the member record says which (from 1.6.0 on) and the shop still takes it, else for the group of the plan
     with no spend, until a person puts its own back. A group that is no plan's is left as it is. The member is made Inactive, so a
     name lost from the list moves nobody up again."""
-    named = {r["name"] for some in without_till.parts(s.walk_in) for r in t.list(MEMBER, [["name", "in", some]], ["name"])}
+    named = {r["name"] for some in without_till.parts([*s.walk_in, *s.stores]) for r in t.list(MEMBER, [["name", "in", some]], ["name"])}
     groups = {p["customer_group"] for p in t.list(PLAN, [], ["customer_group"]) if p.get("customer_group")} if named else set()
     first, done = s.plan(tier_for(s, 0) or s.default_plan).get("customer_group"), []
     for name in sorted(named):
         try:
             m = t.get(MEMBER, name) or {}
-            now, before = (t.get("Customer", name) or {}).get("customer_group"), m.get("group_before")
+            now, before = (t.row("Customer", name, ["customer_group"]) or {}).get("customer_group"), m.get("group_before")
             if now in groups:
                 if before and before not in groups and _takes_group(t, name, before):
                     done.append({"customer": name, "walk_in": "group put back"})
                 else:
                     if first and first != now:
-                        t.update("Customer", name, {"customer_group": first})
+                        t.save("Customer", name, {"customer_group": first})
                     done.append({"customer": name, "walk_in": "put its group back by hand"})
             if m.get("status") == "Active":
                 t.update(MEMBER, name, {"status": "Inactive"})
@@ -608,7 +657,7 @@ def _walk_ins(t, s: Settings) -> tuple[set, list[dict]]:
 def _takes_group(t, customer: str, group: str) -> bool:
     """False when the shop refuses the customer in this group (417: renamed or deleted since)."""
     try:
-        t.update("Customer", customer, {"customer_group": group})
+        t.save("Customer", customer, {"customer_group": group})
         return True
     except ShopError as e:
         if e.status != 417:
@@ -625,9 +674,9 @@ def evaluate_tiers(t, s: Settings, today: str) -> list[dict]:
             continue
         target = tier_for(s, spend(t, s, m["customer"], today)) or s.default_plan
         group = s.plan(target).get("customer_group")
-        if group and (t.get("Customer", m["customer"]) or {}).get("customer_group") != group:
+        if group and (t.row("Customer", m["customer"], ["customer_group"]) or {}).get("customer_group") != group:
             try:
-                t.update("Customer", m["customer"], {"customer_group": group})
+                t.save("Customer", m["customer"], {"customer_group": group})
             except ShopError as e:       # the shop refuses this customer: it stays as it is, the others still move
                 moved.append({"customer": m["customer"], "refused": e.status})
                 continue

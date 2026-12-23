@@ -46,6 +46,7 @@ class Manifest(unittest.TestCase):
         # reads the feed does not follow are the manifest's
         self.assertEqual(rights, {"Customer": ("PP LYL Integration", ("read", "write")),
                                   "Delivery Note": ("PP LYL Integration", ("read",)),
+                                  "Warehouse": ("PP LYL Integration", ("read",)),
                                   "Purchase Order": ("PP LYL Integration", ("read",)),
                                   "Supplier": ("PP LYL Integration", ("read",))})
         # what is per retailer stays out of the manifest
