@@ -692,6 +692,17 @@ class Day(Fresh):
         asked = [c[2] for c in self.shop.calls if c[1] == app.TILL and any(f[-3] == "pos_invoice_item" for f in c[2])]
         self.assertEqual(asked, [])                                     # by its sale: a site keeps no index on the row it hands over
 
+    def test_a_part_that_is_not_stocked_is_asked_for_by_the_recipe_its_line_names(self):
+        """The loaf's cream is not stocked and has no default recipe: its line names one, 1 Kg of it from 2 Kg of sugar."""
+        self.shop.put("Item", "CREAM", item_name="Cream", item_group="Ingredients", stock_uom="Kg", is_stock_item=0, default_bom="", disabled=0)
+        self.shop.put("Item", "SUGAR", item_name="Sugar", item_group="Ingredients", stock_uom="Kg", is_stock_item=1, default_bom="", disabled=0)
+        self.shop.put("BOM", "BOM-CREAM-002", item="CREAM", quantity=1, docstatus=1, is_active=1, scrap_items=[], items=[{"item_code": "SUGAR", "stock_qty": 2, "stock_uom": "Kg"}])
+        self.shop.db["BOM"]["BOM-LOAF-001"]["items"][1] = {"item_code": "CREAM", "stock_qty": 1, "stock_uom": "Kg", "bom_no": "BOM-CREAM-002"}
+        self.shop.stock[("FLOUR", BAKERY)] = 0
+        self.press("PST-D-00001", {"needed_by": "2026-11-05"})                       # 10 loaves
+        (mr,) = self.shop.db["Material Request"].values()
+        self.assertEqual({r["item_code"]: r["qty"] for r in mr["items"]}, {"FLOUR": 5.0, "SUGAR": 2.0})
+
     def test_no_recipe_and_no_stock_entry_is_opened_whole(self):
         """Opened whole, each brings every item's cost. Named fields alone, and no cost among them but a cut's own rate."""
         self.shop.stock[("FLOUR", BAKERY)] = 99

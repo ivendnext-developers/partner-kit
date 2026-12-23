@@ -367,6 +367,8 @@ CANARIES = [
     ("a canceled hand-over handed nothing over", S, '["custom_deliver_against"], sales, [["docstatus", "=", 1], [*mode', '["custom_deliver_against"], sales, [[*mode', FR + "Day.test_a_return_counts_only_when_the_goods_had_left"),
     ("a posted entry is not opened whole", S, 'return (got[0] if pst.num(got[0].get("docstatus")) else', "return (got[0] if False else", FR + "Day.test_no_recipe_and_no_stock_entry_is_opened_whole"),
     ("a recipe's lines keep the recipe's order", S, 'sorted(some, key=lambda r: r.get("idx") or 0)', "some", FR + "Board.test_a_butchery_station_shows_the_carcass_and_its_cuts_and_the_settings_workers"),
+    ("a line's own recipe is read", S, '            mine.update(self.boms(door, site, {pst.text(row.get("bom_no")) for row in rows} - {""} - set(boms)))\n', "",
+     FR + "Day.test_a_part_that_is_not_stocked_is_asked_for_by_the_recipe_its_line_names"),
     ("a cart's lines keep the receipt's order", S, 'limit=TAGS_MAX)), key=lambda r: r["idx"])', "limit=TAGS_MAX)), key=lambda r: 0)", T + "Carts.test_cart_full_receives_at_no_value_into_the_room_then_moves_the_same_lines_to_the_store"),
     ("a v15 recipe's other cuts are its scrap", S, "                    if e.code != 417:", "                    if True:", FR + "CutV15.test_the_cuts_add_up_to_the_carcass_cost_exactly_split_by_weight_times_price"),
     ("a day names no canceled requisition", S, '**({"requisition": ""} if stop else {})', "**{}", FR + "Day.test_a_canceled_requisition_is_raised_again"),
