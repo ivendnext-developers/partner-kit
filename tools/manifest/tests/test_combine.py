@@ -197,7 +197,7 @@ class Combine(Base):
             self.assertIn(f"\n## {s}\n", text)
         what = text.split("## What is in this folder", 1)[1].split("\n## ", 1)[0]
         for row in ("| `service/tgr/` | Till guard rules, the check at Pay and the capture on scan |",
-                    "| `service/lyl/` | Customer-owned loyalty |",
+                    "| `service/lyl/` | Cash-back loyalty |",
                     "| `manifest.json` | the lists, fields, keys and points the site installs |",
                     "| `app.json` | the app's name, version, settings and card |"):
             self.assertIn(row, what)
@@ -314,12 +314,12 @@ class NewerTitle(Base):
     def test_the_notice_says_the_samples_own_title_not_its_card_heading(self):
         folder, _ = self.make(["s23_till_guard", "s22_customer_loyalty"])
         mine = {s["name"]: s["version"] for s in json.loads((folder / "app.json").read_text(encoding="utf-8"))["samples"]}
-        long = "S22 \u2014 Customer-owned loyalty (pp_lyl): your logic outside, the records inside iVendNext"
-        for entry in ({"title": long, "short": "Customer-owned loyalty"}, {"title": long}):
+        long = "S22 \u2014 Cash-back loyalty (pp_lyl): your logic outside, the records inside iVendNext"
+        for entry in ({"title": long, "short": "Cash-back loyalty"}, {"title": long}):
             idx = {"samples": [{"name": "s22_customer_loyalty", "version": "99.0.0", **entry,
                                 "versions": [{"version": "99.0.0", "lines": ["A fix."]}]}]}
             n = combine.newer(folder, idx)
-            want = f"A newer version of S22 Customer-owned loyalty{'' if 'short' in entry else ' (pp_lyl): your logic outside, the records inside iVendNext'} is available: 99.0.0 (yours is {mine['s22_customer_loyalty']})."
+            want = f"A newer version of S22 Cash-back loyalty{'' if 'short' in entry else ' (pp_lyl): your logic outside, the records inside iVendNext'} is available: 99.0.0 (yours is {mine['s22_customer_loyalty']})."
             self.assertEqual(n[0].text(), want)
 
 
@@ -663,10 +663,10 @@ class Add(Base):
         before = tree(folder)
         with self.assertRaises(combine.Refused) as e:
             combine.add("s22_customer_loyalty", folder)
-        self.assertEqual(e.exception.text, "Not added: S22 Customer-owned loyalty must change the entry "
+        self.assertEqual(e.exception.text, "Not added: S22 Cash-back loyalty must change the entry "
                                            "manifest:registered_applications:ACME HK Feed, which you changed. Nothing in your app was changed. Put that entry back "
                                            "as it was, or add S22's part by hand.")
-        self.assertEqual(e.exception.page, "Not added: S22 Customer-owned loyalty must change the entry what the app "
+        self.assertEqual(e.exception.page, "Not added: S22 Cash-back loyalty must change the entry what the app "
                                            "reads from the site (new sales and customers), which you changed. Nothing in your app was changed. Ask "
                                            "your developer to put that entry back, or to add S22's part by hand.")
         self.assertEqual(tree(folder), before)
@@ -677,7 +677,7 @@ class Add(Base):
         before = tree(folder)
         with self.assertRaises(combine.Refused) as e:
             combine.add("s22_customer_loyalty", folder)
-        self.assertEqual(e.exception.text, "Not added: S22 Customer-owned loyalty needs the name ACME HK LYL Member, which "
+        self.assertEqual(e.exception.text, "Not added: S22 Cash-back loyalty needs the name ACME HK LYL Member, which "
                                            "your own code already uses. Nothing in your app was changed. Rename yours, then add S22 again.")
         self.assertEqual(tree(folder), before)
 
@@ -1044,7 +1044,7 @@ class Newer(unittest.TestCase):
 
     def index(self, s22="1.4.0"):
         return {"samples": [
-            {"name": "s22_customer_loyalty", "title": "Customer-owned loyalty", "version": s22, "versions": [
+            {"name": "s22_customer_loyalty", "title": "Cash-back loyalty", "version": s22, "versions": [
                 {"version": "1.4.0", "lines": ["A wallet top-up is refused above the member's limit."]},
                 {"version": "1.3.0", "lines": ["Cash back on returns."]}]},
             {"name": "s23_till_guard", "title": "Till guard rules", "version": "1.3.0",
@@ -1054,7 +1054,7 @@ class Newer(unittest.TestCase):
         found = combine.newer(self.app, self.index())
         self.assertEqual(len(found), 1)
         n = found[0]
-        self.assertEqual(n.text(), "A newer version of S22 Customer-owned loyalty is available: 1.4.0 (yours is 1.3.0).")
+        self.assertEqual(n.text(), "A newer version of S22 Cash-back loyalty is available: 1.4.0 (yours is 1.3.0).")
         self.assertEqual(n.lines, [("1.4.0", ["A wallet top-up is refused above the member's limit."])])
 
     def test_an_app_that_is_up_to_date_reports_nothing(self):

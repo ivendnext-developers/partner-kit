@@ -208,6 +208,19 @@ class Worker(unittest.TestCase):
         self.assertEqual(line["moved"], "1 customer(s) refused (417)")
         self.assertNotIn("Ann Lee", log.getvalue())
 
+    def test_a_walk_in_customer_named_late_is_counted_in_the_log_never_named(self):
+        state = tempfile.mkdtemp(prefix="s22-walkin-")
+        store = shops.FileStore(os.path.join(state, "shops.json"))
+        store.put(A, {"site": A, "url": f"https://{A}", "secrets": {"user:u": "k:s"}})
+        t = shop()
+        t.put("Customer", "Till 9 cash", customer_group="PP LYL Gold")
+        t.put("PP LYL Member", "Till 9 cash", customer="Till 9 cash", plan="Gold", status="Active")
+        t.db["PP LYL Settings"]["Default"]["walk_in_customers"] = "Till 9 cash"
+        log = io.StringIO()
+        worker.pass_all(store, state, {}, now=datetime.datetime(2026, 12, 24, 3, 0, tzinfo=datetime.timezone.utc),
+                        log=log, opener=lambda r: (t, self.Feed([])))
+        self.assertEqual(json.loads(log.getvalue().splitlines()[0])["walk_ins"], "1 put its group back by hand")
+        self.assertNotIn("Till 9", log.getvalue())
 
     def test_a_stuck_shop_never_holds_up_another_and_is_not_run_twice(self):
         state = tempfile.mkdtemp(prefix="s22-stuck-")

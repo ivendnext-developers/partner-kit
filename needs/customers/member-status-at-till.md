@@ -10,10 +10,10 @@ blocked-by: -
 recipe: recipes/customer_owned_loyalty.md
 sample: samples/s22_customer_loyalty
 request: -
-verified: read 2026-12-18 · the App library's Customer-owned loyalty card (1.1.5) and sample S22's README; not run on a site
+verified: read 2026-12-18 · the App library's Cash-back loyalty card (1.1.5) and sample S22's README; not run on a site
 ---
 ## What you build
-The App library's Customer-owned loyalty answers it as listed: its Member key, on every till theme from the install, shows the customer's plan, cash back and what reaches the next plan. Sample S22 is the same app to copy and change; a programme of your own answers a till key from your service, with a message the cashier reads (recipes/point_handler.md).
+The App library's Cash-back loyalty answers it as listed: its Member key, on every till theme from the install, shows the customer's plan, cash back and what reaches the next plan. Sample S22 is the same app to copy and change; a programme of your own answers a till key from your service, with a message the cashier reads (recipes/point_handler.md).
 
 ## Limits
 - Till keys answer online only: the key is dimmed on an offline till.

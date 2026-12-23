@@ -19,6 +19,23 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CANARIES = [
+    # a store's walk-in customer named after it joined
+    ("the plans leave a walk-in customer out", "service/loyalty.py", '        if m["customer"] in s.walk_in:\n', "        if False:\n",
+     "test_service.WalkInNamedLate.test_a_group_put_back_by_hand_stays"),
+    ("it is made Inactive once", "service/loyalty.py", '    t.update(MEMBER, m["name"], {"status": "Inactive"})\n', "",
+     "test_service.WalkInNamedLate.test_it_leaves_the_plans_and_gets_its_own_group_back"),
+    ("the group it had is written down as it joins", "service/loyalty.py", '        doc["group_before"] = c["customer_group"] ', "        pass ",
+     "test_service.WalkInNamedLate.test_it_leaves_the_plans_and_gets_its_own_group_back"),
+    ("a plan's own group is never the one to put back", "service/loyalty.py", 'if c.get("customer_group") and c["customer_group"] not in s.tier_groups:', 'if c.get("customer_group"):',
+     "test_service.WalkInNamedLate.test_a_group_the_customer_joined_with_is_kept_only_when_it_is_not_a_plans"),
+    ("a group a person chose is never written over", "service/loyalty.py", "    if on_a_plan and before:\n", "    if before:\n",
+     "test_service.WalkInNamedLate.test_a_group_put_back_by_hand_stays"),
+    ("a group the shop refuses is tried again", "service/loyalty.py", '            return {"customer": m["customer"], "refused": e.status}\n    t.update(MEMBER', '            pass\n    t.update(MEMBER',
+     "test_service.WalkInNamedLate.test_a_group_the_shop_refuses_is_tried_again_the_next_night"),
+    ("its cash back is not credited", "service/loyalty.py", '        if r["customer"] in s.walk_in:                       # nobody', '        if False:                       # nobody',
+     "test_service.WalkInNamedLate.test_its_cash_back_is_neither_credited_nor_taken"),
+    ("the log says what a person puts back", "service/worker.py", "        if walk_ins:     # walk-in", "        if False:     # walk-in",
+     "test_many_shops.Worker.test_a_walk_in_customer_named_late_is_counted_in_the_log_never_named"),
     ("amounts are Decimal", "service/money.py",
      'return x if isinstance(x, Decimal) else Decimal(str(x if x is not None else 0))', "return float(x or 0)",
      "test_money.Money.test_amounts_are_decimal_and_round_half_up"),

@@ -112,8 +112,10 @@ def enrol(t, s: Settings, customer: str, today: str) -> str:
     c = t.get("Customer", customer)
     if not c:
         return "no such customer"
-    made = insert_once(t, {"doctype": MEMBER, "customer": customer, "plan": s.default_plan, "status": "Active",
-                           "enrolled_on": today})
+    doc = {"doctype": MEMBER, "customer": customer, "plan": s.default_plan, "status": "Active", "enrolled_on": today}
+    if c.get("customer_group") and c["customer_group"] not in s.tier_groups:
+        doc["group_before"] = c["customer_group"]            # for a walk-in customer named too late (_leave)
+    made = insert_once(t, doc)
     group = s.plan(s.default_plan).get("customer_group")
     if group and c.get("customer_group") not in s.tier_groups:
         try:
@@ -543,7 +545,9 @@ def on_cancel(t, s: Settings, invoice: str, today: str, dt: str = SALE) -> dict:
 def credit_due(t, s: Settings, today: str) -> list[str]:
     done = []
     for r in t.list(LEDGER, [["entry_type", "=", "Earn"], ["status", "=", "Pending"], ["credit_on", "<=", today]],
-                    ["name", "against_sale"]):
+                    ["name", "against_sale", "customer"]):
+        if r["customer"] in s.walk_in:                       # nobody's: what it earned before it was named stays as it is
+            continue
         _settle_pending(t, r["against_sale"], NOTE if r["name"].startswith(NOTE + ":") else SALE)      # a return whose own settle was lost is netted before the credit
         r = t.get(LEDGER, r["name"]) or {}
         if r.get("status") != "Pending" or money.D(r.get("amount")) <= 0:
@@ -567,11 +571,30 @@ def tier_for(s: Settings, spent) -> str | None:
     return best
 
 
+def _leave(t, s: Settings, m: dict) -> dict:
+    """A walk-in customer that joined before it was named in the settings: made Inactive, once, so no plan moves its group again,
+    and every anonymous sale stays at the price everyone pays. Its group goes back only when the member record says which one it
+    had (it does from 1.6.0 on); if not, a person puts it back, and it stays."""
+    before = (t.get(MEMBER, m["name"]) or {}).get("group_before")
+    on_a_plan = (t.get("Customer", m["customer"]) or {}).get("customer_group") in s.tier_groups
+    if on_a_plan and before:
+        try:
+            t.update("Customer", m["customer"], {"customer_group": before})
+        except ShopError as e:           # the shop refuses it: still Active, so the next night tries again
+            return {"customer": m["customer"], "refused": e.status}
+    t.update(MEMBER, m["name"], {"status": "Inactive"})
+    return {"customer": m["customer"],
+            "walk_in": "nothing to put back" if not on_a_plan else "group put back" if before else "put its group back by hand"}
+
+
 def evaluate_tiers(t, s: Settings, today: str) -> list[dict]:
     """Upgrade or drop each member to what the spend window's spend reaches, by moving the customer's group first:
     the plan moves only once the group has, so the till key's plan and the till's promotion never disagree."""
     moved = []
     for m in t.list(MEMBER, [["status", "=", "Active"]], ["name", "customer", "plan"]):
+        if m["customer"] in s.walk_in:
+            moved.append(_leave(t, s, m))
+            continue
         target = tier_for(s, spend(t, s, m["customer"], today)) or s.default_plan
         group = s.plan(target).get("customer_group")
         if group and (t.get("Customer", m["customer"]) or {}).get("customer_group") != group:

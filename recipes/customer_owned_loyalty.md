@@ -16,7 +16,7 @@ Many retailers run a loyalty program with their tiers, their cash back and their
 
 **How the data travels, hop by hop:** [guide chapter 1c](../guide/01c_how_the_data_travels.md), example 1, follows this recipe's sample from the till to the chain's loyalty system and back (S22's opt-in adapter), with two chains in the same second.
 
-**Who needs a licence** for *Customer-owned loyalty*: the app itself needs none. Its people: cashiers need only their till; a Desk user for managers; members none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Cash-back loyalty*: the app itself needs none. Its people: cashiers need only their till; a Desk user for managers; members none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## If you would have built an app inside the retailer's iVendNext, do this instead
 
@@ -74,6 +74,8 @@ Many retailers run a loyalty program with their tiers, their cash back and their
    - A Sales Invoice with *Update Stock* ticked delivers with no note at all. Say so in your guide.
 
 7. **Run the daily tasks:** credit what the return window has closed on; move each member to the tier the year's spend reaches, by moving their customer group.
+
+   **Leave the store's walk-in customer out of every task, not only when customers join.** Each sale with no customer on it is that customer's, so as a member it reaches the top tier in days, and every anonymous shopper gets that tier's price. The retailer names it in the settings, sometimes after it was made. So your daily task reads the list too: it takes such a member off the tiers once, and puts its old customer group back. Your service can do that only if it wrote the old group down when the customer joined (S22's `group_before` and `_leave`).
 
    A balance report with **opening and closing figures** is one more daily task. Your service writes one balance row per member per day for the day that ended (S22's `PP LYL Balance`, named `balance:<customer>:<day>`):
    - the **opening** is that member's last row's closing;

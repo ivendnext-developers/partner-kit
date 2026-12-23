@@ -1,4 +1,4 @@
-# S22: Customer-owned loyalty (`pp_lyl`)
+# S22: Cash-back loyalty (`pp_lyl`)
 
 This sample is for a retailer who runs a loyalty program and sets its tiers, cash back and rules. Your service keeps the rules, outside iVendNext. iVendNext keeps the members, tiers and cash back. Staff see them on iVendNext's screens, and the till shows a member's status on a **Member** key. The sample also carries *Member cash*, for spending the cash back at the till, which has not yet been run on a till (below).
 
@@ -61,7 +61,21 @@ A waiting order shows no pending cash back on the **Member** key until its goods
 - Goods that the till handed over and the back office takes back with a return in Desk keep their cash back. Take them back at the till.
 - A layaway's later payments are till documents of their own. If a member pays one of them with Member cash, the goods still earn.
 
+## A store's walk-in customer
+
+Every sale with no customer on it goes to the store's walk-in customer. Name that customer in the settings **before** you make it: the service enrolls each new customer within a minute, and it moves a member up the tiers on their sales. A walk-in customer named too late would reach Gold on the store's own sales, and every anonymous shopper there would get Gold's promotion.
+
+If one was named too late, the next daily job sets its member record to *Inactive*, and no tier moves it again. The job also puts its customer group back, if the member record says which group it had: a member that joined under 1.6.0 or later has it in *Customer group before joining*. For an older member, put the group back by hand; it stays. Until the job runs, the till uses the group that the customer has, so do not wait for the job if the wrong price shows today.
+
+Cash back that the walk-in customer earned before it was named stays in the ledger as it is: the service neither credits it nor takes it away. If a real customer was named by mistake, take the name off the list and set the member to *Active* again.
+
 ## Versions
+
+### 1.6.0
+
+- **A walk-in customer named too late no longer climbs the tiers.** The list of walk-in customers was read when a customer joined and at each sale, never by the daily job. So a store's walk-in customer that joined in the minute before it was named stayed a member, reached Gold on the store's own earlier sales, and every anonymous sale there got Gold's promotion. Its group, put back by hand, was Gold again the next night (since 1.0.0). Now the daily job sets such a member to *Inactive*, once, and puts its old group back if it knows it.
+- The member record has a new field, *Customer group before joining*. On a site that has not been updated it stays empty, and a person puts the group back.
+- The app is now called *Cash-back loyalty*, in Desk's menu too. Its id, prefix, records and addresses stay. Manifest 0.5.4. It asks for no new right.
 
 ### 1.5.0
 
