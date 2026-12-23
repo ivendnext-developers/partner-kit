@@ -132,6 +132,9 @@ class FakeTenant:
         self.lock_rule_edit = {}
         self.prices = []                # Item Price rows, as the site holds them
         self.received = []              # the price rows that left the site
+        self.item_answers = []          # what left the site of its items
+        self.tables, self.columns = set(), {}       # item tables with no row anywhere · a table's own columns
+        self.hidden = {}                # an item field the app's role may not read -> what a read of its columns does (404, or leaves them out)
         self.issue_check = None         # the shop's disposal check, run on the app's own issue before it books
         self.issue_times_out = False    # the issue books, but its answer never reaches the app
         self.negative_stock = False     # the shop allows negative stock: the engine then skips its lot check
@@ -165,7 +168,7 @@ class FakeTenant:
         if doctype == "Item":
             if name not in self.items:
                 raise app.TenantError("GET -> HTTP 404", 404)
-            return dict(copy.deepcopy(self.items[name]), name=name)
+            return {"name": name, **{k: copy.deepcopy(v) for k, v in self.items[name].items() if v is not None}}
         if (doctype, name) in self.own:         # a record read leaves empty fields out
             return {k: copy.deepcopy(v) for k, v in self.own[(doctype, name)].items() if v is not None}
         raise app.TenantError("GET -> HTTP 404", 404)
@@ -178,7 +181,8 @@ class FakeTenant:
         if doctype == "Batch":
             out = [dict(v, name=k) for k, v in self.lots.items()]
         elif doctype == "Item":
-            out = [{"name": k, **{f: v.get(f) for f in fields if f != "name"}} for k, v in self.items.items()]
+            out = self._item_rows([f for f in fields if f != "name"])
+            self.item_answers += [r for r in out if all(_match(r, flt) for flt in filters)]
         elif doctype == "Serial and Batch Bundle":
             out = [dict({k: v for k, v in b.items() if k != "entries"}, **e) for b in self.bundles for e in b["entries"]]
         elif doctype in self.sales:
@@ -205,6 +209,32 @@ class FakeTenant:
             out = [{f: r.get(f) for f in fields} for r in out]
             self.received += out
         return copy.deepcopy(out)
+
+    def _item_rows(self, fields):
+        """A list read of items as release 26.12.0 answers the app's own user (measured): a field asked for that is a table is left
+        out, and one that no item has is refused (417); a table's columns (``table.column``) come one row a table row, blank for an item with none; a column
+        the table does not have, and ``x.column`` where ``x`` is no table, are refused (417)."""
+        has = {f for v in self.items.values() for f in v} | {"has_expiry_date", "has_batch_no", "stock_uom", f"{self.p}_min_shelf_days",
+                                                             f"{self.p}_shelf_life_exempt"}
+        tables = {f for v in self.items.values() for f, x in v.items() if isinstance(x, list)} | self.tables
+        for f in self.hidden:
+            if any(x.startswith(f + ".") for x in fields) and self.hidden[f]:
+                raise app.TenantError("GET Item -> HTTP 404", 404, "DoesNotExistError")
+        if any("." not in f and f not in has for f in fields):
+            raise app.TenantError("GET Item -> HTTP 417", 417, "ValidationError")
+        out = []
+        for name, v in self.items.items():
+            row = {"name": name, **{f: v.get(f) for f in fields if "." not in f and f in has and f not in tables}}
+            deep = [f.split(".") for f in fields if "." in f]
+            if any(t not in tables or c not in self.columns.get(t, ("schedule", "effective_from")) for t, c in deep):
+                raise app.TenantError("GET Item -> HTTP 417", 417, "ValidationError")
+            cols = [c for _, c in deep]
+            row = {k: x for k, x in row.items() if k not in self.hidden}
+            if any(t in self.hidden for t, _ in deep):
+                cols = []
+            for r in (v.get(deep[0][0]) if deep else None) or [{}]:
+                out.append(dict(row, **{c: r.get(c) for c in cols}))
+        return out
 
     def create(self, doctype, body, timeout=None):
         self._gate(("create", doctype))

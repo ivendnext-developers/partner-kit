@@ -429,6 +429,16 @@ class Disposal(unittest.TestCase):
                                                  f"Already prepared, its stock entry not yet made: DSP-00001 ({QUAR}; "
                                                  "visit recorded).")
 
+    def test_p2b_a_record_in_a_step_the_customer_added_gets_no_second_and_the_answer_says_where_it_is(self):
+        self.move()
+        self.prepare()
+        self.shop.get_own("Disposal Record", "DSP-00001")["workflow_state"] = "Area manager checked"
+        code, out = self.prepare()
+        self.assertEqual(sum(1 for dt, _ in self.shop.own if dt == DISPOSAL), 1)
+        self.assertEqual(out["message"]["body"], "DSP-00001 is open, at Area manager checked: Make stock entry shows only at "
+                                                 f"Visit recorded. Already prepared, its stock entry not yet made: DSP-00001 ({QUAR}; "
+                                                 "at Area manager checked).")
+
     def test_p3_each_quarantine_store_gets_its_own_record_for_its_own_stores_disposal_check(self):
         self.shop.warehouses["Quarantine 2 - ICG"] = "iStore"
         self.shop.parents.update({DISP: "Nairobi - ICG", QUAR: "Nairobi - ICG", FRONT: "Mombasa - ICG",
@@ -758,7 +768,55 @@ class Worklist(unittest.TestCase):
         self.price(680, customer="", supplier="", note="a person's words")     # an emptied field reads as not set
         self.near()
         self.assertEqual([sorted(r) for r in self.shop.received],
-                         [["batch_no", "currency", "price_list", "price_list_rate", "valid_from", "valid_upto"]])
+                         [["batch_no", "currency", "packing_unit", "price_list", "price_list_rate", "uom", "valid_from",
+                           "valid_upto"]])
+        self.assertEqual({f for r in self.shop.item_answers for f in r}, {"name", "stock_uom", "has_expiry_date"})
+
+    def lot_price(self, *rows):
+        """The line's price with these price rows on the site, in either writing order."""
+        self.shop.items["PARA"]["stock_uom"] = "Tablet"
+        said = set()
+        for order in (rows, rows[::-1]):
+            self.shop.prices = []
+            for r in order:
+                self.price(**r)
+            said.add(self.near()["PARA-A"])
+        self.assertEqual(len(said), 1, said)
+        return said.pop()
+
+    def test_w9_a_lot_sold_by_the_box_and_by_the_tablet_shows_the_tablets_price(self):
+        box, tablet = {"rate": 680, "uom": "Box"}, {"rate": 8, "uom": "Tablet"}
+        self.assertEqual(self.lot_price(box, tablet), ("KES 8.00", "Marked down"))
+        self.assertEqual(self.lot_price(box), ("KES 680.00 per Box", "Marked down"))        # no tablet price: with its unit
+        self.assertEqual(self.lot_price(tablet), ("KES 8.00", "Marked down"))
+        self.assertEqual(self.lot_price(tablet, {"rate": 0.5, "uom": "Strip"}), ("KES 8.00", "Marked down"))    # never a lower one
+        self.assertEqual(self.lot_price(box, {"rate": 9, "uom": ""}), ("KES 9.00", "Marked down"))      # no unit named: any unit's
+        self.assertEqual(self.lot_price({"rate": 7, "uom": "Tablet", "packing_unit": 10}, tablet), ("KES 8.00", "Marked down"))
+
+    def test_w9a_an_item_kept_by_the_box_shows_the_boxs_price(self):
+        self.shop.lots["PARA-A"]["item"] = "AMOX"              # its stock unit is Box
+        box, tablet = {"rate": 680, "uom": "Box"}, {"rate": 8, "uom": "Tablet"}
+        self.assertEqual(self.lot_price(box, tablet), ("KES 680.00", "Marked down"))
+        self.assertEqual(self.lot_price(tablet), ("KES 8.00 per Tablet", "Marked down"))
+
+    def test_w9b_of_two_prices_in_force_the_newest_as_the_till_charges(self):
+        old, new = {"rate": 3, "frm": -20, "uom": "Tablet"}, {"rate": 5, "frm": -2, "uom": "Tablet"}
+        self.assertEqual(self.lot_price(old, new), ("KES 5.00", "Marked down"))
+        self.assertEqual(self.lot_price(dict(old, rate=6), dict(new, rate=4)), ("KES 4.00", "Marked down"))
+        self.assertEqual(self.lot_price(dict(old, rate=6), dict(new, frm=1)), ("KES 6.00", "Marked down"))      # not yet in force
+        self.assertEqual(self.lot_price(dict(new, rate=4), dict(new, rate=2, uom="")), ("KES 4.00", "Marked down"))     # the row naming the unit
+
+    def test_w9c_a_price_with_no_first_day_is_the_oldest(self):
+        self.shop.items["PARA"]["stock_uom"] = "Tablet"
+        self.price(3, uom="Tablet")
+        self.shop.prices[0]["valid_from"] = None
+        self.price(5, frm=-300, uom="Tablet")
+        self.assertEqual(self.near()["PARA-A"], ("KES 5.00", "Marked down"))
+
+    def test_w9d_the_newest_of_each_list_then_the_lowest_of_the_lists(self):
+        new = {"rate": 5, "frm": -2, "uom": "Tablet"}
+        self.assertEqual(self.lot_price({"rate": 3, "frm": -20, "uom": "Tablet", "price_list": "Members"}, dict(new, price_list="Members"),
+                                        dict(new, rate=6, price_list="Standard Selling")), ("KES 5.00", "Marked down"))
 
     def test_w7_marked_down_by_hand_with_no_price_goes_back_to_to_check(self):
         """The walk: the Action could be set to *Marked down* with no price changed."""

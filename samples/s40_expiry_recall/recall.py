@@ -373,13 +373,17 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"]]
 
 
-def lot_prices(rows: list[dict], today: datetime.date, home: str | None = None, currency: str | None = None) -> dict:
+def lot_prices(rows: list[dict], today: datetime.date, home: str | None = None, currency: str | None = None,
+               units_: dict | None = None) -> dict:
     """lot → its own selling price valid ``today`` (an Item Price naming the lot: ``batch_no``, ``price_list``,
-    ``price_list_rate``, ``currency``, ``valid_from``, ``valid_upto``): the one on ``home``, the shop's default selling
-    list, else the lowest of the lists in ``currency`` (the home list's; any, when the shop's default is unknown).
+    ``price_list_rate``, ``currency``, ``uom``, ``packing_unit``, ``valid_from``, ``valid_upto``): the one on ``home``,
+    the shop's default selling list, else the lowest of the lists in ``currency`` (the home list's; any, when the shop's
+    default is unknown). Of one list's several, the one the till charges for one stock unit (``units_``: lot → its item's
+    stock unit): the newest *Valid From*, then a row that names the unit before one that names none. A lot priced only in
+    another unit, or only by the pack, shows that price with its unit (``per``).
     Whoever wrote it (a markdown app, or a person on the item's prices), a lot with a price of its own is marked down.
     ``rows`` hold no price made for one customer or one supplier: the read leaves those out (``GENERAL``)."""
-    out = {}
+    out, best = {}, {}
     for r in rows if isinstance(rows, list) else []:
         rate, lot = r.get("price_list_rate") if isinstance(r, dict) else None, (r or {}).get("batch_no")
         if not lot or not isinstance(rate, (int, float)) or isinstance(rate, bool):
@@ -389,19 +393,25 @@ def lot_prices(rows: list[dict], today: datetime.date, home: str | None = None, 
         frm, upto = date_of(r.get("valid_from")), date_of(r.get("valid_upto"))
         if (frm and frm > today) or (upto and upto < today):
             continue
-        have = out.get(lot)
-        rank = (r.get("price_list") != home if home else False, rate)
-        if have is None or rank < (have.get("price_list") != home if home else False, have["price_list_rate"]):
-            out[lot] = r
+        uom, stock_uom, pack = r.get("uom") or "", (units_ or {}).get(lot), r.get("packing_unit") or 0
+        other = (uom not in ("", stock_uom), pack > 1)          # not a price of one stock unit: shown only when there is none
+        rank = (*other, uom if other[0] else "", -frm.toordinal() if frm else 0, not uom, rate)
+        have = best.setdefault(lot, {}).get(r.get("price_list"))
+        if have is None or rank < have[0]:
+            best[lot][r.get("price_list")] = (rank, dict(r, per=(uom or stock_uom) if any(other) else None))
+    for lot, lists in best.items():
+        out[lot] = min(lists.values(), key=lambda x: (x[1].get("price_list") != home if home else False, x[0][:2],
+                                                      x[1]["price_list_rate"]))[1]
     return out
 
 
 def price_words(row: dict | None) -> str:
-    """*KES 680.00 until 23 Dec 2026* (the worklist's *Lot's price*); blank for a lot with no price of its own."""
+    """*KES 680.00 until 23 Dec* (the worklist's *Lot's price*), *KES 680.00 per Box until 23 Dec* where it is not the
+    stock unit's; blank for a lot with no price of its own."""
     if not row:
         return ""
     rate = row["price_list_rate"]
-    money = f"{row.get('currency') or ''} {rate:,.{2 if round(rate, 2) == rate else 3}f}".strip()
+    money = f"{row.get('currency') or ''} {rate:,.{2 if round(rate, 2) == rate else 3}f}".strip() + (f" per {row['per']}" if row.get("per") else "")
     upto = date_of(row.get("valid_upto"))
     return fit(money + (f" until {upto.day} {MONTHS[upto.month - 1]}" if upto else ""), 140)   # no year: fits the grid
 
@@ -621,17 +631,22 @@ def schedules_of(item_doc: dict, field: str, on: datetime.date | None) -> list[s
     return out
 
 
+def schedule_field(settings: dict) -> str:
+    return (settings.get("schedule_field") or DEFAULT_SCHEDULE_FIELD).strip()
+
+
 def witnessed(item_doc: dict, settings: dict, on: datetime.date | None) -> bool:
     rule = settings.get("witness_rule") or NO_WITNESS
     if rule == NO_WITNESS:
         return False
     if rule == "Every disposal":
         return True
-    have = schedules_of(item_doc, (settings.get("schedule_field") or DEFAULT_SCHEDULE_FIELD).strip(), on)
+    have = schedules_of(item_doc, schedule_field(settings), on)
     wanted = lines(settings.get("witness_schedules"))
     return bool(have) and (not wanted or any(s in wanted for s in have))
 
 
+VISIT = "Visit recorded"
 LOCK_RULE = "disposal locked once the visit is recorded"      # the manifest's save rule, after the prefix
 LOCKED_FIELDS = ("lines", "store", "officer_name", "authority", "visit_date", "signed_form", "prior_notice_on")
 
@@ -649,6 +664,12 @@ def lock_holds(rule: dict | None) -> bool:
 def visit_recorded(rec: dict | None) -> bool:
     return isinstance(rec, dict) and rec.get("workflow_state") == f"{PREFIX} Visit recorded" and all(
         str(rec.get(k) or "").strip() for k in ("officer_name", "authority", "visit_date", "signed_form"))
+
+
+def stage(rec: dict | None) -> str:
+    """Where a disposal record stands: ``""`` before its visit, *Visit recorded*, or a state the customer added."""
+    state = (rec or {}).get("workflow_state") or ""
+    return "" if state in ("", f"{PREFIX} Draft") else state.removeprefix(f"{PREFIX} ")
 
 
 def bad_lots(lots, batches: dict, on: datetime.date) -> list[str]:
@@ -721,10 +742,12 @@ def judge_disposal(fields: dict, item_docs: dict, batches: dict, bundle_lots: di
             out.append(f"Row {i}: {code} is disposed of only with the regulator's visit. Name its Disposal Record.")
             continue
         if not visit_recorded(record):
-            out.append(f"Row {i}: Disposal Record {rec_name} has no regulator's visit recorded yet.")
+            own = stage(record) not in ("", VISIT)         # a step the customer added: its people take the next one
+            out.append(f"Row {i}: Disposal Record {rec_name} " + (f"is at {stage(record)}: stock leaves only at {VISIT}." if own else
+                                                                  "has no regulator's visit recorded yet."))
             continue
         if not locked:
-            out.append(f"Disposal records are not locked: switch on the save rule {PREFIX} {LOCK_RULE}.")
+            out.append(f"Disposal records are not locked: switch on the save rule {LOCK_RULE[0].upper()}{LOCK_RULE[1:]}.")
             continue
         if record.get("store") and record["store"] != line.get("s_warehouse"):
             out.append(f"Row {i}: Disposal Record {rec_name} is for {record['store']}, not {line.get('s_warehouse')}.")
@@ -812,16 +835,17 @@ def _lots_words(lines_: list) -> str:
 
 def prepare_answer(records: list, record_type: str) -> dict:
     """*DSP-00021 is open: set each count to what was destroyed, … Prepared DSP-00021 (Quarantine - WP: 29 of lot X).*
-    ``records``: (name, store, its lines, made now, the count it lists, the count the store holds now, its visit
-    recorded), in store order; the first is opened. A record prepared earlier whose count is not what the store now
+    ``records``: (name, store, its lines, made now, the count it lists, the count the store holds now, its
+    ``stage``), in store order; the first is opened. A record prepared earlier whose count is not what the store now
     holds says both, and says when its visit is recorded."""
     first = records[0][0]
-    words = [f"{first} is open: its visit is recorded, so press Make stock entry." if records[0][6] else
+    words = [f"{first} is open: its visit is recorded, so press Make stock entry." if records[0][6] == VISIT else
+             f"{first} is open, at {records[0][6]}: Make stock entry shows only at {VISIT}." if records[0][6] else
              f"{first} is open: set each line's count to what was destroyed (the counts lock at Record the visit), "
              "record the regulator's visit, then press Make stock entry."]
     made = [f"{n} ({s}: {_lots_words(ls)})" for n, s, ls, new, *_ in records if new]
     kept = [f"{n} ({s}" + (f": lists {units(a)}, the store now holds {units(b)}" if abs(a - b) > 1e-9 else "")
-            + ("; visit recorded" if seen else "") + ")"
+            + (f"; {'visit recorded' if seen == VISIT else f'at {seen}'}" if seen else "") + ")"
             for n, s, _, new, a, b, seen in records if not new]
     if made:
         words.append("Prepared " + ", ".join(made) + ".")

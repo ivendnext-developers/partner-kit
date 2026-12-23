@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakeshop import DISP, QUAR, FakeTenant, call, check_body, day, service  # noqa: E402
 
+import app  # noqa: E402
 import recall  # noqa: E402
 
 
@@ -250,7 +251,8 @@ class Disposal(unittest.TestCase):
         self.assertIn("does not cover", self.check(entry([{}, {}], pp_rcl_disposal_record="DSP-00001"))["reason"])
 
     def test_d5_an_item_without_the_schedule_field_is_refused_loudly(self):
-        del self.shop.items["TRAM"]["pp_rxc_schedules"]
+        for item in self.shop.items.values():
+            del item["pp_rxc_schedules"]
         out = self.check(entry([{}]))
         self.assertEqual(out["verdict"], "refuse")
         self.assertIn("cannot read TRAM's schedules (no field pp_rxc_schedules)", out["reason"])
@@ -334,7 +336,8 @@ class Disposal(unittest.TestCase):
 
     def test_d12_every_disposal_and_no_disposal(self):
         self.shop.settings["witness_rule"] = "Every disposal"
-        del self.shop.items["PARA"]["pp_rxc_schedules"]           # never read under this rule
+        for item in self.shop.items.values():
+            del item["pp_rxc_schedules"]                          # never read under this rule
         self.assertEqual(self.check(entry([{"item_code": "PARA", "batch_no": "PARA-A"}]))["verdict"], "refuse")
         self.shop.settings["witness_rule"] = "No disposal"
         self.assertEqual(self.check(entry([{}])), {"verdict": "allow"})
@@ -414,7 +417,8 @@ class Disposal(unittest.TestCase):
 
     def test_d15b_with_no_rule_chosen_no_disposal_needs_the_visit(self):
         self.shop.settings.pop("witness_rule")
-        del self.shop.items["TRAM"]["pp_rxc_schedules"]           # a chain with no Pharmacy counter: never read
+        for item in self.shop.items.values():
+            del item["pp_rxc_schedules"]                          # a chain with no Pharmacy counter: never read
         self.assertEqual(self.check(entry([{}])), {"verdict": "allow"})
 
     def test_d16_a_record_that_is_not_there_is_refused(self):
@@ -423,6 +427,145 @@ class Disposal(unittest.TestCase):
     def test_d14_a_shop_that_refuses_the_apps_user_refuses_the_disposal(self):
         self.shop.refuse = 403
         self.assertEqual(self.check(entry([{}]))["verdict"], "refuse")
+
+
+PRIVATE = {"valuation_rate": 41.5, "supplier_items": [{"supplier": "Dairy Co", "supplier_part_no": "D-9"}],
+           "customer_items": [{"customer_name": "Weaverbird Clinic", "ref_code": "WB-77"}]}
+
+
+class OnlyTheSchedule(unittest.TestCase):
+    """A stock entry and a count, where the visit is needed for items with a listed schedule: the item's schedule field is
+    all that leaves the site of it, whichever kind of field it is, and each is stopped or let through as before."""
+    KINDS = {"table": lambda s: [{"schedule": s, "effective_from": day(-9)}] if s else [], "plain": lambda s: s}
+
+    def shop_with(self, kind, tram="CD Schedule 2"):
+        shop = FakeTenant()
+        for code, item in shop.items.items():
+            item.update(copy.deepcopy(PRIVATE), pp_rxc_schedules=self.KINDS[kind](tram if code == "TRAM" else None))
+        shop.tables = {"pp_rxc_schedules"} if kind == "table" else set()
+        shop.doc = lambda dt, name, doc=shop.doc: self.fail("an item read whole") if dt == "Item" else doc(dt, name)
+        return shop, service(shop)
+
+    def ask(self, svc, route, doctype, fields):
+        code, out = call(svc, route, check_body(doctype, fields))
+        self.assertEqual(code, 200)
+        return out
+
+    def both(self, svc, lines):
+        """(the stock entry's answer, the count's) for the same lines."""
+        return (self.ask(svc, "/check/disposal", "Stock Entry", entry(lines)),
+                self.ask(svc, "/check/count", "Stock Reconciliation", count([{k: v for k, v in ln.items() if k != "s_warehouse"} for ln in lines])))
+
+    def test_s1_a_listed_item_an_unlisted_one_and_both_together(self):
+        plain = {"item_code": "PARA", "batch_no": "PARA-A"}
+        for kind in self.KINDS:
+            with self.subTest(kind):
+                shop, svc = self.shop_with(kind)
+                for out in self.both(svc, [{}]) + self.both(svc, [plain, {}]):
+                    self.assertEqual(out["verdict"], "refuse")
+                    self.assertIn("TRAM", out["reason"])
+                    self.assertNotIn("PARA", out["reason"])
+                self.assertEqual(self.both(svc, [plain]), ({"verdict": "allow"},) * 2)
+                self.assertIn("Row 2", self.both(svc, [plain, {}])[0]["reason"])
+
+    def test_s2_nothing_else_of_the_item_leaves_the_site(self):
+        for kind, fields in (("table", {"name", "schedule", "effective_from"}), ("plain", {"name", "pp_rxc_schedules"})):
+            with self.subTest(kind):
+                shop, svc = self.shop_with(kind)
+                self.both(svc, [{}, {"item_code": "PARA", "batch_no": "PARA-A"}])
+                self.assertEqual({f for r in shop.item_answers for f in r}, fields)
+                self.assertNotIn("Weaverbird", str(shop.item_answers))
+
+    def test_s3_a_field_that_no_longer_exists_is_refused_in_words_never_left_waiting(self):
+        for name in ("pp_gone_schedules", "customer_items.customer_name", "two words"):
+            with self.subTest(name):
+                shop, svc = self.shop_with("table")
+                shop.settings["schedule_field"] = name
+                shop.columns = {"customer_items": ("customer_name", "ref_code")}
+                for out in self.both(svc, [{}]):
+                    self.assertIn(f"cannot read TRAM's schedules (no field {name})", out["reason"])
+                self.assertNotIn("Weaverbird", str(shop.item_answers))
+
+    def test_s4_a_table_that_names_no_schedule_is_refused_in_words(self):
+        shop, svc = self.shop_with("table")
+        shop.settings["schedule_field"] = "customer_items"
+        shop.columns = {"customer_items": ("customer_name", "ref_code")}
+        for out in self.both(svc, [{}]):
+            self.assertIn("cannot read TRAM's schedules (no field customer_items)", out["reason"])
+        self.assertNotIn("Weaverbird", str(shop.item_answers))
+
+    def test_s4b_a_table_with_no_first_day_lists_its_schedules(self):
+        shop, svc = self.shop_with("table")
+        shop.items["TRAM"]["pp_rxc_schedules"] = [{"schedule": "CD Schedule 2"}]
+        shop.columns = {"pp_rxc_schedules": ("schedule",)}
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+        self.assertEqual(self.both(svc, [{"item_code": "PARA", "batch_no": "PARA-A"}]), ({"verdict": "allow"},) * 2)
+
+    def test_s4c_a_field_the_apps_role_may_not_read_is_refused_in_words_never_let_through(self):
+        for kind, columns in (("table", None), ("plain", 404)):
+            with self.subTest(kind):
+                shop, svc = self.shop_with(kind)
+                shop.hidden = {"pp_rxc_schedules": columns}
+                for out in self.both(svc, [{}]):
+                    self.assertIn("cannot read TRAM's schedules (no field pp_rxc_schedules)", out["reason"])
+
+    def test_s5_an_item_the_app_may_not_read_is_refused_in_words(self):
+        shop, svc = self.shop_with("table")
+        for out in self.both(svc, [{}, {"item_code": "GONE", "batch_no": None}]):
+            self.assertEqual(out, {"verdict": "refuse", "reason": app.CHECK_REFUSED})
+
+    def test_s6_a_schedule_not_yet_in_force_and_two_on_one_item(self):
+        shop, svc = self.shop_with("table")
+        shop.items["TRAM"]["pp_rxc_schedules"] = [{"schedule": "POM", "effective_from": None}, {"schedule": "CD", "effective_from": day(9)}]
+        shop.settings["witness_schedules"] = "CD"
+        self.assertEqual(self.both(svc, [{}]), ({"verdict": "allow"},) * 2)
+        shop.settings["witness_schedules"] = "CD\nPOM"
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+        shop.items["TRAM"]["pp_rxc_schedules"][1]["effective_from"] = day(-1)       # the second row of the item, in force
+        shop.settings["witness_schedules"] = "CD"
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+
+    def test_s8_a_site_that_does_not_answer_the_second_read_is_no_missing_field(self):
+        shop, svc = self.shop_with("table")
+        rows = shop.rows
+        def slow(dt, fields, filters):
+            if any("." in f for f in fields) and dt == "Item":
+                raise app.TenantError("GET Item -> TimeoutError")
+            return rows(dt, fields, filters)
+        shop.rows = slow
+        self.assertEqual(call(svc, "/check/count", check_body("Stock Reconciliation", count([{}])))[0], 502)     # the check's down answer
+
+    def test_s7_a_long_entry_is_read_in_pieces_a_site_accepts(self):
+        shop, svc = self.shop_with("table")
+        codes = [f"PARACETAMOL-500MG-TABLETS-BLISTER-{i:04d}" for i in range(300)]
+        shop.items.update({c: dict(copy.deepcopy(PRIVATE), pp_rxc_schedules=[]) for c in codes})
+        lines = [{"item_code": c, "batch_no": None, "s_warehouse": DISP} for c in codes] + [{}]
+        out = self.ask(svc, "/check/disposal", "Stock Entry", entry(lines))     # the stand-in refuses a line over 4,094 bytes
+        self.assertIn("Row 301: TRAM", out["reason"])
+
+
+class ARetailersOwnStep(unittest.TestCase):
+    """The workflow is the customer's to change: stock leaves only at *Visit recorded*, never from a state of their own."""
+    OWN = "Area manager checked"
+
+    def setUp(self):
+        self.shop = FakeTenant()
+        self.svc = service(self.shop)
+        self.shop.put_own("Disposal Record", "DSP-00001", dict(copy.deepcopy(VISIT), workflow_state=self.OWN))
+
+    def check(self):
+        code, out = call(self.svc, "/check/disposal", check_body("Stock Entry", entry([{}], pp_rcl_disposal_record="DSP-00001")))
+        self.assertEqual(code, 200)
+        return out
+
+    def test_o1_a_record_waiting_in_the_added_state_lets_nothing_leave_and_says_where_it_is(self):
+        self.assertEqual(self.check(), {"verdict": "refuse", "reason": "Row 1: Disposal Record DSP-00001 is at Area manager "
+                                                                       "checked: stock leaves only at Visit recorded."})
+
+    def test_o2_nor_when_the_save_rule_locks_that_state_too(self):
+        """Its counts may not change while it waits, and still nothing leaves before the customer's own people have agreed."""
+        self.shop.lock_rule_edit = {"states": f"PP RCL Visit recorded\n{self.OWN}"}
+        self.assertEqual(self.check()["verdict"], "refuse")
 
 
 def count(lines):

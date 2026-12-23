@@ -210,6 +210,7 @@ class ManifestTest(unittest.TestCase):
             names |= {x["name"] for x in m.get(key, [])}
         for wf in m.get("workflows", []):
             names |= {wf["name"]} | {s["state"] for s in wf["states"]} | {t["action"] for t in wf["transitions"]}
+        names |= {r["rule_name"] for r in m["save_rules"]} | {m["prefix"]}         # the prefix heads the app's menu in Desk
         for d in m.get("doctypes", []):
             names |= {p["role"] for p in d.get("permissions", []) if not p["role"].endswith(" Integration")}
         (en,) = [t["words"] for t in m["translations"] if t["language"] == "en"]

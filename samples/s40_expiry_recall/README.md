@@ -63,6 +63,14 @@ ivn try
 
 ## Versions
 
+### 1.3.8
+
+- **A stock entry or count no longer reads an item's costs, suppliers or customers' codes.** Where the regulator's visit is needed for *Items with a listed schedule*, each stock entry and each stock count read the whole record of every item on it (since 1.0.0). The service used only the schedule field. Now it asks for that field alone (`schedules` in `service/app.py`). The field may be a table or a plain one, so it asks twice: iVendNext leaves a table out of a list read, and then the table's own two columns are asked for by name. Every entry and count is stopped or let through as before, but for one fault: with the schedule in a plain field, an item that had none was refused, as if the field were missing (a record read leaves an empty field out). It is now let through. A table that has no *schedule* column, or one that the app's role may not read, is refused in words, where it used to let every item through.
+- **The worklist's *Lot's price* is what the till charges for one stock unit, on the shop's default selling list.** Two things changed. A lot priced by the box and by the tablet showed the lowest price, with no unit. It now shows the stock unit's, and a price in another unit names that unit (*KES 680.00 per Box*) when it is the only one. When a second price starts before the first has ended, the worklist showed the lower one. It now shows the one with the newest *Valid From*, as the till charges.
+- **Where the regulator's visit is needed, a step the customer adds to the *Disposal* workflow holds the stock.** A disposal record that waits in a state of the customer's own is named with that state, in the refusal and in the answer of *Prepare the disposal*. Stock leaves only at *Visit recorded*, so add a step before it, or use one after it once the stock entry is made, and list that state on the save rule *Disposal locked once the visit is recorded* too, or its counts can change again.
+- The five save rules and the app's menu in Desk have plain names. Manifest 0.4.8.
+- In a copy of S40, take `recall.py`, `service/app.py`, `tests/` and the manifest's `translations` again.
+
 ### 1.3.7
 
 - **A price made for one customer or one supplier never leaves the site.** Since 1.3.0, *Refresh* on the expiry worklist asked for every selling price of the store's near-expiry lots, those made for one customer or one supplier included. It did not ask whose price it was, and the service kept none. Now the read itself leaves them out (`GENERAL` in `recall.py`), and asks for no field that the worklist does not use. A whole price list that a retailer keeps for one customer is a selling list like the others, so its lots' prices are still read.
