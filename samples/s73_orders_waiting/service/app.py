@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S73 — *Customer orders waiting for stock*: the service that keeps the waiting lines (standard library only).
+"""S73 — *Customer back orders*: the service that keeps the waiting lines (standard library only).
 
     a schedule ``pass`` (every 15 minutes): for each connected retailer, reads the orders taken at the iVendNext POS
                         since the newest order it follows (a day's overlap; 90 days on the first pass), the open waiting
@@ -60,7 +60,7 @@ import wfs  # noqa: E402
 READ_S = 30.0                        # one read in the pass, where nobody waits
 READERS = 8                          # reads at once
 WRITERS = 4                          # line writes at once
-BATCH = 50                           # names in one read's filter (the address stays short)
+URL_PART = 1200                      # bytes of one encoded name list in a read's address: a site refuses a line over 4,094
 
 
 class TenantError(Exception):
@@ -125,12 +125,14 @@ class Tenant:
         return self._data("GET", f"{doctype}/{name}")
 
     def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", limit: int = 0,
-             group_by: str = "") -> list:
+             group_by: str = "", or_filters: list | None = None) -> list:
         query = {"fields": fields, "filters": filters, "limit_page_length": limit}
         if order_by:
             query["order_by"] = order_by
         if group_by:
             query["group_by"] = group_by
+        if or_filters:
+            query["or_filters"] = or_filters
         return [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
 
     def insert(self, doctype: str, body: dict) -> dict:
@@ -141,6 +143,52 @@ class Tenant:
 
     def delete(self, doctype: str, name: str) -> None:
         self._open("DELETE", self._url(f"{doctype}/{name}"), doctype, None)
+
+
+def _chunks(names: list) -> list:
+    """``names`` in groups whose encoded list fits URL_PART, so no read's address is too long for the site."""
+    out, part = [], []
+    for n in names:
+        if part and len(urllib.parse.quote_plus(json.dumps(part + [n]))) > URL_PART:
+            out.append(part)
+            part = []
+        part.append(n)
+    return out + [part] if part else out
+
+
+def held_by_tills(rows, items: list, stores: list | None = None) -> list:
+    """The reads (calls, each giving {item_code, warehouse, qty} rows) of what a store's tills hold of ``items``: the units on
+    the shelf that are no longer for sale. It is the engine's own rule for what a till may still sell (its
+    ``get_pos_reserved_qty``), in the record API's list reads. Copy it into any app that decides by a store's free stock.
+
+    A till sale holds its units until it is booked (its day's close, or at once), and after that only the lines paid for and
+    not collected yet. A till ORDER is not counted here: its Sales Order already reserves it (Bin's ``reserved_qty``). Its
+    hand-over (*Delivery*) has left the shelf. A return that is booked has its credit note's name in a field of its own and
+    ``consolidated_invoice`` empty, so it is left out by the credit note: read as not booked it would add its units for good.
+    A set holds its parts; a part's row does not say how its set was sold, so it is matched to its line.
+
+    ``rows(doctype, fields, filters, group_by="")`` is the app's list read; ``stores`` None reads every store."""
+    line, part = "`tabPOS Invoice Item`", "`tabPacked Item`"
+    sale = [["docstatus", "=", 1], ["custom_consolidated_credit_note", "is", "not set"], ["transaction_mode", "!=", "Delivery"]]
+    not_booked = [["consolidated_invoice", "is", "not set"], ["POS Invoice Item", "transaction_mode", "!=", "Order"]]
+    to_collect = [["consolidated_invoice", "is", "set"], ["POS Invoice Item", "transaction_mode", "=", "FulFillment"],
+                  ["POS Invoice Item", "custom_is_fulfillment_delivered", "=", 0],
+                  ["POS Invoice Item", "custom_is_fulfillment_returned", "=", 0]]
+
+    def of(child):
+        return [[child, "item_code", "in", items]] + ([[child, "warehouse", "in", stores]] if stores else [])
+
+    def lines(which):
+        return lambda: rows("POS Invoice", [f"{line}.item_code as item_code", f"{line}.warehouse as warehouse",
+                                            f"sum({line}.stock_qty) as qty"], sale + which + of("POS Invoice Item"),
+                            group_by=f"{line}.item_code, {line}.warehouse")
+
+    def parts(which):
+        return lambda: [r for r in rows("POS Invoice", [f"{part}.item_code as item_code", f"{part}.warehouse as warehouse",
+                                                        f"{part}.qty as qty", f"{part}.parent_detail_docname as of_line",
+                                                        f"{line}.name as line"], sale + which + of("Packed Item"))
+                        if r.get("of_line") == r.get("line")]
+    return [lines(not_booked), lines(to_collect), parts(not_booked), parts(to_collect)]
 
 
 def tenant_of(url: str, key: str) -> Tenant:
@@ -186,12 +234,9 @@ class Service:
 
     @staticmethod
     def batched(read, names) -> list:
-        """One read per BATCH names (a filter's list stays short), the rows together."""
-        names = sorted(n for n in set(names) if n)
-        out = []
-        for i in range(0, len(names), BATCH):
-            out += read(names[i:i + BATCH])
-        return out
+        """One read per part of the names (``_chunks``), the parts side by side, the rows together."""
+        parts = _chunks(sorted(n for n in set(names) if n))
+        return [r for rows in Service.together([lambda b=b: read(b) for b in parts]) for r in rows] if parts else []
 
     def since(self, newest: list) -> str:
         """The day the pass reads till orders from: a day before the newest order it follows, else 90 days back."""
@@ -204,33 +249,18 @@ class Service:
         return start.isoformat()
 
     def stock(self, door, lines: list) -> dict:
-        """{(item, store): units}: what the engine lets a till still sell there (``get_pos_reserved_qty``'s three parts,
-        read grouped by item and store), less what other orders hold (``wfs.available``)."""
+        """{(item, store): units}: the stock on hand less what the store's tills hold (``held_by_tills``) and less what other
+        orders hold (``wfs.available``). ``lines``: the open lines still to hand over (``wfs.standing``)."""
         stores = sorted({ln["store"] for ln in lines if ln.get("store")})
-        if not stores:
+        items = _chunks(sorted({ln["item"] for ln in lines if ln.get("item")}))
+        if not stores or not items:
             return {}
-        items = [ln["item"] for ln in lines]
-        row, packed = "`tabPOS Invoice Item`", "`tabPacked Item`"
-        unmerged = [["docstatus", "=", 1], ["custom_consolidated_credit_note", "is", "not set"]]
-
-        def grouped(t, child, filters):
-            return lambda b: door.rows("POS Invoice", [f"{t}.item_code as item_code", f"{t}.warehouse as warehouse",
-                                                       f"sum({t}.{'qty' if t == packed else 'stock_qty'}) as qty"],
-                                       unmerged + filters + [[child, "item_code", "in", b], [child, "warehouse", "in", stores]],
-                                       group_by=f"{t}.item_code, {t}.warehouse")
-        bins = self.batched(lambda b: door.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty"],
-                                                [["item_code", "in", b], ["warehouse", "in", stores]]), items)
-        held = (self.batched(grouped(row, "POS Invoice Item", [            # sold, the day's close not made yet
-            ["consolidated_invoice", "is", "not set"], ["transaction_mode", "!=", "Delivery"],
-            ["POS Invoice Item", "transaction_mode", "!=", "Order"]]), items)
-            + self.batched(grouped(row, "POS Invoice Item", [              # sold for later delivery, not delivered yet
-                ["consolidated_invoice", "is", "set"], ["transaction_mode", "!=", "Delivery"],
-                ["POS Invoice Item", "transaction_mode", "=", "FulFillment"],
-                ["POS Invoice Item", "custom_is_fulfillment_delivered", "=", 0],
-                ["POS Invoice Item", "custom_is_fulfillment_returned", "=", 0]]), items)
-            + self.batched(grouped(packed, "Packed Item", [               # a set's parts, sold, not booked yet
-                ["consolidated_invoice", "is", "not set"], ["transaction_mode", "not in", ["Delivery", "Order"]]]), items))
-        return wfs.available(bins, held, lines)
+        few = stores if len(_chunks(stores)) == 1 else None      # a long list of stores: every store is read
+        where = [["warehouse", "in", few]] if few else []
+        bins = [lambda b=b: door.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty"], [["item_code", "in", b]] + where)
+                for b in items]
+        got = self.together(bins + [read for b in items for read in held_by_tills(door.rows, b, few)])
+        return wfs.available([r for rows in got[:len(bins)] for r in rows], [r for rows in got[len(bins):] for r in rows], lines)
 
     def pass_site(self, door) -> dict:
         """One retailer: new till orders followed, and every open line moved by its order and its store's stock."""
@@ -238,13 +268,16 @@ class Service:
         marks = [True]                    # False on a site still on 0.1.0: its lines have no mark, its steps no condition
 
         def open_lines():
+            # not by the open states' names alone: a line in a state the retailer added is open until its reason is written
+            open_ = {"filters": [["workflow_state", "!=", wfs.CLOSED]],
+                     "or_filters": [["workflow_state", "in", list(wfs.OPEN)], ["closed_why", "is", "not set"]]}
             try:
-                return door.rows(wfs.LINE, wfs.LINE_FIELDS + [wfs.MARK], [["workflow_state", "in", list(wfs.OPEN)]])
+                return door.rows(wfs.LINE, wfs.LINE_FIELDS + [wfs.MARK], **open_)
             except TenantError as e:
                 if e.code != 417:         # a read naming a field the site lacks answers 417
                     raise
                 marks[0] = False
-                return door.rows(wfs.LINE, wfs.LINE_FIELDS, [["workflow_state", "in", list(wfs.OPEN)]])
+                return door.rows(wfs.LINE, wfs.LINE_FIELDS, **open_)
         lines, newest, stores = self.together([
             open_lines,
             lambda: door.rows(wfs.LINE, ["ordered_on"], [], order_by="ordered_on desc", limit=1),
@@ -261,9 +294,9 @@ class Service:
         wanted = {r["item_code"] for o in so.values() for r in o["lines"].values() if r.get("item_code")}
         stock_items = {r["name"] for r in self.batched(
             lambda b: door.rows("Item", ["name"], [["name", "in", b], ["is_stock_item", "=", 1]]), wanted)}
-        new_orders = {i["custom_sale_order_reference_number"] for i in invoices} - {ln["sales_order"] for ln in lines}
-        kept = {ln["order_line"] for ln in lines} | {r["order_line"] for r in self.batched(   # closed ones too: an order
-            lambda b: door.rows(wfs.LINE, ["order_line"], [["sales_order", "in", b]]), new_orders)}   # never twice
+        kept = {ln["order_line"] for ln in lines} | {r["order_line"] for r in self.batched(   # finished ones too: an
+            lambda b: door.rows(wfs.LINE, ["order_line"], [["sales_order", "in", b]]),         # order line never twice
+            [i["custom_sale_order_reference_number"] for i in invoices])}
         out = {"made": 0, "written": 0, "closed": 0, "in_stock": 0, "failed": 0}
         fresh = set()
 
@@ -284,7 +317,7 @@ class Service:
             out["made"] += 1
             fresh.add(made["name"])
             lines.append({**{k: made.get(k) for k in wfs.LINE_FIELDS}, "name": made["name"]})
-        writes = wfs.plan(lines, so, self.stock(door, lines), tells, fresh)
+        writes = wfs.plan(lines, so, self.stock(door, wfs.standing(lines, so)), tells, fresh)
 
         def step(name, change):
             def run():

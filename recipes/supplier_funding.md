@@ -1,4 +1,4 @@
-# Supplier-funded promotions and their claims
+# Promotion funding: supplier-funded promotions and their claims
 
 Supplier funding is the share of a promotion's discount that a supplier pays back to the retailer. This recipe records it beside the promotion that the retailer already made. When someone presses a Desk button, a hosted service works out the promotion's results and clashes. Once the promotion has ended, the service makes the supplier's claim. The buyer checks and sends it with a second button, and settles it through an iVendNext workflow. **Reference implementation:** `samples/s70_supplier_funding/`.
 
@@ -12,18 +12,18 @@ It adds nothing to the till.
 
 **Who uses it:** the promotions team, weekly (they record the funding and press *Work out*); the buyer, at each supplier review (they check and send the claim, and mark it *Agreed*).
 
-**Who needs a licence** for *Supplier-funded promotions*: the app itself needs none. Its people: a Desk user for buyers and marketing. Suppliers: none, they get the statement outside iVendNext. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Promotion funding*: the app itself needs none. Its people: a Desk user for buyers and marketing. Suppliers: none, they get the statement outside iVendNext. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *PP SPF Promotions*, a separate user for the app, and the two buttons, and gives the app's roles their reads and look-ups.
-2. **Give *PP SPF Promotions*** to the promotions team. Buyers keep *Purchase Manager*.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *Promotions*, a separate user for the app, and the two buttons, and gives the app's roles their reads and look-ups.
+2. **Give *Promotions*** to the promotions team. Buyers keep *Purchase Manager*.
 3. **On each funded promotion,** make a *Promotion funding* (below), and set it *Agreed* once the supplier accepts the terms. On a promotion of your own that no supplier pays for, make one too, with *The supplier pays* set to *Nothing (our own promotion)* ([below](#your-own-promotions)).
 4. **After the promotion's last day,** press *Work out* again: the service makes the claim in *Draft*. The buyer opens it from the funding's *Connections* (or the *Supplier claims* list), presses **Check and send**, and marks it *Agreed* once the supplier accepts it.
 
 ## The funding
 
-There is one *PP SPF Funding* for each promotion and supplier. It has:
+There is one *Promotion funding* (`PP SPF Funding`) for each promotion and supplier. It has:
 
 - the promotion (the engine's *Promotion Bonus Buys Master*, which must have its start and end dates);
 - the supplier who pays;
@@ -56,7 +56,7 @@ The till's own rule for what a supplier pays, which its *Supplier Promotion Clai
 
 ## The claim
 
-There is one *PP SPF Claim* for each funding. The press makes it in *Draft* once the promotion has ended with its funding *Agreed*. Each press works it out again while it is a draft:
+There is one *Supplier claim* (`PP SPF Claim`) for each funding. The press makes it in *Draft* once the promotion has ended with its funding *Agreed*. Each press works it out again while it is a draft:
 
 - by store and item: the units the promotion gave less those returned, the discount less what returns took back, and the amount;
 - then the claim, with the cap applied to the whole.
@@ -66,9 +66,38 @@ The buyer (Purchase Manager) presses **Check and send**. Days can pass between *
 - **the same amount:** the claim is *Sent*, at that one press, and the buyer gives the supplier its print. Its lines are brought up to date, so a claim at its cap, or for a fixed sum, shows the latest returns;
 - **another amount** (goods came back, an order was cancelled or changed, the rate or the cap changed): the claim stays in *Draft* with the new figures, and the message says what it was and what it is now. The buyer looks it over and presses again.
 
-**Agree** (under *Actions*) moves it on. Once it is sent, a save rule locks its figures, and a press leaves it as sent. **Reopen** (under *Actions*, while *Sent*) puts it back in *Draft*. When the accounts team books the credit note, they type its number on the claim. Its print, *PP SPF Supplier claim*, is the statement the buyer sends.
+**Agree** (under *Actions*) moves it on. Once it is sent, a save rule locks its figures, and a press leaves it as sent. **Reopen** (under *Actions*, while *Sent*) puts it back in *Draft*. When the accounts team books the credit note, they type its number on the claim. Its print, *Supplier claim*, is the statement the buyer sends.
 
 ![A Supplier claim with the cap applied and the credit note number](../samples/s70_supplier_funding/screenshots/04_claim.png)
+
+## When the retailer changes the steps
+
+The commonest change is a check before a claim is sent, for example by an area manager. The administrator (a System Manager) makes it in the workflow's own form: search Desk for **Workflow** and open the one for supplier claims. Desk shows each state and action there without the app's prefix.
+
+1. **The role:** a role that is new to claims needs **Read** and **Write** on the claim, in **Role Permissions Manager**. Purchase Manager and Promotions have them.
+2. **Document States**, **Add row**: type *Area manager checked* as the **State** and choose **Create a new Workflow State**. **Only Allow Edit For** is the area manager's role: nobody types anything on a claim that waits there. On the *Draft* row, set **Update Field** to *finished_as* and leave **Update Value** empty, so that a claim that comes back to *Draft* counts as not sent.
+3. **Transitions**, **Add row** twice, both for that role: *Approve*, from *Draft* to *Area manager checked*, and *Reject*, from *Area manager checked* back to *Draft*. Do not copy the *Send* row's condition onto *Approve*: it reads the service's own mark, so nobody would be offered the step.
+4. Change the **State** of the *Send* row from *Draft* to *Area manager checked*. Leave its role (the app's own) and its condition as they are: no person takes this step. With two checks, one after the other, it starts at the last. If the row stays at *Draft*, **Check and send** still sends a draft that nobody checked: the service has no right to read the workflow, so it cannot tell.
+5. **Save.**
+
+Then **Check and send** on a draft brings the claim up to date and says that another step comes first. On a checked claim it sends, as before. If the amount, the supplier or the terms changed while the claim waited, it writes nothing and says so: the area manager takes *Reject*, someone presses **Work out** or **Check and send** for the new figures, and the claim is checked again.
+
+What the service does for it, to copy into your own app:
+
+- **It asks whether the claim has finished, never whether it is a draft** (`spf.finished`). A state that the app does not know is a claim still to be sent.
+- **Figures are worked out in the first state only.** In any other, both buttons compare, and never change an amount that somebody checked.
+- **It writes its own finished mark** (`finished_as`), in the same save as its step to *Sent*. The site writes a state's **Update Field** only when a person takes the step under **Actions**, never when a service writes the state.
+- **A step back needs the mark cleared.** *Reopen* is a person's step on a workflow that this version leaves alone, so the mark never counts in *Draft*, and each press there clears it. That is why the *Draft* row above has an **Update Field** with no value: without it, a claim that is reopened and checked with no press between reads as sent, and **Check and send** says to send it back to *Draft*.
+- **The button stays until the claim is sent:** its conditions are *not Sent* and *not Agreed*. A button shown on *Draft* alone disappears at the retailer's step, with nobody told why.
+- **The workflow did not change with this version,** so an update from 0.5.0 (the library app's 1.4.0) leaves the retailer's steps, and a claim that waits at one, as they are. An update from an earlier one does change it: on release 26.12.0 it writes the workflow as the app ships it. Send each waiting claim back to *Draft* before it, and add your steps again after.
+
+**A state after *Sent*,** for example *Part paid*: the claim stays sent there.
+
+1. **Document States**, **Add row**: the new state, with **Only Allow Edit For** *Purchase Manager*, who still types the credit note's number. Set **Update Field** *finished_as* and **Update Value** *Sent*, so that a claim sent before this version is marked as it moves on. A claim that was already past *Sent* when the site updated has no mark, so **Check and send** still shows on it and its statement says *Not yet sent to the supplier*. Its figures do not change: do not press its button or send it back, and take it on to *Agreed* as usual.
+2. **Transitions**, **Add row**: from *Sent* to the new state, with an **Action** and the role that takes it, and from the new state to *Agreed*.
+3. Add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*), so that the figures stay locked.
+
+Every step back goes to *Draft*. Who takes a step is the row's **Allowed**: change it on *Agree* or *Reopen* for a role of your own.
 
 ## Your own promotions
 
@@ -102,7 +131,7 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 
 ## Technical notes
 
-- **A figure a step uses is checked at that step.** The step to *Sent* belongs to the app's role alone, and its `condition` asks for two things on the claim as it was saved before: the hidden `checked_move` names the step, and an installed app's own user saved it last. *Check and send* (`POST /spf/send`, a service and secret of its own) works the claim out, writes the figures with the mark, then takes the step; each write carries the claim's `modified`, so it never writes over someone's edit. No person is offered the step, the Administrator included. Copy `send_claim`, `move` and `unmark` from `service/app.py` into any app whose person's step passes on a figure worked out earlier.
+- **A figure a step uses is checked at that step.** The step to *Sent* belongs to the app's role alone, and its `condition` asks for two things on the claim as it was saved before: the hidden `checked_move` names the step, and an installed app's own user saved it last. *Check and send* (`POST /spf/send`, a service and secret of its own) works the claim out, writes the figures with the mark, then takes the step; each write carries the claim's `modified`, so it never writes over someone's edit. No person is offered the step, the Administrator included. With a step the retailer added, the same press takes the claim from there ([above](#when-the-retailer-changes-the-steps)). Copy `send_claim`, `move` and `unmark` from `service/app.py` into any app whose person's step passes on a figure worked out earlier.
 
 - **The promotion's rows, each beside its line:** `GET /api/resource/POS Invoice` with `fields` from both tables: the row's `store`, `item_code`, `item_row_reference`, `quantity` and `discount_amount` (`Transaction Promotion Bonus Buys Detail`), the line's `idx`, `item_code`, `qty`, `rate`, `price_list_rate`, `custom_mpos_typed_rate` and `pricing_rules` (`POS Invoice Item`), and `` count(`tabPOS Invoice`.name) as n ``, with `group_by` all but the count. A row is paired with every line of its sale, so keep the pairs where `item_row_reference` is the line's `idx`. The row keeps its amounts as text. Filter by the parent's `docstatus` 1, `is_return` 0 (a return copies its sale's rows), dates and `transaction_mode` not *Delivery* or *Quotation*, and by `["Transaction Promotion Bonus Buys Detail", "promotion_name", "=", <promotion>]`.
 - **The promotion's own price:** the line's list price (or a lower price typed at the till) less its `rate`, times its `qty`, is the row's `discount_amount` to a cent a unit. The staff rate leaves no mark on the line, so this sum is the test.

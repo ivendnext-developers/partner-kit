@@ -74,7 +74,12 @@ class FakeTenant:
                                    "per_unit": 2, "cap": 0, "items": [], "status": spf.AGREED_TERMS}}
         self.claims, self.masters = {}, {"P-MILK": master()}
         self.calls, self.writes, self.inserts, self.refuse, self.slow, self.after_insert = [], [], [], None, {}, None
-        self.after_update, self.step = None, True       # step: the workflow lets the app send (else the retailer changed it)
+        self.after_update = None
+        # the claim's workflow as it ships; ``test_retailer_steps.py`` changes it as an administrator does
+        self.flow = [{"state": spf.DRAFT, "action": "Send", "next_state": spf.SENT, "allowed": "app"},
+                     {"state": spf.SENT, "action": "Agree", "next_state": spf.AGREED, "allowed": "Buyer"},
+                     {"state": spf.SENT, "action": "Reopen", "next_state": spf.DRAFT, "allowed": "Buyer"}]
+        self.updated = True             # False: a site still on the version before, with no field for the mark
         self.zone = "Africa/Nairobi"
         self.companies, self.warehouses = [{"name": "Demo", "default_currency": "KES"}], {}
         self.rows_sold = [shape(A, 10, 8.0), shape(B, 5, 4.0)]        # the promotion's rows beside their lines
@@ -106,8 +111,8 @@ class FakeTenant:
         if doctype == "System Settings":
             return {"time_zone": self.zone}
         found = {spf.FUNDING: self.fundings, spf.CLAIM: self.claims, app.MASTER: self.masters}.get(doctype, {}).get(name)
-        if found:
-            return copy.deepcopy(found)
+        if found:                       # a record read on its own leaves its empty fields out, as the site does
+            return {k: v for k, v in copy.deepcopy(found).items() if v is not None}
         raise app.TenantError("not found", 404)
 
     def rows(self, doctype, fields, filters, timeout=None, group_by=""):
@@ -161,6 +166,14 @@ class FakeTenant:
                 return copy.deepcopy(self.returns)
         raise AssertionError(f"the stand-in does not know {doctype} {text}")
 
+    def person(self, name, action, role):
+        """A step under *Actions*: from the state the claim is in, by the step's role, or KeyError as it is not offered."""
+        c = self.claims[name]
+        step = next((s for s in self.flow if (s["state"], s["action"], s["allowed"]) == (c["workflow_state"], action, role)), None)
+        if not step:
+            raise KeyError(f"{action} is not offered to {role} at {c['workflow_state']}")
+        c.update(step.get("sets") or {}, workflow_state=step["next_state"], modified=str(int(c["modified"]) + 1), modified_by=f"{role}@shop.example")
+
     def insert(self, doctype, body, timeout=None):
         self._check(("insert", doctype))
         name = f"SPF-CLM-{len(self.claims) + 1}"
@@ -180,9 +193,12 @@ class FakeTenant:
         if body.get("modified", claim["modified"]) != claim["modified"]:
             raise app.TenantError("stale", 417, app.STALE)
         if body.get("workflow_state", claim["workflow_state"]) != claim["workflow_state"] and not (
-                self.step and claim.get("checked_move") == "Send" and claim["modified_by"] == APP):
+                any((s["state"], s["next_state"], s["allowed"]) == (claim["workflow_state"], body["workflow_state"], "app") for s in self.flow)
+                and claim.get("checked_move") == "Send" and claim["modified_by"] == APP):
             raise app.TenantError("no such step", 417, "WorkflowPermissionError")
-        claim.update({k: v for k, v in copy.deepcopy(body).items() if k != "modified"},
+        if claim["workflow_state"] in (spf.SENT, spf.AGREED) and set(spf.CLAIM_FIGURES + ("lines", "supplier")) & set(body):
+            raise app.TenantError("locked", 417, "ValidationError")
+        claim.update({k: v for k, v in copy.deepcopy(body).items() if k != "modified" and (self.updated or k != spf.MARK)},
                      modified=str(int(claim["modified"]) + 1), modified_by=APP)
         answer = copy.deepcopy(claim)
         if self.after_update:
@@ -649,7 +665,7 @@ class ServiceTest(unittest.TestCase):
         writes = len(self.shop.writes)
         code, a = self.send()
         self.assertEqual((code, len(self.shop.writes)), (200, writes))
-        self.assertEqual(self.words(a), "SPF-CLM-1 is not in Draft: only a claim in Draft can be sent. Nothing changed.")
+        self.assertEqual(self.words(a), "SPF-CLM-1 was sent already, so it stays as sent. Nothing changed.")
 
     def test_s27_a_press_cut_off_half_way_leaves_no_mark_and_the_next_one_sends(self):
         self.press()
@@ -718,7 +734,7 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual(self.words(self.send()[1]), app.CHANGED)
             self.assertEqual(self.claim(), (spf.DRAFT, 26.0, None))
 
-    def test_s28c_a_work_out_that_lands_between_the_mark_and_the_step_leaves_no_mark(self):
+    def test_s28c_a_work_out_that_lands_between_the_mark_and_the_step_writes_nothing(self):
         self.shop.fundings["SPF-1"]["cap"] = 20
         self.press()
         self.shop.rows_sold[1] = shape(B, 4, 3.2)
@@ -726,17 +742,17 @@ class ServiceTest(unittest.TestCase):
 
         def doc(doctype, name, timeout=None):       # Work out read the claim before the mark, and saves after it
             got = real(doctype, name, timeout)
-            return {**got, "checked_move": None} if doctype == spf.CLAIM and late else got
+            return {**got, "checked_move": None, "modified": "0"} if doctype == spf.CLAIM and late else got
 
         def work_out(body):
             self.shop.after_update = None
             late.append(1)
             self.shop.rows_sold[1] = shape(B, 3, 2.4)
-            self.press()
+            self.assertEqual(self.words(self.press()[1]), app.MEANWHILE)
             late.clear()
         self.shop.doc, self.shop.after_update = doc, work_out
-        self.assertEqual(self.words(self.send()[1]), app.CHANGED)
-        self.assertEqual(self.claim(), (spf.DRAFT, 20.0, None))
+        self.assertTrue(self.words(self.send()[1]).startswith("Checked: "))
+        self.assertEqual(self.claim(), (spf.SENT, 20.0, None))
 
     def test_s29_no_claim_to_send_says_why_and_writes_nothing(self):
         self.press()
@@ -756,11 +772,11 @@ class ServiceTest(unittest.TestCase):
 
     def test_s30_a_retailers_own_workflow_keeps_its_step(self):
         self.press()
-        self.shop.step = False
+        self.shop.flow = []
         code, a = self.send()
         self.assertEqual((code, self.claim()), (200, (spf.DRAFT, 30.0, None)))
-        self.assertEqual(self.words(a), "The claim is right at 30.00 KES, but your own workflow for claims does not let this button "
-                                        "send it. Take its next step under Actions.")
+        self.assertEqual(self.words(a), "Not sent yet: the claim is right at 30.00 KES, and your own workflow has a step before Sent. "
+                                        "Have it taken under Actions, then press Check and send again.")
 
     def test_s31_each_button_has_its_own_secret_and_record(self):
         self.press()

@@ -50,7 +50,7 @@ A check made with no signal keeps the device's time (sent in UTC, read on the si
 
 Every hour, for each week with a check changed in the last 26 hours, read the week's checks in the index with the record API's own sums (`sum(counted) as n_counted`, `sum(our_counted) as n_our_counted` …, grouped by `store, competitor, currency`), work out one row per store and competitor, add the stores' rows of one currency for the whole chain, and write only the rows whose figures changed. Name each row by its key (week, store and competitor; or week, *Whole chain*, competitor and currency), so two passes make one row. A row whose checks are all gone is set to nothing.
 
-![Price index by week on a demo site: a whole-chain row (Store blank) and a row per store for each competitor](../samples/s80_competitor_prices/screenshots/03_index.png)
+![Price index by week on a demo site: the whole chain's row (Store blank, Whole chain ticked) and a row for each store](../samples/s80_competitor_prices/screenshots/03_index.png)
 
 The pass also works out checks someone else wrote (*Worked out* unticked): a partner's data service that collects competitors' published prices online writes them as checks with *Where it was seen* set to *Online*, each under the store whose price it is compared with, and one index covers both. The pass works out up to 2,000 such checks an hour (200 at a time).
 

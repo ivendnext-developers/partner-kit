@@ -1,4 +1,4 @@
-"""S73 — *Customer orders waiting for stock*: the pure core (no network), shared by the service and its tests.
+"""S73 — *Customer back orders*: the pure core (no network), shared by the service and its tests.
 
 An order taken at the iVendNext POS (*Order* mode, with its deposit) is a Sales Order the till made, linked from
 its till order (a POS Invoice in *Order* mode, ``custom_sale_order_reference_number``). The app keeps one *Waiting line*
@@ -11,6 +11,10 @@ filled by another store, that store), and moves it through the app's workflow:
   Customer told        the store has called the customer (the staff's own step, in Desk).
   Closed               the order line was delivered, cancelled or its order closed (why: ``closed_why``).
 
+The retailer may add states of their own (0.3.0). A line in a state the app does not know is open, and keeps its units and
+its place, until the app closes it: *Close* writes ``closed_why`` with the state, so a closed line moved on to a state of
+the retailer's stays finished. From such a state the service takes *Close* alone, where the retailer's workflow has it.
+
 Every step but *Customer told* is the service's alone (0.2.0). The Administrator holds every role, so a step with no
 condition is offered to them under **Actions**: each needs ``checked_move`` naming it and the line last saved by an
 installed app's own user. The site reads a condition on the line as it was before the save, so the service moves a line
@@ -21,9 +25,8 @@ in two writes (``mark``): the mark (with any other change), then the step, which
 do. *Customer told* stays until the order is collected.
 
 Stock at a store for an item is what the engine lets a till still sell there, less what other orders hold: the stock
-on hand (Bin ``actual_qty``) less the till's sales not yet booked (``get_pos_reserved_qty``: submitted, not merged, not a
-*Delivery* visit, never an *Order* row, which is the order itself; a sale for later delivery until it is delivered; a
-set's parts), less the units other Sales Orders hold at the store (Bin ``reserved_qty`` beyond the open till orders the app
+on hand (Bin ``actual_qty``) less what its tills hold (``held_by_tills`` in ``service/app.py``: sales not yet booked, and goods
+paid for and not collected yet, a set's parts among them), less the units other Sales Orders hold at the store (Bin ``reserved_qty`` beyond the open till orders the app
 follows there: a web or Desk order). Open lines take it oldest order first, *Customer told* lines included (their units
 are set aside).
 
@@ -35,7 +38,8 @@ from __future__ import annotations
 
 ROUND = 6
 DELIVERED, CANCELLED, ORDER_CLOSED = "Delivered", "Cancelled", "Order closed"
-LINE_FIELDS = ["name", "order_line", "sales_order", "item", "qty", "store", "ordered_on", "tell", "workflow_state"]
+LINE_FIELDS = ["name", "order_line", "sales_order", "item", "qty", "store", "ordered_on", "tell", "workflow_state",
+               "closed_why"]
 SO_FIELDS = ["name", "status", "docstatus", "customer", "transaction_date",
              "`tabSales Order Item`.name as row", "`tabSales Order Item`.item_code as item_code",
              "`tabSales Order Item`.warehouse as warehouse", "`tabSales Order Item`.stock_qty as stock_qty",
@@ -98,6 +102,13 @@ def orders(rows: list) -> dict:
     return out
 
 
+def standing(lines: list, so: dict) -> list:
+    """The open lines still to hand over, each with what is left of it now. A line whose order is *On Hold* takes no part:
+    iVendNext reserves nothing for it, and it stays where it is until the hold is lifted."""
+    return [dict(ln, qty=to_deliver(so[ln["sales_order"]]["lines"][ln["order_line"]]))
+            for ln in lines if not closing(ln, so.get(ln["sales_order"])) and so[ln["sales_order"]]["status"] != "On Hold"]
+
+
 def new_lines(invoices: list, so: dict, kept: set, stock_items: set, tells: dict) -> list:
     """A new Waiting line for each undelivered stock line of a till order not yet followed (``kept``: order lines),
     oldest order first, so a pass cut short leaves no older order behind the newest one it followed."""
@@ -135,7 +146,8 @@ def closing(line: dict, order: dict | None) -> str:
 
 def available(bins: list, held: list, lines: list) -> dict:
     """{(item, store): units}: stock on hand, less the till's sales not yet booked (``held``: the engine's own reads),
-    less what other orders hold (the Sales Orders' reservation beyond the open till order lines the app follows)."""
+    less what other orders hold (the Sales Orders' reservation beyond ``lines``, the lines still to hand over: one just
+    collected holds nothing, and counted here it would hide another order's hold)."""
     ours: dict = {}
     for ln in lines:
         k = (ln["item"], ln["store"])
@@ -173,15 +185,11 @@ def next_state(state: str, is_covered: bool, first_seen: bool) -> str:
 def plan(lines: list, so: dict, stock: dict, tells: dict, fresh: set) -> list:
     """The writes for the open lines: [(name, {fields})], only what changes. ``fresh``: lines first seen this pass."""
     out = []
-    still = []
     for ln in lines:
         why = closing(ln, so.get(ln["sales_order"]))
         if why:
             out.append((ln["name"], {"workflow_state": CLOSED, "closed_why": why}))
-            continue
-        row = so[ln["sales_order"]]["lines"][ln["order_line"]]
-        ln = dict(ln, qty=to_deliver(row))
-        still.append(ln)
+    still = standing(lines, so)
     cover = covered(still, stock)
     was = {x["name"]: x for x in lines}
     for ln in still:
@@ -195,6 +203,8 @@ def plan(lines: list, so: dict, stock: dict, tells: dict, fresh: set) -> list:
         nxt = next_state(ln["workflow_state"], cover[ln["name"]], ln["name"] in fresh)
         if nxt:
             change["workflow_state"] = nxt
+        if before.get("closed_why") and ln["workflow_state"] in OPEN:
+            change["closed_why"] = None    # a closed line the retailer's own step sent back: open again
         if not nxt and before.get(MARK):   # a mark a lost answer left behind, its step no longer due: cleared
             change[MARK] = None
         if change:

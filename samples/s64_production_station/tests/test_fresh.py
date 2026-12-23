@@ -445,6 +445,11 @@ class CutV15(Fresh):
         amt = {r["item_code"]: r["basic_amount"] for r in e["items"] if r.get("t_warehouse")}
         self.assertEqual(amt, {"RIBEYE": 500.0, "BRISKET": 0.0, "BONE": 0.0})
 
+    def test_a_price_for_one_customer_supplier_or_lot_never_passes_for_the_items(self):
+        del self.shop.db["Item Price"]["IP-BRISKET"]
+        for i, own in enumerate(({"customer": "Ana"}, {"supplier": "Meat Co"}, {"batch_no": "LOT-1"})):
+            self.shop.put("Item Price", f"IP-OWN-{i}", item_code="BRISKET", price_list="Standard Selling", price_list_rate=99, valid_from="2026-11-01", **own)
+        self.assertNotIn("BRISKET", self.svc.prices(self.shop, ["RIBEYE", "BRISKET"]))
 
     def test_no_price_on_any_cut_splits_by_weight_never_unvalued(self):
         for k in ("IP-RIBEYE", "IP-BRISKET"):
@@ -727,6 +732,10 @@ class Day(Fresh):
         mr["docstatus"] = 2
         self.assertIn("MAT-00002 raised", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
         self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"]["requisition"], "MAT-00002")
+        self.shop.db["Material Request"]["MAT-00002"]["docstatus"] = 2
+        self.shop.stock[("FLOUR", BAKERY)] = 99                                      # nothing to ask for now: the day names none
+        self.assertIn("No requisition raised", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
+        self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"]["requisition"], "")
 
     def test_a_requisition_raised_while_this_press_worked_is_not_raised_twice(self):
         self.shop.stock[("FLOUR", BAKERY)] = 0
@@ -734,14 +743,174 @@ class Day(Fresh):
         self.assertIn("MAT-00009 is already raised", self.press("PST-D-00001", {"needed_by": "2026-11-05"})["body"])
         self.assertEqual(list(self.shop.db["Material Request"]), ["MAT-00009"])
 
+    def test_a_day_planned_a_week_ahead_reads_the_last_four_weekdays_that_are_over(self):
+        self.shop.sales.append(("2026-11-04", BAKERY, "LOAF", 4))               # today, a Wednesday, still selling
+        for day, want in (("2026-11-04", 10.0), ("2026-11-11", 10.0), ("2026-11-18", 10.0), ("2026-11-10", 0), ("2026-10-28", 7.0)):
+            self.shop.db["PP PST Production Day"]["PST-D-00001"]["day"] = day
+            body = self.press("PST-D-00001")["body"]
+            self.assertLessEqual(len(body), 279)
+            self.assertEqual({r["item"]: r["planned"] for r in self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"]}.get("LOAF", 0), want, day)
+
+    # ── 0.6.0: an order the back office delivers, or a Handheld ──
+    W, W2, TH = "2026-10-28", "2026-10-21", "2026-10-29"      # two Wednesdays of the plan's, and a Thursday
+
+    def order(self, qty, day=W, so="SO1", name="O1", item="LOAF", **header):
+        return (day, BAKERY, item, qty, {"transaction_mode": "Order", "so_detail": f"{so}-{item}", "header": dict(
+            {"name": name, "custom_sale_order_reference_number": so, "creation": f"{day} 09:00:00"}, **header)})
+
+    def hand_over(self, qty, day=W, so="SO1", name="D1", of="O1", at="12:00:00", item="LOAF", **line):
+        return (day, BAKERY, item, qty, dict({"transaction_mode": "Delivery", "custom_original_transaction_mode": "Order", "so_detail": f"{so}-{item}", "header": {
+            "name": name, "custom_sale_order_reference_number": so, "custom_deliver_against": of, "creation": f"{day} {at}"}}, **line))
+
+    def note(self, name, *rows, day=W, at="15:00:00", back=None, state=1, by="against_sales_order"):
+        """A delivery note of ``rows`` (order or invoice, units[, item[, store]])."""
+        self.shop.notes.append({"name": name, "posting_date": day, "creation": f"{day} {at}", "docstatus": state, "is_return": int(bool(back)), "return_against": back, "items": [
+            {"name": f"{name}-{i}", "against_sales_order": None, "so_detail": None, "against_sales_invoice": None, "si_detail": None, "item_code": item, "stock_qty": q, "qty": 1, "warehouse": wh,
+             by: so, {"against_sales_order": "so_detail", "against_sales_invoice": "si_detail"}[by]: f"{so}-{item}"}
+            for i, (so, q, item, wh) in enumerate((*r, *("LOAF", BAKERY)[len(r) - 2:]) for r in rows)]})
+
+    def loaves(self, sales, *notes):
+        self.shop.notes = []
+        for a, k in notes:
+            self.note(*a, **k)
+        self.shop.sales = list(sales)
+        self.svc._items.clear()
+        self.press("PST-D-00001")
+        return {r["item"]: r["planned"] for r in self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"]}.get("LOAF", 0)
+
+    def test_an_order_delivered_without_the_till_counts_once_on_its_notes_day(self):
+        N = lambda *a, **k: (a, k)  # noqa: E731
+        O, D, W, W2, TH = self.order, self.hand_over, self.W, self.W2, self.TH  # noqa: E741
+        paid = (W, BAKERY, "LOAF", 4, {"transaction_mode": "FulFillment", "header": {"name": "S1", "consolidated_invoice": "INV1"}})
+        now = (W, BAKERY, "LOAF", 4, {"header": {"name": "S1", "consolidated_invoice": "INV1"}})
+        paid8 = (W, BAKERY, "LOAF", 8, {"transaction_mode": "FulFillment", "header": {"name": "S1", "consolidated_invoice": "INV1"}})
+        brought = lambda n: (W, BAKERY, "LOAF", -n, {"transaction_mode": "Sale Return", "custom_original_transaction_mode": "FulFillment", "pos_invoice_item": "row-0", "header": {  # noqa: E731
+            "name": "R1", "is_return": 1, "return_against": "S1"}})
+        inv = "against_sales_invoice"
+        for name, want, sales, notes in (
+                ("delivered in the back office", 1, [O(4, TH)], [N("N1", ("SO1", 4))]),
+                ("delivered on another weekday", 0, [O(4)], [N("N1", ("SO1", 4), day=TH)]),
+                ("handed over at the till, whose own note is the same goods", 1, [O(4), D(4)], [N("N1", ("SO1", 4), at="12:00:01")]),
+                ("two here, two at the till", 1, [O(4), D(2)], [N("N1", ("SO1", 2), at="11:00:00"), N("N2", ("SO1", 2), at="12:00:01")]),
+                ("one weekday by the back office, another at the till", 1, [O(4, W2), D(2)], [N("N1", ("SO1", 2), day=W2), N("N2", ("SO1", 2), at="12:00:01")]),
+                ("half by the back office, the other half at the till on another weekday", 1, [O(8), D(4, TH)],
+                 [N("N1", ("SO1", 4), at="11:00:00"), N("N2", ("SO1", 4), day=TH, at="12:00:01")]),
+                ("handed over at the till, canceled there, then delivered by the back office", 1,
+                 [O(4), (W, BAKERY, "LOAF", 4, {"transaction_mode": "Delivery", "so_detail": "SO1-LOAF", "header": {
+                     "name": "D1", "docstatus": 2, "custom_sale_order_reference_number": "SO1", "custom_deliver_against": "O1", "creation": f"{W} 12:00:00"}})],
+                 [N("N1", ("SO1", 4), at="12:00:01", state=2), N("N2", ("SO1", 4), at="16:00:00")]),
+                ("the till's hand-over names no line of the order", 1, [O(4), D(2, so_detail=None)], [N("N1", ("SO1", 2), at="11:00:00"), N("N2", ("SO1", 2), at="12:00:01")]),
+                ("changed at the till to 8, then delivered", 2, [O(4), O(8, name="O2")], [N("N1", ("SO1", 8))]),
+                ("the note canceled", 0, [O(4)], [N("N1", ("SO1", 4), state=2)]),
+                ("canceled and delivered again", 1, [O(4)], [N("N1", ("SO1", 4), state=2), N("N2", ("SO1", 4), at="16:00:00")]),
+                ("the till's own note canceled, and written again by the back office with two more", 1.5, [O(6), D(4)],
+                 [N("N1", ("SO1", 4), at="12:00:01", state=2), N("N2", ("SO1", 6), at="16:00:00")]),
+                ("eight delivered, four brought back the same day", 1, [O(8)], [N("N1", ("SO1", 8)), N("R1", ("SO1", -4), back="N1", at="16:00:00")]),
+                ("all brought back the same day", 0, [O(4)], [N("N1", ("SO1", 4)), N("R1", ("SO1", -4), back="N1", at="16:00:00")]),
+                ("four brought back on another weekday", 2, [O(8)], [N("N1", ("SO1", 8)), N("R1", ("SO1", -4), back="N1", day=TH)]),
+                ("handed over at the till, brought back to the back office", 1, [O(4), D(4)], [N("N1", ("SO1", 4), at="12:00:01"), N("R1", ("SO1", -4), back="N1", at="16:00:00")]),
+                ("two orders on one note", 1, [O(2), O(2, so="SO2", name="O2")], [N("N1", ("SO1", 2), ("SO2", 2))]),
+                ("a canceled hand-over beside the back office's delivery", 1,
+                 [O(4), (W, BAKERY, "LOAF", 4, {"transaction_mode": "Delivery", "so_detail": "SO1-LOAF", "header": {
+                     "name": "D1", "docstatus": 2, "custom_sale_order_reference_number": "SO1", "custom_deliver_against": "O1", "creation": f"{W} 12:00:00"}})],
+                 [N("N1", ("SO1", 4), at="16:00:00")]),
+                ("half at the till and given back there, the other half by the back office", 1,
+                 [O(8), D(4, pos_invoice_item="row-0"), (W, BAKERY, "LOAF", -4, {"transaction_mode": "Sale Return", "custom_original_transaction_mode": "Order", "pos_invoice_item": "row-0", "header": {
+                     "name": "R1", "is_return": 1, "return_against": "D1", "custom_deliver_against": "O1", "creation": f"{W} 14:00:00"}})],
+                 [N("N2", ("SO1", 4), at="12:00:01"), N("N3", ("SO1", 4), at="16:00:00")]),
+                ("a note that names no order and no invoice, beside an ordinary delivery", 1, [O(4)], [N("N0", (None, 4), at="09:00:00"), N("N1", ("SO1", 4))]),
+                ("delivered from another store", 0, [O(4)], [N("N1", ("SO1", 4, "LOAF", BUTCHERY))]),
+                ("an order no till took", 0, [], [N("N1", ("SO9", 4))]),
+                ("a sale paid in full, delivered from its invoice", 1, [paid], [N("N1", ("INV1", 4), by=inv)]),
+                ("a sale paid in full, collected at the till, whose own note names the invoice", 1,
+                 [paid, D(4, header={"name": "D1", "consolidated_invoice": "INV1", "custom_deliver_against": "S1", "creation": f"{W} 12:00:00"}, so_detail=None)],
+                 [N("N1", ("INV1", 4), by=inv, at="12:00:01")]),
+                ("the same, brought back to the till", 0, [paid, brought(4)], [N("N1", ("INV1", 4), by=inv)]),
+                ("eight paid for, four delivered, all given back at the till", 0, [paid8, brought(8)], [N("N1", ("INV1", 4), by=inv)]),
+                ("eight paid for and delivered, four brought back to the till", 1, [paid8, brought(4)], [N("N1", ("INV1", 8), by=inv)]),
+                ("paid for, given back at the till before it left", 0, [paid, brought(4)], []),
+                ("the same beside four taken now, whose note the till made", 2, [paid, now], [N("N0", ("INV1", 4), by=inv, at="10:00:01"), N("N1", ("INV1", 4), by=inv)])):
+            with self.subTest(name):
+                self.assertEqual(self.loaves(sales, *notes), want)
+
+    def test_two_returns_never_give_back_more_than_the_note_took(self):
+        """Eight paid for, four delivered by the back office, and four brought back twice: four came back, four had never left."""
+        W, un = self.W, {"transaction_mode": "Sale Return", "custom_original_transaction_mode": "FulFillment", "pos_invoice_item": "row-0"}
+        sales = [(W, BAKERY, "LOAF", 8, {"transaction_mode": "FulFillment", "header": {"name": "S1", "consolidated_invoice": "INV1"}}), (W, BAKERY, "LOAF", 8, {})] + [
+            (W, BAKERY, "LOAF", -4, dict(un, header={"name": f"R{i}", "is_return": 1, "return_against": "S1"})) for i in (1, 2)]
+        self.assertEqual(self.loaves(sales, (("N1", ("INV1", 4)), {"by": "against_sales_invoice"})), 2)
+
+    def test_a_return_never_hides_a_delivery(self):
+        """Four delivered by the back office; four handed over at the till and brought back to the back office, the same day: added
+        up with their signs the notes and the hand-over come to nothing, and the first four must still count."""
+        self.assertEqual(self.loaves([self.order(8), self.hand_over(4)], (("N1", ("SO1", 4)), {"at": "11:00:00"}), (("N2", ("SO1", 4)), {"at": "12:00:01"}),
+                                     (("R1", ("SO1", -4)), {"back": "N2", "at": "16:00:00"})), 2)
+
+    def test_a_site_that_has_not_updated_keeps_its_plan(self):
+        sales = [self.order(4), (self.W, BAKERY, "LOAF", 8, {})]
+        self.assertEqual(self.loaves(sales, (("N1", ("SO1", 4)), {})), 3)
+        self.shop.note_right = False
+        self.assertEqual(self.loaves(sales, (("N1", ("SO1", 4)), {})), 2)
+
+    def test_a_paid_sale_brought_back_on_a_site_that_has_not_updated_takes_nothing_off(self):
+        self.shop.note_right = False
+        paid = (self.W, BAKERY, "LOAF", 4, {"transaction_mode": "FulFillment", "header": {"name": "S1", "consolidated_invoice": "INV1"}})
+        back = (self.W, BAKERY, "LOAF", -4, {"transaction_mode": "Sale Return", "custom_original_transaction_mode": "FulFillment", "pos_invoice_item": "row-0",
+                                             "header": {"name": "R1", "is_return": 1, "return_against": "S1"}})
+        self.assertEqual(self.loaves([paid, back, (self.W, BAKERY, "LOAF", 8, {})], (("N1", ("INV1", 4)), {"by": "against_sales_invoice"})), 2)
+
+    def notes_read(self):
+        return sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls)
+
+    def test_a_sale_with_one_item_taken_now_is_explained_without_a_lookup_by_invoice(self):
+        """The till makes a note of the item taken now, at once: the plan's own days explain it, so no sale is looked up by its invoice."""
+        W, inv = self.W, "against_sales_invoice"
+        now = (W, BAKERY, "LOAF", 4, {"header": {"name": "S1", "consolidated_invoice": "INV1"}})
+        self.assertEqual(self.loaves([now], (("N0", ("INV1", 4)), {"by": inv, "at": "10:00:01"})), 1)
+        self.assertEqual(self.notes_read(), 1)
+
+    def test_a_sale_is_looked_up_by_its_invoice_among_92_days_only(self):
+        """A site keeps no index on a sale's invoice: the read is held to the 92 days before the delivery."""
+        inv = {"by": "against_sales_invoice"}
+        for day, want in (("2026-07-28", 1), ("2026-07-20", 0)):
+            sale = (day, BAKERY, "LOAF", 4, {"transaction_mode": "FulFillment", "header": {"name": "S1", "consolidated_invoice": "INV1"}})
+            self.assertEqual(self.loaves([sale], (("N1", ("INV1", 4)), inv)), want, day)
+        asked = [c[2] for c in self.shop.calls if c[1] == app.TILL and any(f[0] == "consolidated_invoice" for f in c[2])]
+        self.assertTrue(asked and all(any(f[0] == "posting_date" for f in fs) for fs in asked), asked)
+
+    def test_a_full_page_of_notes_writes_no_plan(self):
+        self.press("PST-D-00001")
+        before = dict(self.shop.db["PP PST Production Day"]["PST-D-00001"])
+        self.shop.notes = []
+        self.note("N1", *[("SO1", 1)] * app.TAGS_MAX)
+        self.press("PST-D-00001")
+        self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"], before)
+
+    def test_a_delivery_note_read_that_fails_never_writes_a_low_plan(self):
+        self.press("PST-D-00001")
+        before = dict(self.shop.db["PP PST Production Day"]["PST-D-00001"])
+        self.shop.fail["rows:Delivery Note"] = (0, "down")
+        self.press("PST-D-00001")
+        self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"], before)
+
+    def test_orders_the_till_handed_over_whole_take_two_reads_and_hundreds_fit_a_request_line(self):
+        O, D = self.order, self.hand_over  # noqa: E741
+        many = [x for i in range(400) for x in (O(4, so=f"COMMANDE-ÉTÉ-{i:05d}", name=f"O{i}"), D(4, so=f"COMMANDE-ÉTÉ-{i:05d}", name=f"D{i}", of=f"O{i}"))]
+        notes = [((f"N{i}", (f"COMMANDE-ÉTÉ-{i:05d}", 4)), {"at": "12:00:01"}) for i in range(400)]
+        self.assertEqual(self.loaves(many, *notes), 400)
+        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 1)
+        self.shop.calls.clear()
+        for _day, _wh, _item, _q, line in many:         # a till that writes no Sales Order on its hand-over: the order says which
+            if line["transaction_mode"] == "Delivery":
+                line["header"]["custom_sale_order_reference_number"] = None
+        self.assertEqual(self.loaves(many, *notes), 400)
+        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 1)
+        self.shop.calls.clear()
+        self.assertEqual(self.loaves([x for x in many if x[4]["transaction_mode"] == "Order"], *notes), 400)       # all by the back office
+        self.assertGreater(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 2)
+
     def test_the_summary_says_what_the_plan_leaves_out(self):
         self.assertTrue(self.press("PST-D-00001")["body"].endswith("Wednesdays. Customers' orders still waiting are not in it."))
-        for day, low in (("2026-11-10", False), ("2026-11-11", True)):         # today is Wednesday 4 November
-            self.shop.db["PP PST Production Day"]["PST-D-00001"]["day"] = day
-            self.shop.sales.append(("2026-11-03", BAKERY, "LOAF", 4))
-            body = self.press("PST-D-00001")["body"]
-            self.assertEqual("is not over yet, so the plan is too low" in body, low, body)
-            self.assertLessEqual(len(body), 279)
 
     def test_a_counter_with_no_recipe_is_told_so(self):
         self.shop.db["Item"]["LOAF"]["default_bom"] = ""

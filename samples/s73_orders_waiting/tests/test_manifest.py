@@ -93,11 +93,23 @@ class ManifestTest(unittest.TestCase):
     def test_0_2_0_open_orders_leaves_out_the_closed_lines(self):
         r, = self.m["reports"]
         self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]),
-                         (wfs.LINE, [["workflow_state", "!=", wfs.CLOSED]], "ordered_on asc"))
+                         (wfs.LINE, [["workflow_state", "!=", wfs.CLOSED], ["closed_why", "is", "not set"]], "ordered_on asc"))
         w, = self.m["workspaces"]
         self.assertEqual([(s["type"], s["link_to"], s["label"]) for s in w["shortcuts"]],
                          [("Report", r["name"], "Open customer orders"), ("DocType", wfs.LINE, "Every line")])
         self.assertEqual(self.m["translations"][0]["words"][r["name"]], "Open customer orders")
+
+    def test_0_3_0_a_person_reads_the_apps_name_and_never_its_code(self):
+        words = self.m["translations"][0]["words"]
+        self.assertEqual(self.m["title"], "Customer back orders")
+        self.assertEqual([words.get(k) for k in (wfs.PREFIX, "PP WFS Customer orders waiting", wfs.LINE, wfs.STAFF)],
+                         [self.m["title"], self.m["title"], "Customer back order", "Staff"])
+        self.assertNotIn(wfs.PREFIX, self.m["description"])
+
+    def test_0_3_0_a_retailers_steps_outlive_this_update(self):
+        """The workflow is 0.2.0's word for word: release 26.12.0 writes a changed one over the retailer's own steps."""
+        import hashlib
+        self.assertEqual(hashlib.sha256(json.dumps(self.m["workflows"], sort_keys=True).encode()).hexdigest(), "abd381bc7bfd1ec875666f7eed5f12a613a6f8d54dd6fde7b3e336cac2502244")
 
     def test_the_field_on_warehouse_is_the_services(self):
         self.assertEqual([(c["dt"], c["fieldname"], c["options"]) for c in self.m["custom_fields"]],

@@ -42,6 +42,8 @@ class Shop:
         self.values: dict = {}           # (item, warehouse) -> stock value
         self.sales: list = []            # (day, warehouse, item, qty[, the till line's other fields]) the till booked;
         # its fields may name ``header`` (its sale's own fields: the header's mode, docstatus) and ``box`` (units a box)
+        self.notes: list = []            # delivery notes: {name, posting_date, creation, docstatus, is_return, return_against, items}
+        self.note_right = True           # False: a site that has not updated, whose app may read no delivery note
         self.base = "https://" + SITE
         self.old_engine = False
         self.fail: dict = {}             # op -> (after how many more calls, "refuse" | "lose" | "slow")
@@ -161,12 +163,17 @@ class Shop:
             own = dict(more[0]) if more else {}
             box = own.pop("box", 1)
             mode = own.get("transaction_mode", "Sale")
-            sale = {"posting_date": day, "docstatus": 1, "transaction_mode": "Sale" if mode == "FulFillment" else mode,
+            sale = {"name": f"SALE-{i}", "creation": f"{day} 10:00:00", "is_return": 0, "custom_sale_order_reference_number": None,
+                    "consolidated_invoice": None, "custom_deliver_against": None, "return_against": None,
+                    "posting_date": day, "docstatus": 1, "transaction_mode": "Sale" if mode == "FulFillment" else mode,
                     **own.pop("header", {})}                    # the till's own: a sale paid now for later is headed *Sale*
             r = {"warehouse": wh, "item_code": item, "qty": qty / box, "stock_qty": qty, "name": f"row-{i}",
-                 "transaction_mode": "Sale", "custom_original_transaction_mode": None, "pos_invoice_item": None, **own}
+                 "transaction_mode": "Sale", "custom_original_transaction_mode": None, "pos_invoice_item": None, "so_detail": None, **own}
             if self._match(sale, [f for f in filters if len(f) == 3]) and self._match(r, [f for f in filters if len(f) == 4]):
-                out.append(r)
+                out.append((sale, r))
+        if not group_by:
+            return self._picked(out, fields)
+        out = [r for _, r in out]
         if group_by:
             m = re.fullmatch(r"sum\(`tabPOS Invoice Item`\.(\w+)\) as units", fields[1])
             assert group_by == "`tabPOS Invoice Item`.item_code" and fields[0] == "items.item_code as item" and m, (group_by, fields)
@@ -174,8 +181,21 @@ class Shop:
             for r in out:
                 by[r["item_code"]] = by.get(r["item_code"], 0) + r[m.group(1)]
             return [{"item": k, "units": v} for k, v in sorted(by.items())]
+
+    @staticmethod
+    def _picked(pairs, fields):
+        """One row a (document, line) pair, as the record API answers: ``items.<field>`` off the line, the rest off the document."""
         pick = [f.partition(" as ")[::2] for f in fields]
-        return [{alias or src: r.get(src.rsplit(".", 1)[-1]) for src, alias in pick} for r in out]
+        for f, _ in pick:               # a field the stand-in does not hold is a field the site would refuse
+            assert all(f.rsplit(".", 1)[-1] in (r if f.startswith("items.") else d) for d, r in pairs), f
+        return [{alias or f: (r if f.startswith("items.") else d)[f.rsplit(".", 1)[-1]] for f, alias in pick} for d, r in pairs]
+
+    def _notes(self, fields, filters):
+        if not self.note_right:
+            raise app.TenantError("GET Delivery Note -> HTTP 403", 403, "PermissionError")
+        pairs = [(n, r) for n in self.notes for r in n["items"] if self._match(n, [f for f in filters if len(f) == 3])
+                 and self._match(r, [f for f in filters if len(f) == 4])]
+        return self._picked(pairs, fields)
 
     def rows(self, doctype, fields, filters, limit=500, start=0, order_by="", group_by=""):
         self.calls.append(("rows", doctype, json.loads(json.dumps(filters)), group_by))
@@ -183,6 +203,8 @@ class Shop:
         self._before("rows:" + doctype)
         if doctype == app.TILL:
             return self._till(fields, filters, group_by)[start:start + limit]
+        if doctype == "Delivery Note":
+            return self._notes(fields, filters)[start:start + limit]
         if limit == 20 and doctype != "PP PST Cart":
             raise AssertionError("a read with the record API's default page of 20")
         recs = [r for r in self.db.get(doctype, {}).values() if self._match(r, filters)]

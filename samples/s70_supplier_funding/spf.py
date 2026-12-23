@@ -1,4 +1,4 @@
-"""S70 — *Supplier-funded promotions*: the pure core (no framework, no network), shared by the service and its tests.
+"""S70 — *Promotion funding*: the pure core (no framework, no network), shared by the service and its tests.
 
 On a promotion the retailer already made (the engine's *Promotion Bonus Buys Master*), one *PP SPF Funding* records who
 pays and how: per unit sold, a share of the discount, or a fixed sum, with a cap; or, since 0.2, that nothing is funded
@@ -37,6 +37,9 @@ FUNDING, CLAIM = "PP SPF Funding", "PP SPF Claim"
 DRAFT, SENT, AGREED = "PP SPF Draft", "PP SPF Sent", "PP SPF Agreed"
 PROPOSED, AGREED_TERMS, ENDED = "Proposed", "Agreed", "Ended"          # the funding's own status (a field, no workflow)
 SEND_MOVE = "Send"                      # 0.5: the claim's hidden checked_move, between a checked claim and its step to Sent
+MARK, SENT_AS = "finished_as", "Sent"   # 0.6: what a claim that left finished as, whatever state it went on to since. The
+                                        # service writes it with its own step: the site writes a state's Update Field only
+                                        # for a step taken in Actions
 OWN_STATUS = "Our own promotion"        # 0.4: the status the press writes on the retailer's own promotion
 PER_UNIT, SHARE, FIXED = "Per unit sold", "Share of the discount", "Fixed sum"
 BASES = (PER_UNIT, SHARE, FIXED)        # how a supplier pays
@@ -48,6 +51,7 @@ RESULTS = ("sales", "transactions", "units", "promo_units", "discount", "funding
            "promotion_title")
 CLAIM_FIGURES = ("units", "discount", "returned_units", "amount_before_cap", "claim_amount", "capped", "currency",
                  "period_from", "period_to", "basis", "rate", "cap", "summary")
+CLAIM_TERMS = ("supplier", "promotion", "currency", "period_from", "period_to", "basis", "rate", "cap")     # 0.6: never other than checked
 
 
 def use_prefix(prefix: str):
@@ -299,6 +303,23 @@ def put_right(lines: list, rows: list, out: set, late: dict, during: tuple, befo
                                   for r in rows_at.get((name, int(_num(x.get("idx")))), [])]
     ans["transactions"] = sum(counted.values())
     return ans
+
+
+# ---- the claim's state (0.6: the retailer may add states of their own) ------------------------------------------------
+
+def in_draft(claim: dict) -> bool:
+    return claim.get("workflow_state") in (None, "", DRAFT)
+
+
+def finished(claim: dict) -> bool:
+    """A claim is finished once it was sent, whatever state the retailer moved it on to since. Back in *Draft* it is not:
+    **Reopen** leaves the mark, and the next press clears it. Every other state is a claim still to be sent."""
+    return claim.get("workflow_state") in (SENT, AGREED) or (bool(claim.get(MARK)) and not in_draft(claim))
+
+
+def state_words(claim: dict) -> str:
+    """The claim's state as Desk shows it: the app's own without its prefix, the retailer's as they named it."""
+    return str(claim.get("workflow_state") or DRAFT).removeprefix(PREFIX + " ")[:40]
 
 
 # ---- the claim -----------------------------------------------------------------------------------------------------

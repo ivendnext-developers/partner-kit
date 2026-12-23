@@ -10,13 +10,13 @@ blocked-by: -
 recipe: recipes/orders_waiting.md
 sample: samples/s73_orders_waiting
 request: -
-verified: 2026-12-16 · laptop (34 tests, every canary RED) · our test bench, v16 (three orders taken at the till: lines made, a receipt announces them oldest first, a walk-in sale puts one back, Customer told, a delivery and a closed order close them)
+verified: 2026-12-23 · laptop (64 tests, 39 of 39 canaries RED) · our test bench, v16 (18 kinds of till sale, each counted by hand: every free unit right; a set paid for and to be collected, and a Desk order's unit after another order is collected, call nobody too early; two steps that a retailer added before and after Closed; the update keeps them; a clean uninstall)
 ---
 ## What you build
-One record per undelivered line of an order taken at the till, your manifest's own, kept by a service every 15 minutes: *Waiting* while the store lacks the units, *In stock* when they come in (iVendNext e-mails the store's named person), *Customer told* (the staff's own workflow step), *Stock was there* when the store had them when the order was first seen, *Closed* when the order line is delivered, cancelled or its order closed. Stock is what the store's tills may still sell, less what other orders (web or Desk) hold there.
+One record per undelivered line of an order taken at the till, your manifest's own, kept by a service every 15 minutes: *Waiting* while the store lacks the units, *In stock* when they come in (iVendNext e-mails the store's named person), *Customer told* (the staff's own workflow step), *Stock was there* when the store had them when the order was first seen, *Closed* when the order line is delivered, cancelled or its order closed. Stock is what the store's tills may still sell, less what is paid for and not collected yet and what other orders (web or Desk) hold there. The retailer can add steps of its own to the workflow.
 
 ## Limits
-- The units are not held for the customer: a line not yet told goes back to *Waiting* if they are sold first.
+- The units are not held for the customer: a line *In stock* goes back to *Waiting* if they are sold before the call.
 - Orders taken in Desk or on a web store are not followed; the units they hold are not offered to till orders.
 - A set (a product bundle) is not followed.
 
