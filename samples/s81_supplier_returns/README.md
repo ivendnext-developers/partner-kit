@@ -2,7 +2,7 @@
 
 This app follows each return to a supplier until the supplier's credit arrives. A store returns goods to the supplier as it does today: on the handheld, against the goods receipt they came on, or in iVendNext Desk with **Create › Purchase Return** on the receipt. Either way the return is a Purchase Receipt marked as a return, and it posts the stock as before. When it is submitted, the app's automation flow makes one **Return follow-up** within two minutes, with its own number, which shows the return, the goods receipt it came from, the supplier, the store, the date, the value and the return's remarks. Nothing is hosted: the flow runs on the retailer's own site.
 
-![A follow-up on a demo site (release 26.12.0) made from a handheld return: the return, the goods receipt it came from, the supplier, the store and the value, collected by the supplier's driver](screenshots/01_collected.png)
+![A follow-up on a demo site (release 26.12.0): the return, the goods receipt it came from, the supplier, the store and the value, collected by the supplier's driver](screenshots/01_collected.png)
 
 The follow-up moves by a workflow, and the retailer can change it ([the recipe](../../recipes/supplier_returns.md#when-the-retailer-changes-the-steps)):
 
@@ -65,7 +65,7 @@ The tests: `python3 -m unittest discover -s samples/s81_supplier_returns/tests -
 - As store staff, open it, type **Collected by**, save, and press **Actions › Collected**.
 - As the buyer, type the supplier's **Credit note number**, save, and press **Actions › Credited**. It leaves **Waiting for credit**.
 
-  ![The supplier's answer on a credited follow-up on a demo site: the supplier's reference, the credit note's number, date and amount](screenshots/02_credited.png)
+  ![The supplier's answer on a credited follow-up on a demo site: the supplier's reference, the dispute, and the credit note's number, date and amount](screenshots/02_credited.png)
 - To stop new follow-ups, search Desk for **Automation Flow**, open *PP SRT Follow a return to a supplier* and untick **Enabled**. A return made meanwhile gets its follow-up by hand: the buyer presses **+ Add Return follow-up** on the list and picks the return.
 
 ## What it does not do
