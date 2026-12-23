@@ -38,7 +38,7 @@ Three fields on **Item**: `pp_exr_class` (a Link to the duty class, a standard f
 
 ## Returns
 
-The record type `PP EXR Return`, numbered `format:EXR-R-{#####}`, tracked: `company` and `store` (a Warehouse), `unit` (**Volumes in**: *Litres* or *US gallons*), `from_date` and `to_date` (both inclusive), all five `set_only_once`, so the lines the service writes always belong to the return's period. It also has the read-only `summary`, `lines`, `worked_out_by` and `worked_out_at` that the service writes, the hidden `checked_move` (the service's mark for the step to *Filed*), and `filed_on` and `filing_reference`. Its table `PP EXR Return Line`, all read only: `duty_class`, `return_code`, `movement`, `units`, `volume`, `pure_alcohol` (three places each).
+The record type `PP EXR Return`, numbered `format:EXR-R-{#####}`, tracked: `company` and `store` (a Warehouse), `unit` (**Volumes in**: *Litres* or *US gallons*), `from_date` and `to_date` (both inclusive), all five `set_only_once`, so the lines the service writes always belong to the return's period. It also has the read-only `summary`, `lines`, `worked_out_by` and `worked_out_at` that the service writes, the hidden `checked_move` (the service's mark for the step to *Filed*) and `finished_as` (what a filed return finished as, written with that step), and `filed_on` and `filing_reference`. Its table `PP EXR Return Line`, all read only: `duty_class`, `return_code`, `movement`, `units`, `volume`, `pure_alcohol` (three places each).
 
 **The lines**, twelve per duty class with stock or a movement, in this order: *Opening stock*, *Received from suppliers*, *Transferred in*, *Returned by customers*, *Other in*, *Sold*, *Transferred out*, *Returned to suppliers*, *Written off*, *Other out*, *Count difference*, *Closing stock*. Out lines are positive figures; *Count difference* carries its sign. Opening plus the in lines, less the out lines, plus the count difference, is the closing.
 
@@ -52,20 +52,40 @@ The record type `PP EXR Return`, numbered `format:EXR-R-{#####}`, tracked: `comp
 
 A workflow step that a person takes passes on a figure worked out earlier, and a condition in a kit app reads only the record itself, never what was booked since. So the check is a button, in the shape of the [supplier's claim](supplier_funding.md) and the [consignment payout](consignment_payouts.md):
 
-1. **Check and file** (`desk_actions`, the Stock Manager, on a draft) calls its own service, `file`, which works the return out as `work` does.
+1. **Check and file** (`desk_actions`, the Stock Manager, until the return has finished) calls its own service, `file`, which works the return out as `work` does.
 2. `exr.differences` compares every line's units, volume and pure alcohol at three places with what the return holds.
 3. **The same:** the service writes the figures with `checked_move` = *File*, then takes the step to *Filed*. Both writes carry `modified`, so a press never writes over another save.
 4. **Not the same, or never worked out:** it writes the new figures without a mark; the return stays a draft, and the answer gives both figures of the first line that changed, of a second when it fits, and says how many more did.
 5. **A closing that has not posted holds it.** The service reads the store's till closings dated in the period that are *Draft*, *Queued* or *Failed* (`POS Closing Entry`, its store by `POS Profile`): `work` marks the figures as not final, `file` waits and writes nothing. A store with none waiting sees nothing of this.
 6. **Every write of `work` clears the mark**, so one that a cut-off press left behind files nothing later. A second press at the same moment is told that another press came first.
 
-An administrator who changes this workflow leaves the step to *Filed* as it is. On release 26.12.0 an update writes the workflow as the app ships it; from 27.1.0 it keeps the administrator's, so a site whose administrator had changed it before this version sets that step's role to the app's own.
+## When the retailer changes the steps
+
+The commonest change is a check before a return is filed, for example by an area manager. The administrator (a System Manager) makes it in the workflow's own form: search Desk for **Workflow** and open the one for excise returns. Desk shows each state and action there without the app's prefix.
+
+1. **The role:** a role that is new to returns needs **Read** and **Write** on the return, in **Role Permissions Manager**. Stock User and Stock Manager have them.
+2. **Document States**, **Add row**: type *Area manager checked* as the **State** and choose **Create a new Workflow State**. **Only Allow Edit For** is the area manager's role: nobody types anything on a return that waits there.
+3. **Transitions**, **Add row** twice, both for that role: *Approve*, from *Draft* to *Area manager checked*, with the **Condition** `doc.worked_out_at`, so a return with no figures is never offered for checking; and *Reject*, from *Area manager checked* back to *Draft*. Do not copy the *File* row's condition onto *Approve*: it reads the service's own mark, so nobody would be offered the step.
+4. Change the **State** of the *File* row from *Draft* to *Area manager checked*. Leave its role (the app's own) and its condition as they are: no person takes this step. If the row stays at *Draft*, **Check and file** still files a draft that nobody checked: the service has no right to read the workflow, so it cannot tell.
+5. **Save.**
+
+Then **Check and file** on a draft brings the figures up to date and says that another step comes first. On a checked return it files, as before. If the figures changed while the return waited, it writes nothing and gives both figures: the area manager takes *Reject*, the back office works the return out again, and it is checked again.
+
+What the service does for it, to copy into your own app:
+
+- **It asks whether the return has finished, never whether it is a draft** (`exr.finished`). A state that the app does not know is a return still to be filed.
+- **Figures are worked out in the first state only.** In any other, **Work out the return** names the state and says to send the return back, and **Check and file** compares and never writes a figure. So nobody files figures that the checker did not see.
+- **It writes its own finished mark** (`finished_as`), in the same save as its step to *Filed*. The site writes a state's **Update Field** only when a person takes the step under **Actions**, never when a service writes the state. So an app that takes its last step itself writes the mark itself.
+- **The two buttons stay until the return has finished:** their conditions are *not Filed*, *not Dropped* and *no mark*. A button shown on *Draft* alone disappears at the retailer's step, with nobody told why.
+- **The workflow did not change with this version,** so an update leaves the retailer's steps, and a return that waits at one, as they are.
+
+A state after *Filed*, for example *Accepted by the authority*: the return stays filed there, and the worksheet says so. Add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*). Give it **Update Field** *finished_as* and **Update Value** *Filed*, so that a return filed before this version is marked as it moves on. Every step back goes to *Draft*, and none leads back from *Filed*: a correction is a new return.
 
 ## Steps
 
 1. **Add the record types above** to your manifest (`doctypes`, the lines table with `"istable": 1`, every line field `read_only`), and the three Item fields (`custom_fields`).
 2. **Add the workflow** (`workflows`) and **the lock** (`save_rules`) over the figures and their source. It is on from the install.
-3. **Add the button** (`desk_actions`, `send_fields` `name`, `conditions` on `workflow_state` your Draft) and its service (`extension_subscriptions`, point `desk_action`). The service reads the return, the duty classes, the items with a class, and the store's ledger with the sums that the list API works out (`fields` `["item_code","voucher_type","sum(actual_qty) as qty"]` and `group_by`), never a row per sale; then writes the lines, carrying the return's `modified` as read. Add the second button and its service, `file`, as above.
+3. **Add the button** (`desk_actions`, `send_fields` `name`, `conditions` that hide it once the record has finished) and its service (`extension_subscriptions`, point `desk_action`). The service reads the return, the duty classes, the items with a class, and the store's ledger with the sums that the list API works out (`fields` `["item_code","voucher_type","sum(actual_qty) as qty"]` and `group_by`), never a row per sale; then writes the lines, carrying the return's `modified` as read. Add the second button and its service, `file`, as above.
 4. **Add the worksheet** (`print_formats`, Jinja, placing the letter head itself, grouping the lines with `groupby("duty_class")`) and a `documentation` property setter per record type.
 5. **Check it** before it reaches a retailer: `python3 tools/check/check.py samples/s62_liquor_excise_returns`.
 6. **Plain names in Desk:** the manifest's `translations` block, language `en`, gives each record type, workflow state and action, and report a plain name (*Excise return*), so Desk never shows the app's code. Your prefix stays the record types' real names.

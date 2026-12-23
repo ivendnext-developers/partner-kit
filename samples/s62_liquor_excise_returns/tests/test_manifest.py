@@ -1,6 +1,6 @@
 """S62's manifest: the duty class, the return and its lines; the three Item fields; a workflow whose File step only the
 app's service takes, on a return it has just checked; a lock on a filed return covering every figure and what they were worked out from, the filing date
-and reference left for the manager; two buttons on a draft return sending only its name, *Check and file* the Stock Manager's; nobody but a System Manager
+and reference left for the manager; two buttons on a return that has not finished, sending only its name, *Check and file* the Stock Manager's; nobody but a System Manager
 deletes a return; the print grouping the lines by class; the address the service's.
 
     python3 -m unittest discover -s samples/s62_liquor_excise_returns/tests -p 'test_*.py'
@@ -60,6 +60,11 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(len(file["condition_words"]), 140)
         mark = self.ret["checked_move"]
         self.assertEqual([mark.get(k) for k in ("fieldtype", "hidden", "read_only", "no_copy")], ["Data", 1, 1, 1])
+        # what a return finished as: written by the service with its own step, for the site writes a state's Update Field only
+        # for a step taken under Actions. So the workflow is as it was, and an update keeps the steps the retailer added
+        done = self.ret["finished_as"]
+        self.assertEqual([done.get(k) for k in ("fieldtype", "hidden", "read_only", "no_copy")], ["Data", 1, 1, 1])
+        self.assertFalse([s for s in wf["states"] if "update_field" in s])
         self.assertEqual({s["state"]: s["allow_edit"] for s in wf["states"]},
                          {f"{P} Draft": "Stock User", f"{P} Filed": "Stock Manager", f"{P} Dropped": "System Manager"})
 
@@ -78,14 +83,17 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({(r["doctype"], r["role"], *r["rights"]) for r in self.m["role_rights"]},
                          {(d, INT, "read") for d in ("Stock Ledger Entry", "Stock Entry", "Item", "POS Closing Entry", "POS Profile", "Retail Save Rule")})
 
-    def test_the_buttons_are_on_a_draft_return_and_send_only_its_name(self):
+    def test_the_buttons_are_on_a_return_until_it_has_finished_and_send_only_its_name(self):
         a, b = self.m["desk_actions"]
         self.assertEqual((b["label"], b["service"], b["roles"], b["record_type"], b["placement"], b["send_fields"]),
                          ("Check and file", "file", ["Stock Manager"], f"{P} Return", "form", "name"))
         self.assertEqual(b["conditions"], a["conditions"])
         self.assertEqual((a["label"], a["service"], a["roles"], a["record_type"], a["placement"], a["send_fields"]),
                          ("Work out the return", "work", ["Stock User", "Stock Manager"], f"{P} Return", "form", "name"))
-        self.assertEqual(a["conditions"], [{"field": "workflow_state", "operator": "=", "value": f"{P} Draft"}])
+        # until the return has finished: in a step the retailer added too, where a missing button would be a dead end
+        self.assertEqual(a["conditions"], [{"field": "workflow_state", "operator": "!=", "value": f"{P} Filed"},
+                                           {"field": "workflow_state", "operator": "!=", "value": f"{P} Dropped"},
+                                           {"field": "finished_as", "operator": "is not set"}])
         self.assertLessEqual(len(a["confirm_text"]), 140)
 
     def test_nobody_but_a_system_manager_deletes_and_the_apps_role_reads_and_writes_returns_only(self):
@@ -107,8 +115,8 @@ class ManifestTest(unittest.TestCase):
         (pf,) = self.m["print_formats"]
         html = pf["html"]
         self.assertEqual((pf["doc_type"], pf["print_format_type"]), (f"{P} Return", "Jinja"))
-        for want in ('groupby("duty_class")', "{% if letter_head and not no_letterhead %}", 'state.endswith(" Filed")',
-                     'state.endswith(" Dropped")', '{% if state.endswith(" Filed") and doc.filed_on %}', "Nothing to return.",
+        for want in ('groupby("duty_class")', "{% if letter_head and not no_letterhead %}", f'doc.finished_as or {{"{P} Filed": "Filed", "{P} Dropped": "Dropped"}}.get(state, "")',
+                     '{% if ended == "Dropped" %}', '{% elif ended != "Filed" %}', '{% if ended == "Filed" and doc.filed_on %}', "Nothing to return.",
                      '"%.3f"|format(r.volume or 0)', '"%.3f"|format(r.pure_alcohol or 0)', 'dir="auto"'):
             self.assertIn(want, html)
 

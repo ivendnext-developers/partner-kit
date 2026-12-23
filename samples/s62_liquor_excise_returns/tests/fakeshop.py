@@ -4,8 +4,9 @@ ledger and the Stock Entries. The ledger keeps its balances as the site's does: 
 (Stock Reconciliation of an item without batches) written with ``actual_qty`` 0 and the counted balance. Reads honour the
 filters the service sends (=, !=, <, <=, >, >=, in, not in, is set) and add up with ``group_by`` (``sum(f) as a``,
 ``max(f) as a``) as the site's list API does; a write carrying a stale ``modified`` is refused as the site does. The step
-to *Filed* is taken only on a record already saved with the service's mark, by the app's user last, and a filed return's
-figures are locked, as the manifest's workflow and save rule say.
+to *Filed* is taken only from a state that ``flow`` has the app's row for, on a record already saved with the service's
+mark, by the app's user last, and a filed return's figures are locked, as the manifest's workflow and save rule say. A
+return read on its own leaves its empty fields out, as the site does; a site not updated has no ``finished_as``.
 """
 
 from __future__ import annotations
@@ -48,7 +49,9 @@ class FakeShop:
 
     def __init__(self):
         self.before_write = None      # called with (name, body) before each write: another save, or an answer lost
-        self.own_workflow = False     # the retailer's administrator changed the workflow: the app has no step to Filed
+        self.flow = [{"state": exr.DRAFT, "action": "File", "next_state": exr.FILED, "allowed": "app"},
+                     {"state": exr.DRAFT, "action": "Drop", "next_state": exr.DROPPED, "allowed": "Stock User"}]
+        self.updated = True           # False: a site still on the version before, with no field for the mark
         self.returns: dict[str, dict] = {}
         self.classes: list[dict] = []
         self.items: list[dict] = []
@@ -116,7 +119,16 @@ class FakeShop:
         if doctype != exr.RETURN or name not in self.returns:
             from app import TenantError
             raise TenantError("not found", 404)
-        return copy.deepcopy(self.returns[name])
+        return {k: v for k, v in copy.deepcopy(self.returns[name]).items() if v is not None}
+
+    def person(self, name, action, role):
+        """A step under *Actions*: from the state the return is in, by the step's role, or KeyError as it is not offered."""
+        p = self.returns[name]
+        step = next((t for t in self.flow if (t["state"], t["action"], t["allowed"]) == (p["workflow_state"], action, role)), None)
+        if not step or not step.get("when", lambda r: True)(p):
+            raise KeyError(f"{action} is not offered to {role} at {p['workflow_state']}")
+        self._t += 1
+        p.update(workflow_state=step["next_state"], modified=f"m-{name}-{self._t}", modified_by=f"{role}@shop.example")
 
     def rows(self, doctype, fields, filters, group_by=None, timeout=None):
         self._tick(doctype)
@@ -161,6 +173,9 @@ class FakeShop:
             res.append(row)
         return res
 
+    def _files(self, p) -> bool:
+        return any((t["state"], t["next_state"], t["allowed"]) == (p["workflow_state"], exr.FILED, "app") for t in self.flow)
+
     def update(self, doctype, name, body, timeout=None):
         self._tick(doctype)
         p = self.returns[name]
@@ -171,11 +186,13 @@ class FakeShop:
             raise TenantError("stale", 417, "TimestampMismatchError")
         body = {k: v for k, v in body.items() if k != "modified"}
         from app import TenantError
-        if body.get("workflow_state") == exr.FILED and (self.own_workflow or p.get("checked_move") != "File"
+        if body.get("workflow_state") == exr.FILED and (not self._files(p) or p.get("checked_move") != "File"
                                                         or not p.get("modified_by", "").endswith("@integration.invalid")):
             raise TenantError("no such step", 417, "WorkflowPermissionError")
         if p["workflow_state"] == exr.FILED and {"lines", "summary", "worked_out_by", "worked_out_at"} & set(body):
             raise TenantError("locked", 417, "ValidationError")
+        if not self.updated:
+            body.pop(exr.MARK, None)
         self.writes.append((doctype, name, copy.deepcopy(body)))
         p.update(body, modified_by=self.USER)
         self._t += 1

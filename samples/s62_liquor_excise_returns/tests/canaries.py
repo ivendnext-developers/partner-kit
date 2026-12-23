@@ -24,6 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 F, Q = "test_service.FileTest.", "test_service.ClosingTest."
 T, M, R, S, C = "test_service.ServiceTest.", "test_many_shops.ManyShops.", "test_rules.", "service/app.py", "exr.py"
 J, MT = "manifest.json", "test_manifest.ManifestTest."
+W = "test_retailer_steps.Steps."
 S1 = T + "test_s1_work_out_writes_twelve_lines_per_class_from_the_stores_ledger"
 
 CANARIES = [
@@ -60,9 +61,7 @@ CANARIES = [
     ("the step needs the service's mark", J, 'doc.checked_move == \\"File\\" and ', "",
      MT + "test_only_the_service_takes_the_step_to_filed_and_a_stock_user_drops_a_draft"),
     ("only the Stock Manager may press Check and file", J, '"service": "file",\n   "roles": [\n', '"service": "file",\n   "roles": [\n    "Stock User",\n',
-     MT + "test_the_buttons_are_on_a_draft_return_and_send_only_its_name"),
-    ("the button is on a draft only", J, '"value": "PP EXR Draft"\n    }\n   ],\n   "confirm_text"', '"value": "PP EXR Filed"\n    }\n   ],\n   "confirm_text"',
-     MT + "test_the_buttons_are_on_a_draft_return_and_send_only_its_name"),
+     MT + "test_the_buttons_are_on_a_return_until_it_has_finished_and_send_only_its_name"),
     # Check and file (1.2.0): what is filed is what the stock ledger says at that moment
     ("other figures are never filed", S, '        if not r.get("worked_out_at") or diffs:', '        if not r.get("worked_out_at"):',
      F + "test_f3_a_late_receipt_a_count_and_a_late_till_day_each_keep_the_draft_with_both_figures"),
@@ -106,8 +105,8 @@ CANARIES = [
      F + "test_f3c_the_answer_is_never_cut_and_says_a_second_line_when_it_fits"),
     ("an item with no strength is said", S, "exr.left_out(missing)", '""',
      F + "test_f3d_an_item_with_no_strength_is_said_at_every_press_that_may_file"),
-    ("the step carries the mark's modified", S, """ "checked_move": None,
-                                           "modified": marked.get("modified")}""", """ "checked_move": None}""",
+    ("the step carries the mark's modified", S, """ "checked_move": None, exr.MARK: exr.FILED_AS,
+                                           "modified": marked.get("modified")}""", """ "checked_move": None, exr.MARK: exr.FILED_AS}""",
      F + "test_f8d_a_person_who_saves_between_the_mark_and_the_step"),
     ("another press's mark is never cleared", S, "            if e.kind != STALE:", "            if True:",
      F + "test_f8c_the_other_presss_mark_is_never_cleared"),
@@ -125,7 +124,7 @@ CANARIES = [
      F + "test_f11_a_mark_left_behind_is_cleared_when_it_can_be_and_by_work_out_always"),
     ("a double click is not told it failed", S, "        if sub == FILE:\n            r = door.doc", "        if False:\n            r = door.doc",
      F + "test_f8_a_double_click_files_once_and_neither_answer_says_it_failed"),
-    ("a person's own save is not called another press", S, '            if r.get("workflow_state") == exr.FILED or (r.get("checked_move") and ours):', "            if True:",
+    ("a person's own save is not called another press", S, '            if exr.finished(r) or (r.get("checked_move") and ours):', "            if True:",
      F + "test_f9_a_person_who_saved_meanwhile_is_never_written_over"),
     ("the retailer's own workflow is said in words", S, "            if e.kind in NO_STEP:", "            if False:",
      F + "test_f12_a_workflow_the_retailer_changed_leaves_the_right_figures_and_says_whose_step_is_next"),
@@ -146,7 +145,7 @@ CANARIES = [
     ("a press before the site's key arrives is answered in words", S,
      "        if door is None:\n            return 200, _warning(NOT_SET_UP)\n", "",
      M + "test_a_press_before_connect_again_is_answered_in_words_and_writes_nothing"),
-    ("only a draft is worked out", S, "        if (r.get(\"workflow_state\") or exr.DRAFT) != exr.DRAFT:", "        if False:",
+    ("a finished return is not worked out", S, "        if exr.finished(r):\n            return _warning(NOT_DRAFT_FILE", "        if False:\n            return _warning(NOT_DRAFT_FILE",
      T + "test_s5_only_a_draft_with_a_store_a_period_and_a_unit_is_worked_out"),
     ("the period is checked", C, "    if b < a:\n", "    if False:\n",
      T + "test_s5_only_a_draft_with_a_store_a_period_and_a_unit_is_worked_out"),
@@ -218,6 +217,43 @@ CANARIES = [
      '        if path in ROUTES:\n            return self.press(ROUTES[path], headers, raw)\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path in ROUTES:\n            return self.press(ROUTES[path], headers, raw)\n',
      "test_service.TestCall.test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404"),
+    # a step the retailer added (1.3)
+    ("a return at the retailer's step is not worked out", S, '        if sub == WORK and (r.get("workflow_state") or exr.DRAFT) != exr.DRAFT:', "        if False:",
+     W + "test_b3_a_late_receipt_while_it_waits_holds_the_filing_until_it_is_checked_again"),
+    ("figures that changed at the retailer's step are not filed", S, "            if diffs:\n                said = WAITS_CHANGED + out", "            if False:\n                said = WAITS_CHANGED + out",
+     W + "test_b3_a_late_receipt_while_it_waits_holds_the_filing_until_it_is_checked_again"),
+    ("no figure is written at the retailer's step", S, "        if state != exr.DRAFT:          #", "        if False:          #",
+     W + "test_b2_at_the_retailers_step_the_press_writes_no_figure_and_leaves_who_worked_it_out"),
+    ("one never worked out is not filed from the retailer's step", S, '            if not r.get("worked_out_at"):\n                return _warning(WAITS_EMPTY', '            if False:\n                return _warning(WAITS_EMPTY',
+     W + "test_b7_never_worked_out_it_is_not_filed_whatever_the_retailer_let_through"),
+    ("a filed return's summary is this press's", S, '**({"summary": words} if r.get("summary") != words else {})}', "}",
+     W + "test_b9_a_closing_that_posts_with_nothing_of_the_app_leaves_no_not_final_on_the_filed_return"),
+    ("a row that does not start at the retailer's step is said", S, "OWN_STEPS if state == exr.DRAFT else NO_WAY.format(exr.state_words(state))", "OWN_STEPS",
+     W + "test_b10_the_apps_row_left_out_of_the_retailers_step_is_said"),
+    ("the service writes what the return finished as", S, '"checked_move": None, exr.MARK: exr.FILED_AS,', '"checked_move": None,',
+     W + "test_c1_moved_on_after_filed_it_stays_filed"),
+    ("a return moved on after Filed is finished", C, " or bool(r.get(MARK))", "", W + "test_c1_moved_on_after_filed_it_stays_filed"),
+    ("the buttons stay in a step of the retailer's", J, """   "service": "file",
+   "roles": [
+    "Stock Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "!=",""", """   "service": "file",
+   "roles": [
+    "Stock Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",""", MT + "test_the_buttons_are_on_a_return_until_it_has_finished_and_send_only_its_name"),
 ]
 
 
