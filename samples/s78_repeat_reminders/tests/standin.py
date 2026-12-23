@@ -42,6 +42,10 @@ class Shop:
     def __init__(self, zone="UTC"):
         self.zone = zone
         self.items, self.profiles, self.invoices, self.customers = [], [{"name": "Till 1", "customer": "Walk-in"}], [], {}
+        # the till puts a sale nobody is named on, on its store's Cash Customer: Store B's is on no till, Store C has none
+        self.warehouses = [{"name": "Store A", "custom_cash_customer": "Walk-in"}, {"name": "Store B", "custom_cash_customer": "Cash B"},
+                           {"name": "Store C", "custom_cash_customer": None}]
+        self.not_updated = False         # a site still on 0.3.0: no Read on Warehouse, and none of 0.4.0's reasons to close
         self.purposes = {rpt.PURPOSE: {"name": rpt.PURPOSE, "needs_no_consent": 0}}
         self.consents, self.records = [], {}
         self.calls, self.writes, self.refuse, self.n, self.consent_missing = [], [], set(), 0, False
@@ -53,10 +57,11 @@ class Shop:
     def item(self, name, days=0, template=None, has_variants=0):
         self.items.append({"name": name, rpt.field(): days, "variant_of": template, "has_variants": has_variants})
 
-    def sale(self, name, customer, day, lines, time="10:00:00", store="Store A", mode="Sale", ret=None, docstatus=1):
+    def sale(self, name, customer, day, lines, time="10:00:00", store="Store A", mode="Sale", ret=None, docstatus=1, changes=None):
+        """``changes``: the order this one replaces; the till keeps both submitted."""
         self.invoices.append({"name": name, "customer": customer, "posting_date": day, "posting_time": time,
                               "set_warehouse": store, "docstatus": docstatus, "is_return": 1 if ret else 0,
-                              "return_against": ret, "transaction_mode": "Return" if ret else mode,
+                              "return_against": ret, "transaction_mode": "Return" if ret else mode, rpt.PREVIOUS: changes,
                               "lines": [{"item_code": i, "stock_qty": q, "warehouse": store} for i, q in lines]})
 
     def customer(self, name, phone="", mobile="", email="", disabled=0):
@@ -79,6 +84,8 @@ class Shop:
             return [dict(i) for i in self.items]
         if doctype == "POS Profile":
             return [dict(p) for p in self.profiles]
+        if doctype == "Warehouse" and not self.not_updated:
+            return [dict(w) for w in self.warehouses]
         if doctype == "Customer":
             return [dict(c) for c in self.customers.values()]
         if doctype == rpt.DUE:
@@ -137,6 +144,8 @@ class Shop:
     def update(self, doctype, name, body):
         if name in self.refuse:
             raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "ValidationError")
+        if body.get("closed_why") and body["closed_why"] not in reasons()[:2 if self.not_updated else None]:
+            raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "ValidationError")     # a Select takes its own options
         self.writes.append(("update", doctype, name, dict(body)))
         if self.fail_write and self.fail_write[0](body):
             err, self.fail_write = self.fail_write[1], None
@@ -162,6 +171,13 @@ class Shop:
 class Doc(dict):
     """A record as a step's condition reads it: ``doc.field``, None for a field it lacks."""
     __getattr__ = dict.get
+
+
+def reasons() -> list:
+    """The manifest's options of *Closed because*, in order (the first two are 0.3.0's)."""
+    with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as f:
+        due = json.load(f)["doctypes"][0]
+    return next(x["options"] for x in due["fields"] if x["fieldname"] == "closed_why").split("\n")[1:]
 
 
 def steps() -> dict:
