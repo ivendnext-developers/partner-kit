@@ -87,6 +87,16 @@ class Steps(unittest.TestCase):
         self.assertEqual([sorted(b) for _, _, b in self.s.writes[n:]], [["checked_move"], ["checked_move", "finished_as", "workflow_state"]])
         self.assertEqual(self.ret()["worked_out_by"], STOCK)
 
+    def test_b2b_an_authoritys_code_filled_in_while_it_waits_is_on_the_filed_return(self):
+        self.before()
+        self.waits()
+        next(c for c in self.s.classes if c["name"] == "Beer")["return_code"] = "B1"
+        self.assertTrue(self.press().startswith("Checked: "))
+        lines, summary = self.as_ever()
+        self.assertEqual({r["return_code"] for r in self.ret()["lines"] if r["duty_class"] == "Beer"}, {"B1"})
+        self.assertEqual(([dict(r, return_code="") for r in self.ret()["lines"]], self.ret()["summary"], self.ret()["worked_out_by"]),
+                         ([dict(r, return_code="") for r in lines], summary, STOCK))
+
     def test_b3_a_late_receipt_while_it_waits_holds_the_filing_until_it_is_checked_again(self):
         self.before()
         self.waits()
@@ -169,6 +179,29 @@ class Steps(unittest.TestCase):
         self.waits()
         self.assertEqual(self.press(), app.NO_WAY.format(CHECKED))
         self.assertEqual((self.ret()["workflow_state"], self.ret()["checked_move"]), (CHECKED, None))
+
+    def test_b10b_two_checks_and_the_file_row_at_the_second(self):
+        """A press one step early names no fault of the workflow: the second check is never talked away."""
+        finance = "Checked by finance"
+        self.before()
+        next(t for t in self.s.flow if t["action"] == "File")["state"] = finance
+        self.s.flow.append({"state": CHECKED, "action": "Approve", "next_state": finance, "allowed": "Finance"})
+        self.waits()
+        said = self.press()
+        self.assertIn("If your workflow has another step before Filed, have it taken under Actions, then press Check and file again", said)
+        self.assertEqual(self.ret()["workflow_state"], CHECKED)
+        self.s.person(NAME, "Approve", "Finance")
+        self.assertTrue(self.press().startswith("Checked: "))
+        self.assertEqual((self.ret()["lines"], self.ret()["summary"]), self.as_ever())
+
+    def test_b10c_long_figures_at_the_retailers_step_are_said_whole(self):
+        """Nothing is written there, so the answer is the one place that shows them; an item with no strength takes no room."""
+        self.before()
+        next(i for i in self.s.items if i["name"] == "GIN")[T.ITEM + "ml"] = 700000
+        self.waits()
+        self.s.move("GIN", "2026-10-30 10:00:00", "Purchase Receipt", "PR-LATE", 100)
+        self.assertIn("Spirits, Received from suppliers: 78,400.000 litres, it was 8,400.000; "
+                      "Spirits, Closing stock: 84,012.000 litres, it was 14,012.000.", self.press())
 
     def test_b11_a_row_left_at_draft_still_files_a_draft(self):
         """The limit the guide states: the site allows a row that is there, and the service may not read the workflow."""

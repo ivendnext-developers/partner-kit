@@ -270,6 +270,11 @@ def as_written(lines: list[dict]) -> list[dict]:
     return [{k: float(v) if isinstance(v, Decimal) else v for k, v in ln.items()} for ln in lines]
 
 
+def codes_of(rows: list[dict]) -> list[str]:
+    """Each line's authority's code: one filled in while a return waits prints on it, and is no figure to check again."""
+    return [r.get("return_code") or "" for r in rows]
+
+
 def differences(have: list[dict], lines: list[dict]) -> list[tuple[str, str, dict, dict]]:
     """The lines the return holds (``have``, as the site sent them) against the ones worked out now: (class, movement, the
     old figures, the new ones) for each whose units, volume or pure alcohol is another at three places. A class that came

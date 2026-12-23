@@ -66,7 +66,7 @@ The commonest change is a check before a return is filed, for example by an area
 1. **The role:** a role that is new to returns needs **Read** and **Write** on the return, in **Role Permissions Manager**. Stock User and Stock Manager have them.
 2. **Document States**, **Add row**: type *Area manager checked* as the **State** and choose **Create a new Workflow State**. **Only Allow Edit For** is the area manager's role: nobody types anything on a return that waits there.
 3. **Transitions**, **Add row** twice, both for that role: *Approve*, from *Draft* to *Area manager checked*, with the **Condition** `doc.worked_out_at`, so a return with no figures is never offered for checking; and *Reject*, from *Area manager checked* back to *Draft*. Do not copy the *File* row's condition onto *Approve*: it reads the service's own mark, so nobody would be offered the step.
-4. Change the **State** of the *File* row from *Draft* to *Area manager checked*. Leave its role (the app's own) and its condition as they are: no person takes this step. If the row stays at *Draft*, **Check and file** still files a draft that nobody checked: the service has no right to read the workflow, so it cannot tell.
+4. Change the **State** of the *File* row from *Draft* to *Area manager checked*. Leave its role (the app's own) and its condition as they are: no person takes this step. With two checks, one after the other, it starts at the last. If the row stays at *Draft*, **Check and file** still files a draft that nobody checked: the service has no right to read the workflow, so it cannot tell.
 5. **Save.**
 
 Then **Check and file** on a draft brings the figures up to date and says that another step comes first. On a checked return it files, as before. If the figures changed while the return waited, it writes nothing and gives both figures: the area manager takes *Reject*, the back office works the return out again, and it is checked again.
@@ -74,12 +74,18 @@ Then **Check and file** on a draft brings the figures up to date and says that a
 What the service does for it, to copy into your own app:
 
 - **It asks whether the return has finished, never whether it is a draft** (`exr.finished`). A state that the app does not know is a return still to be filed.
-- **Figures are worked out in the first state only.** In any other, **Work out the return** names the state and says to send the return back, and **Check and file** compares and never writes a figure. So nobody files figures that the checker did not see.
+- **Figures are worked out in the first state only.** In any other, **Work out the return** names the state and says to send the return back, and **Check and file** compares and never changes a figure. So nobody files figures that the checker did not see.
 - **It writes its own finished mark** (`finished_as`), in the same save as its step to *Filed*. The site writes a state's **Update Field** only when a person takes the step under **Actions**, never when a service writes the state. So an app that takes its last step itself writes the mark itself.
 - **The two buttons stay until the return has finished:** their conditions are *not Filed*, *not Dropped* and *no mark*. A button shown on *Draft* alone disappears at the retailer's step, with nobody told why.
-- **The workflow did not change with this version,** so an update leaves the retailer's steps, and a return that waits at one, as they are.
+- **The workflow did not change with this version,** so an update from the version before it leaves the retailer's steps, and a return that waits at one, as they are. An update from an earlier one (this sample's 1.1.2 or before, the library app's 1.0.5 or before) does change it: on release 26.12.0 it writes the workflow as the app ships it. Send each waiting return back to *Draft* before it, and add your steps again after. From release 27.1.0 an update keeps a workflow that the retailer changed.
 
-A state after *Filed*, for example *Accepted by the authority*: the return stays filed there, and the worksheet says so. Add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*). Give it **Update Field** *finished_as* and **Update Value** *Filed*, so that a return filed before this version is marked as it moves on. Every step back goes to *Draft*, and none leads back from *Filed*: a correction is a new return.
+**A state after *Filed*,** for example *Accepted by the authority*: the return stays filed there, and the worksheet says so.
+
+1. **Document States**, **Add row**: the new state, with **Only Allow Edit For** *Stock Manager*, who may still have *Filed on* and the reference to fill. Set **Update Field** *finished_as* and **Update Value** *Filed*, so that a return filed before this version is marked as it moves on.
+2. **Transitions**, **Add row**: from *Filed* to the new state, an **Action** and the role that takes it.
+3. Add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*).
+
+ Every step back goes to *Draft*, and none leads back from *Filed*: a correction is a new return.
 
 ## Steps
 
