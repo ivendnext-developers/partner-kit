@@ -78,8 +78,8 @@ def delivered(read, named: dict, sales: list | None = None) -> list[dict]:
     ``read(record type, fields, filters)`` reads the site. ``sales``: the till sales, when the caller knows them (``name``, and
     ``key``: the invoice). The notes are read before the hand-overs, so a hand-over booked meanwhile is never missed for its note.
 
-    A site keeps no index on a sale's invoice, so that field alone reads every sale the chain ever rang: 7 seconds at a million,
-    whatever days the read is held to. It keeps one on the customer, and iVendNext saves no note whose customer is not its
+    A site keeps no index on a sale's invoice, so that field alone reads every sale the chain ever rang: 5 seconds and more at a
+    million, whatever days the read is held to. It keeps one on the customer, and iVendNext saves no note whose customer is not its
     invoice's: so an invoice's notes are read first, with their customer, and its sale is looked up by both."""
     def side_by_side(jobs: list) -> list:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(AT_ONCE, len(jobs) or 1)) as pool:

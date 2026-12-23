@@ -522,6 +522,20 @@ class CutV16(CutV15):
         row = next(r for r in e["items"] if r["item_code"] == "BRISKET")
         self.assertEqual((row["set_basic_rate_manually"], row["basic_rate"]), (1, 2.0))
 
+    def test_a_manual_rows_rate_is_read_for_that_row_alone(self):
+        """The brisket's rate is set by hand, 70.00 for 35 Kg; the bone's is not: its cost never leaves the site."""
+        brisket, bone = self.shop.db["BOM"]["BOM-RIB-001"]["secondary_items"]
+        brisket.update(valuation_type="Manual", base_cost=70.0, cost=70.0)
+        bone.update(base_cost=12.0, cost=12.0)
+        seen, rows = [], self.shop.rows
+        self.shop.rows = lambda *a, **k: [seen.append(r) or r for r in rows(*a, **k)]
+        self.assertEqual(self.cut()["state"], "posted")
+        (e,) = self.entries("Manufacture")
+        row = next(r for r in e["items"] if r["item_code"] == "BRISKET")
+        self.assertEqual((row["set_basic_rate_manually"], row["valuation_type"]), (1, "Manual"))
+        self.assertEqual(next(b for b in self.svc.boms(self.shop, F.SITE, ["BOM-RIB-001"]).values())["secondary_items"][0]["base_cost"], 70.0)
+        self.assertEqual([r.get("base_cost") for r in seen if "base_cost" in r], [70.0])
+
     def test_a_recipe_with_a_process_loss_gets_the_batch_the_engine_checks(self):
         b = dict(self.shop.db["BOM"]["BOM-RIB-001"], process_loss_percentage=10)
         e = pst.cut_by_recipe("C", BUTCHERY, "S", "r", "Ana", b, 100, {"RIBEYE": 36, "BRISKET": 35, "BONE": 15},
@@ -704,7 +718,7 @@ class Day(Fresh):
         self.assertEqual({r["item_code"]: r["qty"] for r in mr["items"]}, {"FLOUR": 5.0, "SUGAR": 2.0})
 
     def test_no_recipe_and_no_stock_entry_is_opened_whole(self):
-        """Opened whole, each brings every item's cost. Named fields alone, and no cost among them but a cut's own rate."""
+        """Opened whole, each brings every item's cost. Named fields alone, and no cost among them."""
         self.shop.stock[("FLOUR", BAKERY)] = 99
         self.call("/pst/make", worker="Dee", item="LOAF", qty=6, req="make-0501")
         self.call("/pst/make", worker="Dee", item="LOAF", qty=6, req="make-0501")          # its answer lost: found again
@@ -717,7 +731,7 @@ class Day(Fresh):
         self.assertEqual(len(opened), 2, opened)                        # each new entry's own answer (the stand-in's), never a read
         cost = {f.split(" as ")[0] for t, fields in self.shop.asked if t in ("BOM", "Stock Entry") for f in fields if any(
             w in f for w in ("cost", "rate", "amount", "valuation", "price", "*"))}
-        self.assertEqual(cost, {f"secondary_items.{f}" for f in ("cost_allocation_per", "valuation_type", "base_cost", "cost")})
+        self.assertEqual(cost, {f"secondary_items.{f}" for f in ("cost_allocation_per", "valuation_type")})
 
     def test_a_requisition_works_the_day_out_again(self):
         self.press("PST-D-00001")                                                      # 10 loaves to make

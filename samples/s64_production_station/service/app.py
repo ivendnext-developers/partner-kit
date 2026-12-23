@@ -128,10 +128,11 @@ CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a n
 LATE = "The tags took the press's time, so nothing was written. Name fewer days and press again."
 LATE_DAY = "The press took its time and did not finish. Press again."
 CHANGED_DAY = "The day was changed while this was worked out. Reload it, then press again."
-# a recipe is read by these fields, and never its costs, but a cut's own rate where the recipe sets it by hand (``pst.outputs_of``)
+# a recipe is read by these fields, never its costs: a cut's own is read for a row whose rate the recipe sets by hand (MANUAL)
 RECIPE = ["name", "item", "item_name", "uom", "quantity", "docstatus", "is_active", "process_loss_percentage"]
 PART = ["idx", "item_code", "item_name", "qty", "stock_qty", "uom", "stock_uom", "bom_no"]
-OUTPUT = ["idx", "name", "item_code", "item_name", "uom", "stock_uom", "stock_qty", "secondary_item_type", "valuation_type", "cost_allocation_per", "base_cost", "cost"]
+OUTPUT = ["idx", "name", "item_code", "item_name", "uom", "stock_uom", "stock_qty", "secondary_item_type", "valuation_type", "cost_allocation_per"]
+MANUAL = ["base_cost", "cost"]
 SCRAP = ["idx", "item_code", "item_name", "stock_uom", "stock_qty"]
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]     # S72's: a price
 # for one customer, one supplier or one lot is not the item's, and never leaves the retailer's site
@@ -800,20 +801,25 @@ class Service:
         out = {n: self._kept(self._boms, (site, n), BOM_KEEP_S) for n in {n for n in names if isinstance(n, str) and n}}
         cold = [n for n, kept in out.items() if kept is None]
         if cold:
-            def table(field, columns):
+            def table(field, columns, names=cold, only=()):
                 rows: dict = {}
-                for r in door.rows_in("BOM", ["name", *(f"{field}.{c} as {c}" for c in columns if c != "name"), f"{field}.name as row"], ["name"], cold):
+                for r in door.rows_in("BOM", ["name", *(f"{field}.{c} as {c}" for c in columns if c != "name"), f"{field}.name as row"], ["name"], names, only):
                     if r.get("row"):
                         rows.setdefault(r["name"], []).append(dict(r, name=r["row"]))
                 return {n: sorted(some, key=lambda r: r.get("idx") or 0) for n, some in rows.items()}
 
             def others():
                 try:
-                    return "secondary_items", table("secondary_items", OUTPUT)
+                    rows = table("secondary_items", OUTPUT)
                 except TenantError as e:
-                    if e.code != 417:
+                    if e.code != 417 and e.kind != "AttributeError":          # v15 has no such table: its list read fails so
                         raise
-                    return "scrap_items", table("scrap_items", SCRAP)         # v15 has no such table
+                    return "scrap_items", table("scrap_items", SCRAP)
+                by_hand = [n for n, some in rows.items() if any(r["valuation_type"] == "Manual" for r in some)]
+                if by_hand:
+                    rates = {r["name"]: r for some in table("secondary_items", MANUAL, by_hand, [["BOM Secondary Item", "valuation_type", "=", "Manual"]]).values() for r in some}
+                    rows.update({n: [{**rates.get(r["name"], {}), **r} for r in rows[n]] for n in by_hand})
+                return "secondary_items", rows
             with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
                 heads, parts, more = (pool.submit(door.rows_in, "BOM", RECIPE, ["name"], cold), pool.submit(table, "items", PART), pool.submit(others))
                 heads, parts, (field, more) = {r["name"]: r for r in heads.result()}, parts.result(), more.result()
@@ -1105,11 +1111,12 @@ class Service:
             rest = pool.submit(self.no_till, door, when, stores, items) if notes else None
             left, back, rest = left.result(), back.result(), rest.result() if notes else []
         if back:                        # a return of goods never handed over: they never left, so nothing came back
-            sales = {r["name"] for r in door.rows_in(TILL, ["name"], [TILL_LINE, "name"], {r["row"] for r in back if r.get("row")})}
+            sales = {r["name"]: r.get("consolidated_invoice") for r in door.rows_in(
+                TILL, ["name", "consolidated_invoice"], [TILL_LINE, "name"], {r["row"] for r in back if r.get("row")})}
             went = {r.get("row") for r in door.rows_in(     # by the sale that holds the row: a site keeps no index on the row itself
                 TILL, ["items.pos_invoice_item as row"], ["custom_deliver_against"], sales, [["docstatus", "=", 1], [*mode, "=", "Delivery"]])}
             back = [dict(r, units=-float(r.get("units") or 0)) for r in back if r.get("row") and r["row"] not in went]
-            left += self.never_left(door, back) if notes and back else back
+            left += self.never_left(door, back, sales) if notes and back else back
         self.left(t0)
         out: dict = {}
         for r in left + rest:
@@ -1117,11 +1124,11 @@ class Service:
                 out[r["item"]] = out.get(r["item"], 0.0) + float(r.get("units") or 0)
         return out
 
-    def never_left(self, door, back: list) -> list:
+    def never_left(self, door, back: list, sales: dict) -> list:
         """The rows of ``back`` (returns, their units above 0, of goods no till handed over), less what a delivery note took
-        out of the store before: a sale paid in full, delivered by the back office, and brought back to the till."""
-        invoice = {o["name"]: o["consolidated_invoice"] for o in door.rows_in(
-            TILL, ["name", "consolidated_invoice"], ["name"], {r["sale"] for r in back if r.get("sale")}) if o.get("consolidated_invoice")}
+        out of the store before: a sale paid in full, delivered by the back office, and brought back to the till. ``sales``: {the
+        sale that holds the row given back: its invoice}."""
+        invoice = {name: inv for name, inv in sales.items() if inv}
         try:
             noted = self.delivered(door, {without_till.KINDS[1][0]: set(invoice.values())}, sales=[{"name": k, "key": v} for k, v in invoice.items()])
         except TenantError as e:

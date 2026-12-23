@@ -191,11 +191,13 @@ class Shop:
         table = next(f.split(".")[0] for f in fields if f.split(".")[0] in self.TABLES)
         out = []
         for rec in self.db.get(doctype, {}).values():
-            if self._match(rec, filters):
-                if table not in rec:
-                    raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
+            if self._match(rec, [f for f in filters if len(f) == 3]):
+                if table not in rec:            # as a site's list read answers a table its record type does not have
+                    raise app.TenantError(f"GET {doctype} -> HTTP 500", 500, "AttributeError")
                 for i, r in enumerate(rec[table] or [{}]):
                     r = dict({"idx": i + 1, "name": f"{rec['name']}-{table}-{i}"} if rec[table] else {}, **r)
+                    if not self._match(r, [f for f in filters if len(f) == 4]):
+                        continue
                     pick = [f.partition(" as ")[::2] for f in fields]
                     out.append({alias or f: (r.get(f.split(".")[1]) if "." in f else rec.get(f)) for f, alias in pick})
         return out[::-1]        # in no order of the record's own: the reader sorts them
