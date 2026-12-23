@@ -156,7 +156,7 @@ jobs:
       - name: ivn's tests, the installer's and the blank app's, on Python 3.9
         if: steps.changed.outputs.ivn_py == 'true'
         run: |
-          python -m unittest discover -s tools/ivn/tests
+          python .github/scripts/run_tests.py tools/ivn/tests
           python -m unittest discover -s tools/manifest/tests -p test_blank.py
 
   secrets:

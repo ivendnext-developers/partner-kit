@@ -5,7 +5,8 @@
 
 It is used by run_tests.py, which runs every test folder through ``run`` below and then hands what ran to ``check``:
 nothing runs twice. ``run <folder>`` is ``python3 -m unittest discover -s <folder> -p 'test_*.py'`` with the same output
-and exit code, and one more line last, ``COUNTS {...}``: the tests run and skipped, per test file.
+and exit code, and one more line last, ``COUNTS {...}``: the tests run and skipped, per test file. ``run <folder> 2/4`` runs
+the second of four parts: every fourth test it discovers, from the second on, so the four together are the whole folder.
 
 A claim is read in one of these forms; a count written any other way is not checked:
   * ``N laptop tests``, ``N tests that run on a laptop``, ``laptop tests (N)``;
@@ -87,9 +88,14 @@ class _Result(unittest.TextTestResult):
         self.per_file.setdefault(self._file(test), [0, 0])[1] += 1
 
 
-def run(folder: str) -> int:
+def each(suite) -> list:
+    return [t for s in suite for t in each(s)] if isinstance(suite, unittest.TestSuite) else [suite]
+
+
+def run(folder: str, part: str = "1/1") -> int:
     sys.path[0] = os.getcwd()                      # as `python3 -m unittest` has it: the working folder, not this one's
-    suite = unittest.TestLoader().discover(folder, pattern="test_*.py")
+    i, n = map(int, part.split("/"))
+    suite = unittest.TestSuite(each(unittest.TestLoader().discover(folder, pattern="test_*.py"))[i - 1::n])
     result = unittest.TextTestRunner(resultclass=_Result).run(suite)
     print("COUNTS " + json.dumps(result.per_file, sort_keys=True))
     if not result.testsRun:
@@ -131,8 +137,8 @@ def self_test() -> int:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["run"] and len(sys.argv) == 3:
-        sys.exit(run(sys.argv[2]))
+    if sys.argv[1:2] == ["run"] and len(sys.argv) in (3, 4):
+        sys.exit(run(*sys.argv[2:]))
     if sys.argv[1:] == ["--self-test"]:
         sys.exit(self_test())
     sys.exit(__doc__)

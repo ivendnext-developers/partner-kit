@@ -35,7 +35,7 @@ Every commit carries a `Signed-off-by:` line with your real name and email, whic
 
 ## The site
 
-The partner site (`developer.ivendnext.com`) is built from this repository by `site/build.py` and checked by `site/check_links.py` and `site/test_site.py`; run `python3 site/test_site.py` before you propose a change to it. Its rules: a script is one of our own files or comes from a host on `ALLOWED_HOSTS` in `site/check_links.py` (CitiXsys adds a host, one line with the reason); no inline script and no inline event handler (a data block such as `application/ld+json` is fine); every page carries a content policy built from that same list. These are the site's rules only: the four rules of [guide ch. 3](guide/03_ladder_and_never_list.md) and the rules about what a generated PDF holds (the PDF lane's) are not site rules; this change does not touch them.
+The partner site (`developer.ivendnext.com`) is built from this repository by `site/build.py` and checked by `site/check_links.py` and `site/test_site.py`; run `python3 .github/scripts/run_tests.py site` before you propose a change to it. Its rules: a script is one of our own files or comes from a host on `ALLOWED_HOSTS` in `site/check_links.py` (CitiXsys adds a host, one line with the reason); no inline script and no inline event handler (a data block such as `application/ld+json` is fine); every page carries a content policy built from that same list. These are the site's rules only: the four rules of [guide ch. 3](guide/03_ladder_and_never_list.md) and the rules about what a generated PDF holds (the PDF lane's) are not site rules; this change does not touch them.
 
 ## Reporting instead of changing
 
