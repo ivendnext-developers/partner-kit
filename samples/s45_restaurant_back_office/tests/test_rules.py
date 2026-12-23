@@ -204,7 +204,7 @@ class Groups(unittest.TestCase):
         g = bo.group_lines(sales, LINES, ITEMS, {"B": "Store B"}, PARTS, checks=checks)
         rows = {r["sale"]: r for v in g.values() for r in v["checks"]}
         self.assertEqual(rows["S1"], {"sale": "S1", "check": "CHK1", "place": "Table 3", "server": "sam@x", "covers": 4,
-                                      "turn": 1, "opened_at": "2026-10-23 08:00:00", "service_mode": "Eat in", "tip": 4.5})
+                                      "turn": 1, "opened_at": "2026-10-23 08:00:00", "minutes": 0, "service_mode": "Eat in", "tip": 4.5})
         self.assertEqual((rows["S3"]["covers"], rows["S3"]["turn"], rows["S3"]["tip"]), (0, 0, 0))   # once per check
         self.assertEqual((rows["S2"]["check"], rows["S2"]["server"], rows["S2"]["service_mode"], rows["S2"]["turn"]),
                          (None, SALES[1]["owner"], "To go", 0))                         # a counter sale: who rang it

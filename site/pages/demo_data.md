@@ -279,7 +279,7 @@ Juniper Row Restaurants is a US restaurant group with one store for each way of 
 | Back Office | `jr.backoffice` | `backoffice@juniper-row.example` | Back office (Desk and Handheld) |
 | Night Auditor | `jr.auditor` | `auditor@juniper-row.example` | Night auditor (Desk) |
 
-Its apps: restaurant back office, front of house, guest ordering, kitchen screen, age check, post-sale feedback, loyalty, room charge, call-centre orders. Load takes about 5 minutes; Remove about 8 minutes.
+Its apps: recipes and food cost, front of house, guest ordering, kitchen screen, age check, post-sale feedback, loyalty, room charge, call-centre orders. Load takes about 5 minutes; Remove about 8 minutes.
 
 ## Pharmacy
 

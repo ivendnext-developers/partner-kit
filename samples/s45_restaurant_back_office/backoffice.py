@@ -1,10 +1,11 @@
-"""S45 — *Restaurant back office*: the pure core (no framework, no network), shared by the service and its tests.
+"""S45 — *Recipes and food cost*: the pure core (no framework, no network), shared by the service and its tests.
 
-Three Desk buttons send one signed POST per press each (the Desk action extension point, ``desk_action/1``):
+Four Desk buttons send one signed POST per press each (the Desk action extension point, ``desk_action/1``):
 
     Issue ingredients   on the shop's settings record (one per company)  → /press/issue
     Work out food cost  on a food cost record (a store and a period)     → /press/foodcost
     Check allergens     on the Item list or an item's form               → /press/allergens
+    Check allergens     on a check record made from the checks' own list → /press/menucheck
 
 ``verify`` checks the signature the shop puts on every call; ``records_of`` takes a press's records; ``parts_of``
 explodes a dish's engine recipe (its BOM) into the stock items it uses; ``group_lines`` puts the day's sold lines into
@@ -229,10 +230,60 @@ def less_taken(lines: list[dict], visits: list[dict], went: list[dict], order_of
             left[key] -= took
             ln = mine.get((w["parent"], w.get("name")))
             if ln:
-                rest = round(qty - took, PLACES)
-                ln.update(qty=rest, stock_qty=rest, net_amount=num(ln.get("net_amount")) * rest / qty)
+                have = num(ln.get("stock_qty")) or num(ln.get("qty"))
+                rest = round(max(0.0, have - took), PLACES)
+                ln.update(qty=rest, stock_qty=rest, net_amount=num(ln.get("net_amount")) * rest / (have or 1))
                 touched.add(w["parent"])
     return touched
+
+
+def note_sales(notes: list[dict], of: dict, rung: list[dict]) -> tuple[list, list]:
+    """The deliveries no till made, as the till's own sales and lines are: ``(sales, lines)``, one sale a note and order.
+
+    ``notes``: the lines of ``without_till.without_the_till`` (``left`` below 0: brought back to the back office, which gives
+    back the sale and not the food); ``of``: the order or invoice → its till sales, the latest first; ``rung``: those sales'
+    lines. A choice (*No Cheese*) names the till's row of its dish, so each line carries its own till row (``pos_invoice_item``)
+    and ``group_lines`` matches them as it does for a till's hand-over."""
+    sales, lines, row = {}, [], {}
+    for x in reversed(rung):            # by its line on the Sales Order, else by its item
+        row[x["parent"], x.get("item_code")] = x
+    for x in rung:
+        if x.get("so_detail"):
+            row[x["parent"], x["so_detail"]] = x
+    for n in notes:
+        order, name = of[n["sales_order"]][0], f"{n['name']} {n['sales_order']}"
+        sales.setdefault(name, {"name": name, "order": order["name"], "posting_date": n.get("posting_date"),
+                                "posting_time": n.get("posting_time"), "owner": n.get("owner"), "custom_deliver_against": order["name"],
+                                "set_warehouse": order.get("set_warehouse"), "pos_profile": order.get("pos_profile")})
+        x = row.get((order["name"], n.get("so_detail"))) or row.get((order["name"], n["item_code"])) or {}
+        qty = float(n["left"])
+        lines.append({"parent": name, "name": n["line"], "item_code": n["item_code"], "qty": qty, "stock_qty": qty,
+                      "net_amount": abs(num(n.get("net_amount"))) * qty / (abs(num(n.get("stock_qty"))) or 1),
+                      "warehouse": n.get("warehouse"), "transaction_mode": "Delivery", "pos_invoice_item": x.get("name"),
+                      UNDER: x.get(UNDER)})
+    return list(sales.values()), lines
+
+
+def less_canceled(lines: list[dict], gone: list[dict], canceled: list[dict], took: dict):
+    """Takes out of the new deliveries' ``lines`` what an issue took for a note canceled since (the same food, delivered again).
+
+    ``gone``: what left the store for those orders, on notes and at the till (``line``, ``sales_order``, ``item_code``,
+    ``qty``); ``took``: ``{a line: the quantity an issue holds for it}``. What the canceled notes of an order took, less what
+    deliveries already issued stood in for, comes off the new ones, oldest first."""
+    spare: dict = {}
+    for n in (n for n in canceled if not n.get("is_return")):
+        spare[n["sales_order"], n["item_code"]] = spare.get((n["sales_order"], n["item_code"]), 0.0) + took.get(n["line"], 0.0)
+    for n in gone:
+        if n.get("line") in took:
+            spare[n["sales_order"], n["item_code"]] = spare.get((n["sales_order"], n["item_code"]), 0.0) - max(0.0, n["qty"] - took[n["line"]])
+    of = {n["line"]: n["sales_order"] for n in gone if n.get("line")}
+    for ln in (ln for ln in lines if ln.get("name") in of):
+        key, qty = (of[ln["name"]], ln["item_code"]), num(ln.get("stock_qty")) or num(ln.get("qty"))
+        less = min(qty, spare.get(key, 0.0))
+        if less > 0:
+            spare[key] -= less
+            rest = round(qty - less, PLACES)
+            ln.update(qty=rest, stock_qty=rest, net_amount=num(ln.get("net_amount")) * rest / qty)
 
 
 # ── the day's sales, one issue per store and day ─────────────────────────────────────────────────────────────────────
@@ -284,6 +335,10 @@ def group_lines(sales: list[dict], lines: list[dict], items: dict, profile_store
     checks = checks or {}
     out: dict = {}
     counted: set = set()
+    paid: dict = {}                     # a check → when its last sale of this press was rung
+    for s in sales:
+        if s.get("custom_mpos_check"):
+            paid[s["custom_mpos_check"]] = max(paid.get(s["custom_mpos_check"], ""), moment_of(f"{str(s.get('posting_date'))[:10]} {s.get('posting_time')}"))
     # a hand-over's choice still names the ORDER's row of its dish: here it is under the hand-over's own row of it
     row_of = {(ln.get("parent"), ln["pos_invoice_item"]): ln.get("name") for ln in lines if ln.get("pos_invoice_item")}
     rowed: set = set()                  # a sale's check row once, on its first store-day (its tip is the sale's, not a line's)
@@ -304,10 +359,11 @@ def group_lines(sales: list[dict], lines: list[dict], items: dict, profile_store
             first = bool(chk) and sale["custom_mpos_check"] not in counted
             if first:
                 counted.add(sale["custom_mpos_check"])
-            g["checks"].append({"sale": sale["name"], "check": sale.get("custom_mpos_check") if chk else None,
+            g["checks"].append({"sale": sale.get("order") or sale["name"], "check": sale.get("custom_mpos_check") if chk else None,
                                 "place": chk.get("place_label") or chk.get("label") or "", "server": server,
                                 "covers": int(num(chk.get("covers"))) if first else 0,
                                 "turn": int(first and bool(chk.get("place"))), "opened_at": chk.get("opened_at"),
+                                "minutes": minutes_at(chk, paid.get(sale["custom_mpos_check"])) if first else 0,
                                 "service_mode": (sale.get("custom_mpos_service_mode") or chk.get("service_mode") or "")[:140],
                                 "tip": round(num(sale.get("custom_mpos_tip_amount")), 2)})
         t = clock_of(sale.get("posting_time")) or "00:00:00"
@@ -318,12 +374,38 @@ def group_lines(sales: list[dict], lines: list[dict], items: dict, profile_store
         meta = items.get(ln.get("item_code")) or {}
         qty = num(ln.get("stock_qty")) or num(ln.get("qty"))
         under = ln.get(UNDER) or ""
-        g["lines"].append({"sale": sale["name"], "item_code": ln.get("item_code"), "qty": qty,
+        g["lines"].append({"sale": sale.get("order") or sale["name"], "item_code": ln.get("item_code"), "qty": qty,
                            "amount": round(num(ln.get("net_amount")), 2), "server": server,
                            "sold_at": t, "day_part": day_part_of(t, day_parts),
                            "has_recipe": int(not meta.get("is_stock_item") and bool(meta.get("default_bom"))),
                            "row": ln.get("name") or "", "under": row_of.get((ln.get("parent"), under)) or under})
     return out
+
+
+def minutes_at(chk: dict, paid: str) -> int:
+    """Whole minutes from opening a table's check to its last payment, or 0 where that is no time at a table: a tab, a check
+    still open, under a minute, or over ten hours (a check opened for a booking, or left open overnight)."""
+    a = moment_of(chk.get("opened_at"))
+    if not (a and paid and chk.get("place") and str(chk.get("status") or "").lower() == "closed"):
+        return 0
+    m = int((datetime.datetime.fromisoformat(paid) - datetime.datetime.fromisoformat(a)).total_seconds() // 60)
+    return m if 1 <= m <= 600 else 0
+
+
+def average_said(minutes, tables) -> str:
+    """*52 min*, as text, so a report's *Totals* row does not add averages up; blank with no table timed."""
+    return f"{round(num(minutes) / num(tables))} min" if num(tables) else ""
+
+
+def day_averages(rows: list[dict]) -> dict:
+    """``{issue: the day's average}`` for the issues that read another: all of a store's issues of a day show the one average."""
+    sums: dict = {}
+    for r in rows:
+        key = (r.get("store"), str(r.get("posting_date"))[:10])
+        m, t = sums.get(key, (0.0, 0.0))
+        sums[key] = (m + num(r.get("table_minutes")), t + num(r.get("tables_timed")))
+    said = {r["name"]: average_said(*sums[r.get("store"), str(r.get("posting_date"))[:10]]) for r in rows}
+    return {r["name"]: said[r["name"]] for r in rows if said[r["name"]] != (r.get("table_average") or "")}
 
 
 def sharing_sales(groups: dict) -> list[list]:
@@ -408,6 +490,7 @@ def taken_before(name: str, amends: dict, claimed: set) -> bool:
 def issue_doc(company: str, group: dict, need: dict, items: dict, notes: list) -> dict:
     """The app's own record of one group, written BEFORE the stock entry: it claims the group's sales, so a sale is
     never issued twice, and it holds the parts, so a press after a crash finishes the same issue."""
+    timed = [c["minutes"] for c in group.get("checks") or [] if c.get("minutes")]
     return {"company": company, "store": group["store"], "issue_from": group["issue_from"],
             "posting_date": group["posting_date"], "posting_time": group["posting_time"],
             "status": "Pending" if need else "Nothing to issue", "sales": "\n".join(group["sales"]),
@@ -415,6 +498,7 @@ def issue_doc(company: str, group: dict, need: dict, items: dict, notes: list) -
             "covers": sum(c["covers"] for c in group.get("checks") or []),
             "turns": sum(c["turn"] for c in group.get("checks") or []),
             "tips": round(sum(c["tip"] for c in group.get("checks") or []), 2),
+            "table_minutes": sum(timed), "tables_timed": len(timed), "table_average": average_said(sum(timed), len(timed)),
             "note": "; ".join(notes)[:500],
             "lines": group["lines"], "checks": group.get("checks") or [],
             "parts": [{"item_code": k, "qty": v, "uom": (items.get(k) or {}).get("stock_uom")} for k, v in need.items()]}

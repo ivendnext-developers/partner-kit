@@ -1,4 +1,4 @@
-# S45: Restaurant back office
+# S45: Recipes and food cost
 
 This app runs a restaurant's back office from its till sales: recipes off stock, allergens, food cost, and sales by day part. A café or restaurant rings its dishes at the till as it does today. A dish is a plain item that is not stocked, with a **recipe** on it: the parts, and how much of each makes one dish. Once a day, after the close, the manager presses **Issue ingredients**, and the ingredients of everything sold come off the kitchen's stock. Two more buttons work out the food cost and check the dishes' allergens. The till shows a dish's allergens under its line and on the receipt.
 
@@ -19,6 +19,7 @@ What a partner usually changes:
 - **The allergens, day parts and holds:** the settings record `PP RBO Settings` (`allergens`, `day_parts`, `holds`), per company. Each row under *Holds* is an ingredient left out of a dish, such as *No Onion*.
 - **The ingredients' rule:** `backoffice.py`: how a recipe opens into parts, the day part of a sale, the grouping per store and day.
 - **When food leaves stock:** `handed_over` and `unreturned` in `backoffice.py`: an order counts when it is handed over, and a paid sale given back before it is collected never does. Copy both into any app that counts goods when they leave the store.
+- **Orders delivered without the till:** `service/without_till.py`, with `_without_till` in `service/app.py`: a delivery note made in Desk or on a Handheld counts too, and the note a till's own hand-over makes is never counted a second time.
 - **The buttons:** *Issue ingredients*, *Work out food cost* and *Check allergens* in `desk_actions` in `manifest.json`.
 - **The allergens field:** `pp_rbo_allergens` on Item in `custom_fields`.
 - **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there.
@@ -30,7 +31,7 @@ More: the [recipe](../../recipes/restaurant_back_office.md).
 
 **The customer sets:**
 
-- *Issue sales booked from* (now);
+- *Issue sales booked from* (now) and *Count deliveries from* (filled in);
 - the kitchen store, where one kitchen cooks for several stores;
 - the day parts, the *Holds* rows and the allergen list in `PP RBO Settings`;
 - a submitted default recipe on each dish;
@@ -50,9 +51,23 @@ ivn try
 - Sell a dish that has a recipe.
 - In Desk, press Issue ingredients on the app's settings; the dish's ingredients come off stock.
 - Take an order for the dish and press again: nothing comes off. Hand the order over and press again: its ingredients come off once.
+- Take another order, and deliver it in Desk: on its Sales Order, *Create*, *Delivery Note*, submit. Press again: its ingredients come off once.
+- In Desk, open the *Allergen check* list, press *Add*, save, then press *Check allergens*: every item sold that has a recipe is checked.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.4.0
+
+Manifest 0.5.0. The app is called **Recipes and food cost**; its id, its address and its record types stay.
+
+- **An order that the back office delivers takes its ingredients.** Until now a till order delivered in Desk or on iVendNext Handheld, with a delivery note, took nothing: its food stayed in stock and out of the food sales and the food cost. Each such note now counts once, on its own day and from its own store. So does a sale paid in full at the till and delivered from its invoice. What the till hands over still counts once, at the till.
+- **One new right:** *Read* on Delivery Note, for the app's own role. The service asks for lines, quantities, amounts, dates and who made the note, never an address or a phone. A site that has not updated works as before.
+- **It starts at the first press after the update.** That **Issue ingredients** writes the moment to a new setting, *Count deliveries from*, and says so. Notes before it are left alone, because 1.3.0 asked people to take those ingredients off by hand: take off by hand what is not taken off yet, then press straight after the update. A retailer that took nothing off by hand can set the moment back, as far as *Look back (days)* reaches.
+- A note canceled after its issue, and the goods delivered again or handed over at the till, takes nothing more. A dish brought back to the back office gives back the sale, not the food.
+- *Covers, turns and tips* opens on today and the seven days before it, each day on its own row. It opened on yesterday alone, so one day's tips could be read as the week's.
+- *Covers, turns and tips* also shows the average time at the table, from opening a table's check to paying it.
+- The *Allergen check* list has an *Add* button: save a new check, press **Check allergens**, and every item sold that has a recipe, or those of one item group, is checked into it. The button on the Item list stays. The new button has a service of its own (`menucheck`, `PP_SECRET_MENUCHECK`): iVendNext clears a service's consent when a button is added to it.
 
 ### 1.3.0
 
@@ -61,7 +76,7 @@ Manifest 0.4.0. From 1.0.0 to 1.2.6 an order's ingredients came off stock twice.
 - **An order's ingredients come off once, on the day it is handed over.** The till books an order and its hand-over as two sales, and a change as a third; all of them were issued, and the food sales and the food cost were doubled with them. An order waiting or cancelled now takes nothing, a changed order takes what was handed over, and a sale paid in full and collected later takes its food on the day it is collected.
 - A paid sale given back before it is collected counts nothing. A *No Onion* on an order now holds at its hand-over; before, the onion still came off.
 - An order that an earlier version issued when it was placed is not issued again at its hand-over: only what a change added is. Its issue's note says *taken off stock when it was ordered*.
-- An order the back office delivers in Desk, with a Delivery Note and no hand-over at a till, takes nothing: book its ingredients by hand. (Until 1.2.6 they came off when it was placed.)
+- An order the back office delivers in Desk, with a Delivery Note and no hand-over at a till, took nothing in this version: 1.4.0 counts it. (Until 1.2.6 its ingredients came off when it was placed.)
 - What earlier versions took twice stays taken: count those ingredients, and the count puts the stock right. The food sales, the food cost and *Sales by item* of those days stay as they were.
 - **Work out food cost** works for a kitchen with hundreds of ingredients. A site refuses a request line over 4,094 bytes, so more than about a hundred ingredients in the period got no answer; a long *Short* issue and a company of many tills met the same limit.
 
@@ -107,7 +122,7 @@ Manifest 0.3.1.
 
 - An ingredient left out of a dish (*No Onion*, a row under *Holds* on the settings) stays out of the stock the dish takes. A swap (oat milk for whole) is the menu: the README and recipe say how.
 - Each issue lists its sales with the check's table, server, covers, table turn and the tip taken at Pay, and a new report, *Covers, turns and tips*, adds them up. *Sales by item* names each check's server.
-- Desk shows plain names (*Ingredient issue*, *Restaurant back office settings*) through the manifest's `translations` block.
+- Desk shows plain names (*Ingredient issue*, *Food cost*) through the manifest's `translations` block.
 - The role reads the till's checks and may write the stock entry's batch bundles (*Serial and Batch Bundle*): on a fresh install, iVendNext asked for that right before it booked an issue. An update over 1.1.0 works from POS build `2.1.0.696` (before that build, the site refused on update a manifest that adds record types and `role_rights`); a fresh install always worked.
 
 ### 1.1.0

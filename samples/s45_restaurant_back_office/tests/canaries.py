@@ -11,6 +11,7 @@ caught it) or GREEN (a dead test). The runner is S38's.
 
 from __future__ import annotations
 
+import concurrent.futures
 import os
 import py_compile
 import shutil
@@ -20,7 +21,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, R, O = "test_service.ServiceTest.", "test_many_shops.", "test_rules.", "test_orders.Orders."
-S, B = "service/app.py", "backoffice.py"
+D, TB, MC = "test_delivered.Delivered.", "test_delivered.Tables.", "test_delivered.MenuCheck."
+S, B, W = "service/app.py", "backoffice.py", "service/without_till.py"
 
 CANARIES = [
     # the press and the shop
@@ -57,6 +59,60 @@ CANARIES = [
      "            first = bool(chk)", R + "Groups.test_g10_a_checks_server_covers_turn_and_tip"),
     ("who rang a check is its server", B, '        server = chk.get("server") or sale.get("owner") or ""',
      '        server = sale.get("owner") or ""', R + "Groups.test_g10_a_checks_server_covers_turn_and_tip"),
+    # an order delivered without the till
+    ("a till's own hand-over is taken off its note", W, "            n[\"left\"], need = n[\"left\"] - took, need - took\n", "            need -= took\n",
+     D + "test_d3_part_at_the_till_and_part_by_the_back_office_each_once"),
+    ("a note is claimed by its own name", S, '        return {"sales": sales, "lines": lines, "left"',
+     '        for x in sales:\n            x["name"] += "?"\n        for x in lines:\n            x["parent"] += "?"\n        return {"sales": sales, "lines": lines, "left"',
+     D + "test_d1_an_order_the_back_office_delivers_is_taken_once_on_the_notes_day"),
+    ("notes before the moment are left alone", S, "bo.booked_from(note, start) and bo.booked_from(note, since_when)", "bo.booked_from(note, start)",
+     D + "test_d15_the_first_press_after_the_update_counts_from_that_moment"),
+    ("the first press after the update writes the moment", S, '            door.update(bo.dt("Settings"), s["name"], {"deliveries_from": since_when})\n', "",
+     D + "test_d15_the_first_press_after_the_update_counts_from_that_moment"),
+    ("a hand-over before the moment hides no later note", S, "            elif not mine:  ", "            elif is_new(n, key):  ",
+     D + "test_d4_a_hand_over_before_deliveries_counted_hides_no_later_note"),
+    ("an order the till handed over whole is not looked into", S, " if k in kind and abs(qty) > 1e-6} | again", " if k in kind} | again",
+     D + "test_d2_the_tills_own_hand_over_is_never_taken_a_second_time"),
+    ("a site not updated books as before", S, "            if e.code not in (401, 403):\n                raise\n            print(", "            if True:\n                raise\n            print(",
+     D + "test_d14_a_site_not_updated_books_as_before"),
+    ("a canceled note delivered again is taken once", S, "            self._delivered_again(door, lines, went)\n", "",
+     D + "test_d6_a_note_canceled_and_delivered_again_is_taken_once"),
+    ("what stood in for a canceled note is used up", B, "- max(0.0, n[\"qty\"] - took[n[\"line\"]])", "- 0.0",
+     D + "test_d6_a_note_canceled_and_delivered_again_is_taken_once"),
+    ("an issue waiting for stock still holds its note", S, '[["status", "!=", "Left out"]]', '[["status", "=", "Issued"]]',
+     D + "test_d7_a_canceled_note_whose_issue_waits_for_stock_is_not_taken_again_but_one_left_out_is"),
+    ("an order taken at its placing is not taken at its delivery", S, "            if n[\"left\"] > 0:\n                name = f", "            if False:\n                name = f",
+     D + "test_d16_an_order_an_old_version_took_at_its_placing_is_not_taken_again"),
+    ("a choice on a delivered order finds its dish", B, '"pos_invoice_item": x.get("name"),', '"pos_invoice_item": None,',
+     D + "test_d10_a_hold_on_the_order_leaves_its_ingredient_out"),
+    ("a note older than the look-back is never new", S, 'return str(note["posting_date"])[:10] >= since and f"', 'return f"',
+     D + "test_d19_a_note_issued_before_the_look_back_is_not_taken_again"),
+    ("a hand-over that names no Sales Order finds it on its order", S, "by = orders.get(h.get(\"custom_deliver_against\")) or h", "by = h",
+     D + "test_d2_the_tills_own_hand_over_is_never_taken_a_second_time"),
+    ("a return hides no delivery", S, '0.0) + abs(bo.num(n.get("stock_qty")))', '0.0) + bo.num(n.get("stock_qty"))',
+     D + "test_d20_a_full_return_before_the_first_press_hides_no_delivery"),
+    ("a canceled note handed over at the till is taken once", S, "                again.add(key)", "                pass",
+     D + "test_d21_a_note_canceled_after_its_issue_and_handed_over_at_the_till"),
+    ("a hand-over that stood in for a canceled note is used up", S, '[dict(h, qty=bo.num(h.get("stock_qty"))) for h in went["till"]]', '[dict(h, qty=0.0) for h in went["till"]]',
+     D + "test_d21_a_note_canceled_after_its_issue_and_handed_over_at_the_till"),
+    ("the store is the note's", B, '"warehouse": n.get("warehouse"), "transaction_mode": "Delivery"', '"warehouse": None, "transaction_mode": "Delivery"',
+     D + "test_d22_the_store_on_the_note_not_the_tills"),
+    ("a paid sale delivered from its invoice counts", S, '                kind[key] = "against_sales_order" if n.get("order_") else "against_sales_invoice"', '                kind[key] = "against_sales_order"',
+     D + "test_d11_a_paid_sale_delivered_from_its_invoice"),
+    ("the till's own note of a dish taken now is not counted again", W, '            if (g.get("mode") or "Sale") == "Sale":', "            if False:",
+     D + "test_d11_a_paid_sale_delivered_from_its_invoice"),
+    ("an order taken in Desk is left out", W, "        for some in parts(n for n in named.get(by) or () if n in sales):", "        for some in parts(named.get(by) or ()):",
+     D + "test_d13_an_order_taken_in_desk_is_not_the_tills"),
+    # minutes at the table
+    ("a check still open is not timed", B, ' and str(chk.get("status") or "").lower() == "closed"', "", TB + "test_t1_from_opening_the_check_to_its_last_payment"),
+    ("a check left open overnight is not timed", B, "return m if 1 <= m <= 600 else 0", "return m if 1 <= m else 0", TB + "test_t1_from_opening_the_check_to_its_last_payment"),
+    ("a cake kept in stock is checked", S, '["is_sales_item", "=", 1], ["default_bom"', '["is_sales_item", "=", 0], ["default_bom"', MC + "test_a1_the_whole_menu_into_the_record_pressed"),
+    ("one average for the day", S, '                door.update(bo.dt("Issue"), name, {"table_average": said})', "                pass", TB + "test_t2_a_day_of_two_presses_has_one_average_on_both_rows"),
+    ("an error in the minutes stops no issue", S, '                door.update(bo.dt("Issue"), name, {"table_average": said})\n        except TenantError:\n            pass',
+     '                door.update(bo.dt("Issue"), name, {"table_average": said})\n        except TenantError:\n            raise', TB + "test_t3_an_error_in_the_minutes_stops_no_issue"),
+    # the allergen check made from its own list
+    ("the menu's check is written to the record pressed", S, '            door.update(bo.dt("Allergen Check"), into, found)', "            pass", MC + "test_a1_the_whole_menu_into_the_record_pressed"),
+    ("a check of one group", S, "+ ([[\"item_group\", \"descendants of (inclusive)\", group]] if group else [])", "", MC + "test_a2_one_item_group_and_those_under_it"),
     # a sale issued once, stock never twice
     ("the issue claims its sales before the stock entry", S, '                    doc = door.create(bo.dt("Issue"), body)      # FIRST: it claims the sales\n',
      "", T + "test_i2_the_issue_is_written_before_the_stock_entry"),
@@ -70,7 +126,7 @@ CANARIES = [
     ("an unknown outcome leaves the issue Pending", S,
      "                if e.code is None or e.code in (401, 403) or (e.code >= 500 and e.kind != SHORT):",
      "                if e.code in (401, 403):", T + "test_i10_a_press_that_stopped_after_its_stock_entry_books_nothing_twice"),
-    ("the start moment", S, " and bo.booked_from(x, start)),", "),", T + "test_i5b_a_start_in_the_middle_of_a_day_takes_only_the_sales_after_it"),
+    ("the start moment", S, " and bo.booked_from(x, start)] + went[", "] + went[", T + "test_i5b_a_start_in_the_middle_of_a_day_takes_only_the_sales_after_it"),
     ("no start, no issue", S, "        if not start:\n            return _warning(NO_START)\n", "",
      T + "test_i6_no_start_date_no_issue"),
     ("only booked sales", S, '[["company", "=", company], ["docstatus", "=", 1], ["posting_date", ">=", since],',
@@ -177,7 +233,7 @@ CANARIES = [
      R + "Groups.test_g7b_a_time_the_shop_prints_without_its_leading_zero"),
     ("an ingredient's template's allergens", S, "        words = {k: own.get(k) if bo.words_of(own.get(k)) else own.get(v.get(\"variant_of\")) for k, v in items.items()}",
      "        words = own", T + "test_a4b_an_ingredient_that_is_a_variant_carries_its_templates_allergens"),
-    ("a clean check writes no record", S, "        if not rows:                    # nothing to show: no record is written\n",
+    ("a clean check writes no record", S, "        if not rows:                    # nothing to show: no record is made for it\n",
      "        if False:\n", T + "test_a4_a_dish_naming_them_all_writes_nothing_and_says_so"),
     # the folds of the Tier-S review
     ("a lost answer keeps the stamp", S, "            unknown = e.code is None or e.code >= 500", "            unknown = False",
@@ -235,7 +291,7 @@ CANARIES = [
      O + "test_o8_a_return_after_the_hand_over_gives_back_the_sale_not_the_food"),
     ("a hold follows its dish onto the hand-over", B, 'row_of.get((ln.get("parent"), under)) or under', "under",
      O + "test_o10_a_hold_on_an_order_leaves_its_ingredient_out_at_the_hand_over"),
-    ("what was issued at the order is not issued again", S, "            early = self._taken_at_the_order(door, sales, lines)\n",
+    ("what was issued at the order is not issued again", S, "            early = self._taken_at_the_order(door, sales, lines, went[\"left\"])\n",
      "            early = set()\n", O + "test_p1_an_order_issued_when_it_was_placed_is_not_issued_again"),
     ("the orders a change replaced are read back to the first", S, '            todo = {r[PREVIOUS] for r in found} - set(order_of)\n',
      "            todo = set()\n", O + "test_p2_an_order_changed_after_its_issue_takes_only_what_is_more"),
@@ -298,10 +354,11 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
 
 
 if __name__ == "__main__":
-    bad = 0
-    for c in CANARIES:
-        verdict, last = run(*c)
-        bad += verdict != "RED"
-        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    bad, only = 0, sys.argv[1:]             # words of the canaries to run alone; none: every one
+    CANARIES = [c for c in CANARIES if not only or any(w in c[0] for w in only)]
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:      # each works in a folder of its own
+        for c, (verdict, last) in zip(CANARIES, pool.map(lambda c: run(*c), CANARIES)):
+            bad += verdict != "RED"
+            print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
     print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
     sys.exit(1 if bad else 0)
