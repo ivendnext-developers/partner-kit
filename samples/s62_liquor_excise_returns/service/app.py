@@ -19,6 +19,10 @@ entries' purpose (``exr.work_out``), the time and name lists ``CHUNK_BYTES`` of 
 return's ``modified`` as read, so a press never writes over someone's edit. A press reads for at most ``BUDGET_S``
 seconds; past it, it writes nothing and the site says the press did not answer in time.
 
+**A step the retailer added before *Filed*** (*Area manager checked*): the return is worked out in *Draft* only, and *Check and
+file* files it from the state the retailer's own step leads to. There it changes no figure: other figures than the ones that
+were checked send the return back to *Draft*. A return moved on after *Filed* stays filed, by its mark (``exr.finished``).
+
 **What is filed is what the stock ledger says at that moment.** *Check and file* works the return out as *Work out the
 return* does. The same figures: it writes them with a hidden mark (``checked_move``), then takes the step to *Filed*, a
 workflow step only the app's own role has and only on a return that carries the mark. Other figures (a late receipt, a
@@ -89,11 +93,20 @@ CHANGED = "The return was changed while this press read it. Open it again and pr
 GONE = "This return was not found. Open it again from the list."
 NOT_DRAFT = "Only a draft return can be worked out. This one is filed or dropped: make a new return for a correction."
 NO_STORE = "Choose the company, the store and the period first, then save the return."
-NOT_DRAFT_FILE = "Only a draft return can be filed. This one is filed or dropped already: nothing more to do if it is Filed."
+NOT_DRAFT_FILE = "This return is filed or dropped already: nothing more to do if it was filed."
 TWICE = ("Another press of Check and file came first. Reload the page to see the return: nothing more to do if it is "
          "Filed.")
-OWN_STEPS = ("The figures are up to date, but your own workflow for returns does not let this button file it. Take its next "
-             "step under Actions.")
+OWN_STEPS = ("Not filed yet: the figures are up to date, and your own workflow has a step before Filed. Have it taken "
+             "under Actions, then press Check and file again.")
+# a state the retailer added before Filed: the figures are worked out in Draft only, so none changes behind the person who
+# checked them
+WAITING = ("This return is at {}. To work it out again, have it sent back to Draft first (a step in Actions).")
+WAITS_EMPTY = ("Not filed: this return was never worked out. It is at {}: have it sent back to Draft (a step in Actions), then press "
+               "Work out the return.")
+WAITS_CHANGED = ("Not filed: the figures changed since they were checked. Have the return sent back to Draft (a step in "
+                 "Actions) and worked out again. ")
+NO_WAY = ("Not filed: the figures are up to date. If your workflow has another step before Filed, have it taken under Actions, "
+          "then press Check and file again. If it has none, ask your administrator to start the File step at {}.")
 EMPTY_STORE = ("This store has no stock movements up to the end of the period, so there is nothing to return. Check that "
                "the store is a warehouse that holds stock (not a group of warehouses), and that the app's user has no User "
                "Permission that limits what it reads. Nothing was written.")
@@ -344,6 +357,14 @@ class Service:
         lines, words, missing = got
         body, out = self.written(r, lines, words, user), exr.left_out(missing)
         diffs = exr.differences(r.get("lines") or [], lines)
+        state = r.get("workflow_state") or exr.DRAFT
+        if state != exr.DRAFT:          # checked by the retailer's own step: filed as checked, or sent back; no figure changes
+            if not r.get("worked_out_at"):
+                return _warning(WAITS_EMPTY.format(exr.state_words(state)))
+            if diffs:
+                return _warning(WAITS_CHANGED + exr.changed_words(diffs, r["unit"], exr.MOST - len(WAITS_CHANGED)))
+            kept = r.get("summary") == words and exr.codes_of(r.get("lines") or []) == exr.codes_of(lines)
+            body = {k: body[k] for k in (("modified",) if kept else ("modified", "lines", "summary"))}
         if not r.get("worked_out_at") or diffs:
             door.update(exr.RETURN, r["name"], body)
             if not r.get("worked_out_at"):
@@ -355,7 +376,7 @@ class Service:
             self.move(door, r["name"], body, t0)
         except TenantError as e:
             if e.kind in NO_STEP:       # the retailer's administrator changed the workflow: their step files it
-                return _warning(OWN_STEPS, refresh=True)
+                return _warning(OWN_STEPS if state == exr.DRAFT else NO_WAY.format(exr.state_words(state)), refresh=True)
             raise
         same = "still matches the stock records" if lines else "still has nothing to return"
         return exr.message(f"Checked: {r['name']} {same}. It is now Filed and locked. {out}Print it for your authority, then "
@@ -369,7 +390,7 @@ class Service:
             return max(min(ANSWER_S - (self.clock() - t0), SAVE_S), 1.0)
         try:
             marked = door.update(exr.RETURN, name, {**body, "checked_move": exr.FILE_MOVE}, timeout=rest())
-            door.update(exr.RETURN, name, {"workflow_state": exr.FILED, "checked_move": None,
+            door.update(exr.RETURN, name, {"workflow_state": exr.FILED, "checked_move": None, exr.MARK: exr.FILED_AS,
                                            "modified": marked.get("modified")}, timeout=rest())
         except TenantError as e:
             if e.kind != STALE:         # a save meanwhile: a person is the last saver, and Work out writes no mark
@@ -384,7 +405,7 @@ class Service:
         if sub == FILE:
             r = door.doc(exr.RETURN, name, timeout=1.0)
             ours = str(r.get("modified_by") or "").lower().endswith(APP_USERS)
-            if r.get("workflow_state") == exr.FILED or (r.get("checked_move") and ours):
+            if exr.finished(r) or (r.get("checked_move") and ours):
                 return exr.message(TWICE, "info", refresh=True)
         return _warning(CHANGED)
 
@@ -396,8 +417,10 @@ class Service:
             if e.code == 404:
                 return _warning(GONE)
             raise
-        if (r.get("workflow_state") or exr.DRAFT) != exr.DRAFT:
+        if exr.finished(r):
             return _warning(NOT_DRAFT_FILE if sub == FILE else NOT_DRAFT, refresh=True)
+        if sub == WORK and (r.get("workflow_state") or exr.DRAFT) != exr.DRAFT:
+            return _warning(WAITING.format(exr.state_words(r["workflow_state"])), refresh=True)
         if not r.get("store") or not r.get("company"):
             return _warning(NO_STORE)
         if r.get("unit") not in exr.UNITS:

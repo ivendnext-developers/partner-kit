@@ -3,9 +3,9 @@
  "app": "pp_exr",
  "prefix": "PP EXR",
  "title": "Liquor excise returns",
- "version": "0.3.0",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "A liquor retailer's excise return figures from its own stock: per store and period, the volume and the volume of pure alcohol per duty class, kept as filed. A duty class (PP EXR Duty Class) holds its name and the authority's code; three fields on Item give an item's duty class, its millilitres per stock unit and its strength (alcohol by volume). A return (PP EXR Return) for one company, one store (a warehouse), a period and a unit (Litres or US gallons) has a Desk button while it is a draft: Work out the return (Stock User, Stock Manager) has the service read, from the store's stock ledger, each item's balance at the end of the day before From and at the end of To, and the period's movements, and write twelve lines per duty class: opening stock, received from suppliers, transferred in, returned by customers, other in, sold, transferred out, returned to suppliers, written off, other out, the count difference and closing stock, each in units, volume and pure alcohol. A return's company, store, period and unit are set once, so the lines the service writes are always of that period. A second button, Check and file (Stock Manager), has the service work the return out again: the same figures are filed at that press; other figures (a late receipt, a count or a till day posted since) are written, the return stays a draft and the answer gives both, so what is filed is what the stock ledger says at that moment. The service reads the store's till closings and their till profiles (POS Closing Entry, POS Profile) for one reason: to be sure the last day's sales are in. While a closing dated in the period has not posted, Work out the return says the figures are not final and Check and file waits. Only the service takes the workflow's File step; Drop (Stock User) puts aside a draft not wanted; a save rule keeps a filed or dropped return's figures as they were; the filing date and reference stay for the manager to fill. The Excise return worksheet prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on Stock Ledger Entry, Stock Entry, Item, POS Closing Entry, POS Profile and Retail Save Rule (the press refuses while the lock is off); the feed is on from the install. No customer, price or money leaves the site: the service reads stock quantities, entries' purposes, items, the state and day of till closings, and the lock rule's state. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "A liquor retailer's excise return figures from its own stock: per store and period, the volume and the volume of pure alcohol per duty class, kept as filed. A duty class holds its name and the authority's code; three fields on Item give an item's duty class, its millilitres per stock unit and its strength (alcohol by volume). A return for one company, one store (a warehouse), a period and a unit (Litres or US gallons) has a Desk button: Work out the return (Stock User, Stock Manager), on a draft, has the service read, from the store's stock ledger, each item's balance at the end of the day before From and at the end of To, and the period's movements, and write twelve lines per duty class: opening stock, received from suppliers, transferred in, returned by customers, other in, sold, transferred out, returned to suppliers, written off, other out, the count difference and closing stock, each in units, volume and pure alcohol. A return's company, store, period and unit are set once, so the lines the service writes are always of that period. A second button, Check and file (Stock Manager), has the service work the return out again: the same figures are filed at that press; other figures (a late receipt, a count or a till day posted since) are written, the return stays a draft and the answer gives both, so what is filed is what the stock ledger says at that moment. The service reads the store's till closings and their till profiles (POS Closing Entry, POS Profile) for one reason: to be sure the last day's sales are in. While a closing dated in the period has not posted, Work out the return says the figures are not final and Check and file waits. The steps are the retailer's to change: with a step of their own before Filed (an area manager's check), Check and file files from that step, never round it, and files nothing whose figures changed since they were checked; a return moved on after Filed stays filed. Only the service takes the workflow's File step; Drop (Stock User) puts aside a draft not wanted; a save rule keeps a filed or dropped return's figures as they were; the filing date and reference stay for the manager to fill. The Excise return worksheet prints the lines under the retailer's letter head. The install makes the role and the app's own user and, from role_rights, gives the role read on Stock Ledger Entry, Stock Entry, Item, POS Closing Entry, POS Profile and Retail Save Rule (the press refuses while the lock is off); the feed is on from the install. No customer, price or money leaves the site: the service reads stock quantities, entries' purposes, items, the state and day of till closings, and the lock rule's state. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/exr/work",
   "https://host.docker.internal:8125/exr/file"
@@ -331,6 +331,15 @@
      "description": "Written by the app's service after its check, just before it moves the return to Filed. The app's own step needs it."
     },
     {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written as the return is filed, so it stays filed in any later step of your own. On such a step: Update Field finished_as, Update Value Filed."
+    },
+    {
      "fieldname": "filing_section",
      "fieldtype": "Section Break",
      "label": "Filing"
@@ -547,7 +556,7 @@
    "name": "PP EXR Excise return worksheet",
    "doc_type": "PP EXR Return",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if state.endswith(\" Dropped\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Dropped: this return was not filed.\") }}</p>\n{% elif not state.endswith(\" Filed\") %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Draft: not filed yet.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Excise return\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.store }} &middot; {{ doc.get_formatted(\"from_date\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"to_date\") }} &middot; {{ _(\"Volumes in\") }} {{ _(doc.unit) }}</p>\n{% if state.endswith(\" Filed\") and doc.filed_on %}<p style=\"margin: 0;\">{{ _(\"Filed on\") }} {{ doc.get_formatted(\"filed_on\") }}{% if doc.filing_reference %} &middot; {{ doc.filing_reference }}{% endif %}</p>{% endif %}\n{% for g in doc.lines|groupby(\"duty_class\") %}\n<h3 style=\"margin: 12px 0 2px;\">{{ g.grouper }}{% if g.list[0].return_code %} &middot; {{ g.list[0].return_code }}{% endif %}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Movement\") }}</th><th style=\"text-align: end;\">{{ _(\"Units\") }}</th><th style=\"text-align: end;\">{{ _(\"Volume\") }}</th><th style=\"text-align: end;\">{{ _(\"Pure alcohol\") }}</th></tr>\n{% for r in g.list %}<tr{% if r.movement in (\"Opening stock\", \"Closing stock\") %} style=\"font-weight: bold;\"{% endif %}><td>{{ _(r.movement) }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"units\") }}</td><td style=\"text-align: end;\">{{ \"%.3f\"|format(r.volume or 0) }}</td><td style=\"text-align: end;\">{{ \"%.3f\"|format(r.pure_alcohol or 0) }}</td></tr>\n{% endfor %}</table>\n{% else %}<p style=\"margin: 8px 0 0;\">{% if doc.worked_out_at %}{{ _(\"Nothing to return.\") }}{% else %}{{ _(\"No lines: press Work out the return.\") }}{% endif %}</p>\n{% endfor %}\n{% if doc.summary %}<p style=\"margin: 8px 0 0;\">{{ doc.summary }}</p>{% endif %}\n<p style=\"margin: 8px 0 0; font-size: 9pt;\">{{ _(\"Worked out from the store's stock ledger by\") }} {{ doc.worked_out_by or \"\" }}{% if doc.worked_out_at %}, {{ doc.worked_out_at }}{% endif %}. {{ _(\"Out lines are shown as positive figures; a count difference carries its sign. Pure alcohol is the volume times each item's strength.\") }}</p>\n</div>"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"PP EXR Draft\" %}\n{% set ended = doc.finished_as or {\"PP EXR Filed\": \"Filed\", \"PP EXR Dropped\": \"Dropped\"}.get(state, \"\") %}\n{% if ended == \"Dropped\" %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Dropped: this return was not filed.\") }}</p>\n{% elif ended != \"Filed\" %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Draft: not filed yet.\") if state == \"PP EXR Draft\" else _(\"Not filed yet.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Excise return\") }} {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.store }} &middot; {{ doc.get_formatted(\"from_date\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"to_date\") }} &middot; {{ _(\"Volumes in\") }} {{ _(doc.unit) }}</p>\n{% if ended == \"Filed\" and doc.filed_on %}<p style=\"margin: 0;\">{{ _(\"Filed on\") }} {{ doc.get_formatted(\"filed_on\") }}{% if doc.filing_reference %} &middot; {{ doc.filing_reference }}{% endif %}</p>{% endif %}\n{% for g in doc.lines|groupby(\"duty_class\") %}\n<h3 style=\"margin: 12px 0 2px;\">{{ g.grouper }}{% if g.list[0].return_code %} &middot; {{ g.list[0].return_code }}{% endif %}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Movement\") }}</th><th style=\"text-align: end;\">{{ _(\"Units\") }}</th><th style=\"text-align: end;\">{{ _(\"Volume\") }}</th><th style=\"text-align: end;\">{{ _(\"Pure alcohol\") }}</th></tr>\n{% for r in g.list %}<tr{% if r.movement in (\"Opening stock\", \"Closing stock\") %} style=\"font-weight: bold;\"{% endif %}><td>{{ _(r.movement) }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"units\") }}</td><td style=\"text-align: end;\">{{ \"%.3f\"|format(r.volume or 0) }}</td><td style=\"text-align: end;\">{{ \"%.3f\"|format(r.pure_alcohol or 0) }}</td></tr>\n{% endfor %}</table>\n{% else %}<p style=\"margin: 8px 0 0;\">{% if doc.worked_out_at %}{{ _(\"Nothing to return.\") }}{% else %}{{ _(\"No lines: press Work out the return.\") }}{% endif %}</p>\n{% endfor %}\n{% if doc.summary %}<p style=\"margin: 8px 0 0;\">{{ doc.summary }}</p>{% endif %}\n<p style=\"margin: 8px 0 0; font-size: 9pt;\">{{ _(\"Worked out from the store's stock ledger by\") }} {{ doc.worked_out_by or \"\" }}{% if doc.worked_out_at %}, {{ doc.worked_out_at }}{% endif %}. {{ _(\"Out lines are shown as positive figures; a count difference carries its sign. Pure alcohol is the volume times each item's strength.\") }}</p>\n</div>"
   }
  ],
  "property_setters": [
@@ -605,8 +614,17 @@
    "conditions": [
     {
      "field": "workflow_state",
-     "operator": "=",
-     "value": "PP EXR Draft"
+     "operator": "!=",
+     "value": "PP EXR Filed"
+    },
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP EXR Dropped"
+    },
+    {
+     "field": "finished_as",
+     "operator": "is not set"
     }
    ],
    "confirm_text": "Replace this return's lines with the figures from the store's stock ledger now?"
@@ -625,8 +643,17 @@
    "conditions": [
     {
      "field": "workflow_state",
-     "operator": "=",
-     "value": "PP EXR Draft"
+     "operator": "!=",
+     "value": "PP EXR Filed"
+    },
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP EXR Dropped"
+    },
+    {
+     "field": "finished_as",
+     "operator": "is not set"
     }
    ]
   }
@@ -679,6 +706,7 @@
   {
    "language": "en",
    "words": {
+    "PP EXR": "Liquor excise returns",
     "PP EXR Duty Class": "Duty class",
     "PP EXR Return Line": "Excise return line",
     "PP EXR Return": "Excise return",

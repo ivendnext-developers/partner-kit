@@ -22,6 +22,7 @@ What a partner usually changes:
 - **The duty:** a rate per class or strength band, worked out from these volumes in `exr.py`.
 - **More goods:** tobacco by stick or weight, or sweetened drinks by liter, in place of the item's `pp_exr_ml` and `pp_exr_abv`.
 - **The period:** a return per month for every store at once, made by one press.
+- **The steps:** a check before a return is filed, or a state after it: the retailer's administrator adds either in the workflow's form ([the clicks](../../recipes/liquor_excise_returns.md#when-the-retailer-changes-the-steps)).
 - **The record types' names:** `EXR_PREFIX` for the service.
 
 More: the [recipe](../../recipes/liquor_excise_returns.md).
@@ -51,6 +52,13 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.0
+
+- **A retailer's own step before *Filed*.** An administrator can add one, for example *Area manager checked*. Until 1.2 a return that waited there could never be filed: only **Check and file** files a return, and the button was on a draft alone. Now the button files the return from the state that the retailer's own step leads to, and on a draft it says that another step comes first.
+- **What was checked is what is filed.** A late receipt, a count or a till day booked while the return waits holds the filing. The answer gives both figures and nothing is written: the return goes back to *Draft*, is worked out and checked again. **Work out the return** works on a draft only, and says so elsewhere.
+- **A step after *Filed*** leaves the return filed, by a hidden mark (`finished_as`) that the service writes as it files. The worksheet of a return that waits says *Not filed yet*, and that of one moved on no longer says *Draft*.
+- The workflow, the two services, the lock and the app's rights are as they were in 1.2.0, so an update from it keeps the retailer's steps and a return that waits at one. **Check and file** files it once the workflow's *File* row starts at that step: the administrator moves the row ([step 4](../../recipes/liquor_excise_returns.md#when-the-retailer-changes-the-steps)), which the recipe of 1.2 said to leave alone. An update from 1.1.2 or earlier writes the workflow again on release 26.12.0: send waiting returns back to *Draft* first and add your steps after. The buttons change with the update, not before it. Desk's side menu for the app is headed *Liquor excise returns*, not by its prefix. A return that was already moved past *Filed* before the update has no mark: it stays filed, so do not press its buttons or send it back. Manifest 0.4.0. The change test is `tests/test_retailer_steps.py`.
 
 ### 1.2.0
 

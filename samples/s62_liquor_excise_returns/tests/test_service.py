@@ -540,7 +540,7 @@ class FileTest(Presses):
 
     def test_f12_a_workflow_the_retailer_changed_leaves_the_right_figures_and_says_whose_step_is_next(self):
         self.worked()
-        self.s.own_workflow = True
+        self.s.flow = []
         self.assertEqual(self.press(), (app.OWN_STEPS, "warning"))
         self.assertEqual((self.ret()["workflow_state"], self.ret()["checked_move"]), (exr.DRAFT, None))
 

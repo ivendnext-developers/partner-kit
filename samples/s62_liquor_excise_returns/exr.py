@@ -39,6 +39,9 @@ FIELD = "pp_exr_"                       # the prefix of the three fields on Item
 DRAFT, FILED, DROPPED = "PP EXR Draft", "PP EXR Filed", "PP EXR Dropped"
 LOCK_RULE = "PP EXR return locked once filed"
 FILE_MOVE = "File"                      # the hidden mark the service leaves on a return it checked, for the step to Filed
+MARK, FILED_AS = "finished_as", "Filed"   # 1.3: what a finished return finished as, whatever state it went on to since. The
+                                        # service writes it with its own step: the site writes a state's Update Field only
+                                        # for a step taken in Actions
 SKEW_S = 300                            # a request stamped further than this from our clock is refused (a replay window)
 MOST_DAYS = 366                         # one return covers at most a year
 GALLON = Decimal("3.785411784")         # litres in a US gallon
@@ -96,6 +99,17 @@ def return_of(body: dict) -> tuple[str, str]:
         raise ValueError("not a return")
     user = ctx.get("user")
     return rec["name"], user if isinstance(user, str) else ""
+
+
+def finished(r: dict) -> bool:
+    """A return is finished once it was filed or dropped, whatever state the retailer moved it on to since. Every other state,
+    one the retailer added before *Filed* too, is a return still to be filed."""
+    return r.get("workflow_state") in (FILED, DROPPED) or bool(r.get(MARK))
+
+
+def state_words(state) -> str:
+    """A state as Desk shows it: the app's own without its prefix, the retailer's as they named it."""
+    return _fit(str(state or "").removeprefix(PREFIX + " "), 40)
 
 
 def number(v) -> Decimal | None:
@@ -254,6 +268,11 @@ def _round(v: Decimal) -> Decimal:
 def as_written(lines: list[dict]) -> list[dict]:
     """The lines as the record API takes them (numbers as floats: each is exact to the 3 places it shows)."""
     return [{k: float(v) if isinstance(v, Decimal) else v for k, v in ln.items()} for ln in lines]
+
+
+def codes_of(rows: list[dict]) -> list[str]:
+    """Each line's authority's code: one filled in while a return waits prints on it, and is no figure to check again."""
+    return [r.get("return_code") or "" for r in rows]
 
 
 def differences(have: list[dict], lines: list[dict]) -> list[tuple[str, str, dict, dict]]:
