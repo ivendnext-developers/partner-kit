@@ -41,6 +41,10 @@ More: the [recipe](../../recipes/store_groups.md).
 1. In Desk, open **Store Group** (search for *Store Group*), make a group and add its stores. Whoever can pick a store on a promotion can pick one here. On release 26.12.0 a person whose only role is *Retail Manager* cannot (*Insufficient Permission for Warehouse*): give them a role that reads stores too, such as *Retail Cashier*.
 2. On a promotion or a coupon, under **Applicability**, pick its **Store groups**, add one of their stores to *Applicable Source* (iVendNext wants at least one), and save.
 
+![A promotion that names the group Coast stores: its three stores, each with Group's store filled, and one store a person typed](screenshots/01_promotion.png)
+
+![The store group: its three stores](screenshots/02_store_group.png)
+
 What the app's role may do, and no more: read and write its own store groups, promotions and coupons. The right covers the whole promotion; the service asks only for its dates, its groups and its store rows, and saves only the store rows.
 
 ## Run it

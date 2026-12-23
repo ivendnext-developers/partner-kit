@@ -8,7 +8,9 @@ A promotion (*Promotion Bonus Buys Master*) and a coupon (*Coupon*) list their s
 
 ## A store group
 
-1. A record type of your own, *Store Group*: a name, a table of stores, and a read-only text, *Could not update*. Make the table required. Leave `ignore_user_permissions` off its store link, so a manager who sees only her own stores cannot open, or change, a group that holds others.
+1. A record type of your own, *Store Group*: a name, a table of stores, and a read-only text, *Could not update*. Make the table required. Leave `ignore_user_permissions` off its store link, so a manager who sees only some stores cannot open, or change, a group that holds others.
+
+   ![A store group on our test bench: its three stores](../samples/s84_store_groups/screenshots/02_store_group.png)
 2. On the promotion and on the coupon, a multi-select (`Table MultiSelect`) of store groups. Its row type is a child table of your own whose link is **shown in the list**, or Desk drops the rows at the save. Desk's list then offers *Store group* in its **Filter**: that is how a person sees which promotions a group reaches.
 3. On the two row tables, one more link to the store: **the mark**. Set `ignore_user_permissions` on this one, or a manager with a store limit could be stopped by it.
 4. One event feed that follows all three record types from your first version: an update cannot add one.
@@ -17,6 +19,8 @@ A promotion (*Promotion Bonus Buys Master*) and a coupon (*Coupon*) list their s
 ## The mark, instead of a list of your own
 
 Your service has to tell its rows from a person's. Keep that on the row itself, not in your own store: put the row's own store in the mark. **A row counts as yours only while its mark equals its store.** Then a row that a person retypes becomes theirs, a promotion made with **Duplicate** brings its marks with it, and a renamed store changes both links together. Your service can lose everything it knows and still be right at its next pass.
+
+![A promotion that names a store group, on our test bench: three rows follow the group, and the fourth is a person's](../samples/s84_store_groups/screenshots/01_promotion.png)
 
 ## Read and save without receiving the record
 
