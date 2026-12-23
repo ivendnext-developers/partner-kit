@@ -121,7 +121,7 @@ class Combine(Base):
         lines = self.out.splitlines()
         self.assertRegex(lines[0], r"^Made\. 2 samples, 1 app\. CHECK GREEN · (\d+) tests run, \1 passed\.$")
         self.assertGreater(int(re.search(r"(\d+) tests run", lines[0]).group(1)), 200)   # both samples' own tests ran
-        self.assertEqual(lines[1], "What is in it: Till guard rules (tgr): a check at Pay, a capture on scan; Customer-owned "
+        self.assertEqual(lines[1], "What is in it: Till guard rules (tgr): a check at Pay, a capture on scan; Cash-back "
                                    "loyalty (lyl): members, cash back, a till key, a wallet. One service, one feed, one app "
                                    "user.")
         self.assertEqual(self.app.name, "acme_hk")

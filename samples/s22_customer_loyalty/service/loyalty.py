@@ -80,7 +80,8 @@ class Settings:
         self.return_days = int(raw.get("return_days") or 0)
         self.window_days = int(raw.get("tier_window_days") or 365)
         self.default_plan = raw.get("default_plan")
-        self.walk_in = {x.strip() for x in (raw.get("walk_in_customers") or "").splitlines() if x.strip()}
+        self.walk_in = [" ".join(x.split()) for x in (raw.get("walk_in_customers") or "").splitlines() if x.strip()]
+        self._walk_in = {x.casefold() for x in self.walk_in}
         self.plans = {p["name"]: p for p in plans}
         self.tier_groups = {p["customer_group"] for p in plans if p.get("customer_group")}
         # the wallet: the cash back as a payment at the till (service/wallet.py)
@@ -98,6 +99,11 @@ class Settings:
                                                     "discount_percent", "cash_back_percent"], order_by="rank asc")
         return cls(t.get(SETTINGS, "Default") or {}, plans)
 
+    def is_walk_in(self, customer: str) -> bool:
+        """Named in the settings, in any letter case and spacing: the shop itself takes *Walk-in customer* and *Walk-in Customer* for
+        one customer."""
+        return " ".join(customer.split()).casefold() in self._walk_in
+
     def plan(self, name) -> dict:
         return self.plans.get(name) or {}
 
@@ -107,14 +113,14 @@ class Settings:
 
 def enrol(t, s: Settings, customer: str, today: str) -> str:
     """A new customer joins the default plan and its customer group (the group is what the till's promotion reads)."""
-    if not customer or customer in s.walk_in or not s.default_plan:
+    if not customer or s.is_walk_in(customer) or not s.default_plan:
         return "skipped"
     c = t.get("Customer", customer)
     if not c:
         return "no such customer"
     doc = {"doctype": MEMBER, "customer": customer, "plan": s.default_plan, "status": "Active", "enrolled_on": today}
     if c.get("customer_group") and c["customer_group"] not in s.tier_groups:
-        doc["group_before"] = c["customer_group"]            # for a walk-in customer named too late (_leave)
+        doc["group_before"] = c["customer_group"]            # for a walk-in customer named too late (_walk_ins)
     made = insert_once(t, doc)
     group = s.plan(s.default_plan).get("customer_group")
     if group and c.get("customer_group") not in s.tier_groups:
@@ -127,7 +133,7 @@ def enrol(t, s: Settings, customer: str, today: str) -> str:
 
 
 def member(t, s: Settings, customer: str, today: str) -> dict | None:
-    if not customer or customer in s.walk_in:
+    if not customer or s.is_walk_in(customer):
         return None
     m = t.get(MEMBER, customer)
     if m is None and enrol(t, s, customer, today) != "skipped":
@@ -546,7 +552,7 @@ def credit_due(t, s: Settings, today: str) -> list[str]:
     done = []
     for r in t.list(LEDGER, [["entry_type", "=", "Earn"], ["status", "=", "Pending"], ["credit_on", "<=", today]],
                     ["name", "against_sale", "customer"]):
-        if r["customer"] in s.walk_in:                       # nobody's: what it earned before it was named stays as it is
+        if s.is_walk_in(r["customer"]):                      # nobody's: what it earned before it was named stays as it is
             continue
         _settle_pending(t, r["against_sale"], NOTE if r["name"].startswith(NOTE + ":") else SALE)      # a return whose own settle was lost is netted before the credit
         r = t.get(LEDGER, r["name"]) or {}
@@ -571,29 +577,51 @@ def tier_for(s: Settings, spent) -> str | None:
     return best
 
 
-def _leave(t, s: Settings, m: dict) -> dict:
-    """A walk-in customer that joined before it was named in the settings: made Inactive, once, so no plan moves its group again,
-    and every anonymous sale stays at the price everyone pays. Its group goes back only when the member record says which one it
-    had (it does from 1.6.0 on); if not, a person puts it back, and it stays."""
-    before = (t.get(MEMBER, m["name"]) or {}).get("group_before")
-    on_a_plan = (t.get("Customer", m["customer"]) or {}).get("customer_group") in s.tier_groups
-    if on_a_plan and before:
+def _walk_ins(t, s: Settings) -> tuple[set, list[dict]]:
+    """Every member that the settings name as a walk-in customer, whatever its status: ``(their names, what was done)``. While its
+    customer group is a plan's (one switched off counts too: its promotion may still run), it leaves that group: for the one it had
+    before it joined, when the member record says which (from 1.6.0 on) and the shop still takes it, else for the group of the plan
+    with no spend, until a person puts its own back. A group that is no plan's is left as it is. The member is made Inactive, so a
+    name lost from the list moves nobody up again."""
+    named = {r["name"] for some in without_till.parts(s.walk_in) for r in t.list(MEMBER, [["name", "in", some]], ["name"])}
+    groups = {p["customer_group"] for p in t.list(PLAN, [], ["customer_group"]) if p.get("customer_group")} if named else set()
+    first, done = s.plan(tier_for(s, 0) or s.default_plan).get("customer_group"), []
+    for name in sorted(named):
         try:
-            t.update("Customer", m["customer"], {"customer_group": before})
-        except ShopError as e:           # the shop refuses it: still Active, so the next night tries again
-            return {"customer": m["customer"], "refused": e.status}
-    t.update(MEMBER, m["name"], {"status": "Inactive"})
-    return {"customer": m["customer"],
-            "walk_in": "nothing to put back" if not on_a_plan else "group put back" if before else "put its group back by hand"}
+            m = t.get(MEMBER, name) or {}
+            now, before = (t.get("Customer", name) or {}).get("customer_group"), m.get("group_before")
+            if now in groups:
+                if before and before not in groups and _takes_group(t, name, before):
+                    done.append({"customer": name, "walk_in": "group put back"})
+                else:
+                    if first and first != now:
+                        t.update("Customer", name, {"customer_group": first})
+                    done.append({"customer": name, "walk_in": "put its group back by hand"})
+            if m.get("status") == "Active":
+                t.update(MEMBER, name, {"status": "Inactive"})
+                done.append({"customer": name, "walk_in": "taken off the plans"})
+        except ShopError as e:           # the shop refuses this one: the next night tries again, the others go on
+            done.append({"customer": name, "refused": e.status})
+    return named, done
+
+
+def _takes_group(t, customer: str, group: str) -> bool:
+    """False when the shop refuses the customer in this group (417: renamed or deleted since)."""
+    try:
+        t.update("Customer", customer, {"customer_group": group})
+        return True
+    except ShopError as e:
+        if e.status != 417:
+            raise
+        return False
 
 
 def evaluate_tiers(t, s: Settings, today: str) -> list[dict]:
     """Upgrade or drop each member to what the spend window's spend reaches, by moving the customer's group first:
     the plan moves only once the group has, so the till key's plan and the till's promotion never disagree."""
-    moved = []
+    walk_ins, moved = _walk_ins(t, s)                       # first: every anonymous sale of a store is priced by its walk-in customer's group
     for m in t.list(MEMBER, [["status", "=", "Active"]], ["name", "customer", "plan"]):
-        if m["customer"] in s.walk_in:
-            moved.append(_leave(t, s, m))
+        if m["name"] in walk_ins:
             continue
         target = tier_for(s, spend(t, s, m["customer"], today)) or s.default_plan
         group = s.plan(target).get("customer_group")

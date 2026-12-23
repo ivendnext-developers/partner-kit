@@ -415,30 +415,75 @@ class WalkInNamedLate(unittest.TestCase):
     def group(self, c="W1"):
         return self.t.db["Customer"][c]["customer_group"]
 
+    def said(self, night):
+        return [r.get("walk_in") or r.get("refused") for r in night["moved"] if r["customer"] == "W1"]
+
+    def member(self, c="W1"):
+        return self.t.db["PP LYL Member"][c]
+
     def test_it_leaves_the_plans_and_gets_its_own_group_back(self):
-        self.assertEqual(self.group(), "PP LYL Bronze")
+        self.night()
+        self.assertEqual(self.group(), "PP LYL Gold")                                  # on the store's own sales
         self.named("W1")
-        self.assertIn({"customer": "W1", "walk_in": "group put back"}, self.night()["moved"])
-        self.assertEqual((self.group(), self.t.db["PP LYL Member"]["W1"]["status"]), ("Individual", "Inactive"))
-        self.assertEqual(self.group("C1"), "PP LYL Gold")                              # the real member beside it moves as ever
-        self.assertEqual(self.night("2026-10-03")["moved"], [])                        # once: the next night finds nothing to do
+        self.assertEqual(self.said(self.night("2026-10-03")), ["group put back", "taken off the plans"])
+        self.assertEqual((self.group(), self.member()["status"]), ("Individual", "Inactive"))
+        self.assertEqual(self.group("C1"), "PP LYL Gold")                              # the real member beside it stays as it is
+        self.assertEqual(self.night("2026-10-04")["moved"], [])                        # the next night finds nothing to do
         self.assertEqual(self.group(), "Individual")
 
     def test_a_group_put_back_by_hand_stays(self):
         self.night()
-        self.assertEqual(self.group(), "PP LYL Gold")                                  # on the store's own sales
         self.named("W1")
         self.t.db["Customer"]["W1"]["customer_group"] = "Walk-ins"                     # the manager's own choice, not the old group
-        for today in ("2026-10-03", "2026-10-04"):
-            self.night(today)
-            self.assertEqual(self.group(), "Walk-ins")
+        self.assertEqual(self.said(self.night("2026-10-03")), ["taken off the plans"])
+        self.assertEqual(self.said(self.night("2026-10-04")), [])
+        self.assertEqual(self.group(), "Walk-ins")
 
-    def test_one_that_joined_before_this_version_waits_for_a_person(self):
-        del self.t.db["PP LYL Member"]["W1"]["group_before"]                           # the record does not say which group it had
+    def test_one_that_joined_before_this_version_drops_to_the_first_plan_and_waits_for_a_person(self):
+        self.night()
+        del self.member()["group_before"]                                              # the record does not say which group it had
         self.named("W1")
-        self.assertIn({"customer": "W1", "walk_in": "put its group back by hand"}, self.night()["moved"])
-        self.assertEqual(self.group(), "PP LYL Bronze")                                # never guessed, and never moved up
-        self.assertEqual(self.t.db["PP LYL Member"]["W1"]["status"], "Inactive")
+        self.assertEqual(self.said(self.night("2026-10-03")), ["put its group back by hand", "taken off the plans"])
+        self.assertEqual(self.group(), "PP LYL Bronze")                                # no more Gold's price; its own group is never guessed
+        self.assertEqual(self.said(self.night("2026-10-04")), ["put its group back by hand"])      # said until a person has
+        self.t.db["Customer"]["W1"]["customer_group"] = "Individual"
+        self.assertEqual(self.night("2026-10-05")["moved"], [])
+        self.assertEqual(self.group(), "Individual")
+
+    def test_one_a_person_had_already_set_inactive_leaves_its_plans_group_too(self):
+        self.night()
+        self.member()["status"] = "Inactive"                                           # the manager's first try: the price stayed Gold's
+        self.named("W1")
+        self.assertEqual(self.said(self.night("2026-10-03")), ["group put back"])
+        self.assertEqual(self.group(), "Individual")
+
+    def test_a_plan_switched_off_is_still_a_plan(self):
+        self.night()
+        self.t.db["PP LYL Plan"]["Gold"]["active"] = 0                                 # its promotion is a record of its own, and still on
+        self.named("W1")
+        self.night("2026-10-03")
+        self.assertEqual(self.group(), "Individual")
+
+    def test_an_old_group_the_shop_no_longer_takes(self):
+        self.night()
+        self.named("W1")
+        real = self.t.update
+
+        def update(dt, name, fields):
+            if fields.get("customer_group") == "Individual":
+                raise loyalty.ShopError(417, "Could not find Customer Group: Individual")
+            return real(dt, name, fields)
+        self.t.update = update
+        self.assertEqual(self.said(self.night("2026-10-03")), ["put its group back by hand", "taken off the plans"])
+        self.assertEqual(self.group(), "PP LYL Bronze")
+
+    def test_with_no_plan_to_join_the_first_plan_is_the_one_with_no_spend(self):
+        self.night()
+        del self.member()["group_before"]
+        self.t.db["PP LYL Settings"]["Default"]["default_plan"] = ""                    # the retailer has stopped new members
+        self.named("W1")
+        self.night("2026-10-03")
+        self.assertEqual(self.group(), "PP LYL Bronze")
 
     def test_its_cash_back_is_neither_credited_nor_taken(self):
         self.named("W1")
@@ -457,15 +502,48 @@ class WalkInNamedLate(unittest.TestCase):
         self.night("2026-10-21")
         self.assertEqual(self.group(), "PP LYL Gold")
 
-    def test_a_group_the_shop_refuses_is_tried_again_the_next_night(self):
-        self.named("W1")
-        real, self.t.update = self.t.update, lambda dt, name, fields: (_ for _ in ()).throw(loyalty.ShopError(417, "deleted")) \
-            if (dt, name) == ("Customer", "W1") else real(dt, name, fields)
-        self.assertIn({"customer": "W1", "refused": 417}, self.night()["moved"])
-        self.assertEqual(self.group("C1"), "PP LYL Gold")
-        self.t.update = real
-        self.night("2026-10-03")
-        self.assertEqual((self.group(), self.t.db["PP LYL Member"]["W1"]["status"]), ("Individual", "Inactive"))
+    def test_one_the_shop_refuses_stops_no_other_and_is_tried_again_the_next_night(self):
+        for status, broken in ((417, "Customer"), (403, "Customer"), (500, "PP LYL Member")):
+            with self.subTest(status=status, broken=broken):
+                self.setUp()
+                self.night()
+                self.named("W1")
+                real = self.t.update
+
+                def update(dt, name, fields, real=real, status=status, broken=broken):
+                    if (dt, name) == (broken, "W1"):
+                        raise loyalty.ShopError(status, "refused")
+                    return real(dt, name, fields)
+                self.t.update = update
+                sale(self.t, "R-C1", "C1", "-2700.00", is_return=1, return_against="S-C1")
+                loyalty.on_sale(self.t, loyalty.Settings.load(self.t), "R-C1", "2026-10-03")
+                self.assertIn(status, self.said(self.night("2026-10-03")))
+                self.assertEqual(self.group("C1"), "PP LYL Bronze")                    # the member after it still moves
+                self.assertEqual(self.group(), "PP LYL Gold" if broken == "Customer" else "Individual")      # the price first
+                self.t.update = real
+                self.night("2026-10-04")
+                self.assertEqual((self.group(), self.member()["status"]), ("Individual", "Inactive"))
+
+    def test_a_name_in_another_letter_case_or_spacing_is_the_same_customer(self):
+        self.t.put("Customer", "Walk-in Customer Leeds", customer_group="Individual")
+        self.named("  walk-in   customer LEEDS ")
+        s = loyalty.Settings.load(self.t)
+        self.assertEqual(loyalty.enrol(self.t, s, "Walk-in Customer Leeds", "2026-10-01"), "skipped")
+        self.named()
+        self.join("Walk-in Customer Leeds")
+        self.named("  walk-in   customer LEEDS ")
+        self.night()
+        self.assertEqual(self.group("Walk-in Customer Leeds"), "Individual")
+        self.assertIsNone(loyalty.member(self.t, loyalty.Settings.load(self.t), "Walk-in Customer Leeds", "2026-10-02"))
+
+    def test_the_stores_that_named_it_first_cost_one_read(self):
+        self.named(*[f"Walk-in {n}" for n in range(40)])
+        self.t.calls.clear()
+        reads = []
+        real = self.t.list
+        self.t.list = lambda dt, *a, **k: reads.append(dt) or real(dt, *a, **k)
+        self.assertEqual(loyalty._walk_ins(self.t, loyalty.Settings.load(self.t)), (set(), []))
+        self.assertEqual(reads.count("PP LYL Member"), 1)
 
     def test_a_group_the_customer_joined_with_is_kept_only_when_it_is_not_a_plans(self):
         self.t.put("Customer", "G1", customer_group="PP LYL Gold")                     # the retailer put it on a plan itself

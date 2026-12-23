@@ -219,7 +219,7 @@ class Worker(unittest.TestCase):
         log = io.StringIO()
         worker.pass_all(store, state, {}, now=datetime.datetime(2026, 12, 24, 3, 0, tzinfo=datetime.timezone.utc),
                         log=log, opener=lambda r: (t, self.Feed([])))
-        self.assertEqual(json.loads(log.getvalue().splitlines()[0])["walk_ins"], "1 put its group back by hand")
+        self.assertEqual(json.loads(log.getvalue().splitlines()[0])["walk_ins"], "1 put its group back by hand; 1 taken off the plans")
         self.assertNotIn("Till 9", log.getvalue())
 
     def test_a_stuck_shop_never_holds_up_another_and_is_not_run_twice(self):
