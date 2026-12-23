@@ -60,7 +60,9 @@ The step itself is the service's own. It writes the figures with a mark, then ta
 
 The service writes only a sheet in your first state, and never lists the open ones: a sheet at a state it doesn't know is left as it is. So the retailer can add *Area manager checked* before *Approved*, or *Paid* after it. A step of theirs goes after *Waiting for approval*, never before it: the button does not go round it, and says so. Each added state goes on the lock rule too (**From these workflow states on**), or its figures can be edited there; and a state after *Approved* needs the same *Update Field* and *Update Value*. [More on changed workflows](approvals.md#when-the-customers-administrator-changes-it).
 
-## A shift with no store
+## The shifts, and one with no store
+
+The hours are on **Retail Time Clock Entry**, one row a shift: `user`, `store`, `clock_in`, `clock_out`, `status`, `hours` and `needs_review`. A shift nobody ended has no hours, and the till marks one for review only when it closes a shift of more than 16 hours, so look for both.
 
 On release 27.1.0 someone who works in several stores and clocks in before choosing a till gets a shift with **no store**; the store is filled in when they open a till day. On 26.12.0 the clock takes their last store. Name such a shift on the sheet, and let the manager put the store in: don't guess it.
 
