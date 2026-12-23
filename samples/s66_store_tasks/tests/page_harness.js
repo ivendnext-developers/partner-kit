@@ -56,6 +56,7 @@ if (opts.case === "draw") {
   out.finish_hidden = $("finish").hidden;
   out.finish_words = $("finish-words").textContent;
   out.rows = rowsOut();
+  out.shut = els.rows.children.flatMap((li) => li.children.find((c) => c.className === "tsk-q-act").children.map((c) => !!c.disabled));
   P.drawRun(run);                            // the next draw: a message is said once
   out.rows_again = rowsOut();
 } else if (opts.case === "type") {
