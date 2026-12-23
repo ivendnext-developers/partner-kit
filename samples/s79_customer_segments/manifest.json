@@ -412,7 +412,7 @@
      "fieldtype": "Select",
      "label": "On the channel",
      "options": "\nEmail\nSMS\nWhatsApp\nPhone call\nPost\nApp notification\nData sharing",
-     "description": "The channel the list will be sent on: a customer is a member only if they gave consent on it. A customer who withdraws it leaves the list, a paused list too (that night).",
+     "description": "The channel the list will be sent on: a customer is a member only if they gave consent on it. A customer without it leaves the list, a paused list too (that night).",
      "depends_on": "eval:doc.consent_purpose"
     },
     {

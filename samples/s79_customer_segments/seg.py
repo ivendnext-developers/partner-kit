@@ -11,8 +11,8 @@ No personal attribute (a birth date, a gender) can be chosen. The segment moves 
 
   Draft     being written: the manager presses Count to see how many customers fit; it has no members.
   Active    the hourly pass keeps its *Segment member* records: one per customer who fits.
-  Paused    its members are kept as they are (a list that no longer changes), but for a customer who withdraws the
-            consent it asks for: they leave at the night's pass. A step the retailer adds is kept the same way.
+  Paused    its members are kept as they are (a list that no longer changes), but for a customer without the consent
+            it asks for: they leave at the night's pass. A step the retailer adds is kept the same way.
 
 Back to draft takes the members away, so the segment can be deleted. The site filters its own activity rows, so a
 segment's members and its Count are each one filtered read.
@@ -194,8 +194,8 @@ def plan_refresh(members: list, customers: dict, kept: set) -> tuple[list, list]
 
 
 def plan_withdrawn(members: list, name: str, yes: set | None) -> set:
-    """The names of a kept list's members whose customer's consent is no longer given (``yes`` as ``consented``
-    answers: None for everyone). Nothing else moves a list that is kept."""
+    """The names of a kept list's members whose customer's consent is not given (``yes`` as ``consented`` answers: None
+    for everyone): withdrawn, or never given for the purpose and channel the segment names that night."""
     return set() if yes is None else {m["name"] for m in members
                                       if m.get("segment") == name and m.get("customer") not in yes}
 

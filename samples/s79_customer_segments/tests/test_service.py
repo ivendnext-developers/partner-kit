@@ -167,6 +167,37 @@ class ServiceTest(unittest.TestCase):
         self.next_night()
         self.assertEqual((self.shop.members(s), self.shop.records[s]["note"]), (["C1", "C3"], ""))
 
+    def test_a_slow_answer_from_consent_is_asked_again_at_the_next_pass_not_the_next_night(self):
+        s = self.consent_list()
+        self.shop.consent("C2", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        self.shop.consent_slow = True
+        self.assertEqual(self.next_night()["night"], "1 still to write")
+        self.assertEqual((self.shop.members(s), self.shop.records[s]["note"]), (["C1", "C2", "C3"], ""))
+        self.shop.consent_slow = False
+        self.run_pass()                                              # an hour later, the same day
+        self.assertEqual((self.shop.members(s), self.shop.settings["worked_out_on"]), (["C1", "C3"], "2026-12-16"))
+
+    def test_a_member_the_site_will_not_delete_is_said_on_the_segment(self):
+        s = self.consent_list()
+        self.shop.consent("C2", "SMS", "Withdrawn", modified="2026-12-02 00:00:00")
+        stuck = next(n for n, r in self.shop.records.items() if r["_dt"] == seg.MEMBER and r["customer"] == "C2")
+        self.shop.refuse.add(stuck)
+        self.next_night()
+        self.assertIn("could not be taken off", self.shop.records[s]["note"])
+        self.shop.refuse.clear()
+        self.next_night()
+        self.assertEqual((self.shop.members(s), self.shop.records[s]["note"]), (["C1", "C3"], ""))
+
+    def test_a_paused_list_follows_the_channel_it_names_and_two_lists_of_one_purpose_ask_consent_once(self):
+        s, t = self.consent_list(), self.consent_list("Offers again")
+        self.shop.consent("C1", "Email")
+        for x in (s, t):
+            self.shop.records[x]["consent_channel"] = "Email"        # reused for another channel while it is paused
+        self.shop.calls.clear()
+        self.next_night()
+        self.assertEqual((self.shop.members(s), self.shop.members(t)), (["C1"], ["C1"]))
+        self.assertEqual(len([c for c in self.shop.calls if c[0] == "rows" and c[1].endswith(" Consent")]), 1)
+
     def test_a_paused_list_of_a_purpose_that_needs_no_consent_keeps_everyone(self):
         s = self.shop.segment("Service", consent_purpose="Service messages", consent_channel="SMS")
         self.run_pass()
@@ -231,6 +262,7 @@ class ServiceTest(unittest.TestCase):
         s.sale("O2", "C6", "2026-12-10", 130.0, till="Till B", mode="Order", changes="O1")
         s.sale("O3", "C6", "2026-12-11", 120.0, till="Till B", mode="Order", changes="O2")
         s.sale("O4", "C6", "2026-12-01", 40.0, mode="Order")                                    # an order nobody changed
+        s.sale("D4", "C6", "2026-12-02", 40.0, mode="Delivery", changes="O4")                   # its hand-over names it too
         s.sale("QT-1", "C7", "2026-12-09", 75.0, mode="Quote")
         s.sale("O5", "C7", "2026-12-12", 75.0, mode="Order", changes="QT-1")
         self.run_pass()
@@ -348,7 +380,9 @@ class ServiceTest(unittest.TestCase):
             sent.extend(got)
             return read(doctype, fields, filters, order_by, limit, group_by, start)
         s.rows = rows
-        name = s.segment("Far stores", stores=[f"Store number {i:03} — R1" for i in range(150)])
+        s.customer("C6", "مجموعة العملاء 007")
+        name = s.segment("Far stores", stores=[f"Store number {i:03} — R1" for i in range(150)],
+                         groups=[f"مجموعة العملاء {i:03}" for i in range(80)])
         old, app.READERS = app.READERS, 1          # one at a time: the measuring door is shared
         try:
             self.run_pass()

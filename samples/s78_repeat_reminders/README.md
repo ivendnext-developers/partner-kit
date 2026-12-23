@@ -2,7 +2,7 @@
 
 This app reminds customers when an item they buy on a cycle is due again, and gives each store its list of who is due. A monthly medicine, a box of daily contact lenses: on each such item the retailer sets **Lasts (days per unit)**, a field the app adds on Item. The cashier sells as always; nothing changes at the till.
 
-Every hour the app's service reads the till's sales of those items (never the till's walk-in customer) and keeps one *Refill due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. A figure put right on the item reaches every record nobody was reminded of yet. The records move by a workflow the retailer can change ([the recipe](../../recipes/repeat_reminders.md#when-the-retailer-changes-the-steps)):
+Every hour the app's service reads the till's sales of those items (never the till's walk-in customer) and keeps one *Refill due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. A figure put right on the item reaches every record that waits, and every one that is due and on no reminder yet. The records move by a workflow the retailer can change ([the recipe](../../recipes/repeat_reminders.md#when-the-retailer-changes-the-steps)):
 
 | State | When |
 |---|---|
@@ -107,8 +107,8 @@ The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.3.0
 
-- A corrected **Lasts (days per unit)** now reaches the records already made. Until 0.2.0 each kept the figure of the day it was sold: *3* typed for *30* reminded the customer the day after buying and never on the right day, and *300* never in time, though the item was put right an hour later. Each pass dates again the records nobody was reminded of yet; a record already on a reminder, *Done* or *Closed* never changes.
-- A record at a step the retailer added lapses and moves on like any other, where that step has the app's own *Close* and *Bought again* rows; until 0.2.0 it stayed open for good. One the retailer moves on after *Closed* stays finished.
+- A corrected **Lasts (days per unit)** now reaches the records already made. Up to 0.2.0 each kept the figure of the day it was sold: *3* typed for *30* reminded the customer the day after buying and never on the right day, and *300* never in time, though the item was put right an hour later. Each pass dates again the *Waiting* records, and the *Due* ones on no reminder yet; a record already on a reminder, *Done* or *Closed* never changes.
+- A record at a step the retailer added lapses and moves on like any other, where that step has the app's own *Close* and *Bought again* rows; up to 0.2.0 it stayed open for good. One the retailer moves on after *Closed* stays finished.
 - A list of names in a read is cut by its length: a chain with some 100 walk-in customers, long item codes or customers' names in another script made an address longer than a site takes, and the pass failed.
 - The app is called *Refill reminders* (it was *Repeat purchase and refill reminders*), its screens *Refill due* and *Refill reminder*, its roles *Refill reminders staff* and *Refill reminders service*. The record types, the app's id and the Consent purpose *Repeat purchase reminders* stay as they are.
 - The workflow did not change, so an update keeps the steps the retailer added. No new right. The service also works on a site still on 0.1.0 or 0.2.0. In a copy, take `rpt.py` and `service/app.py` again.

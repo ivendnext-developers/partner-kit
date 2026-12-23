@@ -21,7 +21,7 @@ No birth date, gender or other personal attribute can be chosen. **Count** on th
 |---|---|
 | **Draft** | nothing: write the rule, press **Count** |
 | **Active** | every hour, keeps one *Segment member* per customer who fits: customers join and leave by themselves |
-| **Paused** | keeps the members as they are: a list that no longer changes. One exception, on a segment with a consent condition: a customer who withdraws that consent leaves the list at the night's work |
+| **Paused** | keeps the members as they are: a list that no longer changes. One exception, on a segment with a consent condition: a customer without that consent leaves the list at the night's work: one who withdrew it, or, when the condition was added or its channel changed while the list was paused, one who never gave it |
 
 **Back to draft** takes the members away at the next pass, within the hour; then the segment can be deleted. A member carries the customer's name, phone and e-mail, and the mobile and e-mail of the customer's contact, fetched by the retailer's own site. One segment ships ready-made, in Draft: **Lapsing regulars** (at least 6 visits in the last year, the last one 60 to 180 days ago). Where the tills began selling only a few months ago, no one may fit it yet: change its figures.
 
@@ -59,7 +59,7 @@ The first pass works out every named customer's activity at once; after that the
 What the app's role may do, and no more:
 
 - on the record types the app adds, read, write and create its records and delete its activity rows and members (`permissions` in `manifest.json`);
-- from `role_rights`, read POS Invoice (the till's sales and returns, added up by customer), POS Profile (each till's walk-in customer and store), Customer (the group, the disabled tick and when it changed) and System Settings (the site's time zone);
+- from `role_rights`, read POS Invoice (the till's sales and returns, added up by customer, and each order a later one replaced), POS Profile (each till's walk-in customer and store), Customer (the group, the disabled tick and when it changed) and System Settings (the site's time zone);
 - read the Consent app's purposes and consents, once the retailer gives the role Read on them (setup step 2).
 
 It reads customers by their ID (on a site that names customers by their name, the ID is the name), never their phone or e-mail, an item or a sale's lines, and it changes no sale, no customer, no price and no customer group. *PP SEG Manager* writes segments and reads and exports the activity and the members, which only the app writes.
@@ -78,7 +78,7 @@ The tests: `python3 -m unittest discover -s samples/s79_customer_segments/tests 
 - Install the app on a site whose tills have sold to named customers: within the hour the first pass works out every customer's *Customer activity* (visits, spend, home store). After that a new sale shows after the night's work, from 02:00 on the site's clock.
 - Make a segment with **By last visit**, at least 0 and at most 30 days ago, save it and press **Count**: the customers seen in the last 30 days are counted.
 - **Actions** → **Activate** (a new segment shows **Count** and **Actions** once saved): within the hour **Segment member** under the segment's **Members** lists them. Where the till kept no phone, the number is in the list's **Mobile** column, and the e-mail in **Contact e-mail**.
-- Once **Still to come** reads 0, **Actions** → **Pause**, then change the figures: the list stays as it was. **Resume**: it follows the new figures.
+- Once **Still to come** reads 0, **Actions** → **Pause**, then change its figures: the list stays as it was. **Resume**: it follows the new figures.
 - On a paused segment with a consent condition, set one member's consent to *Withdrawn* in Consent: after the night's work that member is gone and every other is still there.
 - On the members' list, tick any member, **Actions** → **Export**, **Export Type** *Filtered Records*, **Select All** fields (only *ID* is ticked at first).
 
@@ -103,7 +103,7 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.2.0
 
 - An order changed at the till is one visit, at its last value. The till books a change as a new order and both stay submitted, so 0.1.0 counted each: one order of 100.00 changed to 130.00 was two visits and 230.00 of net spend. The first night after the new service puts the figures right, on a site still on 0.1.0 too, and an Active segment's members follow.
-- A paused segment with a consent condition drops, at the night's work, a customer whose consent is no longer given. 0.1.0 never read a paused segment's consent again. Nothing else moves a paused list. Where Consent cannot be read, the list stays as it was and the segment's *Note* says why.
+- A paused segment with a consent condition drops, at the night's work, a customer whose consent is not given for the purpose and channel it names. 0.1.0 never read a paused segment's consent again. Its other conditions still move nothing, and an erased customer leaves every list, as before. Where Consent cannot be read, the list stays as it was: the segment's *Note* says why, or, when the site was only slow, the next pass asks again.
 - The members' list shows **Mobile** and **Contact e-mail**, the contact's, where the till kept none; it leaves out the customer's ID (the name is the first column).
 - A chain whose tills have more walk-in customers than fit in one address, or a segment that names a hundred stores or more, is read in parts: a site refuses a request line over 4,094 bytes.
 - *FulFillment* leaves the modes read: the till writes it on a sale's lines, never on the sale.

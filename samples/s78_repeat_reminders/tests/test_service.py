@@ -256,6 +256,40 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.run_pass("2026-12-03")["redated"], 0)
         self.assertEqual({k: dict(v) for k, v in self.shop.due().items()}, before)
 
+    def test_a_change_that_touches_many_records_is_written_over_several_passes(self):
+        self.lasts(3)
+        for i, day in enumerate(("2026-12-02", "2026-12-01", "2026-12-02")):
+            self.shop.customer(f"C{i}")
+            self.shop.sale(f"S{i}", f"C{i}", day, [("PILLS", 1)])
+        self.run_pass("2026-12-02", 6)
+        self.lasts(30)
+        old, app.REDATED = app.REDATED, 2
+        try:
+            self.assertEqual(self.run_pass("2026-12-02", 6)["redated"], 2)
+            self.assertEqual(self.shop.due()[("C1", "PILLS")]["due_on"], "2026-12-31")
+            self.assertEqual(self.run_pass("2026-12-02", 6)["redated"], 1)
+        finally:
+            app.REDATED = old
+
+    def test_two_items_corrected_and_one_item_corrected_twice_each_reach_every_record(self):
+        self.shop.item("DROPS", 7)
+        for c in ("C2", "C3"):
+            self.shop.customer(c)
+        self.shop.sale("S1", "C1", "2026-12-01", [("PILLS", 1), ("DROPS", 2)])
+        self.run_pass("2026-12-02")
+        self.lasts(60)
+        self.shop.sale("S2", "C2", "2026-12-02", [("PILLS", 1)])
+        self.shop.refuse.add(self.shop.due()[("C1", "PILLS")]["name"])       # so the item's records hold 30 and 60
+        self.run_pass("2026-12-03")
+        self.shop.refuse.clear()
+        self.lasts(90)
+        self.lasts(14, "DROPS")
+        self.shop.sale("S3", "C3", "2026-12-03", [("PILLS", 1)])
+        self.run_pass("2026-12-04")
+        self.assertEqual({k: r["due_on"] for k, r in self.shop.due().items()},
+                         {("C1", "PILLS"): "2027-03-01", ("C2", "PILLS"): "2027-03-02", ("C3", "PILLS"): "2027-03-03",
+                          ("C1", "DROPS"): "2026-12-29"})
+
     def test_a_variant_follows_its_templates_new_lasts_and_an_item_no_longer_marked_keeps_its_dates(self):
         self.shop.sale("S1", "C1", "2026-12-01", [("LENS-2.00", 1), ("PILLS", 1)])
         self.run_pass("2026-12-02")
@@ -290,7 +324,7 @@ class ServiceTest(unittest.TestCase):
         self.shop.added = {("Filed", rpt.CLOSED): "Close"}
         r = self.at_added("Filed", closed_why=rpt.LAPSED)
         self.shop.writes.clear()
-        self.run_pass("2027-01-05", 6)
+        self.run_pass("2027-01-04", 6)
         self.assertEqual((r["workflow_state"], self.shop.writes), ("Filed", []))
         r.update(workflow_state=rpt.DUE_STATE)                               # the retailer's own step back
         self.run_pass("2027-01-05", 6)
@@ -300,6 +334,9 @@ class ServiceTest(unittest.TestCase):
         r = self.at_added("Called")                                          # no Close row from the retailer's step
         self.assertEqual(self.run_pass("2027-01-05", 6)["failed"], 1)
         self.assertEqual((r["workflow_state"], r.get("closed_why")), ("Called", None))
+        self.shop.writes.clear()
+        self.assertEqual(self.run_pass("2027-01-10", 6)["failed"], 0)        # asked for a week, never for good
+        self.assertEqual(self.shop.writes, [])
 
     # ---- the address's length ----------------------------------------------------------------------------------------
 

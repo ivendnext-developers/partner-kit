@@ -46,6 +46,7 @@ from __future__ import annotations
 import concurrent.futures
 import datetime
 import http.client
+import itertools
 import json
 import os
 import signal
@@ -88,6 +89,8 @@ CONSENT_UNREAD = ("Consent could not be read ({0}): the members were left as the
                   "to install Consent and give the app's role Read on Consent and Consent purpose.")
 NO_PURPOSE = ("Consent has no purpose {0!r}: the members were left as they were. Type it as Consent purpose names it, then "
               "save.")
+NOT_TAKEN_OFF = ("Some customers without that consent could not be taken off this list: the next night tries again. Do not send "
+                 "to it before then.")
 NO_CHANNEL = "Name the channel the customers gave consent on: the members were left as they were."
 
 
@@ -198,30 +201,22 @@ def paged(read) -> list:
         start += PAGE
 
 
-def length(name: str) -> int:
-    """A name's length in a read's address, with the comma before it."""
-    return len(urllib.parse.quote_plus(json.dumps(name))) + 4
-
-
 def parts(names) -> list:
     """The names, sorted, in lists of at most NAMES_BYTES in an address (S77's rule)."""
     out, room = [], 0
     for n in sorted({n for n in names if n}):
-        if not out or length(n) > room:
+        size = len(urllib.parse.quote_plus(json.dumps(n))) + 4          # and the comma before it
+        if not out or size > room:
             out.append([])
             room = NAMES_BYTES
         out[-1].append(n)
-        room -= length(n)
+        room -= size
     return out
 
 
 def in_parts(filters: list) -> list:
-    """The same conditions as one read or several that share no row: the longest list of names cut to an address's length."""
-    lists = [f for f in filters if f[1] == "in"]
-    if not lists:
-        return [filters]
-    most = max(lists, key=lambda f: sum(length(n) for n in f[2]))
-    return [[[f[0], "in", p] if f is most else f for f in filters] for p in parts(most[2])]
+    """The same conditions as one read or several that share no row: each list of names cut to an address's length."""
+    return [list(c) for c in itertools.product(*[[[f[0], "in", p] for p in parts(f[2])] if f[1] == "in" else [f] for f in filters])]
 
 
 class Service:
@@ -345,33 +340,47 @@ class Service:
         inserts, updates, deletes, kept = seg.plan_activity(worked, reads[2 * n + 1], customers, today)
         left = self.writes(door, seg.ACTIVITY, deletes, updates, inserts, until, out, "activity")
         gone, saves = seg.plan_refresh(members, customers, kept)
-        held, lost = self.held(door, members)
-        gone = sorted({*gone, *lost})
+        held, lost, unread = self.held(door, members)
+        gone, failed = sorted({*gone, *lost}), out.get("failed", 0)
         left += self.writes(door, seg.MEMBER, gone, [(m, c) for m, c in saves if m not in lost], [], until, out, "members")
         for doc, note in held if not left else []:
             own = {m["name"] for m in members if m.get("segment") == doc["name"]}
+            if own & lost and out["failed"] > failed:
+                note = NOT_TAKEN_OFF
             self.mark(door, doc, len(own - set(gone)), 0, note, out, moved=bool(own & lost))
+        left += unread
         mark = {"customers": len(kept), "still_to_write": left}
         if not left:
             mark["worked_out_on"] = today.isoformat()
         door.update(seg.SETTINGS, seg.SETTINGS, mark)
         out["night"] = "done" if not left else f"{left} still to write"
 
-    def held(self, door, members: list) -> tuple[list, set]:
+    def held(self, door, members: list) -> tuple[list, set, int]:
         """The segments whose list is kept (Paused, or at a step the retailer added: never Active or Draft) and that ask
-        for consent: ([(the segment, why its consent could not be read)], the members whose consent is no longer given)."""
-        out, lost = [], set()
+        for consent: ([(the segment, why its consent could not be read)], the members whose consent is not given, how many
+        segments the next pass must ask again for because the site was slow). Each purpose and channel is read once."""
+        out, lost, answers = [], set(), {}
         for doc in door.rows(seg.SEGMENT, seg.HELD_FIELDS, [["workflow_state", "not in", [seg.ACTIVE, seg.DRAFT]],
                                                             ["consent_purpose", "is", "set"]], "name asc"):
-            yes, note = self.consenting(door, doc)
+            asked = (doc.get("consent_purpose"), doc.get("consent_channel"))
+            if asked not in answers:
+                try:
+                    answers[asked] = self.consenting(door, doc, again=True)
+                except TenantError as e:
+                    print(json.dumps({"consent_unread": doc["name"], "error": str(e)}), flush=True)
+                    answers[asked] = None
+            if answers[asked] is None:
+                continue
+            yes, note = answers[asked]
             lost |= set() if note else seg.plan_withdrawn(members, doc["name"], yes)
             out.append((doc, note))
-        return out, lost
+        return out, lost, sum(a is None for a in answers.values())
 
     # ---- the members ---------------------------------------------------------------------------------------------
 
-    def consenting(self, door, doc: dict) -> tuple[set | None, str]:
-        """(the customers who gave the consent the segment asks for, None for everyone; why it could not be read)."""
+    def consenting(self, door, doc: dict, again: bool = False) -> tuple[set | None, str]:
+        """(the customers who gave the consent the segment asks for, None for everyone; why it could not be read). With
+        ``again``, a site that was slow or down is raised, for a caller that can ask again."""
         purpose = (doc.get("consent_purpose") or "").strip()
         channel = (doc.get("consent_channel") or "").strip()
         if not purpose:
@@ -385,6 +394,8 @@ class Service:
                 lambda s: door.rows(f"{self.consent} Consent", ["customer", "channel", "status"], flt,
                                     "customer asc, modified desc", PAGE, "", s))
         except TenantError as e:                # Consent not installed, or the app's role not given Read on it
+            if again and (e.code is None or e.code >= 500):
+                raise
             return None, CONSENT_UNREAD.format(e.code or e.kind or "no answer")
         return (seg.consented(found[0], rows), "") if found else (None, NO_PURPOSE.format(purpose))
 

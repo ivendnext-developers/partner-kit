@@ -5,10 +5,10 @@ library only).
     a schedule ``pass`` (hourly): for each connected retailer, reads the repeat items (the app's field on Item, and the
                         variants of a repeat template), the tills' walk-in customers and the site's clock; reads the till's
                         sales and returns of those items since a week before the newest sale it follows (180 days back
-                        for an item it follows for nobody yet), and keeps one *Repeat item due* per customer and item
+                        for an item it follows for nobody yet), and keeps one *Refill due* per customer and item
                         (``rpt.plan_sales``, ``rpt.plan_returns``); turns a record Due within 3 days of its date, and
                         closes one 30 days past it (``rpt.plan_dates``); between 09:00 and 18:00 on the site's clock,
-                        makes one *Repeat reminder* per customer a day on the channels the customer's consent allows
+                        makes one *Refill reminder* per customer a day on the channels the customer's consent allows
                         (``rpt.plan_reminders``). Only what changed is written; a step is two writes (``rpt.writes``:
                         the mark its condition reads, then the step).
     GET  /health        200 {"ok": 1}
@@ -67,6 +67,7 @@ SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when i
 READ_S = 30.0                        # one read in the pass, where nobody waits
 READERS = 8                          # reads at once
 WRITERS = 4                          # record writes at once
+REDATED = 2000                       # records one pass dates again after *Lasts* changed: the next passes write the rest
 NAMES_BYTES = 1200                   # the names in one read's filter, as its address carries them: a site refuses a
                                      # request line over 4,094 bytes, and one letter of a non-Latin name takes 8
 
@@ -347,13 +348,15 @@ class Service:
             self.redate(door, days, today, out, marks)
 
         soon = (today + datetime.timedelta(days=rpt.REMIND_BEFORE)).isoformat()
-        gone = (today - datetime.timedelta(days=rpt.LAPSE_AFTER)).isoformat()
+        gone, week = ((today - datetime.timedelta(days=rpt.LAPSE_AFTER + n)).isoformat() for n in (0, 7))
         waiting, overdue, added = self.together([
             lambda: self.due_rows(door, [["workflow_state", "=", rpt.WAITING], ["due_on", "<=", soon]], marks),
             lambda: self.due_rows(door, [["workflow_state", "in", [rpt.DUE_STATE, rpt.DONE]], ["due_on", "<", gone]], marks),
-            # a step the retailer added: open until the record says why it closed
+            # a step the retailer added: open until the record says why it closed; asked for a week, no longer, where the
+            # retailer gave that step no Close and the site refuses the move
             lambda: self.due_rows(door, [["workflow_state", "not in", [rpt.WAITING, rpt.DUE_STATE, rpt.DONE, rpt.CLOSED]],
-                                         ["closed_why", "is", "not set"], ["due_on", "<", gone]], marks),
+                                         ["closed_why", "is", "not set"], ["due_on", "<", gone],
+                                         ["due_on", ">=", week]], marks),
         ])
         self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue + added, today), out, "dated", self.marked(marks))
 
@@ -371,7 +374,7 @@ class Service:
         stale = {r["item"] for r in held if r.get("item") in days and not rpt.same_days(r.get("days_per_unit"), days[r["item"]])}
         if stale:
             rows = self.batched(lambda b: self.due_rows(door, [["item", "in", b]] + fresh, marks), stale)
-            self.write(door, rpt.DUE, rpt.plan_lasts(rows, days, today), out, "redated", self.marked(marks))
+            self.write(door, rpt.DUE, rpt.plan_lasts(rows, days, today)[:REDATED], out, "redated", self.marked(marks))
 
     def remind(self, door, today: datetime.date, out: dict, marks: dict) -> None:
         """The day's reminders: one per customer with a Due record not yet on one, where their consent allows it."""

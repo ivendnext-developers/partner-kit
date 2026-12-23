@@ -61,7 +61,7 @@ class Shop:
         self.consents = []
         self.settings = {"worked_out_on": None, "customers": 0, "still_to_write": 0}
         self.calls, self.writes, self.refuse, self.n, self.consent_missing = [], [], set(), 0, False
-        self.slow_after = None           # a test's clock: each write moves it on
+        self.consent_slow = False
 
     # --- the retailer's own records, as a test sets them up
     def customer(self, name, group="Individual", disabled=0, modified="2026-01-01 00:00:00"):
@@ -106,6 +106,8 @@ class Shop:
         if doctype.endswith(" Purpose") or doctype.endswith(" Consent"):
             if self.consent_missing:
                 raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
+            if self.consent_slow:
+                raise app.TenantError(f"GET {doctype} -> TimeoutError")
             return [dict(p) for p in self.purposes.values()] if doctype.endswith(" Purpose") else \
                 [dict(c) for c in self.consents]
         if doctype == "POS Invoice":

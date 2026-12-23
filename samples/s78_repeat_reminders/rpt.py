@@ -2,7 +2,7 @@
 
 An item the retailer marks with *Lasts (days per unit)* (a field the app adds on Item; on a variant's template it covers
 the variants that leave it blank; 0.5 for a tablet taken twice a day) is a repeat item. For each customer who buys one at the iVendNext POS (never the till's
-walk-in customer), the app keeps one *Repeat item due* record and moves it through the app's workflow:
+walk-in customer), the app keeps one *Refill due* record and moves it through the app's workflow:
 
   Waiting   the customer bought it; it is due on the sale's date + units x days (three boxes last three times as long).
   Due       due within REMIND_BEFORE days: on the store's list, and in one reminder a day if the customer agreed.
@@ -17,7 +17,7 @@ writes (``writes``): the mark, then the step with every other change, which clea
 A newer sale of the item to the customer moves the record back to Waiting from any state, with its new date. A changed
 *Lasts* dates again every record nobody was reminded of yet (``plan_lasts``). A record at a step the retailer added is
 open like any other: it lapses and moves on where the retailer gave that step the app's own *Close* and *Bought again*.
-The service makes one *Repeat reminder* per customer a day, carrying no item, on the channels the customer's consent allows
+The service makes one *Refill reminder* per customer a day, carrying no item, on the channels the customer's consent allows
 (the Consent app, kit S69: its rule, ``answer`` below, decides, newest first); the retailer's own Notification sends it.
 
 The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP RPT``; the App library's app is
@@ -218,10 +218,10 @@ def plan_returns(records: list, returns: list) -> list:
 def plan_lasts(records: list, days: dict, today: datetime.date) -> list:
     """[(name, change)]: the item's *Lasts* was changed after the sale (a mistype put right): a Waiting record, or a Due
     one on no reminder yet, is dated again from its own sale and the units left. One no longer due soon goes back to
-    Waiting. A record already on a reminder, Done or Closed never changes."""
+    Waiting. A record already on a reminder, Done or Closed never changes. The Due ones first: those are on a list now."""
     out = []
     soon = today + datetime.timedelta(days=REMIND_BEFORE)
-    for r in records:
+    for r in sorted(records, key=lambda r: r.get("workflow_state") != DUE_STATE):
         d, left = days.get(r.get("item")), round(num(r.get("units")) - num(r.get("returned")), 6)
         if not d or same_days(d, r.get("days_per_unit")) or left <= 0 or r.get("reminder") \
                 or r.get("workflow_state") not in (WAITING, DUE_STATE):
