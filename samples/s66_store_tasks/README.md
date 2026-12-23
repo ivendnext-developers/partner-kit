@@ -92,7 +92,7 @@ The app is now called *Store checklists*, its role *Checklist supervisor*; its i
 - **An item out of order again** opens its to-do again if the owner had closed it, or makes a new finding if the last one is closed. Before, nobody was told.
 - **The retailer may add steps to both workflows.** With a step before *Resolved*, a to-do closed early made the site refuse the pass, and every later part of the pass stopped with it: no to-do of a resolved finding closed any more. With a step after *Certified*, each pass asked for a step that is not there, and a run moved on within the quarter of an hour was signed in the name of whoever moved it. Now a refused step leaves its record where it is and the pass goes on; no pass puts a record back; only a run still at *Certified* is signed, and one sent back is signed afresh; a finding sent back has its to-do opened again. A checklist waiting at the retailer's own step takes no answers until it is sent back.
 - **What the owner wrote under *What was done* stays** when they then close the to-do: the pass wrote *Closed from its to-do.* over it.
-- In Desk, a run's *Answers* show the person's name; the login moved inside the row. On a checklist certified before the update that column is blank: open the row to see who answered.
+- In Desk, a run's *Answers* show the person's name; the login moved inside the row. The update fills the name in on older checklists too.
 
 No new right, and the services, the feed, the button and both workflows are as they were, so an update keeps them and the retailer's steps. **In a copy of S66,** take `tsk.py`, `service/app.py`, `service/page.js` and `service/page.html` again.
 
