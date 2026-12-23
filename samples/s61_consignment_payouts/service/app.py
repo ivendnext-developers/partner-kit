@@ -90,7 +90,7 @@ HEAD_READ = {"POS Invoice": ["name", "docstatus", "company", "posting_date", "is
              "Sales Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "return_against",
                                "is_consolidated"]}
 CONSIGNOR_READ = ["name", "share", "since"]
-PRICE_READ = ["item_code", "uom", "currency", "price_list_rate", "valid_from", "valid_upto"]
+PRICE_READ = ["item_code", "uom", "packing_unit", "currency", "price_list_rate", "valid_from", "valid_upto"]
 TAX_V16 = ("Item Wise Tax Detail", ["parent", "item_row", "amount"])           # amount in the company's currency
 TAX_V15 = ("Sales Taxes and Charges", ["parent", "item_wise_tax_detail"])      # {item code: [rate, amount]} per tax
                                                                                # row, already in the company's currency
@@ -391,7 +391,7 @@ class Service:
         prices: dict[str, list] = {}
         if cost and supplier and items:
             for r in self._in(door, "Item Price", PRICE_READ, "item_code", items, t0,
-                              filters=[["buying", "=", 1], ["supplier", "=", supplier]]):
+                              filters=[["buying", "=", 1], ["supplier", "=", supplier], ["batch_no", "is", "not set"]]):
                 prices.setdefault(r.get("item_code"), []).append(r)
         recent_lines = self._in(door, consign.LINE, PAID_READ, "parent", read_back, t0, parent=consign.PAYOUT) if read_back else []
         changed = consign.changed_since_paid([r for r in mine if r["name"] in paid], recent_lines)

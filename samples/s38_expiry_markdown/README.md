@@ -46,6 +46,13 @@ ivn try
 
 ## Versions
 
+### 1.1.14
+
+- **A marked-down lot has one price for each unit, so one piece never rings at the price by the pack.** An item may have a price each and one by the pack (*Packing Unit*). The service gave the lot both, starting on the same day. iVendNext prices a scanned item by one row of the lot it picks and does not ask that row's packing unit, so which of the two rang was the database's choice: yogurt at 10.00 each and 8.00 by the six, 25% off, could ring at 6.00 where 7.50 is right. The lot now gets the price for one unit alone, on every list (`base_rows` in `markdown.py`).
+- **A price by the pack does not apply to a marked-down lot.** Six of that lot ring at 7.50 each. Where the item has a price by the pack and no other, the lot gets that one (the smallest pack's, if there are two), as before.
+- A lot marked down before this version loses its second price at the next **Mark down** on it.
+- In a copy of S38, take `markdown.py` again. Of the manifest only the description changed (0.2.11).
+
 ### 1.1.13
 
 - **A price made for one customer or one supplier never leaves the site.** Each press asked for every price row of the ticked lots' items, those made for one customer or one supplier included, with their names. The service left them out only after they had arrived; it kept none. Now the read itself leaves them out (`GENERAL` in `markdown.py`), and the service no longer asks for the two fields.

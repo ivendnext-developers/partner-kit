@@ -200,8 +200,10 @@ def cost_amount(qty: Decimal, unit_cost: Decimal) -> Decimal:
 
 def cost_on(prices: list[dict], day: datetime.date, uom: str, currency: str) -> tuple[Decimal | None, str]:
     """(the agreed cost per stock unit on ``day``, or None and why). ``prices``: the supplier's buying Item Prices for one
-    item. A price counts in the item's stock unit (or with no unit) and in the company's currency, valid on the day;
-    the latest *Valid from* wins, as the site's own price lookup does. Two prices from the same day that differ: none."""
+    item. A price counts in the item's stock unit (or with no unit) and in the company's currency, valid on the day.
+    **What one unit costs** (1.6.1): a price with no *Packing Unit* above 1 comes first, as the site's own price lookup
+    takes it for one unit, and of those the latest *Valid from*. A price by the pack counts only on a day with no other, and
+    then the smallest pack's. Two that differ, for the same pack and from the same day: none."""
     valid, other_money = [], False
     for p in prices:
         start, end = date_of(p.get("valid_from")), date_of(p.get("valid_upto"))
@@ -213,7 +215,8 @@ def cost_on(prices: list[dict], day: datetime.date, uom: str, currency: str) -> 
         if currency and p.get("currency") and p.get("currency") != currency:
             other_money = True
             continue
-        valid.append((start or datetime.date.min, rate))
+        pack = money(p.get("packing_unit") or 0) or 0
+        valid.append(((-pack if pack > 1 else 0, start or datetime.date.min), rate))
     if not valid:
         return None, "currency" if other_money else "none"
     top = max(s for s, _ in valid)
@@ -350,8 +353,8 @@ def _no_cost(missing: list[tuple], supplier: str, currency: str) -> str:
     code, day, uom, why = rows[0]
     unit = f" per {uom}" if uom else ""
     if why == "two":
-        return (f"Item {code} has two different buying prices from {supplier} from the same day, valid on {day.isoformat()}. "
-                f"Keep one (Item Price), then work the payout out again.")
+        return (f"Item {code} has two different buying prices from {supplier} from the same day, valid on {day.isoformat()}, "
+                f"with the same Packing Unit. Keep one of the two (Item Price), then work the payout out again.")
     if why == "currency":
         return (f"Item {code}'s buying price from {supplier} on {day.isoformat()} is not in {currency}, the company's "
                 f"currency. Add one in {currency}{unit} (Item Price), then work the payout out again.")

@@ -188,9 +188,14 @@ def _key(row: dict) -> tuple:
 
 
 def base_rows(rows: list[dict], item: str, today: datetime.date) -> dict:
-    """The item's own prices on the list, valid today: ``{(uom, packing unit): row}``, the latest ``valid_from`` of each.
+    """The item's own price on the list, valid today, one for each unit it is priced in: ``{(uom, packing unit): row}``.
+    The price that ONE unit takes: the latest ``valid_from`` with no *Packing Unit* above 1. A price by the pack counts
+    only where the unit has no other, and then the smallest pack's.
+
+    Never two for one unit (1.1.14): the lot's rows all start on the day of the press, and the till looks a lot's price up
+    without asking its *Packing Unit*, so with two of them one piece could ring at the price by the pack.
     ``rows`` are general ones (``GENERAL``): no customer's and no supplier's price is among them."""
-    out = {}
+    best = {}
     for r in rows:
         if r.get("item_code") != item or not _blank(r.get("batch_no")) \
                 or not isinstance(r.get("price_list_rate"), (int, float)):
@@ -198,10 +203,11 @@ def base_rows(rows: list[dict], item: str, today: datetime.date) -> dict:
         frm, upto = date_of(r.get("valid_from")), date_of(r.get("valid_upto"))
         if (frm and frm > today) or (upto and upto < today):
             continue
-        k = _key(r)
-        if k not in out or (date_of(out[k].get("valid_from")) or datetime.date.min) < (frm or datetime.date.min):
-            out[k] = r
-    return out
+        uom, pack = _key(r)
+        rank = (-pack if pack > 1 else 0, frm or datetime.date.min)
+        if uom not in best or best[uom][0] < rank:
+            best[uom] = (rank, r)
+    return {_key(r): r for _, r in best.values()}
 
 
 def due_of(lot: dict, item: dict | None, groups: dict) -> tuple[datetime.date, float, int] | None:
