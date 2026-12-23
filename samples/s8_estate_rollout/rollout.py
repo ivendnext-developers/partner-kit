@@ -22,6 +22,7 @@ switches and the reason codes. State: ``state/before.json`` keeps the switches' 
 The key belongs to a user who may edit all of those (the shop's administrator, as in S5).
 """
 
+import datetime
 import json
 import os
 import sys
@@ -148,7 +149,13 @@ class Reader:
             "POS Profile": {r["name"]: r for r in shop.list("POS Profile", [["name", "like", like]],
                                                            ["name", "warehouse", "selling_price_list", "print_format", "company", "disabled"])},
         }
-        ips = shop.list("Item Price", [["price_list", "like", like]], ["name", "item_code", "price_list", "price_list_rate"])
+        # a price made for one customer, one supplier or one batch, or by the pack, is the retailer's own: never changed or
+        # removed here; one that has ended is history. Of two still open, the newest is the list's price
+        ips = shop.list("Item Price", [["price_list", "like", like], ["customer", "is", "not set"], ["supplier", "is", "not set"],
+                                       ["batch_no", "is", "not set"]], ["name", "item_code", "price_list", "price_list_rate", "valid_from", "valid_upto", "packing_unit"])
+        today = datetime.date.today().isoformat()
+        ips = [r for r in ips if not float(r.get("packing_unit") or 0) and str(r.get("valid_upto") or today) >= today]
+        ips.sort(key=lambda r: (str(r.get("valid_from") or "") <= today, str(r.get("valid_from") or "")), reverse=True)
         self.has["Item Price"], self.dup_prices = {}, []
         for r in ips:                       # a second row for the same item and list is not the first one's business: it is named
             key = f"{r['price_list']} / {r['item_code']}"

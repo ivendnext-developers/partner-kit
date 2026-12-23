@@ -2,7 +2,7 @@
 
 This app gives each store a list of the shelf labels to reprint when prices change. The list is made every hour that prices change, and every morning that dated prices start or end. The store prints it from iVendNext Desk with the list's own **Print Labels**, the same way it prints labels from receiving.
 
-The till charges a new price the moment it changes. Prices change in several ways: by hand in Desk, through an app such as *Derived price lists* or *Price change approvals*, or when a dated price starts or ends. Nothing tells a store which of its shelf labels now show the wrong price. iVendNext's label list (*Item Label Printing*) fills itself only from a goods receipt or a stock move.
+The till charges a new price the moment it changes. Prices change in several ways: by hand in Desk, through an app such as *Derived price lists* or *Price approvals*, or when a dated price starts or ends. Nothing tells a store which of its shelf labels now show the wrong price. iVendNext's label list (*Item Label Printing*) fills itself only from a goods receipt or a stock move.
 
 Every hour this app's service reads each store's price list and makes one new **Item Label Printing** list for each store that has changes:
 

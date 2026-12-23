@@ -74,7 +74,9 @@ class Shop(http.server.BaseHTTPRequestHandler):
             like = [v.strip("%").lower() for f, op, v in flt if f == "description"]      # the shop's LIKE, one word
             return self._reply(200, {"data": [dict(p) for p in STATE["promos"].values() if all(w in p["description"].lower() for w in like)]})
         if parts == ["Item Price"]:
-            return self._reply(200, {"data": [dict(p) for p in STATE["prices"].values() if p["item_code"] == next((v for f, _, v in flt if f == "item_code"), None)]})
+            want = json.loads(q.get("fields") or '["name"]')          # the site sends the fields asked for, and no other
+            return self._reply(200, {"data": [{f: p.get(f) for f in want} for p in STATE["prices"].values() if all(
+                bool(p.get(f)) == (v == "set") if op == "is" else p.get(f) == v for f, op, v in flt)]})
         if parts == ["Customer"]:
             return self._reply(200, {"data": [{"name": "SECRET-CUSTOMER"}]})
         return self._reply(404, {})
@@ -266,6 +268,23 @@ class T(unittest.TestCase):
         self.assertIn("Nothing was changed", r["answer"])
         self.assertEqual(STATE["promos"]["PROMO-AIRPODS"]["active"], 0)
         self.assertEqual([h[2] for h in HITS if h[0] == "PUT"], ["reader"], "it carried the reader's own key, and the shop said no")
+
+    def test_a_price_made_for_somebody_is_never_the_one_changed(self):
+        theirs = {n: {"name": n, "item_code": "PP-MGR-1", "price_list": "Retail", "price_list_rate": 61.01, "selling": 1, **who}
+                  for n, who in (("IP-2", {"customer": "Acacia Hotel"}), ("IP-3", {"supplier": "Coastal Dairies"}), ("IP-4", {"batch_no": "LOT-7"}),
+                                 ("IP-5", {"packing_unit": 10}), ("IP-6", {"valid_from": "2020-01-01", "valid_upto": "2020-06-30"}))}
+        STATE["prices"].update({n: dict(r) for n, r in theirs.items()})
+        self.assertTrue(self.asst().ask("Change the price of PP-MGR-1 to 120")["wrote"])
+        self.assertEqual({n: r["price_list_rate"] for n, r in STATE["prices"].items()}, {"IP-1": 120.0, **{n: 61.01 for n in theirs}})
+        for n in ("IP-1", "IP-3", "IP-4"):                # a customer's is the item's only price: nothing is changed
+            del STATE["prices"][n]
+        r = self.asst().ask("Change the price of PP-MGR-1 to 130")
+        self.assertFalse(r["wrote"])
+        self.assertIn("I found 0 current selling prices for one unit of", r["answer"])
+        self.assertEqual(STATE["prices"], {n: theirs[n] for n in ("IP-2", "IP-5", "IP-6")})
+        STATE["prices"]["IP-7"] = dict(theirs["IP-6"], name="IP-7", valid_from="2099-01-01", valid_upto=None)
+        self.asst().ask("Change the price of PP-MGR-1 to 130")
+        self.assertIn("(this price starts on 2099-01-01)", self.said[-1])
 
     def test_a_price_change_and_switching_a_promotion_off(self):
         a = self.asst()

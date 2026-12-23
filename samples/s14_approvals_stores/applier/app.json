@@ -1,6 +1,6 @@
 {
  "app": "price-approvals",
- "version": "1.4.1",
+ "version": "1.5.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -25,7 +25,7 @@
  "env": [
   {
    "name": "IVN_LIBRARY_APP",
-   "about": "The App library's id of the app this copy serves: ivendnext_apr (Price change approvals) or ivendnext_aps (Price change approvals across stores). Each retailer that installs it connects with a key that names this id.",
+   "about": "The App library's id of the app this copy serves: ivendnext_apr (Price approvals) or ivendnext_aps (Store price requests). Each retailer that installs it connects with a key that names this id.",
    "purpose": "The app this copy serves, like ivendnext_apr",
    "required": true,
    "together": []

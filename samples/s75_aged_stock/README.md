@@ -70,7 +70,7 @@ The tests: `python3 -m unittest discover -s samples/s75_aged_stock/tests -p 'tes
 
 ## What it does not do
 
-- It sets no price: a markdown is done the retailer's usual way (a price list, *Price change approvals*), then the action is marked done.
+- It sets no price: a markdown is done the retailer's usual way (a price list, *Price approvals*), then the action is marked done.
 - It drafts no supplier return: that needs the receipt it returns against.
 - It shows no stock value: the report that has it shows every store to a store user.
 - A review lists at most 200 items, oldest first; the rest come as these are decided.
