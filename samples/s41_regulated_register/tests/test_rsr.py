@@ -1,4 +1,4 @@
-"""The Regulated stock register's laptop tests, before the register door exists: the manifest is the build of the data
+"""The Drug register's laptop tests, before the register door exists: the manifest is the build of the data
 sets and passes the kit's checks; a data set the format refuses is refused, case by case; Kenya's routing sends each
 fixture line to the right books; each book renders from fixture lines shaped as the door's line (the register books page, §5), read
 through a stand-in ivn_rows; and a second data set, a one-book liquor register, loads, adds its own column and renders
@@ -258,7 +258,7 @@ class Manifest(unittest.TestCase):
     def test_the_manifest_is_the_build_of_the_data_sets(self):
         m = json.loads((SAMPLE / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(m, build.build_manifest())
-        self.assertEqual(m["version"], "0.3.1")
+        self.assertEqual(m["version"], "0.3.2")
         self.assertFalse((SAMPLE / "door_declaration.json").exists())  # 0.2.0 installs the books: one file
         # the catalogue: every data set's books, switched off (the shop switches its own market's on)
         self.assertEqual({b["data_set"] for b in m["register_books"]}, {ds["id"] for ds in build.datasets()})
@@ -292,14 +292,32 @@ class Manifest(unittest.TestCase):
         self.assertLess(len(first), 200)    # the page opens on two lines
         text = " ".join(x["data"].get("text", "") for x in blocks if x["type"] == "paragraph")
         self.assertIn("Erase persons' details", text)  # entries due for erasure (a date no filter can carry)
-        self.assertIn("The saved lists: Register entries, Losses and disposals", text)  # the lists, which a workspace cannot link
+        self.assertIn("The saved lists Register entries, Losses and disposals and Periods open are in the left menu", text)
         # by the plain names Desk shows (the manifest's translations), never the prefixed ones
-        self.assertFalse([n for n in build.plain_words() if n in text])
+        self.assertFalse([n for n in build.build_manifest()["translations"][0]["words"] if n in text])
 
     def test_the_approver_role_is_made_by_the_report_and_named_with_the_prefix(self):
         # the shop's install makes an app's own roles from a report's roles, never from a workspace
-        self.assertEqual(build.build_manifest()["reports"][0]["roles"], ["PP RSR Register Approver"])
+        roles = {r["name"]: r["roles"] for r in build.build_manifest()["reports"]}
+        self.assertEqual(roles["PP RSR Register entries"], ["PP RSR Register Approver"])
         self.assertTrue(build.ROLE.startswith(build.PREFIX + " "))
+
+    def test_every_menu_row_a_person_sees_opens(self):
+        """Desk shows a report's menu row to the roles the report names. The approver's role reads the register's own record
+        types and no others (the door gives it those), and Desk gives the balances (Retail Register State) no page."""
+        m = build.build_manifest()
+        opens = {"Retail Register Line", "Retail Register Period", "Retail Register Count", "Retail Register Book"}
+        for r in m["reports"]:
+            # a row the approver could not open is shown to nobody but the site's own Administrator
+            self.assertEqual(r["roles"], [build.ROLE] if r["ref_doctype"] in opens else ["Administrator"], r["name"])
+        # the install gives the register's page to every role named here: another one would be offered lists it may not read
+        self.assertEqual({x for r in m["reports"] + m["dashboard_charts"] for x in r["roles"]}, {build.ROLE, "Administrator"})
+        # the list with no row is opened from the register's page, by its own address and under its own name
+        (due,) = [r["name"] for r in m["reports"] if r["ref_doctype"] == "Retail Register State"]
+        (door,) = [s for s in m["workspaces"][0]["shortcuts"] if s["type"] == "URL"]
+        self.assertEqual(door["url"], f"/desk/List/Retail Register State/Report/{due}")
+        self.assertEqual(door["label"], m["translations"][0]["words"][due])
+        self.assertIn(door["label"], [b["data"].get("shortcut_name") for b in m["workspaces"][0]["blocks"]])
 
     def test_every_own_column_is_a_desk_field_on_both_documents_and_a_sale_detail(self):
         m = build.build_manifest()
@@ -318,7 +336,7 @@ class Manifest(unittest.TestCase):
     def test_no_report_or_workspace_names_a_field_this_manifest_adds(self):
         m = build.build_manifest()
         self.assertFalse([c for r in m["reports"] for c in r["columns"] if c.startswith("pp_rsr_")])
-        self.assertFalse([s for w in m["workspaces"] for s in w["shortcuts"] if s["type"] != "DocType"])
+        self.assertFalse([s for w in m["workspaces"] for s in w["shortcuts"] if s["type"] not in ("DocType", "URL")])
 
     def test_the_book_prints_pass_the_checker_with_no_warning(self):
         d = build.build_manifest()
@@ -511,11 +529,17 @@ class Manifest(unittest.TestCase):
         m = build.build_manifest()
         (tr,) = m["translations"]
         self.assertEqual(tr["language"], "en")
-        self.assertEqual(tr["words"]["PP RSR Regulated stock register"], "Regulated stock register")  # the page heading
+        self.assertEqual({tr["words"][n] for n in ("PP RSR", "PP RSR Regulated stock register")}, {m["title"]})  # menu, page
         named = ({w["name"] for w in m["workspaces"]} | {r["name"] for r in m["reports"]} | {c["name"] for c in m["number_cards"]}
-                 | {c["name"] for c in m["dashboard_charts"]} | {d["name"] for d in m["dashboards"]})
+                 | {c["name"] for c in m["dashboard_charts"]} | {d["name"] for d in m["dashboards"]} | {a["name"] for a in m["sale_attributes"]}
+                 | {build.ROLE, build.PREFIX})
         self.assertEqual(set(tr["words"]), named)
         self.assertFalse([w for w in tr["words"].values() if "PP RSR" in w])
+        # a till with the pharmacy counter app shows both apps' sale details: no two read the same
+        counter = json.loads((SAMPLE.parent / "s39_pharmacy_counter" / "manifest.json").read_text(encoding="utf-8"))
+        theirs = {counter["translations"][0]["words"].get(a["name"], a["name"]) for a in counter["sale_attributes"]}
+        self.assertIn("Prescriber's address", theirs)
+        self.assertFalse(theirs & {tr["words"][a["name"]] for a in m["sale_attributes"]})
 
     def test_the_declaration_names_every_detail_by_its_slot_and_its_sources(self):
         d = declared("ke_pharmacy.poisons")
@@ -1156,7 +1180,8 @@ class Template(unittest.TestCase):
             strings = [t.string for t in toks if t.type in text and not t.string.startswith(('"""', 'r"""'))]
             self.assertFalse([x for x in strings if markets.search(x) or codes.search(x)], py)
         m = build.build_manifest()
-        names = [m["app"], m["prefix"], m["title"], build.ROLE] + [f["fieldname"] for f in m["custom_fields"]] + \
+        # the title is the trade's own word for it (a partner's register of another stock takes its own: TITLE)
+        names = [m["app"], m["prefix"], build.ROLE] + [f["fieldname"] for f in m["custom_fields"]] + \
                 [a["name"] for a in m["sale_attributes"]] + [r["name"] for r in m["reports"]] + [w["name"] for w in m["workspaces"]]
         self.assertFalse([n for n in names if words.search(n)], names)
 

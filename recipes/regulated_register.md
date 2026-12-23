@@ -13,7 +13,7 @@ Pharmacies, liquor stores and duty-free stores must keep a legal register of reg
 
 Its `build.py` writes every key below from a data set. For a smaller book to start from, use the contract's sample, `contracts/extension_contracts/samples/register_book/accepted/01_ledger_by_item_group.json`. It is a liquor stock book over the retailer's item groups, with a running balance for each item.
 
-**Who needs a licence** for *Regulated stock register*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Drug register*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the store sees
 
@@ -53,4 +53,5 @@ Its `build.py` writes every key below from a data set. For a smaller book to sta
 - **Stock Reconciliation follows the book.** Take an item in a book that keeps a balance, at a store whose opening is counted. A Stock Reconciliation for that item passes only at the quantity that an approved count of that book found.
 - **The law's signatures and seal** are written on the printed close; the door prints spaces for them and captures none.
 - **The partner certifies every layout.** S41's books print *a starting point, not certified for the country* until a partner checks them against the market's law.
+- **The register's balances have no page in Desk.** *Retail Register State* is written by iVendNext alone and marked read only, so the menu row of a report on it, or a press on its number card, opens on *Not permitted*. Name only `Administrator` on such a report, so your people are not shown the row (the site's own Administrator still is), and open it from your app's page (people find the page in Desk's search) with a shortcut of type `URL`: `/desk/List/Retail Register State/Report/` and the report's name (S41 does).
 - **What the door leaves out:** the register books page, *Stated limits of this version*.

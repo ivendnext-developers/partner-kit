@@ -1,4 +1,4 @@
-"""Build the Regulated stock register from its data sets: one app for any regulated stock, each market's (and each
+"""Build the Drug register from its data sets: one app for any regulated stock, each market's (and each
 vertical's) books a data set in datasets/, never code.
 
     python3 build.py                        # checks every data set, then writes manifest.json
@@ -25,7 +25,8 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP, PREFIX, FPREFIX, VERSION = "pp_rsr", "PP RSR", "pp_rsr_", "0.3.1"
+APP, PREFIX, FPREFIX, VERSION = "pp_rsr", "PP RSR", "pp_rsr_", "0.3.2"
+TITLE = "Drug register"
 ROLE = "PP RSR Register Approver"
 LINE, STATE, PERIOD = "Retail Register Line", "Retail Register State", "Retail Register Period"  # the door's record types
 # The line's own columns (the door's REGISTER_LINE_COLUMNS). Routing and layouts may name only these, or a declared detail.
@@ -490,11 +491,15 @@ LISTS = [
      "filters": [["kind", "in", ["Loss", "Disposal"]]], "order_by": "entry_date desc", "roles": [ROLE]},
     {"name": f"{PREFIX} Counts due after a loss", "ref_doctype": STATE, "report_type": "Report Builder",
      "columns": ["book", "register_store", "item", "item_name", "balance", "last_loss_at", "count_due_by"],
-     "filters": [["count_due_by", "is", "set"]], "order_by": "count_due_by asc", "roles": [ROLE]},
+     # Desk gives the register's balances no page of their own (the type is marked read_only), so the menu row of a list on
+     # them opens on a refusal, for everyone. No role a person holds is named here, so only the site's own Administrator is
+     # shown that row; the register's page opens this same list by its address (COUNTS_DUE_AT).
+     "filters": [["count_due_by", "is", "set"]], "order_by": "count_due_by asc", "roles": ["Administrator"]},
     {"name": f"{PREFIX} Periods open", "ref_doctype": PERIOD, "report_type": "Report Builder",
      "columns": ["book", "register_store", "from_date", "to_date", "return_due", "status"],
      "filters": [["status", "=", "Open"]], "order_by": "return_due asc", "roles": [ROLE]},
 ]
+COUNTS_DUE_AT = f"/desk/List/{STATE}/Report/{PREFIX} Counts due after a loss"
 CARDS = [
     {"name": f"{PREFIX} Entries entered late", "document_type": LINE, "filters": [["booked_late", "=", 1]], "color": "#b26b00"},
     {"name": f"{PREFIX} Entries incomplete", "document_type": LINE, "filters": [["incomplete", "=", 1]], "color": "#8a1c1c"},
@@ -513,8 +518,9 @@ WORKSPACE_TEXT = (
     "open it on Register books and press Print book; keep the pages at the store.")
 # below the shortcuts: what no other manifest kind can carry (the lists a workspace cannot link, and an erasure date)
 WORKSPACE_MORE = (
-    "The saved lists: Register entries, Losses and disposals, Counts due after a loss and Periods open (search Desk for "
-    "each). The dashboard Register counts the entries entered late, incomplete or below zero. Once a book's retention has "
+    "The saved lists Register entries, Losses and disposals and Periods open are in the left menu. Counts due after a loss, "
+    "above, lists each item to count again and by when, for a book whose Full count after a loss within (hours) is filled. "
+    "The dashboard Register counts the entries entered late, incomplete or below zero. Once a book's retention has "
     "passed, Erase persons' details on the book erases a person's details from the entries then due.")
 
 
@@ -531,7 +537,7 @@ def build_manifest(sets=None, books=None):
     for dt, after in DESK_TYPES:
         fields.append({"dt": dt, "fieldname": f"{FPREFIX}section", "fieldtype": "Section Break", "label": "Register details",
                        "insert_after": after, "collapsible": 1,
-                       "description": "For the regulated stock register: copied into the register's line when this "
+                       "description": "For the drug register: copied into the register's line when this "
                                       "document is submitted."})
         prev = f"{FPREFIX}section"
         for k, d in own.items():
@@ -540,15 +546,15 @@ def build_manifest(sets=None, books=None):
             prev = FPREFIX + k
     pairs = [(ds, b) for ds in books for b in ds["books"]]
     return {
-        "manifest_version": 2, "app": APP, "prefix": PREFIX, "title": "Regulated stock register", "version": VERSION,
+        "manifest_version": 2, "app": APP, "prefix": PREFIX, "title": TITLE, "version": VERSION,
         "publisher": "Partner Programme sample",
-        "description": "A legal register for regulated stock (controlled medicine, liquor, tobacco, duty-free), its books "
-                       "declared per market as data and kept by the POS app's register door: one line for each sale or "
-                       "receipt of a regulated item, written in the same save, numbered without a gap, never edited, with "
-                       "a running balance where the law keeps one. It installs each market's books, their prints, a "
-                       "reminder before each return, the register's lists and open-tasks cards, the register's own columns "
-                       "on the Desk sale and delivery and the till's sale details, and the approver role. It reads the "
-                       "pharmacy counter app's drug schedules, prescriptions and patients: install that app first.",
+        "description": "The legal books a pharmacy keeps for controlled medicine and poisons, one set for each market: one "
+                       "line for each sale or receipt of a medicine the book takes, written in the same save, numbered "
+                       "without a gap, never edited, with a running balance where the law keeps one. It installs each "
+                       "market's books, their prints, a reminder before each return is due, the register's lists and "
+                       "dashboard, the register's own details on the Desk sale and delivery and at the till, and the role "
+                       "Register Approver. It reads the pharmacy counter app's drug schedules, prescriptions and patients: "
+                       "install that app first.",
         "custom_fields": fields,
         "sale_attributes": [{"name": sale_detail(k)} for k, d in own.items() if d.get("till", 1)],
         "register_books": [declaration(ds, b) for ds, b in pairs],
@@ -557,7 +563,11 @@ def build_manifest(sets=None, books=None):
         "reports": [{
             "name": f"{PREFIX} Stock counts to watch", "ref_doctype": "Stock Reconciliation", "report_type": "Report Builder",
             "columns": ["name", "posting_date", "purpose", "set_warehouse", "docstatus"],
-            "filters": [["docstatus", "!=", 2]], "order_by": "posting_date desc", "roles": [ROLE],
+            "filters": [["docstatus", "!=", 2]], "order_by": "posting_date desc",
+            # the approver's role may not read a stock count, so its row would refuse them. A role that may (Stock Manager)
+            # is not named either: the install gives the register's page to every role a report names. An approver who may read a
+            # stock count too opens them from that page's own shortcut, Stock counts.
+            "roles": ["Administrator"],
         }] + LISTS,
         "number_cards": CARDS,
         "dashboard_charts": [CHART],
@@ -565,30 +575,38 @@ def build_manifest(sets=None, books=None):
         "workspaces": [{
             "name": f"{PREFIX} Regulated stock register",
             "blocks": [
-                {"type": "header", "data": {"text": "<span class=\"h4\">Regulated stock register</span>", "col": 12}},
+                {"type": "header", "data": {"text": "<span class=\"h4\">" + TITLE + "</span>", "col": 12}},
                 {"type": "paragraph", "data": {"text": WORKSPACE_TEXT, "col": 12}},
             ] + [{"type": "shortcut", "data": {"shortcut_name": s["label"], "col": 3}} for s in SHORTCUTS]
               + [{"type": "paragraph", "data": {"text": WORKSPACE_MORE, "col": 12}}],
             "shortcuts": SHORTCUTS,
         }],
-        "translations": [{"language": "en", "words": plain_words()}],
+        "translations": [{"language": "en", "words": plain_words(sets)}],
     }
 
 
-def plain_words():
-    """Desk's plain words for what the register's people read by name (the workspace's heading, the saved lists, the
-    cards, the chart and the dashboard): each name without the prefix. Nothing is renamed."""
-    names = [f"{PREFIX} Regulated stock register", f"{PREFIX} Stock counts to watch"] + [r["name"] for r in LISTS] \
-        + [c["name"] for c in CARDS] + [CHART["name"], DASHBOARD["name"]]
-    return {n: n[len(PREFIX) + 1:] for n in names}
+# the pharmacy counter app has a sale detail Prescriber's address too, and a till with both apps shows both
+TILL_WORDS = {"prescriber_address": "Prescriber's address (register)"}
 
 
-# Desk makes a workspace before the manifest's own reports, so a shortcut links a record type's list, never a report.
+def plain_words(sets):
+    """Desk's and the till's plain words for every name a person reads: the left menu's heading (the prefix) and the
+    register's page (the app's title), the role, the sale details, the saved lists, the cards, the chart and the
+    dashboard. A print keeps its own name: Desk picks one by it, and shows no plain name there. Nothing is renamed: an update keeps each name, and the page keeps its first one."""
+    own = own_details(sets)
+    named = [r["name"] for r in LISTS + CARDS] + [f"{PREFIX} Stock counts to watch", CHART["name"], DASHBOARD["name"], ROLE]
+    words = {PREFIX: TITLE, f"{PREFIX} Regulated stock register": TITLE}
+    words.update({n: n[len(PREFIX) + 1:] for n in named})
+    words.update({sale_detail(k): TILL_WORDS.get(k, d["label"]) for k, d in own.items() if d.get("till", 1)})
+    return words
+
+
 SHORTCUTS = [
     {"type": "DocType", "link_to": "Retail Register Book", "label": "Register books"},
     {"type": "DocType", "link_to": LINE, "label": "Register entries", "doc_view": "Report Builder"},
     {"type": "DocType", "link_to": "Retail Register Count", "label": "Register counts"},
     {"type": "DocType", "link_to": PERIOD, "label": "Register periods"},
+    {"type": "URL", "url": COUNTS_DUE_AT, "label": "Counts due after a loss"},
     {"type": "DocType", "link_to": "Stock Reconciliation", "label": "Stock counts"},
     {"type": "DocType", "link_to": "Sales Invoice", "label": "Sales invoices"},
     {"type": "DocType", "link_to": "Delivery Note", "label": "Delivery notes"},
