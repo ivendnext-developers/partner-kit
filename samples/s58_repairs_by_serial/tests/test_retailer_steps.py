@@ -37,6 +37,15 @@ class Doc(dict):
         return str(self.get(f))
 
 
+def holds(condition, doc):
+    """A step's condition as the site works it out: no built-in functions, and the same answer whether the dates are dates (a
+    record read back) or text (the record during its own save, where the site asks every step's condition again)."""
+    text = Doc({k: str(v) if isinstance(v, (datetime.date, datetime.datetime)) else v for k, v in doc.items()})
+    a, b = (bool(eval(condition, {"__builtins__": {}}, {"doc": d})) for d in (doc, text))
+    assert a == b, condition
+    return a
+
+
 class Site:
     """The repair's workflow, as the retailer has it."""
 
@@ -55,7 +64,7 @@ class Site:
     def take(self, doc, action, role=COUNTER):
         for t in self.wf["transitions"]:
             if t["state"] == doc.workflow_state and t["action"] in (action, f"{P} {action}") and t["allowed"] == role and (
-                    not t.get("condition") or eval(t["condition"], {}, {"doc": doc})):
+                    not t.get("condition") or holds(t["condition"], doc)):
                 doc["workflow_state"] = t["next_state"]
                 s = next(s for s in self.wf["states"] if s["state"] == t["next_state"])
                 if s.get("update_field"):

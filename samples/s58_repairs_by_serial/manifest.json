@@ -517,7 +517,7 @@
      "allowed": "Sales User",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-7",
-     "condition": "doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()",
+     "condition": "doc.sent_to and doc.due_back and '%s' % doc.due_back >= ('%s' % doc.modified)[:10]",
      "condition_words": "Sent to is filled, and Due back is today or later"
     },
     {
@@ -527,7 +527,7 @@
      "allowed": "Sales User",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-8",
-     "condition": "doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()",
+     "condition": "doc.sent_to and doc.due_back and '%s' % doc.due_back >= ('%s' % doc.modified)[:10]",
      "condition_words": "Sent to is filled, and Due back is today or later"
     },
     {

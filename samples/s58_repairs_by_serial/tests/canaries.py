@@ -22,6 +22,8 @@ M = "manifest.json"
 T = "test_manifest.ManifestTest."
 R = "test_retailer_steps.RetailerSteps."
 
+DUE = "doc.sent_to and doc.due_back and '%s' % doc.due_back >= ('%s' % doc.modified)[:10]"
+
 CANARIES = [
     ("the retailer's install refuses nothing (a hidden field required with no default)", M,
      '"hidden": 1,\n     "no_copy": 1', '"hidden": 1,\n     "reqd": 1,\n     "no_copy": 1',
@@ -124,10 +126,13 @@ CANARIES = [
     ("the form closes with the lock's fields", M, '"label": "Technician",\n     "read_only_depends_on": "eval:doc.finished_as"', '"label": "Technician"',
      T + "test_the_lock_holds_every_field_the_slip_prints_once_collected"),
     ("a unit goes away only with who has it and by when", M,
-     '"workflow_builder_id": "action-7",\n     "condition": "doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()"', '"workflow_builder_id": "action-7",\n     "condition": "doc.sent_to"',
+     '"workflow_builder_id": "action-7",\n     "condition": "doc.sent_to and doc.due_back and \'%s\' % doc.due_back >= (\'%s\' % doc.modified)[:10]"', '"workflow_builder_id": "action-7",\n     "condition": "doc.sent_to"',
+     R + "test_a_repair_sent_away_and_back"),
+    ("the step's condition holds during the record's own save, where a date-and-time is text", M,
+     '"workflow_builder_id": "action-7",\n     "condition": "%s"' % DUE, '"workflow_builder_id": "action-7",\n     "condition": "doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()"',
      R + "test_a_repair_sent_away_and_back"),
     ("a second trip asks for its own day", M,
-     '"workflow_builder_id": "action-8",\n     "condition": "doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()"', '"workflow_builder_id": "action-8",\n     "condition": "doc.sent_to and doc.due_back"',
+     '"workflow_builder_id": "action-8",\n     "condition": "doc.sent_to and doc.due_back and \'%s\' % doc.due_back >= (\'%s\' % doc.modified)[:10]"', '"workflow_builder_id": "action-8",\n     "condition": "doc.sent_to and doc.due_back"',
      R + "test_a_second_trip_waits_for_its_own_day"),
     ("no bell once the unit is back", M, '"condition": "doc.workflow_state == \\"PP RPR At the repair centre\\"",', '"condition": "doc.due_back",', R + "test_a_repair_sent_away_and_back"),
     ("no bell at a retailer's own step once the unit is back", M, '"condition": "doc.workflow_state == \\"PP RPR At the repair centre\\"",',

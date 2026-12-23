@@ -105,7 +105,7 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(f["insert_after"], after)
             after = f["fieldname"]
         self.assertEqual({(t["condition"], t["condition_words"]) for t in WF["transitions"] if t["action"] == f"{P} Send away"},
-                         {("doc.sent_to and doc.due_back and doc.due_back >= doc.modified.date()", "Sent to is filled, and Due back is today or later")})
+                         {("doc.sent_to and doc.due_back and '%s' % doc.due_back >= ('%s' % doc.modified)[:10]", "Sent to is filled, and Due back is today or later")})
         self.assertFalse([t for t in WF["transitions"] if t.get("condition") and t["action"] != f"{P} Send away"])
         (bell,) = MANIFEST["notifications"]
         self.assertEqual((bell["document_type"], bell["event"], bell["date_changed"], bell["days_in_advance"], bell["channel"]),
