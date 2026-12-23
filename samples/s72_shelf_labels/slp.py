@@ -1,4 +1,4 @@
-"""S72 — *Shelf labels for price changes*: the pure core (no network), shared by the service and its tests.
+"""S72 — *Shelf labels*: the pure core (no network), shared by the service and its tests.
 
 Every hour the service gives each store one new label list (the engine's *Item Label Printing*, the same list a goods
 receipt fills) holding the items whose price changed for that store, at the price that store's till charges today. The
@@ -13,13 +13,17 @@ read (``GENERAL``): a row for one customer, one supplier or one lot never leaves
   - a dated row that ended on or after that list's day and before today (``valid_upto``): the price went back.
 A store with no earlier list looks back ``FIRST_LOOK_S`` (a day), so an install never prints every price ever set. A
 change on a variant's template lists its variants. Only items the store has a stock record for are listed (``Bin``),
-and a row the store's last list already holds at the same price is not listed again.
+and a price already on the item's newest label of the last days (or on the store's last list) is not listed again.
+
+A price can also go back with nothing left to read: a wrong row is deleted, moved to a later day or given to one
+customer. So each pass looks again at the labels of the store's lists of the last ``LOOK_AGAIN_DAYS`` days
+(``look_again``) and lists each one whose price today is no longer the one on its newest label.
 
 The price on a label (``price_of``): the unit a tap at the till rings (``tap_unit``: the item's *Default Sales Unit of
 Measure*, else its stock unit) takes the till's own answer (``item_prices``, the till's pricer: today's dated row, a
-variant's template, the default list, the price of the store's own walk-in customer). An item that some customer has a
-price of its own for is asked at each store's own till; any other item rings the same at every store on the list, and is
-asked once. Any other unit takes the dated rule the till's pricer follows: the newest row
+variant's template, the default list, the price of the store's own walk-in customer). Each store's own till is asked for
+its own items: two stores on one price list can charge two prices, because each has a walk-in customer of its own. Any
+other unit takes the dated rule the till's pricer follows: the newest row
 whose *from* is today or earlier and whose *to* is blank or today or later, for the unit, else with no unit, else the
 stock unit's price times the unit's conversion factor; a variant with none takes its template's. No price today: no
 label.
@@ -39,6 +43,8 @@ ROWS = "table_printing_detail"
 DETAIL = "Item Label Printing Detail"
 HH_FORMAT = "custom_hh_default_label_format"     # iVendNext Handheld's per-store label format, where it is installed
 FIRST_LOOK_S = 86400
+LOOK_AGAIN_DAYS = 7                               # labels made in these days are compared with today's price again
+LOOK_AGAIN_ROWS = 200_000                         # and at most so many, the newest lists first: a function has 512 MB
 OVERLAP_S = 120                                   # a change is read from this long before the last mark
 DESC_MAX = 140
 CHUNK_BYTES = 2800                                # an `in` list stays under this AS SENT: a site refuses a line over 4,094 bytes
@@ -262,8 +268,8 @@ def money(value) -> float:
 
 def label_rows(pairs: set, items: dict, stocked: set, till_prices: dict, rows: dict, barcodes: dict, factors: dict,
                today: datetime.date, already: set = frozenset()) -> list:
-    """One row an item and unit the store stocks, with a price today: quantity 1, the price, the barcode. A row its last
-    list already holds at the same price is left out (the overlap of ``changes_for``); one row per item and unit."""
+    """One row an item and unit the store stocks, with a price today: quantity 1, the price, the barcode. A label the store
+    already has at the same price (``already``) is left out; one row per item and unit."""
     out, seen = [], set()
     for code, uom in sorted(pairs):
         item = items.get(code)
@@ -284,6 +290,13 @@ def label_rows(pairs: set, items: dict, stocked: set, till_prices: dict, rows: d
 def held(last_rows: list) -> set:
     """What a store's last list holds: (item, unit, price)."""
     return {(r.get("item"), r.get("uom") or "", money(r.get("price"))) for r in last_rows if r.get("item")}
+
+
+def look_again(pairs: set, shelf: dict, items: dict) -> dict:
+    """The store's labels of the last days (``shelf``: (item, unit) to the price on its newest label) that none of its
+    changes names: each is listed only where its price today is no longer that one."""
+    named = {(c, u or (items.get(c) or {}).get("stock_uom") or "") for c, u in pairs}
+    return {pair: price for pair, price in shelf.items() if pair not in named}
 
 
 def new_list(store: dict, rows: list, up_to: datetime.datetime) -> dict:
