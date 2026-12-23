@@ -12,7 +12,10 @@ read (``GENERAL``): a row for one customer, one supplier or one lot never leaves
   - a dated row that started after that list's day and by today (``valid_from``);
   - a dated row that ended on or after that list's day and before today (``valid_upto``): the price went back.
 A store with no earlier list looks back ``FIRST_LOOK_S`` (a day), so an install never prints every price ever set. A
-change on a variant's template lists its variants. Only items the store has a stock record for are listed (``Bin``),
+change on a variant's template lists its variants. A change to the unit's price also lists the pack that rings the
+unit's price times its size (``packs_of``): the pack a tap rings, and any pack a shelf price check has met at the store.
+And a price made for the store's own walk-in customer counts for the unit a tap rings: of those rows the service asks for the
+item and the dates, never the price (``OWN_FIELDS``). Only items the store has a stock record for are listed (``Bin``),
 and a price already on the item's newest label of the last days (or on the store's last list) is not listed again.
 
 A price can also go back with nothing left to read: a wrong row is deleted, moved to a later day or given to one
@@ -25,8 +28,12 @@ variant's template, the default list, the price of the store's own walk-in custo
 its own items: two stores on one price list can charge two prices, because each has a walk-in customer of its own. Any
 other unit takes the dated rule the till's pricer follows: the newest row
 whose *from* is today or earlier and whose *to* is blank or today or later, for the unit, else with no unit, else the
-stock unit's price times the unit's conversion factor; a variant with none takes its template's. No price today: no
-label.
+stock unit's price times the unit's conversion factor; a variant with none takes its template's. A row with a *Packing Unit* that one unit does not fit is passed over, as the
+till passes it over (``fits_one``). No price today: no label.
+
+The shelf price check compares a label with the same price (``shelf.py``), and only where the app can be sure of it
+(``sure``): the unit a tap rings always, another unit only where the app's own reading of the rows gives the till's answer
+for the unit a tap rings and the walk-in customer has no price of its own on the item.
 
 The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP SLP``; the App library's app is
 ``IVENDNEXT SLP``, and its field on *Item Label Printing* starts with the app's id (``ivendnext_slp_changes_to``).
@@ -42,6 +49,7 @@ LIST = "Item Label Printing"
 ROWS = "table_printing_detail"
 DETAIL = "Item Label Printing Detail"
 HH_FORMAT = "custom_hh_default_label_format"     # iVendNext Handheld's per-store label format, where it is installed
+WALK_IN = "custom_cash_customer"                 # the store's own walk-in customer, where the till has the field
 FIRST_LOOK_S = 86400
 LOOK_AGAIN_DAYS = 7                               # labels made in these days are compared with today's price again
 LOOK_AGAIN_ROWS = 200_000                         # and at most so many, the newest lists first: a function has 512 MB
@@ -49,7 +57,10 @@ OVERLAP_S = 120                                   # a change is read from this l
 DESC_MAX = 140
 CHUNK_BYTES = 2800                                # an `in` list stays under this AS SENT: a site refuses a line over 4,094 bytes
 PRICES_MAX = 500                                  # the till's item_prices answers 1 to 500 items a call
-PRICE_FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "valid_from", "valid_upto", "modified"]
+PRICE_FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "packing_unit", "currency", "valid_from",
+                "valid_upto", "modified"]
+# of a price made for a store's own walk-in customer: whose, which item and when. Never the price: the till says it
+OWN_FIELDS = ["customer", "item_code", "uom", "valid_from", "valid_upto", "modified"]
 # every read of a price asks for general rows alone: a customer's, a supplier's or a lot's own price stays on the site
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
 ITEM_FIELDS = ["name", "item_name", "stock_uom", "sales_uom", "disabled", "variant_of", "has_variants", "has_serial_no",
@@ -146,7 +157,7 @@ def stores(warehouses: list, profiles: list, formats: list) -> list:
             continue
         price_list, profile = store_list(w, profiles)
         out.append({"name": w["name"], "price_list": price_list, "profile": profile,
-                    "format": label_format(w, formats)})
+                    "format": label_format(w, formats), "walk_in": w.get(WALK_IN) or ""})
     return out
 
 
@@ -199,15 +210,23 @@ def _newest(rows: list):
     return best.get("price_list_rate")
 
 
+def fits_one(row: dict) -> bool:
+    """One unit rings this row's price: a row with a *Packing Unit* counts for whole packs only (10: for 10, 20 or 30)."""
+    pack = money(row.get("packing_unit"))
+    return not pack or 1 % pack == 0
+
+
 def dated_price(rows: list, uom: str, stock: str, factor, today: datetime.date):
-    """The till pricer's rule for one item and unit on one list, from that item's rows: the newest general row in force
-    today for the unit, else one with no unit; for a unit that is not the stock unit and has none, the stock unit's
-    price times the unit's conversion factor. None when nothing is in force."""
+    """The till pricer's rule for ONE of an item's unit on one list, from that item's rows: the newest general row in
+    force today for the unit that one unit fits, else one with no unit; for a unit that is not the stock unit and has no
+    row at all, the stock unit's price times the unit's conversion factor (its packing is not asked, as at the till). None
+    when nothing is in force, or when the unit's rows are all by the pack: the till then has no price for one."""
     live = _in_force(rows, today)
     for match in ((uom,), ("",)):
         mine = [r for r in live if (r.get("uom") or "") in match]
         if mine:
-            return _newest(mine)
+            mine = [r for r in mine if fits_one(r)]
+            return _newest(mine) if mine else None
     if uom != stock and factor:
         base = [r for r in live if (r.get("uom") or "") == stock]
         if base:
@@ -245,6 +264,48 @@ def price_of(item: dict, uom: str, till_prices: dict, rows: dict, factors: dict,
             if got is not None:
                 return got
     return None
+
+
+def by_the_unit(item: dict, uom: str, rows: dict, today: datetime.date) -> bool:
+    """The unit rings the stock unit's price times its size today (``dated_price``'s last step, on the item's rows, else on
+    its template's), so the stock unit's change is its change too."""
+    for code in (item["name"], item.get("variant_of") or ""):
+        units = {r.get("uom") or "" for r in _in_force(rows.get(code) or [], today)}
+        if units & {uom, item.get("stock_uom") or ""}:
+            return uom not in units
+    return False
+
+
+def packs_of(pairs: set, items: dict, met: set, rows: dict, factors: dict, today: datetime.date) -> set:
+    """The packs whose label the unit's change puts out of date: of each item in ``pairs`` whose stock unit changed, the
+    pack a tap rings, and the packs a shelf price check has met at the store (``met``: (item, unit)), where the pack
+    rings the unit's price times its size. A pack nobody has met on a shelf (a supplier's outer case) gets no label."""
+    out, seen = set(), {}
+    for code, uom in met:
+        seen.setdefault(code, set()).add(uom)
+    for code, uom in pairs:
+        item = items.get(code)
+        if item and (uom or item.get("stock_uom")) == item.get("stock_uom"):
+            packs = ({tap_unit(item, factors)} | seen.get(code, set())) - {"", item.get("stock_uom")}
+            out |= {(code, u) for u in packs if by_the_unit(item, u, rows, today)}
+    return out - pairs
+
+
+def sure(item: dict, uom: str, till_prices: dict, rows: dict, own: list, factors: dict, today: datetime.date,
+         currency: str = "") -> bool:
+    """Whether ``price_of`` is the till's price for certain. The unit a tap rings: when the till answered. Any other unit:
+    when the rows give the till's own answer for the unit a tap rings (else something the app cannot read is at work: the
+    default list, a list of the walk-in customer's own, another currency) and no price of the walk-in customer's own
+    (``own``: those rows of the item and its template) is in force. Neither, where the price list is in another currency than
+    the till's (``currency``) and the till's answer is the list's own figure: release 26.12.0 does not convert it."""
+    if item["name"] not in till_prices:
+        return False
+    read = price_of(item, tap_unit(item, factors), {}, rows, factors, today)
+    same = abs(money(read) - money(till_prices[item["name"]])) < 0.0005
+    if same and read and currency and any((r.get("currency") or currency) != currency for code in (item["name"], item.get("variant_of") or "")
+                                          for r in _in_force(rows.get(code) or [], today)):
+        return False
+    return rung(item, uom, factors) or (same and not _in_force(own, today))
 
 
 def barcode_of(barcodes: dict, item: str, uom: str) -> str:

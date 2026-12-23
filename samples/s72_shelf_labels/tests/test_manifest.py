@@ -12,6 +12,9 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+sys.path.insert(0, os.path.join(SAMPLE, "service"))
+import app  # noqa: E402
+import shelf  # noqa: E402
 import slp  # noqa: E402
 from validate import validate  # noqa: E402
 
@@ -24,17 +27,21 @@ class ManifestTest(unittest.TestCase):
     def test_the_kits_copy_of_the_sites_checker_takes_the_whole_manifest(self):
         self.assertEqual(validate(self.m), [])
         self.assertEqual((self.m["app"], self.m["prefix"]), ("pp_slp", slp.PREFIX))
-        self.assertNotIn("doctypes", self.m)                  # the lists are the engine's own: no record type added
+        self.assertEqual([d["name"] for d in self.m["doctypes"]], [shelf.ROUND, shelf.CHECK])   # the lists are the engine's own
 
     def test_the_lists_field_is_the_services_and_never_copied_and_the_store_names_its_label_format(self):
-        f, fmt = self.m["custom_fields"]
+        f, check, fmt = self.m["custom_fields"]
+        self.assertEqual((check["dt"], check["fieldname"], check["options"], check["no_copy"]),
+                         (slp.LIST, shelf.LIST_FIELD, shelf.ROUND, 1))
         self.assertEqual((f["dt"], f["fieldname"], f["fieldtype"], f["read_only"], f["no_copy"]),
                          (slp.LIST, slp.FIELD, "Datetime", 1, 1))
         self.assertEqual((fmt["dt"], fmt["fieldname"], fmt["fieldtype"], fmt["options"]),
                          ("Warehouse", slp.FORMAT_FIELD, "Link", "Thermal Label"))
 
     def test_the_mark_shows_the_apps_lists(self):
-        (mark,) = self.m["list_marks"]
+        mark, checks = self.m["list_marks"]
+        self.assertEqual((checks["record_type"], checks["label"], checks["conditions"]),
+                         (slp.LIST, "Shelf check", [{"field": shelf.LIST_FIELD, "operator": "is set", "value": ""}]))
         self.assertEqual((mark["record_type"], mark["label"], mark["conditions"]),
                          (slp.LIST, "Price changes", [{"field": slp.FIELD, "operator": "is set", "value": ""}]))
 
@@ -42,7 +49,9 @@ class ManifestTest(unittest.TestCase):
         # the engine's own Store field, not on its list by itself; the app changes nothing else of the retailer's
         self.assertEqual(self.m["property_setters"], [
             {"doc_type": slp.LIST, "field_name": "warehouse", "property": "in_list_view", "value": 1,
-             "property_type": "Check"}])
+             "property_type": "Check"}] + [
+            {"doc_type": d, "property": "documentation", "property_type": "Data",
+             "value": "https://developer.ivendnext.com/recipes/shelf_labels.html#the-check"} for d in (shelf.ROUND, shelf.CHECK)])
 
     def test_the_role_people_are_given_has_a_plain_name(self):
         (en,) = self.m["translations"]
@@ -68,7 +77,35 @@ class ManifestTest(unittest.TestCase):
         # would pile up on the retailer's site
         self.assertEqual([(r["events"], r["reads_events"]) for r in self.m["registered_applications"]],
                          [(["Thermal Label"], False)])
-        self.assertEqual(self.m.get("extension_subscriptions", []), [])
+
+    def test_the_page_opens_in_desk_with_the_person_who_is_signed_in(self):
+        # one service of its own: a site that updates has no other service whose consent this could clear
+        (page,) = self.m["extension_subscriptions"]
+        self.assertEqual((page["key"], page["point"], page["page_placement"], page["page_roles"], page["page_send_user"]),
+                         ("desk", "page", "Desk page", ["Desk User"], 1))
+        self.assertEqual([page["endpoint_url"]], self.m["allowed_urls"])
+        self.assertTrue(page["endpoint_url"].endswith(app.PAGE + "/"))
+
+    def test_every_figure_of_a_check_is_read_only_and_the_service_writes_each_field_it_names(self):
+        rnd, check = ({f["fieldname"]: f for f in d["fields"] if not f["fieldtype"].endswith("Break")} for d in self.m["doctypes"])
+        for f in (*rnd.values(), *check.values()):
+            self.assertEqual(f.get("read_only"), 1, f["fieldname"])
+        self.assertTrue({*shelf.FIGURES, "labels", "note", "done_at", "started_at", "day", "client_key", "checked_by"} <= set(rnd))
+        self.assertTrue({*app.CHECK_OUT, "shelf_check", "store", "checked_by", "checked_at"} <= set(check))
+        self.assertEqual(check["answer"]["options"].split("\n"), list(shelf.ANSWERS))
+
+    def test_the_people_who_print_read_and_report_on_the_checks_and_change_none(self):
+        # without *report* Desk sends the person back to the plain list, and neither report opens
+        for d in self.m["doctypes"]:
+            p = {x["role"]: x for x in d["permissions"]}
+            self.assertEqual([p[slp.LABELS][k] for k in ("read", "report", "write", "create", "delete")], [1, 1, 0, 0, 0])
+            self.assertEqual([p[slp.INTEGRATION][k] for k in ("read", "write", "create", "delete")], [1, 1, 1, 0])
+
+    def test_every_screen_has_a_plain_name(self):
+        words = self.m["translations"][0]["words"]
+        for name in (*(d["name"] for d in self.m["doctypes"]), *(r["name"] for r in self.m["reports"])):
+            self.assertIn(name, words)
+            self.assertNotIn("SLP", words[name])
 
     def test_the_function_runs_every_hour(self):
         with open(os.path.join(SAMPLE, "app.json"), encoding="utf-8") as f:

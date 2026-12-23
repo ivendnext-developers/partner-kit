@@ -46,6 +46,7 @@
       "s37_age_check",
       "s38_expiry_markdown",
       "s40_expiry_recall",
+      "s58_repairs_by_serial",
       "s61_consignment_payouts",
       "s64_production_station",
       "s70_supplier_funding",
@@ -55,7 +56,8 @@
       "s77_bought_together",
       "s79_customer_segments",
       "s80_competitor_prices",
-      "s81_supplier_returns"
+      "s81_supplier_returns",
+      "s82_cycle_count_planner"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -112,7 +114,8 @@
       "s57_donation_intake",
       "s61_consignment_payouts",
       "s64_production_station",
-      "s79_customer_segments"
+      "s79_customer_segments",
+      "s82_cycle_count_planner"
     ],
     "Travel retail": [
       "s36_duty_free",
