@@ -62,7 +62,7 @@ The tests: `python3 -m unittest discover -s samples/s80_competitor_prices/tests 
 
 ![The checks under the scan box on the phone: theirs, ours and how much dearer or cheaper](screenshots/02_phone_list.png)
 
-![Price index by week after the hourly pass: a whole-chain row and a row per store for each competitor](screenshots/03_index.png)
+![Price index by week after the hourly pass: the whole chain's row, with Whole chain ticked, and a row for each store](screenshots/03_index.png)
 
 ## How it knows who is checking
 
