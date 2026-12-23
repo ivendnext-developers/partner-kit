@@ -21,9 +21,34 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, S, R = "test_service.ServiceTest.", "test_many_shops.", "service/app.py", "route.py"
 B, K = "test_by_stock.ByStockTest.", "test_by_stock.TreeTest."
 
-H, X = "test_tills_hold.TillsHold.", "test_tax.TaxTest."
+H, X, W = "test_tills_hold.TillsHold.", "test_tax.TaxTest.", "test_what_arrives.WhatArrives."
 
 CANARIES = [
+    # 1.4.0: what arrives of an order, and that it goes back whole
+    ("the header is asked for by its fields", S, 'self.rows("Sales Order", HEADER, [["name", "=", name]])', 'self.rows("Sales Order", ["*"], [["name", "=", name]])',
+     W + "test_nothing_of_the_customer_arrives"),
+    ("a save is answered without the order", S, '        out = self._send("POST", "/api/method/ivendnext_mpos.api.v1.bulk_update",\n                         {"docs": json.dumps([{**body, "doctype": "Sales Order", "docname": name}])}, "save")',
+     '        self._send("PUT", "/api/resource/Sales Order/".replace(" ", "%20") + name, body, "save")\n        out = {"message": {"failed_docs": []}}', W + "test_nothing_of_the_customer_arrives"),
+    ("the lines are read again by name", S, 'child, named if saved else ["*"]', 'child, ["*"]', W + "test_the_save_is_answered_without_the_order_and_a_lines_cost_comes_once"),
+    ("the lines go back whole", S, 'child, named if saved else ["*"]', "child, named", W + "test_every_row_goes_back_whole_and_in_its_order"),
+    ("every row is read, not the first page", S, '"limit_page_length": "0"}', '"limit_page_length": "20"}', W + "test_every_row_goes_back_whole_and_in_its_order"),
+    ("the rows are read in their own order", S, 'order_by="idx asc", ', "", W + "test_every_row_goes_back_whole_and_in_its_order"),
+    ("the header is read before the lines", S, "[head(), *together(tables)]", "(lambda t: [head(), *t])(together(tables))",
+     W + "test_an_edit_between_the_header_and_the_lines_is_never_written_over"),
+    ("the lines' tax is read again", S, '                                         "item_tax_template", "item_tax_rate"]),', '                                         "item_tax_template"]),',
+     W + "test_an_order_short_of_its_tax_after_the_save_is_never_called_sent"),
+    ("an empty field is left out", S, "{k: v for k, v in r.items() if v is not None} for r in data", "r for r in data", W + "test_an_empty_field_is_left_out_as_a_record_read_leaves_it"),
+    ("a refusal answered 200 is a refusal", S, "        if failed:\n", "        if False:\n", M + "ShopApi.test_a_refused_save_is_answered_200_and_raised_as_what_it_is"),
+    ("a right the save lacks is told as one", S, '{"PermissionError": 403, "DoesNotExistError": 404}', "{}", M + "ShopApi.test_a_refused_save_is_answered_200_and_raised_as_what_it_is"),
+    ("an order held by another save is not at fault", S, ' and kind not in BUSY', "", M + "ShopApi.test_a_refused_save_is_answered_200_and_raised_as_what_it_is"),
+    ("a repair the site refuses is not called written", S, 'if saved["modified"] == body["modified"] or not route', "if not route",
+     X + "test_t14b_a_repair_the_site_refuses_is_said_as_not_saved"),
+    ("every field of the header is needed", S, '"tax_category", "taxes_and_charges", "grand_total"', '"tax_category", "grand_total"', X + "test_t13_the_chains_own_tax_table_is_left_as_it_is"),
+    ("an order the list does not hold is gone", S, "            if not got:\n", "            if False:\n", M + "ShopApi.test_an_order_the_list_does_not_hold_is_gone"),
+    ("a save not read again is said", S, "        except TenantError:                     # saved, and not read again", "        except ZeroDivisionError:                     # saved, and not read again",
+     T + "test_s8d_a_save_that_cannot_be_read_again_says_what_to_check"),
+    ("a refusal after the write is not called unsaved", S, 'if saved["modified"] == body["modified"] or not route.routed(saved, store):', "if True:",
+     T + "test_s8c_a_refusal_after_the_write_is_answered_from_the_order_as_it_stands"),
     # 1.3.0: what the tills hold (the engine's own rule), and the new store's sales tax
     ("a booked return is never counted again", S, '["custom_consolidated_credit_note", "is", "not set"], ', "",
      H + "test_a_return_gives_its_units_back_until_it_is_booked_and_never_after"),
@@ -174,7 +199,7 @@ CANARIES = [
      '    return (not warehouse.get("disabled")', T + "test_s8b_a_group_a_disabled_or_another_companys_store_is_never_written"),
     ("another company's store is not this order's", R, '            and warehouse.get("company") == order.get("company"))',
      "            and True)", T + "test_s8b_a_group_a_disabled_or_another_companys_store_is_never_written"),
-    ("an order the shop will not save is named in words", S, "            if e.code == 417:                   # the order's own fault", "            if False:                   # the order's own fault",
+    ("an order the shop will not save is named in words", S, "                if e.code == 417:               # the order's own fault", "                if False:               # the order's own fault",
      T + "test_s8_an_order_the_shop_will_not_save_is_said_in_the_services_own_words"),
     ("one order a press", R, "    if len(ctx[\"records\"]) != 1:", "    if not ctx[\"records\"]:",
      T + "test_a_press_must_name_exactly_one_sales_order"),
@@ -186,7 +211,7 @@ CANARIES = [
      M + "ShopApi.test_a_redirect_is_not_followed_and_the_key_goes_nowhere_else"),
     ("a cut answer is an unknown outcome", S, "(OSError, ValueError, http.client.HTTPException) as e:     # OSError",
      "(OSError, ValueError) as e:     # OSError", M + "ShopApi.test_an_answer_cut_short_is_an_unknown_outcome_never_a_crash"),
-    ("the shop's error type is read", S, "            kind = _kind(e)", "            kind = \"\"",
+    ("the shop's error type is read", S, 're.M) or [""])[-1]', 're.M) and [""] or [""])[-1]',
      M + "ShopApi.test_a_stale_write_is_named_by_the_shops_error_type_and_its_message_is_dropped"),
     ("the function checks the signature too", S, "    code, out = svc.handle(method, path, headers, raw)\n",
      "    code, out = (200, {'ok': 1}) if path != '/health' else svc.handle(method, path, headers, raw)\n",
@@ -228,8 +253,8 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
 
 if __name__ == "__main__":
     bad = 0
-    for c in CANARIES:
-        verdict, last = run(*c)
+    from concurrent.futures import ThreadPoolExecutor
+    for c, (verdict, last) in zip(CANARIES, ThreadPoolExecutor(3).map(lambda c: run(*c), CANARIES)):
         bad += verdict != "RED"
         print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
     print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")

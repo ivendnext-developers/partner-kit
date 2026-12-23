@@ -150,26 +150,30 @@ class ShopApi(unittest.TestCase):
                         {"item_code": "A", "warehouse": "W3", "actual_qty": 9, "reserved_qty": 0}]}).encode())   # not asked for
                 if "Territory" in self.path:
                     return self._answer(302, headers=(("Location", "http://127.0.0.1:9/elsewhere"),))
-                self._answer(200, json.dumps({"data": {"name": "SO-1"}}).encode())
+                row = {"name": "SO-1", "tax_category": None}        # a list read's rows, or the one record of its address
+                self._answer(200, json.dumps({"data": [row] if "?" in self.path else row}).encode())
 
             def do_POST(self):                                     # item details: a template for A, none for another item
                 sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                 seen.append((self.command, self.path, sent))
+                if self.path.endswith(".bulk_update"):
+                    return self._save(json.loads(sent["docs"])[0])
                 self._answer(200, json.dumps({"message": {"item_tax_template": "T2" if sent["args"]["item_code"] == "A" else None,
                                                           "item_tax_rate": '{"VAT 2": 5.0}', "price_list_rate": 9.0}}).encode())
 
-            def do_PUT(self):
-                n = int(self.headers.get("Content-Length") or 0)
-                seen.append((self.command, self.path, json.loads(self.rfile.read(n))))
-                if "stale" in self.path:
-                    return self._answer(417, json.dumps({"exc_type": "TimestampMismatchError",
-                                                         "exception": "a message never shown"}).encode())
-                if "cut" in self.path:
+            def _save(self, doc):                                  # 200 to a refusal too: the reason, and the words for a person
+                exc = {"stale": "Traceback\nsite.exceptions.TimestampMismatchError: a message never shown", "right": "x\nsite.exceptions.PermissionError: Address",
+                       "gone": "site.exceptions.DoesNotExistError: gone", "field": "site.exceptions.MandatoryError: po_no",
+                       "crash": "Traceback\nKeyError: 'x'", "busy": "site.exceptions.QueryTimeoutError: (1205, 'Lock wait')"}.get(doc["docname"])
+                if doc["docname"] == "cut":
                     self.send_response(200)
                     self.send_header("Content-Length", "100")
                     self.end_headers()
-                    return self.wfile.write(b'{"data": ')        # the connection closes before the rest
-                self._answer(417, b"not json")
+                    return self.wfile.write(b'{"message": ')     # the connection closes before the rest
+                if doc["docname"] in ("other", "empty"):
+                    return self._answer(*((417, b"not json") if doc["docname"] == "other" else (200, b'{"message": null}')))
+                words = {} if doc["docname"] in ("crash",) or not exc else {"_server_messages": json.dumps([json.dumps({"message": "never shown"})])}
+                self._answer(200, json.dumps({"message": {"failed_docs": [{"doc": doc, "exc": exc}] if exc else []}, **words}).encode())
 
             def log_message(self, *a):
                 pass
@@ -183,12 +187,19 @@ class ShopApi(unittest.TestCase):
         self.srv.server_close()
 
     def test_the_order_is_read_with_the_token_at_its_own_address(self):
-        self.assertEqual(self.t.order("SO-1"), {"name": "SO-1"})
-        self.assertEqual(self.seen, [("GET", "/api/resource/Sales%20Order/SO-1", "token k:s")])
+        self.assertEqual(self.t.order("SO-1"), {"name": "SO-1", "items": [{"name": "SO-1"}], "packed_items": [{"name": "SO-1"}], "taxes": [{"name": "SO-1"}]})
+        self.assertTrue(self.seen[0][1].startswith("/api/resource/Sales%20Order?"), self.seen[0])     # the header first: an edit after it is refused
+        self.assertEqual({a for _, _, a in self.seen}, {"token k:s"})
+
+    def test_an_order_the_list_does_not_hold_is_gone(self):
+        self.t.rows = lambda *a, **k: []
+        with self.assertRaises(app.TenantError) as e:
+            self.t.order("SO-1")
+        self.assertEqual(e.exception.code, 404)
 
     def test_a_record_name_is_one_path_segment(self):
-        self.t.order("SO/../../User/Administrator")       # a name a person typed never reaches another record's address
-        self.assertEqual(self.seen[-1][1], "/api/resource/Sales%20Order/SO%2F..%2F..%2FUser%2FAdministrator")
+        self.t.warehouse("SO/../../User/Administrator")       # a name a person typed never reaches another record's address
+        self.assertEqual(self.seen[-1][1], "/api/resource/Warehouse/SO%2F..%2F..%2FUser%2FAdministrator")
 
     def test_a_redirect_is_not_followed_and_the_key_goes_nowhere_else(self):
         with self.assertRaises(app.TenantError) as e:
@@ -206,6 +217,15 @@ class ShopApi(unittest.TestCase):
         with self.assertRaises(app.TenantError) as e:
             self.t.write("other", {})
         self.assertEqual((e.exception.code, e.exception.kind), (417, ""))
+
+    def test_a_refused_save_is_answered_200_and_raised_as_what_it_is(self):
+        """``bulk_update`` answers 200 to a refusal: read as saved, an order that never moved would be *Sent to store*."""
+        for name, code, kind in (("stale", 417, app.STALE), ("right", 403, "PermissionError"), ("gone", 404, "DoesNotExistError"),
+                                 ("field", 417, "MandatoryError"), ("crash", 500, "KeyError"), ("busy", 500, "QueryTimeoutError"), ("empty", None, "")):
+            with self.subTest(name), self.assertRaises(app.TenantError) as e:
+                self.t.write(name, {"modified": "x"})
+            self.assertEqual((e.exception.code, e.exception.kind), (code, kind), name)
+            self.assertNotIn("never shown", str(e.exception))
 
     def test_an_answer_cut_short_is_an_unknown_outcome_never_a_crash(self):
         with self.assertRaises(app.TenantError) as e:
@@ -246,11 +266,8 @@ class ShopApi(unittest.TestCase):
         self.assertEqual(self.t.tax_at(order_, {"item_code": "NONE"}, "W2"), {})     # rates with no template: the old line's, not the store's
 
     def test_a_question_mark_in_a_name_stays_in_the_name(self):
-        try:
-            self.t.order("SO? 1")
-        except app.TenantError:
-            pass
-        self.assertEqual(self.seen[-1][1], "/api/resource/Sales%20Order/SO%3F%201")
+        self.t.warehouse("SO? 1")
+        self.assertEqual(self.seen[-1][1], "/api/resource/Warehouse/SO%3F%201")
 
 class Prefix(unittest.TestCase):
     def tearDown(self):
