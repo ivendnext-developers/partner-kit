@@ -31,7 +31,7 @@ More: the [recipe](../../recipes/customer_owned_loyalty.md).
 
 **The customer sets:** the tiers and thresholds. `config.json` leaves out a check on goods receipts (`receipt_workflow`, [the recipe](../../recipes/check_by_workflow.md)). So nothing changes when a receiving clerk submits a receipt, until the customer adds the check.
 
-**The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP LYL Integration* and the app's one user, `pp_lyl@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it). It gives the role read rights on every record type that the feed follows: Customer, POS Invoice and Purchase Receipt. The manifest's `role_rights` give the rest: write on Customer, read on Delivery Note (an order's goods that the back office or a Handheld delivers earn too), and read on Purchase Order and Supplier (the receipt check reads the supplier that a receipt names). The app needs POS build `2.1.0.691` or later. On an earlier site, the install warns that `role_rights` and `records` are unknown and skips them. The feed's user then has no read right, and the events wait: the service's log names the record type that the site refused to let it read (`ivn logs`). Run `python3 apply_config.py prepare` after the install. It only checks that the role exists and, when `config.json` has a receipt check, grants the rights that check needs; it makes no user ([What goes where](../../guide/07_manifests.md#what-goes-where)).
+**The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP LYL Integration* and the app's one user, `pp_lyl@integration.example` (or `@integration.invalid` where an install before release 27.1.0 made it). It gives the role read rights on every record type that the feed follows: Customer, POS Invoice and Purchase Receipt. The manifest's `role_rights` give the rest: write on Customer, read on Delivery Note (an order's goods that the back office or a Handheld delivers earn too), read on Warehouse (each store's own walk-in customer), and read on Purchase Order and Supplier (the receipt check reads the supplier that a receipt names). The app needs POS build `2.1.0.691` or later. On an earlier site, the install warns that `role_rights` and `records` are unknown and skips them. The feed's user then has no read right, and the events wait: the service's log names the record type that the site refused to let it read (`ivn logs`). Run `python3 apply_config.py prepare` after the install. It only checks that the role exists and, when `config.json` has a receipt check, grants the rights that check needs; it makes no user ([What goes where](../../guide/07_manifests.md#what-goes-where)).
 
 ## Run it
 
@@ -63,18 +63,30 @@ A waiting order shows no pending cash back on the **Member** key until its goods
 
 ## A store's walk-in customer
 
-Every sale with no customer on it goes to the store's walk-in customer. Name that customer in the settings **before** you make it: the service enrolls each new customer within a minute, and it moves a member up the tiers on their sales. A walk-in customer named too late would reach Gold on the store's own sales, and every anonymous shopper there would get Gold's promotion. The service cannot tell a walk-in customer by itself: one that nobody names goes on climbing.
+Every sale with no customer on it goes to the store's walk-in customer: the *Cash Customer* on the store's Warehouse. The till uses no other: where a store has none, it refuses a sale with no customer on it. The service reads that field and nothing else of a Warehouse, so no store's own walk-in customer joins a plan, and nobody has to name it. In the settings, name only another customer that stands for nobody (*Other walk-in customers*).
 
-If one was named too late, the next daily job takes it off the plans: its member record reads *Inactive*, and it leaves the tier's customer group.
+One can still have joined: before 1.7.0, or for at most a day, because the customer was made before the store named it. The next daily job takes it off the plans: its member record reads *Inactive*, and it leaves the tier's customer group.
 
 - **A member that joined under 1.6.0 or later** gets back the group that it had before. The member record keeps it in *Customer group before joining*.
 - **An older member**, or one whose old group was renamed or deleted since, goes to the first tier's group (Bronze). The service does not know the right group, so a person puts it back in Desk, and it stays. Until then, the service's log says each night how many wait for that (`walk_ins`).
 
 Until the job runs, the till uses the group that the customer has. If the wrong price shows today, put the group back in Desk at once.
 
-While a customer is on the list, the job takes it out of any tier's group each night. To keep one customer in a tier for good, leave them off the list and set their member record to *Inactive*. While the customer is on the list, the daily job credits none of the cash back that it earned before. If a real customer was named by mistake, take the name off the list and set the member to *Active* again (a System Manager can).
+While a customer is a store's own or on the list, the job takes it out of any tier's group each night. To keep one customer in a tier for good, leave them off the list and set their member record to *Inactive*. While a customer is a walk-in customer, the daily job credits none of the cash back that it earned before. If a real customer was named by mistake, take the name off the list and set the member to *Active* again (a System Manager can).
+
+## What leaves the retailer's iVendNext
+
+The service asks for the fields that its rules use, never for a whole record: of a customer, the customer group; of a sale, its amounts, dates, lines, how it was paid (only where Member cash is taken) and the customer's name in iVendNext; of a delivery note, the same. A customer's phone, e-mail, address and tax number, and an item's cost, never reach it. It saves a customer's new group with a call that answers nothing of the customer (`Shop.save`). One exception, in the check on goods receipts that `config.json` leaves out: iVendNext answers the *Verify* step with the whole receipt, its supplier and costs in it.
 
 ## Versions
+
+### 1.7.0
+
+- **A customer's phone, e-mail and address stay in the retailer's iVendNext.** The service read each sale whole, and each customer whole, and iVendNext answered each change of a customer's group with the whole customer (since 1.0.0). It used a few fields of them and kept none of the rest. It now asks for those fields by name, and saves with a call that answers nothing of the customer. No figure changes.
+- **A store's own walk-in customer stays out of the plans, named in the settings or not.** The service reads each store's *Cash Customer* on its Warehouse. Until now one that nobody wrote in the settings climbed to Gold on the store's own sales, and every anonymous shopper there got Gold's promotion. One that has joined, or that was made before its store named it, leaves the plans the next night.
+- **The app's role reads Warehouse.** That is a new right, so the retailer agrees to it at the update. On a site that has not been updated the service goes by the settings' list, as before. Manifest 0.5.5.
+- The nightly look for orders that a change replaced is held to their days. Release 26.12.0 keeps no index on that field, so on a chain with millions of sales the read could take too long and the night's job would stop.
+- `service/money.py` reads a gift card's tax from the sale's own tax table alone, where release 26.12.0 and later keep it.
 
 ### 1.6.0
 

@@ -66,6 +66,11 @@ class Earning(unittest.TestCase):
         self.assertEqual(rows(self.t), [])                              # no Earn row, and nothing else, for either
 
 
+def line_tax(goods, gift):
+    """The shop's own table: a row a line and tax, in the company's currency."""
+    return [{"item_row": "L1", "amount": goods}, {"item_row": "L2", "amount": gift}]
+
+
 class EarningBase(unittest.TestCase):
     """What a sale earns on: what it sold, gift cards aside, less the goods' share of a tender discount; how it was paid
     does not matter (Member cash aside: test_wallet.Earning). Returns take back exactly what the sale earned, and the
@@ -76,15 +81,15 @@ class EarningBase(unittest.TestCase):
         self.t = shop()
         self.s = loyalty.Settings.load(self.t)
 
-    def sell(self, name, total, items=(), payments=(), discount=0, taxes=(), conversion_rate=1, **kw):
+    def sell(self, name, total, items=(), payments=(), discount=0, item_wise_tax_details=(), conversion_rate=1, **kw):
         inv = sale(self.t, name, "C1", total, **kw)
         inv["conversion_rate"] = conversion_rate
-        inv["items"] = [{"item_code": "GIFT" if ln[0].startswith("Gift") else "GOODS", "transaction_mode": ln[0],
+        inv["items"] = [{"name": f"L{n}", "idx": n, "transaction_mode": ln[0],
                          "net_amount": ln[1], "amount": ln[3] if len(ln) > 3 else ln[1],
-                         "custom_tender_discount_apportioned": ln[2] if len(ln) > 2 else 0} for ln in items]
+                         "custom_tender_discount_apportioned": ln[2] if len(ln) > 2 else 0} for n, ln in enumerate(items, 1)]
         inv["payments"] = [{"type": k, "mode_of_payment": k, "amount": a} for k, a in payments]
         inv["custom_tender_discount_amount"] = discount
-        inv["taxes"] = list(taxes)
+        inv["item_wise_tax_details"] = list(item_wise_tax_details)
         return loyalty.on_sale(self.t, self.s, name, kw.get("posting_date", "2026-10-01"))
 
     def back(self, name, total, against="S1", posting_date="2026-10-02", discount=0):
@@ -115,22 +120,15 @@ class EarningBase(unittest.TestCase):
 
     def test_a_taxed_gift_card_comes_off_with_its_tax_and_the_goods_return_takes_back_exactly(self):
         # the sandbox shop's 8% sales tax on every line, as the bench's till wrote it: 100 + 50 + 12 of tax = 162
-        tax = [{"item_wise_tax_detail": '{"GOODS": [8.0, 8.0], "GIFT": [8.0, 4.0]}', "tax_amount": 12.0}]
-        self.sell("S1", "162.00", [("Sale", "100.00"), ("Gift Certificate", "50.00")], taxes=tax)
+        self.sell("S1", "162.00", [("Sale", "100.00"), ("Gift Certificate", "50.00")], item_wise_tax_details=line_tax(8, 4))
         self.assertEqual(self.earn(), (Decimal("2.16"), Decimal("108.00")))
         self.back("R1", "-108.00")
         self.assertEqual(self.t.db[L]["POS Invoice:R1:return"]["amount"], Decimal("-2.16"))
         self.nets_to_zero()
 
-    def test_a_taxed_gift_card_comes_off_whichever_shape_the_tax_rows_keep(self):
-        tax = [{"item_wise_tax_detail": {"GOODS": {"tax_rate": 8, "tax_amount": 8}, "GIFT": {"tax_rate": 8, "tax_amount": 4}}}]
-        self.sell("S1", "162.00", [("Sale", "100.00"), ("Gift Certificate", "50.00")], taxes=tax, conversion_rate="0")
-        self.assertEqual(self.earn(), (Decimal("2.16"), Decimal("108.00")))
-
     def test_a_taxed_gift_card_in_another_currency_comes_off_at_the_sales_own_figure(self):
         # a sale in AED for a company in INR (rate 22.6): the tax rows keep each item's tax in the company's currency
-        tax = [{"item_wise_tax_detail": '{"GOODS": [5.0, 113.0], "GIFT": [5.0, 56.5]}', "tax_amount": 7.5}]
-        self.sell("S1", "157.50", [("Sale", "100.00"), ("Gift Certificate", "50.00")], taxes=tax, conversion_rate=22.6)
+        self.sell("S1", "157.50", [("Sale", "100.00"), ("Gift Certificate", "50.00")], item_wise_tax_details=line_tax(113, 56.5), conversion_rate=22.6)
         self.assertEqual(self.earn(), (Decimal("2.10"), Decimal("105.00")))
 
     def test_a_gift_card_or_on_account_payment_still_earns_once(self):

@@ -3,9 +3,9 @@
  "app": "pp_gcs",
  "prefix": "PP GCS",
  "title": "Gift card on spend",
- "version": "0.2.3",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "A sale over the shop's threshold earns the customer the shop's own gift card, spendable after a hold (24 hours by default). The app's service, outside the shop, reads the sales from the event feed, makes the engine's Gift Card from the shop's gift card item at a balance of 0, and raises it to its value with a Gift Card Balance when the hold has passed; a cancelled sale, or a return that takes the spend below what earned a card, voids the cards it no longer earns, unless they have been used. The install makes the role PP GCS Integration and the app's own user that holds it, gives the role read on POS Invoice (the record the feed follows), and, from role_rights, read on Customer and Item, read and create on Gift Card, and read, create and submit on Gift Card Balance. After install: fill in PP GCS Settings, record Default, and tick Enabled. A hosted service is handed the app's user's key by the shop's site itself; for a service you run yourself, press Generate Keys on that user. What leaves the shop: the service reads sales, returns, customers and the gift card item, and writes gift cards and their balances; with these rights its key can set the balance of any gift card in the shop. The till does not say whether a sale earned a card: add a line with the rule to each register's Receipt Footer (on its POS Profile), such as: Spend 5,000 or more in one sale, on your name: a 250 gift card, usable the next day.",
+ "description": "A sale over the retailer's threshold earns the customer the retailer's own gift card, spendable after a hold (24 hours by default). The app's service, outside iVendNext, reads the sales from the event feed, makes the engine's Gift Card from the retailer's gift card item at a balance of 0, and raises it to its value with a Gift Card Balance when the hold has passed; a cancelled sale, or a return that takes the spend below what earned a card, voids the cards it no longer earns, unless they have been used. An order earns once its goods are handed over and paid, by its invoices: at the till within a minute, for a delivery billed by the back office the next night (after 02:00 UTC); its card is listed under the order as first booked. The install makes the role PP GCS Integration and the app's own user that holds it, gives the role read on POS Invoice (the record the feed follows), and, from role_rights, read on Customer, Item, Sales Invoice (to count an order) and Warehouse (the Cash Customer of each store and nothing else of it, so that a sale to nobody earns no card), read and create on Gift Card, and read, create and submit on Gift Card Balance. After install: fill in PP GCS Settings, record Default, and tick Enabled. A hosted service is handed the app's user's key by the retailer's site itself; for a service you run yourself, press Generate Keys on that user. What leaves the retailer's iVendNext: of sales, returns and the orders' invoices the service reads the amounts, how they were paid and the customer's name and group, never a phone, e-mail or address; of the gift card item, its gift card settings; it writes gift cards and their balances; with these rights its key can set the balance of any gift card there. The till does not say whether a sale earned a card: add a line with the rule to each register's Receipt Footer (on its POS Profile), such as: Spend 5,000 or more in one sale, on your name: a 250 gift card, usable the next day.",
  "allowed_urls": [
   "https://gcs.partner.example"
  ],
@@ -71,7 +71,8 @@
     {
      "fieldname": "walk_in_customers",
      "fieldtype": "Small Text",
-     "label": "Walk-in customers (never earn), one per line"
+     "label": "Other walk-in customers (never earn), one per line",
+     "description": "Each store's Cash Customer, set on its Warehouse, never earns: no need to name it here. Name any other customer that stands for nobody."
     },
     {
      "fieldname": "excluded_customer_groups",
@@ -297,6 +298,8 @@
  "role_rights": [
   {"doctype": "Customer", "role": "PP GCS Integration", "rights": ["read"]},
   {"doctype": "Item", "role": "PP GCS Integration", "rights": ["read"]},
+  {"doctype": "Sales Invoice", "role": "PP GCS Integration", "rights": ["read"]},
+  {"doctype": "Warehouse", "role": "PP GCS Integration", "rights": ["read"]},
   {"doctype": "Gift Card", "role": "PP GCS Integration", "rights": ["read", "create"]},
   {"doctype": "Gift Card Balance", "role": "PP GCS Integration", "rights": ["read", "create", "submit"]}
  ],
@@ -304,6 +307,7 @@
   {
    "language": "en",
    "words": {
+    "PP GCS": "Gift card on spend",
     "PP GCS Settings": "Gift card on spend settings",
     "PP GCS Card": "Earned gift card",
     "PP GCS Sales": "Gift card on spend feed"

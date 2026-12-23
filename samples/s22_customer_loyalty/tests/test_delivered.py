@@ -455,6 +455,23 @@ class Delivered(unittest.TestCase):
                 self.daily()
                 self.stands("0", "0")
 
+    def test_goods_sold_by_the_box_are_counted_in_the_stock_unit(self):
+        """A box of six: the till's lines say 1 in ``qty`` and 6 in ``stock_qty``, the delivery note's 6."""
+        def boxes(name):
+            for i in self.t.db[PI][name]["items"]:
+                i["qty"] = i["stock_qty"] / 6
+        self.order("O1", ("a", 18, 180))
+        self.hand_over("D1", "O1", ("a", 12, 120), paid=70)
+        self.note("N1", ("a", 6, 60))
+        for name in ("O1", "D1"):
+            boxes(name)
+        self.daily()
+        for n, (name, six, spend, cash) in enumerate((("R1", 1, "120", "2.40"), ("R2", 2, "0", "0"))):
+            self.put(PI, name, is_return=1, return_against="O1", transaction_mode="Sale Return", **lines(("a", 6 * six, 60 * six), sign=-1, of="O1", name=name))
+            boxes(name)
+            loyalty.on_sale(self.t, self.s, name, DAY)
+            self.stands(spend, cash)
+
     def test_a_return_at_the_till_is_not_shared_with_goods_delivered_after_it(self):
         self.order("O1", ("a", 2, 200))
         self.hand_over("D1", "O1", ("a", 1, 100), paid=50)

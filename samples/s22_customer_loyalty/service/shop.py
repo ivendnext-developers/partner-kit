@@ -11,6 +11,7 @@ by its unique key, so the shop itself refuses a second row for the same event, a
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -104,12 +105,31 @@ class Shop:
             "filters": json.dumps(filters or []), "fields": json.dumps(list(fields)), "order_by": order_by,
             "limit_page_length": limit}).get("data", [])
 
+    def row(self, dt: str, name: str, fields) -> dict | None:
+        """A record of the retailer's, by the fields named and nothing else of it (``get`` receives it whole)."""
+        return next(iter(self.list(dt, [["name", "=", name]], fields, limit=1)), None)
+
     def insert(self, doc: dict) -> str:
         """Create; returns the name. ``Duplicate`` when the name is taken (the unique key)."""
         return self._call("POST", self._q(doc["doctype"]), body=doc)["data"]["name"]
 
     def update(self, dt: str, name: str, fields: dict) -> dict:
         return self._call("PUT", self._q(dt, name), body=fields).get("data", {})
+
+    def save(self, dt: str, name: str, fields: dict):
+        """Save a record of the retailer's and receive nothing of it (``update`` is answered with the whole record). From
+        samples/s77_bought_together ``Tenant.save``: the shop answers 200 to a refusal and names it in ``failed_docs``. 403: the
+        role may not; 417: the shop refused the record and said why; 500: anything else, such as another save holding it."""
+        out = self._call("POST", "/api/method/ivendnext_mpos.api.v1.bulk_update",
+                         body={"docs": json.dumps([{**fields, "doctype": dt, "docname": name}])})
+        failed = (out.get("message") or {}).get("failed_docs")
+        if not isinstance(failed, list):
+            raise ShopError(0, f"on {dt}: an answer that says nothing of the save")
+        if failed:
+            kind = (re.findall(r"^(?:\w+\.)*(\w+Error)\b", str(failed[0].get("exc") or ""), re.M) or [""])[-1]
+            busy = kind in ("QueryDeadlockError", "QueryTimeoutError", "TimestampMismatchError")
+            said = out.get("_server_messages")
+            raise ShopError(403 if kind == "PermissionError" else 417 if said and not busy else 500, f"on {dt}: {kind or 'refused'}")
 
     def delete(self, dt: str, name: str):
         self._call("DELETE", self._q(dt, name))

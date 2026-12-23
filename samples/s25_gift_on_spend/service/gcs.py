@@ -11,8 +11,8 @@
   lines and its share of a tender discount; its lines are *Sale Return*), whatever it was refunded to.
 - **Cards** a sale earns: none below the threshold; else one for each full threshold, at most the shop's *cards per
   sale* (1 = one card per sale).
-- **Who earns:** a submitted sale of transaction mode *Sale* (a layaway, order or quotation pays later or not at all), in
-  the settings' currency, for a customer who is not a walk-in and not in a customer group the shop excludes.
+- **Who earns:** a submitted sale of transaction mode *Sale*, or an order once it is invoiced (``sales.orders``; a quotation, and
+  an order or a layaway that still waits, earns nothing), in the settings' currency, for a customer who is not a walk-in and not in a customer group the shop excludes.
 
 Every amount is a ``Decimal`` (``D``), compared at the currency's precision; nothing here rounds money it pays out: a
 card's value is the shop's figure, as typed.
@@ -20,10 +20,9 @@ card's value is the shop's figure, as typed.
 
 from __future__ import annotations
 
-import json
 from decimal import ROUND_HALF_UP, Decimal
 
-PLAIN_SALE = "Sale"                                   # POS Invoice.transaction_mode: the engine's default for a sale
+PLAIN_SALE, ORDER = "Sale", "Order"                                   # POS Invoice.transaction_mode: the engine's default for a sale
 # a line's transaction_mode that moves a gift card's value, never goods (engine pos_invoice_submit.py create_gift_card)
 GIFT_CARD_LINES = ("Gift Certificate", "Gift Certificate Recharge", "Gift Certificate Cashback")
 # Sales Invoice Payment.type that is not money paid now: a gift card or store credit spent, or the customer's account
@@ -60,6 +59,8 @@ class Settings:
         self.hold_hours = int(raw["hold_hours"]) if raw.get("hold_hours") is not None else 24
         self.walk_in = lines(raw.get("walk_in_customers"))
         self.excluded_groups = lines(raw.get("excluded_customer_groups"))
+        self.stores = lambda: ()                              # each store's own walk-in customer (cards.load_settings)
+        self.since = str(raw.get("creation") or "")[:10]      # an order invoiced before the app was set up earns nothing
 
     def why_not_ready(self) -> str:
         """``""`` when the settings can issue a card; else the reason, in the shop's words."""
@@ -85,24 +86,10 @@ def _gift_card_lines(doc: dict, field: str = "net_amount") -> Decimal:
 
 
 def _gift_card_tax(doc: dict) -> Decimal:
-    """The tax the sale's tax rows put on its gift card lines, in the sale's currency. Version 16 keeps it in the sale's
-    own table ``item_wise_tax_details``: one row per line and tax, ``item_row`` the line's name, ``amount`` in the
-    COMPANY's currency. The customers' release keeps it in each tax row's ``item_wise_tax_detail``, ``{item code: [rate,
-    amount]}`` (or ``{item code: {"tax_amount": …}}``), also in the company's currency; a gift card item is never a goods
-    item, so its code names gift card lines only."""
-    lines = [i for i in doc.get("items") or [] if i.get("transaction_mode") in GIFT_CARD_LINES]
-    codes = {i.get("item_code") for i in lines}
-    if not codes:                                     # a sale with no gift card line counts exactly as before
-        return Decimal(0)
-    tax = Decimal(0)
-    if doc.get("item_wise_tax_details"):              # version 16: by the line itself
-        names = {i.get("name") for i in lines if i.get("name")}
-        tax = sum((D(r.get("amount")) for r in doc["item_wise_tax_details"] if r.get("item_row") in names), Decimal(0))
-    for row in doc.get("taxes") or []:
-        detail = row.get("item_wise_tax_detail") or {}
-        detail = json.loads(detail) if isinstance(detail, str) else detail
-        for v in (detail.get(c) for c in codes):
-            tax += D(v[1] if isinstance(v, list) else (v or {}).get("tax_amount") if isinstance(v, dict) else 0)
+    """The tax the sale's tax rows put on its gift card lines, in the sale's currency. The shop keeps it in the sale's own table
+    ``item_wise_tax_details``: one row per line and tax, ``item_row`` the line's name, ``amount`` in the COMPANY's currency."""
+    names = {i.get("name") for i in doc.get("items") or [] if i.get("transaction_mode") in GIFT_CARD_LINES}
+    tax = sum((D(r.get("amount")) for r in doc.get("item_wise_tax_details") or [] if r.get("item_row") in names), Decimal(0))
     rate = D(doc.get("conversion_rate") or 1)
     return tax / (rate if rate > 0 else 1)
 
@@ -135,12 +122,13 @@ def kept(net, threshold, issued: int) -> int:
     return min(int(max(D(net), Decimal(0)) // t), issued) if t > 0 else 0
 
 
-def cards_for(amount, s: Settings) -> int:
-    """How many cards a spend earns: one per full threshold, at most ``max_cards``; none below the threshold."""
-    a = rnd(amount, s.places)
-    if s.threshold <= 0 or a < rnd(s.threshold, s.places):
+def cards_for(amount, s: Settings, threshold=None) -> int:
+    """How many cards a spend earns: one per full threshold (``threshold``: the one its first card was earned under), at most
+    ``max_cards``; none below the threshold."""
+    a, t = rnd(amount, s.places), D(threshold) or s.threshold
+    if t <= 0 or a < rnd(t, s.places):
         return 0
-    return min(int(a // s.threshold), s.max_cards)
+    return min(int(a // t), s.max_cards)
 
 
 def why_not_item(item: dict | None, s: Settings) -> str:
@@ -159,13 +147,13 @@ def why_not_item(item: dict | None, s: Settings) -> str:
     return ""
 
 
-def why_no_card(sale: dict, s: Settings, customer_group: str | None) -> str:
+def why_no_card(sale: dict, s: Settings, customer_group: str | None, mode: str = PLAIN_SALE) -> str:
     """``""`` when this sale may earn; else why not (a plain reason for the log, never shown to a customer)."""
     if int(sale.get("docstatus") or 0) != 1:
         return "not a booked sale"
     if int(sale.get("is_return") or 0):
         return "a return"
-    if (sale.get("transaction_mode") or PLAIN_SALE) != PLAIN_SALE:
+    if (sale.get("transaction_mode") or PLAIN_SALE) != mode:
         return f"transaction mode {sale.get('transaction_mode')}"
     if (sale.get("currency") or "") != s.currency:
         return "another currency"
@@ -174,7 +162,7 @@ def why_no_card(sale: dict, s: Settings, customer_group: str | None) -> str:
         return "a walk-in"
     if customer_group and customer_group in s.excluded_groups:
         return "an excluded customer group"
-    return ""
+    return "a walk-in" if customer in s.stores() else ""       # asked last: it may be a read of the shop's
 
 
 def card_key(sale: str, position: int) -> str:
