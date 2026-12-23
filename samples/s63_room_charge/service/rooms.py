@@ -8,6 +8,8 @@ import re
 from decimal import Decimal, InvalidOperation
 
 MODE = "Room Charge"             # the tile's name when a store's row names none
+TILE = "Custom"                  # the type of a tile a retailer names, as the recipe makes the room's
+MONEY = ("Cash", "Credit Card", "Debit Card", "Cheque", "Gift Certificate", "Store Credit")     # the types that never are
 ROOM, GUEST, FOLIO, TIP = "Room", "Guest", "Folio", "Tip"          # the sale details the manifest declares
 DETAILS_TABLE = "custom_pos_invoice_sale_attribute"                # a sale's details, as POS Invoice holds them
 _NOT_PLAIN = re.compile(r"[<>\x00-\x1f\x7f  ‪-‮⁦-⁩-]")
@@ -129,8 +131,19 @@ def hotel_down(room: str) -> dict:
 # ---- what one sale owes the folio -----------------------------------------------------------------------------------
 
 def share_of(inv: dict, mode: str) -> float:
-    """The sale's own Room Charge rows: on a split, only this share reaches the folio. A return's rows are negative."""
-    return round(sum(float(p.get("amount") or 0) for p in inv.get("payments") or [] if p.get("mode_of_payment") == mode), 6)
+    """The sale's own Room Charge rows: on a split, only this share reaches the folio. A return's rows are negative.
+    A card, cash or another payment of its own type never counts, so a store's row that names *Credit Card* puts no card on
+    a folio."""
+    return round(sum(float(p.get("amount") or 0) for p in inv.get("payments") or [] if p.get("mode_of_payment") == mode
+                     and (mode == MODE or p.get("type") not in MONEY)), 6)
+
+
+def tile_of(inv: dict) -> str:
+    """The tile this sale was paid on, whatever the store's settings say: *Room Charge*, else its first *Custom* one, or ""
+    when it has neither. A card or cash is never one, so a guest who typed a room and paid by card is not listed."""
+    tiles = [p.get("mode_of_payment") for p in inv.get("payments") or [] if float(p.get("amount") or 0)
+             and (p.get("mode_of_payment") == MODE or p.get("type") == TILE)]
+    return MODE if MODE in tiles else (tiles or [""])[0]
 
 
 def work_of(inv: dict, s: dict, leg_tip: float | None = 0.0, roundup: float = 0.0) -> dict | None:
@@ -201,11 +214,13 @@ def stays(row: dict) -> str:
 
 def return_gate(original: dict | None) -> tuple[str, str]:
     """What a return may do while its sale's own post stands as it does: ("go", "") · ("Waiting", why) · ("Refused", why)."""
-    status = (original or {}).get("status")
+    if not original:            # its sale has no record: lost before 0.1.8, or rung before the app was installed
+        return "Refused", "Its sale has no record here, so we did not take this off. If the sale is on the folio, take this amount off there."
+    status = original.get("status")
     if status in ("Waiting", "Sending"):
         return "Waiting", "Waiting for its sale to reach the folio first."
     if status == "Refused":
-        why = "Its sale is on the auditor's list. If it is on the folio, take this amount off there. On the clearing account the sale and its return cancel out: no entry."
+        why = "Its sale is on the auditor's list. If it is on the folio, take this amount off there. On the clearing account the sale and its return cancel out: no entry, unless the sale is in a day's clearing entry; then reverse that part."
         why += stays(original)
         return "Refused", why
     return "go", ""

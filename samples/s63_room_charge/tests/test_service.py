@@ -85,7 +85,7 @@ class Base(unittest.TestCase):
         return worker.Pass(self.svc, self.t, self.feed).run()
 
     def row(self, name):
-        return self.t.db[POST].get(name)
+        return self.t.db.get(POST, {}).get(name)
 
 
 class TheCheckAtPay(Base):
@@ -140,6 +140,22 @@ class TheCheckAtPay(Base):
         with mock.patch.object(H, "adapter", wraps=H.adapter) as a:
             self.ask(ctx())
         self.assertEqual(a.call_args.args[2], 1.5)
+
+    def test_a_slow_read_of_the_shop_is_waited_for_and_the_hotel_gets_what_is_left(self):
+        read, wait = self.t.get, 1.2                    # past the 0.9 s that ended it before 0.1.8
+        self.t.get = lambda *a: (time.sleep(wait), read(*a))[1]
+        with mock.patch.object(H, "adapter", wraps=H.adapter) as a:
+            self.assertIn("fill", self.ask(ctx()))
+        self.assertTrue(0.8 < a.call_args.args[2] <= app.ANSWER_S - wait, a.call_args.args[2])
+        wait = app.ANSWER_S                             # nothing left: the server is asked, as when the hotel is down
+        self.assertEqual(self.ask(ctx())["verdict"], "ask")
+
+    def test_the_check_answers_before_the_till_stops_waiting(self):
+        sub = json.load(open(os.path.join(SAMPLE, "manifest.json")))["extension_subscriptions"][0]
+        self.assertLessEqual(app.ANSWER_S + 0.8, sub["timeout_seconds"])
+        with mock.patch.object(app, "Shop") as shop:
+            app.Service(self.svc.conf).shop(self.svc.one)
+        self.assertEqual(shop.call_args.args[3], app.ANSWER_S)
 
     def test_an_unsigned_call_is_refused(self):
         h, raw = signed({"point": "check/1", "context": ctx()}, secret="wrong")
@@ -616,6 +632,262 @@ class ThePost(Base):
             p.read_feed()
         self.assertIn("x", self.feed.notes)
         self.assertEqual(len(self.feed.waiting), 1)
+
+
+class TheStoresSettingsWrong(Base):
+    """A charge rung while the store's row, or the mode it names, is wrong: it waits on the auditor's list with why, and goes
+    once when the settings are right. Every figure is worked out by hand."""
+
+    def row_is(self, store=STORE, mode=MODE):
+        self.t.db[SET][SET]["stores"][0].update(store=store, mode_of_payment=mode)
+
+    def folio(self):
+        return [(p["receipt"], p["amount"]) for p in self.hotel.posted]
+
+    def waits(self, name, amount, clearing=None):
+        row = self.row(name)
+        self.assertEqual((row["status"], row["amount"], row["clearing"]), ("Waiting", amount, amount if clearing is None else clearing))
+        return row["message"]
+
+    def goes_once(self, *want):
+        self.row_is()
+        for _ in range(3):
+            self.run_pass()
+        self.assertEqual(self.folio(), list(want))
+        self.assertEqual({self.row(n)["status"] for n, _a in want}, {"Posted"})
+
+    def test_the_row_missing_then_right(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "R1")
+        out = self.run_pass(("sale.booked", "R1"))
+        self.assertEqual((out["waiting"], self.folio()), (1, []))
+        self.assertEqual(self.waits("R1", 120.0), worker.NO_ROW)
+        self.run_pass()                         # still wrong: still waiting, and still on the list
+        self.assertEqual(self.waits("R1", 120.0), worker.NO_ROW)
+        self.goes_once(("R1", 120.0))
+        self.assertEqual(self.row("R1")["message"], "")
+
+    def test_the_mode_wrong_then_right(self):
+        for wrong in ("Credit Card", "Cash", "Meal Voucher"):
+            with self.subTest(wrong):
+                self.setUp()
+                self.row_is(mode=wrong)
+                sale(self.t, "M1", folio="")
+                self.run_pass(("sale.booked", "M1"))
+                said = self.waits("M1", 120.0)
+                self.assertIn(MODE, said)
+                self.assertIn(wrong, said)
+                self.goes_once(("M1", 120.0))
+
+    def test_a_tile_of_the_stores_own_name_waits_too(self):
+        sale(self.t, "N1", folio="", paid=(("Charge to Room", 120.0),))     # the row still says Room Charge
+        self.run_pass(("sale.booked", "N1"))
+        self.assertIn("Charge to Room", self.waits("N1", 120.0))
+        self.row_is(mode="Charge to Room")
+        self.run_pass()
+        self.assertEqual(self.folio(), [("N1", 120.0)])
+
+    def test_the_row_missing_for_a_night_writes_nothing_twice(self):
+        self.row_is(store="Another Store")
+        for n, a in (("G1", 45.5), ("G2", 82.25)):
+            sale(self.t, n, paid=((MODE, a),))
+        self.run_pass(("sale.booked", "G1"), ("sale.booked", "G2"))
+        writes, update = [], self.t.update
+        self.t.update = lambda *a: (writes.append(a), update(*a))[1]
+        for _ in range(20):
+            self.run_pass()
+        self.assertEqual(writes, [])            # the record keeps every change: a night of passes leaves none
+        self.goes_once(("G1", 45.5), ("G2", 82.25))
+
+    def test_a_guest_who_typed_a_room_and_paid_by_card_is_not_listed(self):
+        for row in ({}, {"store": "Another Store"}, {"mode": "Meal Voucher"}, {"mode": "Credit Card"}):
+            for paid in ("Credit Card", "Cash"):
+                with self.subTest(row=row, paid=paid):
+                    self.setUp()
+                    self.row_is(**row)
+                    sale(self.t, "C1", paid=((paid, 120.0),))
+                    self.run_pass(("sale.booked", "C1"))
+                    self.assertEqual((self.row("C1"), self.folio()), (None, []))
+
+    def test_a_room_typed_and_paid_on_another_tile_is_listed_for_a_person(self):
+        sale(self.t, "V1", paid=(("Meal Voucher", 120.0),))         # the row is right: only the auditor knows it was not the room
+        self.run_pass(("sale.booked", "V1"))
+        self.assertIn("tick Done", self.waits("V1", 120.0))
+        self.row("V1")["done"] = 1
+        self.run_pass()
+        self.assertEqual((self.folio(), self.row("V1")["status"]), ([], "Refused"))
+
+    def test_a_hotels_own_tile_of_another_type_posts_as_ever(self):
+        self.row_is(mode="Charge to Room")
+        sale(self.t, "H1", folio="", paid=(("Charge to Room", 120.0),))
+        self.t.db["POS Invoice"]["H1"]["payments"][0]["type"] = "On Account"
+        self.run_pass(("sale.booked", "H1"))
+        self.assertEqual(self.folio(), [("H1", 120.0)])
+
+    def test_an_empty_payment_row_lists_no_card_sale(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "E1", paid=(("Credit Card", 120.0), (MODE, 0.0), ("Meal Voucher", 0.0)))
+        self.run_pass(("sale.booked", "E1"))
+        self.assertIsNone(self.row("E1"))
+        for name, beside in (("E2", (MODE, 0.0)), ("E3", ("Credit Card", 50.0))):       # and hides no tile that did take money
+            sale(self.t, name, paid=(beside, ("Charge to Room", 70.0)))
+            self.run_pass(("sale.booked", name))
+            self.waits(name, 70.0)
+
+    def test_room_charge_is_the_tile_named_whichever_came_first(self):
+        self.row_is(mode="Credit Card")
+        sale(self.t, "F1", paid=(("Meal Voucher", 20.0), (MODE, 100.0)))
+        self.run_pass(("sale.booked", "F1"))
+        self.assertIn(f"Paid by {MODE},", self.waits("F1", 100.0) and self.row("F1")["message"])
+        self.goes_once(("F1", 100.0))
+
+    def test_room_charge_with_no_room_typed_at_a_store_with_a_wrong_row_is_listed(self):
+        self.row_is(mode="Credit Card")
+        sale(self.t, "P1", room="", guest="", folio="")
+        self.run_pass(("sale.booked", "P1"))
+        self.waits("P1", 120.0)
+        self.row_is()
+        self.run_pass()
+        self.assertEqual((self.folio(), self.row("P1")["status"]), ([], "Refused"))
+        self.assertIn("No room and guest", self.row("P1")["message"])
+
+    def test_the_return_of_a_sale_with_no_record_credits_nobody(self):
+        sale(self.t, "L1")                                          # lost by an earlier version: never read by this one
+        sale(self.t, "L2", is_return=1, against="L1", paid=((MODE, -120.0),))
+        self.run_pass(("return.booked", "L2"))
+        self.assertEqual((self.folio(), self.row("L2")["status"]), ([], "Refused"))
+        self.assertIn("no record here", self.row("L2")["message"])
+
+    def test_a_row_saved_before_its_connection_is_filled_in_keeps_the_charge_waiting(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "K1")
+        self.run_pass(("sale.booked", "K1"))
+        self.t.db[SET][SET]["stores"][0].update(hotel_system="Mews", connection="client_token=c")
+        self.row_is()
+        self.run_pass()
+        self.assertIn("connection needs", self.waits("K1", 120.0))
+        self.t.db[SET][SET]["stores"][0].update(hotel_system="Simulator", connection="")
+        self.goes_once(("K1", 120.0))
+
+    def test_a_held_sale_that_is_gone_is_not_sent(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "Z1")
+        self.run_pass(("sale.booked", "Z1"))
+        del self.t.db["POS Invoice"]["Z1"]
+        self.row_is()
+        self.run_pass()
+        self.assertEqual((self.folio(), self.row("Z1")["message"]), ([], worker.GONE))
+
+    def test_a_round_up_held_across_the_sites_update_goes_with_its_charge(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "U1", roundup=((MODE, 0.75),))
+        self.run_pass(("sale.booked", "U1"))
+        self.row("U1")["roundup"] = 0                               # the field the update adds reads 0 on a row made before it
+        self.goes_once(("U1", 120.0), ("U1", 0.75))
+
+    def test_no_room_typed_is_the_stores_own_tile(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "O1", room="", guest="", folio="")
+        self.run_pass(("sale.booked", "O1"))
+        self.assertIsNone(self.row("O1"))
+
+    def test_part_room_part_card(self):
+        for row in ({"store": "Another Store"}, {"mode": "Credit Card"}):
+            with self.subTest(row=row):
+                self.setUp()
+                self.row_is(**row)
+                sale(self.t, "S1", paid=(("Credit Card", 50.0), (MODE, 70.0)))
+                self.run_pass(("sale.booked", "S1"))
+                self.waits("S1", 70.0)
+                self.goes_once(("S1", 70.0))
+
+    def test_its_chip_tip_and_round_up_wait_with_it(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "T1", chip=((MODE, 18.0),), roundup=((MODE, 0.75),))
+        self.run_pass(("sale.booked", "T1"))
+        self.waits("T1", 120.0, 138.75)
+        self.goes_once(("T1", 120.0), ("T1", 18.0), ("T1", 0.75))
+
+    def test_a_return_waits_behind_its_sale_and_both_go_once(self):
+        for row in ({"store": "Another Store"}, {"mode": "Credit Card"}):
+            for room in ("412", ""):            # a return that carries the room, and one that does not
+                with self.subTest(row=row, room=room):
+                    self.setUp()
+                    self.row_is(**row)
+                    sale(self.t, "A1")
+                    sale(self.t, "A2", room=room, folio="", is_return=1, against="A1", paid=((MODE, -120.0),))
+                    self.run_pass(("sale.booked", "A1"), ("return.booked", "A2"))
+                    self.waits("A2", -120.0)
+                    self.goes_once(("A1", 120.0), ("A2", -120.0))
+
+    def test_the_return_of_a_split_takes_off_its_room_share(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "S1", paid=(("Credit Card", 50.0), (MODE, 70.0)))
+        sale(self.t, "S2", is_return=1, against="S1", paid=(("Credit Card", -50.0), (MODE, -70.0)))
+        self.run_pass(("sale.booked", "S1"), ("return.booked", "S2"))
+        self.goes_once(("S1", 70.0), ("S2", -70.0))
+
+    def test_the_return_of_a_card_sale_is_not_listed(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "C1", paid=(("Credit Card", 120.0),))
+        sale(self.t, "C2", is_return=1, against="C1", paid=(("Credit Card", -120.0),))
+        self.run_pass(("sale.booked", "C1"), ("return.booked", "C2"))
+        self.assertEqual((self.row("C1"), self.row("C2")), (None, None))
+
+    def test_two_stores_one_wrong(self):
+        self.t.db[SET][SET]["stores"].append(dict(self.t.db[SET][SET]["stores"][0], store="Rooftop Bar"))
+        self.row_is(store="Another Store")
+        sale(self.t, "B1")
+        sale(self.t, "B2", store="Rooftop Bar", paid=((MODE, 64.0),))
+        self.run_pass(("sale.booked", "B1"), ("sale.booked", "B2"))
+        self.assertEqual(self.folio(), [("B2", 64.0)])
+        self.waits("B1", 120.0)
+        self.goes_once(("B2", 64.0), ("B1", 120.0))
+
+    def test_a_charge_waiting_for_the_hotel_stays_waiting_when_its_row_goes(self):
+        sale(self.t, "W1")
+        self.hotel.mode = "down"
+        self.run_pass(("sale.booked", "W1"))
+        self.hotel.mode = "up"
+        self.row_is(store="Another Store")
+        self.run_pass()
+        self.assertEqual(self.waits("W1", 120.0), worker.NO_ROW)
+        self.row_is(mode="Credit Card")
+        self.run_pass()
+        self.assertIn("Credit Card", self.waits("W1", 120.0))
+        self.goes_once(("W1", 120.0))
+
+    def test_the_row_put_right_with_another_of_the_sales_tiles_is_worked_out_again(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "Q1", folio="", paid=((MODE, 30.0), ("Charge to Room", 90.0)), chip=(("Charge to Room", 9.0),), roundup=((MODE, 0.4),))
+        self.run_pass(("sale.booked", "Q1"))
+        self.waits("Q1", 30.0, 30.4)
+        self.row_is(mode="Charge to Room")
+        for _ in range(2):
+            self.run_pass()
+        row = self.row("Q1")
+        self.assertEqual((self.folio(), row["amount"], row["clearing"]), ([("Q1", 90.0), ("Q1", 9.0)], 90.0, 99.0))
+
+    def test_a_waiting_charge_marked_done_is_never_sent(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "D1")
+        self.run_pass(("sale.booked", "D1"))
+        self.row("D1")["done"] = 1              # the auditor put it on the folio by hand
+        self.row_is()
+        for _ in range(2):
+            self.run_pass()
+        self.assertEqual((self.folio(), self.row("D1")["status"], self.row("D1")["message"]), ([], "Refused", worker.SETTLED))
+
+    def test_a_waiting_charge_cancelled_is_not_sent(self):
+        self.row_is(store="Another Store")
+        sale(self.t, "X1", chip=((MODE, 18.0),))
+        self.run_pass(("sale.booked", "X1"))
+        self.t.db["POS Invoice"]["X1"]["docstatus"] = 2
+        self.run_pass(("sale.cancelled", "X1"))
+        self.assertIn("its tip, to Tips payable", self.row("X1")["message"])
+        self.row_is()
+        self.run_pass()
+        self.assertEqual((self.folio(), self.row("X1")["status"]), ([], "Refused"))
 
 
 class ReturnsAndCancels(Base):
