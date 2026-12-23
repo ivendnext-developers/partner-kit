@@ -3,7 +3,7 @@
 This app makes a daily flash report: yesterday's sales against target, approved by finance first. A flash is a short report of yesterday's sales. A chain's head office reads one every morning: yesterday's sales by store against the day's target, last year and the like-for-like stores, with every till's close confirmed. Finance approves it before it reaches management. With this app, the flash is a record, **Daily flash**. iVendNext makes it by itself overnight for each company that sold. It works the flash out again every hour for four days until finance approves it, so a till that closed late is in by the morning. A flash shows:
 
 - sales before tax by store and till;
-- the till's sales against invoices made in Desk or by a connector;
+- the till's sales against the invoices: till orders, on the day they are handed over or billed, and invoices made in Desk or by a connector;
 - takings by store and tender;
 - each store against its **target** and its **last year** (the same weekday 52 weeks back);
 - the **like-for-like** stores (those that sold on both days);
@@ -29,10 +29,10 @@ ivn new acme_flash --from s68
 
 What a partner usually changes:
 
-- **The figures:** `fls.figures` (sales before tax by store and till, from the till's totals and the invoices'; takings by store and tender from the Tender Collection Report, less the change given). Sales with tax, margin or units are a partner's version.
+- **The figures:** `fls.figures` (sales before tax by store and till, from the till's totals and the invoices'; takings by store and tender from the Tender Collection Report). Sales with tax, margin or units are a partner's version.
 - **Last year:** `fls.LAST_YEAR_DAYS` (364, the same weekday). A retail calendar (4-4-5 weeks) is a partner's version.
 - **Like-for-like:** a store that sold on both days (`fls.figures`). A rule by opening date is a partner's version.
-- **Who approves:** the workflow in `manifest.json` (Accounts Manager approves and reopens). The retailer can change it in Desk, because the workflow is a record on their site.
+- **Who approves:** the workflow in `manifest.json` (Accounts Manager approves and reopens). The retailer can change its steps in Desk, and the app still works after: figures are worked out in *Draft* and *Reopened* alone, so a flash waiting at a step of their own stays as it was checked, and one moved on after *Approved* stays approved (`finished_as`, which the workflow writes). `tests/test_retailer_steps.py` holds it.
 - **Who receives it:** the notification's role, *PP FLS Reader*, and its words and print (`notifications`, `print_formats` in `manifest.json`).
 - **When it is made:** the pass every hour (`app.json` `schedule`); yesterday is the site's day, in its time zone.
 - **The names:** the record types in `manifest.json`; `FLS_PREFIX` names them for the service.
@@ -74,8 +74,10 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 ## How the figures are made
 
-- **Sales before tax** are the till's totals (`base_net_total` of the day's submitted POS Invoices, returns taken off) and the invoices' (`base_net_total` of the day's submitted Sales Invoices that a till's day close did not make: those are the till's sales again). The record API adds them up by till and by store (`sum(...)` with `group_by`), so a chain of 750 tills is one read. A till is the **POS Terminal** its sales name, else their POS Profile (a sale with no terminal on it, such as one entered straight as a POS Invoice, shows under its profile): a store with four terminals on one profile shows four tills in *By till*.
-- **Takings** come from the retailer's Tender Collection Report, *Report By* POS, through `run_report`: each POS Profile's takings by tender, with refunds taken off and loyalty points redeemed shown as a separate tender, added up by store. The report counts cash as it was handed over, so the app shows the change given (the POS Invoices' `base_change_amount`) as a separate line and takes it off, as the till's close does.
+- **Sales before tax** are the till's totals (`base_net_total` of the day's submitted POS Invoices, returns taken off, orders left out) and the invoices' (`base_net_total` of the day's submitted Sales Invoices that a till's day close did not make: those are the till's sales again).
+- **An order counts once, on its invoice.** The till books an order, each change of it, its cancel and its hand-over as POS Invoices with the same goods (`transaction_mode` *Order* and *Delivery*): the app leaves them all out (`fls.NOT_SOLD`). The hand-over also makes a Sales Invoice of its own, and an order that the back office delivers is billed with one: that invoice is the sale, on its day and in its store, under *Invoices*. So an order still waiting, and one delivered but not billed yet, is not in the flash. A sale paid in full and collected later has no such invoice: it counts at the till, on the day it was rung. A credit note made in Desk has no store of its own: it counts in the store of the invoice it credits. *Customers named* and *Till use* count the same till sales. A deposit is in the **takings** on the day it is paid.
+- The record API adds both sums up by till and by store (`sum(...)` with `group_by`), so a chain of 750 tills is one read. A till is the **POS Terminal** its sales name, else their POS Profile (a sale with no terminal on it, such as one entered straight as a POS Invoice, shows under its profile): a store with four terminals on one profile shows four tills in *By till*.
+- **Takings** come from the retailer's Tender Collection Report, *Report By* POS, through `run_report`: each POS Profile's takings by tender, with refunds taken off and loyalty points redeemed shown as a separate tender, added up by store. The report counts cash less the change given (since release 26.12.0), so the takings are what the tills kept.
 - The app does not count **a sale that sold nothing** (a payment on account or a layaway instalment taken at the till).
 - **A till not closed** is a till day (POS Opening Entry) whose closing (POS Closing Entry) is still *Queued* or *Failed*, or a till day still *Open* with no closing, of the day or earlier. A closing's merge leaves its till day *Open* until it works, so the app reads the closing first. Each is named by its till day's POS Terminal, else its POS Profile.
 - **Customers named:** the app reads the day's till sales one by one (the till, who rang it, its customer and its time; the same sales the sums count) and counts a sale as named when its customer is neither its store's cash customer nor the default customer (POS Profile *Customer*) of any of that store's tills. A refund is not counted. Only the counts reach the flash, never a customer's name. The stores are read with every field, so a site whose stores have no cash customer field still works the flash out.
@@ -87,7 +89,7 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 - A press that cannot finish its reads in the time Desk waits writes nothing and says so. The next hour's pass works out a draft, and pressing again works out a reopened flash.
 - The app words each refusal (the app's user, its role, the report) with what to check; the pass logs a flash it could not work out.
-- The pass works out the drafts of the last four days; it never touches an approved or a reopened flash.
+- The pass works out the drafts of the last four days; it never touches an approved or a reopened flash, nor one at a step the retailer added.
 
 ## What it does not do
 
@@ -96,6 +98,14 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - The branch's end-of-day mail is iVendNext's **Auto Email Report** of any report, set up in Desk: no app is needed for it.
 
 ## Versions
+
+### 0.3.0
+
+- **A till order counts once.** Since 0.1.0 an order was in the flash on the day it was placed, again at its hand-over, a third time on the hand-over's own invoice (or the back office's), and once more for each change; a sale paid in full and collected later was there twice. An order now counts on the day it is handed over or billed, under *Invoices*. The service alone cures it, on a site not yet updated too, from its next working out; last year's figures are counted the same way. **An approved flash is never changed:** to correct one, reopen it and press **Work out again**. In a copy of S68, take `service/app.py`, `fls.py` and `manifest.json`.
+- **The takings no longer lose the change twice.** Since release 26.12.0 the Tender Collection Report counts cash less the change given, and the app took the change off once more, so the takings read too low by the day's change. The line *Change given* is gone. The app needs release 26.12.0 or later.
+- **A credit note made in Desk** counts in the store of the invoice it credits, not under *No store*.
+- **A retailer's own steps:** a flash waiting at a step the retailer added, before or after *Approved*, was written over by **Work out again**, with no new version. Its figures now stay as they were checked or sent; sent back to *Draft* after an approval, it is the next version. **If you had already changed the workflow:** on release 26.12.0 the update writes it again, so make your change again. On release 27.1.0 it leaves a workflow you changed as you have it: in the workflow's form, set **Update Field** *finished_as* on *Approved* with **Update Value** *Approved*, and on *Reopened* with *Reopened*. Until a site has that, send a flash on from a step after *Approved* to *Reopened*, never straight to *Draft*.
+- The form says what *Till* and *Invoices* count and calls the Tender Collection Report *by POS Profile*; the app's left menu has its title.
 
 ### 0.2.1
 

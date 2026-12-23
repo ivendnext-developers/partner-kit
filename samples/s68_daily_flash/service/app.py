@@ -11,7 +11,7 @@
 
 A work-out reads, with the app's own integration user's key (that user's rights, never the pressing user's), side by
 side: the company's tills (POS Profile) and stores (Warehouse) and its currency; the record API's own sums of the day's
-submitted POS Invoices by till and Sales Invoices not made by a till's close by store, for the day and the same weekday
+submitted POS Invoices by till (never an order or its hand-over) and Sales Invoices not made by a till's close by store, for the day and the same weekday
 last year; the engine's Tender Collection Report (Report By POS) through ``run_report`` (``recipes/shop_reports.md``);
 the day targets; the till days (POS Opening Entry) and the closings still Queued or Failed (POS Closing Entry). It writes
 the figures on the report in one save, before it answers. A press that runs out of time before its save writes nothing.
@@ -69,15 +69,16 @@ PASS_READ_S = 30.0                   # one read in the scheduled pass, where nob
 READERS = 8                          # reads at once
 RECENT_DAYS = 4                      # the pass works out again the flashes still in Draft of the last four days (a long weekend)
 ZONE_KEEP_S = 3600
+NOT_SOLD = ["transaction_mode", "not in", list(fls.NOT_SOLD)]
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 RUN_REPORT = "ivendnext_mpos.api.v1.run_report"
 TILL_FIELDS = ["pos_profile as till", "custom_pos_terminal as terminal", "sum(base_net_total) as net", "sum(base_total_taxes_and_charges) as tax",
-               "sum(base_grand_total) as gross", "count(name) as count", "sum(base_change_amount) as change_given"]   # never "change": the customers' release
-# passes an alias to the database unquoted, and CHANGE is one of its own words (HTTP 500 on demo-1, 10 Dec)
+               "sum(base_grand_total) as gross", "count(name) as count"]      # never an alias that is a database word, such as "change":
+# the customers' release passes it to the database unquoted (HTTP 500 on a demo site, 10 Dec)
 SALE_FIELDS = ["pos_profile as till", "custom_pos_terminal as terminal", "owner as cashier", "customer", "posting_time",
                "is_return"]   # one row a sale:
 # who rang it, when, and whether a customer was named (compared with the till's cash customer, then only counted)
-INVOICE_FIELDS = ["set_warehouse as store", "sum(base_net_total) as net", "count(name) as count"]
+INVOICE_FIELDS = ["set_warehouse as store", "return_against.set_warehouse as against_store", "sum(base_net_total) as net", "count(name) as count"]
 OPENING_FIELDS = ["name", "pos_profile", "user", "status", "period_start_date", "pos_closing_entry",
                   "custom_shift_start_on_terminal"]   # the till day's terminal: the till sets it with the active one and
 # never clears it (a suspend or a closing clears only the active one)
@@ -90,6 +91,7 @@ CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a n
 LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
 REPORT_REFUSED = ("The daily flash could not run {0}: check that the app's role is on it (the install adds it; see Role "
                   "Permission for Page and Report) and that the report is switched on.")
+AT_A_STEP = "{0} is at {1}, so its figures stay as they are. To work it out again, have it sent back or reopened first (a step in Actions)."
 APPROVED_ALREADY = "{0} is approved: its figures stay as they were sent. Reopen it first to work it out again."
 
 
@@ -290,17 +292,18 @@ class Service:
 
         def tills_sold(on):
             return lambda: door.rows("POS Invoice", TILL_FIELDS, [["docstatus", "=", 1], ["company", "=", company],
-                                                                  ["posting_date", "=", on],
+                                                                  ["posting_date", "=", on], NOT_SOLD,
                                                                   # a payment on account or a layaway instalment at the
                                                                   # till is a sale with nothing sold: not counted
                                                                   ["base_net_total", "!=", 0]],
                                      timeout=t.left(), group_by="pos_profile, custom_pos_terminal")
 
-        def invoiced(on):     # an invoice a till's day close made is the till's sales again: left out
+        def invoiced(on):     # an invoice a till's day close made is the till's sales again: left out. An order's sale
+            # is here: the invoice its hand-over made, or the one the back office billed it with
             return lambda: door.rows("Sales Invoice", INVOICE_FIELDS, [["docstatus", "=", 1], ["company", "=", company],
                                                                        ["posting_date", "=", on],
                                                                        ["is_consolidated", "=", 0]],
-                                     timeout=t.left(), group_by="set_warehouse")
+                                     timeout=t.left(), group_by="set_warehouse, return_against.set_warehouse")
 
         names = ["tills", "stores", "company", "till", "invoices", "ly_till", "ly_invoices", "tenders", "targets",
                  "opened", "still_open", "closings", "sales"]
@@ -327,7 +330,8 @@ class Service:
                               [["company", "=", company], ["status", "in", ["Queued", "Failed"]]], timeout=t.left()),
             # the day's till sales one by one, as the sums above count them: who named a customer, and when each sale was
             lambda: door.rows("POS Invoice", SALE_FIELDS, [["docstatus", "=", 1], ["company", "=", company],
-                                                           ["posting_date", "=", d], ["base_net_total", "!=", 0]],
+                                                           ["posting_date", "=", d], NOT_SOLD,
+                                                           ["base_net_total", "!=", 0]],
                               timeout=t.left()),
         ])
         return dict(zip(names, got))
@@ -335,8 +339,9 @@ class Service:
     def work_out(self, door, site: str, name: str, t: Clock, doc: dict | None = None) -> tuple[str, str]:
         """(what happened, its level): the report's figures written, unchanged, or why not."""
         doc = doc or door.doc(fls.REPORT, name, timeout=t.left())
-        if doc.get("workflow_state") == fls.APPROVED:
-            return APPROVED_ALREADY.format(name), "warning"
+        state = doc.get("workflow_state")
+        if state not in (None, "", fls.DRAFT, fls.REOPENED):     # approved, or at a step the retailer added
+            return (APPROVED_ALREADY if state == fls.APPROVED else AT_A_STEP).format(name, state), "warning"
         day = fls.day_of(doc)
         if isinstance(day, str):
             return day, "warning"
