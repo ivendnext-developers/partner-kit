@@ -63,7 +63,7 @@ A waiting order shows no pending cash back on the **Member** key until its goods
 
 ## A store's walk-in customer
 
-Every sale with no customer on it goes to the store's walk-in customer. Name that customer in the settings **before** you make it: the service enrolls each new customer within a minute, and it moves a member up the tiers on their sales. A walk-in customer named too late would reach Gold on the store's own sales, and every anonymous shopper there would get Gold's promotion.
+Every sale with no customer on it goes to the store's walk-in customer. Name that customer in the settings **before** you make it: the service enrolls each new customer within a minute, and it moves a member up the tiers on their sales. A walk-in customer named too late would reach Gold on the store's own sales, and every anonymous shopper there would get Gold's promotion. The service cannot tell a walk-in customer by itself: one that nobody names goes on climbing.
 
 If one was named too late, the next daily job takes it off the plans: its member record reads *Inactive*, and it leaves the tier's customer group.
 
@@ -72,7 +72,7 @@ If one was named too late, the next daily job takes it off the plans: its member
 
 Until the job runs, the till uses the group that the customer has. If the wrong price shows today, put the group back in Desk at once.
 
-While a customer is on the list, the job takes it out of any tier's group each night. To keep one customer in a tier for good, leave them off the list and set their member record to *Inactive*. Cash back that the walk-in customer earned before it was named stays *Pending*: the daily job does not credit it. If a real customer was named by mistake, take the name off the list and set the member to *Active* again (a System Manager can).
+While a customer is on the list, the job takes it out of any tier's group each night. To keep one customer in a tier for good, leave them off the list and set their member record to *Inactive*. While the customer is on the list, the daily job credits none of the cash back that it earned before. If a real customer was named by mistake, take the name off the list and set the member to *Active* again (a System Manager can).
 
 ## Versions
 
@@ -82,7 +82,7 @@ While a customer is on the list, the job takes it out of any tier's group each n
 - The list takes a name in any letter case and spacing, as iVendNext does.
 - The member record has a new field, *Customer group before joining*. On a site that has not been updated it stays empty, and a person puts the group back.
 - A System Manager can set a member's status, *Active* or *Inactive*, on the record.
-- The app is now called *Cash-back loyalty*, in Desk's menu too. Its id, prefix, records and addresses stay. Manifest 0.5.4. It asks for no new right.
+- The app is now called *Cash-back loyalty*, in Desk's menu too. Its id, prefix, records and addresses stay. Manifest 0.5.4. The app's own user gets no new right.
 
 ### 1.5.0
 
