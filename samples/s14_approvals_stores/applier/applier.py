@@ -98,8 +98,8 @@ def money(v: Decimal | None, places: int = 2) -> str | None:
 
 
 def price(v: Decimal | None) -> str | None:
-    """A price as it was typed, to two decimals or more: 11.00, and 0.375 where a currency has three (never 0.38)."""
-    return None if v is None else str(v) if v != v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) else money(v)
+    """A price as a person reads it: 11.00, and 0.375 where a currency has three decimals (never 0.38)."""
+    return None if v is None else money(v) if D(money(v, 3)) == D(money(v)) else money(v, 3)
 
 
 def day(v) -> str:
@@ -551,7 +551,7 @@ class Applier:
                 return "waiting"
             why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs, pack)
             if why:
-                return self._write(req, dict(figs, service_note=f"{WAIT}: {why}. Head office approves it. {says} {pack}".strip()), "held")
+                return self._write(req, dict(figs, service_note=" ".join(x for x in (f"{WAIT}: {why}. Head office approves it.", says, pack) if x)), "held")
         row = self.write_price(req, item, eff)
         done = dict(figs, price_set_on=row.get("modified"),
                     service_note=f"Price {price(D(req['new_rate']))} written on {req['price_list']} from {eff} ({row['name']})."
@@ -579,7 +579,8 @@ class Applier:
         uom = item.get("stock_uom") or (in_force(rows, eff) or [{}])[0].get("uom")   # the price is per stock unit, as
         mine = [r for r in rows if r.get("uom") == uom]                               # the request's price now is
         dated = [r for r in mine if day(r.get("valid_from")) == eff]
-        body = {"price_list_rate": price(D(req["new_rate"])), "note": self.shape.stamp(req["name"])}
+        rate = D(req["new_rate"])                                                      # as it was typed, never rounded
+        body = {"price_list_rate": money(rate) if rate == D(money(rate)) else str(rate), "note": self.shape.stamp(req["name"])}
         if dated:
             row = self.door.update("Item Price", dated[0]["name"], dict(body, valid_upto=None))   # an offer's own end day goes
         else:

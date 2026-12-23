@@ -433,6 +433,11 @@ class AfterPayment(Base):
         self.assertEqual(self.feed("DLV-1")[1], {"POS-1:2": "Activated", "DLV-1:2": "Activated"})
         self.assertEqual(len(self.tel.activations), 2)
 
+    def test_a_plan_given_back_in_an_exchange_is_not_activated(self):
+        inv = paid_sale(self.shop(A), "POS-1", serial="IMEI-5", plans=["PP-TEL-S", "PP-TEL-M"])
+        inv["items"][1].update(qty=-1, transaction_mode="Item Return")
+        self.assertEqual(self.feed("POS-1")[1], {"POS-1:3": "Activated"})
+
     def test_of_two_open_prices_the_newest_moves(self):
         t = self.shop(A)
         for n, frm in (("IP-new", "2025-06-01"), ("IP-old", "2024-01-01")):                 # the older one is read last

@@ -518,6 +518,11 @@ class Applying(Base):
                 self.app.handle(r)
                 self.assertEqual(self.door.rows_of("SELL")[-1]["price_list_rate"], want)
                 self.assertIn(f"Price {want} written", self.door.req(r)["service_note"])
+        self.setUp()
+        self.door.data["Item Price"]["p001"]["price_list_rate"] = 8.333333333                    # a price a formula made
+        r = self.door.request("Requested", 9)
+        self.app.handle(r)
+        self.assertEqual((self.door.req(r)["price_now"], self.door.req(r)["service_note"]), ("8.333", "A change of 8.00% from 8.333."))
 
     def test_a_persons_row_for_one_customer_is_never_touched(self):
         p = self.door.price("SELL", 90.0, customer="C1")

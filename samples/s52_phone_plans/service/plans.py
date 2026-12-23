@@ -128,11 +128,11 @@ def check(ctx: dict, s: dict, offers) -> dict:
 # ---- after payment: the activation, and the price list kept in step ------------------------------------------------
 
 def handed_over(invoice: dict) -> list[dict]:
-    """The lines the customer took with this document: none on a return, an order or a quotation. So a plan is activated
+    """The lines the customer took with this document: none on a return, an order or a quotation, nor one given back in an exchange. So a plan is activated
     once: at the sale, or at the hand-over when it was ordered or paid for first."""
     if int(invoice.get("docstatus") or 0) != 1 or invoice.get("is_return") or invoice.get("transaction_mode") in STILL_HERE:
         return []
-    return [ln for ln in invoice.get("items") or [] if ln.get("transaction_mode") not in STILL_HERE]
+    return [ln for ln in invoice.get("items") or [] if ln.get("transaction_mode") not in STILL_HERE and float(ln.get("qty") or 0) > 0]
 
 
 def activation_work(invoice: dict, s: dict, catalogue: list[dict]) -> list[dict]:
