@@ -204,6 +204,182 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((out["failed"], out["dated"]), (1, 1))
         self.assertEqual(self.shop.due()[("C2", "PILLS")]["workflow_state"], rpt.DUE_STATE)
 
+    # ---- *Lasts* put right -------------------------------------------------------------------------------------------
+
+    def lasts(self, days, item="PILLS"):
+        next(i for i in self.shop.items if i["name"] == item)[rpt.field()] = days
+
+    def test_a_mistyped_lasts_put_right_dates_a_waiting_record_again_and_reminds_on_the_right_day(self):
+        """30 typed as 300: put right before the date, the customer is reminded when the pack runs out."""
+        self.lasts(300)
+        self.shop.consent("C1", "SMS")
+        self.shop.sale("S1", "C1", "2026-12-01", [("PILLS", 2)])
+        self.shop.sale("R1", "C1", "2026-12-01", [("PILLS", -1)], ret="S1")
+        self.run_pass("2026-12-02")
+        r = self.shop.due()[("C1", "PILLS")]
+        self.assertEqual((r["due_on"], r["days_per_unit"]), ("2027-09-27", 300))
+        self.lasts(30)
+        self.assertEqual(self.run_pass("2026-12-03")["redated"], 1)
+        self.assertEqual((r["due_on"], r["days_per_unit"], r["workflow_state"]), ("2026-12-31", 30, rpt.WAITING))
+        self.assertEqual(self.run_pass("2026-12-04")["redated"], 0)           # written once
+        self.run_pass("2026-12-28")
+        self.assertEqual([x["date"] for x in self.shop.reminders()], ["2026-12-28"])
+
+    def test_a_record_due_too_soon_and_not_reminded_goes_back_to_waiting_and_is_reminded_when_it_is_due(self):
+        """30 typed as 3 and put right the next day, before anyone was told: no reminder now, one on the right day."""
+        self.lasts(3)
+        self.shop.consent("C1", "SMS")
+        self.shop.sale("S1", "C1", "2026-12-01", [("PILLS", 1)])
+        self.run_pass("2026-12-02", 6)                                       # before the reminders' hours
+        r = self.shop.due()[("C1", "PILLS")]
+        self.assertEqual((r["workflow_state"], r["due_on"]), (rpt.DUE_STATE, "2026-12-04"))
+        self.lasts(30)
+        self.run_pass("2026-12-02", 10)
+        self.assertEqual((r["workflow_state"], r["due_on"], r[rpt.MARK], self.shop.reminders()),
+                         (rpt.WAITING, "2026-12-31", None, []))
+        self.run_pass("2026-12-28", 10)
+        self.assertEqual((r["workflow_state"], len(self.shop.reminders())), (rpt.DUE_STATE, 1))
+
+    def test_a_record_reminded_done_or_closed_never_changes_when_lasts_does(self):
+        self.lasts(3)
+        for c in ("C1", "C2", "C3"):
+            self.shop.customer(c, phone="+1 555 0101")
+            self.shop.sale(f"S{c}", c, "2026-12-01", [("PILLS", 1)])
+        self.shop.consent("C1", "SMS")
+        self.run_pass("2026-12-02")
+        due = self.shop.due()
+        due[("C2", "PILLS")].update(workflow_state=rpt.DONE)
+        due[("C3", "PILLS")].update(workflow_state=rpt.CLOSED, closed_why=rpt.RETURNED)
+        self.assertTrue(due[("C1", "PILLS")]["reminder"])
+        before = {k: dict(v) for k, v in due.items()}
+        self.lasts(30)
+        self.assertEqual(self.run_pass("2026-12-03")["redated"], 0)
+        self.assertEqual({k: dict(v) for k, v in self.shop.due().items()}, before)
+
+    def test_a_change_that_touches_many_records_is_written_over_several_passes(self):
+        self.lasts(3)
+        for i, day in enumerate(("2026-12-02", "2026-12-01", "2026-12-02")):
+            self.shop.customer(f"C{i}")
+            self.shop.sale(f"S{i}", f"C{i}", day, [("PILLS", 1)])
+        self.run_pass("2026-12-02", 6)
+        self.lasts(30)
+        old, app.REDATED = app.REDATED, 2
+        try:
+            self.assertEqual(self.run_pass("2026-12-02", 6)["redated"], 2)
+            self.assertEqual(self.shop.due()[("C1", "PILLS")]["due_on"], "2026-12-31")
+            self.assertEqual(self.run_pass("2026-12-02", 6)["redated"], 1)
+        finally:
+            app.REDATED = old
+
+    def test_two_items_corrected_and_one_item_corrected_twice_each_reach_every_record(self):
+        self.shop.item("DROPS", 7)
+        for c in ("C2", "C3"):
+            self.shop.customer(c)
+        self.shop.sale("S1", "C1", "2026-12-01", [("PILLS", 1), ("DROPS", 2)])
+        self.run_pass("2026-12-02")
+        self.lasts(60)
+        self.shop.sale("S2", "C2", "2026-12-02", [("PILLS", 1)])
+        self.shop.refuse.add(self.shop.due()[("C1", "PILLS")]["name"])       # so the item's records hold 30 and 60
+        self.run_pass("2026-12-03")
+        self.shop.refuse.clear()
+        self.lasts(90)
+        self.lasts(14, "DROPS")
+        self.shop.sale("S3", "C3", "2026-12-03", [("PILLS", 1)])
+        self.run_pass("2026-12-04")
+        self.assertEqual({k: r["due_on"] for k, r in self.shop.due().items()},
+                         {("C1", "PILLS"): "2027-03-01", ("C2", "PILLS"): "2027-03-02", ("C3", "PILLS"): "2027-03-03",
+                          ("C1", "DROPS"): "2026-12-29"})
+
+    def test_a_variant_follows_its_templates_new_lasts_and_an_item_no_longer_marked_keeps_its_dates(self):
+        self.shop.sale("S1", "C1", "2026-12-01", [("LENS-2.00", 1), ("PILLS", 1)])
+        self.run_pass("2026-12-02")
+        self.shop.items[1][rpt.field()] = 60
+        self.lasts(0)
+        self.run_pass("2026-12-03")
+        due = self.shop.due()
+        self.assertEqual((due[("C1", "LENS-2.00")]["due_on"], due[("C1", "PILLS")]["due_on"]), ("2027-01-30", "2026-12-31"))
+
+    # ---- a step the retailer added -----------------------------------------------------------------------------------
+
+    def at_added(self, state, **more):
+        self.shop.sale("S1", "C1", "2026-11-01", [("PILLS", 1)])             # due 2026-12-01
+        self.run_pass("2026-12-02", 6)
+        r = self.shop.due()[("C1", "PILLS")]
+        r.update(workflow_state=state, modified_by="staff@shop.example", **more)
+        return r
+
+    def test_a_record_at_a_step_the_retailer_added_lapses_and_a_new_sale_moves_it_on_as_any_other(self):
+        self.shop.added = {("Called", rpt.CLOSED): "Close", ("Called", rpt.WAITING): "Bought again"}
+        r = self.at_added("Called")
+        self.run_pass("2026-12-31", 6)
+        self.assertEqual(r["workflow_state"], "Called")
+        self.run_pass("2027-01-01", 6)
+        self.assertEqual((r["workflow_state"], r["closed_why"]), (rpt.CLOSED, rpt.LAPSED))
+        r.update(workflow_state="Called", closed_why="")
+        self.shop.sale("S2", "C1", "2027-01-02", [("PILLS", 1)])
+        self.run_pass("2027-01-03", 6)
+        self.assertEqual((r["workflow_state"], r["last_sale"]), (rpt.WAITING, "S2"))
+
+    def test_a_record_the_retailer_moves_on_after_closed_stays_finished_and_a_reopened_one_lapses_again(self):
+        self.shop.added = {("Filed", rpt.CLOSED): "Close"}
+        r = self.at_added("Filed", closed_why=rpt.LAPSED)
+        self.shop.writes.clear()
+        self.run_pass("2027-01-04", 6)
+        self.assertEqual((r["workflow_state"], self.shop.writes), ("Filed", []))
+        r.update(workflow_state=rpt.DUE_STATE)                               # the retailer's own step back
+        self.run_pass("2027-01-05", 6)
+        self.assertEqual(r["workflow_state"], rpt.CLOSED)
+
+    def test_a_step_the_site_refuses_leaves_the_record_where_it_is(self):
+        r = self.at_added("Called")                                          # no Close row from the retailer's step
+        self.assertEqual(self.run_pass("2027-01-05", 6)["failed"], 1)
+        self.assertEqual((r["workflow_state"], r.get("closed_why")), ("Called", None))
+        self.shop.writes.clear()
+        self.assertEqual(self.run_pass("2027-01-10", 6)["failed"], 0)        # asked for a week, never for good
+        self.assertEqual(self.shop.writes, [])
+        self.shop.added = {("Called", rpt.CLOSED): "Close"}                  # the retailer adds the row a month later
+        self.run_pass("2027-02-10", 6)
+        self.assertEqual(r["workflow_state"], "Called")
+        self.run_pass("2027-02-11", 2)                                       # the night's pass asks for every one
+        self.assertEqual((r["workflow_state"], r["closed_why"]), (rpt.CLOSED, rpt.LAPSED))
+
+    def test_an_item_whose_lasts_is_emptied_reminds_nobody(self):
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.shop.consent("C1", "SMS")
+        self.run_pass("2026-12-15", 6)
+        self.lasts(0)
+        self.run_pass("2026-12-15", 10)
+        self.assertEqual((self.shop.reminders(), self.shop.due()[("C1", "PILLS")]["workflow_state"]), ([], rpt.DUE_STATE))
+
+    # ---- the address's length ----------------------------------------------------------------------------------------
+
+    def test_no_request_line_is_over_what_a_site_takes(self):
+        """Fifty items with codes of 63 letters, 120 customers with Arabic names and 300 tills with a walk-in each: every
+        read stays under 4,094 bytes and every customer has their record."""
+        s, sent = self.shop, []
+        codes = [f"{i:02}-" + "X" * 60 for i in range(50)]
+        for c in codes:
+            s.item(c, 30)
+        s.profiles += [{"name": f"T{i}", "customer": f"Walk-in customer {i:03}"} for i in range(300)]
+        s.sale("W", "Walk-in customer 007", "2026-12-01", [(codes[0], 1)])
+        for i in range(120):
+            s.customer(f"عميل المتجر الكبير رقم {i:03}", phone="+1 555 0101")
+            s.sale(f"ACC-PSINV-2026-{i:05}", f"عميل المتجر الكبير رقم {i:03}", "2026-11-17", [(codes[i % 50], 1)])
+            s.sale(f"ACC-PSINV-RET-{i:05}", f"عميل المتجر الكبير رقم {i:03}", "2026-11-18", [("SOAP", 1)])
+        s.consent("C1", "SMS")
+        door, read = app.Tenant("https://shop.example", "k", "s"), s.rows
+
+        def rows(doctype, fields, filters, order_by="", limit=0, group_by=""):
+            mine, got = app.Tenant("https://shop.example", "k", "s"), []
+            mine._data = lambda m, path, body=None, query=None, kind=dict: got.append(mine._url(path, query)) or []
+            mine.rows(doctype, fields, filters, order_by, limit, group_by)
+            sent.extend(got)
+            return read(doctype, fields, filters, order_by, limit, group_by)
+        s.rows = rows
+        self.assertEqual(self.run_pass("2026-12-15")["made"], 120)
+        self.assertEqual(sum(r["workflow_state"] == rpt.DUE_STATE for r in s.due().values()), 120)
+        self.assertLess(max(len(u) - len(door.base) for u in sent) + len("GET  HTTP/1.1"), 4094)
+
     ADMIN = "administrator@shop.example"
 
     def due_soon(self):

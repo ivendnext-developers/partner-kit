@@ -1,8 +1,8 @@
-# S78: Repeat purchase and refill reminders (`pp_rpt`)
+# S78: Refill reminders (`pp_rpt`)
 
 This app reminds customers when an item they buy on a cycle is due again, and gives each store its list of who is due. A monthly medicine, a box of daily contact lenses: on each such item the retailer sets **Lasts (days per unit)**, a field the app adds on Item. The cashier sells as always; nothing changes at the till.
 
-Every hour the app's service reads the till's sales of those items (never the till's walk-in customer) and keeps one *Repeat item due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. The records move by a workflow the retailer can change in the Workflow Builder:
+Every hour the app's service reads the till's sales of those items (never the till's walk-in customer) and keeps one *Refill due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. A figure put right on the item reaches every record that waits, and every one that is due and on no reminder yet. The records move by a workflow the retailer can change ([the recipe](../../recipes/repeat_reminders.md#when-the-retailer-changes-the-steps)):
 
 | State | When |
 |---|---|
@@ -13,7 +13,9 @@ Every hour the app's service reads the till's sales of those items (never the ti
 
 *Done* is the staff's one step. The app's service takes the others (*Due soon*, *Bought again* and *Close*), and no person is offered them, the Administrator included: each needs a mark the service writes (*Checked move*, hidden) and the record last saved by an installed app's own user.
 
-A newer sale of the item to the customer, at any store, moves the record back to *Waiting* with its new date. Between 09:00 and 18:00 on the site's clock the service makes one *Repeat reminder* a day for each customer with an item due who agreed to **Repeat purchase reminders** in the Consent app ([S69](../s69_consent/README.md)), on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store. **The reminder carries no item**, so no medicine shows on a phone's locked screen; the retailer's own Notification on it sends the message.
+When **Lasts** is changed on the item, the next pass dates again every *Waiting* record of it, and every *Due* one on no reminder yet: from the purchase day and the units left. One that is no longer due soon goes back to *Waiting*. A record already on a reminder, *Done* or *Closed* never changes.
+
+A newer sale of the item to the customer, at any store, moves the record back to *Waiting* with its new date. Between 09:00 and 18:00 on the site's clock the service makes one *Refill reminder* a day for each customer with an item due who agreed to **Repeat purchase reminders** in the Consent app ([S69](../s69_consent/README.md)), on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store. **The reminder carries no item**, so no medicine shows on a phone's locked screen; the retailer's own Notification on it sends the message.
 
 **Industries:** Pharmacy, Optical
 
@@ -48,9 +50,9 @@ More: the [recipe](../../recipes/repeat_reminders.md).
    ![An item with Lasts (days per unit) set to 1.5](screenshots/04_lasts.png)
 
 2. In the Consent app, add a purpose named exactly **Repeat purchase reminders** (*Needs no consent* off; Consent does not ship it), and record each customer's consent to it by channel (SMS, WhatsApp, Email), as a user who may see customers (a **Sales User**): a System Manager alone cannot pick the customer.
-3. In **Role Permissions Manager**, give the app's role **PP RPT Integration** (*Repeat reminders service*) **Read** on **Consent** and on **Consent purpose**: pick the record type, press **Add A New Rule**, pick the role by the name the list shows, *Repeat reminders service*, and **Add** (the rule comes with **Read** ticked). The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, or without the purpose, no reminder is made: the stores' lists still work.
-4. The role **PP RPT Staff** (*Repeat reminders staff*) for the people who read the list and take *Done*. A user permission on their own store's warehouse shows them only their store's records; head office gets the role with none.
-5. A Notification on **Repeat reminder** for each channel you send, on *New*, each with its channel's condition: an SMS to *Mobile* with `"SMS" in (doc.channels or "")`, an e-mail to *E-mail* with `"Email" in (doc.channels or "")`, or a WhatsApp Notification with an approved template and `"WhatsApp" in (doc.channels or "")`. Write the `or ""`: the site tries a condition on an empty reminder when you save, and refuses `"SMS" in doc.channels` as invalid. Without the condition, a customer who agreed to WhatsApp alone would also get an SMS. Write words that name no item, for example *"It may be time to restock your regular items at {{ doc.store_name }}."* (*Store name* is the store's own name; *Store* is its warehouse ID.) An e-mail Notification also needs a **Subject** that names no item. An e-mail goes out through the site's outgoing e-mail account (with none, it waits in the Email Queue); an SMS needs the site's gateway in **SMS Settings** (with none, nothing is sent and nothing says so).
+3. In **Role Permissions Manager**, give the app's role **PP RPT Integration** (*Refill reminders service*) **Read** on **Consent** and on **Consent purpose**: pick the record type, press **Add A New Rule**, pick the role by the name the list shows, *Refill reminders service*, and **Add** (the rule comes with **Read** ticked). The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, or without the purpose, no reminder is made: the stores' lists still work.
+4. The role **PP RPT Staff** (*Refill reminders staff*) for the people who read the list and take *Done*. A user permission on their own store's warehouse shows them only their store's records; head office gets the role with none.
+5. A Notification on **Refill reminder** for each channel you send, on *New*, each with its channel's condition: an SMS to *Mobile* with `"SMS" in (doc.channels or "")`, an e-mail to *E-mail* with `"Email" in (doc.channels or "")`, or a WhatsApp Notification with an approved template and `"WhatsApp" in (doc.channels or "")`. Write the `or ""`: the site tries a condition on an empty reminder when you save, and refuses `"SMS" in doc.channels` as invalid. Without the condition, a customer who agreed to WhatsApp alone would also get an SMS. Write words that name no item, for example *"It may be time to restock your regular items at {{ doc.store_name }}."* (*Store name* is the store's own name; *Store* is its warehouse ID.) An e-mail Notification also needs a **Subject** that names no item. An e-mail goes out through the site's outgoing e-mail account (with none, it waits in the Email Queue); an SMS needs the site's gateway in **SMS Settings** (with none, nothing is sent and nothing says so).
 
    ![A reminder: the customer, the date, the store and its name, the channel SMS and the mobile, and no item](screenshots/03_reminder.png)
 6. Test with your own customer record and number: set **Lasts (days per unit)** to 1 on a test item and sell it to yourself at the till, with your consent *Given* and your mobile or e-mail on your customer; the next day, between 09:00 and 18:00, your reminder is made.
@@ -78,9 +80,10 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 
 ## Try it
 
-- Set **Lasts (days per unit)** to 1 on an item. Sell it at the till to a customer with a phone; within the hour a *Repeat item due* reads *Waiting*, due tomorrow.
+- Set **Lasts (days per unit)** to 1 on an item. Sell it at the till to a customer with a phone; within the hour a *Refill due* reads *Waiting*, due tomorrow.
 - In Consent, give the customer's consent to *Repeat purchase reminders* on SMS.
-- The next day the record reads *Due*, and between 09:00 and 18:00 a *Repeat reminder* is made: your Notification sends it.
+- The next day the record reads *Due*, and between 09:00 and 18:00 a *Refill reminder* is made: your Notification sends it.
+- Put a mistyped **Lasts** right on the item: within the hour the records nobody was reminded of yet carry the new figure and date.
 - Open the record and press **Actions** → **Done**.
 - Sell the item to the customer again: the next pass moves the record back to *Waiting*, with the new date.
 
@@ -89,16 +92,29 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 - It never messages the customer itself, and a reminder names no item: the item stays on the store's list, which only the store's own users read.
 - Sales made in iVendNext Desk or on a web store are not read: only the till's (*Sale* and *Order* modes).
 - A customer who buys a second pack the same day at another till has the later sale's units only.
+- A customer already reminded on a mistyped date is not reminded again on the right one: the record keeps its date.
+- An item whose **Lasts** is emptied is followed no more: no reminder is made for it, and the records already made stay on the list until they lapse.
+- When a corrected **Lasts** gives a date already past, the record is on the store's list and gets no reminder.
+- An order changed at the till to another item keeps the first item's record: the store sees both.
 - A return of an earlier sale than the last one does not move the date.
 - A sale cancelled after the pass read it keeps its record until the next sale or the lapse.
 - A customer's *stop* reply on WhatsApp withdraws nothing by itself: the care team withdraws the consent in Consent.
-- To erase a customer, delete their *Repeat item due* and *Repeat reminder* records first; a System Manager then deletes their rows in **Deleted Document** (each deleted record leaves a full copy there, item included), as Consent's guide says; then the till's *Erase personal data* (version 16 sites).
+- To erase a customer, delete their *Refill due* and *Refill reminder* records first; a System Manager then deletes their rows in **Deleted Document** (each deleted record leaves a full copy there, item included), as Consent's guide says; then the till's *Erase personal data* (version 16 sites).
 
 ## Make it your own
 
 The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The service makes each record from the sales again, so a copy moves no records: its first pass reads 180 days of sales of the marked items.
 
 ## Versions
+
+### 0.3.0
+
+- A corrected **Lasts (days per unit)** now reaches the records already made. Up to 0.2.0 each kept the figure of the day it was sold: *3* typed for *30* reminded the customer the day after buying and never on the right day, and *300* never in time, though the item was put right an hour later. Each pass dates again the *Waiting* records, and the *Due* ones on no reminder yet; a record already on a reminder, *Done* or *Closed* never changes.
+- A record at a step the retailer added lapses and moves on like any other, where that step has the app's own *Close* and *Bought again* rows; up to 0.2.0 it stayed open for good. One the retailer moves on after *Closed* stays finished.
+- An item whose **Lasts** is emptied, because it was typed on the wrong item, gets no more reminders.
+- A list of names in a read is cut by its length: a chain with some 100 walk-in customers, long item codes or customers' names in another script made an address longer than a site takes, and the pass failed.
+- The app is called *Refill reminders* (it was *Repeat purchase and refill reminders*), its screens *Refill due* and *Refill reminder*, its roles *Refill reminders staff* and *Refill reminders service*, and Desk's side menu shows the name, not the app's code. The record types, the app's id and the Consent purpose *Repeat purchase reminders* stay as they are.
+- The workflow did not change, so an update keeps the steps the retailer added. No new right. The service also works on a site still on 0.1.0 or 0.2.0. In a copy, take `rpt.py` and `service/app.py` again.
 
 ### 0.2.0
 
