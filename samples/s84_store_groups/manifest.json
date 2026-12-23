@@ -1,0 +1,196 @@
+{
+ "manifest_version": 2,
+ "app": "pp_grp",
+ "prefix": "PP GRP",
+ "title": "Store groups",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Groups of stores (a region, a format, the airport stores) that promotions and coupons follow. Name a group and its stores once, pick groups on a promotion or a coupon, and the app's service keeps that record's store list equal to the groups' stores: a store added to a group joins every promotion and coupon that names the group within a few minutes, and one taken out leaves them. A store you typed yourself that is in none of the groups stays. The till prices from the store list as it does today. The service receives the name of every promotion and coupon saved, and for those that name a store group their end date and store list; never their items, their discounts or a coupon's code.",
+ "allowed_urls": [],
+ "doctypes": [
+  {
+   "name": "PP GRP Store Group",
+   "autoname": "field:group_name",
+   "sort_field": "group_name",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "allow_rename": 1,
+   "fields": [
+    {
+     "fieldname": "group_name",
+     "fieldtype": "Data",
+     "label": "Group name",
+     "reqd": 1,
+     "unique": 1,
+     "description": "A region, a format, the airport stores: what your promotions team calls it."
+    },
+    {
+     "fieldname": "could_not_update",
+     "fieldtype": "Small Text",
+     "label": "Could not update",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "The promotions and coupons of this group whose stores could not be brought up to date, and why. Read again every 15 minutes; a line goes once its promotion or coupon is right.",
+     "in_list_view": 1,
+     "depends_on": "eval:doc.could_not_update"
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Table",
+     "label": "Stores",
+     "options": "PP GRP Group Store",
+     "reqd": 1,
+     "description": "A store can be in as many groups as you like. Every promotion and coupon that names this group follows this list."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1
+    },
+    {
+     "role": "PP GRP Integration",
+     "read": 1,
+     "write": 1
+    }
+   ]
+  },
+  {
+   "name": "PP GRP Group Store",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "link_filters": "[[\"Warehouse\", \"custom_is_retail_store\", \"=\", 1], [\"Warehouse\", \"is_group\", \"=\", 0]]"
+    }
+   ]
+  },
+  {
+   "name": "PP GRP Choice",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store_group",
+     "fieldtype": "Link",
+     "label": "Store group",
+     "options": "PP GRP Store Group",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Promotion Bonus Buys Master",
+   "fieldname": "pp_grp_store_groups",
+   "fieldtype": "Table MultiSelect",
+   "label": "Store groups",
+   "options": "PP GRP Choice",
+   "insert_after": "applicability_section",
+   "description": "The promotion runs at every store in any of these groups, and at every other store listed below: delete the ones you do not want. Add one store of a group before the first save; the rest arrive within a few minutes. A group's store you delete comes back: to leave it out, pick a group without it. Take all groups off to stop following them: the stores stay as they are. If the stores have not arrived after 15 minutes, open the store group: it lists what it could not update. If it lists nothing, tell your administrator."
+  },
+  {
+   "dt": "Coupon",
+   "fieldname": "pp_grp_store_groups",
+   "fieldtype": "Table MultiSelect",
+   "label": "Store groups",
+   "options": "PP GRP Choice",
+   "insert_after": "applicability_section",
+   "description": "The coupon is taken at every store in any of these groups, and at every other store listed below: delete the ones you do not want. Add one store of a group before the first save; the rest arrive within a few minutes. A group's store you delete comes back: to leave it out, pick a group without it. Take all groups off to stop following them: the stores stay as they are. If the stores have not arrived after 15 minutes, open the store group: it lists what it could not update. If it lists nothing, tell your administrator."
+  },
+  {
+   "dt": "Promotion Applicability Detail",
+   "fieldname": "pp_grp_store",
+   "fieldtype": "Link",
+   "label": "Group's store",
+   "options": "Warehouse",
+   "insert_after": "source",
+   "read_only": 1,
+   "in_list_view": 1,
+   "ignore_user_permissions": 1,
+   "description": "Filled when this store follows one of the store groups."
+  },
+  {
+   "dt": "Coupon Applicability Detail",
+   "fieldname": "pp_grp_store",
+   "fieldtype": "Link",
+   "label": "Group's store",
+   "options": "Warehouse",
+   "insert_after": "source",
+   "read_only": 1,
+   "in_list_view": 1,
+   "ignore_user_permissions": 1,
+   "description": "Filled when this store follows one of the store groups."
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP GRP Store Group",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/store_groups.html#a-store-group"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP GRP Store groups feed",
+   "description": "the store groups service follows promotions, coupons and store groups, and keeps their store lists in step",
+   "events": [
+    "Promotion Bonus Buys Master",
+    "Coupon",
+    "PP GRP Store Group"
+   ]
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Promotion Bonus Buys Master",
+   "role": "PP GRP Integration",
+   "rights": [
+    "read",
+    "write"
+   ]
+  },
+  {
+   "doctype": "Coupon",
+   "role": "PP GRP Integration",
+   "rights": [
+    "read",
+    "write"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP GRP": "Store groups",
+    "PP GRP Store Group": "Store Group",
+    "PP GRP Group Store": "Store Group Store",
+    "PP GRP Choice": "Store Group Choice",
+    "PP GRP Integration": "Store groups service",
+    "PP GRP Store groups feed": "Store groups feed"
+   }
+  }
+ ]
+}
