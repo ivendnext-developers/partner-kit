@@ -67,6 +67,7 @@ SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when i
 READ_S = 30.0                        # one read in the pass, where nobody waits
 READERS = 8                          # reads at once
 WRITERS = 4                          # record writes at once
+NIGHT = 2                            # the hour, on the site's clock, of the one pass a day that asks for every record to close
 REDATED = 2000                       # records one pass dates again after *Lasts* changed: the next passes write the rest
 NAMES_BYTES = 1200                   # the names in one read's filter, as its address carries them: a site refuses a
                                      # request line over 4,094 bytes, and one letter of a non-Latin name takes 8
@@ -348,20 +349,20 @@ class Service:
             self.redate(door, days, today, out, marks)
 
         soon = (today + datetime.timedelta(days=rpt.REMIND_BEFORE)).isoformat()
+        # a step the retailer added: open until the record says why it closed. Every one is asked for once a night, and in
+        # the other passes the past week's alone: a step with no *Close* of the app's own refuses it each time
         gone, week = ((today - datetime.timedelta(days=rpt.LAPSE_AFTER + n)).isoformat() for n in (0, 7))
         waiting, overdue, added = self.together([
             lambda: self.due_rows(door, [["workflow_state", "=", rpt.WAITING], ["due_on", "<=", soon]], marks),
             lambda: self.due_rows(door, [["workflow_state", "in", [rpt.DUE_STATE, rpt.DONE]], ["due_on", "<", gone]], marks),
-            # a step the retailer added: open until the record says why it closed; asked for a week, no longer, where the
-            # retailer gave that step no Close and the site refuses the move
             lambda: self.due_rows(door, [["workflow_state", "not in", [rpt.WAITING, rpt.DUE_STATE, rpt.DONE, rpt.CLOSED]],
-                                         ["closed_why", "is", "not set"], ["due_on", "<", gone],
-                                         ["due_on", ">=", week]], marks),
+                                         ["closed_why", "is", "not set"], ["due_on", "<", gone]]
+                                  + ([] if clock.hour == NIGHT else [["due_on", ">=", week]]), marks),
         ])
         self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue + added, today), out, "dated", self.marked(marks))
 
         if rpt.in_hours(clock.hour):
-            self.remind(door, today, out, marks)
+            self.remind(door, days, today, out, marks)
         else:
             out["reminders"] = "not_the_hours"
         return out
@@ -376,10 +377,11 @@ class Service:
             rows = self.batched(lambda b: self.due_rows(door, [["item", "in", b]] + fresh, marks), stale)
             self.write(door, rpt.DUE, rpt.plan_lasts(rows, days, today)[:REDATED], out, "redated", self.marked(marks))
 
-    def remind(self, door, today: datetime.date, out: dict, marks: dict) -> None:
-        """The day's reminders: one per customer with a Due record not yet on one, where their consent allows it."""
-        due = self.due_rows(door, [["workflow_state", "=", rpt.DUE_STATE], ["reminder", "is", "not set"],
-                                   ["due_on", ">=", today.isoformat()]], marks)
+    def remind(self, door, days: dict, today: datetime.date, out: dict, marks: dict) -> None:
+        """The day's reminders: one per customer with a Due record not yet on one, where their consent allows it, and whose
+        item is still a repeat item (*Lasts* emptied: typed on the wrong item)."""
+        due = [r for r in self.due_rows(door, [["workflow_state", "=", rpt.DUE_STATE], ["reminder", "is", "not set"],
+                                               ["due_on", ">=", today.isoformat()]], marks) if r.get("item") in days]
         who = sorted({r["customer"] for r in due if r.get("customer")})
         if not who:
             return

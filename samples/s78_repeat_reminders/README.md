@@ -93,7 +93,9 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 - Sales made in iVendNext Desk or on a web store are not read: only the till's (*Sale* and *Order* modes).
 - A customer who buys a second pack the same day at another till has the later sale's units only.
 - A customer already reminded on a mistyped date is not reminded again on the right one: the record keeps its date.
-- An item whose **Lasts** is emptied is followed no more, but the records already made keep their dates and are reminded.
+- An item whose **Lasts** is emptied is followed no more: no reminder is made for it, and the records already made stay on the list until they lapse.
+- When a corrected **Lasts** gives a date already past, the record is on the store's list and gets no reminder.
+- An order changed at the till to another item keeps the first item's record: the store sees both.
 - A return of an earlier sale than the last one does not move the date.
 - A sale cancelled after the pass read it keeps its record until the next sale or the lapse.
 - A customer's *stop* reply on WhatsApp withdraws nothing by itself: the care team withdraws the consent in Consent.
@@ -109,6 +111,7 @@ The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes y
 
 - A corrected **Lasts (days per unit)** now reaches the records already made. Up to 0.2.0 each kept the figure of the day it was sold: *3* typed for *30* reminded the customer the day after buying and never on the right day, and *300* never in time, though the item was put right an hour later. Each pass dates again the *Waiting* records, and the *Due* ones on no reminder yet; a record already on a reminder, *Done* or *Closed* never changes.
 - A record at a step the retailer added lapses and moves on like any other, where that step has the app's own *Close* and *Bought again* rows; up to 0.2.0 it stayed open for good. One the retailer moves on after *Closed* stays finished.
+- An item whose **Lasts** is emptied, because it was typed on the wrong item, gets no more reminders.
 - A list of names in a read is cut by its length: a chain with some 100 walk-in customers, long item codes or customers' names in another script made an address longer than a site takes, and the pass failed.
 - The app is called *Refill reminders* (it was *Repeat purchase and refill reminders*), its screens *Refill due* and *Refill reminder*, its roles *Refill reminders staff* and *Refill reminders service*. The record types, the app's id and the Consent purpose *Repeat purchase reminders* stay as they are.
 - The workflow did not change, so an update keeps the steps the retailer added. No new right. The service also works on a site still on 0.1.0 or 0.2.0. In a copy, take `rpt.py` and `service/app.py` again.

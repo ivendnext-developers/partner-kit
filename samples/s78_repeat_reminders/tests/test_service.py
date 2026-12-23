@@ -337,6 +337,19 @@ class ServiceTest(unittest.TestCase):
         self.shop.writes.clear()
         self.assertEqual(self.run_pass("2027-01-10", 6)["failed"], 0)        # asked for a week, never for good
         self.assertEqual(self.shop.writes, [])
+        self.shop.added = {("Called", rpt.CLOSED): "Close"}                  # the retailer adds the row a month later
+        self.run_pass("2027-02-10", 6)
+        self.assertEqual(r["workflow_state"], "Called")
+        self.run_pass("2027-02-11", 2)                                       # the night's pass asks for every one
+        self.assertEqual((r["workflow_state"], r["closed_why"]), (rpt.CLOSED, rpt.LAPSED))
+
+    def test_an_item_whose_lasts_is_emptied_reminds_nobody(self):
+        self.shop.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.shop.consent("C1", "SMS")
+        self.run_pass("2026-12-15", 6)
+        self.lasts(0)
+        self.run_pass("2026-12-15", 10)
+        self.assertEqual((self.shop.reminders(), self.shop.due()[("C1", "PILLS")]["workflow_state"]), ([], rpt.DUE_STATE))
 
     # ---- the address's length ----------------------------------------------------------------------------------------
 
