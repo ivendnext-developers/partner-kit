@@ -1,6 +1,6 @@
 # S25: Gift card on spend
 
-This app gives a customer a gift card when their sale reaches the retailer's threshold. Within a minute of the sale, the app gives them one of the retailer's gift cards, made from the retailer's gift card item, for the value that the retailer chose. The customer can spend the card at the till, like any other gift card, after a hold of 24 hours by default. Nothing changes for the cashier, who rings the sale as before. Staff see each card in Desk under the customer or the sale, in *Gift cards*.
+This app gives a customer a gift card when their sale, or their order once it is handed over and paid, reaches the retailer's threshold. Within a minute of the sale, the app gives them one of the retailer's gift cards, made from the retailer's gift card item, for the value that the retailer chose. The customer can spend the card at the till, like any other gift card, after a hold of 24 hours by default. Nothing changes for the cashier, who rings the sale as before. Staff see each card in Desk under the customer or the sale, in *Gift cards*.
 
 **Industries:** Fashion and footwear, Pharmacy
 
@@ -14,7 +14,7 @@ ivn new acme_gift --from s25
 
 What a partner usually changes:
 
-- **The rules:** `service/gcs.py` (what a sale earns and when a card is released or voided) and `service/cards.py` (the card's life).
+- **The rules:** `service/gcs.py` (what a sale earns and when a card is released or voided), `service/sales.py` (what an order's invoices came to) and `service/cards.py` (the card's life).
 - **The settings:** the fields of `PP GCS Settings` in `manifest.json` (`threshold`, `card_value`, `card_item`, `max_cards_per_sale`, `hold_hours`, `walk_in_customers`, `excluded_customer_groups`).
 - **How the customer learns the number:** nothing sends it yet; add the message in `service/worker.py`.
 - **The till's words:** `service/earn.py`.
@@ -27,7 +27,7 @@ More: the [recipe](../../recipes/gift_card_on_spend.md).
 
 **The customer sets:** the threshold, each card's value, the gift card item (not rechargeable, not paid out as cash, not store credit), how many hours a new card waits before it can be spent, and the customer groups that never earn a card.
 
-**The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP GCS Integration* and a user for the app, and gives the role **read on POS Invoice**, the record type the feed follows. The manifest's `role_rights` give the rest: read on Customer and Item, read and create on Gift Card, and read, create and submit on Gift Card Balance. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install warns that `role_rights` is unknown and skips it. It then gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`) ([What goes where](../../guide/07_manifests.md#what-goes-where)).
+**The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP GCS Integration* and a user for the app, and gives the role **read on POS Invoice**, the record type the feed follows. The manifest's `role_rights` give the rest: read on Customer, Item, Sales Invoice (an order counts by its invoices) and Warehouse (each store's walk-in customer, who earns nothing), read and create on Gift Card, and read, create and submit on Gift Card Balance. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install warns that `role_rights` is unknown and skips it. It then gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`) ([What goes where](../../guide/07_manifests.md#what-goes-where)).
 
 ## Run it
 
@@ -43,9 +43,32 @@ ivn try
 - Ring a sale over that spend for a named customer, not the walk-in. Within about a minute the card shows under the sale's *Gift cards* in Desk.
 - Close the till day when you are done.
 
+## An order
+
+An order earns nothing while it waits. It earns once, on the order as first booked, when its goods have left and are paid for:
+
+- **handed over at the till:** within about a minute of the hand-over;
+- **delivered by the back office or on iVendNext Handheld:** the night after the delivery is billed and paid, in the first pass after 02:00 UTC. The service looks three days back, so if it was down for longer, give those cards by hand.
+
+The till says nothing at a hand-over. Staff find the card in Desk, in the *Gift cards* of the order as first booked: a change at the till books a new order beside it.
+
+It counts by its Sales Invoices: what they come to, less what is still owed on them, less what was paid with a gift card, store credit or loyalty points, on the order, at a hand-over or by a payment of its own. Several visits add up. Goods brought back, at the till or with a credit note in Desk, come off, and a card that the order no longer earns is voided like a sale's. An invoice that bills several orders counts for each by its lines. A layaway is an order that is paid in parts, so it earns when its goods are picked up.
+
+A delivery that nobody bills earns nothing. A held card is judged again when its waiting period ends, so a bill that the back office cancels and corrects meanwhile costs the customer nothing.
+
+## A sale to nobody
+
+A sale with no customer on it goes to the store's walk-in customer: the *Cash Customer* on the store's Warehouse. The till uses no other. The service reads that field and nothing else of a Warehouse, and makes no card for such a sale, because nobody could claim it. In the settings, name only another customer that stands for nobody (*Other walk-in customers*).
+
+Before 1.3.0 the service knew only the customers named in the settings. A card that it made for an anonymous sale stays as it is.
+
+## What leaves the retailer's iVendNext
+
+The service asks for the fields that its rules use, never for a whole record: of a sale, its amounts, its lines' amounts, how it was paid, and the customer's name (which it writes on the gift card) and customer group; of an order's invoice, its amounts and the order it bills, and nothing of the customer; of the gift card item, its gift card settings; of a Warehouse, its *Cash Customer*. A customer's phone, e-mail and address, and an item's cost, suppliers and customers' own codes, never reach it.
+
 ## Say it at the till (release 27.1.0 or later)
 
-The service already answers the extension point `earn` ([the earn page](../../contracts/pages/earn.md)): after a sale is booked, the till asks it once and shows the answer on the screen after Pay, under the change due, and in the receipt's footer: *Gift card: You earned 1 gift card, KES 500.00.* and *Gift card: Usable after 24 hours.*, or *Gift card: Spend KES 1,200.00 more for one.*, or, for a sale with no customer, the till's anonymous customer or one of the *Walk-in customers*, *Gift card: No gift card: no customer on this sale.* It judges the sale by the rule the card is made by, read from the retailer's site, and makes nothing: the card still comes from the feed. If the app is switched off, or the sale is in another currency or an excluded customer group, no line prints. List the till's anonymous customer in *Walk-in customers*: the till already says such a sale earns nothing, but the feed makes a card to that customer until it is listed.
+The service already answers the extension point `earn` ([the earn page](../../contracts/pages/earn.md)): after a sale is booked, the till asks it once and shows the answer on the screen after Pay, under the change due, and in the receipt's footer: *Gift card: You earned 1 gift card, KES 500.00.* and *Gift card: Usable after 24 hours.*, or *Gift card: Spend KES 1,200.00 more for one.*, or, for a sale with no customer, the till's anonymous customer or one of the *Other walk-in customers*, *Gift card: No gift card: no customer on this sale.* It judges the sale by the rule the card is made by, read from the retailer's site, and makes nothing: the card still comes from the feed. If the app is switched off, or the sale is in another currency or an excluded customer group, no line prints.
 
 The manifest does not ask for it yet, because a site before release 27.1.0 refuses the whole install of a manifest that names `earn`. On a site at release 27.1.0 or later, add an `extension_subscriptions` list holding this row, add `https://gcs.partner.example/ivendnext/earn` to `allowed_urls`, change the description's last sentence to say the till now says it, and raise the manifest's version:
 
@@ -56,6 +79,16 @@ The manifest does not ask for it yet, because a site before release 27.1.0 refus
 If you run the service yourself, it checks the call with the secret the install or the update gives that row: set it as `PP_EARN_SECRET`. A hosted copy is handed it at connect. To see it, ring a sale for a named customer: the line shows on the screen after Pay and prints in the receipt footer. With the line at the till the receipt-footer rule is optional; keep it on a register that prints the receipt at once or sells offline, because that paper is printed before the answer and lacks the line (a reprint carries it).
 
 ## Versions
+
+### 1.3.0
+
+- **An order earns a gift card.** Until now no order did, whatever it came to, whoever delivered it (since 1.0.0). It now earns once its goods have left and are paid for, by its invoices (*An order*). The first night after the update looks three days back.
+- **A customer's phone, e-mail and address, and an item's cost, suppliers and customers' own codes, stay in the retailer's iVendNext.** The service read each sale and the gift card item whole (since 1.0.0). It used a few fields of them and kept none of the rest. It now asks for those fields by name. What a sale earns does not change.
+- **One card that iVendNext refuses to save stops no other.** A card whose sale had been deleted could not be saved, and from then on no later card of that retailer was released (since 1.0.0). Each card is now taken alone, the refused one is tried again at each pass, and the service's log says how many were refused.
+- **An anonymous sale earns no card, named in the settings or not.** The service reads each store's *Cash Customer* on its Warehouse. Until now such a sale over the threshold made a card that nobody could claim, unless the retailer had typed that customer in the settings (since 1.0.0). Cards already made stay as they are.
+- **The app's role reads Sales Invoice and Warehouse.** Both rights are new, so the retailer agrees to them once, at the update. On a site that has not been updated an order earns nothing and the settings' list decides who is a walk-in, as before. Manifest 0.3.0.
+- `app.json` gives the function 900 seconds a call, not 120: a chain's night of orders needs them.
+- `service/gcs.py` reads a gift card's tax from the sale's own tax table alone, where release 26.12.0 and later keep it.
 
 ### 1.2.6
 

@@ -80,9 +80,9 @@ def _plain(text: str, n: int) -> str:
 
 def member_key(t, s: loyalty.Settings, body: dict, today: str) -> dict:
     customer = ((body or {}).get("context") or {}).get("customer")
-    if not customer or s.is_walk_in(customer):
+    m = t.get(loyalty.MEMBER, customer) if customer and not s.names(customer) else None
+    if not customer or ((not m or m.get("status") == "Inactive") and s.is_walk_in(customer)):       # the stores are asked only for these
         return json.loads(json.dumps(NO_MEMBER))
-    m = t.get(loyalty.MEMBER, customer)
     if not m:
         return {"message": {"title": "Not a member yet", "body": "They join at their first sale.", "level": "info"}}
     plan = s.plan(m.get("plan"))

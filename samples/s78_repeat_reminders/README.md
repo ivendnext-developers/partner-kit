@@ -39,7 +39,7 @@ More: the [recipe](../../recipes/repeat_reminders.md).
 
 **Who needs a licence:** a Desk user for each person who uses it. Customers: none.
 
-![One store's list on a 26.12.0 demo site: a customer Due and one Waiting, with the phone, the item's name, the store and the date it is due](screenshots/01_list.png)
+![One store's list on a 26.12.0 demo site: two customers Due and four records Waiting, with the phone, the item's name, the store and the date it is due](screenshots/01_list.png)
 
 ![A record Due: two units at 1.5 days each, due three days after the sale, on a reminder, with Actions open on Done](screenshots/02_record.png)
 

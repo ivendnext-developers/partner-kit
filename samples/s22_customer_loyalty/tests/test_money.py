@@ -24,23 +24,22 @@ class Money(unittest.TestCase):
         self.assertEqual(money.earned(-50, 2, 2), Decimal("0.00"))
 
     def test_the_value_leaves_out_gift_cards_and_the_base_the_goods_tender_discount(self):
-        items = [{"transaction_mode": "Sale", "amount": 100, "net_amount": 90, "custom_tender_discount_apportioned": 4},
-                 {"transaction_mode": "Gift Certificate", "amount": 50, "net_amount": 45,
+        items = [{"name": "L1", "transaction_mode": "Sale", "amount": 100, "net_amount": 90, "custom_tender_discount_apportioned": 4},
+                 {"name": "L2", "transaction_mode": "Gift Certificate", "amount": 50, "net_amount": 45,
                   "custom_tender_discount_apportioned": 2}]                        # 10% off the sale, 6 tender discount
         sale = {"grand_total": "135", "items": items, "custom_tender_discount_amount": "6"}
         self.assertEqual(money.goods_value(sale), Decimal("90"))                  # 135 − 45
         self.assertEqual(money.earn_base(sale), Decimal("86"))                    # 90 − (6 − 2)
-        payout = {"grand_total": "-25", "items": [{"transaction_mode": "Gift Certificate Cashback", "net_amount": -25}]}
+        payout = {"grand_total": "-25", "items": [{"name": "L1", "transaction_mode": "Gift Certificate Cashback", "net_amount": -25}]}
         self.assertEqual(money.goods_value(payout), Decimal("0"))                 # a pay-out rides alone and earns nothing
 
-    def test_on_version_16_a_gift_cards_tax_is_read_from_the_sales_own_tax_table(self):
-        # version 16 keeps each line's tax in item_wise_tax_details (by the line's name, in the company's currency): goods
+    def test_a_gift_cards_tax_is_read_from_the_sales_own_tax_table(self):
+        # the shop keeps each line's tax in item_wise_tax_details (by the line's name, in the company's currency): goods
         # 100 + 8, a card 50 + 4 at a rate of 2, so the card's 4 is 2 in the sale's currency: 162 − 50 − 2
         items = [{"name": "L1", "item_code": "GOODS", "transaction_mode": "Sale", "net_amount": 100},
                  {"name": "L2", "item_code": "GIFT", "transaction_mode": "Gift Certificate", "net_amount": 50}]
         detail = [{"item_row": "L1", "tax_row": "T1", "amount": 16}, {"item_row": "L2", "tax_row": "T1", "amount": 4}]
-        sale = {"grand_total": "162", "items": items, "taxes": [{"name": "T1", "tax_amount": 12}],
-                "item_wise_tax_details": detail, "conversion_rate": 2}
+        sale = {"grand_total": "162", "items": items, "item_wise_tax_details": detail, "conversion_rate": 2}
         self.assertEqual(money.goods_value(sale), Decimal("110"))
 
     def test_a_partial_return_reverses_its_share(self):

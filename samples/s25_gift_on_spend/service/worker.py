@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import functools
 import hashlib
 import json
 import os
@@ -35,9 +36,11 @@ KIT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path[:0] = [HERE, os.path.join(KIT, "tools", "feed_client")]
 import cards  # noqa: E402
 import feed_client as F  # noqa: E402
+import sales  # noqa: E402
 from shop import Shop  # noqa: E402
 
 PASS_DEADLINE_S = 25
+HOUR_OF_DAILY = 2      # the orders are looked at in the first pass after 02:00 UTC
 STUCK_S = 900          # a shop's pass that has handled no event for 15 minutes is stuck (a shop catching up is not)
 
 
@@ -50,15 +53,16 @@ PROGRESS: dict = {}    # site → when its worker last took up an event or a rel
 
 def handle(t, clock=now_utc, site: str | None = None):
     """One event → its rule; every other event (one change writes several) is marked done unread."""
+    stores = functools.cache(lambda: sales.store_walk_ins(t))       # read once a pass, not at every sale
 
     def handler(ev: dict, _db):
         if site is not None:
             PROGRESS[site] = time.monotonic()
         label, name = ev["event"], ev["doc_name"]
         if label == "sale.booked":
-            return cards.on_sale(t, cards.load_settings(t), name, clock())
+            return cards.on_sale(t, cards.load_settings(t, stores), name, clock())
         if label == "return.booked":
-            return cards.on_return(t, name)
+            return cards.on_return(t, name, clock())
         if label == "sale.cancelled":
             return cards.on_cancel(t, name)
         return None
@@ -66,11 +70,25 @@ def handle(t, clock=now_utc, site: str | None = None):
     return handler
 
 
-def one_pass(t, feed, seen, clock=now_utc, site: str | None = None) -> dict:
-    """The feed first, then the releases due. A release reads the sale again before it raises a card, so a cancel or a
-    return whose own event failed in this pass still stops it."""
+def one_pass(t, feed, seen, clock=now_utc, site: str | None = None, nightly=lambda: False) -> dict:
+    """The feed first, then the releases due, then, once a day, the orders invoiced without the till (``nightly``: is it this pass's
+    turn? Asked last, so a pass that fails before it does not spend the night). A release reads the sale again before it raises a
+    card, so a cancel or a return whose own event failed in this pass still stops it."""
     tick = (lambda: PROGRESS.__setitem__(site, time.monotonic())) if site is not None else (lambda: None)
-    return {"feed": F.poll(feed, seen, handle(t, clock, site)), "released": cards.release_due(t, clock(), tick)}
+    out = {"feed": F.poll(feed, seen, handle(t, clock, site)), "released": cards.release_due(t, clock(), tick)}
+    if nightly():
+        out["orders"] = cards.orders_due(t, cards.load_settings(t), clock())
+    return out
+
+
+def takes_the_night(last_daily, site, now: datetime.datetime) -> bool:
+    """True once a day for a site, from ``HOUR_OF_DAILY``. ``last_daily``: site → the day it was last taken (a dict, or
+    ``function.OncePerDay``). Taken once, whatever comes of it: the next night looks further back."""
+    today = now.date().isoformat()
+    if now.hour < HOUR_OF_DAILY or last_daily.get(site) == today:
+        return False
+    last_daily[site] = today
+    return True
 
 
 def env(path: str) -> dict:
@@ -95,8 +113,9 @@ def open_shop(record: dict):
 
 
 def pass_all(store, state: str, log=sys.stdout, opener=open_shop, busy: dict | None = None,
-             deadline: float = PASS_DEADLINE_S, finished=None, clock=now_utc) -> dict | None:
+             deadline: float = PASS_DEADLINE_S, finished=None, clock=now_utc, last_daily=None) -> dict | None:
     busy = {} if busy is None else busy
+    last_daily = {} if last_daily is None else last_daily
     out = {}
     try:
         sites = store.sites()
@@ -113,14 +132,19 @@ def pass_all(store, state: str, log=sys.stdout, opener=open_shop, busy: dict | N
             t, feed = opener(record)
             seen = F.Store(os.path.join(shop_state(state, site), "feed.sqlite"))
             try:
-                out[site] = one_pass(t, feed, seen, clock, site)
+                out[site] = one_pass(t, feed, seen, clock, site, lambda: takes_the_night(last_daily, site, clock()))
             finally:
                 seen.db.close()                  # one note per shop per pass: never left open
         except F.FeedError as e:           # the feed could not be read: its text says why (status, error type, record type)
             out[site] = {"error": str(e)}
         except Exception as e:                   # noqa: BLE001 — one shop's failure never stops the others
             out[site] = {"error": type(e).__name__}
-        log.write(json.dumps({"site": site, **{k: (v if k == "error" else F.said(v) if k == "feed" else "done") for k, v in out.get(site, {}).items()}}) + "\n")
+        said = {k: (v if k == "error" else F.said(v) if k == "feed" else "done") for k, v in out.get(site, {}).items()}
+        got = out.get(site, {})
+        refused = [x for _, x in got.get("released") or [] if str(x).startswith("refused")] + [x for x in (got.get("orders") or {}).values() if str(x).startswith("refused")]
+        if refused:                              # a count and the shop's status codes, never a card or a customer
+            said["refused"] = f"{len(refused)} card(s) or order(s): {', '.join(sorted(set(refused)))}"
+        log.write(json.dumps({"site": site, **said}) + "\n")
         log.flush()
 
     def run(site):
@@ -158,10 +182,10 @@ def healthy_pass(out: dict | None) -> bool:
 
 
 def serve_all(store, conf: dict):
-    state, busy = conf.get("PP_STATE") or os.path.join(HERE, "state"), {}
+    state, busy, last_daily = conf.get("PP_STATE") or os.path.join(HERE, "state"), {}, {}
     while True:
         try:
-            out = pass_all(store, state, busy=busy)
+            out = pass_all(store, state, busy=busy, last_daily=last_daily)
             if healthy_pass(out):
                 HEARTBEAT[0] = time.monotonic()
         except Exception as e:                   # noqa: BLE001 — the worker never dies; /health says when it stalls
@@ -183,8 +207,9 @@ def main(argv=None):
     os.makedirs(state, exist_ok=True)
     seen = F.Store(os.path.join(state, "feed.sqlite"))
     feed = F.DoorFeed(F.Api(conf["PP_BASE"], conf["PP_KEY"], conf["PP_SECRET"]))
+    last_daily = {}
     while True:
-        print(json.dumps(one_pass(t, feed, seen), default=str), flush=True)
+        print(json.dumps(one_pass(t, feed, seen, nightly=lambda: takes_the_night(last_daily, "", now_utc())), default=str), flush=True)
         if not a.watch:
             break
         time.sleep(a.watch)

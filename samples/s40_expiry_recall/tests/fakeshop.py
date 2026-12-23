@@ -203,10 +203,13 @@ class FakeTenant:
             out = [dict(lot) for (dt, _), r in self.own.items() if dt == doctype for lot in r.get("lots") or []]
         else:
             out = [copy.deepcopy(r) for (dt, _), r in self.own.items() if dt == doctype]
+            if fields == ["*"]:         # a wildcard answers with the record's own fields, never its tables
+                out = [{k: v for k, v in r.items() if not isinstance(v, list)} for r in out]
         for flt in filters:
             out = [r for r in out if _match(r, flt)]
-        if doctype == "Item Price":     # a list read answers with the fields it was asked for, no more
-            out = [{f: r.get(f) for f in fields} for r in out]
+        if fields != ["*"] and doctype != "Item":       # a list read answers with the fields it was asked for, no more
+            out = [{f: r.get(f) for f in (x.split(".")[-1].strip("`") for x in fields)} for r in out]
+        if doctype == "Item Price":
             self.received += out
         return copy.deepcopy(out)
 
@@ -318,23 +321,23 @@ class FakeTenant:
             raise app.TenantError("POST Stock Entry -> TimeoutError")
         return {"name": name, "docstatus": 1}
 
-    def update(self, doctype, name, body):
-        self._gate(("update", doctype, name))
+    def save(self, doctype, name, body):
+        """A save that answers nothing (``bulk_update``)."""
+        self._gate(("save", doctype, name))
         if doctype == "Batch":
             if body.get("disabled") == 1 and name in self.fail_reblock:
-                raise app.TenantError("PUT -> HTTP 417", 417, "ValidationError")
+                raise app.TenantError("SAVE -> HTTP 417", 417, "ValidationError")
             if name == self.stale_lot or body.get("modified") != self.lots[name]["modified"]:
-                raise app.TenantError("PUT -> HTTP 417", 417, "TimestampMismatchError")
+                raise app.TenantError("SAVE -> HTTP 417", 417, "TimestampMismatchError")
             self.lots[name].update({k: v for k, v in body.items() if k != "modified"})
             self.lots[name]["modified"] = "2026-10-22 09:00:00.000001"
         else:
             rec = self.own[(doctype, name)]
             if body.get("modified") != rec["modified"]:
-                raise app.TenantError("PUT -> HTTP 417", 417, "TimestampMismatchError")
+                raise app.TenantError("SAVE -> HTTP 417", 417, "TimestampMismatchError")
             rec.update({k: v for k, v in body.items() if k != "modified" and k not in self.lacks})
             rec["modified"] = "2026-10-22 09:00:00.000002"
-        self.writes.append(("update", doctype, name, body))
-        return {}
+        self.writes.append(("save", doctype, name, body))
 
     def method(self, name, args):
         """``get_batch_qty``: the shop's own lot read — disabled lots left out, expired lots kept (``for_stock_levels``),

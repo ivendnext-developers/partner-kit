@@ -52,7 +52,7 @@ class Manifest(unittest.TestCase):
     def test_every_setting_the_rules_read_is_declared(self):
         src = (SAMPLE / "service" / "gcs.py").read_text()
         read = set(re.findall(r'raw(?:\.get\("|\[")(\w+)"', src))
-        self.assertEqual(read - set(FIELDS["PP GCS Settings"]), set())
+        self.assertEqual(read - set(FIELDS["PP GCS Settings"]) - {"creation"}, set())     # creation: every record's own
         self.assertGreaterEqual(len(read), 10)
 
     def test_the_apps_user_reads_the_settings_and_writes_only_its_cards(self):
@@ -79,7 +79,7 @@ class Manifest(unittest.TestCase):
 
     def test_the_setup_and_what_leaves_are_in_the_description(self):
         for words in ("PP GCS Integration", "read and create on Gift Card", "submit on Gift Card Balance",
-                      "What leaves the shop", "set the balance of any gift card"):
+                      "What leaves the retailer's iVendNext", "set the balance of any gift card"):
             self.assertIn(words, M["description"])
         self.assertNotIn("Nothing leaves", M["description"])
         self.assertNotIn("<", json.dumps(M))

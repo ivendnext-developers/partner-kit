@@ -45,6 +45,7 @@ import datetime
 import http.client
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -68,6 +69,8 @@ ROUTES = {"/press/block": "block", "/press/quarantine": "quarantine", "/press/wo
           "/press/dispose": "dispose", "/check/receipt": "receipt",
           "/check/disposal": "disposal", "/check/count": "count"}                 # route -> the manifest's extension_subscriptions[].key
 STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``modified`` is not the row's own
+BUSY = ("QueryDeadlockError", "QueryTimeoutError")      # another save held the record: the site's words are then an earlier warning's
+KIND_CODES = {"PermissionError": 403, "DoesNotExistError": 404}
 ENTRY = "`tabSerial and Batch Entry`"   # a bundle's lot rows, read beside the bundle (the record API's child columns)
 APP_NAME = "Expiry and recall"
 PRESSES = ("block", "quarantine", "worklist", "dispose")
@@ -143,11 +146,24 @@ class Tenant:
         return [r for r in d if isinstance(r, dict)]
 
     def create(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
-        """``timeout``: a stock transfer is submitted as it is made, so it may take longer than a read."""
+        """``timeout``: a stock transfer is submitted as it is made, so it may take longer than a read. ⚠ iVendNext answers with
+        the whole record, a stock entry's costs with it; it has no v1 call yet that makes a record and answers its name alone."""
         return self._call("POST", doctype, body, timeout=timeout) or {}
 
-    def update(self, doctype: str, name: str, body: dict) -> dict:
-        return self._call("PUT", f"{doctype}/{name}", body) or {}
+    def save(self, doctype: str, name: str, body: dict) -> None:
+        """Save a record and receive nothing of it (a ``PUT`` is answered with the whole record: a lot's supplier, a notice's
+        customers). The site answers 200 to a refusal too: ``failed_docs`` then holds what this call sent and why. The codes
+        are the ones a ``PUT`` would have had: 403, 404, 417 when the site said why to a person, else 500."""
+        out = self._open("POST", f"{self.base}/api/method/ivendnext_mpos.api.v1.bulk_update",
+                         {"docs": json.dumps([{**body, "doctype": doctype, "docname": name}])}, doctype)
+        failed = (out.get("message") or {}).get("failed_docs") if isinstance(out, dict) else None
+        if not isinstance(failed, list):
+            raise TenantError(f"SAVE {doctype} -> an answer with no data")
+        if failed:
+            kinds = re.findall(r"^(?:\w+\.)*(\w+Error)\b", str(failed[0].get("exc") or ""), re.M)
+            kind = kinds[-1] if kinds else ""
+            said = out.get("_server_messages") not in (None, "", "[]") and kind not in BUSY
+            raise TenantError(f"SAVE {doctype} -> refused", KIND_CODES.get(kind, 417 if said else 500), kind)
 
     def method(self, name: str, args: dict):
         """A v1 wrapper of the shop (``/api/method/ivendnext_mpos.api.v1.<name>``)."""
@@ -216,6 +232,14 @@ class Service:
         door = self.tenants(record["url"], record["secrets"][users[0]]) if record and users else None
         return secrets, door
 
+    def notice(self, door, name: str) -> dict:
+        """The notice's own fields, without its tables: the customers already traced stay on the site. Every field by the
+        wildcard, never by name: a site on an earlier version may lack one."""
+        got = door.rows(recall.t("Recall Notice"), ["*"], [["name", "=", name]])
+        if not got:
+            raise TenantError("GET Recall Notice -> not there", 404)
+        return got[0]
+
     def settings(self, door) -> dict | None:
         try:
             return door.doc(recall.t("Settings"), "Default")
@@ -253,7 +277,7 @@ class Service:
             outcome = recall.block_outcome(b, items.get((b or {}).get("item")))
             if outcome == "block":
                 try:
-                    door.update("Batch", lot, {"disabled": 1, "modified": b.get("modified")})
+                    door.save("Batch", lot, {"disabled": 1, "modified": b.get("modified")})
                 except TenantError as e:
                     if e.kind == STALE:
                         outcome = "changed"
@@ -264,7 +288,7 @@ class Service:
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
             rows.append({"batch": lot, "item": (b or {}).get("item") or "", "outcome": recall.OUTCOME_WORDS[outcome]})
         start, done, depth0 = recall.clocks(fields.get("recall_class"), fields.get("received_on"), settings)
-        notice = door.doc(recall.t("Recall Notice"), notice_name)
+        notice = self.notice(door, notice_name)
         clock = recall.follow_clock(notice, (start, done, depth0 or "Consumer"),
                                     [recall.clocks(c, fields.get("received_on"), settings) for c in recall.CLASSES])
         depth = clock.get("depth") or notice.get("depth") or "Consumer"
@@ -285,7 +309,7 @@ class Service:
             body["status"] = "Blocked" if notice.get("status") in (None, "", "Open") else notice["status"]
             if not notice.get("blocked_on"):
                 body["blocked_on"] = stamp
-        door.update(recall.t("Recall Notice"), notice_name, body)
+        door.save(recall.t("Recall Notice"), notice_name, body)
         self.progress(door, notice_name, {k: q for k, q in stock.items() if k[0] not in recall.quarantines(settings)})
         sold = [p for p in people if p["qty"] > 0]
         return recall.block_answer(outcomes, len({s for s, _ in stock}), len({p["customer"] or p["document"] for p in sold}),
@@ -323,13 +347,13 @@ class Service:
                 if q <= 1e-9 and store not in waits:
                     body.update(status="Done", done_on=today)
                 try:
-                    door.update(dt, r["name"], body)
+                    door.save(dt, r["name"], body)
                 except TenantError as e:
                     if e.kind != STALE:
                         raise
             elif r.get("qty_found") != q:
                 try:
-                    door.update(dt, r["name"], {"qty_found": q, "modified": r.get("modified")})
+                    door.save(dt, r["name"], {"qty_found": q, "modified": r.get("modified")})
                 except TenantError as e:
                     if e.kind != STALE:     # the store saved it meanwhile; the next press sets the count
                         raise
@@ -342,7 +366,7 @@ class Service:
             b = got.get(lot) or {}
             if b.get("disabled"):
                 lifted.append(lot)
-                door.update("Batch", lot, {"disabled": 0, "modified": b.get("modified")})
+                door.save("Batch", lot, {"disabled": 0, "modified": b.get("modified")})
 
     def reblock(self, door, lifted: list) -> list:
         """Block again every lot ``lift`` unblocked, whatever happened meanwhile; the lots it could not (said first)."""
@@ -350,7 +374,7 @@ class Service:
         for lot in lifted:
             try:
                 now = self.batches(door, [lot], ["modified"]).get(lot) or {}
-                door.update("Batch", lot, {"disabled": 1, "modified": now.get("modified")})
+                door.save("Batch", lot, {"disabled": 1, "modified": now.get("modified")})
             except TenantError:
                 unblocked.append(lot)
         return unblocked
@@ -392,7 +416,7 @@ class Service:
             if dest is None:
                 named = chosen.get(store)
                 left.append((store, f"list {named} as a quarantine store in the settings" if named else
-                             "name its quarantine store on its progress record"))
+                             "name a quarantine store on Recall store progress"))
                 continue
             plan[store] = dest
         lifted, moved, unblocked, err = [], [], [], None
@@ -433,8 +457,8 @@ class Service:
         stock = recall.stock_by_store(entries, lots)
         back, kept = ({s: q for s, q in recall.by_store(m).items() if s not in q_stores}
                       for m in (recall.brought_back(entries, lots), recall.held(entries, lots)))
-        notice = door.doc(recall.t("Recall Notice"), notice_name)
-        door.update(recall.t("Recall Notice"), notice_name, {
+        notice = self.notice(door, notice_name)
+        door.save(recall.t("Recall Notice"), notice_name, {
             "stock": [{"store": s, "batch": b, "qty": q} for (s, b), q in sorted(stock.items())],
             "modified": notice.get("modified")})
         self.progress(door, notice_name, {k: q for k, q in stock.items() if k[0] not in q_stores},
@@ -460,13 +484,18 @@ class Service:
         if not q_stores:
             return _warning("List your quarantine stores in Expiry and recall settings, then press again.")
         lots = recall.lots_of(fields)
-        held = {k: q for k, q in recall.stock_by_store(self.ledger(door, lots), lots).items() if k[0] in q_stores}
-        if not held:
+        ledger = self.ledger(door, lots)
+        stock = recall.stock_by_store(ledger, lots)
+        held = {k: q for k, q in stock.items() if k[0] in q_stores}
+        if stock and not held:
             return _warning("None of these lots is in a quarantine store yet: press Move to quarantine first.")
-        per_store = recall.disposal_lines(held, self.batches(door, sorted({b for _, b in held}), ["item"]))
         dt, key = recall.t("Disposal Record"), recall.f("disposal_record")
         have = door.rows(dt, ["name", "store"], [["notice", "=", notice_name]])
-        made = {r.get(key) for r in _in(door, "Stock Entry", ["name", key], [r["name"] for r in have], [["docstatus", "=", 1]], [key])}
+        entries = _in(door, "Stock Entry", ["name", key], [r["name"] for r in have], [["docstatus", "=", 1]], [key])
+        if not held:
+            return recall.nothing_left([r["name"] for r in entries], recall.by_store(recall.brought_back(ledger, lots)))
+        per_store = recall.disposal_lines(held, self.batches(door, sorted({b for _, b in held}), ["item"]))
+        made = {r.get(key) for r in entries}
         waiting = {}            # store → (record, the count its lines list of the notice's lots)
         for r in sorted(have, key=lambda r: r["name"]):
             if r["name"] in made or not r.get("store") or r["store"] in waiting:
@@ -561,13 +590,11 @@ class Service:
                                                 {m["batch"] for m in missing}, on=[lot_dt, "batch"])}
         for m in missing:
             m["recalled"] = 1 if m["batch"] in recalled else 0
-        door.update(recall.t("Expiry Worklist"), name, {
+        door.save(recall.t("Expiry Worklist"), name, {
             "near": rows, "no_expiry": missing, "window_days": window,
             "refreshed_on": recall.stamp(recall.now_at(settings.get("hours_from_utc"), self.now)),
             "modified": doc.get("modified")})
         where = f" in {store}" if store else ""
-        print(json.dumps({"worklist": name, "words": recall.worklist_words(len(rows), window, where, len(missing))}),
-              file=sys.stderr, flush=True)
         # one line over the refreshed rows (KITAPPSOWED3, the walk of 14 Dec: Refresh said nothing)
         return recall.message(APP_NAME, recall.refreshed_words(rows, where), "success", refresh=True)
 

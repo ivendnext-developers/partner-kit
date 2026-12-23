@@ -86,28 +86,27 @@ class CardLineValue(unittest.TestCase):
 
     # Goods 100 and a card 50, a 10% sale discount (90 and 45), 10% tax on both (9 and 4.5): grand total 148.5. A tender
     # discount of 7.43, of which 2.48 is the card's line. Then every goods line comes back: 99, its tender share 4.95.
-    TAX = {"account_head": "VAT", "item_wise_tax_detail": '{"GOODS": [10, 9], "CARD": [10, 4.5]}'}
+    @staticmethod
+    def tax(*amounts):
+        """The shop's own table: a row a line and tax, in the company's currency."""
+        return [{"item_row": f"L{n}", "tax_row": "T1", "amount": a} for n, a in enumerate(amounts, 1)]
 
     def bench_sale(self, **kw):
-        items = [{"item_code": "GOODS", "amount": 100, "net_amount": 90, "transaction_mode": "Sale",
-                  "custom_tender_discount_apportioned": 4.95},
-                 {"item_code": "CARD", "amount": 50, "net_amount": 45, "transaction_mode": "Gift Certificate",
+        items = [{"name": "L1", "amount": 100, "net_amount": 90, "transaction_mode": "Sale", "custom_tender_discount_apportioned": 4.95},
+                 {"name": "L2", "amount": 50, "net_amount": 45, "transaction_mode": "Gift Certificate",
                   "custom_tender_discount_apportioned": 2.48}]
-        return sale(**dict(dict(grand_total=148.5, items=items, taxes=[self.TAX], conversion_rate=1,
+        return sale(**dict(dict(grand_total=148.5, items=items, item_wise_tax_details=self.tax(9, 4.5), conversion_rate=1,
                                 custom_tender_discount_amount=7.43), **kw))
 
     RETURN = {"grand_total": -99, "custom_tender_discount_amount": -4.95,
-              "items": [{"item_code": "GOODS", "amount": -100, "net_amount": -90, "transaction_mode": "Sale Return"}],
-              "taxes": [{"account_head": "VAT", "item_wise_tax_detail": '{"GOODS": [10, -9]}'}]}
+              "items": [{"name": "L1", "amount": -100, "net_amount": -90, "transaction_mode": "Sale Return"}]}
 
     def test_the_rows_bench_sale_a_taxed_card_counts_112_and_its_return_takes_off_108(self):
         # goods 100 + 8 tax, a card 40 + 4 tax: grand total 152. Before the fix: 152 - 40 = 112 counted, 108 taken off.
-        items = [{"item_code": "GOODS", "amount": 100, "net_amount": 100, "transaction_mode": "Sale"},
-                 {"item_code": "CARD", "amount": 40, "net_amount": 40, "transaction_mode": "Gift Certificate"}]
-        tax = {"item_wise_tax_detail": '{"GOODS": [8, 8], "CARD": [10, 4]}'}
-        ret = {"grand_total": -108, "items": [{"item_code": "GOODS", "amount": -100, "net_amount": -100,
-                                               "transaction_mode": "Sale Return"}]}
-        self.assertEqual(gcs.spend(sale(grand_total=152, items=items, taxes=[tax])), Decimal(108))
+        items = [{"name": "L1", "amount": 100, "net_amount": 100, "transaction_mode": "Sale"},
+                 {"name": "L2", "amount": 40, "net_amount": 40, "transaction_mode": "Gift Certificate"}]
+        ret = {"grand_total": -108, "items": [{"name": "L1", "amount": -100, "net_amount": -100, "transaction_mode": "Sale Return"}]}
+        self.assertEqual(gcs.spend(sale(grand_total=152, items=items, item_wise_tax_details=self.tax(8, 4))), Decimal(108))
         self.assertEqual(gcs.return_spend(ret), Decimal(108))
 
     def test_the_goods_count_and_their_return_takes_off_the_same(self):
@@ -116,26 +115,14 @@ class CardLineValue(unittest.TestCase):
         self.assertEqual(gcs.spend(self.bench_sale()) - gcs.return_spend(self.RETURN), 0)
 
     def test_an_untaxed_card_comes_off_at_its_discounted_value(self):
-        no_card_tax = {"account_head": "VAT", "item_wise_tax_detail": '{"GOODS": [10, 9]}'}
-        self.assertEqual(gcs.spend(self.bench_sale(grand_total=144, taxes=[no_card_tax])), Decimal("94.05"))
+        self.assertEqual(gcs.spend(self.bench_sale(grand_total=144, item_wise_tax_details=self.tax(9))), Decimal("94.05"))
 
     def test_the_card_tax_is_read_in_the_sales_currency(self):
-        company = {"account_head": "VAT", "item_wise_tax_detail": '{"GOODS": [10, 18], "CARD": [10, 9]}'}
-        self.assertEqual(gcs.spend(self.bench_sale(taxes=[company], conversion_rate=2)), Decimal("94.05"))
-
-    def test_on_version_16_the_card_tax_is_read_from_the_sales_own_tax_table(self):
-        # the bench sale as version 16 keeps it: no item_wise_tax_detail on the tax row, one row per line and tax instead
-        items = [dict(i, name=n) for i, n in zip(self.bench_sale()["items"], ("L1", "L2"))]
-        v16 = self.bench_sale(items=items, taxes=[{"account_head": "VAT", "name": "T1"}], conversion_rate=2,
-                              item_wise_tax_details=[{"item_row": "L1", "tax_row": "T1", "amount": 18},    # in the
-                                                     {"item_row": "L2", "tax_row": "T1", "amount": 9}])    # company's currency
-        self.assertEqual(gcs.spend(v16), Decimal("94.05"))
+        self.assertEqual(gcs.spend(self.bench_sale(item_wise_tax_details=self.tax(18, 9), conversion_rate=2)), Decimal("94.05"))
 
     def test_a_taxed_sale_with_no_card_line_counts_its_grand_total(self):
-        items = [{"item_code": "GOODS", "amount": 100, "net_amount": 100, "transaction_mode": "Sale"}]
-        for detail in ('{"GOODS": [8, 8]}', "not json"):
-            self.assertEqual(gcs.spend(sale(grand_total=108, items=items, taxes=[{"item_wise_tax_detail": detail}])),
-                             Decimal(108))
+        items = [{"name": "L1", "amount": 100, "net_amount": 100, "transaction_mode": "Sale"}]
+        self.assertEqual(gcs.spend(sale(grand_total=108, items=items, item_wise_tax_details=self.tax(8))), Decimal(108))
 
     def test_a_card_on_a_sale_with_no_discount_comes_off_as_before(self):
         items = [{"item_code": "GOODS", "amount": 900, "net_amount": 900, "transaction_mode": "Sale"},

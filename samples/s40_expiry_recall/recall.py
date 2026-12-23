@@ -30,6 +30,7 @@ PREFIX, P = "PP RCL", "pp_rcl"
 SKEW_S = 300               # a request stamped further than this from our clock is refused (a replay window)
 MOST_LOTS = 100            # lots on one notice that one press handles
 TEXT_MAX = 140             # a check's reason, a filled value
+BODY_MAX = 280             # a press's answer, as Desk shows it
 SALES = ("POS Invoice", "Sales Invoice", "Delivery Note")   # the documents that hand a lot to a customer
 CLASSES = ("Class I", "Class II", "Class III")
 DEPTHS = ("Consumer", "Retail", "Wholesale")
@@ -483,12 +484,6 @@ def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, w
     return near, gaps
 
 
-def worklist_words(near: int, window: int, where: str, gaps: int) -> str:
-    """*1 lot expires within 90 days in Front. 0 lots have no expiry date.*"""
-    return (f"{near} lot{' expires' if near == 1 else 's expire'} within {window} days{where}. "
-            f"{gaps} lot{' has' if gaps == 1 else 's have'} no expiry date.")
-
-
 def lots_on(line: dict, bundle_lots: dict) -> dict:
     """A document line's lots and the quantity of each, in the STOCK unit: its bundle's entries (``bundle_lots``:
     bundle → {lot: quantity, never signed}), and its own ``batch_no`` with the line's stock quantity (``transfer_qty`` on
@@ -833,6 +828,25 @@ def _lots_words(lines_: list) -> str:
     return f"{n} on {len(lines_)} line{'s' if len(lines_) != 1 else ''}"
 
 
+def few(names: list, sep: str, most: int, what: str = "store") -> str:
+    """``names`` joined, or its first ones in ``most`` characters (one at least) *and 28 more stores*; ``most`` 0: all of them."""
+    k = len(names)
+    while most and k > 1 and len(sep.join(names[:k])) > most:
+        k -= 1
+    rest = len(names) - k
+    return sep.join(names[:k]) + (f" and {rest} more {what}{'s' if rest != 1 else ''}" if rest else "")
+
+
+def nothing_left(entries: list, back: dict) -> dict:
+    """*No stock of these lots is left, so there is nothing to destroy. Taken off the stock by MAT-STE-00012.* ``back`` (store →
+    quantity): packs a customer gave back on a till day still open, which reach the stock at its close."""
+    if back:
+        return message("Prepare the disposal", f"Given back on a till day still open: {few([f'{s} {units(q)}' for s, q in sorted(back.items())], '; ', 90)}. "
+                       "After the day's close press Move to quarantine, then Prepare the disposal.", "warning", refresh=False)
+    return message("Prepare the disposal", "No stock of these lots is left, so there is nothing to destroy."
+                   + (f" Taken off the stock by {', '.join(sorted(set(entries)))}." if entries else ""), "info", refresh=False)
+
+
 def prepare_answer(records: list, record_type: str) -> dict:
     """*DSP-00021 is open: set each count to what was destroyed, … Prepared DSP-00021 (Quarantine - WP: 29 of lot X).*
     ``records``: (name, store, its lines, made now, the count it lists, the count the store holds now, its
@@ -916,7 +930,7 @@ def issue_answer(store: str, entry: str | None, lines_: list, unblocked: list, r
 
 
 def message(title: str, body: str, level: str = "success", refresh: bool = True) -> dict:
-    out = {"message": {"title": fit(title, 60), "body": fit(body, 280), "level": level}}
+    out = {"message": {"title": fit(title, 60), "body": fit(body, BODY_MAX), "level": level}}
     if refresh:
         out["refresh"] = True
     return out
@@ -963,26 +977,42 @@ def quarantine_answer(moved: list[tuple], left: list[tuple], unblocked: list[str
                       back: dict | None = None, kept: dict | None = None) -> dict:
     """*Not moved: Nyali: … Moved 9 from Westlands - WP into Quarantine - WP (MAT-STE-00001).* What needs a person comes first, so
     Desk's 280 characters never cut it: ``unblocked`` (lots the app could not block again: the till would sell them),
-    ``left`` (store, why), ``open_day`` (store → what a till sale on a day still open holds back), ``back`` (store → what a
-    customer gave back on one), ``kept`` (store → what a sale still to be collected holds: iVendNext refuses to move it). ``moved``: (store,
-    quarantine store, quantity, stock entry)."""
-    words = []
-    if unblocked:
-        words.append(f"Lot {', '.join(unblocked)} is not blocked again: press Block these batches now.")
-    if left:
-        words.append("Not moved: " + "; ".join(f"{s}: {why}" for s, why in left) + ".")
-    if kept:
-        words.append("Reserved by a sale to be collected later, so carry them to quarantine by hand: " + "; ".join(
-            f"{s} {units(q)}" for s, q in sorted(kept.items())) + ".")
-    if moved:
-        entries = ", ".join(sorted({e for _, _, _, e in moved if e}))
-        words.append(moved_words(moved) + (f" ({entries})" if entries else "") + ".")
-    for why, some in (("Sold on a till day still open, so left in place", open_day), ("Given back on a till day still open", back)):
-        if some:
-            words.append(f"{why}: " + "; ".join(f"{s} {units(q)}" for s, q in sorted(some.items())) + ".")
-    if open_day or back:
-        words.append("Press again after the day's close.")
-    if not words:
-        words.append("No stock of these lots is left outside quarantine.")
+    ``left`` (store, why: stores with one reason share it), ``kept`` (store → what a sale still to be collected holds: iVendNext refuses to
+    move it), ``open_day`` (store → what a till sale on a day still open holds back), ``back`` (store → what a customer gave back on one).
+    ``moved``: (store, quarantine store, quantity, stock entry). In a chain, where every name does not fit, a list a person works from
+    keeps its first names, the others are a total, and the answer names the record that has every store."""
+    why_not = {}
+    for s, why in left:
+        why_not.setdefault(why, []).append(s)
+
+    def text(most):
+        def packs(qs):
+            return f"{units(sum(qs.values()))} in {len(qs)} stores" if most and len(qs) > 1 else "; ".join(f"{s} {units(q)}" for s, q in sorted(qs.items()))
+        words = []
+        if unblocked:
+            words.append(f"Lot {few(unblocked, ', ', most, 'lot')} is not blocked again: press Block these batches now.")
+        if left:
+            words.append("Not moved: " + "; ".join(f"{few(ss, ', ', most)}: {why}" for why, ss in why_not.items()) + ".")
+        if kept:
+            words.append("Reserved by a sale to be collected later, so carry them to quarantine by hand: "
+                         + few([f"{s} {units(q)}" for s, q in sorted(kept.items())], "; ", most) + ".")
+        for why, qs in (("Sold on a till day still open, so left in place", open_day), ("Given back on a till day still open", back)):
+            if qs:
+                words.append(f"{why}: {packs(qs)}.")
+        if open_day or back:
+            words.append("Press again after the day's close.")
+        line = ""
+        if moved:
+            entries, into = ", ".join(sorted({e for _, _, _, e in moved if e})), sorted({d for _, d, *_ in moved})
+            line = moved_words(moved) if not most or len(moved) < 2 else (
+                f"Moved {units(sum(q for _, _, q, _ in moved))} from {len(moved)} stores into {into[0] if len(into) == 1 else 'their quarantine stores'}")
+            words.append(line + (f" ({entries})" if entries else "") + ".")
+        if most or " more store" in line:
+            words.append("Each store is on Recall store progress.")
+        return " ".join(words) or "No stock of these lots is left outside quarantine."
+    body = text(0)
+    for most in (90, 50):
+        if len(body) > BODY_MAX:
+            body = text(most)
     level = "warning" if unblocked or left or kept else "success"
-    return message("Move to quarantine", " ".join(words), level)
+    return message("Move to quarantine", body, level)
