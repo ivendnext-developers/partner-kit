@@ -1,13 +1,15 @@
 """S78 — *Refill reminders*: the pure core (no network), shared by the service and its tests.
 
 An item the retailer marks with *Lasts (days per unit)* (a field the app adds on Item; on a variant's template it covers
-the variants that leave it blank; 0.5 for a tablet taken twice a day) is a repeat item. For each customer who buys one at the iVendNext POS (never the till's
+the variants that leave it blank; 0.5 for a tablet taken twice a day) is a repeat item. For each customer who buys one at the iVendNext POS (never a store's
 walk-in customer), the app keeps one *Refill due* record and moves it through the app's workflow:
 
   Waiting   the customer bought it; it is due on the sale's date + units x days (three boxes last three times as long).
   Due       due within REMIND_BEFORE days: on the store's list, and in one reminder a day if the customer agreed.
   Done      the store has put it aside or spoken to the customer (the staff's own step, in Desk).
-  Closed    LAPSE_AFTER days past its date with no new sale (Lapsed), or every unit of its last sale returned (Returned).
+  Closed    LAPSE_AFTER days past its date with no new sale (Lapsed), every unit of its last sale returned (Returned), its
+            order changed at the till to one without the item (Order changed), or its customer a store's walk-in customer
+            (Walk-in customer; one already on a reminder stays as it is).
 
 Every step but *Done* is the service's alone (0.2.0). The Administrator holds every role, so a step with no condition
 is offered to them under **Actions**: each needs ``checked_move`` naming it and the record last saved by an installed
@@ -40,6 +42,8 @@ PURPOSE = "Repeat purchase reminders"   # the Consent purpose the customer agree
 CHANNELS = ("SMS", "WhatsApp", "Email")  # Consent's channel names; SMS and WhatsApp go to the mobile
 SALE_MODES = ["Sale", "Order"]   # a quote, a delivery visit or a return is not a purchase
 LAPSED, RETURNED = "Lapsed", "Returned"
+CHANGED, WALK_IN = "Order changed", "Walk-in customer"      # 0.4.0: a site not updated does not know these two
+PREVIOUS = "custom_pos_recall_reference"    # on an order: the order it replaces (a change books a new one, and both stay)
 MARK = "checked_move"            # 0.2.0: the hidden field each service step's condition reads
 
 DUE_FIELDS = ["name", "customer", "item", "store", "last_sale", "bought_at", "units", "returned", "days_per_unit",
@@ -213,6 +217,21 @@ def plan_returns(records: list, returns: list) -> list:
             change["due_on"] = due_on(str(rec.get("bought_at") or ""), left, num(rec.get("days_per_unit")))
         out.append((rec["name"], change))
     return out
+
+
+def plan_changed(records: list, replaced: set, last: dict) -> list:
+    """[(name, change)]: a record still on an order that a later one replaced closes (Order changed): the new order does not
+    hold its item, or its sale would have moved the record on. One whose newer sale is read but not written yet waits."""
+    return [(r["name"], {"workflow_state": CLOSED, "closed_why": CHANGED}) for r in records
+            if r.get("last_sale") in replaced and r.get("workflow_state") != CLOSED and not r.get("closed_why")
+            and (last.get((r.get("customer"), r.get("item"))) or {}).get("at", "") <= str(r.get("bought_at") or "")]
+
+
+def plan_walk_ins(records: list, walk_ins: set) -> list:
+    """[(name, change)]: a store's walk-in customer's record closes (Walk-in customer); one on a reminder stays as it is."""
+    return [(r["name"], {"workflow_state": CLOSED, "closed_why": WALK_IN}) for r in records
+            if r.get("customer") in walk_ins and r.get("workflow_state") != CLOSED and not r.get("closed_why")
+            and not r.get("reminder")]
 
 
 def plan_lasts(records: list, days: dict, today: datetime.date) -> list:

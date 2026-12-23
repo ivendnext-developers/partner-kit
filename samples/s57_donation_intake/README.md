@@ -1,4 +1,4 @@
-# S57: Donation intake with a donor receipt (`pp_don`)
+# S57: Donation intake (`pp_don`)
 
 This app keeps a charity or thrift store's record of the goods people give it, in iVendNext Desk. A donation records who gave (one of the retailer's customers, a donor typed in at the door, or no one named), what came in (each kind of goods, how many, and its condition), and which store took it in and when. The store gives the donor a **donor receipt**, and nobody can change the donation once the store has given it. When staff put the sorted goods into stock with the engine's Material Receipt, the stock entry names the donation. The app moves no money, changes no stock and states no value for the goods. It calls nothing outside: no service, no outside address.
 
@@ -19,7 +19,7 @@ ivn new acme_donations --from s57
 What a partner usually changes:
 
 - **The donation and its goods:** `PP DON Donation` and its child table `PP DON Goods` in `doctypes` in `manifest.json` (kinds of goods, conditions, units).
-- **The steps:** the three states of the workflow in `workflows`.
+- **The steps:** the three states of the workflow in `workflows`. The retailer can change them too ([the recipe](../../recipes/donation_intake.md#when-the-retailer-changes-the-steps)).
 - **The lock:** the save rule in `save_rules`, which locks the donor, store, day and goods once the store gives the receipt.
 - **The receipt:** the print format `PP DON Donor receipt` in `print_formats`, including its thank-you sentence, and the donation's default print format in `property_setters`. It states no value.
 - **The report:** *Donations* in `reports`.
@@ -57,6 +57,11 @@ Walked on two demo sites on iVendNext release 26.12.0 (19 Dec 2026): an update f
 ![A new donation on a fresh install: the donor first, then the door, the day and Receipt](screenshots/06_new_donation.png)
 
 ## Versions
+
+### 0.3.0
+
+- **The steps are the retailer's to change.** With a step of their own before *Receipt given* (a manager checks each donation), a donor waiting there was on no list; with one after it, a given receipt printed *Not yet a receipt* and could be changed. The workflow now writes a hidden mark, `finished_as`, at *Receipt given* and *Cancelled*, and clears it at *Received*. *No receipt yet* lists every donation that has not finished, whatever its step; the receipt and the *Donations* report go by the step or the mark; and on the form a finished donation's donor, store, day and goods are read only (one that finished before this version still takes typing, and the save refuses it, as before). An ordinary donation takes the same presses as before. An update keeps every donation, but it changes the workflow: on release 26.12.0 it writes over steps the retailer added, and on any release a donation already past *Receipt given* comes back to it first ([how](../../recipes/donation_intake.md#when-the-retailer-changes-the-steps)).
+- The app is now called *Donation intake*, and its menu in Desk has that heading, not the prefix. Its id, prefix and record types stay.
 
 ### 0.2.1
 

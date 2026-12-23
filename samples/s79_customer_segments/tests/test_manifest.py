@@ -102,7 +102,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_apps_user_reads_the_retailers_records_and_writes_only_its_own(self):
         rights = {(r["doctype"], r["role"]): r["rights"] for r in self.m["role_rights"]}
-        self.assertEqual({d for d, r in rights if r == seg.INTEGRATION}, {"POS Invoice", "POS Profile", "Customer", "System Settings"})
+        self.assertEqual({d for d, r in rights if r == seg.INTEGRATION}, {"POS Invoice", "POS Profile", "Warehouse", "Customer", "System Settings"})
         self.assertTrue(all(v == ["read"] for (d, r), v in rights.items() if r == seg.INTEGRATION))
         self.assertTrue(all(v == ["select"] for (d, r), v in rights.items() if r == seg.MANAGER))
         perms = {n: {p["role"]: p for p in d.get("permissions", [])} for n, d in self.types.items()}

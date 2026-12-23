@@ -21,8 +21,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 M = "manifest.json"
 T = "test_manifest.ManifestTest."
 D = "test_door.DoorTest."
+S = "test_retailer_steps.RetailerSteps."
 
 CANARIES = [
+    # 0.3.0: the retailer changes the steps (test_retailer_steps)
+    ("a donor at the retailer's own step is on No receipt yet", M, '"not in",\n     [\n      "PP DON Receipt given",\n      "PP DON Cancelled"\n     ]', '"=",\n     "PP DON Received"', S + "test_a_donation_at_the_retailers_check_still_waits_for_its_receipt"),
+    ("a given receipt moved on is off No receipt yet", M, '    [\n     "finished_as",\n     "is",\n     "not set"\n    ],\n', '', S + "test_a_given_receipt_moved_on_stays_a_receipt"),
+    ("a given receipt moved on prints the receipt", M, '(state.endswith(\\" Receipt given\\") or doc.finished_as)', '(state.endswith(\\" Receipt given\\"))', S + "test_a_given_receipt_moved_on_stays_a_receipt"),
+    ("a given receipt moved on is closed to edits in its form", M, '"fieldtype": "Table",\n     "label": "What they dropped off",\n     "options": "PP DON Goods",\n     "description": "One row for each kind of goods. Give receipt shows once a row names its kind or what it is.",\n     "read_only_depends_on": "eval:doc.finished_as"', '"fieldtype": "Table",\n     "label": "What they dropped off",\n     "options": "PP DON Goods",\n     "description": "One row for each kind of goods. Give receipt shows once a row names its kind or what it is."', S + "test_a_given_receipt_moved_on_stays_a_receipt"),
+    ("Receipt given writes the mark", M, ',\n     "update_field": "finished_as",\n     "update_value": "Receipt given"', '', S + "test_a_given_receipt_moved_on_stays_a_receipt"),
+    ("Cancelled writes its own mark", M, '"update_value": "Cancelled"', '"update_value": "Receipt given"', S + "test_the_mark"),
+    ("a step back to Received clears the mark", M, '"workflow_builder_id": "1",\n     "update_field": "finished_as"', '"workflow_builder_id": "1"', S + "test_a_step_back_to_received_waits_again"),
+    ("a duplicate starts with no mark", M, '"hidden": 1,\n     "no_copy": 1', '"hidden": 1', S + "test_the_mark"),
+    ("the app's menu has its name as its heading", M, '"PP DON": "Donation intake"', '"PP DON": "Donations"', T + "test_the_english_words_cover_every_name_the_store_sees"),
+    ("today's count is never changed (an update refuses it)", M, '"PP DON Cancelled"\n    ]\n   ],\n   "color"', '"PP DON Cancelled"\n    ],\n    [\n     "finished_as",\n     "!=",\n     "Cancelled"\n    ]\n   ],\n   "color"', S + "test_todays_count_is_as_every_earlier_version_had_it"),
     # 0.2.1: the walk of 19 Dec on a 26.12.0 site
     ("No receipt yet names a customer donor", M, '"donor_name",\n    "customer_name"\n   ],', '"donor_name"\n   ],', D + "test_a_customer_donor_is_named_in_both_reports"),
     ("Donations names a customer donor", M, '"donor_name",\n    "customer_name",\n    "receipt"', '"donor_name",\n    "receipt"', D + "test_a_customer_donor_is_named_in_both_reports"),
@@ -54,14 +66,14 @@ CANARIES = [
     ("a submitted Material Receipt can still name its donation", M,
      '   "allow_on_submit": 1,\n   "description": "The donation whose', '   "description": "The donation whose',
      T + "test_no_outside_address_no_money_and_one_optional_field_on_stock_entry"),
-    ("no step ticks a box (Duplicate would copy it)", M,
-     '"state": "PP DON Receipt given",\n     "allow_edit": "Sales User"', '"state": "PP DON Receipt given",\n     "allow_edit": "Sales User",\n     "update_field": "notes",\n     "update_value": "1"',
+    ("nothing on a donation is a tick box (Duplicate would copy it)", M,
+     '"fieldname": "finished_as",\n     "fieldtype": "Data"', '"fieldname": "finished_as",\n     "fieldtype": "Check"',
      T + "test_no_tick_box_the_receipt_reads_the_step"),
     ("the receipt never decides by a tick box the API can set", M,
-     '{% elif not state.endswith(\\" Receipt given\\") %}', '{% elif not doc.receipt_given %}',
+     '{% elif not (state.endswith(\\" Receipt given\\") or doc.finished_as) %}', '{% elif not doc.receipt_given %}',
      T + "test_no_tick_box_the_receipt_reads_the_step"),
     ("a cancelled donation is told by its state", M,
-     '{% if state.endswith(\\" Cancelled\\") %}', '{% if doc.notes == \\"cancelled\\" %}',
+     '{% if state.endswith(\\" Cancelled\\") or', '{% if doc.notes == \\"cancelled\\" or',
      T + "test_no_tick_box_the_receipt_reads_the_step"),
     ("a given receipt is cancelled by a manager only", M,
      '"next_state": "PP DON Cancelled",\n     "allowed": "Sales Manager",', '"next_state": "PP DON Cancelled",\n     "allowed": "Sales User",',
@@ -85,7 +97,7 @@ CANARIES = [
      '"fetch_from": "customer.customer_name",\n     "read_only": 1,', '"fetch_from": "customer.customer_name",',
      T + "test_a_customers_details_are_read_only_copies_and_a_walk_up_donor_is_typed"),
     ("Donations leaves out cancelled donations", M,
-     '"filters": [\n    [\n     "workflow_state",\n     "!=",\n     "PP DON Cancelled"\n    ]\n   ],\n   "order_by": "received_on desc"', '"filters": [],\n   "order_by": "received_on desc"',
+     '"filters": [\n    [\n     "workflow_state",\n     "!=",\n     "PP DON Cancelled"\n    ],\n    [\n     "finished_as",\n     "!=",\n     "Cancelled"\n    ]\n   ],\n   "order_by": "received_on desc"', '"filters": [],\n   "order_by": "received_on desc"',
      T + "test_donations_lists_those_not_cancelled_newest_first"),
     ("a blank row of goods is never printed", M,
      "{% for g in doc.goods if g.category or g.description %}", "{% for g in doc.goods %}",
