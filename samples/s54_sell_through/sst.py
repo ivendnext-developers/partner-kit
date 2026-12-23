@@ -204,8 +204,9 @@ def order_lines_off(lines: list, changes: list, cancels: list, since: datetime.d
     ``item_code``, ``qty``, ``warehouse``), orders alone: a quotation an order was made from is not among them.
 
     An order counts once, as it was last changed, on the day it was first placed. So these come off: an order that a
-    later one replaced; an order first placed before ``since`` and changed after it; and the cancel of such an order (its
-    units are below 0, so taking them off puts them back). A cancel of an order that counts stays: it takes the order off."""
+    later one replaced; an order first placed before ``since`` and changed after it; and the cancel of either (its units are
+    below 0, so taking them off puts them back; the back office can cancel one line, and the rest be changed after). A cancel
+    of an order that counts stays: it takes the order off."""
     day = {r["name"]: _text(str(r.get("day") or ""))[:10] for r in lines if isinstance(r, dict) and r.get("name")}
     before = {c.get("name"): c.get("previous") for c in changes if c.get("previous") in day}
     order_of_cancel, replaced = {c.get("name"): c.get("sale") for c in cancels}, set(before.values())
@@ -219,7 +220,7 @@ def order_lines_off(lines: list, changes: list, cancels: list, since: datetime.d
 
     first = since.isoformat()
     return [r for r in lines if isinstance(r, dict) and day.get(r.get("name"), "") >= first      # else the report never counted it
-            and (r["name"] in replaced or placed(order_of_cancel.get(r["name"], r["name"])) < first)]
+            and (order_of_cancel.get(r["name"], r["name"]) in replaced or placed(order_of_cancel.get(r["name"], r["name"])) < first)]
 
 
 def less_deliveries(sold: dict, delivered: dict) -> dict:

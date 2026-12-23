@@ -43,6 +43,7 @@ class Reads(unittest.TestCase):
         self.assertEqual((q["limit_page_length"], q2["limit_page_length"]), (7, 7))
         self.assertEqual(q2["filters"], [["customer", "=", "Ann"], ["docstatus", "=", 1],
                                          ["transaction_mode", "not in", ["Delivery", "AR-SO", "AR / Advance Payment", "Quotation"]]])
+        self.assertLessEqual({"is_return", "transaction_mode", history.PREVIOUS}, set(q2["fields"]))
 
     def test_the_invoices_that_bill_a_till_order_are_found_by_its_sales_order(self):
         class Two(Recorder):

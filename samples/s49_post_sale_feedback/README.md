@@ -50,7 +50,7 @@ ivn try
 
 Manifest 0.2.4 (the description only: it names no code).
 
-- **An order is asked about once, when it is placed.** The till books an order's hand-over, a payment on it and a change of it as documents of their own, and the app asked the customer again about each one that came after the rule's *Days back a press reaches*. A sale paid in full and collected later was asked about twice the same way (`NOT_A_SALE` and `changes` in `feedback.py`).
+- **An order is asked about once, when it is placed.** The till books an order's hand-over, a payment on it and a change of it as documents of their own, and a press could ask the customer again about any of them made more days after the last request than the rule's *Days back a press reaches*. A sale paid in full and collected later was asked about twice the same way (`NOT_A_SALE` and `changes` in `feedback.py`).
 
 ### 1.1.5
 

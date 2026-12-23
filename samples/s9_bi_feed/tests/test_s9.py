@@ -63,7 +63,7 @@ class FakeApi:
                                 r[alias] = i if src == "idx" else c[src]
                         out.append(r)
                 return {"data": out}
-            return {"data": rows}
+            return {"data": [{f: r[f] for f in fields} for r in rows]}         # what was asked for, as the site answers
         if p.startswith("/api/resource/POS Invoice/"):
             self.calls.append(("one", p))
             n = p.rsplit("/", 1)[1]
@@ -179,18 +179,19 @@ class Extract(Base):
                                             ("D1", 300.0, "Delivery", "O1"), ("O3", 50.0, "Order", None), ("S1", 40.0, "Sale", None)):
             self.api.add(name, total, mode=mode, replaces=replaces)
         self.api.add("C3", -50.0, ret=1, against="O3", mode="Order")
-        return ["O1", "O2", "P1", "D1", "O3", "S1"], ["C3"]
+        self.api.add("C1", -20.0, ret=1, against="O1", mode="Order")             # a line of O1 cancelled before the change
+        return ["O1", "O2", "P1", "D1", "O3", "S1"], ["C3", "C1"]
 
     def test_an_order_is_one_sale_as_it_was_last_changed_whichever_is_read_first(self):
         sales, returns = self.order_and_all()
-        for names in (sales, list(reversed(sales))):
+        for names in (sales, returns[1:] + list(reversed(sales))):
             db = F.Store(os.path.join(self.tmp.name, f"{names[0]}.sqlite"))
             B.init(db.db)
-            for n in names + returns:
+            for n in names + [r for r in returns if r not in names]:
                 B.upsert(db.db, self.api.invoices[n])
             got = {r[0]: r[1:] for r in db.db.execute("select invoice, kind, status from fact_sale")}
             self.assertEqual(got, {"O1": ("sale", "replaced"), "O2": ("sale", "booked"), "P1": ("payment", "booked"), "D1": ("delivery", "booked"),
-                                   "O3": ("sale", "booked"), "S1": ("sale", "booked"), "C3": ("return", "booked")})
+                                   "O3": ("sale", "booked"), "S1": ("sale", "booked"), "C3": ("return", "booked"), "C1": ("return", "replaced")})
             self.api.closings.clear()
             self.api.close("Z1", ["S1"])
             c = B.control(self.api, db.db, "2026-10-04 00:00:00")
@@ -202,11 +203,35 @@ class Extract(Base):
             with open(os.path.join(self.tmp.name, "csv", "control.csv")) as f:
                 self.assertEqual(f.read().split()[1], "2026-10-04,3,390.0,1,-50.0,0")
 
+    def test_a_rebuild_and_a_backfill_read_an_order_the_same(self):
+        names = sum(self.order_and_all(), [])
+        db = F.Store(os.path.join(self.tmp.name, "orders.sqlite")).db
+        B.init(db)
+        B.rebuild(self.api, db, "2026-10-04 00:00:00")
+        kinds = dict(db.execute("select kind || ' ' || status, count(*) from fact_sale group by 1").fetchall())
+        self.assertEqual(kinds, {"sale booked": 3, "sale replaced": 1, "payment booked": 1, "delivery booked": 1, "return booked": 1, "return replaced": 1})
+        self.assertEqual(len(names), 8)
+        asked = []
+        call = self.api.call
+        self.api.call = lambda m, p, params=None, body=None: (asked.append(json.loads((params or {}).get("filters", "[]"))), call(m, p, params, body))[1]
+        B.backfill(self.api, db)
+        newest = max(i["modified"] for i in self.api.invoices.values() if not i["is_return"])
+        self.assertIn(["modified", ">=", newest], asked[0])                          # the hand-over's place counts with the sales'
+
+    def test_a_page_of_invoices_is_named_in_an_address_a_site_takes(self):
+        q = {"filters": json.dumps([["name", "in", [f"ACC-PSINV-2026-{i:05d}" for i in range(B.PAGE)]]]), "fields": json.dumps(B.FIELDS), "limit_page_length": 0}
+        self.assertLess(len("/api/resource/POS%20Invoice?" + urllib.parse.urlencode(q)), 4000)
+
     def test_a_file_from_before_takes_the_new_columns(self):
         db = sqlite3.connect(":memory:")
         db.execute("create table fact_sale (invoice text primary key, kind text, status text, extracted_at text)")
         B.init(db)
         self.assertLessEqual({"mode", "replaces"}, {r[1] for r in db.execute("pragma table_info(fact_sale)")})
+        self.sale("S1", 10.0)
+        self.run_()
+        self.store.db.execute("update fact_sale set mode=null")                       # its rows until the rebuild: still looked for
+        self.api.invoices["S1"]["docstatus"] = 2
+        self.assertEqual([d["invoice"] for d in B.control(self.api, self.store.db, "2026-10-04 00:00:00")["differences"]], ["S1"])
 
     def test_an_event_that_is_not_ours_writes_nothing(self):
         self.api.add("S1", 1.0)
@@ -226,7 +251,7 @@ class Warehouse(Base):
         other = F.Store(os.path.join(self.tmp.name, "rebuilt.sqlite"))
         B.init(other.db)
         B.rebuild(self.api, other.db, "2026-10-04 00:00:00")
-        strip = lambda rows: [r[:-1] if len(r) == 16 else r for r in rows]  # noqa: E731 (extracted_at is the last column of fact_sale)
+        strip = lambda rows: [r[:13] + r[14:] if len(r) == 16 else r for r in rows]  # noqa: E731 (extracted_at is the 14th column of fact_sale)
         a, b = self.facts(), self.facts(other.db)
         self.assertEqual((strip(a[0]), a[1], a[2]), (strip(b[0]), b[1], b[2]))
         self.assertEqual(self.store.db.execute("select * from watermark order by 1").fetchall(), other.db.execute("select * from watermark order by 1").fetchall())

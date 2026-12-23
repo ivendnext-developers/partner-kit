@@ -45,7 +45,7 @@ ivn try
 
 ### 1.1.7
 
-- **An order takes its goods off the shop floor once, when they leave.** The local service (`service/bins.py`, on your own server) took an order's items off the bins when the order was placed and again at its hand-over. It now waits for the hand-over, also for a line paid for now and collected later. An order that the back office delivers with a Delivery Note is not taken off: the service reads no Delivery Notes. The hosted key and the manifest are unchanged.
+- **An order takes its goods off the shop floor once, when they leave.** The local service (`service/bins.py`, on your own server) took an order's items off the bins when the order was placed and again at its hand-over. It now waits for the hand-over, also for a line paid for now and collected later. An order that the back office delivers with a Delivery Note is not taken off: the service reads no Delivery Notes. The *Where is it?* key and the manifest are unchanged.
 
 ### 1.1.6
 

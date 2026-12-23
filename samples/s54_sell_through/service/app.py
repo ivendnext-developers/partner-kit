@@ -75,7 +75,7 @@ NOT_SET_UP = ("Sell-through is not set up yet: no key from this site has reached
 REFUSED = ("Sell-through may not read the run, the items or the two reports, or write the rows. Ask your manager to "
            "check the app's user, its role and the setup's report rights.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
-LATE = ("Your reports took the press's time, so nothing was written. Name fewer stores and press again.")
+LATE = ("Your reports took the press's time, so nothing was written. Name fewer stores, or move Sold since later, and press again.")
 REPORT_REFUSED = ("Sell-through could not run {0}: check that the app's role is on it (the install adds it; see Role "
                   "Permission for Page and Report), that the report is switched on, and that each store still exists.")
 

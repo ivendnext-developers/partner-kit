@@ -1,8 +1,8 @@
 {#- The price list with photos — a print format on the Price List itself (POS build 2.0.0.654 on). It lists the list's own
     prices through ivn_rows and each item's photo through ivn_value, with the rights of the person printing: a person who
     may not read a price or an item sees fewer rows, and a print sent from the e-mail queue shows none. General prices only
-    (no customer's, supplier's or batch's own price). A template cannot ask what day it is, so each price prints the days it
-    is valid, one that ended or has not started too; a price by the pack says for how many. Up to 1,000 prices, read 200 at a time, in item code order. -#}
+    (no customer's, supplier's or batch's own price). It does not compare with today's date: each price
+    prints the days it is valid, one that ended or has not started too; a price by the pack says for how many. Up to 1,000 prices, read 200 at a time, in item code order. -#}
 <div style="font-family: Arial, sans-serif; font-size: 11px; color:#222;">
   <div style="font-size:16px; font-weight:bold; color:#1F3864;">{{ doc.price_list_name }}</div>
   <div>{{ doc.currency }}{% if doc.selling %} &middot; selling{% endif %}{% if doc.buying %} &middot; buying{% endif %}</div>

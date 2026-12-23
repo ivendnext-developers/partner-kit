@@ -134,12 +134,18 @@ class Shop:
         rows = self._list("POS Invoice", [[PREVIOUS, "=", name], ["transaction_mode", "=", "Order"], ["is_return", "=", 0], ["docstatus", "=", 1]], ["name"])
         return rows[0]["name"] if rows else None
 
+    def cancels_of(self, name):
+        """The returns that cancelled a line of the order ``name``."""
+        return [r["name"] for r in self._list("POS Invoice", [["return_against", "=", name], ["transaction_mode", "=", "Order"], ["is_return", "=", 1],
+                                                              ["docstatus", "=", 1]], ["name"])]
+
     def invoices_since(self, since):
-        """What the ERP should hold: no hand-over, no payment, and no order that a later one replaced."""
+        """What the ERP should hold: no hand-over, no payment, and no order that a later one replaced, nor a cancel of it."""
         rows = self._list("POS Invoice", [["docstatus", "=", 1], ["creation", ">=", since], ["transaction_mode", "not in", list(NOT_A_SALE)]],
                           ["name", "is_return", "return_against", "posting_date", "grand_total", "creation", "transaction_mode", PREVIOUS])
         replaced = {r.get(PREVIOUS) for r in rows if r.get("transaction_mode") == "Order" and not int(r["is_return"] or 0)}
-        return [dict(r, grand_total=float(r["grand_total"]), is_return=int(r["is_return"] or 0)) for r in rows if r["name"] not in replaced]
+        return [dict(r, grand_total=float(r["grand_total"]), is_return=int(r["is_return"] or 0)) for r in rows
+                if (r["return_against"] if r.get("transaction_mode") == "Order" and int(r["is_return"] or 0) else r["name"]) not in replaced]
 
 
 def init_state(db):
@@ -233,9 +239,11 @@ def make_handler(erp: Erp, shop: Shop):
                 raise RuntimeError(f"{ev['doc_name']} cannot be read (deleted, or the key may not read it)")
             if inv["mode"] in NOT_A_SALE:
                 return
-            order = inv["mode"] == "Order" and not inv["is_return"]
-            if order and inv["previous"]:
-                erp.cancel_document(inv["previous"])        # a quotation the order was made from is not in the ERP: nothing to cancel
+            order = inv["return_against"] if inv["is_return"] else inv["name"]     # the order this is, or cancels
+            if inv["mode"] == "Order" and not inv["is_return"] and inv["previous"]:
+                # a change takes the place of the old order and of what was cancelled of it (a quotation is not in the ERP: nothing to cancel)
+                for old in [inv["previous"], *shop.cancels_of(inv["previous"])]:
+                    erp.cancel_document(old)
             lines = []
             for ln in inv["items"]:
                 m = db.execute("select erp_id from id_map where kind='item' and shop_name=?", (ln["item_code"],)).fetchone()
@@ -247,7 +255,7 @@ def make_handler(erp: Erp, shop: Shop):
             doc_id, _ = erp.record_document("return" if inv["is_return"] else "order", inv["name"], inv["posting_date"],
                                             inv["grand_total"], inv["customer"], inv["creation"], lines, return_of,
                                             # an order whose event came after its change's: replaced already
-                                            cancelled=1 if inv["docstatus"] == 2 or order and shop.replaced_by(inv["name"]) else 0)
+                                            cancelled=1 if inv["docstatus"] == 2 or inv["mode"] == "Order" and shop.replaced_by(order) else 0)
             db.execute("insert or ignore into id_map values ('document', ?, ?)", (doc_id, inv["name"]))
         elif e == "sale.cancelled":
             erp.cancel_document(ev["doc_name"])

@@ -56,7 +56,7 @@ You cannot follow a link from a line while listing the invoice (`items.item_code
 
 ### 4. Pages and volume
 - `limit_page_length` defaults to **20**. `0` returns every row. For a large range, page with `limit_start` and `limit_page_length`, or split the date range.
-- To read many invoices by name, list them with `filters=[["name","in",[…]]]` a page at a time (S9 uses 200).
+- To read many invoices by name, list them with `filters=[["name","in",[…]]]` a page at a time (S9 names 80: a site refuses an address over 4,094 bytes).
 - The product sets no per-key request limit; a site may carry a site-wide budget of request time. Reporting loads have not been measured: plan for a few list calls per run, never one call per record.
 
 ### 5. Permissions

@@ -400,7 +400,7 @@ class Service:
                               [r.get("sale") for r in changes + cancels])
         back = self.batched(lambda b: door.rows("POS Invoice", ["name", "creation", "return_against as sale", *units],
                                                 [["return_against", "in", b], ["docstatus", "=", 1], ["is_return", "=", 1],
-                                                 ["transaction_mode", "=", "Order"]]), [r.get("sale") for r in cancels])
+                                                 ["transaction_mode", "=", "Order"]]), [r.get("sale") for r in changes + cancels])
         return btg.put_right(changes, cancels, orders, back, first)
 
     def count_site(self, door, now: datetime.datetime, last: str, deadline: float) -> dict:

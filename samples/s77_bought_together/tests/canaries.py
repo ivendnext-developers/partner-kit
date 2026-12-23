@@ -35,6 +35,8 @@ CANARIES = [
     ("the order replaced comes off", R, '"n": -1}', '"n": 0}', T + "CountTest.test_an_order_changed_or_cancelled_after_it_was_counted_is_put_right"),
     ("what a cancel left of an order stays", R, "        if cancel:", "        if False:", T + "CountTest.test_an_order_changed_or_cancelled_after_it_was_counted_is_put_right"),
     ("an earlier cancel is taken off first", R, "        for r in back:", "        for r in []:", T + "CountTest.test_an_order_changed_or_cancelled_after_it_was_counted_is_put_right"),
+    ("a line cancelled before a change is not taken off again", S, '[r.get("sale") for r in changes + cancels])\n        return btg', '[r.get("sale") for r in cancels])\n        return btg',
+     T + "CountTest.test_an_order_with_one_line_cancelled_and_the_rest_changed_after"),
     ("a companion bought in no basket leaves the tally", R, " if n > 0), key=", "), key=", T + "CountTest.test_an_order_changed_or_cancelled_after_it_was_counted_is_put_right"),
     ("no empty tally is made", S, '                        elif add["baskets"] > 0:', "                        else:",
      T + "CountTest.test_an_order_changed_and_cancelled_between_two_counts_leaves_nothing_and_a_quotation_is_no_order"),

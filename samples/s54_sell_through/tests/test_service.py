@@ -221,6 +221,7 @@ class ServiceTest(unittest.TestCase):
         early = order("O1", "2026-09-20", mall(2))
         self.assertEqual(self.sold(early, b), 0)                            # placed before Sold since: not this run's sale
         self.assertEqual(self.sold(early, order("O2", "2026-09-25", mall(3), "O1"), c, extra=4), 4)
+        self.assertEqual(self.sold(early, b, c, extra=4), 4)                # changed twice after it
         quote = order("Q1", "2026-09-20", mall(2), mode="Quotation")
         self.assertEqual(self.sold(quote, order("O1", "2026-10-02", mall(2), "Q1")), 2)    # an order made from a quotation
 
@@ -231,6 +232,8 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.sold(a, order("C1", "2026-10-06", mall(-2), cancels="O1"), extra=4), 4)
         self.assertEqual(self.sold(a, b, order("C1", "2026-10-06", mall(-3), cancels="O2"), extra=4), 4)
         self.assertEqual(self.sold(a, order("C1", "2026-10-06", mall(-1), cancels="O1"), extra=4), 5)       # cancelled in part
+        line = order("C1", "2026-10-03", mall(-1), cancels="O1")                    # one line cancelled in Desk, the rest changed after
+        self.assertEqual(self.sold(a, line, b, extra=4), 7)
         early = order("O1", "2026-09-20", mall(2))
         self.assertEqual(self.sold(early, order("C1", "2026-10-06", mall(-2), cancels="O1"), extra=4), 4)   # never counted, so
         self.assertEqual(self.sold(early, b, order("C1", "2026-10-06", mall(-3), cancels="O2"), extra=4), 4)    # nothing to give back

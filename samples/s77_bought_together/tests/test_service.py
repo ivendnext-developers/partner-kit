@@ -295,6 +295,16 @@ class CountTest(unittest.TestCase):
         self.assertEqual(self.counts(21), (0, {}))
         self.assertEqual(self.counts(22, 23), (0, {}))
 
+    def test_an_order_with_one_line_cancelled_and_the_rest_changed_after(self):
+        self.shop.sales.clear()
+        self.shop.sell(["GRILL", "COAL"], "2026-12-15 09:00:00.000000")
+        o = self.shop.order({"GRILL": 1, "COAL": 1}, "2026-12-15 10:00:00.000000")
+        self.assertEqual(self.counts(16), (2, {"COAL": 2}))
+        self.shop.order({"COAL": -1}, "2026-12-16 10:00:00.000000", cancels=o)
+        self.assertEqual(self.counts(17), (2, {"COAL": 1}))
+        self.shop.order({"GRILL": 2}, "2026-12-17 10:00:00.000000", replaces=o)
+        self.assertEqual(self.counts(18), (2, {"COAL": 1}))
+
     def test_an_order_changed_and_cancelled_between_two_counts_leaves_nothing_and_a_quotation_is_no_order(self):
         self.shop.sales.clear()
         o = self.shop.order({"GRILL": 1, "COAL": 2}, "2026-12-15 10:00:00.000000")
@@ -304,6 +314,15 @@ class CountTest(unittest.TestCase):
         self.assertEqual(self.shop.tallies, {})                                            # no empty tally is made
         q = self.shop.order({"GRILL": 1, "COAL": 2}, "2026-12-16 10:00:00.000000", mode="Quotation")
         self.shop.order({"GRILL": 1, "COAL": 2}, "2026-12-16 11:00:00.000000", replaces=q)
+        self.assertEqual(self.counts(17), (1, {"COAL": 1}))
+
+    def test_goods_brought_back_after_the_hand_over_leave_the_visit_counted(self):
+        self.shop.sales.clear()
+        o = self.shop.order({"GRILL": 1, "COAL": 2}, "2026-12-15 10:00:00.000000")
+        self.assertEqual(self.counts(16), (1, {"COAL": 1}))
+        self.shop.order({"COAL": -2}, "2026-12-16 09:00:00.000000", cancels=o)
+        self.shop.sales[-1]["transaction_mode"] = "Sale Return"                     # a return of the goods names the order too
+        self.shop.order({"GRILL": 2, "COAL": 2}, "2026-12-16 10:00:00.000000", replaces=o)
         self.assertEqual(self.counts(17), (1, {"COAL": 1}))
 
     def test_an_order_from_before_the_counts_takes_nothing_off_them(self):

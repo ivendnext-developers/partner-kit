@@ -164,8 +164,8 @@ def choose(sales: list, rule: Rule, walk_ins: set, asked: set, stopped: set, cus
     sales and the customers already asked in the press's days: a customer is asked once in a rule's days, and once a
     press (``taken`` is shared by every rule of the press); the latest sale of theirs in the list wins.
 
-    An order is asked about once, when it is placed: not at its hand-over or a payment on it (``NOT_A_SALE``), and not when
-    it is changed, which the till books as a new order (``changes``: the sales that replace an order).
+    An order is asked about once, when it is placed: not at its hand-over or a payment on it (``NOT_A_SALE``, never read), and
+    not when it is changed, which the till books as a new order (``changes``: the sales that replace an order).
 
     A sale read at the last press is read again (the place is kept with ``>=``) and is not counted again: a sale
     already asked, and a sale at the kept place that is not asked now. A sale at the kept place that was not made
@@ -179,8 +179,7 @@ def choose(sales: list, rule: Rule, walk_ins: set, asked: set, stopped: set, cus
         day, customer = date_of(s.get("posting_date")), s.get("customer")
         if s.get("docstatus") != 1 or s.get("is_return") or not day or day < first \
                 or (rule.profiles and s.get("pos_profile") not in rule.profiles) or not customer \
-                or customer in walk_ins or s["name"] in asked \
-                or s.get("transaction_mode") in NOT_A_SALE or s["name"] in changes:
+                or customer in walk_ins or s["name"] in asked or s["name"] in changes:
             continue
         seen = 0 if rule.asked_up_to and s.get("creation") == rule.asked_up_to else 1   # 0: counted at the last press
         if customer in stopped:

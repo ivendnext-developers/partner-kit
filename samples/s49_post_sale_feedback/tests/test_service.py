@@ -108,7 +108,7 @@ class FakeTenant:
             return copy.deepcopy(self.tills)
         if doctype == "POS Invoice":
             got = sorted((s for s in self.sales if _match(s, filters)), key=lambda s: s["creation"])
-            return copy.deepcopy(got[:limit] if limit else got)
+            return [{f: s[f] for f in fields if f in s} for s in (got[:limit] if limit else got)]     # what was asked for
         if doctype == fb.REQUEST:
             return [{f: q.get(f) for f in fields} for q in self.requests.values() if _match(q, filters)]
         if doctype == "Customer":

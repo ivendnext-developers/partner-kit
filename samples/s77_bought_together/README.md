@@ -99,8 +99,8 @@ The app's prefix is a setting (`BTG_PREFIX`); `tools/manifest/rename.py` makes y
 
 Manifest 0.2.2 (the description only).
 
-- **A changed order counts once, and a canceled one not at all.** The till books a change as a new order beside the old one, so an order changed twice was three visits, and a canceled order was one. When a count reads the change, the order it replaced comes off the week that holds it; when it reads a cancel, what was canceled comes off (`put_right` in `btg.py`). The visits counted twice before 0.2.2 leave with their weeks, 13 weeks after they were counted.
-- *Times as often* still compares with every till sale of the 13 weeks, changed and canceled orders included: a few in a hundred at most.
+- **A changed order counts once, and a canceled one not at all.** The till books a change as a new order beside the old one, so an order changed twice was three visits, and a canceled order was one. When a count reads the change, the order it replaced comes off the week that holds it; when it reads a cancel, what was canceled comes off (`put_right` in `btg.py`). Visits counted twice, and canceled orders counted, before 0.2.2 stay until their week is 13 weeks old.
+- *Times as often* still compares with every till sale of the 13 weeks, changed and canceled orders included, so that figure can be a little off for a store that changes many of its orders.
 
 ### 0.2.1
 

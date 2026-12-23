@@ -205,9 +205,11 @@ class RegisteringPass(Base):
                             "HANDED": self.sale(transaction_mode="Delivery", **so),
                             "LATER": self.sale(transaction_mode="Sale", items=[{**line, "transaction_mode": "FulFillment"}])},
             "Sales Invoice": {"BILL": self.sale(items=[{**line, "sales_order": "SO-1"}]),                     # the hand-over's own
-                              "DESK": self.sale(items=[{**line, "serials": ["SN-2"], "sales_order": "SO-2"}])}})  # the back office delivered it
+                              "DESK": self.sale(items=[{**line, "serials": ["SN-2"], "sales_order": "SO-2"}]),       # the back office delivered it
+                              # and this one billed the rest of the first order on another day
+                              "REST": self.sale(items=[{**line, "serials": ["SN-3"], "sales_order": "SO-1"}], posting_date="2026-11-04")}})
         app.scheduled(self.started(self.service(t)), "pass", 900)
-        self.assertEqual(sorted(c[1] for c in t.comments), ["DESK", "HANDED"])
+        self.assertEqual(sorted(c[1] for c in t.comments), ["DESK", "HANDED", "REST"])
 
     def test_a_sale_committed_late_with_an_older_stamp_is_still_found(self):  # tills commit out of order
         t = SaleTenant(self.TERM, {"POS Invoice": {"S-3": self.sale(modified=f"{self.TODAY} 10:00:05")}, "Sales Invoice": {}})

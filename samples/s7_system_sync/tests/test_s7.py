@@ -71,6 +71,9 @@ class FakeShop:
     def replaced_by(self, name):
         return next((i["name"] for i in self.invoices.values() if i["previous"] == name and i["mode"] == "Order"), None)
 
+    def cancels_of(self, name):
+        return [i["name"] for i in self.invoices.values() if i["is_return"] and i["mode"] == "Order" and i["return_against"] == name]
+
     def invoices_since(self, since):
         return [dict(i, is_return=i["is_return"]) for i in self.invoices.values() if i["docstatus"] == 1 and i["creation"] >= since]
 
@@ -340,6 +343,17 @@ class InTests(Base):
         self.inn()
         self.assertEqual(self.erp.on_hand("A"), 17.0)
 
+    def test_a_line_cancelled_and_the_rest_changed_after_whichever_event_comes_first(self):
+        for names in (("O1", "C1", "O2"), ("O2", "C1", "O1")):
+            self.setUp()
+            self.shop.sell("O1", "PP-SYN-A", 2, 100.0, mode="Order")
+            self.shop.sell("C1", "PP-SYN-A", 1, 100.0, ret_against="O1", mode="Order")
+            self.shop.sell("O2", "PP-SYN-A", 3, 100.0, mode="Order", previous="O1")
+            for n in names:
+                self.feed.add("return.booked" if n == "C1" else "sale.booked", n)
+            self.inn()
+            self.assertEqual(self.erp.on_hand("A"), 17.0, names)
+
     def test_an_order_cancelled_at_the_till_is_a_return_of_it(self):
         self.shop.sell("O1", "PP-SYN-A", 2, 100.0, mode="Order")
         self.shop.sell("C1", "PP-SYN-A", 2, 100.0, ret_against="O1", mode="Order")
@@ -348,15 +362,34 @@ class InTests(Base):
         self.inn()
         self.assertEqual(self.erp.on_hand("A"), 20.0)
 
+    def test_the_invoice_is_read_with_its_mode_and_the_order_it_replaces(self):
+        asked = []
+
+        class Api:
+            def call(self, method, path, params=None, body=None):
+                if params is None:
+                    return {"data": {"name": "O2", "is_return": 0, "posting_date": "d", "grand_total": 1, "docstatus": 1, "creation": "c",
+                                     "transaction_mode": "Order", "custom_pos_recall_reference": "O1", "items": []}}
+                asked.append(json.loads(params["filters"]))
+                return {"data": [{"name": "X"}]}
+        shop = S.Shop(Api(), "W", "Co")
+        self.assertEqual([shop.invoice("O2")[k] for k in ("mode", "previous")], ["Order", "O1"])
+        self.assertEqual((shop.replaced_by("O1"), shop.cancels_of("O1")), ("X", ["X"]))
+        self.assertIn(["custom_pos_recall_reference", "=", "O1"], asked[0])
+        self.assertIn(["is_return", "=", 0], asked[0])
+        self.assertIn(["return_against", "=", "O1"], asked[1])
+        self.assertTrue(all(["transaction_mode", "=", "Order"] in f for f in asked))
+
     def test_the_nights_report_asks_for_no_hand_over_and_leaves_a_replaced_order_out(self):
         asked = []
 
         class Api:
             def call(self, method, path, params=None, body=None):
                 asked.append(json.loads(params["filters"]))
-                row = {"is_return": 0, "grand_total": 1, "transaction_mode": "Order", S.PREVIOUS: None}
+                row = {"is_return": 0, "return_against": None, "grand_total": 1, "transaction_mode": "Order", S.PREVIOUS: None}
                 return {"data": [{**row, "name": "O1"}, {**row, "name": "O2", S.PREVIOUS: "O1"}, {**row, "name": "S1", "transaction_mode": "Sale"},
-                                 {**row, "name": "R1", "is_return": 1, "transaction_mode": "Sale Return", S.PREVIOUS: "S1"}]}
+                                 {**row, "name": "R1", "is_return": 1, "transaction_mode": "Sale Return", S.PREVIOUS: "S1", "return_against": "S1"},
+                                 {**row, "name": "C1", "is_return": 1, "return_against": "O1"}]}
         got = S.Shop(Api(), "W", "Co").invoices_since("2026-10-04")
         self.assertEqual([r["name"] for r in got], ["O2", "S1", "R1"])
         self.assertIn(["transaction_mode", "not in", ["Delivery", "AR-SO", "AR / Advance Payment", "Quotation"]], asked[0])
