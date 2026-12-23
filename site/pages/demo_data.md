@@ -78,7 +78,7 @@ A vertical app adds fields to items and item groups: the age a buyer must be, a 
 | Age-restricted sale check | Liquor and wine | the age a buyer must be: 21 |
 | Duty-free allowance and boarding pass | Travel retail | the allowance, 4 litres a passenger, and what each bottle counts as |
 | Liquor excise returns | Liquor and wine | each item's millilitres and strength |
-| Optical prescriptions and lab orders | Optical | the contact-lens mark on each box of contact lenses, the app's settings, and one prescription in date for **Demo VIP Customer** |
+| Glasses and lenses | Optical | the contact-lens mark on each box of contact lenses, the app's settings, and one prescription in date for **Demo VIP Customer** |
 | Bin locations | Hardware and DIY | each store's shop-floor location, and each hardware item in its aisle and bin |
 | Expiry and recall | Grocery and supermarket | the app's settings, copied from the grocery chain's settings |
 | Consignment payouts | Thrift and resale | three consignors and the five pieces they consigned |
@@ -227,7 +227,7 @@ Wrenfield Optical is an optical chain with stores in Austin and New York, and an
 | Owen Pritchard | `opritchard` | `owen.pritchard@wrenfield.example` | Claims clerk, both stores |
 | Rosalind Achebe | `rachebe` | `rosalind.achebe@wrenfield.example` | Owner, both stores |
 
-Its apps: optical prescriptions, third-party payer. Load takes about 4 minutes; Remove about 4 minutes.
+Its apps: glasses and lenses, third-party payer. Load takes about 4 minutes; Remove about 4 minutes.
 
 ## Thrift and resale
 

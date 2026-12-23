@@ -1,6 +1,6 @@
 """S42's service over the wire: the route checked with its own secret, the shop's settings, item groups and items' marks
-read with the app's key and kept a minute, the customer's prescriptions read fresh (three fields) only when a line needs
-one, one shop or many (the app template's handshake), and the down cases the till turns into its down answer.
+read side by side with the app's key and kept a minute, the customer's prescriptions read fresh (two fields) only when a
+line needs one, all of it inside one time however slow the shop is (``SlowShop``), one shop or many (the app template's handshake), and the down cases the till turns into its down answer.
 
     python3 -m unittest discover -s samples/s42_optical_prescriptions/tests -p 'test_*.py'
 """
@@ -12,6 +12,7 @@ import io
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -74,10 +75,6 @@ class Api:
         self._gate()
         return [i for i in self.items_by.get(url, []) if i["name"] in codes]
 
-    def item_name(self, url, key, code):
-        self.calls.append(("item_name", url, key, code))
-        return {"SV-LENS": "Single vision lens"}.get(code)
-
     def prescriptions(self, url, key, prefix, customer):
         self.calls.append(("prescriptions", url, key, prefix, customer))
         self._gate()
@@ -111,13 +108,10 @@ class OneShop(unittest.TestCase):
         self.assertTrue(out["reason"].startswith("Line 3: ACUVUE-30 needs a contact lens prescription for this customer."))
         self.assertIn(("prescriptions", URL, "k:s", "PP OPT", "Walk In"), self.api.calls)
 
-    def test_a_refused_line_shows_the_items_name_read_once_at_the_refusal(self):
+    def test_a_refused_line_shows_the_items_name_read_with_its_mark(self):
         out = self.check(context([line("SV-LENS", "Spectacle lenses")], customer="Walk In"))[1]
         self.assertTrue(out["reason"].startswith("Line 1: Single vision lens needs a spectacle prescription"), out)
-        self.assertEqual([c for c in self.api.calls if c[0] == "item_name"], [("item_name", URL, "k:s", "SV-LENS")])
-        self.api.calls.clear()
-        self.assertEqual(self.check(context())[1]["verdict"], "allow")      # Ana Lopez holds one: no name is read
-        self.assertNotIn("item_name", [c[0] for c in self.api.calls])
+        self.assertEqual(sorted(c[0] for c in self.api.calls), ["groups", "items", "prescriptions", "settings"])
 
     def test_an_expired_prescription_names_the_day(self):
         out = self.check(context([line("ACUVUE-30", "Contact lenses")], customer="Ben Old"))[1]
@@ -144,10 +138,10 @@ class OneShop(unittest.TestCase):
         svc = app.Service(ONE, api=self.api, clock=self.clock, now=lambda: late)
         self.assertEqual(svc.answer("/opt/check", signed(raw, CHECK), raw)[1], {"verdict": "allow"})
 
-    def test_a_variant_is_judged_by_its_templates_mark_read_in_a_second_step(self):
+    def test_a_variant_is_judged_by_its_templates_mark_read_with_its_own(self):
         out = self.check(context([line("TORIC-2", "Frames")], customer="Walk In"))[1]
         self.assertIn("needs a contact lens prescription", out["reason"])
-        self.assertEqual([c[3] for c in self.api.calls if c[0] == "items"], [("TORIC-2",), ("TORIC",)])
+        self.assertEqual([c[3] for c in self.api.calls if c[0] == "items"], [("TORIC-2",)])
 
     def test_a_refund_is_allowed_without_reading_anything(self):
         self.assertEqual(self.check(context([line("SV-LENS", "Spectacle lenses", -2)], stage="return")), (200, {"verdict": "allow"}))
@@ -181,8 +175,8 @@ class OneShop(unittest.TestCase):
         self.check(context())
         self.clock.t += 59
         self.check(context())
-        self.assertEqual([c for c in self.api.calls if c[0] != "prescriptions"],
-                         [("settings", URL, "k:s", "PP OPT"), ("groups", URL, "k:s", "PP OPT"), ("items", URL, "k:s", ("SV-LENS",))])
+        self.assertEqual(sorted(c for c in self.api.calls if c[0] != "prescriptions"),      # side by side: in any order
+                         [("groups", URL, "k:s", "PP OPT"), ("items", URL, "k:s", ("SV-LENS",)), ("settings", URL, "k:s", "PP OPT")])
         self.check(context([line("SV-LENS", "Spectacle lenses"), line("FRAME-1", "Frames")]))
         self.assertEqual([c for c in self.api.calls if c[0] == "items"][-1], ("items", URL, "k:s", ("FRAME-1",)))
         self.clock.t += 2
@@ -199,7 +193,7 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.check(context())[0], 503)
 
     def test_items_without_their_mark_are_a_503_not_unmarked(self):
-        self.api.items_by[URL] = [{"name": i["name"], "variant_of": i.get("variant_of")} for i in ITEMS]   # names only
+        self.api.items_by[URL] = [{"name": i["name"]} for i in ITEMS]   # names only
         self.assertEqual(self.check(context([line("SUN-RX", "Frames")], customer="Walk In"))[0], 503)
 
     def test_an_item_the_shop_does_not_return_is_a_503(self):
@@ -272,6 +266,15 @@ class ManyShops(unittest.TestCase):
         self.assertEqual([c[2] for c in self.api.calls if c[0] == "items"], ["key-a:sec-a", "key-a2:sec-a2"])
 
 
+def read_body(h):
+    """(the query a GET carries in its body, whether a real shop answers it 500): ``fields`` and ``filters`` must be JSON as text,
+    as in an address (measured on release 26.12.0; a list there made every check a down answer, found in review)."""
+    raw = h.rfile.read(int(h.headers.get("Content-Length") or 0))
+    body = json.loads(raw) if raw else {}
+    bad = any(k in body and not isinstance(body[k], str) for k in ("fields", "filters"))
+    return {k: json.loads(v) if isinstance(v, str) else v for k, v in body.items()}, bad
+
+
 class ShopApi(unittest.TestCase):
     """``ShopApi`` against a stand-in shop on a local port: the key, the paths and filters, a missing settings record, an
     error, a cut answer, no redirect."""
@@ -282,8 +285,12 @@ class ShopApi(unittest.TestCase):
 
         class Shop(BaseHTTPRequestHandler):
             def do_GET(h):
-                cls.seen.append((h.path, h.headers.get("Authorization")))
+                body, bad = read_body(h)
+                cls.seen.append((h.path, h.headers.get("Authorization"), body, h.headers.get("Content-Type")))
                 path, _, q = h.path.partition("?")
+                if bad:
+                    h.send_error(500)
+                    return
                 if "Redirect" in path:
                     h.send_response(302)
                     h.send_header("Location", f"http://{h.headers['Host']}/api/resource/Item%20Group?{q}")
@@ -339,22 +346,19 @@ class ShopApi(unittest.TestCase):
         a = self.args()
         self.assertEqual((json.loads(a["fields"]), a["limit_page_length"]), (["name", "lft", "rgt", "pp_opt_needs"], "0"))
 
-    def test_reads_the_named_items_mark(self):
-        self.api.items(self.url, "k:s", "PP OPT", ["SV-LENS"])
-        a = self.args()
-        self.assertEqual((json.loads(a["fields"]), json.loads(a["filters"]), a["limit_page_length"]),
-                         (["name", "pp_opt_needs", "variant_of"], [["name", "in", ["SV-LENS"]]], "0"))
+    def test_reads_the_named_items_with_their_templates_mark_in_one_body(self):
+        codes = [f"LENS-{n:04d}-A-LONG-CODE" for n in range(500)]
+        self.api.items(self.url, "k:s", "PP OPT", codes)
+        path, _auth, body, kind = self.seen[-1]
+        self.assertEqual((path, kind), ("/api/resource/Item", "application/json"))      # no list, however long, in the address
+        self.assertEqual(body, {"fields": ["name", "item_name", "pp_opt_needs", "variant_of.pp_opt_needs as template_needs"],
+                                "filters": [["name", "in", codes]], "limit_page_length": 0})
 
-    def test_reads_one_items_name_and_none_when_it_has_none(self):
-        self.assertIsNone(self.api.item_name(self.url, "k:s", "SV-LENS"))      # the stand-in item carries no name
-        a = self.args()
-        self.assertEqual((json.loads(a["fields"]), json.loads(a["filters"])), (["item_name"], [["name", "=", "SV-LENS"]]))
-
-    def test_reads_only_two_fields_of_the_customers_prescriptions(self):
+    def test_reads_only_two_fields_of_the_customers_prescriptions_and_names_no_customer_in_the_address(self):
         self.assertEqual(self.api.prescriptions(self.url, "k:s", "PP OPT", "Ana Lopez"), [RX_SPECS])
-        a = self.args()
-        self.assertEqual((json.loads(a["fields"]), json.loads(a["filters"]), a["limit_page_length"]),
-                         (["kind", "valid_until"], [["customer", "=", "Ana Lopez"]], "0"))
+        path, _auth, body, kind = self.seen[-1]
+        self.assertEqual((path, kind), ("/api/resource/PP%20OPT%20Prescription", "application/json"))
+        self.assertEqual(body, {"fields": ["kind", "valid_until"], "filters": [["customer", "=", "Ana Lopez"]], "limit_page_length": 0})
 
     def test_a_refusal_or_an_answer_that_is_not_records_is_unreadable(self):
         for prefix in ("LOCKED", "LIST"):
@@ -365,6 +369,9 @@ class ShopApi(unittest.TestCase):
         with self.assertRaises(app.ShopUnreadable):
             self.api.settings(self.url, "k:s", "CUT")
 
+    def test_the_shops_certificate_is_checked(self):
+        self.assertEqual((app.TLS.verify_mode, app.TLS.check_hostname), (app.ssl.CERT_REQUIRED, True))
+
     def test_a_redirect_is_not_followed(self):
         with self.assertRaises(app.ShopUnreadable):
             self.api._get(self.url, "k:s", "/api/resource/Redirect")
@@ -372,6 +379,111 @@ class ShopApi(unittest.TestCase):
     def test_nothing_listening_is_unreadable(self):
         with self.assertRaises(app.ShopUnreadable):
             self.api.groups("http://127.0.0.1:9", "k:s", "PP OPT")
+
+
+class SlowShop(unittest.TestCase):
+    """The whole service against a shop on a local port whose reads can be slow, one at a time or together (APPF item 63: a
+    read over 0.45 s used to let a lens with no prescription be sold unchecked). Every sale here must be refused."""
+    PATHS = {"settings": "/api/resource/PP%20OPT%20Settings/Default", "groups": "/api/resource/Item%20Group",
+             "items": "/api/resource/Item", "prescriptions": "/api/resource/PP%20OPT%20Prescription"}
+    BODY = {"settings": SETTINGS, "groups": GROUPS, "items": ITEMS, "prescriptions": [RX_CL_OLD]}
+
+    def shop(self, wait=None, drip=False):
+        """A shop that waits ``wait[read]`` seconds before each answer; with ``drip`` it sends one byte at a time,
+        four seconds long."""
+        read, gone = {v: k for k, v in self.PATHS.items()}, threading.Event()
+
+        class Shop(BaseHTTPRequestHandler):
+            def do_GET(h):
+                body, bad = read_body(h)
+                if bad:
+                    h.send_error(500)
+                    return
+                what = read[h.path.partition("?")[0]]
+                data = json.dumps({"data": self.BODY[what]}).encode()
+                gone.wait((wait or {}).get(what, 0))
+                try:
+                    h.send_response(200)
+                    h.send_header("Content-Length", str(len(data) if not drip else 10 ** 6))
+                    h.end_headers()
+                    for _ in range(80 if drip else 0):
+                        if gone.wait(0.05):
+                            break
+                        h.wfile.write(b" ")
+                        h.wfile.flush()
+                    h.wfile.write(data)
+                except OSError:                     # the service left
+                    pass
+
+            def log_message(h, *a):
+                pass
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Shop)
+        srv.daemon_threads = True
+        threading.Thread(target=srv.serve_forever, args=(0.02,), daemon=True).start()
+        self.addCleanup(lambda: (gone.set(), srv.shutdown(), srv.server_close()))
+        return f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def ask(self, url, svc=None):
+        """(the status, the answer, the seconds it took)."""
+        svc = svc or app.Service(dict(ONE, IVN_SHOP_URL=url), now=lambda: NOW)
+        raw, t0 = raw_of(context([line("SV-LENS", "Spectacle lenses")])), time.monotonic()
+        code, out = svc.answer("/opt/check", signed(raw, CHECK), raw)
+        return code, out, time.monotonic() - t0
+
+    def test_a_read_slow_for_a_moment_is_waited_for_at_every_step(self):
+        waits = [{what: s} for what in self.PATHS for s in (0.6, 1.2)] + [dict.fromkeys(self.PATHS, 1.0)]
+        urls = [self.shop(w) for w in waits]
+        with app.ThreadPoolExecutor(len(urls)) as pool:
+            for wait, (code, out, took) in zip(waits, pool.map(self.ask, urls)):
+                with self.subTest(wait):
+                    self.assertEqual((code, out.get("verdict")), (200, "refuse"))
+                    self.assertLess(took, app.BUDGET)
+
+    def test_the_reads_go_out_together_so_no_sale_waits_for_more_than_two(self):
+        code, out, took = self.ask(self.shop(dict.fromkeys(self.PATHS, 0.5)))
+        self.assertEqual((code, out["verdict"]), (200, "refuse"))
+        self.assertLess(took, 1.4)                      # two steps of 0.5; three would be 1.5
+
+    def test_past_its_time_the_down_answer_goes_out_at_once(self):
+        self.addCleanup(setattr, app, "BUDGET", app.BUDGET)
+        app.BUDGET = 0.6
+        half = {"settings": 0.4, "prescriptions": 0.4}      # each read inside the time, the two steps together past it
+        for what, url in (("every read slow", self.shop(dict.fromkeys(self.PATHS, 5))), ("the last read slow", self.shop({"prescriptions": 5})),
+                          ("the two steps together", self.shop(half)), ("an answer that drips", self.shop(drip=True))):
+            with self.subTest(what):
+                code, _out, took = self.ask(url)
+                self.assertEqual(code, 503)
+                self.assertLess(took, app.BUDGET + 0.3)
+
+    def test_a_shop_with_nothing_listening_is_the_down_answer_at_once(self):
+        code, _out, took = self.ask("http://127.0.0.1:9")
+        self.assertEqual(code, 503)
+        self.assertLess(took, 0.5)
+
+    def test_the_next_sale_is_judged_after_one_that_was_not(self):
+        self.addCleanup(setattr, app, "BUDGET", app.BUDGET)
+        app.BUDGET, waits = 1.0, {"items": 3}
+        svc = app.Service(dict(ONE, IVN_SHOP_URL=self.shop(waits)), now=lambda: NOW)
+        self.assertEqual(self.ask(None, svc)[0], 503)
+        waits.clear()
+        app.BUDGET = 3.0
+        self.assertEqual(self.ask(None, svc)[1]["verdict"], "refuse")
+
+    def test_a_stop_finishes_the_call_in_hand(self):
+        env = dict(os.environ, **dict(ONE, IVN_SHOP_URL=self.shop({"items": 1.0}), PORT="0"))
+        p = subprocess.Popen([sys.executable, str(HERE.parent / "service" / "app.py")], env=env, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (p.kill(), p.wait(), p.stdout.close()))
+        port, raw = json.loads(p.stdout.readline())["listening"], raw_of(context(customer="Walk In"))
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/opt/check", data=raw, headers=signed(raw, CHECK), method="POST")
+        threading.Timer(0.4, p.terminate).start()
+        with urllib.request.urlopen(req, timeout=5) as r:
+            self.assertEqual(json.loads(r.read())["verdict"], "refuse")
+        self.assertEqual(p.wait(5), 0)
+
+    def test_the_time_leaves_the_till_room_for_the_way_there_and_back(self):
+        (sub,) = json.loads((HERE.parent / "manifest.json").read_text())["extension_subscriptions"]
+        self.assertGreaterEqual(sub["timeout_seconds"] - app.BUDGET, 1)
 
 
 class AsAFunction(unittest.TestCase):

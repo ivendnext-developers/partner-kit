@@ -10,10 +10,10 @@ blocked-by: -
 recipe: recipes/optical_prescriptions.md
 sample: samples/s42_optical_prescriptions
 request: -
-verified: read 2026-12-13 · the help site's *What iVendNext offers an optical chain*, the App library's *Optical prescriptions and lab orders* card and the sample's manifest; not run on a site (run on a bench 2026-10-23)
+verified: read 2026-12-13 · the help site's *What iVendNext offers an optical chain*, the App library's *Glasses and lenses* card and the sample's manifest; not run on a site (run on a bench 2026-10-23)
 ---
 ## What you build
-Our App library app *Optical prescriptions and lab orders*, or your own copy of its sample. A Lab Order is made from the customer's prescription (its lens values copied, read only), with the lab and its reference, the frame, lenses, coatings and tint, fitting heights, the store to collect at and the date due back. Its workflow runs *Send to lab*, *Back from lab*, *Hand over*, *Send back to lab* for a remake, and *Cancel*; a job sheet prints for the lab, and the report *Lab orders to chase* lists the open orders, the one due back first at the top.
+Our App library app *Glasses and lenses*, or your own copy of its sample. A Lab Order is made from the customer's prescription (its lens values copied, read only), with the lab and its reference, the frame, lenses, coatings and tint, fitting heights, the store to collect at and the date due back. Its workflow runs *Send to lab*, *Back from lab*, *Hand over*, *Send back to lab* for a remake, and *Cancel*; a job sheet prints for the lab, and the report *Lab orders to chase* lists the open orders, the one due back first at the top.
 
 ## Limits
 - The app sends no message: *Ready to collect*, ticked by the workflow and unticked for a remake, lets the retailer's own Notification tell the customer.
