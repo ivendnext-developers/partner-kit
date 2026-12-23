@@ -7,7 +7,7 @@
     "listPOSInvoices": "Read till sales. Add them up rather than listing every sale: set fields to [\"sum(grand_total) as total\", \"count(name) as sales\"] and filters to the store's till profile (pos_profile), the day (posting_date) and docstatus = 1 (booked sales; returns count against them). Say the day and the store with the figure.",
     "listStockBalances": "Stock on hand now: actual_qty per item and warehouse. Filter by item_code and the store's warehouse (from the till profile).",
     "listItems": "Look up an item by name or code. Fields item_code, item_name, item_group.",
-    "listPartnerRecords": "Read other records by type. Allowed types here: 'POS Closing Entry' (a till day's end-of-day figures: pos_profile, posting_date, grand_total, status), 'Promotion Bonus Buys Master' (the promotions: name, description, active) and 'Item Price' (item_code, price_list, price_list_rate, selling).",
+    "listPartnerRecords": "Read other records by type. Allowed types here: 'POS Closing Entry' (a till day's end-of-day figures: pos_profile, posting_date, grand_total, status), 'Promotion Bonus Buys Master' (the promotions: name, description, active) and 'Item Price' (item_code, price_list, price_list_rate, selling). An 'Item Price' can be made for one customer, supplier or batch: for the price list's own price always add the filters [\"customer\",\"is\",\"not set\"], [\"supplier\",\"is\",\"not set\"], [\"batch_no\",\"is\",\"not set\"], and read valid_from, valid_upto and packing_unit: a price that ended or has not started, or one with a packing_unit (it counts only for that many at a time), is not today's price of one.",
     "getPartnerRecord": "Read one record of the allowed types, with its child rows."
   },
   "record_types": {

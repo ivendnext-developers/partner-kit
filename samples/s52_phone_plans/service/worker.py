@@ -3,7 +3,8 @@ company and writes the number to the retailer's own records. Each pass also keep
 
 Per retailer, each pass (the container: every PP_WATCH seconds, default 30; CitiXsys hosting: each scheduled call):
   1. the retailer's feed (the kit's ``tools/feed_client``), with that retailer's app user key and its own
-     handled-events note (``PP_STATE/<site's hash>/``): a paid sale (``sale.booked``) with plan lines is activated;
+     handled-events note (``PP_STATE/<site's hash>/``): a paid sale, or an order's hand-over, (``sale.booked``) with plan lines is
+     activated. An order is not, nor a change of it: the phone, and its serial number, leave with the hand-over;
   2. the plans' prices: the telecom company's price for THIS retailer's account, written to the retailer's price list
      (``Item Price``) where it differs, so the till sells the plan at that price.
 
@@ -19,6 +20,7 @@ so a call whose answer was lost, asked again on the next pass, gets the same num
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
@@ -37,17 +39,23 @@ from shop import Duplicate, ShopError  # noqa: E402
 PASS_DEADLINE_S = 25
 
 
-def activate_sale(svc, t, s: dict, sale: str, site: str = "-") -> list[dict]:
-    """Activate every plan line of one paid sale; returns what happened to each. The telecom company's idempotency key is
+def activate_sale(svc, t, s: dict, sale: str, site: str = "-", catalogue: list | None = None) -> list[dict]:
+    """Activate every plan line the customer took with one paid sale or hand-over; returns what happened to each. The telecom company's idempotency key is
     the retailer's site and the sale line, so two retailers' sales of the same name are never one activation, whatever
     way a real telecom company scopes its keys."""
     inv = t.get("POS Invoice", sale)
-    if not inv:
+    if not inv or not plans.handed_over(inv):
         return []
     tel = svc.telecom(s, timeout=float(svc.conf.get("TEL_ACTIVATE_TIMEOUT") or 10))
-    work = plans.activation_work(inv, s, tel.plans() if any(
-        s["plan_group"] and ln.get("item_group") == s["plan_group"] for ln in inv.get("items") or []) else [])
+    work = plans.activation_work(inv, s, tel.plans() if catalogue is None else catalogue)
     act, done = f"{svc.prefix} Activation", []
+    # a hand-over names its order, or the sale it was paid for on: versions before 0.3.0 activated the plan there
+    first = [inv[f] for f in ("custom_pos_recall_reference", "custom_deliver_against") if inv.get(f)]
+    before = set()
+    for name in first if work else []:                   # a plan the customer took at that sale is another one
+        there = {f"{name}:{ln.get('idx')}" for ln in plans.handed_over(t.get("POS Invoice", name) or {})}
+        before |= {r["plan"] for r in t.list(act, [["sale", "=", name], ["status", "=", "Activated"]], ["plan"]) if r["name"] not in there}
+    work = [w for w in work if w["plan"] not in before]
     for w in work:
         row = t.get(act, w["key"])
         if row and row.get("status") in ("Activated", "Failed"):
@@ -77,17 +85,21 @@ def activate_sale(svc, t, s: dict, sale: str, site: str = "-") -> list[dict]:
     return done
 
 
-def sync_prices(svc, t, s: dict) -> dict:
+def sync_prices(svc, t, s: dict, catalogue: list | None = None) -> dict:
     """The plans' prices on the retailer's price list, from the telecom company's catalogue for this account."""
     if not s["price_list"]:
         return {"skipped": "no price list in the settings"}
-    catalogue = svc.telecom(s, timeout=10).plans()
+    catalogue = svc.telecom(s, timeout=10).plans() if catalogue is None else catalogue
     ours = {r["name"] for r in t.list("Item", [["item_group", "=", s["plan_group"]]], ["name"])} if s["plan_group"] else set()
     catalogue = [p for p in catalogue if p["code"] in ours]   # only the retailer's plan items: never another price on its list
     codes = [p["code"] for p in catalogue]
-    rows = t.list("Item Price", [["price_list", "=", s["price_list"]], ["item_code", "in", codes]],
-                  ["name", "item_code", "price_list_rate"]) if codes else []
-    current = {r["item_code"]: r for r in rows}
+    # the list's own price: one the retailer made for a customer, a supplier or a batch is theirs, and never read or changed
+    rows = t.list("Item Price", [["price_list", "=", s["price_list"]], ["item_code", "in", codes],
+                                 *([f, "is", "not set"] for f in ("customer", "supplier", "batch_no"))],
+                  ["name", "item_code", "price_list_rate", "valid_from", "valid_upto", "packing_unit"]) if codes else []
+    today = datetime.date.today().isoformat()            # nor one by the pack; of the rest, the newest in force
+    now = [r for r in rows if not float(r.get("packing_unit") or 0) and str(r.get("valid_from") or "") <= today <= str(r.get("valid_upto") or today)]
+    current = {r["item_code"]: r for r in sorted(now, key=lambda r: str(r.get("valid_from") or ""))}
     wrote, refused = 0, 0
     for ch in plans.price_changes(catalogue, current):
         try:
@@ -102,10 +114,10 @@ def sync_prices(svc, t, s: dict) -> dict:
     return {"prices_written": wrote, "prices_refused": refused}
 
 
-def handler(svc, t, site: str = "-"):
+def handler(svc, t, site: str = "-", catalogue: list | None = None):
     def handle(ev: dict, _db):
         if ev.get("doc_type") == "POS Invoice" and ev.get("event") == "sale.booked":
-            return activate_sale(svc, t, svc.settings(t), ev["doc_name"], site)
+            return activate_sale(svc, t, svc.settings(t), ev["doc_name"], site, catalogue)
         return None                      # every other event: marked done unread
     return handle
 
@@ -118,13 +130,16 @@ def state_dir(svc, site: str) -> str:
 
 
 def one_pass(svc, who: dict) -> dict:
-    """One retailer: its feed, then its prices."""
+    """One retailer: its feed, then its prices. The telecom company's plans are asked for once, first: while it does not
+    answer, the pass ends here and the sales wait in the feed."""
     t = svc.shop(who, timeout=20)
+    s = svc.settings(t)
+    catalogue = svc.telecom(s, timeout=10).plans()
     feed = F.DoorFeed(F.Api(who["url"], who["key"], who["secret"]))
     seen = F.Store(os.path.join(state_dir(svc, who["site"]), "feed.sqlite"))
     site = who["site"] if who["site"] != "-" else who["url"].split("://", 1)[-1]     # one retailer: its address's host
-    out = {"feed": F.poll(feed, seen, handler(svc, t, site))}
-    out.update(sync_prices(svc, t, svc.settings(t)))
+    out = {"feed": F.poll(feed, seen, handler(svc, t, site, catalogue))}
+    out.update(sync_prices(svc, t, s, catalogue))
     return out
 
 

@@ -21,7 +21,9 @@ NAMED_BY = {"PP TEL Activation": "activation_key", "PP TEL Settings": "title"}
 def _match(doc, f) -> bool:
     field, op, val = f
     v = doc.get(field)
-    return v == val if op == "=" else v in val if op == "in" else False
+    if op not in ("=", "in", "is"):
+        raise AssertionError(f"the stand-in does not answer {op}")
+    return v == val if op == "=" else v in val if op == "in" else bool(v) == (val == "set")
 
 
 class FakeShop:
@@ -76,11 +78,13 @@ def retailer(url: str, account: str, key: str) -> FakeShop:
 
 
 def paid_sale(t: FakeShop, name: str, plan="PP-TEL-S", phone="PP-TEL-PHONE-X1", customer="CUST-1", serial="IMEI-1",
-              phones=1, plans=None):
-    items = [{"idx": 1, "item_code": phone, "item_group": "Phones", "qty": phones, "serial_no": serial}]
+              phones=1, plans=None, mode="Sale", line_mode=None):
+    """A POS Invoice as the till books it: ``mode`` a Sale, an Order or a Delivery; ``line_mode`` its lines', when not the same."""
+    how = {"transaction_mode": line_mode or mode}
+    items = [{"idx": 1, "item_code": phone, "item_group": "Phones", "qty": phones, "serial_no": serial, **how}]
     for i, p in enumerate(plans or [plan]):
-        items.append({"idx": 2 + i, "item_code": p, "item_group": "Mobile Plans", "qty": 1, "serial_no": ""})
-    return t.put("POS Invoice", name, docstatus=1, is_return=0, customer=customer, items=items)
+        items.append({"idx": 2 + i, "item_code": p, "item_group": "Mobile Plans", "qty": 1, "serial_no": "", **how})
+    return t.put("POS Invoice", name, docstatus=1, is_return=0, customer=customer, transaction_mode=mode, items=items)
 
 
 class FakeFeed:
