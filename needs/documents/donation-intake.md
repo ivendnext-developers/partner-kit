@@ -1,6 +1,6 @@
 ---
 id: donation-intake
-title: Donation intake with a donor receipt
+title: Donation intake
 area: documents
 topic: own-records-and-fields
 asks: Donated goods taken in with the donor's details, by kind and condition, and a donor receipt given at intake
@@ -13,7 +13,7 @@ request: -
 verified: read 2026-12-13 · the help site's *What iVendNext offers a thrift chain* and the App library's Donation intake card (1.0.4), for the roles, the cancel and the letter head (not run on a site); run on a bench 2026-10-29 · the rest
 ---
 ## What you build
-The App library's Donation intake with a donor receipt answers it as listed; sample S57 is the same app to copy and change. A donation in Desk: the donor (a customer, a name typed at the door, or no one named), the address, the store and the day, and the goods by kind, count and condition. *Give receipt* locks the donor, the store, the day and the goods on every door, so the receipt holds; the donor receipt prints under the retailer's own Letter Head and states no value. The *Donations* list shows every donation not cancelled, and a Material Receipt's *Donation* field names the donation its goods came from.
+The App library's *Donation intake* answers it as listed; sample S57 is the same app to copy and change. A donation in Desk: the donor (a customer, a name typed at the door, or no one named), the address, the store and the day, and the goods by kind, count and condition. *Give receipt* locks the donor, the store, the day and the goods on every door, so the receipt holds; the donor receipt prints under the retailer's own Letter Head and states no value. The *Donations* list shows every donation not cancelled, and a Material Receipt's *Donation* field names the donation its goods came from.
 
 ## Limits
 - The people at the donation door hold Sales User; a Sales Manager cancels a given receipt, and no store role deletes a donation.
