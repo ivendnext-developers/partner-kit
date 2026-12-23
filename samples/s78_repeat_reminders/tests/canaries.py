@@ -107,7 +107,7 @@ CANARIES = [
      T + "test_a_step_the_site_refuses_leaves_the_record_where_it_is"),
     ("the night's pass asks for every one", S, '([] if clock.hour == NIGHT else [["due_on", ">=", week]])', '[["due_on", ">=", week]]',
      T + "test_a_step_the_site_refuses_leaves_the_record_where_it_is"),
-    ("an emptied Lasts reminds nobody", S, ', marks) if r.get("item") in days]', ', marks)]', T + "test_an_item_whose_lasts_is_emptied_reminds_nobody"),
+    ("an emptied Lasts reminds nobody", S, 'if r.get("item") in days and r.get("customer") not in walk_ins]', 'if r.get("customer") not in walk_ins]', T + "test_an_item_whose_lasts_is_emptied_reminds_nobody"),
     ("the due ones are dated first", R, '    for r in sorted(records, key=lambda r: r.get("workflow_state") != DUE_STATE):', '    for r in records:',
      RU + "DatesTest.test_a_corrected_lasts_dates_again_what_nobody_was_reminded_of"),
     ("many records are dated over several passes", S, "rpt.plan_lasts(rows, days, today)[:REDATED]", "rpt.plan_lasts(rows, days, today)",

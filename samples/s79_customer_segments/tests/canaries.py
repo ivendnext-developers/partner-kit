@@ -143,7 +143,7 @@ CANARIES = [
      T + "test_a_paused_list_whose_consent_cannot_be_read_is_left_and_says_so_until_it_can"),
     ("a paused list needing no consent keeps everyone", R, '    return set() if yes is None else {m["name"] for m in members',
      '    return {m["name"] for m in members', T + "test_a_paused_list_of_a_purpose_that_needs_no_consent_keeps_everyone"),
-    ("a step the retailer added is kept as a paused list", S, '[["workflow_state", "not in", [seg.ACTIVE, seg.DRAFT]],', '[["workflow_state", "=", seg.PAUSED],',
+    ("a step the retailer added is kept as a paused list", S, '[["workflow_state", "not in", [seg.ACTIVE, seg.DRAFT]]], "name asc"):', '[["workflow_state", "=", seg.PAUSED]], "name asc"):',
      T + "test_a_step_the_retailer_added_makes_no_member_before_active_and_keeps_the_list_after_it"),
     ("a member withdrawn and changed is written once", S, '[(m, c) for m, c in saves if m not in lost]', 'saves',
      T + "test_a_member_withdrawn_and_changed_the_same_day_is_deleted_and_not_saved"),
