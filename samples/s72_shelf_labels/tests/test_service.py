@@ -151,7 +151,7 @@ class Shop:
             if doctype == shelf.CHECK and body["item"] not in self.db["Item"]:
                 raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "LinkValidationError")
             name = f"{'ILP' if doctype == slp.LIST else 'SLP'}-{len(self.db.get(doctype, {})) + 1:04d}"
-            self.put(doctype, name, **body, **({"creation": self.clock()} if self.clock else {}))
+            self.put(doctype, name, **{"creation": self.clock() if self.clock else ""}, **body)
             if doctype == slp.LIST:
                 self.steps.append(("list", body["warehouse"]))
         return dict(body, name=name)
@@ -608,8 +608,8 @@ class ServiceTest(unittest.TestCase):
         self.second_store()
         self.case_of_water()                                    # sold by the bottle, the case scanned by its own code
         self.shop.till["A"] = 1.50
-        self.shop.put(shelf.CHECK, "C1", store="Store 2", item="A", unit="Case", taken_back=0, answer="Right", creation="2026-06-01")
-        self.shop.put(shelf.CHECK, "C2", store="Store 1", item="A", unit="Case", taken_back=1, answer="Right", creation="2026-06-01")
+        self.shop.put(shelf.CHECK, "C1", store="Store 2", item="A", unit="Case", taken_back=0, till_price=36.0, answer="Right", creation="2026-06-01")
+        self.shop.put(shelf.CHECK, "C2", store="Store 1", item="A", unit="Case", taken_back=1, till_price=36.0, answer="Right", creation="2026-06-01")
         self.shop.price("each", "A", 1.50, "2026-12-15 08:30:00.000000")
         self.svc.pass_site(self.shop)
         self.assertEqual(self.labels(), {"Store 1": {("A", "Nos"): 1.50}, "Store 2": {("A", "Nos"): 1.50, ("A", "Case"): 36.0}})

@@ -159,7 +159,43 @@ class PageTest(unittest.TestCase):
         self.assertEqual((out["seen"][0]["found"], out["seen"][1]["item"]["name"]), (["WaterW"], "Water"))
         self.assertEqual([(s.get("code"), s.get("text"), s.get("item")) for s in out["sent"]], [("wat", None, None), (None, "wat", None), (None, None, "W")])
         out = page([["scan", "999"]], answers={"find": [found[0], {"state": "ok", "items": []}]})
-        self.assertEqual(out["seen"][0]["note"], "No item with this code. Search for it by name. (999)")
+        self.assertEqual(out["seen"][0]["note"], "Nothing found for 999. Check the spelling, or scan the label.")
+
+    def test_done_on_a_round_that_ended_by_itself_says_so(self):
+        out = page([["scan", "5000001"], ["tap", "right"]])
+        later = page([["hours", 3], ["tap", "done"], ["tap", "done"]], kept=out["kept"])
+        self.assertEqual((later["seen"][1]["note"], later["seen"][1]["checks"], later["seen"][1]["count"]), (
+            "That round ended two hours after its last check, with its list. Scan a label to start a new one.", [], "0 labels checked"))
+        self.assertEqual(later["sent"], [])
+
+    def test_a_scanner_can_go_on_after_every_button(self):
+        out = page([["scan", "5000001"], ["tap", "right"], ["back", 0], ["scan", "5000001"], ["tap", "right"], ["tap", "done"], ["tap", "done"]])
+        self.assertEqual([out["seen"][n]["focused"] for n in (2, 4, 5, 6)], ["scan"] * 4)
+        self.assertEqual((out["seen"][6]["note"], out["seen"][6]["result"][0]), ("", "93.8% right"))        # a second tap says nothing new
+
+    def test_a_store_with_no_label_format_keeps_its_round_until_it_has_one(self):
+        none = dict(ROUND, labels=0, no_format=1, note="No label list was made.")
+        out = page([["scan", "5000001"], ["tap", "right"], ["tap", "done"], ["tap", "done"]],
+                   answers={"done": [{"state": "done", "round": none}, {"state": "done", "round": ROUND}]})
+        self.assertEqual((out["seen"][2]["result"][-1], out["seen"][2]["count"]), ("No label list was made. Then tap Done again.", "1 label checked"))
+        self.assertEqual((out["seen"][3]["result"][-1], out["seen"][3]["count"]), ("4 labels are on a list to print, in Item Label Printing.", "0 labels checked"))
+
+    def test_a_price_is_read_as_the_page_writes_it(self):
+        dear = dict(JUICE, units=[{"unit": "Nos", "price": 1499}])
+        for typed, sent in (("1,399.00", "1399"), ("1,399", "1399"), ("1399,5", "1399.5")):
+            out = page([["scan", "5000001"], ["tap", "wrong"], ["type", typed], ["save"]], answers={"find": ok(dear)})
+            self.assertEqual([s["price"] for s in out["sent"] if s["verb"] == "save"], [sent], typed)
+        dinar = dict(JUICE, decimals=3, currency="KWD", units=[{"unit": "Nos", "price": 1.6}])
+        out = page([["scan", "5000001"], ["tap", "wrong"], ["type", "1,499"], ["save"]], answers={"find": ok(dinar)})
+        self.assertEqual([s["price"] for s in out["sent"] if s["verb"] == "save"], ["1.499"])
+
+    def test_a_label_on_the_screen_waits_when_the_store_is_changed(self):
+        out = page([["pick", "stores", 0], ["scan", "5000001"], ["tap", "change"], ["pick", "stores", 1], ["tap", "change"], ["pick", "stores", 0]], stores=["Store 1", "Store 2"])
+        self.assertEqual((out["seen"][3]["open"], out["seen"][5]["open"]), ([], ["Apple juice (Nos)"]))
+
+    def test_an_item_switched_off_says_to_take_its_label_down(self):
+        out = page([["scan", "5000001"]], answers={"find": ok(dict(JUICE, off=1, units=[{"unit": "Nos", "price": 0}]))})
+        self.assertIn("Take its label off the shelf", out["seen"][0]["item"]["why"])
 
     def test_a_refused_check_says_why_and_is_not_counted(self):
         out = page([["scan", "5000001"], ["tap", "right"]], answers={"save": {"state": "refused", "why": "This item is not in iVendNext any more."}})

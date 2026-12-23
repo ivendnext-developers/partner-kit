@@ -68,6 +68,7 @@ KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 sys.path.insert(0, HERE)
+import dynamo  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
 import session  # noqa: E402
@@ -306,11 +307,14 @@ class Service:
         return out, currency
 
     def labels_made(self, door, todo: list, last: dict, now: datetime.datetime) -> tuple[dict, dict]:
-        """From the stores' *Price changes* lists: each store's last list's rows, (item, unit, price), which a new list need
-        not hold again; and the price on its newest label of the last days, by (item, unit)."""
+        """From the stores' *Price changes* lists: the labels, (item, unit, price), a new list need not hold again (each store's
+        last list's and the newest of the last days); and the price on its newest label of the last days, by (item, unit). A
+        shelf price check's label counts as the newest where its price is another; one at the same price holds nothing back: the
+        item may stand on a second shelf."""
         marks = {s["name"]: slp.when(last.get(s["name"])) for s in todo if last.get(s["name"])}
+        rounds = self.rounds_made(door, todo, now)
         if not marks:
-            return {}, {}
+            return {}, {store: {pair: price for pair, (_, price) in labels.items()} for store, labels in rounds.items()}
         week = now - datetime.timedelta(days=slp.LOOK_AGAIN_DAYS)
         lists = self.chunked(door, slp.LIST, ["name", "warehouse", slp.FIELD],
                              [[slp.FIELD, ">=", min([week, *marks.values()]).strftime(slp.STAMP)]], "warehouse", list(marks))
@@ -326,21 +330,46 @@ class Service:
         if read > slp.LOOK_AGAIN_ROWS:
             print(json.dumps({"labels_of_the_week": read, "looked_at": slp.LOOK_AGAIN_ROWS}), flush=True)
         rows = self.chunked(door, slp.DETAIL, ["parent", "item", "uom", "price"], [], "parent", list(made), parent=slp.LIST)
-        held, shelf = {}, {}
+        held, made_at = {}, {}
         for r in sorted((r for r in rows if r.get("item") and r.get("parent") in made), key=lambda r: made[r["parent"]][1]):
             store, at = made[r["parent"]]
             if at == marks[store]:
                 held.setdefault(store, []).append(r)
             if at >= week:                                      # oldest first: the newest label's price stays
-                shelf.setdefault(store, {})[(r["item"], r.get("uom") or "")] = slp.money(r.get("price"))
-        return {store: slp.held(rs) for store, rs in held.items()}, shelf
+                made_at.setdefault(store, {})[(r["item"], r.get("uom") or "")] = (at, slp.money(r.get("price")))
+        already = {store: slp.held(rs) | {(c, u, p) for (c, u), (_, p) in made_at.get(store, {}).items()} for store, rs in held.items()}
+        for store, labels in rounds.items():
+            mine = made_at.setdefault(store, {})
+            for pair, (at, price) in labels.items():
+                if pair not in mine or (at > mine[pair][0] and price != mine[pair][1]):
+                    mine[pair] = (at, price)
+                    already[store] = {x for x in already.get(store, ()) if x[:2] != pair}
+        return already, {store: {pair: price for pair, (_, price) in labels.items()} for store, labels in made_at.items()}
 
-    def met(self, door, codes: list) -> dict:
-        """{store: the (item, unit) pairs of ``codes`` whose label a shelf price check has met there}. A site on a version
-        with no shelf checks has none."""
+    def rounds_made(self, door, todo: list, now: datetime.datetime) -> dict:
+        """{store: {(item, unit): (when, price)}}: the newest label of each on the shelf price checks' lists of the last days. A
+        price typed wrong, printed by a round and put right before the next pass leaves nothing else to tell by."""
         out: dict = {}
         try:
-            for r in self.chunked(door, shelf.CHECK, ["store", "item", "unit"], [["taken_back", "=", 0]], "item", codes,
+            lists = {r["name"]: r for r in door.rows(slp.LIST, ["name", "warehouse", "creation"], [[shelf.LIST_FIELD, "is", "set"], [
+                "creation", ">=", (now - datetime.timedelta(days=slp.LOOK_AGAIN_DAYS)).strftime(slp.STAMP)]])}
+        except TenantError as e:
+            if e.code not in NO_CHECKS:
+                raise
+            return out
+        for r in self.chunked(door, slp.DETAIL, ["parent", "item", "uom", "price"], [], "parent", list(lists), parent=slp.LIST):
+            made, pair = lists[r["parent"]], (r.get("item"), r.get("uom") or "")
+            mine, label = out.setdefault(made["warehouse"], {}), (slp.when(made["creation"]), slp.money(r.get("price")))
+            mine[pair] = max(mine.get(pair, label), label)
+        return out
+
+    def met(self, door, codes: list) -> dict:
+        """{store: the (item, unit) pairs of ``codes`` whose label a shelf price check has met there, at a price the app was sure
+        of}: a pack the page called *Not compared* would be printed at a price its till may not charge. A site on a version with
+        no shelf checks has none."""
+        out: dict = {}
+        try:
+            for r in self.chunked(door, shelf.CHECK, ["store", "item", "unit"], [["taken_back", "=", 0], ["till_price", ">", 0]], "item", codes,
                                   group_by="store, item, unit"):
                 out.setdefault(r.get("store"), set()).add((r.get("item"), r.get("unit") or ""))
         except TenantError as e:
@@ -409,7 +438,6 @@ class Service:
         for s in todo:
             pairs[s["name"]] = slp.with_variants(pairs[s["name"]], variants)
             mine[s["name"]] |= {v for c in mine[s["name"]] for v in variants.get(c, ())}
-            already[s["name"]] = already.get(s["name"], set()) | {(c, u, p) for (c, u), p in on_shelf.get(s["name"], {}).items()}
         lists = [pl for pl in lists if any(s["price_list"] == pl for s in todo)]
         every = sorted({*items, *(i["variant_of"] for i in items.values() if i.get("variant_of"))})
         factors, met, *price_rows = together([
@@ -451,7 +479,7 @@ class Service:
             ask = {c for c, u in pairs[name] if c in items and slp.rung(items[c], u, factors) and c in stocked.get(name, ())}
             try:
                 labels = slp.label_rows(pairs[name], items, stocked.get(name, set()), self.till_prices(door, s["profile"], list(ask))[0],
-                                        rows, barcodes, factors, today, already[name])
+                                        rows, barcodes, factors, today, already.get(name, set()))
                 if labels:
                     door.insert(slp.LIST, slp.new_list(s, labels, now))
                 return len(labels)
@@ -576,7 +604,7 @@ class Service:
         units = [stock] + sorted(u for c, u in factors if c == item["name"] and u != stock and not one)
         tap = slp.tap_unit(item, factors)
         return {"item": item["name"], "item_name": (item.get("item_name") or item["name"])[:140], "scanned": code,
-                "lot": int(bool(hit.get("batch_no"))), "currency": currency, "decimals": shelf.decimals(currency),
+                "lot": int(bool(hit.get("batch_no"))), "off": int(item.get("disabled") or 0), "currency": currency, "decimals": shelf.decimals(currency),
                 "unit": hit.get("uom") if hit.get("uom") in units else tap,
                 "units": [{"unit": u, "price": price(item["name"], u)} for u in units]}
 
@@ -651,6 +679,9 @@ class Service:
             if not old:
                 raise
             check = old[0]
+            if back and not int(check.get("taken_back") or 0):   # taken back while its own save was on its way
+                door.update(shelf.CHECK, check["name"], {"taken_back": 1})
+                check["taken_back"] = 1
         return {"state": "saved", "check": {k: check.get(k) for k in CHECK_OUT}, "again": int(again)}
 
     def _claim(self, name: str, take: bool = True) -> bool:
@@ -698,7 +729,7 @@ class Service:
                 rows = {}
             out.update(labels=sum(held.values()), note=shelf.note_of(left, names, bool(rows)))
             door.update(shelf.ROUND, name, dict(out, done_at=now.strftime("%Y-%m-%d %H:%M:%S")))
-            return out
+            return dict(out, no_format=int(bool(rows)))
         finally:
             self._claim(claim, take=False)
 
@@ -732,7 +763,7 @@ class Service:
                 continue
             try:
                 ended += bool(self.finish(door, site, tills.get(r["store"]), r["name"]))
-            except TenantError as e:
+            except (TenantError, dynamo.StoreError) as e:
                 print(json.dumps({"round_failed": r["name"], "error": str(e)}), flush=True)
         return ended
 

@@ -17,6 +17,7 @@ function El(tag, id) {
     setAttribute(k, v) { this.attrs[k] = v; },
     getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; },
     focus() { focused.push(this.id); },
+    scrollIntoView() {},
     fire(k) { (this.handlers[k] || []).forEach((f) => f({ preventDefault() {}, key: "" })); } };
 }
 const $ = (id) => els[id] || (els[id] = El("div", id));

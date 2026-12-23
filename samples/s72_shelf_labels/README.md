@@ -25,7 +25,7 @@ A blue **Price changes** mark labels the app's lists on the label list. Each lis
 
 ## The shelf price check
 
-A page in iVendNext Desk, for any Desk user, on a handheld in its browser or on a PC. The person picks their store once.
+A page in iVendNext Desk, for any Desk user, on a handheld in its browser or on a PC. The person picks their store once on each handheld or PC.
 
 1. **Scan the label.** The page shows the item, and in large figures **Price before promotions** with its unit. If the label is for another unit of the item, tap it beside **Other unit**. With no barcode, type the item's name.
 2. **Tap one:** **Label is right**; **Label is wrong**, then type the price on the label and **Save**; **No label**; or **Promotion or markdown tag**. A label nobody answered waits under **Not answered**, and **Take back** undoes a slip.
@@ -69,11 +69,10 @@ More: the [recipe](../../recipes/shelf_labels.md).
 
 **The customer sets, in this order:**
 
-1. Give the role **Labels** (its full name is *PP SLP Labels*) to the people who print labels. Each needs a Desk login (*Is Desk User*), and a user permission on their own store: without it they see every store's lists. Head office gets the role with no store permission, to see every store's lists. The role opens both reports too, for the same stores.
+1. Give the role **Labels** (its full name is *PP SLP Labels*) to the people who print labels and to the store managers. Each needs a Desk login (*Is Desk User*), and a user permission on their own store: without it they see every store's lists and checks. Head office gets the role with no store permission, to see every store's lists. The role opens both reports too, for the same stores.
 2. Give each store a label format. Set **Shelf label format** on the store (its warehouse): the label stock in that store's printer. If it is left blank, the app uses iVendNext Handheld's **Default Label Format** on the store; if that is blank too, it uses the site's only label format. A store with none of these gets no list: if a store gets no list, check its format first. Setting it needs a role that may change a warehouse, such as *Item Manager*: with *System Manager* alone, opening the warehouse shows *Page warehouse not found*.
-3. Each morning, the store opens **Item Label Printing** (in the **Retail** side menu, or by a Desk search), opens each list marked **Price changes** or **Shelf check** since it last printed, oldest first, and presses **Print Labels** on each. Each list holds the prices of its own hour, so printing an older list after a newer one would put an old price back. **Print Labels** sends the list to the **iVendNext Label Printing Utility** on that computer and shows nothing on screen: if no labels come out, start that program and press again. The [recipe](../../recipes/shelf_labels.md) shows each screen.
-
-4. People who check labels need a Desk login, with any role you give store staff. On each handheld or PC, open Desk, search *Partner page*, choose **Open Partner page**, open **Shelf price check** and bookmark it.
+3. People who check labels need a Desk login, with any role you give store staff. On each handheld or PC, open Desk, search *Partner page*, choose **Open Partner page**, open **Shelf price check** and bookmark it.
+4. Each morning, the store opens **Item Label Printing** (in the **Retail** side menu, or by a Desk search), opens each list marked **Price changes** or **Shelf check** since it last printed, oldest first, and presses **Print Labels** on each. Each list holds the prices of its own hour, so printing an older list after a newer one would put an old price back. **Print Labels** sends the list to the **iVendNext Label Printing Utility** on that computer and shows nothing on screen: if no labels come out, start that program and press again. The [recipe](../../recipes/shelf_labels.md) shows each screen.
 
 A store is a warehouse that an enabled POS Profile sells from, or one marked a retail store. Its price list is the one its POS Profiles sell from; where they sell from two, the warehouse's own *Selling Price List*, else the first profile's by name.
 
@@ -109,7 +108,7 @@ The tests: `python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 't
 - The shelf price check cannot tell which of the two is wrong. If the till's price is the wrong one, tell the pricing team before you print.
 - A label with its price inside the barcode (a scale's label) is not read: search the item by name.
 - A price list ticked *Price Not UOM Dependent*, and a set whose default sales unit is a pack, can show a price the till does not charge.
-- The page starts on any store: it does not follow a user permission on one.
+- The page lists every store, whatever user permission the person has on one.
 - A walk-in customer with a price list of its own (or its customer group's) rings that list at the till. From iVendNext 27.1.0 the till's own answer is that list's price, in the till's currency, and that store's labels carry it. On 26.12.0 the till answers from the POS Profile's list, so that one store's labels and shelf price checks go by that list's price, **not** by what its till charges: print and check them at its till. A change on the walk-in customer's list alone makes no list by itself.
 - After an update from 26.12.0 to 27.1.0, or after you change a store's **Cash Customer** or that customer's price list, print that store's labels at its till: the prices did not change, so a list may not come, and its old lists carry the old prices.
 - **A price list in another currency than the till's:** from iVendNext 27.1.0 the till's own answer is in the till's currency. On 26.12.0 it is the list's figure as it stands, so print and check that store's labels at its till. In a unit other than the one a tap rings, and at a store with no till, the label shows the list's figure on both.

@@ -17,7 +17,8 @@
   function make(tag, cls, words) { var el = document.createElement(tag); if (cls) el.className = cls; if (words != null) text(el, words); el.dir = "auto"; return el; }
   function button(cls, words, tap) { var b = make("button", "ivn-btn " + cls, words); b.type = "button"; b.addEventListener("click", tap); return b; }
   function show(id, on) { $(id).hidden = !on; }
-  function note(words) { text($("note"), words || ""); show("note", !!words); }
+  function note(words) { text($("note"), words || ""); show("note", !!words); if (words) $("note").scrollIntoView({ block: "nearest" }); }
+  function ready() { $("scan").focus(); }      /* a scanner types where the cursor is */
   function money(n, d) { d = d == null ? 2 : d; return Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
   function load(key) { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; } }
   function keep(key, v) { localStorage.setItem(key, JSON.stringify(v)); }
@@ -30,14 +31,19 @@
     if (label > till * HIGH) return "Check the price: " + money(label, d) + " is more than double the till's (" + money(till, d) + "). Save anyway?";
     return "";
   }
-  function priceOf(s) { var m = /^\s*(\d{1,9}([.,]\d{1,4})?)\s*$/.exec(s || ""); return m ? parseFloat(m[1].replace(",", ".")) : null; }
+  /* 19.99, 19,99 or 1,499.00; a currency with three decimals writes 1,499 for one and a half */
+  function priceOf(s, d) {
+    if (d !== 3 && /^\s*\d{1,3}(,\d{3})+(\.\d{1,4})?\s*$/.test(s || "")) s = s.replace(/,/g, "");
+    var m = /^\s*(\d{1,9}([.,]\d{1,4})?)\s*$/.exec(s || "");
+    return m ? parseFloat(m[1].replace(",", ".")) : null;
+  }
   /* what a check says on the list under the scan box */
   function said(c) {
     var name = (c.item_name || c.scanned || c.item || "") + (c.unit ? " (" + c.unit + ")" : ""), d = c.decimals, by;
     if (c.refused) return "Not kept: " + name + ". " + c.refused;
     if (c.answer === RIGHT) return name + ": right, " + money(c.till_price, d);
     if (c.answer === MISSING) return name + ": no label";
-    if (c.answer === TAG) return name + ": promotion or markdown tag, not compared";
+    if (c.answer === TAG) return name + ": promotion or markdown tag, not compared. To check it, scan the item or its batch at a till";
     if (c.answer === WRONG && !(+c.till_price > 0)) return name + ": label " + money(c.label_price, d) + ", compared when it is sent";
     if (c.answer !== WRONG) return name + ": not compared";
     by = +c.till_price - +c.label_price;
@@ -85,10 +91,10 @@
     route();
   }
   function route() {
-    note(""); show("pick-store", !state.store); show("check", !!state.store); show("foot", !!state.store);
+    state.turn++; note(""); show("pick-store", !state.store); show("check", !!state.store); show("foot", !!state.store);
     show("change", !!state.store && state.stores.length > 1);
     text($("sub"), state.store || "");
-    if (state.store) { clearItem(); show("result", false); draw(); $("scan").focus(); return; }
+    if (state.store) { clearItem(); show("result", false); draw(); ready(); return; }
     if (!state.stores.length) note("No store has a till profile yet, so there is no till price to compare with.");
     var box = $("stores"); box.textContent = "";
     state.stores.forEach(function (s) {
@@ -137,9 +143,11 @@
   });
   function look(ask, t) {
     var turn = ++state.turn;
-    clearItem();
+    clearItem(); $("found").appendChild(make("p", "ivn-help", "Looking…"));
     ask.store = state.store;
     return post("find", ask).then(function (a) {
+      if (ask.store !== state.store) return;
+      if (turn === state.turn) $("found").textContent = "";
       var late = turn !== state.turn;                 /* scanned on before this answer came: it waits under Not answered */
       if (a.state === "ok" && a.item) return late ? wait(a.item) : drawItem(a.item);
       if (a.state === "unavailable") {
@@ -151,8 +159,8 @@
       return post("find", { store: state.store, text: t }).then(function (b) {      /* no item with this code: by name */
         if (turn !== state.turn) return;
         if (b.state === "ok" && b.items && b.items.length) return drawFound(b.items);
-        note((a.why || "No item with this code. Search for it by name.") + " (" + t + ")");
-        $("scan").focus();
+        note("Nothing found for " + t + ". Check the spelling, or scan the label.");
+        ready();
       });
     });
   }
@@ -174,6 +182,7 @@
     show("priced", priced);
     if (priced) { text($("price-now"), money(u.price, it.decimals) + " " + (it.currency || "")); text($("unit-now"), "· " + u.unit); }
     if (it.offline) why.push("No signal. The price is compared when this check reaches iVendNext.");
+    else if (it.off) why.push("This item is switched off in iVendNext. Take its label off the shelf, then scan the next one.");
     else if (u.price === 0) why.push("No price at the till for " + u.unit + ". Tell the pricing team. It is not compared: scan the next label.");
     else if (!priced) why.push("iVendNext cannot give this app the till's price for this unit (" + u.unit + "). Not compared. To check it, scan it at a till.");
     if (it.lot) why.push("This code is one batch's. A marked-down batch rings its own price at the till.");
@@ -206,12 +215,12 @@
     show("price-form", true); $("wrong").setAttribute("aria-expanded", "true"); $("price").focus();
   });
   $("price").addEventListener("input", function () {
-    var p = priceOf($("price").value), u = state.item ? unitOf(state.item, state.unit) : {};
+    var p = priceOf($("price").value, state.item && state.item.decimals), u = state.item ? unitOf(state.item, state.unit) : {};
     state.warned = false; show("ask", false); text($("save"), "Save"); show("hint", p > 0 && u.price > p);
   });
   $("price-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var p = priceOf($("price").value), it = state.item, ask;
+    var it = state.item, p = priceOf($("price").value, it && it.decimals), ask;
     if (!it) return;
     if (!(p > 0)) { note("Type the price on the label, for example 19.99."); $("price").focus(); return; }
     ask = warning(p, unitOf(it, state.unit).price, it.decimals);
@@ -233,7 +242,7 @@
     delete r.ended; r.at = Date.now(); r.checks.unshift(c); keepRound(r);
     delete close[r.key]; keep(KEY_CLOSE, close);
     state.asked = false;
-    clearItem(); $("scan").focus();      /* ready for the next scan at once: the check is on the device */
+    clearItem(); ready();      /* ready for the next scan at once: the check is on the device */
     queue(c);
   }
   function queue(c) { var u = load(KEY_UNSENT); u[c.key] = c; keep(KEY_UNSENT, u); return send(c); }
@@ -241,6 +250,7 @@
     var r = round();
     r.checks = r.checks.filter(function (x) { return x.key !== c.key; }); keepRound(r);
     if (!c.refused) queue(Object.assign({}, c, { taken_back: 1 })); else draw();
+    ready();
   }
 
   var sending = {};     /* the checks whose answer is on its way: not "not sent yet" until it fails to come */
@@ -293,7 +303,7 @@
       var close = load(KEY_CLOSE), at = "slp:round:" + state.user + ":" + store;
       if (a.state === "done" || a.state === "refused") { delete close[key]; keep(KEY_CLOSE, close); }
       if (a.state === "done") {
-        if (load(at).key === key) localStorage.removeItem(at);
+        if (load(at).key === key && !a.round.no_format) localStorage.removeItem(at);     /* once the format is set, Done makes the list */
         result(store, a.round); draw();
       } else if (!trouble(a)) note(a.state === "refused" ? a.why : "iVendNext did not answer. Tap Done again.");
       return a.state === "done";
@@ -303,26 +313,30 @@
   $("done").addEventListener("click", function () {
     leave();
     var r = round(), n = r.open.length;
+    if (r.ended) {
+      localStorage.removeItem(roundKey()); draw(); ready();
+      note("That round ended two hours after its last check, with its list. Scan a label to start a new one."); return;
+    }
     if (n && !state.asked) {
       state.asked = true;
       note(many(n, "label", "labels") + " not answered. Answer " + (n === 1 ? "it" : "them") + ", or tap Done again to leave " + (n === 1 ? "it" : "them") + " out.");
       return;
     }
-    if (!r.checks.some(function (c) { return !c.refused; })) { note("No label is checked in this round yet."); return; }
+    if (!r.checks.some(function (c) { return !c.refused; })) { if ($("result").hidden) note("No label is checked in this round yet."); ready(); return; }
     state.asked = false; note(""); $("done").disabled = true;
     r.open = []; keepRound(r);
     flush(60).then(function (ok) {
       if (ok) return settleRounds().then(function () { return end(r.key, r.store); });
       var close = load(KEY_CLOSE); close[r.key] = { store: r.store, user: state.user }; keep(KEY_CLOSE, close);
       if ($("note").hidden) note("No signal. Your checks are on this device. Tap Done when you have a signal.");
-    }).then(function () { $("done").disabled = false; draw(); });
+    }).then(function () { $("done").disabled = false; draw(); ready(); });
   });
   $("resend").addEventListener("click", function () {
     $("resend").disabled = true; note("");
     flush(0).then(function (ok) {
       if (ok) return settleRounds();
       if ($("note").hidden) note("iVendNext did not answer. Tap Send again.");
-    }).then(function () { $("resend").disabled = false; draw(); });
+    }).then(function () { $("resend").disabled = false; draw(); ready(); });
   });
 
   /* what Done says: the server's figures, in words */
@@ -341,7 +355,7 @@
     if (r.compared) box.appendChild(make("p", "slp-rate", money(r.right_pct, 1) + "% right"));
     if (r.compared) box.appendChild(make("p", "slp-why", "Of the labels you checked."));
     summary(store, r).forEach(function (w) { box.appendChild(make("p", "", w)); });
-    if (r.note) box.appendChild(make("p", "slp-ask-again", r.note));
+    if (r.note) box.appendChild(make("p", "slp-ask-again", r.note + (r.no_format ? " Then tap Done again." : "")));
     show("result", true);
   }
 

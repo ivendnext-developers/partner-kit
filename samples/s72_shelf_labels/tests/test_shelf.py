@@ -15,6 +15,7 @@ import hmac
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -86,16 +87,17 @@ class RoundTest(unittest.TestCase):
     def test_done_gives_the_rate_by_hand_and_one_list_at_the_tills_price(self):
         self.check("5000001", "Right")
         self.check("B", "Wrong", "0.99")                       # the till charges 1.10: more than the label
+        self.check("5000001", "Wrong", "2.29")                 # 2.49: more
         self.check("6001-SIX", "Wrong", "9.50")                # a six at the unit's price: 9.00, less than the label
         self.check("5000001", "No label")
         self.check("B", "Promotion or markdown tag")
         out = self.done()
         self.assertEqual(out["state"], "done")
-        want = {"compared": 3, "right_labels": 1, "wrong_labels": 2, "charged_more": 1, "charged_less": 1, "no_label": 1, "tags": 1,
-                "not_compared": 0, "right_pct": 33.3, "charged_more_pct": 33.3, "labels": 3, "note": ""}
-        self.assertEqual(out["round"], want)
+        want = {"compared": 4, "right_labels": 1, "wrong_labels": 3, "charged_more": 2, "charged_less": 1, "no_label": 1, "tags": 1,
+                "not_compared": 0, "right_pct": 25.0, "charged_more_pct": 50.0, "labels": 4, "note": ""}
+        self.assertEqual(out["round"], dict(want, no_format=0))
         self.assertEqual({k: self.round()[k] for k in want}, want)
-        self.assertEqual(self.printed(), [{("A", "Nos"): (2.49, 1), ("B", "Nos"): (1.10, 1), ("WATER", "Six"): (9.0, 1)}])
+        self.assertEqual(self.printed(), [{("A", "Nos"): (2.49, 2), ("B", "Nos"): (1.10, 1), ("WATER", "Six"): (9.0, 1)}])
         self.assertEqual((self.lists()[0]["warehouse"], self.lists()[0]["format"], self.lists()[0][shelf.LIST_FIELD]), (S1, "Shelf 40x30", "SLP-0001"))
 
     def test_the_same_item_on_two_shelves_is_two_labels(self):
@@ -124,6 +126,19 @@ class RoundTest(unittest.TestCase):
         self.save(key="slip-000001", item="B", till=1.1, answer="Wrong", price="9.99")
         self.check("B", "Right")
         self.assertEqual(self.done()["round"]["compared"], 1)
+
+    def test_a_take_back_that_crosses_its_own_check_still_holds(self):
+        insert, sent = self.shop.insert, {"key": "slip-000001", "item": "B", "till": 1.1, "answer": "Wrong", "price": "9.99"}
+
+        def crossed(doctype, body):                             # the check arrives between the take-back's look and its insert
+            if doctype == shelf.CHECK and body["taken_back"]:
+                self.shop.insert = insert
+                self.save(**sent)
+            return insert(doctype, body)
+        self.shop.insert = crossed
+        self.assertEqual(self.save(**sent, taken_back=1)["check"]["taken_back"], 1)
+        self.check("B", "Right")
+        self.assertEqual((self.done()["round"]["compared"], len(self.lists())), (1, 0))
 
     def test_done_twice_makes_one_list_and_a_late_label_goes_on_a_second(self):
         self.check("B", "Wrong", "0.99")
@@ -193,6 +208,54 @@ class RoundTest(unittest.TestCase):
         self.assertEqual(self.printed(), [{("A", "Nos"): (2.49, 1), ("B", "Nos"): (1.20, 1)}])
         self.assertEqual([[(r["item"], r["price"]) for r in m[slp.ROWS]] for m in self.shop.lists()], [[("B", 1.20)]])
 
+    def hourly(self, when):
+        self.now, n = at(when), len(self.shop.lists())
+        self.svc.pass_all()
+        return [{(r["item"], r["uom"]): r["price"] for r in m[slp.ROWS]} for m in self.shop.lists()[n:]]
+
+    def test_a_wrong_price_a_round_printed_and_somebody_put_right_before_the_next_pass_is_corrected(self):
+        self.shop.price("p1", "B", 1.10, "2026-12-15 08:30:00.000000")
+        self.assertEqual(self.hourly("2026-12-15T09:00:00"), [{("B", "Nos"): 1.10}])
+        self.shop.price("p1", "B", 1.20, "2026-12-15 09:15:00.000000")            # mistyped
+        self.shop.till["B"], self.now = 1.20, at("2026-12-15T09:20:00")
+        self.check("B", "Wrong", "1.10")
+        self.done()                                             # the round prints 1.20
+        self.shop.price("p1", "B", 1.10, "2026-12-15 09:40:00.000000")
+        self.shop.till["B"] = 1.10
+        self.assertEqual(self.hourly("2026-12-15T10:00:00"), [{("B", "Nos"): 1.10}])
+        self.assertEqual(self.hourly("2026-12-15T11:00:00"), [])
+
+    def test_a_wrong_price_a_round_printed_and_somebody_deleted_before_the_next_pass_is_corrected(self):
+        self.shop.price("p0", "A", 2.49, "2026-12-15 08:30:00.000000")
+        self.assertEqual(self.hourly("2026-12-15T09:00:00"), [{("A", "Nos"): 2.49}])
+        self.shop.price("wrong", "B", 11.0, "2026-12-15 09:15:00.000000", frm="2026-12-15")
+        self.shop.till["B"], self.now = 11.0, at("2026-12-15T09:20:00")
+        self.check("B", "Wrong", "1.10")
+        self.done()
+        del self.shop.db["Item Price"]["wrong"]
+        self.shop.till["B"] = 1.10
+        self.assertEqual(self.hourly("2026-12-15T10:00:00"), [{("B", "Nos"): 1.10}])
+        self.assertEqual(self.hourly("2026-12-15T11:00:00"), [])
+
+    def test_a_round_that_printed_the_new_price_does_not_hold_the_hourly_label_back(self):
+        self.assertEqual(self.hourly("2026-12-15T09:00:00"), [])
+        self.shop.price("p1", "B", 1.20, "2026-12-15 09:15:00.000000")
+        self.shop.till["B"], self.now = 1.20, at("2026-12-15T09:20:00")
+        self.check("B", "Wrong", "1.10")
+        self.done()
+        self.assertEqual(self.hourly("2026-12-15T10:00:00"), [{("B", "Nos"): 1.20}])       # the item may stand on a second shelf
+
+    def test_a_pack_the_page_could_not_compare_is_not_listed_with_its_unit(self):
+        self.shop.db["Warehouse"][S1][slp.WALK_IN] = "Mall walk-in"
+        self.shop.price("own", "WATER", 1.0, "2026-12-01 08:00:00.000000", customer="Mall walk-in")
+        self.shop.till["WATER"] = 1.0                           # a six rings 6.00 here, which no read tells the app
+        self.shop.put("Bin", "W-S1", item_code="WATER", warehouse=S1)
+        self.svc._kept_.clear()
+        self.check("6001-SIX", "Not compared")
+        self.check("6001-SIX", "No label")
+        self.shop.price("pw", "WATER", 1.60, "2026-12-15 09:30:00.000000")
+        self.assertEqual(self.hourly("2026-12-15T10:00:00"), [{("WATER", "Nos"): 1.0}])
+
     def test_the_pass_ends_a_round_nobody_ended_on_a_day_with_no_price_change(self):
         self.check("B", "Wrong", "0.99")
         self.now = at("2026-12-15T10:59:00")
@@ -202,6 +265,14 @@ class RoundTest(unittest.TestCase):
         self.assertEqual(self.svc.pass_all()["chain.example.com"]["rounds"], 1)
         self.assertEqual((self.round()["wrong_labels"], self.round()["labels"], len(self.lists()), len(self.shop.lists())), (1, 1, 1, 0))
         self.assertEqual(self.svc.pass_all()["chain.example.com"].get("rounds"), None)
+
+    def test_a_long_round_is_not_ended_while_its_checks_still_come(self):
+        self.check("B", "Right")
+        self.now = at("2026-12-15T10:30:00")
+        self.check("5000001", "Right")
+        self.now = at("2026-12-15T11:30:00")                    # two and a half hours old, its last check one hour
+        self.svc.pass_all()
+        self.assertFalse(self.round().get("done_at"))
 
     def test_a_round_that_fails_stops_no_price_list_and_a_price_list_that_fails_stops_no_round(self):
         self.check("B", "Wrong", "0.99")
@@ -250,6 +321,12 @@ class RoundTest(unittest.TestCase):
         self.assertEqual((out["labels"], out["note"]), (0, "No price at the till, tell the pricing team: Bread (Nos)."))
         self.assertEqual((out["compared"], out["right_pct"]), (0, 0))
 
+    def test_an_item_switched_off_has_no_price_and_a_serial_numbered_one_is_sold_by_the_unit_alone(self):
+        self.shop.db["Item"]["B"]["disabled"] = 1
+        self.assertEqual((self.find("B")["off"], self.find("B")["units"]), (1, [{"unit": "Nos", "price": 0}]))
+        self.shop.db["Item"]["WATER"]["has_serial_no"] = 1
+        self.assertEqual([u["unit"] for u in self.find("6001-SIX")["units"]], ["Nos"])
+
     def test_a_zero_price_is_not_compared(self):
         self.shop.till["B"] = 0
         self.assertEqual(self.save(item="B", till=0, answer="Wrong", price="1.10")["check"]["answer"], "Not compared")
@@ -274,6 +351,7 @@ class RoundTest(unittest.TestCase):
         self.check("B", "Wrong", "0.99")
         out = self.done()["round"]
         self.assertEqual((out["wrong_labels"], out["labels"], out["note"], self.lists()), (1, 0, shelf.NO_FORMAT, []))
+        self.assertEqual(out["no_format"], 1)
         self.shop.db["Warehouse"][S1][slp.FORMAT_FIELD] = "Peg 30x20"            # set a minute later: Done again makes it
         self.assertEqual((self.done()["round"]["labels"], len(self.lists())), (1, 1))
 
@@ -308,6 +386,24 @@ class RoundTest(unittest.TestCase):
         svc = app.Service({"IVN_SHOP_URL": "https://chain.example.com", "IVN_SHOP_KEY": "k:s"}, tenant=self.shop, now=lambda: self.now)
         body = json.dumps({"ctx": context(self.now, secret="")}).encode()
         self.assertEqual(json.loads(svc.handle("POST", "/slp/api/open", {}, body)[1])["state"], "unknown")
+
+    def test_the_app_librarys_app_serves_each_retailers_page_with_its_own_secret(self):
+        store = app.shops.FileStore(os.path.join(tempfile.mkdtemp(), "shops.json"))
+        for site, secret in (("chain.example.com", SECRET), ("other.example.com", "their-secret")):
+            store.put(site, {"url": f"https://{site}", "secrets": {"ivendnext_slp:sub:desk": secret, "user:slp": "k:s"}})
+        self.addCleanup(shelf.use_prefix, slp.PREFIX)
+        self.svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_slp", "SLP_PREFIX": "PP SLP", "IVN_SHOPS_FILE": "x"}, store=store,
+                               tenants=lambda url, key: self.shop, now=lambda: self.now, sleep=lambda s: None)
+        self.assertEqual(self.call("open", ctx=context(self.now, secret="nobodys"))["state"], "unknown")
+        self.t = self.call("open", ctx=context(self.now))["t"]
+        self.assertEqual(app.session.session_claims(self.t)["s"], "chain.example.com")
+        self.check("B", "Wrong", "0.99")
+        self.assertTrue(store.claim("round|chain.example.com|SLP-0001", self.now, app.CLAIM_S))
+        self.svc.clock = lambda: self.now
+        self.assertEqual(self.pages_done_while_busy(), ("unavailable", 0))              # another copy is adding it up
+        store.delete("round|chain.example.com|SLP-0001")
+        self.assertEqual((self.done()["round"]["labels"], len(self.lists())), (1, 1))
+        self.assertNotIn("|", "".join(store.sites()))
 
     def test_each_person_has_a_round_of_their_own(self):
         self.check("B", "Right")

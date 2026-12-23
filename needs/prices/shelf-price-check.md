@@ -14,7 +14,7 @@ related: shelf-labels-for-price-changes, price-checker-on-floor
 verified: 2026-12-24 · laptop (128 tests, 103 of 103 canaries RED) · our test bench (rounds worked out by hand to the cent: right, wrong and missing labels, a six-pack, a case, a price by the pack, a store on its own price list, a promotion's tag, an item with no price, one item on two shelves, an hourly list in the middle of a round, Done twice, a late check, a round nobody ended)
 ---
 ## What you build
-A page in iVendNext Desk, on a handheld in its browser or on a PC. Staff scan a shelf label and see what the till charges before promotions. One tap says the label is right; if it is wrong, they type what it says. **Done** gives the round's pass rate and how often the till charges more than the label, and puts the wrong and missing labels on one *Item Label Printing* list at the till's price. Two reports show each round by store, and which labels were wrong.
+A page in iVendNext Desk, on a handheld in its browser or on a PC. Staff scan a shelf label and see what the till charges before promotions. One tap says the label is right; if it is wrong, they type what it says. **Done** gives the round's pass rate and how often the till charges more than the label, and puts the wrong and missing labels on one *Item Label Printing* list at the till's price. Two reports show each finished round that compared something, by store, and which labels were wrong.
 
 ## Limits
 - It is the rate of the labels the staff chose to check, not of the whole store.

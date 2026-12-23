@@ -47,6 +47,8 @@ Use one function for the lists and the check. With two, a label could be printed
 - has one row an item and unit, with the number of labels as its quantity. The label printer adds rows of one item and unit together and prints one price;
 - holds only what the round's earlier lists do not, so **Done** twice, or a check that arrives late, never prints a label twice. Add up one round at a time (`store.claim`): a page that gave up waiting may send a second **Done** while the first still runs.
 
+**What a round printed is a label too.** A price typed wrong, printed by a round and put right before the next pass leaves nothing among the changes. So the hourly pass counts a round's label as the item's newest where its price differs from the last one listed.
+
 **Every check has a key of its own,** made on the device before it is sent, and a unique field on the record: a check sent twice is kept once. A check made before **Done** and sent after it opens its round again.
 
 **A round nobody ended** is ended by the hourly pass, two hours after its last check arrived. The pass does this before it looks at prices, so it happens on a day with no price change too.
