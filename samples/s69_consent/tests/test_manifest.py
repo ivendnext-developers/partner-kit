@@ -35,11 +35,23 @@ def rights(dt, role):
     return {k for k, v in row.items() if k != "role" and v}
 
 
+def coded(m):
+    """Every name of the app's own that a person reads on a screen."""
+    return [m["prefix"], *(d["name"] for d in m["doctypes"]), f"{m['prefix']} Reader", *(r["name"] for r in m["reports"]),
+            *(s["state"] for w in m["workflows"] for s in w["states"]), *(t["action"] for w in m["workflows"] for t in w["transitions"])]
+
+
 def rule(kind, field):
     return next(r for r in MANIFEST["save_rules"] if r["kind"] == kind and r["field"] == field)
 
 
 class ManifestTest(unittest.TestCase):
+    def test_every_name_a_person_reads_is_plain_and_the_description_names_no_code(self):
+        words = MANIFEST["translations"][0]["words"]
+        self.assertEqual([c for c in coded(MANIFEST) if not words.get(c) or P in words[c]], [])
+        self.assertNotIn(P, MANIFEST["description"])
+        self.assertIn("A sender asks before it sends", MANIFEST["description"])      # never that every sender does
+
     def test_the_manifest_passes_the_kits_checker_with_no_warning(self):
         self.assertEqual(validate.validate(MANIFEST), [])
         self.assertEqual(validate.warnings(MANIFEST), [])
