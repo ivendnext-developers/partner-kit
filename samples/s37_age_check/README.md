@@ -58,6 +58,8 @@ ivn try
 ### 1.3.0
 
 - **A site that is slow for a moment no longer lets a restricted item go on unchecked.** Each read of the site had 0.45 seconds per wait. When a read took longer, the service gave no answer: the till added the item, or took the payment, and flagged it. The service now waits as long as the till's own limit allows: 2.2 of the scan's 3 seconds and 3.2 of the check's 4 (`ANSWER_S`). It makes all its reads side by side, so the slowest read alone sets the wait. A site slower than that still gets the down answer, in time.
+- **Selling hours are never judged on another clock.** When a store's time zone could not be read, the service counted the hours from UTC, so it could sell after hours, or refuse in them, with nothing flagged. A retailer with selling hours now gets the down answer instead, flagged, until the zone is read once.
+- At Checkout, a retailer with no selling hours never waits for the store's time zone.
 - A variant's own age and its template's come in one read, where they took two, one after the other.
 - A sale with a very long list of different items (more than about 160) is read in parts: a site refuses a request line over 4,094 bytes, and such a sale went on unchecked.
 - The app's title is now *Age-restricted sales* (it was *Age-restricted sale check*), and its description names no code. Manifest 0.4.0. The two services, the feed registration and the rights are unchanged, so an update asks for no new consent.

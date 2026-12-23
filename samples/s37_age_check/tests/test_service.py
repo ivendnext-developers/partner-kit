@@ -349,18 +349,24 @@ class SellingHours(unittest.TestCase):
         self.assertEqual(self.call(self.svc(8), "scan", scan())["verdict"], "refuse")      # 09:00 in London
         self.assertEqual(self.api.zone_calls, [(URL, "k:s", "Stores - DXB")])
 
-    def test_a_store_that_cannot_be_read_counts_on_the_hours_from_utc(self):
+    def test_hours_are_never_judged_on_another_clock_when_the_store_cannot_be_read(self):
         self.api.zone_down = True
-        self.assertEqual(self.call(self.svc(19), "scan", scan())["verdict"], "refuse")     # 23:00 in Dubai
+        for hour, route, ctx in ((19, "scan", scan()), (12, "scan", scan()), (12, "check", context(checked="18"))):
+            self.assertEqual(self.call(self.svc(hour), route, ctx), {"error": "the shop cannot be read"})   # the down answer, flagged
+
+    def test_with_no_selling_hours_a_store_that_cannot_be_read_counts_on_the_hours_from_utc(self):
+        self.api.zone_down, self.api.settings_by[URL] = True, SETTINGS
         self.assertEqual(self.call(self.svc(12), "scan", scan())["verdict"], "notice")
 
-    def test_a_failed_store_read_is_not_kept(self):
+    def test_a_failed_store_read_is_not_kept_and_the_last_zone_read_stands(self):
         svc = self.svc(8)                                                                  # 12:00 in Dubai, 09:00 in London
-        self.api.zone_down = True
-        self.assertEqual(self.call(svc, "scan", scan())["verdict"], "notice")             # the hours from UTC: open
-        self.api.zone_down, self.api.zones_by[(URL, "Stores - DXB")] = False, "Europe/London"
+        self.api.zone_down, self.api.zones_by[(URL, "Stores - DXB")] = True, "Europe/London"
+        self.assertNotIn("verdict", self.call(svc, "scan", scan()))
+        self.api.zone_down = False
         self.assertEqual(self.call(svc, "scan", scan(sale_ref="sale-2"))["verdict"], "refuse")   # read again: London
         self.assertEqual(len(self.api.zone_calls), 2)
+        self.api.zone_down, self.clock.t = True, self.clock.t + 61
+        self.assertEqual(self.call(svc, "scan", scan(sale_ref="sale-3"))["verdict"], "refuse")   # still London's clock
 
     def test_a_stores_own_row_with_no_times_refuses_there_only(self):
         rows = self.api.settings_by[URL]["selling_hours"] + [

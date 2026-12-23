@@ -70,7 +70,8 @@ import testcall  # noqa: E402
 KEPT_TTL = 60
 ANSWER_S = {"scan": 2.2, "check": 3.2}   # how long a call may read the site: the till waits 3 s at the scan and 4 s at Checkout
                                          # (timeout_seconds in manifest.json); the 0.8 s left is for the call to reach a
-                                         # function that is just starting and for its answer. Slower than this: the down answer
+                                         # function that is just starting, and for its answer, in the US and Europe; from
+                                         # further away such a call may end after the till's wait. Slower: the down answer
 CODES_BYTES = 2500                       # item codes in one read, as they travel: a site refuses a request line over 4,094 bytes
 ITEMS_MAX = 20000                    # item ages kept per running copy; past it the copy forgets them all and reads again
 #        route        (secret key, read the context)
@@ -221,8 +222,9 @@ class Service:
                         if len(self.zones) >= ITEMS_MAX:
                             self.zones.clear()
                         self.zones[(*mine, store)] = zone
-                except ShopUnreadable:                  # a store that cannot be read never fails the call, and is never kept:
-                    pass                                # the last zone read, else the hours from UTC; read again next call
+                except ShopUnreadable:                  # never kept, and read again next call. The last zone read counts; with
+                    if hit[1][0]["selling"] and not zone:    # none, selling hours cannot be judged (another clock could sell
+                        raise                                # after hours, or refuse in them), and a date counts on UTC's hours
         finally:
             pool.shutdown(wait=False, cancel_futures=True)      # a read still out is not waited for
         return *hit[1], items, zone[1] if zone else ""
