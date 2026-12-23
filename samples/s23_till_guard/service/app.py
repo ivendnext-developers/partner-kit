@@ -268,7 +268,7 @@ class Service:
         return rules
 
     def lowest(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:
-        """*Lowest prices*: ``{(item, unit): price}`` for the basket's priced sold items, read in chunks (``_chunks``) for the
+        """*Lowest prices*: ``guard.lowest_prices`` of the basket's priced sold items, read in chunks (``_chunks``) for the
         items not read in the last SETTINGS_TTL; an item's last rows stand in for SETTINGS_STALE while the shop cannot be read."""
         plist = rules["lowest_list"]
         items = sorted({ln["item_code"] for ln in guard.sold_lines(ctx) if ln["rate_minor"] > 0 and ln.get("item_code")})
@@ -310,7 +310,8 @@ class Service:
 
     def dated(self, name: str, shop: dict | None, ctx: dict, rows: list, t0: float) -> dict:
         """The lowest prices on the store's own day. Its time zone is read (and kept a minute) only when a price that starts or
-        ends about today makes the day matter; with none set, or not read in time, the day is UTC's."""
+        ends about today makes the day matter; the last one read stands in while it cannot be. With none set, or none read yet, the day
+        is UTC's."""
         now = self.now()
         days = [(now + datetime.timedelta(days=n)).date().isoformat() for n in (0, -1, 1)]
         lowest = [guard.lowest_prices(rows, ctx.get("currency") or "", d) for d in days]
@@ -319,18 +320,19 @@ class Service:
         store = ctx.get("store") or ""
         with self.lock:
             hit = self.zone_cache.get((name, store))
-        try:
-            if not hit or self.clock() - hit[0] >= WALK_TTL:
-                left = CHECK_BUDGET - (self.clock() - t0)
-                if not (shop and store) or left < READ_LEAST:
-                    return lowest[0]
+        left = CHECK_BUDGET - (self.clock() - t0)
+        if shop and store and left >= READ_LEAST and (not hit or self.clock() - hit[0] >= WALK_TTL):
+            try:
                 hit = (self.clock(), self.zone(shop["url"], shop["key"], store, min(READ_TIMEOUT, left)))
                 with self.lock:
                     if len(self.zone_cache) >= EXPIRY_MAX:
                         self.zone_cache.clear()
                     self.zone_cache[(name, store)] = hit
-            return lowest[days.index(now.astimezone(zoneinfo.ZoneInfo(hit[1])).date().isoformat())] if hit[1] else lowest[0]
-        except (ShopUnreadable, zoneinfo.ZoneInfoNotFoundError, ValueError):
+            except ShopUnreadable:
+                pass
+        try:
+            return lowest[days.index(now.astimezone(zoneinfo.ZoneInfo(hit[1])).date().isoformat())] if hit and hit[1] else lowest[0]
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
             return lowest[0]
 
     def reminder(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:

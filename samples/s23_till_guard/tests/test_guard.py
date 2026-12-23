@@ -301,7 +301,7 @@ class LinesAndLowestPrices(unittest.TestCase):
                              "Line 1: BREAD is 7.50 AED, below its lowest price of 9.00 AED. It needs a manager's approval."})
             self.assertEqual(tens, {"verdict": "allow"})
         out = guard.on_check(context([line(1, qty=3, rate=750)]), self.rules, guard.lowest_prices([ten], "AED", "2026-10-28"))
-        self.assertEqual(out["reason"], "Line 1: BREAD has no lowest price for 3, only by the pack. It needs a manager's approval.")
+        self.assertEqual(out["reason"], "Line 1: BREAD has a lowest price only by the 10, not for 3. It needs a manager's approval.")
 
     def test_every_new_sentence_is_plain_and_at_most_140(self):
         code = "X" * 60 + "<b>"

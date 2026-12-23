@@ -364,8 +364,16 @@ class LowestPrices(unittest.TestCase):
     def test_a_time_zone_that_cannot_be_read_never_stops_the_check(self):
         self.dated("2026-12-24T00:30", "America/New_York")
         self.clock.t += 61
-        self.down = True                                                 # the last prices stand in, the day is UTC's
+        self.down = True                                                 # the last prices stand in, and the last time zone
+        self.assertEqual(self.check(context([line(1, rate=850)]))[1]["verdict"], "approve")
+        self.svc.zone_cache.clear()                                      # none was ever read: the day is UTC's
         self.assertEqual(self.check(context([line(1, rate=850)])), (200, {"verdict": "allow"}))
+
+    def test_two_stores_of_one_chain_each_keep_their_own_day(self):
+        self.assertEqual(self.dated("2026-12-24T00:30", "America/New_York"), "approve")
+        self.of = "Asia/Singapore"
+        self.assertEqual(self.check(dict(context([line(1, rate=850)]), store="Orchard - S"))[1]["verdict"], "allow")
+        self.assertEqual(self.check(context([line(1, rate=850)]))[1]["verdict"], "approve")
 
     def test_the_time_zone_is_read_only_when_the_day_matters_and_once_a_minute(self):
         self.check(context([line(1, rate=1000)]))

@@ -234,8 +234,9 @@ def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: bool
         line, paid, low = below[0]
         more = len(below) - 1
         item = plain(line.get("item_name") or line.get("item_code") or "", 40)
-        if low is None and (line.get("item_code"), line.get("uom")) in lowest:
-            head = f"Line {line.get('line_no') or ''}: {item} has no lowest price for {_qty(line['qty_milli'])}, only by the pack."
+        packs = [pack for _price, pack in lowest.get((line.get("item_code") or "", line.get("uom") or "")) or []]
+        if low is None and packs:
+            head = f"Line {line.get('line_no') or ''}: {item} has a lowest price only by the {min(packs):g}, not for {_qty(line['qty_milli'])}."
         elif low is None:
             head = f"Line {line.get('line_no') or ''}: {item} is sold in {plain(line.get('uom') or '', 20)}, which has no lowest price."
         else:
