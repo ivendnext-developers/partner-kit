@@ -71,6 +71,12 @@ ivn try
 
 ## Versions
 
+### 0.5.10
+
+- **A price made for another customer never leaves the store.** On a plan with its own price list, each press of **Payer** read every price of the sale's items on that list (since 0.1.0). Prices made for other customers came with those customers' names, and prices for one supplier or one lot came too. The service did not use the other customers' or the lots' prices, and kept none of them. It now reads only the prices for everyone and those of the sale's own customer, with no customer's name.
+- **A price for a supplier no longer puts an item on the plan's list.** This needs a list that is both for selling and for buying. The till never sells at such a price, and yet the plan paid its share of the item. When it is the item's only price on the list, the customer now pays for it, as for any item off the list. If the plan should pay for it, add a price for it on that list with *Customer*, *Supplier* and *Batch No* empty.
+- All of it is the service's, so a store on an earlier version of the manifest gets it at once. The manifest changes one sentence of its description; no right, service or button.
+
 ### 0.5.9
 
 - **Bill to the customer** and **Settle as it stands** read the claim's remittance lines and its sale's returns as they stand when pressed. Before (since 0.1.0), a line corrected or added and not matched was not seen: a claim of 100 with a line corrected from 70 to 65 billed the customer 30 where 35 was due, and a second payment typed and not matched was billed to the customer as well. Goods returned since the last **Build claims** were billed too. Now nothing is billed or settled: for a line, the answer names the remittance to press **Match** on; a return is put on the claim, and the answer says what the payer's share was and is now. Press again if it is still to bill or settle. When nothing changed, nothing is asked.

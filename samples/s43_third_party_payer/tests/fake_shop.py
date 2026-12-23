@@ -1,6 +1,7 @@
 """A stand-in shop for S43's service tests: the records the service reads and writes behind the same calls as
 ``service/app.py``'s ``ShopApi`` (``get_list``, ``get_one``, ``insert``, ``update``, ``feed``, ``bill_back``). Filters
-are the shapes the service sends: ``[field, "=" | "in" | "!=" | "like" | ">=", value]``, or the same after a child table. An insert whose name exists answers the shop's
+are the shapes the service sends: ``[field, "=" | "in" | "!=" | "like" | ">=" | "is", value]``, or the same after a child table; a
+blank in an ``in`` list also finds a field never set, as the store's read does. ``sent`` keeps every row a list read answered. An insert whose name exists answers the shop's
 duplicate. ``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down); ``door`` False makes
 ``bill_back`` answer as a POS app with no payer door; ``refuse`` makes the door refuse it in those words."""
 
@@ -27,6 +28,7 @@ class FakeShop:
     def __init__(self):
         self.tables: dict = {}
         self.calls: list = []
+        self.sent: list = []
         self.events: list = []
         self.done: set = set()
         self.failed: list = []
@@ -58,7 +60,9 @@ class FakeShop:
                     return False
                 continue
             have = r.get(f)
-            if (op == "=" and have != v) or (op == "in" and have not in v) or (op == "!=" and have == v) or \
+            if op not in ("=", "in", "!=", "like", ">=") and [op, v] != ["is", "not set"]:
+                raise AssertionError(f"a filter this stand-in does not know: {op} {v}")
+            if (op == "=" and have != v) or (op == "in" and (have or "") not in v) or (op == "is" and have) or (op == "!=" and have == v) or \
                     (op == "like" and v.strip("%") not in (have or "")) or (op == ">=" and v and (have or "") < v):
                 return False
         return True
@@ -86,7 +90,9 @@ class FakeShop:
                         for l in [l for l in lines if self._match(l, on_lines)] or [{}]]
             else:
                 out.append(head)
-        return out[:limit] if limit else out
+        out = out[:limit] if limit else out
+        self.sent += [(doctype, r) for r in out]
+        return out
 
     def get_one(self, url, key, doctype, name):
         self._down(("one", doctype, name))
