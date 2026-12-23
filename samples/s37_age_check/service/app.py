@@ -182,10 +182,11 @@ class Service:
         return site or "", secrets, shop
 
     def ages(self, name: str, shop: dict | None, codes: list, store: str, until: float,
-             dated: bool) -> tuple[dict, dict, dict, str]:
+             dated: bool) -> tuple[dict, dict, dict, str | None]:
         """(the shop's settings, its item groups, the named items' ages, the store's time zone), each kept KEPT_TTL seconds
         for that shop and that key. What is not kept is read side by side, and nothing is waited for past ``until``. The time
-        zone is waited for only where it counts: when the answer shows a date (``dated``), or the shop has selling hours."""
+        zone is waited for only where it counts: when the answer shows a date (``dated``), or the shop has selling hours;
+        it is ``None`` when it could not be read and none was read before (``""``: the store has none)."""
         if not shop:
             raise ShopUnreadable("the shop has not handed over its integration user's key")
         url, key, now = shop["url"], shop["key"], self.clock()
@@ -222,12 +223,11 @@ class Service:
                         if len(self.zones) >= ITEMS_MAX:
                             self.zones.clear()
                         self.zones[(*mine, store)] = zone
-                except ShopUnreadable:                  # never kept, and read again next call. The last zone read counts; with
-                    if hit[1][0]["selling"] and not zone:    # none, selling hours cannot be judged (another clock could sell
-                        raise                                # after hours, or refuse in them), and a date counts on UTC's hours
+                except ShopUnreadable:                  # never kept, and read again next call; the last zone read stands
+                    pass
         finally:
             pool.shutdown(wait=False, cancel_futures=True)      # a read still out is not waited for
-        return *hit[1], items, zone[1] if zone else ""
+        return *hit[1], items, zone[1] if zone else None if z else ""
 
     def result(self, read, until: float):
         """A read's answer, waited for until the call's deadline and no longer."""
@@ -239,8 +239,9 @@ class Service:
     def scan(self, name: str, shop: dict | None, ctx: dict, until: float) -> dict:
         line, ref, store = ctx["line"], ctx.get("sale_ref") or "", ctx.get("store") or ""
         settings, groups, items, zone = self.ages(name, shop, [line["item_code"]], store, until, dated=True)
-        local = agecheck.local_now(settings, zone, self.now())
-        shut = agecheck.closed(line.get("item_group") or "", groups, settings, store, local)
+        local = agecheck.local_now(settings, zone or "", self.now())
+        # a clock that could not be read judges no hours: the age is asked, and Checkout holds the hours
+        shut = agecheck.closed(line.get("item_group") or "", groups, settings, store, local) if zone is not None else None
         if shut:
             return agecheck.on_scan_closed(*shut)       # outside its selling hours: no ID makes it sellable now
         age = agecheck.age_of(line["item_code"], line.get("item_group") or "", items, groups)
@@ -255,14 +256,18 @@ class Service:
         store = ctx.get("store") or ""
         settings, groups, items, zone = self.ages(name, shop, sorted({x["item_code"] for x in ctx["lines"]}), store, until,
                                                   dated=False)
-        if settings["selling"]:
+        if settings["selling"] and zone is not None:
             local = agecheck.local_now(settings, zone, self.now())
             shut = agecheck.on_check_closed(ctx, [agecheck.closed(x["item_group"], groups, settings, store, local)
                                                   for x in ctx["lines"]])
             if shut:
                 return shut                             # the hours first: no ID makes the line sellable now
         ages = [agecheck.age_of(x["item_code"], x["item_group"], items, groups) for x in ctx["lines"]]
-        return agecheck.on_check(ctx, ages, agecheck.checked_age(ctx, self.prefix), agecheck.checked_as_read(ctx, self.prefix))
+        said = agecheck.on_check(ctx, ages, agecheck.checked_age(ctx, self.prefix), agecheck.checked_as_read(ctx, self.prefix))
+        if zone is None and said["verdict"] == "allow" and any(
+                x["qty_milli"] > 0 and agecheck.hours_groups(x["item_group"], groups, settings["selling"]) for x in ctx["lines"]):
+            raise ShopUnreadable("the store's time zone could not be read")     # its hours were not judged: flagged, never a plain allow
+        return said
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path not in ROUTES:

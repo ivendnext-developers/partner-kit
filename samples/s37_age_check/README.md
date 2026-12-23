@@ -2,7 +2,7 @@
 
 This sample is a capture on scan and a check before payment. A retailer who sells alcohol, tobacco, vapes, knives or some medicines must see the customer's ID before they sell them. Each restricted item group (or item) gets a minimum age. When the cashier scans a restricted item, the till shows the latest date of birth that is allowed, and one tap records the check on the sale. At **Pay**, the till refuses a restricted line that the sale's check does not cover, with words that say what to do. The app does not ask for or keep a date of birth or an ID number: the sale records the age band that the cashier confirmed. Since 1.2 it also keeps **selling hours**: a restricted group may be sold only at the hours the retailer sets, by store and by day (a store without the licence: no hours), counted on the store's own clock; outside them the scan refuses the item and Pay refuses the line. The app never judges a refund.
 
-![What an update changes, read before consent: version 1.0.5 to 1.1.0, the new Selling hours list and the role's read on Warehouse](screenshots/01_install.png)
+![What an update changes, read before consent (the app's title then): version 1.0.5 to 1.1.0, the new Selling hours list and the role's read on Warehouse](screenshots/01_install.png)
 
 **Industries:** Grocery, Hospitality, Liquor and wine, Pharmacy, Travel retail
 
@@ -58,11 +58,11 @@ ivn try
 ### 1.3.0
 
 - **A site that is slow for a moment no longer lets a restricted item go on unchecked.** Each read of the site had 0.45 seconds per wait. When a read took longer, the service gave no answer: the till added the item, or took the payment, and flagged it. The service now waits as long as the till's own limit allows: 2.2 of the scan's 3 seconds and 3.2 of the check's 4 (`ANSWER_S`). It makes all its reads side by side, so the slowest read alone sets the wait. A site slower than that still gets the down answer, in time.
-- **Selling hours are never judged on another clock.** When a store's time zone could not be read, the service counted the hours from UTC, so it could sell after hours, or refuse in them, with nothing flagged. A retailer with selling hours now gets the down answer instead, flagged, until the zone is read once.
+- **Selling hours are never judged on another clock.** When a store's time zone could not be read, the service counted the hours from UTC, so it could sell after hours, or refuse in them, with nothing flagged. The age is now asked and held as ever, and a sale with an item that has selling hours takes the down answer at Checkout, flagged, until the zone is read once.
 - At Checkout, a retailer with no selling hours never waits for the store's time zone.
 - A variant's own age and its template's come in one read, where they took two, one after the other.
-- A sale with a very long list of different items (more than about 160) is read in parts: a site refuses a request line over 4,094 bytes, and such a sale went on unchecked.
-- The app's title is now *Age-restricted sales* (it was *Age-restricted sale check*), and its description names no code. Manifest 0.4.0. The two services, the feed registration and the rights are unchanged, so an update asks for no new consent.
+- A sale with more than about 160 different items went on unchecked: a site refuses a request line over 4,094 bytes. A long list is now read in parts.
+- The app's title is now *Age-restricted sales* (it was *Age-restricted sale check*), and its description names no record type or setting by its code. Manifest 0.4.0. The two services, the feed registration and the rights are unchanged, so an update asks for no new consent.
 
 ### 1.2.0
 
