@@ -3,11 +3,12 @@
 library only).
 
     a schedule ``pass`` (hourly): for each connected retailer, reads the repeat items (the app's field on Item, and the
-                        variants of a repeat template), the tills' walk-in customers and the site's clock; reads the till's
+                        variants of a repeat template), the stores' walk-in customers and the site's clock; reads the till's
                         sales and returns of those items since a week before the newest sale it follows (180 days back
                         for an item it follows for nobody yet), and keeps one *Refill due* per customer and item
                         (``rpt.plan_sales``, ``rpt.plan_returns``); turns a record Due within 3 days of its date, and
-                        closes one 30 days past it (``rpt.plan_dates``); between 09:00 and 18:00 on the site's clock,
+                        closes one 30 days past it (``rpt.plan_dates``), one whose order was changed to another item
+                        (``rpt.plan_changed``) and a walk-in customer's (``rpt.plan_walk_ins``); between 09:00 and 18:00 on the site's clock,
                         makes one *Refill reminder* per customer a day on the channels the customer's consent allows
                         (``rpt.plan_reminders``). Only what changed is written; a step is two writes (``rpt.writes``:
                         the mark its condition reads, then the step).
@@ -16,7 +17,7 @@ library only).
 
 There is nothing to press: the store opens the list in iVendNext Desk, and the retailer's own Notification on *Repeat
 reminder* sends the message. Every read and write is made with the app's own integration user's key (that user's rights):
-read on POS Invoice, POS Profile, Customer, Item and System Settings, the Consent app's purposes and consents once the
+read on POS Invoice, POS Profile, Warehouse, Customer, Item and System Settings, the Consent app's purposes and consents once the
 retailer gives the app's role Read on them, and the app's own records. It reads no amount, keeps nothing between passes (the newest sale it
 follows dates the next read) and writes only its own records.
 
@@ -245,10 +246,34 @@ class Service:
         out["failed"] += len(writes) - len(done)
         return done
 
+    @staticmethod
+    def first(today: datetime.date) -> str:
+        return (today - datetime.timedelta(days=rpt.FIRST_DAYS)).isoformat()
+
+    @staticmethod
+    def store_walk_ins(door) -> set | None:
+        """The customer the till puts on a sale nobody is named on: the *Cash Customer* of the store's Warehouse. None on a
+        site not updated to 0.4.0, whose app has no *Read* on Warehouse: the tills' own customers are then all there is, and
+        no record closes for one of 0.4.0's reasons."""
+        try:
+            return {r["custom_cash_customer"] for r in door.rows("Warehouse", ["custom_cash_customer"],
+                                                                 [["custom_cash_customer", "is", "set"]])}
+        except TenantError as e:
+            if e.code != 403:
+                raise
+            return None
+
+    @staticmethod
+    def replaced(door, since: str) -> set:
+        """The orders a later order replaced since then (or the quotation it was made from: no record follows one)."""
+        return {r[rpt.PREVIOUS] for r in door.rows("POS Invoice", [rpt.PREVIOUS], [
+            ["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "=", "Order"], [rpt.PREVIOUS, "is", "set"],
+            ["posting_date", ">=", since]])}
+
     def sales(self, door, days: dict, since_known: str, known: set, today: datetime.date, walk_ins: set):
         """The till's sales and returns of the repeat items: those it follows someone for since ``since_known``, the
         others FIRST_DAYS back. ([sale lines], [return lines])."""
-        first = (today - datetime.timedelta(days=rpt.FIRST_DAYS)).isoformat()
+        first = self.first(today)
         groups = [(sorted(i for i in days if i in known), since_known), (sorted(i for i in days if i not in known), first)]
         # the site leaves the walk-ins out while their names fit in the address; ``rpt.newest_sales`` drops them always
         outside = [["customer", "not in", sorted(walk_ins)]] if len(parts(walk_ins)) == 1 else []
@@ -294,9 +319,10 @@ class Service:
         marks: dict = {}
         clock = self.local(door)
         today = clock.date()
-        items, tills, newest, followed = self.together([
+        items, tills, stores, newest, followed = self.together([
             lambda: door.rows("Item", ["name", "has_variants", f], [[f, ">", 0]]),
             lambda: door.rows("POS Profile", ["name", "customer"], []),
+            lambda: self.store_walk_ins(door),
             lambda: door.rows(rpt.DUE, ["bought_at"], [], order_by="bought_at desc", limit=1),
             lambda: door.rows(rpt.DUE, ["item"], [], group_by="item"),
         ])
@@ -304,7 +330,10 @@ class Service:
         variants = self.batched(lambda b: door.rows("Item", ["name", "variant_of", f], [["variant_of", "in", b]]),
                                 templates)
         days = rpt.days_of(items, variants)
-        walk_ins = {t["customer"] for t in tills if t.get("customer")}
+        walk_ins = {t["customer"] for t in tills if t.get("customer")} | (stores or set())
+        # a step the retailer added is asked for once a night: one with no *Close* of the app's own refuses it each time
+        still = [["workflow_state", "in", [rpt.WAITING, rpt.DUE_STATE, rpt.DONE]] if clock.hour != NIGHT
+                 else ["workflow_state", "!=", rpt.CLOSED], ["closed_why", "is", "not set"]]
         out = {"repeat_items": len(days), "made": 0, "moved": 0, "returned": 0, "redated": 0, "dated": 0,
                "reminders": 0, "failed": 0}
 
@@ -313,7 +342,10 @@ class Service:
             since = ((mark - datetime.timedelta(days=rpt.OVERLAP_DAYS)) if mark
                      else today - datetime.timedelta(days=rpt.FIRST_DAYS)).isoformat()
             sold, back = self.sales(door, days, since, {r.get("item") for r in followed}, today, walk_ins)
-            last = rpt.newest_sales(sold, walk_ins, days)
+            # an order is never older than the one it replaces: from the oldest sale read, an item marked today included
+            replaced = self.replaced(door, self.first(today) if clock.hour == NIGHT
+                                     else min([since] + [str(r.get("posting_date"))[:10] for r in sold]))
+            last = rpt.newest_sales([r for r in sold if r.get("name") not in replaced], walk_ins, days)
             customers = {c for c, _ in last} | {r.get("customer") for r in back if r.get("customer")}
             rows = self.batched(lambda b: self.due_rows(door, [["customer", "in", b]], marks), customers)
             by_key = rpt.records_by_key(rows)
@@ -346,7 +378,16 @@ class Service:
                                                           ["return_against", "in", b]]),
                                      [r["last_sale"] for r in touched])
                 self.write(door, rpt.DUE, rpt.plan_returns(touched, every), out, "returned", self.marked(marks))
+            if stores is not None and replaced:
+                rows = self.together([lambda b=b: self.due_rows(door, [["last_sale", "in", b]] + still, marks)
+                                      for b in parts(replaced)])
+                self.write(door, rpt.DUE, rpt.plan_changed([r for g in rows for r in g if r.get("item") in days], replaced, last), out,
+                           "changed", self.marked(marks))
             self.redate(door, days, today, out, marks)
+
+        if stores is not None and walk_ins:
+            rows = self.batched(lambda b: self.due_rows(door, [["customer", "in", b]] + still, marks), walk_ins)
+            self.write(door, rpt.DUE, rpt.plan_walk_ins(rows, walk_ins), out, "walk_ins", self.marked(marks))
 
         soon = (today + datetime.timedelta(days=rpt.REMIND_BEFORE)).isoformat()
         # a step the retailer added: open until the record says why it closed. Every one is asked for once a night, and in
@@ -362,7 +403,7 @@ class Service:
         self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue + added, today), out, "dated", self.marked(marks))
 
         if rpt.in_hours(clock.hour):
-            self.remind(door, days, today, out, marks)
+            self.remind(door, days, today, out, marks, walk_ins)
         else:
             out["reminders"] = "not_the_hours"
         return out
@@ -377,11 +418,13 @@ class Service:
             rows = self.batched(lambda b: self.due_rows(door, [["item", "in", b]] + fresh, marks), stale)
             self.write(door, rpt.DUE, rpt.plan_lasts(rows, days, today)[:REDATED], out, "redated", self.marked(marks))
 
-    def remind(self, door, days: dict, today: datetime.date, out: dict, marks: dict) -> None:
+    def remind(self, door, days: dict, today: datetime.date, out: dict, marks: dict, walk_ins: set) -> None:
         """The day's reminders: one per customer with a Due record not yet on one, where their consent allows it, and whose
-        item is still a repeat item (*Lasts* emptied: typed on the wrong item)."""
+        item is still a repeat item (*Lasts* emptied: typed on the wrong item). Never a walk-in customer, whose record may
+        still be open because the site refused to close it."""
         due = [r for r in self.due_rows(door, [["workflow_state", "=", rpt.DUE_STATE], ["reminder", "is", "not set"],
-                                               ["due_on", ">=", today.isoformat()]], marks) if r.get("item") in days]
+                                               ["due_on", ">=", today.isoformat()]], marks)
+               if r.get("item") in days and r.get("customer") not in walk_ins]
         who = sorted({r["customer"] for r in due if r.get("customer")})
         if not who:
             return

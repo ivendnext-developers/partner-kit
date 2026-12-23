@@ -2,14 +2,14 @@
 
 This app reminds customers when an item they buy on a cycle is due again, and gives each store its list of who is due. A monthly medicine, a box of daily contact lenses: on each such item the retailer sets **Lasts (days per unit)**, a field the app adds on Item. The cashier sells as always; nothing changes at the till.
 
-Every hour the app's service reads the till's sales of those items (never the till's walk-in customer) and keeps one *Refill due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. A figure put right on the item reaches every record that waits, and every one that is due and on no reminder yet. The records move by a workflow the retailer can change ([the recipe](../../recipes/repeat_reminders.md#when-the-retailer-changes-the-steps)):
+Every hour the app's service reads the till's sales of those items (never a store's walk-in customer) and keeps one *Refill due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. A figure put right on the item reaches every record that waits, and every one that is due and on no reminder yet. The records move by a workflow the retailer can change ([the recipe](../../recipes/repeat_reminders.md#when-the-retailer-changes-the-steps)):
 
 | State | When |
 |---|---|
 | **Waiting** | the customer bought it and it is not due yet |
 | **Due** | within 3 days of its date: on the store's list, and in a reminder if the customer agreed |
 | **Done** | the store has put stock aside or spoken to the customer: the staff's own step, from the record's **Actions** |
-| **Closed** | 30 days past its date with no new sale (*Lapsed*), or every unit of the last sale returned (*Returned*) |
+| **Closed** | 30 days past its date with no new sale (*Lapsed*), every unit of the last sale returned (*Returned*), its order changed at the till to one without the item (*Order changed*), or its customer a store's walk-in customer (*Walk-in customer*) |
 
 *Done* is the staff's one step. The app's service takes the others (*Due soon*, *Bought again* and *Close*), and no person is offered them, the Administrator included: each needs a mark the service writes (*Checked move*, hidden) and the record last saved by an installed app's own user.
 
@@ -64,7 +64,7 @@ The first pass reads 180 days of sales of the marked items: a customer whose ite
 What the app's role may do, and no more:
 
 - on the record types the app adds, read, write and create its records (`permissions` in `manifest.json`), and move the due records through the workflow's service steps (each step's condition needs the service's mark and its own save, so a person holding every role is offered none of them);
-- from `role_rights`, read POS Invoice (the till's sales and returns), POS Profile (each till's walk-in customer), Customer (the phone and e-mail, and whether the customer is disabled), Item (the repeat items) and System Settings (the site's time zone);
+- from `role_rights`, read POS Invoice (the till's sales and returns), POS Profile (each till's own customer), Warehouse (the store's *Cash Customer*, one field asked for by name), Customer (the phone and e-mail, and whether the customer is disabled), Item (the repeat items) and System Settings (the site's time zone);
 - read the Consent app's purposes and consents, once the retailer gives the role Read on them (setup step 3).
 
 It changes no sale, no customer, no stock and no money, and never messages a customer itself. *PP RPT Staff* reads the due records and reminders, takes *Done*, and may pick a store, an item or a customer in the list's filters.
@@ -95,17 +95,29 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 - A customer already reminded on a mistyped date is not reminded again on the right one: the record keeps its date.
 - An item whose **Lasts** is emptied is followed no more: no reminder is made for it, and the records already made stay on the list until they lapse.
 - When a corrected **Lasts** gives a date already past, the record is on the store's list and gets no reminder.
-- An order changed at the till to another item keeps the first item's record: the store sees both.
+- When an order is changed to one without the item, the record closes; it does not go back to the purchase before that order. The customer's next purchase of the item starts it again.
+- A record at a step the retailer added closes for a changed order at the night's pass, from 02:00, where that step has the app's own *Close* row.
 - A return of an earlier sale than the last one does not move the date.
 - A sale cancelled after the pass read it keeps its record until the next sale or the lapse.
 - A customer's *stop* reply on WhatsApp withdraws nothing by itself: the care team withdraws the consent in Consent.
 - To erase a customer, delete their *Refill due* and *Refill reminder* records first; a System Manager then deletes their rows in **Deleted Document** (each deleted record leaves a full copy there, item included), as Consent's guide says; then the till's *Erase personal data* (version 16 sites).
+
+## A store's walk-in customer
+
+A sale with no customer on it goes to the *Cash Customer* on the store's Warehouse; where a store has none, the till refuses the sale. A till's POS Profile may name a customer too, often the same one, and often another at a new store. The service follows neither. A record already open for one closes at the next pass, with *Walk-in customer* in **Closed because** (at a step the retailer added, at the night's pass); one already on a reminder stays as it is and lapses.
 
 ## Make it your own
 
 The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The service makes each record from the sales again, so a copy moves no records: its first pass reads 180 days of sales of the marked items.
 
 ## Versions
+
+### 0.4.0
+
+- **A store's own walk-in customer gets no record and no reminder.** Up to 0.3.0 only the customer named on a till's POS Profile was left out, and the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, the store's list held a record for nobody, and a reminder was made if that customer had consent and a number. The first pass after the update closes the open ones.
+- **An order changed at the till to another item closes the first item's record** (*Order changed*). The till books a change as a new order and both stay submitted, so the record of the item that was taken off stayed on the store's list, and staff rang a customer about something they had not bought. An order changed before the pass reads it makes no record for that item, on a site not yet updated too. The first night after the update looks back 180 days.
+- **The app's role reads Warehouse,** and *Closed because* has two reasons more. The right is new, so the retailer agrees to it once, at the update. On a site not updated, no record closes for the new reasons.
+- The workflow did not change, so an update keeps the steps the retailer added. In a copy, take `rpt.py` and `service/app.py` again and add the right and the two reasons to your manifest.
 
 ### 0.3.0
 

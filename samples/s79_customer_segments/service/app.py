@@ -4,7 +4,7 @@ members and answers Count (standard library only).
 
     a schedule ``pass`` (hourly): for each connected retailer,
                         the night's work, from 02:00 on the site's clock once a day (``seg.night_due``): reads the till's
-                        sales and returns of the last 90 and 365 days grouped by customer and till (never a till's walk-in
+                        sales and returns of the last 90 and 365 days grouped by customer and till (never a store's walk-in
                         customer), every customer's group, disabled tick and change time, the activity rows and every
                         segment's members; writes only the activity rows that changed (``seg.plan_activity``), deletes an
                         erased customer's activity and memberships, and saves again a member whose customer changed
@@ -19,8 +19,9 @@ members and answers Count (standard library only).
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
 Every read and write is made with the app's own integration user's key (that user's rights): read on POS Invoice, POS
-Profile, Customer and System Settings, the Consent app's purposes and consents once the retailer gives the app's role
-Read on them, and the app's own records. It reads per-customer counts and net totals by customer ID (on a site that names
+Profile, Warehouse, Customer and System Settings, the Consent app's purposes and consents once the retailer gives the app's role
+Read on them, and the app's own records. It reads per-customer counts and net totals, and the days of the
+sales of a customer whose last visit was an order cancelled whole, by customer ID (on a site that names
 customers by their name, the ID is the name), never a phone, e-mail, item or sale line; the members' names and phones are
 fetched by the retailer's own site.
 
@@ -298,9 +299,21 @@ class Service:
 
     # ---- the night's work ----------------------------------------------------------------------------------------
 
+    @staticmethod
+    def store_walk_ins(door) -> set:
+        """The customer the till puts on a sale nobody is named on: the *Cash Customer* of the store's Warehouse. None on a
+        site whose app has no *Read* on Warehouse yet (not updated to 0.3.0): the tills' own customers are then all there is."""
+        try:
+            return {r["custom_cash_customer"] for r in door.rows("Warehouse", ["custom_cash_customer"],
+                                                                 [["custom_cash_customer", "is", "set"]])}
+        except TenantError as e:
+            if e.code != 403:
+                raise
+            return set()
+
     def night(self, door, today: datetime.date, until: float, out: dict) -> None:
         tills = door.rows("POS Profile", ["name", "customer", "warehouse"], [])
-        walk_ins = sorted({t["customer"] for t in tills if t.get("customer")})
+        walk_ins = sorted({t["customer"] for t in tills if t.get("customer")} | self.store_walk_ins(door))
         store_of = {t["name"]: t.get("warehouse") for t in tills if t.get("name")}
         # the site leaves the walk-ins out while their names fit in the address; a chain with more has them dropped below
         outside = [["customer", "not in", walk_ins]] if len(parts(walk_ins)) == 1 else []
@@ -324,21 +337,38 @@ class Service:
                    [seg.PREVIOUS, "is", "set"], ["posting_date", ">", since_of[max(seg.WINDOWS)]]]
             return paged(lambda s: door.rows("POS Invoice", [seg.PREVIOUS], flt, "name asc", PAGE, "", s))
 
+        def cancels():                              # an order's cancel is a return in the mode Order that names it
+            flt = [["docstatus", "=", 1], ["is_return", "=", 1], ["transaction_mode", "=", "Order"],
+                   ["return_against", "is", "set"], ["posting_date", ">", since_of[max(seg.WINDOWS)]]]
+            return paged(lambda s: door.rows("POS Invoice", seg.CANCEL_FIELDS, flt, "name asc", PAGE, "", s))
+
         reads = together([sales(d, False) for d in seg.WINDOWS] + [sales(d, True) for d in seg.WINDOWS] + [
             every("Customer", seg.CUSTOMER_FIELDS), every(seg.ACTIVITY, seg.ACTIVITY_FIELDS),
-            every(seg.MEMBER, seg.MEMBER_FIELDS), changes])
+            every(seg.MEMBER, seg.MEMBER_FIELDS), changes, cancels])
         n = len(seg.WINDOWS)
         members = reads[2 * n + 2]
-        replaced = [r for rows in together([lambda p=p: door.rows("POS Invoice", seg.REPLACED_FIELDS, [
-            ["name", "in", p], ["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "in", seg.SALE_MODES]])
-            for p in parts(r.get(seg.PREVIOUS) for r in reads[2 * n + 3])]) for r in rows]
-        worked = seg.activity({d: rows + seg.taken_off(replaced, since_of[d]) for d, rows in zip(seg.WINDOWS, reads[:n])},
-                              dict(zip(seg.WINDOWS, reads[n:2 * n])), store_of)
-        for w in walk_ins:
-            worked.pop(w, None)
+        changed, back = {r.get(seg.PREVIOUS) for r in reads[2 * n + 3]}, reads[2 * n + 4]
+        flt = [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "in", seg.SALE_MODES]]
+        orders = [r for rows in together([lambda p=p: door.rows("POS Invoice", seg.ORDER_FIELDS, [["name", "in", p]] + flt)
+                                          for p in parts(changed | {r.get("return_against") for r in back})]) for r in rows]
+        void = [o for o in seg.cancelled(orders, back) if o["name"] not in changed]
+        off = [o for o in orders if o["name"] in changed] + void
+        gone_orders = {o["name"] for o in off}
+        worked = seg.activity({d: rows + seg.taken_off(off, since_of[d]) for d, rows in zip(seg.WINDOWS, reads[:n])},
+                              {d: rows + seg.cancels_off(back, gone_orders, since_of[d])
+                               for d, rows in zip(seg.WINDOWS, reads[n:2 * n])}, store_of)
         customers = {c["name"]: c for c in reads[2 * n] if c.get("name")}
-        inserts, updates, deletes, kept = seg.plan_activity(worked, reads[2 * n + 1], customers, today)
-        left = self.writes(door, seg.ACTIVITY, deletes, updates, inserts, until, out, "activity")
+        for w in walk_ins:                          # one with activity or on a list leaves both: a customer not looked for
+            customers.pop(w, None)
+        asked = seg.in_doubt(worked, void)
+        seen = [r for rows in together([lambda p=p: paged(lambda s: door.rows(
+            "POS Invoice", seg.SEEN_FIELDS, [["customer", "in", p]] + flt, "name asc", PAGE, "", s))
+            for p in parts(asked)]) for r in rows]
+        older = seg.seen_again(worked, asked, seen, gone_orders, since_of[max(seg.WINDOWS)])
+        inserts, updates, deletes, kept = seg.plan_activity(worked, reads[2 * n + 1], customers, today, older)
+        left = self.writes(door, seg.ACTIVITY, deletes, [], [], until, out, "activity")
+        left += out["failed"]                       # a row that could not go is asked for again at the next pass, or ``keep`` lists it
+        left += self.writes(door, seg.ACTIVITY, [], updates, inserts, until, out, "activity")
         gone, saves = seg.plan_refresh(members, customers, kept)
         held, lost, unread = self.held(door, members)
         gone, failed = sorted({*gone, *lost}), out.get("failed", 0)
@@ -347,7 +377,7 @@ class Service:
             own = {m["name"] for m in members if m.get("segment") == doc["name"]}
             if own & lost and out["failed"] > failed:
                 note = NOT_TAKEN_OFF
-            self.mark(door, doc, len(own - set(gone)), 0, note, out, moved=bool(own & lost))
+            self.mark(door, doc, len(own - set(gone)), 0, note, out, moved=bool(own & set(gone)))
         left += unread
         mark = {"customers": len(kept), "still_to_write": left}
         if not left:
@@ -356,12 +386,11 @@ class Service:
         out["night"] = "done" if not left else f"{left} still to write"
 
     def held(self, door, members: list) -> tuple[list, set, int]:
-        """The segments whose list is kept (Paused, or at a step the retailer added: never Active or Draft) and that ask
-        for consent: ([(the segment, why its consent could not be read)], the members whose consent is not given, how many
+        """The segments whose list is kept (Paused, or at a step the retailer added: never Active or Draft): ([(the
+        segment, why the consent it asks for could not be read)], the members whose consent is not given, how many
         segments the next pass must ask again for because the site was slow). Each purpose and channel is read once."""
         out, lost, answers = [], set(), {}
-        for doc in door.rows(seg.SEGMENT, seg.HELD_FIELDS, [["workflow_state", "not in", [seg.ACTIVE, seg.DRAFT]],
-                                                            ["consent_purpose", "is", "set"]], "name asc"):
+        for doc in door.rows(seg.SEGMENT, seg.HELD_FIELDS, [["workflow_state", "not in", [seg.ACTIVE, seg.DRAFT]]], "name asc"):
             asked = (doc.get("consent_purpose"), doc.get("consent_channel"))
             if asked not in answers:
                 try:

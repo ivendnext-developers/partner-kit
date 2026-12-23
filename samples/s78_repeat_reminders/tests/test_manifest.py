@@ -36,7 +36,7 @@ class ManifestTest(unittest.TestCase):
         written = set(rpt.DUE_FIELDS) - {"name", "workflow_state"}
         self.assertTrue(written <= set(self.due), written - set(self.due))
         self.assertTrue(all(f.get("read_only") for f in self.due.values() if f["fieldtype"] != "Column Break"))
-        self.assertEqual(self.due["closed_why"]["options"].split("\n")[1:], [rpt.LAPSED, rpt.RETURNED])
+        self.assertEqual(self.due["closed_why"]["options"].split("\n")[1:], [rpt.LAPSED, rpt.RETURNED, rpt.CHANGED, rpt.WALK_IN])
         self.assertEqual(self.due["reminder"]["options"], rpt.REMINDER)
 
     def test_the_reminder_holds_no_item_so_no_message_can_name_one(self):
@@ -70,7 +70,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_apps_user_reads_the_retailers_records_and_writes_only_its_own(self):
         rights = {(r["doctype"], r["role"]): r["rights"] for r in self.m["role_rights"]}
         mine = {d for d, r in rights if r == rpt.INTEGRATION}
-        self.assertEqual(mine, {"POS Invoice", "POS Profile", "Customer", "Item", "System Settings"})
+        self.assertEqual(mine, {"POS Invoice", "POS Profile", "Warehouse", "Customer", "Item", "System Settings"})
         self.assertTrue(all(v == ["read"] for (d, r), v in rights.items() if r == rpt.INTEGRATION))
         self.assertTrue(all(v == ["select"] for (d, r), v in rights.items() if r == rpt.STAFF))
         staff = {p["role"]: p for p in self.types[rpt.REMINDER]["permissions"]}[rpt.STAFF]
