@@ -475,7 +475,7 @@ class Service:
             mine = [x for x in doc.get("lines") or [] if isinstance(x, dict)
                     and x.get("batch") in lots]            # a record naming none of the lots (hand-made) is not this one
             if mine:
-                waiting[r["store"]] = (r["name"], sum(x.get("qty") or 0 for x in mine), recall.visit_recorded(doc))
+                waiting[r["store"]] = (r["name"], sum(x.get("qty") or 0 for x in mine), recall.stage(doc))
         out = []
         for store, rows in sorted(per_store.items()):
             holds = sum(x["qty"] for x in rows)
@@ -483,7 +483,7 @@ class Service:
                 out.append((waiting[store][0], store, rows, False, waiting[store][1], holds, waiting[store][2]))
                 continue
             rec = door.create(dt, {"store": store, "notice": notice_name, "reason": "Recalled", "lines": rows})
-            out.append((rec.get("name") or "", store, rows, True, holds, holds, False))
+            out.append((rec.get("name") or "", store, rows, True, holds, holds, ""))
         return recall.prepare_answer(out, dt)
 
     # ── Make stock entry (on a disposal record whose visit is recorded) ──
@@ -547,11 +547,15 @@ class Service:
                 if isinstance(r, dict) and r.get("action") in recall.ACTIONS[1:]}
         shown = {s.get("batch_no") for s in stock if (batches.get(s.get("batch_no")) or {}).get("expiry_date")}
         # each lot's own selling price: engine data, whoever marked it down; never a price made for one customer or supplier
-        prices = _in(door, "Item Price", ["batch_no", "price_list", "price_list_rate", "currency", "valid_from", "valid_upto"],
+        prices = _in(door, "Item Price", ["batch_no", "price_list", "price_list_rate", "currency", "uom", "packing_unit",
+                                          "valid_from", "valid_upto"],
                      shown, [["selling", "=", 1], *recall.GENERAL], ["batch_no"])
         home, currency = self.home_list(door) if prices else (None, None)
+        unit = {r["name"]: r.get("stock_uom") for r in _in(door, "Item", ["name", "stock_uom"],
+                                                         {batches[r["batch_no"]].get("item") for r in prices})}
         rows, missing = recall.worklist([s for s in stock if s.get("batch_no") in batches], batches, items, store,
-                                        window, today, kept, recall.lot_prices(prices, today, home, currency))
+                                        window, today, kept, recall.lot_prices(
+                                            prices, today, home, currency, {b: unit.get(r.get("item")) for b, r in batches.items()}))
         lot_dt = recall.t("Recall Lot")     # a lot a recall names stays blocked: the pharmacist enters its date, never enables it
         recalled = {r.get("batch") for r in _in(door, recall.t("Recall Notice"), [f"`tab{lot_dt}`.batch"],
                                                 {m["batch"] for m in missing}, on=[lot_dt, "batch"])}
@@ -603,16 +607,35 @@ class Service:
         return recall.receipt_answer(recall.judge_receipt(fields, items, got, bl, settings, today), erp)
 
     def _witness_reads(self, door, settings: dict, lines: list):
-        """The lots of the lines (bundles and lots) and, under the schedule rule, each item's whole record."""
+        """The lots of the lines (bundles and lots) and, under the schedule rule, each item's schedule field alone."""
         bl = self.bundle_lots(door, [x.get(k) for x in lines for k in ("serial_and_batch_bundle",
                                                                         "current_serial_and_batch_bundle")])
         names = {x.get("batch_no") for x in lines} | {lot for v in bl.values() for lot in v}
         got = self.batches(door, names, ["expiry_date", "disabled"])
         docs = {}
         if (settings.get("witness_rule") or recall.NO_WITNESS) == recall.WITNESS[0]:
-            for code in sorted({x.get("item_code") for x in lines if x.get("item_code")}):
-                docs[code] = door.doc("Item", code)
+            docs = self.schedules(door, recall.schedule_field(settings), {x.get("item_code") for x in lines if x.get("item_code")})
         return bl, got, docs
+
+    def schedules(self, door, field: str, codes: set) -> dict:
+        """item → its schedule field and nothing else of its record (its costs, suppliers and customers' codes stay on the
+        site); ``{}`` for an item with no such field. iVendNext leaves a table, or a field it does not have, out of a list
+        read; a table's rows are asked for by their own two fields, which it refuses (417) where there is no such table."""
+        if not codes or not field.isidentifier():       # "a_table.its_column" would bring another field's values
+            return {}
+        docs = {r["name"]: {field: r[field]} if field in r else {} for r in _in(door, "Item", ["name", field], codes)}
+        if not codes <= set(docs):
+            raise TenantError("GET Item -> not every item may be read", 403)
+        if not any(docs.values()):
+            try:
+                rows = _in(door, "Item", ["name", f"{field}.schedule", f"{field}.effective_from"], codes)
+            except TenantError as e:
+                if e.code != 417:
+                    raise
+                return docs
+            for r in rows:                              # one row a schedule; an item with none comes once, blank
+                docs[r["name"]].setdefault(field, []).append({k: r.get(k) for k in ("schedule", "effective_from")})
+        return docs
 
     def check_disposal(self, door, ctx: dict) -> dict:
         fields = ctx["fields"]
@@ -626,7 +649,7 @@ class Service:
         today = recall.today_at(settings.get("hours_from_utc"), self.now)
         rec_name = fields.get(recall.f("disposal_record"))
         bl, got, docs = self._witness_reads(door, settings, lines)
-        record, used, locked = None, {}, True
+        record, used, locked, states = None, {}, True, set()
         if rec_name:
             try:
                 record = door.doc(recall.t("Disposal Record"), rec_name)
@@ -647,7 +670,8 @@ class Service:
             rule = door.rows("Retail Save Rule", ["name", "enabled", "mode", "states", "locked_fields", "bypass_roles"],
                              [["rule_name", "=", f"{recall.PREFIX} {recall.LOCK_RULE}"]])
             locked = any(recall.lock_holds(r) for r in rule)
-        problems = recall.judge_disposal(fields, docs, got, bl, record, settings, today, used, locked)
+            states = {s for r in rule for s in recall.lines(r.get("states"))}
+        problems = recall.judge_disposal(fields, docs, got, bl, record, settings, today, used, locked, states)
         if not erp:
             return recall.disposal_answer(problems)
         # the ERP connector's own entry (SAP's receipts and disposals arrive as stock entries, in the background): its
