@@ -26,6 +26,9 @@ K = "test_ask.AskTest."
 R = "test_data_requests.DataRequestTest."
 
 CANARIES = [
+    # 0.4.0: no code name on a screen
+    ("the side menu's heading is plain", M, '"PP CNS": "Consent",', "", T + "test_every_name_a_person_reads_is_plain_and_the_description_names_no_code"),
+    ("the description names no code", M, "The role Consent reader reads", "The role PP CNS Reader reads", T + "test_every_name_a_person_reads_is_plain_and_the_description_names_no_code"),
     # 0.3.0: each refusal says what to do next
     ("a checked request's refusal says what to do next", M,
      '"message": "Write how the identity was checked, then save. If you pressed Check identity, choose it again under Actions."\n',
