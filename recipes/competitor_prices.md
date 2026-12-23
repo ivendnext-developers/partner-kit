@@ -1,4 +1,4 @@
-# Competitor price checks on a handheld
+# Competitor prices on a handheld
 
 A chain's pricing team checks its competitors' shelf prices every week and wants an index against its own prices and margin. This recipe builds it as a page that opens under **Apps** on iVendNext Handheld, as the person signed in there, and in iVendNext Desk on any phone or PC: the checker picks the competitor, scans the item, sees the store's own price, types theirs and saves. Sample: [S80](../samples/s80_competitor_prices/README.md).
 
@@ -12,12 +12,12 @@ It changes no iVendNext Handheld screen: *Competitor prices* is the app's own pa
 
 **Who uses it:** price checkers (store clerks or head-office checkers) on the Handheld or a phone, weekly, in a competitor's store; the pricing team and store managers read the index in Desk.
 
-**Who needs a licence** for *Competitor price checks*: the app itself needs none. Its people: a Desk user for price checkers; from release 27.1.0 their handheld works too, no seat of their own. A Limited user cannot open it. A Desk user for the pricing team and store managers. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Competitor prices*: the app itself needs none. Its people: a Desk user for price checkers; from release 27.1.0 their handheld works too, no seat of their own. A Limited user cannot open it. A Desk user for the pricing team and store managers. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP CPC Pricing*, a separate user for the app, and the page in both places, and hands the service their secrets.
-2. **Give *PP CPC Pricing*** to the pricing team and the store managers who read the index. Anyone who checks needs a Handheld login, or a Desk login with any role the site already gives store staff (such as *Stock User*): the page needs no role of its own, but a user with no role at all is not let into Desk (*Not Permitted*). Each handheld signed in uses one handheld licence.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *Pricing* (*PP CPC Pricing*), a separate user for the app, and the page in both places, and hands the service their secrets.
+2. **Give the role *Pricing*** to the pricing team and the store managers who read the index. Anyone who checks needs a Handheld login, or a Desk login with any role the site already gives store staff (such as *Stock User*): the page needs no role of its own, but a user with no role at all is not let into Desk (*Not Permitted*). Each handheld signed in uses one handheld licence.
 3. **Add the competitors** once, for the whole chain, in *Competitor*.
 4. **On each handheld**, nothing (iVendNext release 27.1.0 or later): **Apps** on the Handheld's home lists *Competitor prices*.
 
@@ -33,11 +33,14 @@ The service works the check out at once:
 - **Our price** with `/api/method/ivendnext_mpos.api.v1.item_prices` (`pos_profile`, `items`): the till's own list price for the unit a tap rings, for the store's walk-in customer, with no pricing rule and no price row written. The store's till profile is an enabled POS Profile whose warehouse is the store. ⛔ Never send a `rate` to a pricer: given one, it may write a price row.
 - **The unit** the till rings: the item's Default Sales UoM when it is not weighed, not serial-numbered and in the item's own unit table, else its stock unit. Show it on the page, so the checker types their price for the same unit.
 - **Our cost:** the store's Bin `valuation_rate` for the item, else the item's, times the unit's conversion factor.
+- **The tax in the price:** take it out of both prices before you work a margin out, because the cost has none (`Service.tax` and `cpc.tax_in`, to copy into any app that works out a margin). The till takes the item's own tax rows, else its item group's, up the tree, else the store warehouse's `custom_item_tax_template`, over the rows of the POS Profile's tax template, and only the rows *included in the price*. Four rights, *Read* on Sales Taxes and Charges Template, Item Tax Template, Item Group and Warehouse; no sale and no customer is read. Where more than one answer is possible (the item's tax goes by the tax category of the sale, which a customer's address or a till's service mode can bring, or by its price), keep no margin and say why. A POS Profile that names no template is not a store without tax: a Tax Rule can bring one. Only when none of the company's templates puts its tax in the price is there none to take out.
 - The gap, the item index (ours ÷ theirs × 100) and both margins; and the ticks the index sums (*counted*, *dearer here*, *cheaper here*, *same price*, *no price of ours*), so a week's index is one grouped read.
 
 ![The page on a phone, on a demo site (release 26.12.0): the item found with our price for the unit, their price typed](../samples/s80_competitor_prices/screenshots/01_phone_check.png)
 
-The service works a check out once, when it arrives. A price a person changes by hand on a check in Desk is not worked out again: the check's gap and the index keep the price the page sent (a System Manager may change a check; the walk of 1.0.1 met it). Tell people to correct a check by making it again, or mark the figures read only in your copy.
+The service works a check out once, when it arrives, so make what was checked read only from then on (`read_only_depends_on: "eval:doc.worked_out"` on each field a person fills): a price changed by hand would leave the gap, the margins and the index on the old one. A correction is a new check, and the newest counts.
+
+Name the fields in every read. A record read whole brings everything on it: an item's suppliers and customers' own codes, a warehouse's address and phone. A table's rows come in a list read as `taxes.tax_rate as line_tax_rate`, one table a read. A site can leave out a field your role may not read and say nothing, so check that each field you decide by is in the answer.
 
 Of one week's checks of an item at a store against a competitor, keep only the newest (by when it was made) *In the index*: each save reads them all and keeps the newest, so two checkers saving at once settle on the same one.
 

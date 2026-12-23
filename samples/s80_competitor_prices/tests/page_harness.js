@@ -77,9 +77,10 @@ const done = () => (els.done ? els.done.children.map((li) => ({ cls: li.classNam
     out.focused = focused;
   } else if (opts.case === "resend") {
     $("unsent").hidden = true;
-    $("resend").click();
+    for (let i = 0; i < (opts.taps || 1); i++) if (!$("resend").disabled) $("resend").click();
     await new Promise((r) => setTimeout(r, 20));
     out.sent = sent.map((x) => x.body.key);
+    out.disabled = $("resend").disabled;
     out.unsent = Object.keys(P.unsentAll());
     out.all_kept = Object.keys(JSON.parse(kept["cpc:unsent"] || "{}"));
     out.note = $("note").hidden ? "" : $("note").textContent;

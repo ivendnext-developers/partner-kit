@@ -287,6 +287,206 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(written, {cpc.CHECK, cpc.INDEX})
 
 
+class MarginTest(unittest.TestCase):
+    """The margins are without the tax in the price, as the till charges it; where that is not known, there is none."""
+
+    def check(self, price="23", item="TEA", store=fs.STORE, setup=None, **more):
+        svc, shop, clock = service()
+        shop.head("VAT 15 - QC", ("VAT", 15, 1))
+        for till in ("Till 1", "Till 1b"):
+            shop.db["POS Profile"][till]["taxes_and_charges"] = "VAT 15 - QC"
+        shop.item("TEA", "Tea", "Nos", price=26.9, cost=17.93)
+        shop.prices[("Store 2 Prices", "TEA")] = 26.9
+        shop.put("Bin", "b2", item_code="TEA", warehouse=fs.STORE2, valuation_rate=17.93)
+        shop.item_tax("Zero", VAT=0)
+        shop.item_tax("Five", VAT=5)
+        if setup:
+            setup(shop)
+        t = opened(svc, clock, store=store)["t"]
+        self.assertEqual(save(svc, t, "k-m000000001", item=item, price=price, **more)[1]["state"], "saved")
+        self.svc, self.shop, self.clock = svc, shop, clock
+        return shop.checks()[0]
+
+    def both(self, c):
+        return c["our_margin"], c["margin_at_theirs"], c["margin_known"]
+
+    def none(self, c, why):
+        self.assertEqual((self.both(c), c["note"]), ((None, None, 0), f"No margin worked out: {why}."))
+        self.assertEqual((c["gap"], c["counted"], c["cost"]), (-3.9, 1, 17.93))          # the gap and the index stay
+
+    def test_a_tax_in_the_price_is_taken_out_of_both(self):
+        c = self.check()                               # 26.90 is 23.39 without 15%: the listed version said 33.35%
+        self.assertEqual(self.both(c), (23.35, 10.35, 1))
+        self.assertEqual(c["note"], "The margins are without the 15% tax in the price.")
+
+    def test_the_items_own_tax_then_its_groups_then_the_stores_warehouse(self):
+        def zero(shop): shop.db["Item"]["TEA"]["taxes"] = [{"item_tax_template": "Zero"}]  # noqa: E704
+        def group(shop): shop.db["Item Group"]["All Item Groups"]["taxes"] = [{"item_tax_template": "Five"}]  # noqa: E704
+        def house(shop): shop.db["Warehouse"][fs.STORE]["custom_item_tax_template"] = "Zero"  # noqa: E704
+        self.assertEqual(self.both(self.check(setup=zero)), (33.35, 22.04, 1))
+        self.assertEqual(self.shop.checks()[0]["note"], "")
+        self.assertEqual(self.both(self.check(setup=group)), (30.01, 18.15, 1))
+        self.assertEqual(self.both(self.check(setup=house)), (33.35, 22.04, 1))
+        self.assertEqual(self.both(self.check(setup=lambda s: (group(s), house(s))))[0], 30.01)
+        self.assertEqual(self.both(self.check(setup=lambda s: (zero(s), group(s))))[0], 33.35)
+
+    def test_each_store_by_its_own_template_and_a_tax_added_on_top_is_not_in_the_price(self):
+        self.assertEqual(self.both(self.check(store=fs.STORE2)), (33.35, 22.04, 1))      # Store 2 adds its tax
+
+    def test_the_row_iVendNext_picks(self):
+        rows = lambda *r: (lambda shop: shop.db["Item"]["TEA"].update(taxes=list(r)))    # noqa: E731
+        five, zero = {"item_tax_template": "Five"}, {"item_tax_template": "Zero"}
+        for want, r in ((30.01, (zero, dict(five, valid_from="2026-12-01"))), (33.35, (zero, dict(five, valid_from="2026-12-15"))),
+                        (30.01, (zero, dict(five, custom_warehouse=fs.STORE))), (33.35, (zero, dict(five, custom_warehouse=fs.STORE2)))):
+            self.assertEqual(self.check(setup=rows(*r))["our_margin"], want, r)
+        off = lambda shop: (rows(zero)(shop), shop.db["Item Tax Template"]["Zero"].update(disabled=1))    # noqa: E731
+        self.assertEqual(self.check(setup=off)["our_margin"], 23.35)
+        other = lambda shop: (rows(zero)(shop), shop.db["Item Tax Template"]["Zero"].update(company="Another"))   # noqa: E731
+        self.assertEqual(self.check(setup=other)["our_margin"], 23.35)
+
+    def test_a_tax_not_known_for_sure_gives_no_margin_and_says_why(self):
+        rows = lambda *r: (lambda shop: shop.db["Item"]["TEA"].update(taxes=list(r)))    # noqa: E731
+        five = {"item_tax_template": "Five"}
+        self.none(self.check(setup=rows(dict(five, tax_category="Exempt"))), "the item's tax goes by the tax category of the sale")
+        self.none(self.check(setup=rows(dict(five, minimum_net_rate=0, maximum_net_rate=26))), "the item's tax goes by its price")
+        def till(**v): return lambda shop: [shop.db["POS Profile"][n].update(v) for n in ("Till 1", "Till 1b")]  # noqa: E704
+        mode = lambda s: (rows({"item_tax_template": "Zero", "tax_category": "Take away"})(s), till(    # noqa: E731
+            tax_category="Eat in", custom_mpos_service_modes=[{"tax_category": "Take away"}])(s))
+        self.none(self.check(setup=mode), "the item's tax goes by the tax category of the sale")
+        self.none(self.check(setup=till(taxes_and_charges=None)), "the store's till profile names no tax template")
+        self.none(self.check(setup=lambda s: s.db["POS Profile"]["Till 1b"].update(taxes_and_charges="Added on top - QC")),
+                  "the store's tills are taxed differently")
+        self.none(self.check(setup=lambda s: s.head("VAT 15 - QC", ("VAT", 15, 1), charge_type="On Previous Row Total")),
+                  "a tax in the price is worked out on another tax")
+        self.none(self.check(setup=lambda s: (s.item_tax("Levy", Levy=5), rows({"item_tax_template": "Levy"})(s))),
+                  "the item's tax is not among the store's own taxes")
+
+    def test_a_till_with_no_template_where_no_template_puts_tax_in_the_price(self):
+        def bare(s):                                    # a US chain: a Tax Rule brings a template, each adds its tax on top
+            s.db["Sales Taxes and Charges Template"].pop("VAT 15 - QC")
+            for n in ("Till 1", "Till 1b"):
+                s.db["POS Profile"][n]["taxes_and_charges"] = None
+        self.assertEqual((self.both(self.check(setup=bare)), self.shop.checks()[0]["note"]), ((33.35, 22.04, 1), ""))
+        self.none(self.check(setup=lambda s: (bare(s), s.db["Item"]["TEA"].update(taxes=[{"item_tax_template": "Five"}]))),
+                  "the item's tax is not among the store's own taxes")
+
+    def test_a_tax_that_does_not_apply_a_price_band_and_a_disabled_default(self):
+        rows = lambda *r: (lambda shop: shop.db["Item"]["TEA"].update(taxes=list(r)))    # noqa: E731
+        self.assertEqual(self.check(setup=lambda s: (s.item_tax("NA", VAT=None), rows({"item_tax_template": "NA"})(s)))["our_margin"], 33.35)
+        band = rows({"item_tax_template": "Zero"}, {"item_tax_template": "Five", "maximum_net_rate": 100})     # the band's row first
+        self.assertEqual(self.check(setup=band)["our_margin"], 30.01)
+        off = lambda s: (s.db["Item Tax Template"]["Zero"].update(disabled=1), s.db["Warehouse"][fs.STORE].update(custom_item_tax_template="Zero"))    # noqa: E731
+        self.assertEqual(self.check(setup=off)["our_margin"], 33.35)       # the till asks nothing of a warehouse's default
+
+    def test_not_stocked_there_and_no_price_of_ours(self):
+        c = self.check(price="", not_stocked=1)
+        self.assertEqual((c["our_margin"], c["margin_at_theirs"], c["margin_known"]), (23.35, None, 1))
+        c = self.check(setup=lambda s: s.prices.pop(("Standard Selling", "TEA")))
+        self.assertEqual((c["our_margin"], c["margin_at_theirs"], c["margin_known"]), (None, 10.35, 1))
+
+    def test_a_cache_that_fills_and_clears_never_takes_the_tills_away(self):
+        most, app.CACHE_MAX = app.CACHE_MAX, 1
+        try:
+            self.assertEqual(self.both(self.check()), (23.35, 10.35, 1))
+        finally:
+            app.CACHE_MAX = most
+
+    def test_a_category_that_changes_nothing_and_the_profiles_own_category_still_give_a_margin(self):
+        same = lambda s: (s.item_tax("Fifteen", VAT=15), s.db["Item"]["TEA"].update(    # noqa: E731
+            taxes=[{"item_tax_template": "Fifteen", "tax_category": "Out of state"}]))
+        self.assertEqual(self.check(setup=same)["our_margin"], 23.35)
+        own = lambda s: ([s.db["POS Profile"][n].update(tax_category="Zone") for n in ("Till 1", "Till 1b")],    # noqa: E731
+                         s.db["Item"]["TEA"].update(taxes=[{"item_tax_template": "Zero", "tax_category": "Zone"}, {"item_tax_template": "Five"}]))
+        self.assertEqual(self.check(setup=own)["our_margin"], 33.35)
+
+    def test_a_site_that_refuses_a_tax_field_gets_no_margin(self):
+        svc_rows = fs.Shop.rows
+        def rows(shop, doctype, *a, **k):
+            if doctype == "Item Tax Template":
+                raise app.TenantError("GET Item Tax Template -> HTTP 417", 417, "DataError")
+            return svc_rows(shop, doctype, *a, **k)
+        fs.Shop.rows = rows
+        try:
+            self.none(self.check(setup=lambda s: s.db["Item"]["TEA"].update(taxes=[{"item_tax_template": "Five"}])), app.NO_TAX_READ)
+        finally:
+            fs.Shop.rows = svc_rows
+
+    def test_a_site_not_updated_yet_gets_no_margin_and_everything_else(self):
+        for dt in app.TAX_READS:
+            self.none(self.check(setup=lambda s: s.refused.add(dt)
+                                 or s.db["Item"]["TEA"].update(taxes=[{"item_tax_template": "Five"}])), app.NO_TAX_READ)
+
+    def test_only_the_fields_used_are_asked_for(self):
+        self.check(setup=lambda s: s.db["Warehouse"][fs.STORE].update(phone_no="020 555", address_line_1="1 High St"))
+        self.assertEqual(self.shop.asked["Warehouse"], {"name", "custom_item_tax_template"})      # never its address or phone
+        self.assertEqual(self.shop.asked["Item"], {"name", "item_name", "stock_uom", "sales_uom", "has_serial_no", "custom_is_weighted_item", "item_group", "valuation_rate", "uoms.idx", "uoms.uom", "uoms.conversion_factor", "taxes.idx",
+                                                   *(f"taxes.{c}" for c in app.OWN_TAX)})
+        self.assertFalse([c for c in self.shop.calls if c[0] == "doc" and c[1] != "System Settings"])
+
+    def test_tax_rows_left_out_without_a_word_are_not_read_as_no_tax(self):
+        self.none(self.check(setup=lambda s: s.silent.add("Item Group")), app.NO_TAX_READ)
+
+    def test_no_cost_no_margin_and_no_words_on_tax(self):
+        c = self.check(setup=lambda s: s.db["Bin"].pop(f"bin-TEA-{fs.STORE}"))
+        self.assertEqual((self.both(c), c["note"]), ((None, None, 0), ""))
+
+    def test_a_lost_tax_read_keeps_the_check_on_the_device(self):
+        self.check()
+        t = opened(self.svc, self.clock)["t"]
+        self.clock.move(seconds=app.KEEP_S + 1)
+        self.shop.fail[("rows", "Warehouse")] = "lose"
+        self.assertEqual(save(self.svc, t, "k-m000000002", item="TEA", price="23")[0], 503)
+        self.assertEqual(len(self.shop.checks()), 1)
+
+    def test_the_pass_works_an_earlier_versions_margins_out_again_once(self):
+        c = self.check()
+        c.update(our_margin=33.35, margin_at_theirs=22.04, margin_known=0, note="")      # as 0.1.0 left it
+        kept = {k: c[k] for k in ("our_price", "their_price", "gap", "item_index", "in_index", "their_counted")}
+        self.shop.lacks.add("margin_known")                                              # the site before its update
+        self.assertEqual(self.svc.pass_all()[fs.SITE]["margins_again"], 0)
+        self.shop.lacks.clear()
+        self.assertEqual(self.svc.pass_all()[fs.SITE]["margins_again"], 1)
+        self.assertEqual(self.both(self.shop.checks()[0]), (23.35, 10.35, 1))
+        self.assertEqual({k: self.shop.checks()[0][k] for k in kept}, kept)
+        self.assertEqual(self.shop.checks()[0]["note"], "The margins are without the 15% tax in the price.")
+        self.assertEqual(self.svc.pass_all()[fs.SITE]["margins_again"], 0)
+
+    def test_an_earlier_check_takes_the_tax_of_its_day_and_keeps_its_note(self):
+        c = self.check()
+        c.update(our_margin=33.35, margin_at_theirs=22.04, margin_known=0, note=cpc.LATE_PRICE)
+        self.shop.db["Item"]["TEA"]["taxes"] = [{"item_tax_template": "Five", "valid_from": "2026-12-15"}]     # from tomorrow
+        self.clock.move(days=2)
+        self.svc.pass_all()
+        self.assertEqual((c["our_margin"], c["note"]), (23.35, cpc.LATE_PRICE + " The margins are without the 15% tax in the price."))
+
+    def test_a_check_saved_before_the_update_gets_its_margin_after_it(self):
+        self.none(self.check(setup=lambda s: s.refused.add("Warehouse")), app.NO_TAX_READ)
+        before = len(self.shop.calls)
+        self.assertEqual(self.svc.pass_all()[fs.SITE]["margins_again"], 0)                 # still refused: nothing written
+        self.assertFalse([c for c in self.shop.calls[before:] if c[:2] == ("update", cpc.CHECK)])
+        self.shop.refused.clear()
+        self.svc.pass_all()
+        c = self.shop.checks()[0]
+        self.assertEqual((self.both(c), c["note"]), ((23.35, 10.35, 1), "The margins are without the 15% tax in the price."))
+
+    def test_a_long_feed_leaves_time_for_the_other_retailers(self):
+        self.check()
+        for n in range(2, 402):
+            self.shop.put(cpc.CHECK, f"CPC-{n:07d}", store=fs.STORE, competitor="ValueStore", item="BREAD", their_price=50,
+                          source="Online", checked_at="2026-12-14 07:00:00", worked_out=0, their_promotion=0, not_stocked=0)
+        self.shop.hooks[("update", cpc.CHECK)] = lambda: self.clock.move(seconds=800)
+        self.assertEqual(self.svc.pass_all(900)[fs.SITE]["worked_out"], app.WORK_MAX)       # one round, then the index
+
+    def test_an_earlier_check_changed_meanwhile_waits_for_the_next_pass(self):
+        c = self.check()
+        c.update(our_margin=33.35, margin_known=0)
+        self.shop.hooks[("update", cpc.CHECK)] = lambda: c.update(modified=self.shop.stamp())
+        self.svc.pass_all()
+        self.assertEqual(c["our_margin"], 33.35)
+        self.svc.pass_all()
+        self.assertEqual(c["our_margin"], 23.35)
+
+
 class PassTest(unittest.TestCase):
     def week(self):
         svc, shop, clock = service()

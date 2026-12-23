@@ -70,7 +70,7 @@ The app never changes a list after it makes it.
 
 - A promotion is the till's, so it is not on the label.
 - A store with no label format, because the site has several and the store has none set, gets no list: check its format first.
-- A change to a price made for a store's own walk-in customer, or on that customer's own price list, makes no list by itself (nor does an update from 26.12.0 to 27.1.0, or a new **Cash Customer**: print that store's labels again), and in a unit other than the one a tap rings the label carries the general price.
+- A change to a price made for a store's own walk-in customer, or on that customer's own price list, makes no list by itself (nor does an update from 26.12.0 to 27.1.0, or a new **Cash Customer**: print that store's labels at its till), and in a unit other than the one a tap rings the label carries the general price.
 - An item sold in a pack that has no price of its own (the till rings the unit price times its size) is listed in its unit when the unit price changes, not in its pack: print the pack's label at the till.
 - A wrong price taken back more than seven days after its label was listed makes no list, and an item left with no price at all gets no label. With Selling Settings' fallback to the default list on, a change on the default list reaches only stores whose own list prices the item.
 - Where a store's price list is in another currency than its till, 26.12.0 answers the list's figure as it stands: print that store's labels at its till. From 27.1.0 the answer is in the till's currency.
