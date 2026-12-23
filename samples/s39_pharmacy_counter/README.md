@@ -91,7 +91,7 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 - **A medicine that needs a named customer no longer goes to nobody.** Up to 1.3.2 the check knew the walk-in customer from the POS Profiles and the app's settings alone, but the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, a medicine with a cap per patient was sold to nobody, and the next anonymous shopper was told that *the patient has reached the limit*. Both now read *needs a named customer, not a walk-in sale.* A medicine sold to nobody before is taken back as before.
 - **The app's role reads Warehouse** (one field, asked for by name). That is a new right, so the retailer agrees to it once, at the update. Until then the check works as before.
-- The app has a new name: it was *Pharmacy counter rules*. Its id, its address and its record types stay, the left menu is headed *Pharmacy counter*, and the services keep their earlier names: a changed name is a changed service, which an update switches off until an administrator allows it again.
+- The app has a new name: it was *Pharmacy counter rules*. Its id, its address and its record types stay, the left menu is headed *Pharmacy counter*, and the services keep their earlier names, so the update changes none of the retailer's checks.
 - Its manifest is now 0.4.0. **Updating to 0.4.0:** every check you had switched on stays on. In a copy, take `rxrules.py` and `service/app.py` again and add the right to your manifest.
 
 ### 1.3.2
