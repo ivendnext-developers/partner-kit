@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """S73's canaries: each test that guards what is left to hand over, the stock items only, a line followed once, why a
 line closes, the till's sales not yet booked, the oldest order first, a line first seen with stock never announced, a
-told line kept, only what changed written, the reads' filters, a refused line and the library copy's prefix, must go RED
+told line kept, only what changed written, what the tills and other orders hold, a refused line, a step the retailer
+added and the library copy's prefix, must go RED
 when that check is removed. For each mutation this copies the sample (and the kit folders it uses) to a temporary
 folder, runs the one test named on the unmutated copy (it must pass, else BROKEN), applies ONE change (the anchor must
 match exactly once, and a Python mutant must compile), runs the test again, and reports RED (the test caught it) or
@@ -49,18 +50,38 @@ CANARIES = [
      RU + "PlanTest.test_only_what_changed_is_written"),
     ("the store's person follows the store", R, '        if (before.get("tell") or "") != tell:', "        if False:",
      RU + "PlanTest.test_only_what_changed_is_written"),
-    ("the stock read leaves out the order rows", S, '            ["POS Invoice Item", "transaction_mode", "!=", "Order"]]), items)', "            ]), items)",
-     T + "PassTest.test_the_stock_read_leaves_out_the_order_rows_and_merged_sales"),
     ("the first pass reads ninety days", S, "                days=wfs.FIRST_DAYS)", "                days=1)",
      T + "PassTest.test_the_first_pass_reads_ninety_days_and_later_ones_from_the_newest_order"),
     ("the next pass reads from the newest order", S, '        day = str((newest[0] or {}).get("ordered_on") or "")[:10] if newest else ""',
      '        day = ""', T + "PassTest.test_the_first_pass_reads_ninety_days_and_later_ones_from_the_newest_order"),
     ("other orders' holds are not offered", R, '        others = max(0.0, num(b.get("reserved_qty")) - ours.get(k, 0.0))', "        others = 0.0",
      RU + "StockTest.test_units_another_order_holds_are_not_offered_but_our_own_are"),
-    ("a sale for later delivery is held", S, '                ["POS Invoice Item", "transaction_mode", "=", "FulFillment"],',
-     '                ["POS Invoice Item", "transaction_mode", "=", "Nothing"],', T + "PassTest.test_a_sale_for_later_delivery_and_a_web_orders_hold_keep_it_waiting"),
-    ("a closed line is never made again", S, '            lambda b: door.rows(wfs.LINE, ["order_line"], [["sales_order", "in", b]]), new_orders)}',
-     "            lambda b: [], new_orders)}",
+    ('a sale for later delivery is held', S, 'return [lines(not_booked), lines(to_collect), parts',
+     'return [lines(not_booked), parts', T + "PassTest.test_a_sale_for_later_delivery_and_a_web_orders_hold_keep_it_waiting"),
+    ('the parts of a set to be collected are held', S, 'parts(not_booked), parts(to_collect)]',
+     'parts(not_booked)]', T + "PassTest.test_the_parts_of_a_set_paid_for_and_to_be_collected_are_another_customers"),
+    ("the till's reads are S35's", S, '["transaction_mode", "!=", "Delivery"]]\n',
+     '["transaction_mode", "!=", "Delivery"] ]\n', T + "PassTest.test_the_tills_reads_are_s35s_word_for_word"),
+    ('a line just collected holds nothing', S, 'self.stock(door, wfs.standing(lines, so))',
+     'self.stock(door, lines)', T + "PassTest.test_an_order_just_collected_frees_no_unit_another_order_holds"),
+    ('a line in part collected holds what is left', R, '    return [dict(ln, qty=to_deliver(so[ln["sales_order"]]["lines"][ln["order_line"]]))\n',
+     '    return [dict(ln)\n', T + "PassTest.test_part_of_a_line_collected_frees_no_unit_another_order_holds"),
+    ("an order on hold takes no part", R, ' and so[ln["sales_order"]]["status"] != "On Hold"]', "]",
+     T + "PassTest.test_an_order_on_hold_takes_no_unit_and_hides_no_other_orders_hold"),
+    ('a list of names is cut by its length', S, '        if part and len(urllib.parse.quote_plus(json.dumps(part + [n]))) > URL_PART:',
+     '        if False:', T + "AddressTest.test_a_chain_of_150_stores_and_long_item_codes"),
+    ("a chain's stores are not named in the address", S, '        few = stores if len(_chunks(stores)) == 1 else None',
+     '        few = stores', T + "AddressTest.test_a_chain_of_150_stores_and_long_item_codes"),
+    ('a line in a state the retailer added is open', S, ', ["closed_why", "is", "not set"]]}',
+     ']}', "test_retailer_steps.RetailerStepsTest.test_a_line_waiting_at_the_added_step_is_left_there_and_made_once"),
+    ('a closed line moved on is finished', S, ', ["closed_why", "is", "not set"]]}',
+     ', ["name", "is", "set"]]}', "test_retailer_steps.RetailerStepsTest.test_a_closed_line_moved_on_stays_finished"),
+    ('a line sent back forgets its old reason', R, '            change["closed_why"] = None',
+     '            pass', "test_retailer_steps.RetailerStepsTest.test_a_closed_line_sent_back_to_the_first_state_is_followed_again"),
+    ('the list leaves out a line moved on after Closed', "manifest.json", '     "closed_why",\n     "is",',
+     '     "name",\n     "is",', M + "ManifestTest.test_0_2_0_open_orders_leaves_out_the_closed_lines"),
+    ("a closed line is never made again", S, '            lambda b: door.rows(wfs.LINE, ["order_line"], [["sales_order", "in", b]]),         # order line never twice',
+     "            lambda b: [],",
      T + "PassTest.test_a_closed_line_is_never_made_again"),
     ("the oldest order is followed first", R, '    for inv in sorted(invoices, key=lambda i: (str(i.get("posting_date") or ""), str(i.get("name") or ""))):',
      "    for inv in invoices:", RU + "NewLinesTest.test_the_oldest_order_is_followed_first"),
@@ -97,6 +118,8 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
         shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "screenshots"))
         for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
             shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
+        near = os.path.join("samples", "s35_call_centre_orders", "service")       # the tills' reads are compared with S35's
+        shutil.copytree(os.path.join(kit, near), os.path.join(tmp, "r", near), ignore=shutil.ignore_patterns("__pycache__"))
         base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
                               capture_output=True, text=True, timeout=120)
         if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing

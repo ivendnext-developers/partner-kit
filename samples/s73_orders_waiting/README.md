@@ -1,8 +1,8 @@
-# S73: Customer orders waiting for stock (`pp_wfs`)
+# S73: Customer back orders (`pp_wfs`)
 
 This app tells a store when an item a customer ordered at the iVendNext POS is in stock, so staff can call them. The cashier takes the order at the till as today, in Order mode with its deposit; nothing changes at the counter. When the goods come in, by a receipt, a transfer or a count, the store's person gets an e-mail naming the customer and the item, and the line shows on one Desk list until the customer collects.
 
-Every quarter of an hour the app's service follows the orders taken at the till and keeps one *Waiting line* per undelivered line, at the store that hands it over (with an order filled by another store, that store). The lines move by a workflow the retailer can change in the Workflow Builder:
+Every quarter of an hour the app's service follows the orders taken at the till and keeps one **Customer back order** per undelivered line, at the store that hands it over (with an order filled by another store, that store). The lines move by a workflow, and its steps are the retailer's to change:
 
 | State | When |
 |---|---|
@@ -12,13 +12,13 @@ Every quarter of an hour the app's service follows the orders taken at the till 
 | **Stock was there** | the store had the units when the order was first seen: nobody is told (the customer knew) |
 | **Closed** | the order line was delivered, cancelled or its order closed (*Closed because* says which) |
 
-Only the service moves a line between *Waiting*, *In stock*, *Stock was there* and *Closed*. Staff take one step, *Customer told*. The workspace **Customer orders waiting** opens **Open customer orders**, every line not yet closed, oldest order first.
+Only the service moves a line between *Waiting*, *In stock*, *Stock was there* and *Closed*. Staff take one step, *Customer told*. The workspace **Customer back orders** opens **Open customer orders**, every line not yet closed, oldest order first.
 
 ![Open customer orders on a demo site (release 26.12.0, 0.2.0): a line In stock for a customer, 2 units still to hand over at the store](screenshots/01_list.png)
 
 ![A line In stock: the customer, the phone the till keeps for them, the order, where it was taken and the store that hands it over](screenshots/02_line.png)
 
-Older orders take the units first. A line *In stock* goes back to *Waiting* if the units are sold before the call, and is announced again when they come in. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked in a day's close, its sales for later delivery not yet delivered and the parts of sets sold), less what other orders, from the web or Desk, hold there. The line shows the customer's name and the phone the till keeps (else their mobile): the retailer's site fetches them, and the service never reads them.
+Older orders take the units first. A line *In stock* goes back to *Waiting* if the units are sold before the call, and is announced again when they come in. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked in a day's close, and less what is paid for and not collected yet, a set's parts among them), less what other orders, from the web or Desk, hold there. The line shows the customer's name and the phone the till keeps (else their mobile): the retailer's site fetches them, and the service never reads them.
 
 **Industries:** Electronics and phones, Fashion and footwear
 
@@ -36,7 +36,7 @@ What a partner usually changes:
 
 - **The rules:** `wfs.py`: which lines are followed (`new_lines`), when a line closes (`closing`), the stock a store has (`available`) and the order the units go in (`covered`).
 - **Who is told, and how:** the notification in `manifest.json` (an e-mail to each store's *Customer orders: tell*). A message to the customer is the retailer's own notification on the line, after their consent rules.
-- **The steps:** the workflow in `manifest.json`; a partner adds a *Put aside* state or a second call.
+- **The steps:** the workflow in `manifest.json`; a partner adds a *Put aside* state or a second call. The retailer can do the same on their own site: [Change the steps](../../recipes/orders_waiting.md#change-the-steps).
 - **The names:** the record type in `manifest.json`; `WFS_PREFIX` names it for the service.
 
 More: the [recipe](../../recipes/orders_waiting.md).
@@ -49,9 +49,9 @@ More: the [recipe](../../recipes/orders_waiting.md).
 
    ![A store's warehouse with Customer orders: tell set](screenshots/03_tell.png)
 
-2. The role **PP WFS Staff** for the people who read the list and take *Customer told*. A user permission on their own store shows them only their store's lines.
+2. The role **Staff** (*PP WFS Staff*) for the people who read the list and take *Customer told*. A user permission on their own store shows them only their store's lines.
 3. For orders a customer collects: a **Fulfillment Plan** whose **Delivery Mode** is *Store Pickup* (the cashier picks it under **Change plan** on the order screen), and an address on the customer's record: on release 26.12.0 the till books the order with the customer's own address and refuses one for a customer with none (*Billing Address does not belong to …*), so the cashier adds the customer's address first. The e-mail goes out through the site's outgoing e-mail account; with none, it waits in the Email Queue.
-4. Open the workspace **Customer orders waiting**, then **Open customer orders** (or **Every line** there, closed ones included: the record type *PP WFS Waiting Line*, named **Customer order waiting**). The first pass runs within 15 minutes of install and follows every order still open from the last 90 days: one that has its stock already reads *Stock was there*, and nobody is e-mailed for it. On that first day, check the *Stock was there* lines once: some customers' goods may have come in since they ordered, and they are still to be called.
+4. Open the workspace **Customer back orders**, then **Open customer orders** (or **Every line** there, closed ones included: the record type *PP WFS Waiting Line*, named **Customer back order**). The first pass runs within 15 minutes of install and follows every order still open from the last 90 days: one that has its stock already reads *Stock was there*, and nobody is e-mailed for it. On that first day, check the *Stock was there* lines once: some customers' goods may have come in since they ordered, and they are still to be called.
 
 What the app's role may do, and no more:
 
@@ -81,11 +81,11 @@ The tests: `python3 -m unittest discover -s samples/s73_orders_waiting/tests -p 
 
 - It does not hold the units for the customer: the e-mail says to put the item aside when calling. A walk-in may buy them first; the line then goes back to *Waiting*.
 - Orders taken in iVendNext Desk or on a web store are not followed. The units they hold are not offered to till orders.
-- A set sold for later delivery is counted by its own line, not by its parts, after the day's close.
 - An order closed and then re-opened is not followed again.
 - A set (a product bundle) and a service item are not followed: a set has no stock of its own.
 - It does not message the customer. The retailer's own notification on the line can, after their consent rules.
 - The store's person needs a Desk login to open the line from the e-mail.
+- Goods that arrive between the order and the app's first look at it, within a quarter of an hour, read *Stock was there*, and nobody is told.
 - A line is told when it comes in stock, not on a date: an order for a later day is announced when its stock arrives.
 
 ## Make it your own
@@ -93,6 +93,16 @@ The tests: `python3 -m unittest discover -s samples/s73_orders_waiting/tests -p 
 The app's prefix is a setting (`WFS_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The service makes each line from the order again, so a copy moves no records: its first pass follows every order still open from the last 90 days.
 
 ## Versions
+
+### 0.3.0
+
+- **An order is no longer called ready with another customer's goods.** Two causes, both since 0.1.0, both an e-mail to the store about units that are not free:
+  - the parts of a set that is paid for and to be collected read as free stock once its sale was booked. The service now reads what the tills hold with S35's `held_by_tills`, word for word;
+  - a unit that a web or Desk order held read as free in the pass after a till order for the same item was collected, and for as long as one was *On Hold* (iVendNext reserves nothing for it). Only the lines still to hand over count now (`wfs.standing`), and a line whose order is on hold stays where it is until the hold is lifted.
+- **A step the retailer adds to the workflow.** A line in a state that the app does not know fell out of its sight: it never closed, and the site refused a second line for it at every pass. It is now open, with its units and its place, until the app closes it; a closed line moved on to a state after *Closed* stays finished, and **Open customer orders** leaves it out. How to add a step: the [recipe](../../recipes/orders_waiting.md#change-the-steps).
+- **A chain with many stores.** One read named every store with a waiting line, and a site refuses an address over 4,094 bytes: with lines at some 70 stores or more, no line moved. Names are now cut by their length, and a long list of stores is not named at all.
+- The app is now called *Customer back orders*, its record type *Customer back order* and its role *Staff*. The workflow did not change, so an update keeps the retailer's own steps. No new right.
+- All but the names and the list's filter are in the service: deploy it, and a site on an earlier version is right too.
 
 ### 0.2.0
 
