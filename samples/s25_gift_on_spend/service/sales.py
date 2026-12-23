@@ -4,7 +4,7 @@ brings the customer's phone, e-mail and address with it, and an item its cost, i
 An order is counted by its INVOICES. A till order sells nothing yet; when its goods leave, the shop makes a Sales Invoice for them
 (``is_consolidated`` 0: the till's hand-over makes it at once, the back office or a Handheld when it bills the delivery). So an
 order's spend is, over all its submitted invoices, what they come to less what is still owed on them, less what was paid with
-stored value, less its tender discount, less what was brought back to the till; a credit note made in Desk is an invoice below
+stored value (on the order, at a hand-over, or by a payment of its own), less what was brought back to the till; a credit note made in Desk is an invoice below
 zero. An order that waits, or is canceled, has no invoice and earns nothing. Its card belongs to the order as FIRST booked: a
 change books a new order beside the old one, and both name the same Sales Order. Needs *Read* on Sales Invoice (the update to
 1.3.0); no customer's detail is asked of an invoice.
@@ -19,6 +19,7 @@ import gcs
 from gcs import D
 
 SALE, INVOICE, ORDER, HAND_OVER = "POS Invoice", "Sales Invoice", "Order", "Delivery"
+PAYMENT = "AR-SO"           # money taken on an order or a layaway by itself: a till document with no goods, naming the same Sales Order
 SO = "custom_sale_order_reference_number"
 HEAD = ("name", "creation", "docstatus", "is_return", "return_against", "transaction_mode", "currency", "customer", "customer_name",
         "customer_group", "grand_total", "outstanding_amount", "loyalty_amount", "conversion_rate", "custom_tender_discount_amount",
@@ -45,10 +46,10 @@ def read_sale(t, name: str) -> dict | None:
 
 
 def order_of(t, doc: dict | None) -> str:
-    """The Sales Order behind a till order, its hand-over, or a return of either; "" for any other sale."""
+    """The Sales Order behind a till order, its hand-over, a payment on it, or a return of either; "" for any other sale."""
     if doc and int(doc.get("is_return") or 0) and doc.get("return_against"):
         doc = t.row(SALE, doc["return_against"], ["transaction_mode", SO])
-    return (doc.get(SO) or "") if doc and doc.get("transaction_mode") in (ORDER, HAND_OVER) else ""
+    return (doc.get(SO) or "") if doc and doc.get("transaction_mode") in (ORDER, HAND_OVER, PAYMENT) else ""
 
 
 def billed_since(t, day: str, first_day: str) -> list[str]:
@@ -63,10 +64,12 @@ def orders(t, sales_orders) -> dict:
     Order that no till order names is left out."""
     out, of = {}, {}
     for some in parts(sales_orders):
-        for o in t.list(SALE, [[SO, "in", some], ["transaction_mode", "=", ORDER], ["docstatus", "=", 1], ["is_return", "=", 0]], HEAD,
+        for o in t.list(SALE, [[SO, "in", some], ["transaction_mode", "in", [ORDER, PAYMENT]], ["docstatus", "=", 1], ["is_return", "=", 0]], HEAD,
                         order_by="creation asc"):
-            out.setdefault(o[SO], {"first": o, "spend": D(0)})["last"] = o
             of[o["name"]] = o[SO]
+            if o["transaction_mode"] == ORDER:
+                out.setdefault(o[SO], {"first": o, "spend": D(0)})["last"] = o
+    of = {name: so for name, so in of.items() if so in out}
     for doc in [d for some in parts(of) for d in t.list(SALE, [["custom_deliver_against", "in", some], ["docstatus", "=", 1],
                                                                ["is_return", "=", 0]], ["name", "custom_deliver_against"])]:
         of[doc["name"]] = of[doc["custom_deliver_against"]]
@@ -86,8 +89,8 @@ def orders(t, sales_orders) -> dict:
             if ln["so"] in out and net and ln["mode"] not in gcs.GIFT_CARD_LINES:
                 out[ln["so"]]["spend"] += worth * D(ln["net"]) / net
     for some in parts(of):
-        for d in t.list(SALE, [["name", "in", some]], ["name", "custom_tender_discount_amount", "loyalty_amount"]):
-            out[of[d["name"]]]["spend"] -= max(D(d["custom_tender_discount_amount"]), D(0)) + D(d["loyalty_amount"])
+        for d in t.list(SALE, [["name", "in", some]], ["name", "loyalty_amount"]):
+            out[of[d["name"]]]["spend"] -= D(d["loyalty_amount"])
         for p in t.list(SALE, [["name", "in", some]], ["name", "payments.type as type", "payments.amount as amount"]):
             if p["type"] in gcs.NO_EARN_TENDERS:
                 out[of[p["name"]]]["spend"] -= max(D(p["amount"]), D(0))

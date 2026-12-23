@@ -121,12 +121,13 @@ def kept(net, threshold, issued: int) -> int:
     return min(int(max(D(net), Decimal(0)) // t), issued) if t > 0 else 0
 
 
-def cards_for(amount, s: Settings) -> int:
-    """How many cards a spend earns: one per full threshold, at most ``max_cards``; none below the threshold."""
-    a = rnd(amount, s.places)
-    if s.threshold <= 0 or a < rnd(s.threshold, s.places):
+def cards_for(amount, s: Settings, threshold=None) -> int:
+    """How many cards a spend earns: one per full threshold (``threshold``: the one its first card was earned under), at most
+    ``max_cards``; none below the threshold."""
+    a, t = rnd(amount, s.places), D(threshold) or s.threshold
+    if t <= 0 or a < rnd(t, s.places):
         return 0
-    return min(int(a // s.threshold), s.max_cards)
+    return min(int(a // t), s.max_cards)
 
 
 def why_not_item(item: dict | None, s: Settings) -> str:

@@ -50,9 +50,9 @@ An order earns nothing while it waits. It earns once, on the order as first book
 - **handed over at the till:** within about a minute of the hand-over;
 - **delivered by the back office or on iVendNext Handheld:** the night after the delivery is billed and paid.
 
-It counts by its Sales Invoices: what they come to, less what is still owed on them, less what a gift card, store credit, loyalty points or a tender discount paid on the order or its hand-over. Several visits add up. Goods brought back, at the till or with a credit note in Desk, come off, and a card that the order no longer earns is voided like a sale's. An invoice that bills several orders counts for each by its lines. A layaway is an order that is paid in parts, so it earns when its goods are picked up.
+It counts by its Sales Invoices: what they come to, less what is still owed on them, less what was paid with a gift card, store credit or loyalty points, on the order, at a hand-over or by a payment of its own. Several visits add up. Goods brought back, at the till or with a credit note in Desk, come off, and a card that the order no longer earns is voided like a sale's. An invoice that bills several orders counts for each by its lines. A layaway is an order that is paid in parts, so it earns when its goods are picked up.
 
-Two bounds. A later payment on a layaway or an order that is paid with a gift card counts as money: iVendNext books it as a payment, not on the order. And a delivery that nobody bills earns nothing.
+A delivery that nobody bills earns nothing. A held card is judged again when its waiting period ends, so a bill that the back office cancels and corrects meanwhile costs the customer nothing.
 
 ## What leaves the retailer's iVendNext
 

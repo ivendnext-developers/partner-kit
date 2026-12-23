@@ -106,8 +106,9 @@ def on_sale(t, s: gcs.Settings, name: str, now: _dt.datetime) -> dict:
     sale = sales.read_sale(t, name)
     if not sale:
         return {"result": "the sale is not in the shop"}
-    if sales.order_of(t, sale) and sale.get("transaction_mode") == sales.HAND_OVER:
-        return {"result": "an order handed over", "orders": judge_orders(t, s, [sales.order_of(t, sale)], now)}
+    order = sales.order_of(t, sale)
+    if order and sale.get("transaction_mode") != sales.ORDER:
+        return {"result": "an order handed over or paid", "orders": judge_orders(t, s, [order], now)}
     group = sale.get("customer_group")
     if group is None and sale.get("customer"):
         group = (t.row("Customer", sale["customer"], ["customer_group"]) or {}).get("customer_group")
@@ -257,7 +258,7 @@ def on_return(t, name: str, now: _dt.datetime | None = None) -> dict:
     ret = t.row(SALE, name, ["is_return", "return_against"]) or {}
     orig, order = ret.get("return_against"), sales.order_of(t, ret)
     if order:                                       # it names the order or its hand-over; the card is the first order's
-        return {"result": "goods of an order", "orders": judge_orders(t, load_settings(t), [order], now or _dt.datetime.now(_dt.timezone.utc))}
+        return {"result": "goods of an order", "orders": judge_orders(t, load_settings(t), [order], now, back=True)}
     cards = _cards_of(t, orig) if orig else []
     if not cards:
         return {"result": "no card on that sale"}
@@ -269,9 +270,11 @@ def on_return(t, name: str, now: _dt.datetime | None = None) -> dict:
 
 # ---------- 5 · an order ---------------------------------------------------------------------------------------------
 
-def judge_orders(t, s: gcs.Settings, sales_orders, now: _dt.datetime) -> dict:
+def judge_orders(t, s: gcs.Settings, sales_orders, now: _dt.datetime, back: bool = False, nightly: bool = False) -> dict:
     """What each of these orders earns by its invoices so far: the cards it has not been given are issued, held; those it no longer
-    earns are voided. Asked again, it changes nothing."""
+    earns are voided. Asked again, it changes nothing. ``back``: goods came back, so nothing is issued. ``nightly``: an order the
+    shop refuses stops no other, and a held card is left to its release, which judges it again: a bill canceled to be corrected may
+    be back by then. An event that fails is raised, so the feed brings it again."""
     why = s.why_not_ready() or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s)
     if why:
         return {"result": why}
@@ -286,20 +289,25 @@ def judge_orders(t, s: gcs.Settings, sales_orders, now: _dt.datetime) -> dict:
     for some in sales.parts(o["first"]["name"] for o in got.values()):
         for r in t.list(CARD, [["sale", "in", some]], fields=CARD_FIELDS):
             have.setdefault(r["sale"], []).append(r)
-    out = {o["first"]["name"]: _alone(lambda o=o: _judge(t, s, o, have.get(o["first"]["name"]) or [], now)) for o in got.values()}
+    out = {}
+    for name, o in ((o["first"]["name"], o) for o in got.values()):
+        def act(o=o, mine=have.get(name) or []):
+            return _judge(t, s, o, mine, now, back, ("Released",) if nightly else ("Issuing", "Held", "Released"))
+        out[name] = _alone(act) if nightly else act()
     return {name: done for name, done in out.items() if done}
 
 
-def _judge(t, s: gcs.Settings, o: dict, mine: list[dict], now: _dt.datetime) -> list[str]:
+def _judge(t, s: gcs.Settings, o: dict, mine: list[dict], now: _dt.datetime, back: bool, voids: tuple) -> list[str]:
     spent, done = gcs.rnd(o["spend"], s.places), []
     mine = sorted(mine, key=lambda r: -int(r.get("position") or 0))
-    if mine:                                        # judged under the threshold they were earned with, as a sale's are
-        keep = gcs.kept(spent, mine[-1].get("threshold"), len(mine))
+    under = mine[-1].get("threshold") if mine else None      # the threshold its first card was earned with, as a sale's are
+    if mine:
+        keep = gcs.kept(spent, under, len(mine))
         done += [void_one(t, r, "the order's invoices no longer reach what earned this card") for r in mine
-                 if int(r.get("position") or 0) > keep and r.get("status") not in ("Voided", "Review")]
-    if not gcs.why_no_card(o["last"], s, o["last"].get("customer_group"), gcs.ORDER):
+                 if int(r.get("position") or 0) > keep and r.get("status") in voids]
+    if not back and not gcs.why_no_card(o["last"], s, o["last"].get("customer_group"), gcs.ORDER):
         made = {int(r.get("position") or 0) for r in mine if r.get("status") != "Issuing"}
-        done += [issue_one(t, s, dict(o["last"], name=o["first"]["name"]), n, now) for n in range(1, gcs.cards_for(spent, s) + 1) if n not in made]
+        done += [issue_one(t, s, dict(o["last"], name=o["first"]["name"]), n, now) for n in range(1, gcs.cards_for(spent, s, under) + 1) if n not in made]
     return done
 
 
@@ -309,7 +317,7 @@ def orders_due(t, s: gcs.Settings, now: _dt.datetime) -> dict:
     if s.why_not_ready():
         return {"result": s.why_not_ready()}
     try:
-        return judge_orders(t, s, sales.billed_since(t, (now - _dt.timedelta(days=NIGHTS)).date().isoformat(), s.since or "2000-01-01"), now)
+        return judge_orders(t, s, sales.billed_since(t, (now - _dt.timedelta(days=NIGHTS)).date().isoformat(), s.since or "2000-01-01"), now, nightly=True)
     except ShopError as e:
         if e.status != 403:
             raise

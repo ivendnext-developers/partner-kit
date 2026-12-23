@@ -107,12 +107,74 @@ class Orders(unittest.TestCase):
             self.event("D1")
             self.assertEqual(self.held(), {}, (deposit, balance))      # 900 paid with money
 
-    def test_a_tender_discount_does_not_count(self):
-        self.order("O1", 1000, custom_tender_discount_amount=50)
-        self.hand_over("D1", "O1", 1000)
-        self.bill("I1", 1000)
-        self.event("D1")
+    def pay(self, name, amount, kind):
+        """Money taken on the order by itself: on a visit that takes a part, or as the balance of goods already delivered."""
+        self.n += 1
+        return sale(self.t, name, grand_total=0, transaction_mode="AR-SO", creation=f"2026-10-15 10:{self.n:02d}:00", items=[{}],
+                    payments=[{"type": kind, "amount": amount}], **{SO: "SO1"})
+
+    def test_a_gift_card_that_paid_a_part_visit_or_the_balance_does_not_count(self):
+        for kind, want in (("Gift Certificate", {}), ("Cash", {"O1:1": "Held"})):
+            self.setUp()
+            self.order("O1", 1200, paid=[("Cash", 200)])
+            self.bill("I1", 1200, owed=1000)
+            self.night()
+            self.t.db["Sales Invoice"]["I1"]["outstanding_amount"] = 0
+            self.pay("P1", 1000, kind)
+            self.event("P1")                                    # judged at once: the balance taken at the till
+            self.assertEqual(self.held(), want, kind)
+
+    def test_goods_brought_back_never_earn_a_card(self):
+        self.order("O1", 3000)                                  # billed before the app was set up, or before its update
+        self.hand_over("D1", "O1", 3000)
+        self.bill("I1", 3000, posting_date="2026-09-30")
+        sale(self.t, "R1", grand_total=-100, is_return=1, return_against="O1")
+        self.event("R1", "return.booked")
         self.assertEqual(self.held(), {})
+
+    def test_a_return_the_shop_could_not_take_is_tried_again(self):
+        self.order("O1", 1200)
+        self.hand_over("D1", "O1", 1200)
+        self.bill("I1", 1200)
+        self.event("D1")
+        sale(self.t, "R1", grand_total=-1200, is_return=1, return_against="O1")
+        real, self.t.update = self.t.update, lambda *a: (_ for _ in ()).throw(ShopError(500, "held by another save"))
+        with self.assertRaises(ShopError):                      # raised: the feed keeps the event
+            self.event("R1", "return.booked")
+        self.t.update = real
+        self.event("R1", "return.booked")
+        self.assertEqual(self.held(), {"O1:1": "Voided"})
+
+    def test_a_lower_threshold_gives_an_order_that_has_its_card_no_more(self):
+        self.t.db["PP GCS Settings"]["Default"]["max_cards_per_sale"] = 3
+        self.order("O1", 1200)
+        self.bill("I1", 1200)
+        self.night()
+        self.t.db["PP GCS Settings"]["Default"]["threshold"] = 400
+        self.night()
+        self.assertEqual(self.held(), {"O1:1": "Held"})
+
+    def test_a_bill_canceled_to_be_corrected_keeps_the_held_card(self):
+        self.order("O1", 1200)
+        self.bill("I1", 1200)
+        self.night()
+        self.t.db["Sales Invoice"]["I1"]["docstatus"] = 2
+        self.night()
+        self.bill("I1-1", 1200)
+        self.assertEqual(dict(cards.release_due(self.t, LATER)), {"O1:1": "Released"})
+
+    def test_one_order_the_shop_refuses_stops_no_other_night(self):
+        for n in ("1", "2"):
+            self.order(f"O{n}", 1200, so=f"SO{n}")
+            self.bill(f"I{n}", 1200, so=f"SO{n}")
+        real = self.t.insert
+
+        def insert(doc):
+            if doc.get("sale") == "O1":
+                raise ShopError(417, "Could not find Customer")
+            return real(doc)
+        self.t.insert = insert
+        self.assertEqual(self.night(), {"O1": "refused 417", "O2": ["Held"]})
 
     def test_one_invoice_for_two_orders_counts_each_its_own_lines(self):
         self.order("O1", 500, so="SO1")
@@ -125,6 +187,14 @@ class Orders(unittest.TestCase):
         self.order("O1", 1200)
         self.bill("I1", 1200)
         self.night()
+        self.bill("I2", -1200, owed=-1200, is_return=1, return_against="I1")
+        self.assertEqual(dict(cards.release_due(self.t, LATER)), {"O1:1": "Voided"})      # held: judged again at its release
+
+    def test_a_credit_note_after_the_release_takes_an_unspent_card_back_the_next_night(self):
+        self.order("O1", 1200)
+        self.bill("I1", 1200)
+        self.night()
+        cards.release_due(self.t, LATER)
         self.bill("I2", -1200, owed=-1200, is_return=1, return_against="I1")
         self.night()
         self.assertEqual(self.held(), {"O1:1": "Voided"})

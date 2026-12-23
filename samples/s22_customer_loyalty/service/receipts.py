@@ -9,6 +9,9 @@ The check here is a generic one: no receipt row receives more than its purchase 
 goes in ``problems`` (a count of unit codes, a quality sign-off, an ASN match). The service then takes the *Verify*
 action itself; when the check fails it leaves the receipt where it is and comments why. Acting once: a receipt already
 past *Pending Verification* is left alone, so a replayed event changes nothing.
+
+The receipt and its orders are read by the fields the check uses. The answer to *Verify* still holds the whole receipt, its supplier
+and its costs: the kit has no wrapper that takes a workflow step and answers nothing of the record.
 """
 
 from __future__ import annotations
@@ -21,6 +24,9 @@ DT = "Purchase Receipt"
 PENDING, VERIFIED, VERIFY = "PP LYL Pending Verification", "PP LYL Verified", "PP LYL Verify"
 
 
+LINE = ("idx", "item_code", "purchase_order", "purchase_order_item", "qty")
+
+
 def problems(t, pr: dict) -> list[str]:
     out, orders = [], {}
     for r in pr.get("items") or []:
@@ -29,7 +35,8 @@ def problems(t, pr: dict) -> list[str]:
             out.append(f"Row {r.get('idx')}: {r.get('item_code')} is not on a purchase order.")
             continue
         if po not in orders:
-            orders[po] = {i["name"]: i for i in (t.get("Purchase Order", po) or {}).get("items") or []}
+            orders[po] = {i["name"]: i for i in t.list("Purchase Order", [["name", "=", po]], [
+                "items.name as name", "items.qty as qty", "items.received_qty as received_qty"])}
         ordered = orders[po].get(line)
         if not ordered:
             out.append(f"Row {r.get('idx')}: its purchase order line {line} is gone.")
@@ -42,7 +49,8 @@ def problems(t, pr: dict) -> list[str]:
 
 
 def on_receipt(t, name: str) -> dict:
-    pr = t.get(DT, name)
+    rows = t.list(DT, [["name", "=", name]], ["docstatus", "workflow_state", *(f"items.{f} as {f}" for f in LINE)])
+    pr = dict(rows[0], items=sorted(rows, key=lambda r: int(r["idx"] or 0))) if rows else None
     if not pr or int(pr.get("docstatus") or 0) != 0 or pr.get("workflow_state") != PENDING:
         return {"receipt": name, "result": "not waiting for verification"}
     found = problems(t, pr)
@@ -51,5 +59,5 @@ def on_receipt(t, name: str) -> dict:
                                                          "content": "Not verified: " + " ".join(found)[:900],
                                                          "comment_email": "", "comment_by": ""})
         return {"receipt": name, "result": "not verified", "why": found}
-    t.method("ivendnext_mpos.api.v1.apply_workflow", {"doc": json.dumps(pr, default=str), "action": VERIFY})
+    t.method("ivendnext_mpos.api.v1.apply_workflow", {"doc": json.dumps({"doctype": DT, "name": name}), "action": VERIFY})
     return {"receipt": name, "result": "verified"}

@@ -76,7 +76,7 @@ While a customer is a store's own or on the list, the job takes it out of any ti
 
 ## What leaves the retailer's iVendNext
 
-The service asks for the fields that its rules use, never for a whole record: of a customer, the customer group; of a sale, its amounts, dates, lines, how it was paid (only where Member cash is taken) and the customer's name in iVendNext; of a delivery note, the same. A customer's phone, e-mail, address and tax number, and an item's cost, never reach it. It saves a customer's new group with a call that answers nothing of the customer (`Shop.save`).
+The service asks for the fields that its rules use, never for a whole record: of a customer, the customer group; of a sale, its amounts, dates, lines, how it was paid (only where Member cash is taken) and the customer's name in iVendNext; of a delivery note, the same. A customer's phone, e-mail, address and tax number, and an item's cost, never reach it. It saves a customer's new group with a call that answers nothing of the customer (`Shop.save`). One exception, in the check on goods receipts that `config.json` leaves out: iVendNext answers the *Verify* step with the whole receipt, its supplier and costs in it.
 
 ## Versions
 

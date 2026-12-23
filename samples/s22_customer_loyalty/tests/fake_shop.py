@@ -65,7 +65,7 @@ class FakeShop:
     def get(self, dt, name):
         if dt in self.refused:
             raise ShopError(403, f"on {dt}: No permission")
-        if not dt.startswith("PP LYL") and dt not in ("Purchase Receipt", "Purchase Order"):
+        if not dt.startswith("PP LYL"):
             self.whole.append((dt, name))        # the shop would send all of it: the customer's phone and address too
         d = self.db.get(dt, {}).get(name)
         return copy.deepcopy(d) if d else None
