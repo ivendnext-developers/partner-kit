@@ -1,4 +1,4 @@
-# S35: Call-centre orders by district (`pp_cco`)
+# S35: Call-centre orders (`pp_cco`)
 
 This sample is a Desk button that sends a phone order to the right store. A customer phones the call center, and the agent enters the order once, in Desk, and presses **Send to store**. The order then ships from the store that serves the customer's district, and appears on that store's list. The button's service changes the same record: it sets the warehouse of the draft Sales Order and of every line on it. Since 1.2.0 it can send the order to the nearest store that holds every line in stock instead.
 
@@ -30,6 +30,8 @@ More: the [recipe](../../recipes/call_centre_orders.md).
 
 **The customer sets:** a **Serving store** (a warehouse of the orders' company, never a group) on each district of their Territory tree. A district left empty takes the store above it. To send an order to a store with the stock, they set **Ship from** to *The nearest store with the stock* once on each region directly under *All Territories*, which itself cannot be edited (a district can say *Its own store* to keep its orders at home). The customer also sets the serving store's **sales tax on the order**. An order made in iVendNext Desk does not take a store's tax rate by itself; the till takes each store's rate from its warehouse. So set the tax where both read it: in the **Taxes** table of the item groups (or of an item), one row for each store, with that store in **Warehouse** and its Item Tax Template. If all stores have one rate, one row with no warehouse is enough. The stores' templates may name different tax accounts. **Send to store** does not send a taxed order to a store with no row, and says so. A Tax Rule is not the way: it follows the customer's address, never the store.
 
+**What reaches your service:** the order's own fields that the service uses, by name (`HEADER` in `service/app.py`), and its lines, its bundle parts and its tax rows whole, because a save replaces a table with the rows it is sent. So a line's cost, its margin and, where one is named, its supplier arrive once at a press, and iVendNext's answer about an item's tax names the item's cost, default supplier and stock there too. Each row carries the sign-in name of whoever entered it and last saved it. The territories up the tree and the store's Warehouse arrive as whole records (a store's own phone, address and tax number, a territory's manager and targets). The customer's name, tax ID, phone, e-mail and addresses stay on the retailer's site; iVendNext's own words when it refuses a save may name the customer, and the service reads only the refusal's type. The service keeps none of it.
+
 **The app's role needs:** nothing from the retailer's administrator. The install makes the role *PP CCO Integration* and a user for the app, and gives the role **read on Sales Order**, the record type the feed follows. The manifest's `role_rights` give the rest: write on Sales Order, and read on Territory, Customer (a sales order names its customer), Address (the order's save reads its customer's billing and shipping addresses again, so the app's user reads them too), Warehouse, Item (the order's save reads its items on a version 16 site, and **Ship from** checks whether a bundle's part is a stock item), Bin and POS Invoice (each store's stock and what its tills sold or hold for a customer, read only when **Ship from** asks for it). Give the role to no one else: it reaches every sales order, customer and address (suppliers' and the company's too, as a Sales User reads them). **Needs POS build `2.1.0.691` or later:** on an earlier site, the install warns that `role_rights` is unknown and skips it. Then **Send to store** says that the app's role is missing a read right. Install the build, then press the button again ([What goes where](../../guide/07_manifests.md#what-goes-where)).
 
 ## Run it
@@ -40,6 +42,12 @@ ivn try
 ```
 
 ## Versions
+
+### 1.4.0
+
+- **The customer's name, tax ID, phone, e-mail and addresses stay on the retailer's site.** Since 1.0.0 the service received the whole order twice at each press: when it opened the order, and in the answer to its save. It kept none of it. It now asks for the order's fields by name, reads the lines, the bundle parts and the tax rows from their own record types, saves with `bulk_update`, whose answer holds no record, and reads by name what its reply needs. A line's cost, margin and supplier still arrive, once: a save replaces a table with the rows it is sent, so the service must have every row whole.
+- No order, tax or total changes: on our test bench each order came out equal, field by field, from both versions. Two answers differ. If the order was saved and its new total cannot be read, the agent is told to check it. If a rule of the retailer's own refuses an order after it was saved, the save now stands (`bulk_update` does not undo it), and the agent reads where the order ships from. No new right; the service changed, so it reaches every retailer when it is deployed. In a copy, take `service/app.py` again.
+- The app has a new name: it was *Call-centre orders by district*. Its id, its address and its fields stay (manifest 0.5.0).
 
 ### 1.3.1
 

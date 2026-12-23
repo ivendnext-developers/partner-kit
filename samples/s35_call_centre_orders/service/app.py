@@ -37,6 +37,7 @@ import concurrent.futures
 import http.client
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -57,6 +58,17 @@ import testcall  # noqa: E402
 
 SUB = "route"           # the manifest's extension_subscriptions[].key; its secret is "<app>:sub:route"
 STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``modified`` is not the order's own
+BUSY = ("QueryDeadlockError", "QueryTimeoutError")      # another save held the order: not the order's fault
+# What the service asks for of an order (1.4.0). An order opened by its name, and the answer to a PUT of it, bring the customer's
+# name, tax ID, phone, e-mail and both addresses: so the header is asked for by these fields, and saved with ``bulk_update``.
+HEADER = ["name", "docstatus", "modified", "company", "territory", "set_warehouse", "transaction_date", "currency", "conversion_rate",
+          "price_list_currency", "plc_conversion_rate", "selling_price_list", "tax_category", "taxes_and_charges", "grand_total", "rounded_total"]
+# Its three tables: a save replaces a table with the rows it is sent, so before a save every row is read whole (a line's cost, margin
+# and supplier with it). After one, the fields the reply is worked out from.
+TABLES = {"items": ("Sales Order Item", ["name", "item_code", "warehouse", "qty", "uom", "conversion_factor", "rate", "net_rate", "amount",
+                                         "item_tax_template", "item_tax_rate"]),
+          "packed_items": ("Packed Item", ["name", "warehouse"]),
+          "taxes": ("Sales Taxes and Charges", ["name", "charge_type", "account_head", "rate"])}
 APP_NAME = "Send to store"
 NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this iVendNext site has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
@@ -93,6 +105,11 @@ def no_stock_no_store(territory: str) -> str:
                       "above it. Ask your manager to set Serving store on the territory, or press again when the stock is in.")
 
 
+def unread(store: str) -> str:
+    return route._fit(f"This order now ships from {store}, but its new total and sales tax could not be read. Check both on the order "
+                      "before you tell the customer the total.")
+
+
 def not_taken(store: str) -> str:
     return route._fit(f"{store} cannot ship this order. Ask your manager to check that it is a store of this order's "
                       "company, not a group and not disabled, then press Send to store again.")
@@ -102,21 +119,12 @@ class TenantError(Exception):
     def __init__(self, msg: str, code: int | None = None, kind: str = ""):
         super().__init__(msg)
         self.code = code            # the shop's HTTP status, when it answered one
-        self.kind = kind            # the shop's error type (exc_type), never its message
+        self.kind = kind            # the type of the error a save was refused with, never its message
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):        # a key never travels to another host
         return None
-
-
-def _kind(e: urllib.error.HTTPError) -> str:
-    """The shop's error type from its error body (``exc_type``): a name the service branches on, never shown."""
-    try:
-        kind = json.loads(e.read(64 * 1024) or b"{}").get("exc_type")
-    except (OSError, ValueError, http.client.HTTPException, AttributeError):
-        return ""
-    return kind if isinstance(kind, str) and kind.isidentifier() else ""
 
 
 class Tenant:
@@ -125,10 +133,10 @@ class Tenant:
     def __init__(self, base: str, key: str, secret: str, timeout: float = 3):
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
 
-    def _call(self, method: str, path: str, body: dict | None = None, query: dict | None = None) -> dict:
+    def _get(self, path: str, query: dict | None = None) -> dict:
         url = "/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
         url += "?" + urllib.parse.urlencode(query) if query else ""     # a list read's; a record's name stays one segment
-        return self._send(method, url, body, path.split("/")[0])
+        return self._send("GET", url, None, path.split("/")[0])
 
     def _send(self, method: str, url: str, body: dict | None, what: str) -> dict:
         req = urllib.request.Request(self.base + url, data=json.dumps(body).encode() if body is not None else None, method=method,
@@ -138,44 +146,61 @@ class Tenant:
             with urllib.request.build_opener(_NoRedirect).open(req, timeout=self.timeout) as r:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
-            kind = _kind(e)
             e.close()
-            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind) from None
+            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code) from None
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
             raise TenantError(f"{method} {what} -> {type(e).__name__}") from None   # the outcome is unknown
 
-    def _doc(self, method: str, doctype: str, name: str, body: dict | None = None) -> dict:
+    def _doc(self, doctype: str, name: str) -> dict:
         try:
-            data = self._call(method, f"{doctype}/{name}", body)["data"]
+            data = self._get(f"{doctype}/{name}")["data"]
         except (KeyError, TypeError):
-            raise TenantError(f"{method} {doctype} -> an answer with no record") from None
+            raise TenantError(f"GET {doctype} -> an answer with no record") from None
         if not isinstance(data, dict):
-            raise TenantError(f"{method} {doctype} -> an answer with no record")
+            raise TenantError(f"GET {doctype} -> an answer with no record")
         return data
 
-    def order(self, name: str) -> dict:
-        return self._doc("GET", "Sales Order", name)
+    def order(self, name: str, saved: bool = False) -> dict:
+        """The order: its header by named fields, its tables whole and in their own order. ``saved``: as it stands after a save,
+        by named fields alone. The header is read first, so an edit between the reads makes the shop refuse the write."""
+        def head():
+            got = self.rows("Sales Order", HEADER, [["name", "=", name]])
+            if not got:
+                raise TenantError("GET Sales Order -> no such order", 404)
+            return got[0]
+
+        tables = [lambda field=field, child=child, named=named: self.rows(
+            child, named if saved else ["*"], [["parent", "=", name], ["parenttype", "=", "Sales Order"], ["parentfield", "=", field]],
+            order_by="idx asc", parent="Sales Order") for field, (child, named) in TABLES.items()]
+        first, *rest = together([head, *tables]) if saved else [head(), *together(tables)]
+        return {**first, **dict(zip(TABLES, rest))}
 
     def territory(self, name: str) -> dict:
-        return self._doc("GET", "Territory", name)
+        return self._doc("Territory", name)
 
     def warehouse(self, name: str) -> dict:
-        return self._doc("GET", "Warehouse", name)
+        return self._doc("Warehouse", name)
 
-    def rows(self, doctype: str, fields: list, filters: list | None = None, group_by: str = "") -> list:
-        """Every record of ``doctype`` (the list read, all pages), the named fields only."""
+    def rows(self, doctype: str, fields: list, filters: list | None = None, group_by: str = "", order_by: str = "",
+             parent: str = "") -> list:
+        """Every record of ``doctype`` (the list read, all pages), the named fields only; an empty field is left out, as a record
+        read leaves it out. ``parent``: the record type whose rows ``doctype`` holds; its rights are the ones asked for."""
         q = {"fields": json.dumps(fields), "limit_page_length": "0"}
         if filters:
             q["filters"] = json.dumps(filters)
         if group_by:
             q["group_by"] = group_by
+        if order_by:
+            q["order_by"] = order_by
+        if parent:
+            q["parent"] = parent
         try:
-            data = self._call("GET", doctype, query=q)["data"]
+            data = self._get(doctype, q)["data"]
         except (KeyError, TypeError):
             raise TenantError(f"GET {doctype} -> an answer with no rows") from None
         if not isinstance(data, list):
             raise TenantError(f"GET {doctype} -> an answer with no rows")
-        return [r for r in data if isinstance(r, dict)]
+        return [{k: v for k, v in r.items() if v is not None} for r in data if isinstance(r, dict)]
 
     def tree(self) -> dict:
         """The shop's district tree: {territory: {parent_territory, Serving store}}."""
@@ -226,8 +251,19 @@ class Tenant:
         return {r["name"] for part in _chunks(items) for r in self.rows("Item", ["name", "is_stock_item"], [["name", "in", part]])
                 if r.get("name") and not r.get("is_stock_item")}
 
-    def write(self, name: str, body: dict) -> dict:
-        return self._doc("PUT", "Sales Order", name, body)
+    def write(self, name: str, body: dict) -> None:
+        """Save the order. ``bulk_update`` answers with no record, only with what the shop refused, as this
+        call sent it, and why. It answers 200 to a refusal too, so a refusal is raised here with the status a PUT has."""
+        out = self._send("POST", "/api/method/ivendnext_mpos.api.v1.bulk_update",
+                         {"docs": json.dumps([{**body, "doctype": "Sales Order", "docname": name}])}, "save")
+        got = out.get("message") if isinstance(out, dict) else None
+        failed = got.get("failed_docs") if isinstance(got, dict) else None
+        if not isinstance(failed, list):
+            raise TenantError("POST save -> an answer with no outcome")
+        if failed:
+            kind = (re.findall(r"^(?:\w+\.)*(\w+Error)\b", str(failed[0].get("exc") or ""), re.M) or [""])[-1]
+            said = str(out.get("_server_messages") or "[]") != "[]" and kind not in BUSY      # words for a person: the order's own fault
+            raise TenantError("POST save -> refused", {"PermissionError": 403, "DoesNotExistError": 404}.get(kind, 417 if said else 500), kind)
 
 
 URL_PART = 1200     # bytes of one encoded name list in a list read's address: two lists and the fields stay well under
@@ -446,18 +482,28 @@ class Service:
                          lambda saved: route.sent(order, store, named_by, saved, why, self.tills_tax(door, saved, store)), store, named_by, why)
 
     def save(self, door, name: str, body: dict, say, store: str, named_by, why: str) -> dict:
-        """One write, carrying ``modified`` as read; a stale write is answered, never retried. ``say(saved)`` is the reply."""
+        """One write, carrying ``modified`` as read; a stale write is answered, never retried. ``say(saved)`` is the reply, worked
+        out from the order read again: the save's answer holds none of it."""
         try:
-            saved = door.write(name, body)
+            door.write(name, body)
         except TenantError as e:
             if e.kind == STALE:                 # someone saved it meanwhile: never write over their edit, nor retry;
-                now = door.order(name)          # a second press (a double click, another copy) may just have routed it
+                now = door.order(name, saved=True)      # a second press (a double click, another copy) may just have routed it
                 if route.routed(now, store) and not route.lost(now):
                     return route.already(store, named_by, why, now)
                 return _warning(CHANGED)
-            if e.code == 417:                   # the order's own fault (a field the shop now requires): never its text
-                return _warning(NOT_SAVED)
-            raise
+            if e.code is None:                  # no answer: the outcome is unknown
+                raise
+            saved = door.order(name, saved=True)        # a refusal after the write leaves the write in place (``bulk_update``)
+            if saved["modified"] == body["modified"] or not route.routed(saved, store):
+                if e.code == 417:               # the order's own fault (a field the shop now requires): never its text
+                    return _warning(NOT_SAVED)
+                raise
+            return say(saved)
+        try:
+            saved = door.order(name, saved=True)
+        except TenantError:                     # saved, and not read again: never *did not answer*, nor *Sent* with its total and tax unseen
+            return {"refresh": True, **_warning(unread(store))}
         return say(saved)
 
     def press(self, headers, raw: bytes) -> tuple[int, dict]:

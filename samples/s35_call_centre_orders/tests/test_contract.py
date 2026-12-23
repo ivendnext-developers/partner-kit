@@ -27,7 +27,7 @@ class ContractTest(unittest.TestCase):
                  "no right": app._warning(app.NO_RIGHT),
                  "no territory": app._warning(app.NO_TERRITORY), "submitted": app._warning(app.SUBMITTED),
                  "gone": app._warning(app.GONE), "changed": app._warning(app.CHANGED),
-                 "no store": app._warning(app.no_store(long)), "not taken": app._warning(app.not_taken(long))}
+                 "no store": app._warning(app.no_store(long)), "not taken": app._warning(app.not_taken(long)), "not read again": app._warning(app.unread(long))}
         for name, value in cases.items():
             self.assertEqual(check.errors("desk_action", "answer", value), [], name)
 
