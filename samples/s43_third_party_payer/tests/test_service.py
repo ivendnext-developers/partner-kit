@@ -746,7 +746,7 @@ class Claims(Base):
         for kept in ("0700 000 001", "amara@example.com", "4 Hill Rd", "for her back", "Cash", "-2.25"):    # the last: a line detail no claim takes
             self.assertNotIn(kept, str(self.shop.sent))
 
-    def test_who_made_a_record_never_leaves_the_store(self):
+    def test_who_made_a_payer_a_plan_or_a_member_never_leaves_the_store(self):
         """A cover, a split, a claim, its return, the clerk's move and the file: only the claim, which is written back, is read
         whole; the payer, the plan, the member, the formulary, the price list and the sale's payer record by their fields."""
         self.payer({"call": "covers", "customer": "C1", "date": "2026-10-23"})
