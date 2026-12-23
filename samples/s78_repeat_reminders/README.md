@@ -113,7 +113,7 @@ The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes y
 - A record at a step the retailer added lapses and moves on like any other, where that step has the app's own *Close* and *Bought again* rows; up to 0.2.0 it stayed open for good. One the retailer moves on after *Closed* stays finished.
 - An item whose **Lasts** is emptied, because it was typed on the wrong item, gets no more reminders.
 - A list of names in a read is cut by its length: a chain with some 100 walk-in customers, long item codes or customers' names in another script made an address longer than a site takes, and the pass failed.
-- The app is called *Refill reminders* (it was *Repeat purchase and refill reminders*), its screens *Refill due* and *Refill reminder*, its roles *Refill reminders staff* and *Refill reminders service*. The record types, the app's id and the Consent purpose *Repeat purchase reminders* stay as they are.
+- The app is called *Refill reminders* (it was *Repeat purchase and refill reminders*), its screens *Refill due* and *Refill reminder*, its roles *Refill reminders staff* and *Refill reminders service*, and Desk's side menu shows the name, not the app's code. The record types, the app's id and the Consent purpose *Repeat purchase reminders* stay as they are.
 - The workflow did not change, so an update keeps the steps the retailer added. No new right. The service also works on a site still on 0.1.0 or 0.2.0. In a copy, take `rpt.py` and `service/app.py` again.
 
 ### 0.2.0

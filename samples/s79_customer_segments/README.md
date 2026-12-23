@@ -104,7 +104,7 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 - An order changed at the till is one visit, at its last value. The till books a change as a new order and both stay submitted, so 0.1.0 counted each: one order of 100.00 changed to 130.00 was two visits and 230.00 of net spend. The first night after the new service puts the figures right, on a site still on 0.1.0 too, and an Active segment's members follow.
 - A paused segment with a consent condition drops, at the night's work, a customer whose consent is not given for the purpose and channel it names. 0.1.0 never read a paused segment's consent again. Its other conditions still move nothing, and an erased customer leaves every list, as before. Where Consent cannot be read, the list stays as it was: the segment's *Note* says why, or, when the site was only slow, the next pass asks again.
-- The members' list shows **Mobile** and **Contact e-mail**, the contact's, where the till kept none; it leaves out the customer's ID (the name is the first column).
+- The members' list shows **Mobile** and **Contact e-mail**, the contact's, where the till kept none; it leaves out the customer's ID (the name is the first column). Desk's side menu is headed *Customer segments*, not the app's code.
 - A chain whose tills have more walk-in customers than fit in one address, or a segment that names a hundred stores or more, is read in parts: a site refuses a request line over 4,094 bytes.
 - *FulFillment* leaves the modes read: the till writes it on a sale's lines, never on the sale.
 - The workflow did not change, so an update keeps the steps the retailer added. No new right. In a copy, take `seg.py` and `service/app.py` again.

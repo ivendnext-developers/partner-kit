@@ -71,7 +71,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_every_record_type_role_state_and_step_has_a_plain_name_and_the_description_names_no_code(self):
         words = self.m["translations"][0]["words"]
-        coded = [*self.types, seg.MANAGER, seg.INTEGRATION, *(s["state"] for s in self.wf["states"]),
+        coded = [seg.PREFIX, self.m["registered_applications"][0]["name"], *self.types, seg.MANAGER, seg.INTEGRATION, *(s["state"] for s in self.wf["states"]),
                  *(t["action"] for t in self.wf["transitions"])]
         self.assertEqual([c for c in coded if not words.get(c) or seg.PREFIX in words[c]], [])
         self.assertNotIn(seg.PREFIX, self.m["description"])

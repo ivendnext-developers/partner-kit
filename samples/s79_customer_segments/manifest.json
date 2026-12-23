@@ -872,6 +872,8 @@
   {
    "language": "en",
    "words": {
+    "PP SEG": "Customer segments",
+    "PP SEG Customer segments feed": "Customer segments feed",
     "PP SEG Activity": "Customer activity",
     "PP SEG Segment": "Customer segment",
     "PP SEG Member": "Segment member",

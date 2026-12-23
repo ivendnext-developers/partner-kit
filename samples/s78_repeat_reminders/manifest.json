@@ -653,6 +653,8 @@
   {
    "language": "en",
    "words": {
+    "PP RPT": "Refill reminders",
+    "PP RPT Repeat reminders feed": "Refill reminders feed",
     "PP RPT Item Due": "Refill due",
     "PP RPT Reminder": "Refill reminder",
     "PP RPT Waiting": "Waiting",
