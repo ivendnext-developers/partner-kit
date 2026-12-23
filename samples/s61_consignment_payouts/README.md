@@ -35,7 +35,7 @@ More: the [recipe](../../recipes/consignment_payouts.md).
 
 - each consignor's share and *Consigned since*: set it to the day after the last sale already paid to them, because no sale before it is ever theirs;
 - the consignor named on each item;
-- the roles: Accounts Users work payouts out and record how each was paid; Accounts Managers take the workflow's **Pay** step and cancel a paid one (who pays is the workflow's: the administrator can change it in the Workflow Builder). Whoever answers a consignor (a Sales User or an Item Manager too) presses *Work out a payout* on the consignor to read what they are owed, and may read payouts.
+- the roles: Accounts Users work payouts out and record how each was paid; Accounts Managers take the workflow's **Pay** step and cancel a paid one (who pays is the workflow's: the administrator can change it, and add steps of their own, in the workflow's form). Whoever answers a consignor (a Sales User or an Item Manager too) presses *Work out a payout* on the consignor to read what they are owed, and may read payouts.
 
 Write on Item and on the consignor decides what a payout pays, so give it only to people you trust with prices.
 
@@ -53,6 +53,14 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.6.0
+
+- **A retailer's own steps.** An administrator can add a step to the payout's workflow, for example *Checked by finance* before the payout is paid. Until 1.5 a payout that waited there was not seen as open. *Work out a payout* made a second one, and once that one was paid, the first one's sales could drop out of every later payout: 70.00 of 110.00 was never owed again. Now a consignor has one open payout in whatever step it waits, and the answer names the payout and its step. What an earlier version left out this way is owed again on the next press.
+- **A step after *Paid* leaves the payout paid.** Before, a payout moved on after *Paid* no longer counted as paid. A sale canceled later was not taken back, so the next payout was too high (70.00 for 30.00). The next payout now takes that back too, for a payout paid in the last 120 days.
+- ***Pay this payout* does not go round a step** once the workflow's rows start from it: on a draft it says that another step comes first, and on the payout that finance checked it pays. It said *may not read the sales and items* on the first and *already paid or cancelled* on the second. ⚠ Two rows lead on from *Draft*: **PP CSG Pay** and the app's own **PP CSG Paid**. The administrator moves both. A **PP CSG Paid** row left at *Draft* still lets the button pay a draft.
+- A payout copied from a paid one starts with no *Marked paid by*. The statement of a payout moved on after *Paid* says *Paid on*.
+- The workflow is as it was since 1.4.0, and the services and the app's rights are as they were, so an update from 1.4.0 or 1.5.0 keeps the retailer's steps, and the services on and consented. **From 1.3.0 or earlier, update first and add steps after:** on release 26.12.0 that update writes the workflow again, so send a payout that waits at a retailer's step back to *Draft* before it. The hosted service gives the right figures before the site updates; the update adds that a copied payout starts unpaid, and the statement's words. Manifest 0.7.0. The change test is `tests/test_retailer_steps.py`; the clicks are in the [recipe](../../recipes/consignment_payouts.md#when-the-retailer-changes-the-steps).
 
 ### 1.5.0
 

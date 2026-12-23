@@ -62,12 +62,18 @@ class FakeShop:
         self.default_company = "Shop Co"   # the site's default company, which a new payout takes when it names none
         self.user, self.roles = APP_USER, None     # who writes: the app's own user (its role, under any prefix), by default
         self.workflow = True               # False: a site whose steps have no condition (the listed 1.2.0)
+        self.flow = copy.deepcopy(_WORKFLOW)       # 1.6.0: a retailer may change it (test_retailer_steps.py)
         self._t = 0
+
+    def stamp(self) -> str:
+        """A save's time: today's, each later than the last."""
+        self._t += 1
+        return f"{TODAY} 12:00:00.{self._t:06d}"
 
     # the records a test makes
     def payout(self, name, consignor="C1", company="Shop Co", up_to="2026-10-31", state=None, lines=(), **kw):
         self.payouts[name] = dict({"name": name, "consignor": consignor, "company": company, "up_to": up_to,
-                                   "workflow_state": state or consign.DRAFT, "modified": f"m-{name}-0",
+                                   "workflow_state": state or consign.DRAFT, "modified": self.stamp(),
                                    "lines": [dict(dict({"sale_row": str(r.get("sale_line", "")).split("/")[0]}, **r), parent=name)
                                              for r in lines], "currency": "USD"}, **kw)
         return self.payouts[name]
@@ -101,7 +107,8 @@ class FakeShop:
         if doctype != consign.PAYOUT or name not in self.payouts:
             from app import TenantError
             raise TenantError("not found", 404)
-        return copy.deepcopy(self.payouts[name])
+        # a record read on its own leaves its empty fields out, as the site does (a number is always sent)
+        return {k: v for k, v in copy.deepcopy(self.payouts[name]).items() if v not in (None, "")}
 
     def rows(self, doctype, fields, filters, parent=None, timeout=None):
         self._tick()
@@ -183,8 +190,7 @@ class FakeShop:
         if "lines" in body:
             body["lines"] = [dict(r, parent=name) for r in body["lines"]]
         p.update(body)
-        self._t += 1
-        p["modified"], p["modified_by"] = f"m-{name}-{self._t}", self.user
+        p["modified"], p["modified_by"] = self.stamp(), self.user
         return copy.deepcopy(p)
 
     def steps(self, p: dict, roles, to: str | None = None) -> list[str]:
@@ -196,7 +202,7 @@ class FakeShop:
             __getattr__ = dict.get
 
         out = []
-        for t in _WORKFLOW["transitions"]:
+        for t in self.flow["transitions"]:
             n = {k: (v.replace("PP CSG", consign.PREFIX) if isinstance(v, str) else v) for k, v in t.items()}
             if n["state"] != here or n["allowed"] not in roles or (to and n["next_state"] != to):
                 continue
