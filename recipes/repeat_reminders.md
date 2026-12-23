@@ -1,10 +1,10 @@
-# Repeat purchase and refill reminders
+# Refill reminders
 
 Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. Sample: [S78](../samples/s78_repeat_reminders/README.md).
 
 Nothing in the till or in iVendNext knows that an item is bought again: a sale is a sale. This app adds one number on Item, how many days one unit lasts, and follows the till's sales from outside, keeping one record of its own per customer and item and a reminder per customer a day.
 
-**Who needs a licence** for *Repeat purchase and refill reminders*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Refill reminders*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
@@ -26,9 +26,16 @@ A user who holds every role, such as the retailer's administrator, holds your ap
 
 - A record is due on its last sale's date plus the units bought (in the stock unit, less any returned) times the days one unit lasts, to the nearest day: say how a half day counts (S78 counts it as a day, so 5 tablets taken twice a day are due in 3 days, never in 2).
 - Read sales from a week before the newest sale you follow (a till offline for days sends its sales with their own dates), and an item you follow for nobody yet from further back (S78: 180 days), so a newly marked item finds its customers.
+- The number on the item is typed by hand, so it will be put right one day: 3 for 30 reminds a customer the day after buying. Each pass, compare the days each open record holds with the item's now (one grouped read), and date again the ones nobody was reminded of yet, from the sale and the units left. Never touch one already on a reminder.
 - The newest sale wins: compare the sale's date and time, never its name. A sale read twice moves nothing.
 - A return against the record's last sale takes its units off: read all the returns of that sale afresh each time, so a return read twice is counted once.
 - Turn a record *Due* a few days before its date (never on the day it was bought), and close it a while after with no new sale.
+
+## When the retailer changes the steps
+
+The retailer's administrator can add a step to the workflow, for example *Called* between *Due* and *Done*. Your service must not list the open states: ask for the records *not* in a state you know, whose *Closed because* is empty, and let them lapse like the others. One the retailer moves on after *Closed* keeps why it closed, so it stays finished. S78 does this in `pass_site` and `plan_dates`. Where the site refuses the move, the record stays where it is.
+
+To add the step: search Desk for **Workflow** and open the one for *Refill due*. Under **Document States** add *Called*, with *Refill reminders staff* under **Only Allow Edit For**. Under **Transitions** add a row from *Due*, **Review** to *Called*, for the staff, and change the **State** of the staff's *Done* row from *Due* to *Called*. Then give *Called* the app's own two steps: **Close** to *Closed* and **Bought again** to *Waiting*, both with *Refill reminders service* under **Allowed** and the **Condition** copied from the row of the same name that starts at *Done*. Without those two rows a record at *Called* stays there: it never lapses, and a new purchase does not move it. Never rename or delete the app's own states and actions.
 
 ## The message
 

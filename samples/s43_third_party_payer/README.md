@@ -71,6 +71,16 @@ ivn try
 
 ## Versions
 
+### 0.5.12
+
+- **The plan goes by the price the till takes, on release 26.12.0 and on 27.1.0.** On a plan with its own price list, an item can have a price by the box for everyone and a price by the tablet for one customer. Sold by the box, release 26.12.0 takes the box's price; release 27.1.0 takes the customer's own, times the tablets in the box. The service took the box's on both. So on 27.1.0, where one of the two is 0, a plan could pay for an item the till sells at the store's own price, or pay nothing for one it sells at the plan's. Now, when the two releases would decide a line differently, the service asks iVendNext for its own price of that line. Every other line costs no extra read.
+- **A price with a *Packing Unit* counts only for a quantity it fits.** A price by the ten is no price of three, and the till passes over it. (A price by the tablet that stands in for a box with no price of its own counts whatever its *Packing Unit*, as at the till.) The service did not read the field (since 0.1.0), so where such a price stood beside a 0, or alone, the plan could pay for a line the till sold at the store's own price, or the other way round.
+- **Who made a payer, a plan or a member stays in the store.** The payer, the plan, the member, the formulary, the price list and the sale's payer record were read whole, and with them the sign-in name of the person who made or changed them. The service used and kept none of it. It now asks for the fields it uses. (Claims and remittances, which it writes back, are still read whole.)
+- **The app's menu in Desk has its name** (*Third-party payer*) as its heading. It showed the app's code name.
+- **Sales already made** keep their split. On release 26.12.0 only the *Packing Unit* case could be wrong: look at each item that has a price with a *Packing Unit* on a plan's list, and at that plan's sales of it. A store that sold on 27.1.0 with an earlier copy of this service also looks at each item with a price for one customer in one unit and for everyone in another, where one of the two is 0.
+- **One limit.** Where the releases differ and the store's *Selling Settings* fall back to the default price list, iVendNext answers an item at 0 with the default list's price. The service then goes by whether the answer is the plan's price, so a default price equal to the plan's reads as the plan's.
+- The figures are the service's, so a store on an earlier version of the manifest gets them at once. The manifest changes one sentence of its description and adds the heading; no right, service or button.
+
 ### 0.5.11
 
 - **A price that starts on a day counts from that day.** On a plan with its own price list, an item can have two prices in force: the old one left open, and a new one from a later *Valid From*. The service took the one the store sent first, and a store sends them in no set order, so it was chance (since 0.1.0). When one of the two is 0, the plan could pay for an item it had stopped paying for, or pay nothing for one it had started to pay for. The same went for a customer's own price beside the one for everyone. The service now takes the price the till takes: the sale's own customer's first, then the newest *Valid From*. When neither price is 0, nothing changes: the split is of the till's own amounts.

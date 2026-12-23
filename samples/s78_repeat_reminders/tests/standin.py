@@ -47,6 +47,7 @@ class Shop:
         self.calls, self.writes, self.refuse, self.n, self.consent_missing = [], [], set(), 0, False
         # who saves (the app's own user, as the site names it), a write to fail once, and a site still on the listed 0.1.0
         self.user, self.fail_write, self.listed = "pp_rpt@integration.example", None, False
+        self.added = {}                  # steps the retailer added for the app's role: {(state, next state): the word}
 
     # --- the retailer's own records, as a test sets them up
     def item(self, name, days=0, template=None, has_variants=0):
@@ -144,7 +145,8 @@ class Shop:
         if self.listed:
             body.pop(rpt.MARK, None)
         was, now = rec.get("workflow_state"), body.get("workflow_state")
-        if doctype == rpt.DUE and now and now != was and not step_allowed(rec, now, self.listed):
+        if doctype == rpt.DUE and now and now != was and not step_allowed(rec, now, self.listed) \
+                and not (rec.get(rpt.MARK) and self.added.get((was, now)) == rec[rpt.MARK]):
             raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "WorkflowTransitionError")   # as the site refuses it
         rec.update(body)
         rec["modified_by"] = self.user

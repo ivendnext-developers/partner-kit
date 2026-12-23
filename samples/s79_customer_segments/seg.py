@@ -11,7 +11,8 @@ No personal attribute (a birth date, a gender) can be chosen. The segment moves 
 
   Draft     being written: the manager presses Count to see how many customers fit; it has no members.
   Active    the hourly pass keeps its *Segment member* records: one per customer who fits.
-  Paused    its members are kept as they are (a list that no longer changes).
+  Paused    its members are kept as they are (a list that no longer changes), but for a customer without the consent
+            it asks for: they leave at the night's pass. A step the retailer adds is kept the same way.
 
 Back to draft takes the members away, so the segment can be deleted. The site filters its own activity rows, so a
 segment's members and its Count are each one filtered read.
@@ -30,17 +31,20 @@ import time
 
 WINDOWS = (90, 365)              # the periods visits and spend are counted over, in days
 WORK_HOUR = 2                    # the night's work starts at this hour on the site's clock
-SALE_MODES = ["Sale", "Order", "FulFillment"]   # as the engine counts a sale; a quote, a delivery or a return is not a visit
+SALE_MODES = ["Sale", "Order"]   # as the engine counts a sale; a quote, a delivery or a return is not a visit
+PREVIOUS = "custom_pos_recall_reference"    # on an order: the order it replaces (a change books a new one, and both stay)
 SKEW_S = 300                     # a press stamped further than this from our clock is refused (a replay window)
 CONSENT_CHANNELS = ("Email", "SMS", "WhatsApp", "Phone call", "Post", "App notification", "Data sharing")  # S69's
 
 ACTIVITY_FIELDS = ["name", "customer", "customer_group", "home_store", "last_visit", "visits_90", "visits_365",
                    "spend_90", "spend_365"]
 MEMBER_FIELDS = ["name", "segment", "customer", "modified"]
+HELD_FIELDS = ["name", "consent_purpose", "consent_channel", "size_now", "still_to_come", "note"]
 CUSTOMER_FIELDS = ["name", "customer_group", "disabled", "modified"]
 # one grouped read per period (kit recipes/bulk_reads.md): never an alias that is one of the database's own words
 SALE_FIELDS = ["customer", "pos_profile", "count(name) as sale_count", "sum(base_net_total) as net_total",
                "max(posting_date) as last_day"]
+REPLACED_FIELDS = ["customer", "pos_profile", "posting_date", "base_net_total"]
 RETURN_FIELDS = ["customer", "sum(base_net_total) as net_total"]
 
 PREFIX = "PP SEG"
@@ -90,6 +94,13 @@ def period_of(v) -> int:
 
 
 # ---- the night's work: one activity per customer -------------------------------------------------------------------
+
+def taken_off(replaced: list, since: str) -> list:
+    """The orders a later one replaced, as rows of ``activity``'s sales that take them off again. The till books a
+    changed order as a new one and both stay submitted: one purchase, at its last value, on the day of the change."""
+    return [{"customer": r.get("customer"), "pos_profile": r.get("pos_profile"), "sale_count": -1,
+             "net_total": -num(r.get("base_net_total"))} for r in replaced if str(r.get("posting_date") or "")[:10] > since]
+
 
 def activity(sales: dict, returns: dict, store_of: dict) -> dict:
     """{customer: the worked-out fields} from the grouped reads: ``sales[days]`` rows of (customer, pos_profile,
@@ -180,6 +191,13 @@ def plan_refresh(members: list, customers: dict, kept: set) -> tuple[list, list]
         if str((customers.get(c) or {}).get("modified") or "") > str(m.get("modified") or ""):
             saves.append((m["name"], {"customer": c}))
     return deletes, saves
+
+
+def plan_withdrawn(members: list, name: str, yes: set | None) -> set:
+    """The names of a kept list's members whose customer's consent is not given (``yes`` as ``consented`` answers: None
+    for everyone): withdrawn, or never given for the purpose and channel the segment names that night."""
+    return set() if yes is None else {m["name"] for m in members
+                                      if m.get("segment") == name and m.get("customer") not in yes}
 
 
 def night_due(settings: dict, clock: datetime.datetime) -> bool:

@@ -65,6 +65,16 @@ class ManifestTest(unittest.TestCase):
                          {"customer_name": "customer.customer_name", "phone": "customer.custom_phone_no",
                           "mobile": "customer.mobile_no", "email": "customer.custom_email", "contact_email": "customer.email_id"})
         self.assertEqual(m["segment"]["options"], seg.SEGMENT)
+        shown = [k for k, f in m.items() if f.get("in_list_view")]           # a number wherever the retailer keeps it
+        self.assertEqual(shown, ["segment", "customer_name", "phone", "mobile", "email", "contact_email"])
+        self.assertEqual(m["customer"].get("in_list_view"), 0)     # said, not left out: an update keeps what it is not told
+
+    def test_every_record_type_role_state_and_step_has_a_plain_name_and_the_description_names_no_code(self):
+        words = self.m["translations"][0]["words"]
+        coded = [seg.PREFIX, self.m["registered_applications"][0]["name"], *self.types, seg.MANAGER, seg.INTEGRATION, *(s["state"] for s in self.wf["states"]),
+                 *(t["action"] for t in self.wf["transitions"])]
+        self.assertEqual([c for c in coded if not words.get(c) or seg.PREFIX in words[c]], [])
+        self.assertNotIn(seg.PREFIX, self.m["description"])
 
     def test_the_workflow_is_the_managers_and_the_default_segment_starts_in_draft(self):
         self.assertEqual([s["state"] for s in self.wf["states"]], [seg.DRAFT, seg.ACTIVE, seg.PAUSED])

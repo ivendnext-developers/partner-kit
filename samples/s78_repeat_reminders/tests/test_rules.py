@@ -121,6 +121,25 @@ class DatesTest(unittest.TestCase):
         self.assertTrue(rpt.in_hours(9) and rpt.in_hours(17) and not rpt.in_hours(18) and not rpt.in_hours(8))
 
 
+    def test_a_record_at_an_added_step_lapses_unless_it_says_why_it_closed(self):
+        o = [{"name": "F", "workflow_state": "Called", "due_on": "2026-11-01", "closed_why": ""},
+             {"name": "G", "workflow_state": "Filed", "due_on": "2026-11-01", "closed_why": rpt.LAPSED},
+             {"name": "H", "workflow_state": rpt.DUE_STATE, "due_on": "2026-11-01", "closed_why": rpt.LAPSED}]   # reopened
+        self.assertEqual([n for n, _ in rpt.plan_dates([], o, D("2026-12-15"))], ["F", "H"])
+
+    def test_a_corrected_lasts_dates_again_what_nobody_was_reminded_of(self):
+        rec = {"name": "A", "item": "PILLS", "bought_at": "2026-12-01 10:00:00", "units": 3, "returned": 1,
+               "days_per_unit": "3.0", "workflow_state": rpt.WAITING, "reminder": ""}
+        self.assertEqual(rpt.plan_lasts([rec], {"PILLS": 30}, D("2026-12-02")), [("A", {"days_per_unit": 30, "due_on": "2027-01-30"})])
+        due = dict(rec, workflow_state=rpt.DUE_STATE)
+        self.assertEqual(rpt.plan_lasts([due], {"PILLS": 30}, D("2026-12-02"))[0][1]["workflow_state"], rpt.WAITING)
+        self.assertEqual(rpt.plan_lasts([due], {"PILLS": 30}, D("2027-01-28"))[0][1], {"days_per_unit": 30, "due_on": "2027-01-30"})
+        self.assertEqual([n for n, _ in rpt.plan_lasts([rec, dict(due, name="B")], {"PILLS": 30}, D("2026-12-02"))], ["B", "A"])
+        for same in (dict(due, reminder="R1"), dict(rec, workflow_state=rpt.DONE), dict(rec, workflow_state="Called"),
+                     dict(rec, days_per_unit=30), dict(rec, returned=3), dict(rec, item="SOAP")):
+            self.assertEqual(rpt.plan_lasts([same], {"PILLS": 30}, D("2026-12-02")), [])
+
+
 class ReminderTest(unittest.TestCase):
     def setUp(self):
         rpt.use_prefix("PP RPT")

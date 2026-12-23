@@ -18,7 +18,7 @@ import seg  # noqa: E402
 SUM = re.compile(r"(count|sum|max)\((\w+)\) as (\w+)")
 # the fields each retailer record type the service reads has here: any other answers 417, as the site does
 THEIRS = {"POS Invoice": {"name", "customer", "pos_profile", "posting_date", "docstatus", "is_return", "transaction_mode",
-                          "base_net_total"},
+                          "base_net_total", "custom_pos_recall_reference"},
           "POS Profile": {"name", "customer", "warehouse"}, "Customer": {"name", "customer_group", "disabled", "modified"},
           "Purpose": {"name", "purpose_name", "needs_no_consent"},
           "Consent": {"name", "customer", "purpose", "channel", "status", "modified"}}
@@ -61,16 +61,17 @@ class Shop:
         self.consents = []
         self.settings = {"worked_out_on": None, "customers": 0, "still_to_write": 0}
         self.calls, self.writes, self.refuse, self.n, self.consent_missing = [], [], set(), 0, False
-        self.slow_after = None           # a test's clock: each write moves it on
+        self.consent_slow = False
 
     # --- the retailer's own records, as a test sets them up
     def customer(self, name, group="Individual", disabled=0, modified="2026-01-01 00:00:00"):
         self.customers[name] = {"name": name, "customer_group": group, "disabled": disabled, "modified": modified}
 
-    def sale(self, name, customer, day, net, till="Till A", mode="Sale", ret=False, docstatus=1):
+    def sale(self, name, customer, day, net, till="Till A", mode="Sale", ret=False, docstatus=1, changes=None):
+        """``changes``: the order (or quotation) this one was made from; a changed order stays submitted beside it."""
         self.invoices.append({"name": name, "customer": customer, "posting_date": day, "pos_profile": till,
                               "base_net_total": -abs(net) if ret else net, "docstatus": docstatus,
-                              "is_return": 1 if ret else 0, "transaction_mode": "Return" if ret else mode})
+                              "is_return": 1 if ret else 0, "transaction_mode": "Return" if ret else mode, "custom_pos_recall_reference": changes})
 
     def segment(self, name, state=None, stores=(), groups=(), **conds):
         doc = dict({"segment_name": name, "workflow_state": state or seg.ACTIVE, "size_now": 0, "still_to_come": 0,
@@ -105,6 +106,8 @@ class Shop:
         if doctype.endswith(" Purpose") or doctype.endswith(" Consent"):
             if self.consent_missing:
                 raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
+            if self.consent_slow:
+                raise app.TenantError(f"GET {doctype} -> TimeoutError")
             return [dict(p) for p in self.purposes.values()] if doctype.endswith(" Purpose") else \
                 [dict(c) for c in self.consents]
         if doctype == "POS Invoice":
@@ -139,10 +142,12 @@ class Shop:
             if not keys and not out:
                 out = [{a: 0 for a in sums}]
         else:
-            out = [{f: r.get(f) for f in plain} for r in src]
+            out = src
         for part in reversed([p.strip() for p in order_by.split(",") if p.strip()]):
-            key, _, way = part.partition(" ")
+            key, _, way = part.partition(" ")        # sorted before the columns are cut, as the site's database does
             out.sort(key=lambda x: str(x.get(key) or ""), reverse=way.strip() == "desc")
+        if not sums:
+            out = [{f: r.get(f) for f in plain} for r in out]
         out = out[start:]
         return out[:limit] if limit else out
 
