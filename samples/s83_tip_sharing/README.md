@@ -67,7 +67,7 @@ The tests: `python3 -m unittest discover -s samples/s83_tip_sharing/tests -p 'te
 
 ## Try it
 
-- Make a **Tip rule** for a store, ring a sale with a tip there and clock in and out at the till, then run `python3 service/app.py --pass service/.env.local`: the rule lists you, and the store has a *Tip sheet*.
+- Make a **Tip rule** for a store with **Week starts on** set to today's weekday (else its first sheet waits for the next week), ring a sale with a tip there and clock in and out at the till, then run `python3 service/app.py --pass service/.env.local`: the rule lists you, and the store has a *Tip sheet*.
 - Press **Check and send** in the same week: *Not sent. The week ends on …*
 - After the week, close its till days, run `--pass` again and press **Check and send**: *Sent: … shared among …*
 - Change a time in *Retail Time Clock Entry* before you press: the first press shows the new figures, and the second sends them.
