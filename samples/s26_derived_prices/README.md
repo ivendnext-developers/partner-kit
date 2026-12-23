@@ -19,7 +19,8 @@ What a partner usually changes:
 - the rule's numbers, on the `PP DPL Rule` record type in `manifest.json`: `factor`, `offset`, `rounding_step`, `rounding`, `floor`, `decimal_places`, and `item_group`;
 - which rule prices an item, in `prices.py` (`pick`: the rule of the nearest item group, starting with the item's group and then each parent group; a rule with no group prices the rest);
 - the formula and its rounding, in `prices.py` (source × factor + amount, rounded to the step, never below the minimum, `floor`);
-- how the service follows the feed and writes prices, in `sync.py` (`settle`: one item on one list, the unit of all its work).
+- how the service follows the feed and writes prices, in `sync.py` (`settle`: one item on one list, the unit of all its work);
+- which prices it reads, in `sync.py` (`GENERAL`: the prices for everyone, never one for a customer, a supplier or a lot).
 
 More: the [recipe](../../recipes/derived_price_lists.md).
 
@@ -36,7 +37,7 @@ ivn try
 
 The service runs on your server with the integration user's key in the environment: `sync.py run --base <site> --state state/dpl.sqlite --watch 5`, and `sync.py reconcile` reads every target price against its source and changes nothing.
 
-**Hosted, for many retailers:** `service/app.py` with `app.json` is the same service as a function that runs a pass every minute. Each retailer's site connects automatically at install and hands over the key of the app's user (the app template's handshake). Each pass reads the rules and follows the feed first, so a price changed now never waits for a backfill. It then works out the items saved since the last pass (an item may have moved to another item group), and then any new rule, or any rule whose numbers or item groups changed, over its whole source list. It writes each rule's *What the service says*. `sync.py run` makes the same pass for one site. Set `IVN_LIBRARY_APP`, `DPL_PREFIX` (your prefix) and `PP_STATE`. A backfill reads a page of the source list, then the prices of that page's items at once, so a list of 30,000 items takes about 1,500 reads. One retailer's long work takes at most four minutes of a pass, and the next pass goes on where it stopped. The App library's *Derived price lists* is this sample, hosted.
+**Hosted, for many retailers:** `service/app.py` with `app.json` is the same service as a function that runs a pass every minute. Each retailer's site connects automatically at install and hands over the key of the app's user (the app template's handshake). Each pass reads the rules and follows the feed first, so a price changed now never waits for a backfill. It then works out the items saved since the last pass (an item may have moved to another item group), and then any new rule, or any rule whose numbers or item groups changed, over its whole source list. It writes each rule's *What the service says*. `sync.py run` makes the same pass for one site. Set `IVN_LIBRARY_APP`, `DPL_PREFIX` (your prefix) and `PP_STATE`. A backfill reads a page of the source list, then the prices of that page's items at once, so a list of 30,000 items takes about 1,700 reads. One retailer's long work takes at most four minutes of a pass, and the next pass goes on where it stopped. The hosting may run several copies of the function, each with a working folder of its own, so the mark of each rule's last worked numbers is kept in the table of connected retailers (`IVN_SHOPS_TABLE`), where every copy reads it. The App library's *Derived price lists* is this sample, hosted.
 
 ## Try it at the till
 
@@ -48,6 +49,15 @@ At the bottom of each rule, *What the service says*:
 ![What the service says: Running, worked out over the whole list, and an item whose price was set by hand](screenshots/02_what_the_service_says.png)
 
 ## Versions
+
+### 0.4.1
+
+- **A price made for one customer, one supplier or one lot never leaves the retailer's site.** The service read each changed price whole, a customer's with the name, and then left it alone (since 0.1.0). It kept none of them, and no price was wrong. Now the site itself leaves those prices out of every read (`GENERAL`), and the service asks for no field that names a customer or a supplier.
+- **A factor typed wrong and put right a few minutes later leaves no price at the wrong figure.** On a list so long that a pass stopped at its share, the prices already written at the wrong figure stayed there until their cost next changed. With two copies of the function awake, a whole list could stay there (since 0.1.0). Now each rule gets a new mark when its numbers change, kept in the table of connected retailers before a price is written. When the numbers change back, that is another change: every copy works the whole list out again. An edit also stops the pass at its next page of 200 items, so fewer prices go wrong.
+- **A cost file of thousands is worked a page of events at a time**, not one price at a time: about 1.3 calls for each price, not 5.
+- While the app works a changed list out again and one pass is not enough, the rule says *Running: working the list out again*.
+- The hosted service's log says how many prices a pass wrote. It no longer names items.
+- If you run the service yourself, the first pass works every list out again and writes only what differs.
 
 ### 0.4.0
 

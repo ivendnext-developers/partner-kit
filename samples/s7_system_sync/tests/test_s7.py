@@ -3,6 +3,8 @@
     python3 -m unittest discover -s samples/s7_system_sync/tests -p 'test_*.py'
 """
 
+import datetime
+import json
 import os
 import sys
 import tempfile
@@ -137,6 +139,55 @@ class BookStock(unittest.TestCase):
         shop.book_stock("k2", "A", 5, 40.0)
         self.assertNotIn("basic_rate", sent[0])
         self.assertEqual(sent[1]["basic_rate"], 40.0)
+
+
+class PriceForEveryone(unittest.TestCase):
+    """The ERP's price goes on the price everyone pays, whatever else the item has: the site's answer is by its own filters here."""
+
+    TODAY = datetime.date.today()
+
+    def shop(self, *rows):
+        test, self.left, self.writes = self, [], []
+
+        class Api:
+            def call(self, method, path, params=None, body=None):
+                if method != "GET":
+                    test.writes.append((method, path.rsplit("/", 1)[-1], body.get("price_list_rate")))
+                    return {"data": {}}
+                is_ = {"=": lambda a, b: a == b, "is": lambda a, b: bool(a) == (b == "set")}
+                got = [r for r in rows if all(is_[op](r.get(f), v) for f, op, v in json.loads(params["filters"]))]
+                test.left += got
+                if params.get("order_by") == "valid_from desc":
+                    got.sort(key=lambda r: r["valid_from"], reverse=True)
+                return {"data": [{f: r.get(f) for f in json.loads(params["fields"])} for r in got]}
+        return S.Shop(Api(), "W", "Co")
+
+    def row(self, name, rate, start=-9, end=None, **k):
+        day = lambda n: str(self.TODAY + datetime.timedelta(days=n))      # noqa: E731
+        return {"name": name, "item_code": "A", "price_list": "Retail", "selling": 1, "uom": "Nos", "packing_unit": 0, "price_list_rate": rate,
+                "valid_from": day(start), "valid_upto": None if end is None else day(end), **k}
+
+    def test_a_private_price_first_in_the_list_is_neither_read_nor_written(self):
+        private = [self.row("p1", 7.0, -1, customer="Cafe Lindgren"), self.row("p2", 7.2, -2, customer="Cafe Osei"),
+                   self.row("p3", 5.0, -1, batch_no="LOT-7"), self.row("p4", 6.0, -1, supplier="Marlow Foods")]
+        shop = self.shop(*private, self.row("everyone", 10.0))
+        self.assertEqual(shop.item_price("A", "Retail")["name"], "everyone")
+        self.assertEqual([r["name"] for r in self.left], ["everyone"])
+        self.assertIsNone(self.shop(*private).item_price("A", "Retail"))          # the item has no price for everyone yet: one is made
+
+    def test_the_price_that_sells_today_in_the_items_own_unit(self):
+        shop = self.shop(self.row("ended", 8.0, -30, -10), self.row("next week", 12.0, 7), self.row("box", 100.0, -1, uom="Box"),
+                         self.row("pack", 9.0, -1, packing_unit=12), self.row("older", 9.5, -20), self.row("now", 10.0, -5))
+        self.assertEqual(shop.item_price("A", "Retail")["name"], "now")
+
+    def test_the_new_price_goes_on_it(self):
+        erp = mock.Mock(item=lambda i: {"deleted": 0}, prices_of=lambda i: [{"price_list": "Retail", "price": 11.0}])
+        shop = self.shop(self.row("cafe", 7.0, -1, customer="Cafe Lindgren"), self.row("everyone", 10.0))
+        shop.item = lambda code: {"item_name": "A"}
+        n = {"prices": 0, "already_there": 0, "skipped_deleted": 0}
+        with mock.patch.object(S, "PREFIX", ""):
+            S._price(erp, shop, "A|Retail", n)
+        self.assertEqual((self.writes, n["prices"]), ([("PUT", "everyone", 11.0)], 1))
 
 
 class OutTests(Base):

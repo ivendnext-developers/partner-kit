@@ -26,6 +26,11 @@ def rule(name="R", src="BUY", tgt="SELL", factor="1.5", offset="0", step="0.01",
             "item_group": group}
 
 
+def general(row):
+    """A price row for everyone, as the reads' own filter (``S.GENERAL``) says it."""
+    return not (row.get("customer") or row.get("supplier") or row.get("batch_no"))
+
+
 class FakeShop:
     """Item prices, items, price lists and rules in memory, with the site's own checks: two prices of one item that start on one
     day are refused, ended or not, and so is a price that starts after its end. The service writes as "svc"; ``person`` edits as a person."""
@@ -62,26 +67,26 @@ class FakeShop:
         return [{"name": i, "item_group": self.group.get(i, "Food"), "modified": m}
                 for i, m in sorted(self.saved.items(), key=lambda x: x[1]) if m > when]
 
-    def price(self, name):
-        return dict(self.data[name]) if name in self.data else None
-
     def _some(self, keep, after="", limit=0):
         self.reads += 1
-        out = sorted((dict(r) for r in self.data.values() if keep(r) and r["name"] > after), key=lambda r: r["name"])
+        out = sorted((dict(r) for r in self.data.values() if general(r) and keep(r) and r["name"] > after), key=lambda r: r["name"])
         return out[:limit] if limit else out
 
     def rows(self, price_list, after="", limit=0):
         self.pages.append(after)
-        return self._some(lambda r: r["price_list"] == price_list and P.general(r), after, limit)
+        return self._some(lambda r: r["price_list"] == price_list, after, limit)
 
     def rows_for(self, price_list, items):
-        return self._some(lambda r: r["price_list"] == price_list and r["item_code"] in items and P.general(r))
+        items = set(items)
+        return self._some(lambda r: r["price_list"] == price_list and r["item_code"] in items)
 
     def by_name(self, names):
-        return {r["name"]: r for r in self._some(lambda r: r["name"] in names and P.general(r))}
+        names = set(names)
+        return {r["name"]: r for r in self._some(lambda r: r["name"] in names)}
 
-    def made_from(self, source_row):
-        return self._some(lambda r: P.stamp_source(r.get("note")) == source_row)
+    def made_from(self, names):
+        names = set(names)
+        return self._some(lambda r: P.stamp_source(r.get("note")) in names)
 
     def made(self, me, after="", limit=0):
         return self._some(lambda r: P.stamp_source(r.get("note")) and r["modified_by"] == me, after, limit)
@@ -164,6 +169,28 @@ class NoEvents:
         return 0
 
 
+class Events(NoEvents):
+    """The feed with some price rows' events on it, two for each save, as the door gives them: a page, then what is done is gone."""
+
+    def __init__(self, names, each=2):
+        self.left = [{"id": f"{n}-{i}", "event": "item_price.on_update", "doc_type": "Item Price", "doc_name": n} for n in names for i in range(each)]
+        self.notes, self.asked = [], []
+
+    def events(self, limit=100, page=None):
+        self.asked.append(limit)
+        return self.left[:limit], ("more" if len(self.left) > limit else None), len(self.left)
+
+    def done(self, ids):
+        self.left = [e for e in self.left if e["id"] not in ids]
+        return len(ids)
+
+    def failed(self, *a):
+        self.notes.append(a)
+
+    def backlog(self):
+        return len(self.left)
+
+
 class Base(unittest.TestCase):
     rules = [rule()]
 
@@ -178,12 +205,7 @@ class Base(unittest.TestCase):
 
     def one_pass(self, *changed, svc=None):
         """One pass as the schedule runs it, with the events of these price rows, each delivered twice."""
-        svc = svc or self.svc
-        real = S.F.poll
-        with mock.patch.object(S.F, "poll", lambda feed, store, handler: [
-                handler({"id": "e", "event": "item_price.on_update", "doc_type": "Item Price", "doc_name": n}, None)
-                for n in changed for _ in (0, 1)] and {"handled": len(changed)} or real(feed, store, handler)):
-            return svc.work(NoEvents(), None)
+        return (svc or self.svc).work(Events(changed), S.F.Store(":memory:"))
 
     def fresh(self, day_=TODAY):
         """A copy of the service that has forgotten everything (a restart)."""

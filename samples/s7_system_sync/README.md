@@ -26,7 +26,8 @@ More: the [recipe](../../recipes/system_sync.md).
 
 - one integration user for the sync ([integration user](../../recipes/integration_user.md)), with read and write on the event log, read on POS Invoice, Bin and Warehouse, create and write on Item and Item Price, and create, write and submit on Stock Entry;
 - a Registered Application that follows POS Invoice;
-- the one warehouse and company the sync serves.
+- the one warehouse and company the sync serves;
+- the server's time zone, set to the store's: the sync looks for the price that sells today.
 
 ## Run it
 
@@ -36,6 +37,10 @@ python3 -m unittest discover -s samples/s7_system_sync/tests -p 'test_*.py'
 ```
 
 ## Versions
+
+### 1.0.2
+
+- **The ERP's price goes on the price everyone pays.** The sync took the first price that the item had on the list (since 1.0.0). For an item that also has a price for one customer, that could be the customer's, so the new price was written over it and everyone else kept the old one. The sync now asks for the prices with no customer, supplier or lot, for the single unit in *Nos*, and takes the one that sells today. A customer's own price never leaves the site. If you copied S7, take `sync.py` again.
 
 ### 1.0.1
 
