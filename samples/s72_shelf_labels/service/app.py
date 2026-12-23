@@ -584,7 +584,7 @@ class Service:
             if not item or int(item.get("disabled") or 0) or int(item.get("has_variants") or 0):
                 return 0
             mine = own.get(code, []) + own.get(item.get("variant_of") or "", [])
-            if not slp.sure(item, unit, till, rows, mine, factors, today):
+            if not slp.sure(item, unit, till, rows, mine, factors, today, currency):
                 return None
             return round(slp.money(slp.price_of(item, unit, till, rows, factors, today)), 4)
         return items, factors, currency, price

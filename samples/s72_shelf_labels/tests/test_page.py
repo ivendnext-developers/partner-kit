@@ -165,7 +165,7 @@ class PageTest(unittest.TestCase):
         out = page([["scan", "5000001"], ["tap", "right"]])
         later = page([["hours", 3], ["tap", "done"], ["tap", "done"]], kept=out["kept"])
         self.assertEqual((later["seen"][1]["note"], later["seen"][1]["checks"], later["seen"][1]["count"]), (
-            "That round ended two hours after its last check, with its list. Scan a label to start a new one.", [], "0 labels checked"))
+            "That round ended two hours after its last check. Scan a label to start a new one.", [], "0 labels checked"))
         self.assertEqual(later["sent"], [])
 
     def test_a_scanner_can_go_on_after_every_button(self):

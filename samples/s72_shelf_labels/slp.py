@@ -57,8 +57,8 @@ OVERLAP_S = 120                                   # a change is read from this l
 DESC_MAX = 140
 CHUNK_BYTES = 2800                                # an `in` list stays under this AS SENT: a site refuses a line over 4,094 bytes
 PRICES_MAX = 500                                  # the till's item_prices answers 1 to 500 items a call
-PRICE_FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "packing_unit", "valid_from", "valid_upto",
-                "modified"]
+PRICE_FIELDS = ["name", "item_code", "uom", "price_list", "price_list_rate", "packing_unit", "currency", "valid_from",
+                "valid_upto", "modified"]
 # of a price made for a store's own walk-in customer: whose, which item and when. Never the price: the till says it
 OWN_FIELDS = ["customer", "item_code", "uom", "valid_from", "valid_upto", "modified"]
 # every read of a price asks for general rows alone: a customer's, a supplier's or a lot's own price stays on the site
@@ -291,17 +291,21 @@ def packs_of(pairs: set, items: dict, met: set, rows: dict, factors: dict, today
     return out - pairs
 
 
-def sure(item: dict, uom: str, till_prices: dict, rows: dict, own: list, factors: dict, today: datetime.date) -> bool:
+def sure(item: dict, uom: str, till_prices: dict, rows: dict, own: list, factors: dict, today: datetime.date,
+         currency: str = "") -> bool:
     """Whether ``price_of`` is the till's price for certain. The unit a tap rings: when the till answered. Any other unit:
     when the rows give the till's own answer for the unit a tap rings (else something the app cannot read is at work: the
     default list, a list of the walk-in customer's own, another currency) and no price of the walk-in customer's own
-    (``own``: those rows of the item and its template) is in force."""
+    (``own``: those rows of the item and its template) is in force. Neither, where the price list is in another currency than
+    the till's (``currency``) and the till's answer is the list's own figure: release 26.12.0 does not convert it."""
     if item["name"] not in till_prices:
         return False
-    if rung(item, uom, factors):
-        return True
     read = price_of(item, tap_unit(item, factors), {}, rows, factors, today)
-    return not _in_force(own, today) and abs(money(read) - money(till_prices[item["name"]])) < 0.0005
+    same = abs(money(read) - money(till_prices[item["name"]])) < 0.0005
+    if same and read and currency and any((r.get("currency") or currency) != currency for code in (item["name"], item.get("variant_of") or "")
+                                          for r in _in_force(rows.get(code) or [], today)):
+        return False
+    return rung(item, uom, factors) or (same and not _in_force(own, today))
 
 
 def barcode_of(barcodes: dict, item: str, uom: str) -> str:

@@ -315,7 +315,7 @@
     var r = round(), n = r.open.length;
     if (r.ended) {
       localStorage.removeItem(roundKey()); draw(); ready();
-      note("That round ended two hours after its last check, with its list. Scan a label to start a new one."); return;
+      note("That round ended two hours after its last check. Scan a label to start a new one."); return;
     }
     if (n && !state.asked) {
       state.asked = true;

@@ -338,6 +338,18 @@ class RoundTest(unittest.TestCase):
             self.shop.db["Item Price"][n]["uom"] = "Six"
         self.assertEqual([u["price"] for u in self.find("6001-SIX")["units"]], [1.5, 8.4])
 
+    def test_a_price_list_in_another_currency_than_the_till_is_not_compared_unless_the_till_converts_it(self):
+        for r in self.shop.db["Item Price"].values():
+            r["currency"] = "EUR"                               # the till is in dollars
+        prices = lambda: [u["price"] for u in self.find("6001-SIX")["units"]]    # noqa: E731
+        self.assertEqual(prices(), [None, None])                # 26.12.0 answers the list's own 1.50
+        self.shop.till["WATER"] = 1.65                         # 27.1.0 answers in the till's money
+        self.assertEqual(prices(), [1.65, None])
+        for r in self.shop.db["Item Price"].values():
+            r["currency"] = "USD"
+        self.shop.till["WATER"] = 1.50
+        self.assertEqual(prices(), [1.5, 9.0])
+
     def test_a_dinar_has_three_coins(self):
         self.shop.currency = "KWD"
         self.shop.till["B"] = 1.105
