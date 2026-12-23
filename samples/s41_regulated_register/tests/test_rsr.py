@@ -535,8 +535,13 @@ class Manifest(unittest.TestCase):
                  | {build.ROLE, build.PREFIX})
         self.assertEqual(set(tr["words"]), named)
         self.assertFalse([w for w in tr["words"].values() if "PP RSR" in w])
+
+    @NEED_K1
+    def test_no_sale_detail_reads_like_one_of_the_counter_apps(self):
         # a till with the pharmacy counter app shows both apps' sale details: no two read the same
-        counter = json.loads((SAMPLE.parent / "s39_pharmacy_counter" / "manifest.json").read_text(encoding="utf-8"))
+        m = build.build_manifest()
+        (tr,) = m["translations"]
+        counter = json.loads(K1_MANIFEST.read_text(encoding="utf-8"))
         theirs = {counter["translations"][0]["words"].get(a["name"], a["name"]) for a in counter["sale_attributes"]}
         self.assertIn("Prescriber's address", theirs)
         self.assertFalse(theirs & {tr["words"][a["name"]] for a in m["sale_attributes"]})
