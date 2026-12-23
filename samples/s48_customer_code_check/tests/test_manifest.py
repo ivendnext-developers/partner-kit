@@ -61,12 +61,27 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((f["customer"]["fieldtype"], f["customer"]["options"]), ("Link", "Customer"))
         self.assertEqual((f["mobile"]["fieldtype"], f["mobile"]["options"]), ("Data", "Phone"))
         self.assertEqual(f["status"]["options"].split("\n"), [codecheck.SENT, codecheck.USED])
-        self.assertEqual((f["sent_at"]["fieldtype"], f["verified_at"]["fieldtype"]), ("Int", "Int"))
+        self.assertEqual([(f[k]["fieldtype"], f[k]["hidden"]) for k in ("sent_at", "verified_at")], [("Int", 1)] * 2)
+        self.assertEqual((f["sent_on"]["fieldtype"], f["sent_on"]["default"], f["given_on"]["fieldtype"]), ("Datetime", "Now", "Datetime"))
         import test_rules
         written = codecheck.code_record(test_rules.context(), "123456", 1)
-        self.assertEqual(set(written) | {"verified_at"}, set(f))                     # every field the service writes exists
+        self.assertEqual(set(written) | {"verified_at", "sent_on", "given_on"}, set(f))   # every field the service writes exists
         self.assertTrue(set(codecheck.CODE_FIELDS) - {"name"} <= set(f))
         self.assertGreaterEqual(f["code"]["length"], codecheck.LENGTH)
+
+    def test_a_person_reads_a_name_and_a_time_never_the_codes_id(self):
+        code, f = TYPES[P + " Code"], fields(P + " Code")
+        self.assertEqual(code["title_field"], "customer_name")
+        shown = [x for x in f.values() if not x.get("hidden")]
+        self.assertFalse(any("UTC" in x["label"] or "seconds" in x["label"] for x in shown))
+        self.assertEqual([x["fieldname"] for x in shown if x.get("in_list_view")], ["status", "sent_on"])
+        self.assertEqual(f["customer"]["in_list_view"], 0)      # said, so an update takes the column off too
+
+    def test_the_app_is_named_alike_everywhere_and_by_no_code(self):
+        (sub,), (en,) = MANIFEST["extension_subscriptions"], [t["words"] for t in MANIFEST["translations"]]
+        self.assertEqual({sub["label"], en[P]}, {MANIFEST["title"]})        # the till shows the service's label
+        self.assertNotIn(P, MANIFEST["description"])
+        self.assertFalse(P in en[P + " Integration"])
 
     def test_the_words_fit_the_tills_sentence(self):
         self.assertLessEqual(fields(P + " Rule")["words"]["length"], 140)

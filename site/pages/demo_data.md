@@ -211,7 +211,7 @@ Sorrel & Wren is a beauty and cosmetics chain with stores in New York (Upper Wes
 | Ingrid Vasquez-Hale | `ingrid` | `ingrid.vasquez-hale@sorrel-wren.example` | Back office, Desk |
 | Roland Ashby-Pike | `roland` | `roland.ashby-pike@sorrel-wren.example` | Owner, Desk |
 
-Its apps: gift card on spend, expiry markdown, post-sale feedback, customer code check, unit codes at the scan, loyalty, coupon rules, click and collect. Load takes about 6 minutes; Remove about 3 minutes.
+Its apps: gift card on spend, expiry markdown, post-sale feedback, one-time code check, unit codes at the scan, loyalty, coupon rules, click and collect. Load takes about 6 minutes; Remove about 3 minutes.
 
 ## Optical
 

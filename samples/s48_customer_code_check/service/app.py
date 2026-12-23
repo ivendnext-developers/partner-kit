@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S48 — *Customer code check*: the service behind the shop's capture on customer select (standard library only).
+"""S48 — *One-time code check*: the service behind the shop's capture on customer select (standard library only).
 
     POST /ccc/capture  the shop's signed select (``capture/1``, event ``customer_select``) and the code the customer read
                        out (event ``verify``), one address for both
@@ -149,10 +149,11 @@ class ShopApi:
             raise ShopUnreadable("not a record")
         return {k: rec.get(k) for k in codecheck.CODE_FIELDS}
 
-    def used(self, url: str, key: str, prefix: str, name: str, now: int) -> None:
-        """A right code, spent: *Used*, the code cleared, and when."""
+    def used(self, url: str, key: str, prefix: str, name: str, now: int, given: str | None = None) -> None:
+        """A right code, spent: *Used*, the code cleared, and when (``given``: on the site's own clock)."""
+        spent = {"status": codecheck.USED, "code": "", "verified_at": now, **({"given_on": given} if given else {})}
         self._call(url, key, f"/api/resource/{urllib.parse.quote(prefix + ' Code')}/{urllib.parse.quote(name)}",
-                   body={"status": codecheck.USED, "code": "", "verified_at": now}, method="PUT", timeout=VERIFY_TIMEOUT)
+                   body=spent, method="PUT", timeout=VERIFY_TIMEOUT)
 
 
 class Service:
@@ -220,7 +221,8 @@ class Service:
         rec = self.api.code(shop["url"], shop["key"], self.prefix, ctx["challenge_id"])
         out = codecheck.on_verify(ctx, rec, now)
         if out["verdict"] == "ok":
-            self.api.used(shop["url"], shop["key"], self.prefix, ctx["challenge_id"], now)
+            self.api.used(shop["url"], shop["key"], self.prefix, ctx["challenge_id"], now,
+                          codecheck.given_on(rec, now))
         return out
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:

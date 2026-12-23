@@ -177,7 +177,7 @@
  "s48_customer_code_check": [
   {
    "app": "ivendnext_ccc",
-   "title": "Customer code check"
+   "title": "One-time code check"
   }
  ],
  "s49_post_sale_feedback": [
