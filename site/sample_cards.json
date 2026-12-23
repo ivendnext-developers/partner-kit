@@ -389,5 +389,11 @@
    "app": "ivendnext_grp",
    "title": "Store groups"
   }
+ ],
+ "s86_compare_items": [
+  {
+   "app": "ivendnext_cmp",
+   "title": "Compare items"
+  }
  ]
 }
