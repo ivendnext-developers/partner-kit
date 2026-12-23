@@ -178,7 +178,7 @@ def run_one_shop(conf: dict):
     last_daily = {}
     while True:
         try:
-            print(json.dumps(worker.one_pass(t, feed, seen, nightly=worker.takes_the_night(last_daily, "", worker.now_utc())), default=str), flush=True)
+            print(json.dumps(worker.one_pass(t, feed, seen, nightly=lambda: worker.takes_the_night(last_daily, "", worker.now_utc())), default=str), flush=True)
             worker.HEARTBEAT[0] = time.monotonic()
         except Exception as e:                   # noqa: BLE001 — the worker never dies; /health says when it stalls
             print(json.dumps({"worker": type(e).__name__, "detail": str(e)[:200]}), flush=True)

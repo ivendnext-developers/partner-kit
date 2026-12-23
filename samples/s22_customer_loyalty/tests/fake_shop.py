@@ -19,6 +19,7 @@ NAMED_BY = {"PP LYL Ledger": "source_key", "PP LYL Balance": "balance_key", "PP 
             "PP LYL Settings": "title", "Role": "role_name", "User": "email", "Customer Group": "customer_group_name",
             "Workflow": "workflow_name", "Workflow State": "workflow_state_name",
             "Workflow Action Master": "workflow_action_name", "Promotion Bonus Buys Master": "id"}
+OFFICE = ("Role", "User", "Customer Group", "Workflow", "Workflow State", "Workflow Action Master", "Promotion Bonus Buys Master")   # set-up, no person in it
 RIGHTS = ("read", "write", "create", "delete", "submit", "cancel", "amend", "report", "export", "import", "share",
           "print", "email")
 STANDARD = {"Purchase Receipt": [("Stock User", "read write create submit"),
@@ -56,6 +57,7 @@ class FakeShop:
         self.db, self.calls, self.custom, self.read, self.whole = {}, [], {}, [], []
         self._seq = itertools.count(1)
         self.fail_after_insert = None
+        self._saving = False
         self.refused = set()                 # record types the app's role may not read: 403, as the shop answers
 
     def put(self, dt, name, **fields):
@@ -116,12 +118,18 @@ class FakeShop:
     def update(self, dt, name, fields):
         if name not in self.db.get(dt, {}):
             raise ShopError(404, f"{dt} {name} not found")
+        if not dt.startswith("PP LYL") and dt not in OFFICE and not self._saving:
+            self.whole.append((dt, name))        # the shop answers this save with all of the record
         self.db[dt][name].update(copy.deepcopy(fields))
         return self.db[dt][name]
 
     def save(self, dt, name, fields):
         """As service/shop.py: a record of the retailer's saved, and nothing of it answered."""
-        self.update(dt, name, fields)
+        self._saving = True
+        try:
+            self.update(dt, name, fields)
+        finally:
+            self._saving = False
 
     def delete(self, dt, name):
         if dt == "Customer Group" and any(c.get("customer_group") == name for c in self.db.get("Customer", {}).values()):

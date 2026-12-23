@@ -23,7 +23,7 @@ import gcs
 import sales
 
 PATH = "/ivendnext/earn"
-READ_S = 1.5          # each read from the shop: settings, sale, card item fit the 5 seconds the subscription allows
+READ_S = 1.2          # each read from the shop: settings, sale, payments, card item fit the 5 seconds the subscription allows
 SKEW_S = 300          # a call more than five minutes old is refused
 MAX_LINE = 48
 WALK_IN = "No gift card: no customer on this sale."
@@ -58,7 +58,7 @@ def answer(t, context: dict) -> dict:
         return NONE
     if context.get("walk_in"):        # the till's own anonymous customer: no named customer could claim a card
         return {"verdict": "none", "lines": [WALK_IN]}
-    sale = sales.read_sale(t, context.get("invoice") or "")
+    sale = sales.read_sale(t, context.get("invoice") or "", s)
     if not sale:
         return NONE
     group = context.get("customer_group") or sale.get("customer_group")

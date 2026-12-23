@@ -103,7 +103,7 @@ def on_sale(t, s: gcs.Settings, name: str, now: _dt.datetime) -> dict:
     why = s.why_not_ready()
     if why:
         return {"result": why}
-    sale = sales.read_sale(t, name)
+    sale = sales.read_sale(t, name, s)
     if not sale:
         return {"result": "the sale is not in the shop"}
     order = sales.order_of(t, sale)

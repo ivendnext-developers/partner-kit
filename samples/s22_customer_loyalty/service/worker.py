@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import functools
 import hashlib
 import json
 import os
@@ -43,10 +44,11 @@ PASS_DEADLINE_S = 25   # a pass waits this long for its shops; a shop still busy
 
 def handle(t, fixed_today: str | None = None):
     """One event → the rule it triggers; every other event (one change writes several) is marked done unread."""
+    stores = functools.cache(lambda: loyalty._store_walk_ins(t))         # read once a pass, not at every event
 
     def handler(ev: dict, _db):
         today = fixed_today or datetime.date.today().isoformat()
-        s = loyalty.Settings.load(t)
+        s = loyalty.Settings.load(t, stores)
         label, name = ev["event"], ev["doc_name"]
         if label == "customer.created":
             return loyalty.enrol(t, s, name, today)

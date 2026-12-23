@@ -48,7 +48,9 @@ ivn try
 An order earns nothing while it waits. It earns once, on the order as first booked, when its goods have left and are paid for:
 
 - **handed over at the till:** within about a minute of the hand-over;
-- **delivered by the back office or on iVendNext Handheld:** the night after the delivery is billed and paid.
+- **delivered by the back office or on iVendNext Handheld:** the night after the delivery is billed and paid, in the first pass after 02:00 UTC. The service looks three days back, so if it was down for longer, give those cards by hand.
+
+The till says nothing at a hand-over. Staff find the card in Desk, in the *Gift cards* of the order as first booked: a change at the till books a new order beside it.
 
 It counts by its Sales Invoices: what they come to, less what is still owed on them, less what was paid with a gift card, store credit or loyalty points, on the order, at a hand-over or by a payment of its own. Several visits add up. Goods brought back, at the till or with a credit note in Desk, come off, and a card that the order no longer earns is voided like a sale's. An invoice that bills several orders counts for each by its lines. A layaway is an order that is paid in parts, so it earns when its goods are picked up.
 
@@ -78,6 +80,7 @@ If you run the service yourself, it checks the call with the secret the install 
 - **A customer's phone, e-mail and address, and an item's cost, suppliers and customers' own codes, stay in the retailer's iVendNext.** The service read each sale and the gift card item whole (since 1.0.0). It used a few fields of them and kept none of the rest. It now asks for those fields by name. What a sale earns does not change.
 - **One card that iVendNext refuses to save stops no other.** A card whose sale had been deleted could not be saved, and from then on no later card of that retailer was released (since 1.0.0). Each card is now taken alone, the refused one is tried again at each pass, and the service's log says how many were refused.
 - **The app's role reads Sales Invoice.** That is a new right, so the retailer agrees to it at the update. On a site that has not been updated an order earns nothing, as before. Manifest 0.3.0.
+- `app.json` gives the function 900 seconds a call, not 120: a chain's night of orders needs them.
 - `service/gcs.py` reads a gift card's tax from the sale's own tax table alone, where release 26.12.0 and later keep it.
 
 ### 1.2.6

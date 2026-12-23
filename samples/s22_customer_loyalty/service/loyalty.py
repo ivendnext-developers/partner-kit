@@ -107,11 +107,12 @@ class Settings:
         self._stores = lambda: []                           # load(): each store's own walk-in customer
 
     @classmethod
-    def load(cls, t) -> "Settings":
+    def load(cls, t, stores=None) -> "Settings":
+        """``stores``: how the walk-in customers of the stores are known, when a pass has read them already."""
         plans = t.list(PLAN, [["active", "=", 1]], ["name", "customer_group", "rank", "spend_threshold",
                                                     "discount_percent", "cash_back_percent"], order_by="rank asc")
         s = cls(t.get(SETTINGS, "Default") or {}, plans)
-        s._stores = lambda: _store_walk_ins(t)
+        s._stores = stores or (lambda: _store_walk_ins(t))
         return s
 
     @functools.cached_property
@@ -119,10 +120,14 @@ class Settings:
         """Each store's own walk-in customer, read once for a job, when it is first asked for."""
         return self._stores()
 
+    def names(self, customer: str) -> bool:
+        """Named in the settings, in any letter case and spacing: the shop itself takes *Walk-in customer* and *Walk-in Customer* for
+        one customer."""
+        return " ".join(customer.split()).casefold() in self._walk_in
+
     def is_walk_in(self, customer: str) -> bool:
-        """A store's own walk-in customer, or one named in the settings, in any letter case and spacing: the shop itself takes
-        *Walk-in customer* and *Walk-in Customer* for one customer."""
-        return " ".join(customer.split()).casefold() in self._walk_in or customer in self.stores
+        """A store's own walk-in customer, or one named in the settings."""
+        return self.names(customer) or customer in self.stores
 
     def plan(self, name) -> dict:
         return self.plans.get(name) or {}

@@ -67,12 +67,13 @@ def handle(t, clock=now_utc, site: str | None = None):
     return handler
 
 
-def one_pass(t, feed, seen, clock=now_utc, site: str | None = None, nightly: bool = False) -> dict:
-    """The feed first, then the releases due, then, once a day, the orders invoiced without the till. A release reads the sale again before it raises a card, so a cancel or a
-    return whose own event failed in this pass still stops it."""
+def one_pass(t, feed, seen, clock=now_utc, site: str | None = None, nightly=lambda: False) -> dict:
+    """The feed first, then the releases due, then, once a day, the orders invoiced without the till (``nightly``: is it this pass's
+    turn? Asked last, so a pass that fails before it does not spend the night). A release reads the sale again before it raises a
+    card, so a cancel or a return whose own event failed in this pass still stops it."""
     tick = (lambda: PROGRESS.__setitem__(site, time.monotonic())) if site is not None else (lambda: None)
     out = {"feed": F.poll(feed, seen, handle(t, clock, site)), "released": cards.release_due(t, clock(), tick)}
-    if nightly:
+    if nightly():
         out["orders"] = cards.orders_due(t, cards.load_settings(t), clock())
     return out
 
@@ -128,7 +129,7 @@ def pass_all(store, state: str, log=sys.stdout, opener=open_shop, busy: dict | N
             t, feed = opener(record)
             seen = F.Store(os.path.join(shop_state(state, site), "feed.sqlite"))
             try:
-                out[site] = one_pass(t, feed, seen, clock, site, takes_the_night(last_daily, site, clock()))
+                out[site] = one_pass(t, feed, seen, clock, site, lambda: takes_the_night(last_daily, site, clock()))
             finally:
                 seen.db.close()                  # one note per shop per pass: never left open
         except F.FeedError as e:           # the feed could not be read: its text says why (status, error type, record type)
@@ -205,7 +206,7 @@ def main(argv=None):
     feed = F.DoorFeed(F.Api(conf["PP_BASE"], conf["PP_KEY"], conf["PP_SECRET"]))
     last_daily = {}
     while True:
-        print(json.dumps(one_pass(t, feed, seen, nightly=takes_the_night(last_daily, "", now_utc())), default=str), flush=True)
+        print(json.dumps(one_pass(t, feed, seen, nightly=lambda: takes_the_night(last_daily, "", now_utc())), default=str), flush=True)
         if not a.watch:
             break
         time.sleep(a.watch)

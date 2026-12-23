@@ -143,6 +143,23 @@ class StoresOwnWalkIn(unittest.TestCase):
         self.assertEqual([s.is_walk_in(c) for c in ("W1", "W2", "C1")], [True, True, False])
         self.assertEqual(n, ["Warehouse"])
 
+    def test_a_pass_asks_the_stores_once_and_a_members_press_not_at_all(self):
+        self.stores()
+        n, real, h = [], self.t.list, worker.handle(self.t, "2026-10-04")
+        self.t.list = lambda dt, *a, **k: n.append(dt) or real(dt, *a, **k)
+        for c in ("C1", "W1", "C1"):
+            name = f"P-{len(n)}"
+            sale(self.t, name, c, "10.00", posting_date="2026-10-04")
+            h({"event": "sale.booked", "doc_name": name, "doc_type": "POS Invoice"}, None)
+        self.assertEqual(n.count("Warehouse"), 1)
+        n.clear()
+        press = lambda c: app.member_key(self.t, loyalty.Settings.load(self.t), {"context": {"customer": c}}, "2026-10-04")["message"]["title"]      # noqa: E731
+        self.assertTrue(press("C1").startswith("Gold member"))
+        self.assertEqual(n.count("Warehouse"), 0)
+        self.night("2026-10-05")
+        self.t.put("Warehouse", "Store 3", custom_cash_customer="W3")
+        self.assertEqual([press(c) for c in ("W1", "W3", "Walk-in — Demo Retail", "C9")], ["No member on this sale"] * 3 + ["Not a member yet"])
+
     def test_a_shop_that_does_not_answer_is_not_a_shop_with_no_walk_in(self):
         self.stores()
         self.t.list = lambda dt, *a, **k: (_ for _ in ()).throw(loyalty.ShopError(500, "x"))

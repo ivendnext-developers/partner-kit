@@ -30,14 +30,16 @@ CARD = ("name", "balance", "total", "expired")              # of a Gift Card: ne
 ROOM = 2400         # bytes of names in one address: a site refuses a request line over 4,094
 
 
-def read_sale(t, name: str) -> dict | None:
+def read_sale(t, name: str, s: gcs.Settings | None = None) -> dict | None:
     """A till document as ``gcs.py`` judges it: its own fields, its lines, its payments and, when it moves a gift card's value, the
-    tax on its lines."""
+    tax on its lines. With the settings ``s``, one that can earn nothing (a walk-in's, an order) is read no further."""
     rows = t.list(SALE, [["name", "=", name]], [*HEAD, *(f"items.{f} as line_{f}" for f in LINE)])
     if not rows:
         return None
     doc = {f: rows[0].get(f) for f in HEAD}
     doc["items"] = [{f: r.get(f"line_{f}") for f in LINE} for r in rows]
+    if s and gcs.why_no_card(doc, s, doc["customer_group"]):
+        return doc
     doc["payments"] = t.list(SALE, [["name", "=", name]], ["payments.type as type", "payments.amount as amount"])
     if any(i["transaction_mode"] in gcs.GIFT_CARD_LINES for i in doc["items"]):
         doc["item_wise_tax_details"] = t.list(SALE, [["name", "=", name]], ["item_wise_tax_details.item_row as item_row",

@@ -260,11 +260,83 @@ class Orders(unittest.TestCase):
         self.assertEqual(sorted(n for some in cut for n in some), sorted(names))
         self.assertGreater(len(cut), 5)
 
+    def test_the_night_reads_an_orders_own_invoices_of_the_last_days(self):
+        self.order("O1", 1200)
+        for why, kw in (("a day's own invoice of the till", {"is_consolidated": 1}), ("a draft", {"docstatus": 0}),
+                        ("changed before the last days", {"modified": "2026-10-11 23:59:00"})):
+            self.t.db.pop("Sales Invoice", None)
+            self.bill("I1", 1200, **kw)
+            self.assertEqual(self.night(), {}, why)
+        self.bill("I1", 1200, modified="2026-10-12 00:01:00")      # three days back: a night that failed is made good
+        self.assertEqual(self.night(), {"O1": ["Held"]})
+
+    def test_a_bill_canceled_after_the_release_takes_an_unspent_card_back(self):
+        self.order("O1", 1200)
+        self.bill("I1", 1200)
+        self.night()
+        cards.release_due(self.t, LATER)
+        self.t.db["Sales Invoice"]["I1"]["docstatus"] = 2
+        self.night()
+        self.assertEqual(self.held(), {"O1:1": "Voided"})
+
+    def test_points_that_paid_a_draft_and_the_tills_own_day_invoice_do_not_count(self):
+        for why, points, more in (("loyalty points", 300, ()), ("a draft and the till's day", 0, (("I2", {"docstatus": 0}), ("I3", {"is_consolidated": 1})))):
+            self.setUp()
+            self.order("O1", 1200, loyalty_amount=points)
+            self.bill("I1", 1200 if points else 900)
+            for name, kw in more:
+                self.bill(name, 300, **kw)
+            self.night()
+            self.assertEqual(self.held(), {}, why)                  # 900 paid with money
+
+    def test_the_order_first_booked_is_the_oldest_whatever_the_names(self):
+        self.order("O9", 700)
+        self.order("O1", 1200)                                  # changed at a till whose numbers run lower
+        self.t.db["POS Invoice"] = dict(sorted(self.t.db["POS Invoice"].items()))
+        self.bill("I1", 1200)
+        self.night()
+        self.assertEqual(self.held(), {"O9:1": "Held"})
+
     def test_the_night_is_taken_once_a_day(self):
         last = {}
         at = lambda h, d=15: dt.datetime(2026, 10, d, h, 5, tzinfo=dt.timezone.utc)      # noqa: E731
         self.assertEqual([worker.takes_the_night(last, "a", at(h)) for h in (1, 2, 3, 23)], [False, True, False, False])
         self.assertTrue(worker.takes_the_night(last, "a", at(2, 16)))
+
+
+class PlainSale(unittest.TestCase):
+    """A sale as the shop sends it by its fields: each of them still reaches the rule."""
+
+    def cards_of(self, **kw):
+        t = shop()
+        sale(t, "S1", **kw)
+        cards.on_sale(t, cards.load_settings(t), "S1", T0)
+        return sorted(t.db.get("PP GCS Card") or {})
+
+    def test_what_is_owed_a_tender_discount_and_a_taxed_gift_card_line_come_off(self):
+        self.assertEqual(self.cards_of(grand_total=1000), ["S1:1"])
+        self.assertEqual(self.cards_of(grand_total=1100, outstanding_amount=101), [])
+        self.assertEqual(self.cards_of(grand_total=1100, custom_tender_discount_amount=101), [])
+        goods = {"name": "l1", "transaction_mode": "Sale", "net_amount": 990}
+        gift = {"name": "l2", "transaction_mode": "Gift Certificate", "net_amount": 200}
+        tax = [{"item_row": "l2", "amount": 60}]                # in the company's money: 30 in the sale's
+        self.assertEqual(self.cards_of(grand_total=1220, items=[goods, gift], item_wise_tax_details=tax, conversion_rate=2), [])      # 990 of goods
+        self.assertEqual(self.cards_of(grand_total=1230, items=[goods, gift], item_wise_tax_details=tax, conversion_rate=2), ["S1:1"])
+        gift["custom_tender_discount_apportioned"] = 20
+        self.assertEqual(self.cards_of(grand_total=1250, items=[goods, gift], item_wise_tax_details=tax, conversion_rate=2,
+                                       custom_tender_discount_amount=40), ["S1:1"])      # 20 of it is the card line's own
+        self.assertEqual(self.cards_of(grand_total=1249, items=[goods, gift], item_wise_tax_details=tax, conversion_rate=2,
+                                       custom_tender_discount_amount=40), [])
+
+
+    def test_a_sale_that_can_earn_nothing_is_read_no_further(self):
+        for kw, reads in (({"customer": "Walk-in — Demo"}, 1), ({}, 2)):
+            t = shop()
+            sale(t, "S1", grand_total=500, **kw)
+            s = cards.load_settings(t)
+            t.read.clear()
+            sales.read_sale(t, "S1", s)
+            self.assertEqual(len(t.read), reads, kw)
 
 
 class OneRefused(unittest.TestCase):

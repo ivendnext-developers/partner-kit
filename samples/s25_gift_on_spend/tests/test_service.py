@@ -5,6 +5,7 @@ the releases, each connected shop is served with its own key, and /health tells 
 """
 
 import datetime as dt
+import functools
 import http.client
 import io
 import json
@@ -137,6 +138,83 @@ class ManyShops(unittest.TestCase):
         self.assertEqual(sorted(shops_["a.example"].db["PP GCS Card"]), ["SA:1"])
         self.assertEqual(sorted(shops_["b.example"].db["PP GCS Card"]), ["SB:1"])
         self.assertEqual(sorted(k for _, k, _ in opened), ["k-a.example", "k-b.example", "k-c.example"])
+
+    def test_the_log_counts_what_a_shop_refused_and_names_nobody(self):
+        from shop import ShopError
+        t = shop()
+        sale(t, "S1")
+        cards.on_sale(t, cards.load_settings(t), "S1", T0)
+        t.update = lambda *a: (_ for _ in ()).throw(ShopError(417, "Could not find Sale S1 of C1"))
+        log = io.StringIO()
+        with tempfile.TemporaryDirectory() as d:
+            worker.pass_all(Store({"a.example": {"url": "https://a.example"}}), d, log=log, opener=lambda r: (t, FakeFeed([])), clock=lambda: T0 + dt.timedelta(hours=30))
+        self.assertEqual(json.loads(log.getvalue())["refused"], "1 card(s) or order(s): refused 417")
+        self.assertNotIn("S1", log.getvalue())
+
+
+class Night(unittest.TestCase):
+    """The orders the back office billed are looked at once a day, however the service runs."""
+
+    def setUp(self):
+        self.t, self.looks = shop(), []
+        sale(self.t, "O1", transaction_mode="Order", custom_sale_order_reference_number="SO1")
+        self.t.put("Sales Invoice", "I1", docstatus=1, is_consolidated=0, is_return=0, modified="2026-10-15 10:00:00", posting_date="2026-10-15",
+                   grand_total=1200, outstanding_amount=0, items=[{"sales_order": "SO1", "net_amount": 1200, "transaction_mode": "Sale"}])
+        real = cards.orders_due
+        patch = mock.patch.object(cards, "orders_due", lambda *a: self.looks.append(1) or real(*a))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.dir = tempfile.mkdtemp(prefix="s25-night-")
+        self.opened = mock.patch.object(worker, "open_shop", lambda r: (self.t, FakeFeed([])))
+
+    def once(self):
+        self.assertEqual((len(self.looks), sorted(self.t.db["PP GCS Card"])), (1, ["O1:1"]))
+
+    def test_on_a_schedule(self):
+        import shops
+        store = shops.FileStore(os.path.join(self.dir, "shops.json"))
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_gcs", "PP_STATE": self.dir}, store=store, scheduled=True)
+        store.put("a.example", {"url": "https://a.example", "secrets": {"user:gcs@x": "k:s"}})
+        for hour, looks in ((1, 0), (2, 1), (3, 1)):
+            at = T0.replace(hour=hour)
+            with self.opened, mock.patch.object(worker, "now_utc", lambda: at), mock.patch("sys.stdout", io.StringIO()), \
+                    mock.patch.object(worker, "pass_all", functools.partial(worker.pass_all, clock=lambda: at)):
+                app.scheduled(svc, "pass")
+            self.assertEqual(len(self.looks), looks, hour)
+        self.once()
+
+    def test_many_shops_on_a_server(self):
+        last = {}
+        for hour in (1, 2, 3):
+            worker.pass_all(Store({"a.example": {"url": "https://a.example"}}), self.dir, log=io.StringIO(), opener=lambda r: (self.t, FakeFeed([])),
+                            clock=lambda h=hour: T0.replace(hour=h), last_daily=last)
+        self.once()
+
+    def test_a_feed_that_could_not_be_read_does_not_spend_the_night(self):
+        last, feeds = {}, [mock.Mock(events=mock.Mock(side_effect=worker.F.FeedError("503 on the feed"))), FakeFeed([])]
+        for looks in (0, 1):
+            worker.pass_all(Store({"a.example": {"url": "https://a.example"}}), self.dir, log=io.StringIO(), opener=lambda r: (self.t, feeds.pop(0)),
+                            clock=lambda: T0.replace(hour=2), last_daily=last)
+            self.assertEqual(len(self.looks), looks)
+        self.once()
+
+    def test_one_shop_on_a_server(self):
+        hours = iter((1, 2, 3))
+
+        class Stop(Exception):
+            pass
+
+        def sleep(_s):
+            self.hour = next(hours, None) or (_ for _ in ()).throw(Stop())
+        self.hour = 0
+        conf = {"PP_BASE": "https://a.example", "PP_KEY": "k", "PP_SECRET": "s", "PP_STATE": self.dir}
+        import shop as door
+        with mock.patch.object(door, "Shop", lambda *a: self.t), mock.patch.object(worker.F, "DoorFeed", lambda *a: FakeFeed([])), \
+                mock.patch.object(worker, "now_utc", lambda: T0.replace(hour=self.hour)), mock.patch.object(app.time, "sleep", sleep), \
+                mock.patch.object(worker, "one_pass", functools.partial(worker.one_pass, clock=lambda: T0.replace(hour=self.hour))), \
+                mock.patch("sys.stdout", io.StringIO()), self.assertRaises(Stop):
+            app.run_one_shop(conf)
+        self.once()
 
     def test_a_shop_that_handed_over_no_key_is_refused(self):
         with self.assertRaises(Exception):
@@ -295,6 +373,19 @@ def cut_answer(*args, **kwargs):
         def read(self, *n):
             raise http.client.IncompleteRead(b"")
     return Answer()
+
+
+class ByItsFields(unittest.TestCase):
+    def test_a_row_asks_for_one_record_by_the_fields_named(self):
+        import shop
+        s, asked = shop.Shop("https://shop.example", "k", "s"), []
+        s._call = lambda verb, path, params=None, body=None: asked.append((verb, path, params)) or {"data": [{"disabled": 0}]}
+        self.assertEqual(s.row("Item", "PROMO GIFT", ["disabled"]), {"disabled": 0})
+        (verb, path, q), = asked
+        self.assertEqual((verb, path, json.loads(q["filters"]), json.loads(q["fields"]), q["limit_page_length"]),
+                         ("GET", "/api/resource/Item", [["name", "=", "PROMO GIFT"]], ["disabled"], 1))
+        s._call = lambda *a, **k: {"data": []}
+        self.assertIsNone(s.row("Item", "GONE", ["disabled"]))
 
 
 class AnswerCutShort(unittest.TestCase):

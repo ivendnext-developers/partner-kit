@@ -63,9 +63,9 @@ A waiting order shows no pending cash back on the **Member** key until its goods
 
 ## A store's walk-in customer
 
-Every sale with no customer on it goes to the store's walk-in customer: the *Cash Customer* on the store's Warehouse. The service reads that field, so no store's own walk-in customer joins a plan, and nobody has to name it. In the settings, name only another customer that stands for nobody (*Other walk-in customers*).
+Every sale with no customer on it goes to the store's walk-in customer: the *Cash Customer* on the store's Warehouse. The till uses no other: where a store has none, it refuses a sale with no customer on it. The service reads that field and nothing else of a Warehouse, so no store's own walk-in customer joins a plan, and nobody has to name it. In the settings, name only another customer that stands for nobody (*Other walk-in customers*).
 
-One can still have joined: before 1.7.0, or because it was made before the store named it. The next daily job takes it off the plans: its member record reads *Inactive*, and it leaves the tier's customer group.
+One can still have joined: before 1.7.0, or for at most a day, because the customer was made before the store named it. The next daily job takes it off the plans: its member record reads *Inactive*, and it leaves the tier's customer group.
 
 - **A member that joined under 1.6.0 or later** gets back the group that it had before. The member record keeps it in *Customer group before joining*.
 - **An older member**, or one whose old group was renamed or deleted since, goes to the first tier's group (Bronze). The service does not know the right group, so a person puts it back in Desk, and it stays. Until then, the service's log says each night how many wait for that (`walk_ins`).
@@ -83,9 +83,9 @@ The service asks for the fields that its rules use, never for a whole record: of
 ### 1.7.0
 
 - **A customer's phone, e-mail and address stay in the retailer's iVendNext.** The service read each sale whole, and each customer whole, and iVendNext answered each change of a customer's group with the whole customer (since 1.0.0). It used a few fields of them and kept none of the rest. It now asks for those fields by name, and saves with a call that answers nothing of the customer. No figure changes.
-- **A store's own walk-in customer never joins, named or not.** The service reads each store's *Cash Customer* on its Warehouse. Until now one that nobody wrote in the settings climbed to Gold on the store's own sales, and every anonymous shopper there got Gold's promotion. One that has joined leaves the plans the next night.
+- **A store's own walk-in customer stays out of the plans, named in the settings or not.** The service reads each store's *Cash Customer* on its Warehouse. Until now one that nobody wrote in the settings climbed to Gold on the store's own sales, and every anonymous shopper there got Gold's promotion. One that has joined, or that was made before its store named it, leaves the plans the next night.
 - **The app's role reads Warehouse.** That is a new right, so the retailer agrees to it at the update. On a site that has not been updated the service goes by the settings' list, as before. Manifest 0.5.5.
-- The nightly look for orders that a change replaced is held to their days. iVendNext keeps no index on that field, so on a chain with millions of sales the read could take too long and the night's job would stop.
+- The nightly look for orders that a change replaced is held to their days. Release 26.12.0 keeps no index on that field, so on a chain with millions of sales the read could take too long and the night's job would stop.
 - `service/money.py` reads a gift card's tax from the sale's own tax table alone, where release 26.12.0 and later keep it.
 
 ### 1.6.0
