@@ -67,6 +67,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(m["segment"]["options"], seg.SEGMENT)
         shown = [k for k, f in m.items() if f.get("in_list_view")]           # a number wherever the retailer keeps it
         self.assertEqual(shown, ["segment", "customer_name", "phone", "mobile", "email", "contact_email"])
+        self.assertEqual(m["customer"].get("in_list_view"), 0)     # said, not left out: an update keeps what it is not told
 
     def test_every_record_type_role_state_and_step_has_a_plain_name_and_the_description_names_no_code(self):
         words = self.m["translations"][0]["words"]
