@@ -1,4 +1,4 @@
-# Pharmacy counter rules
+# Pharmacy counter
 
 A pharmacy must not take money for prescription medicine without a valid prescription, and only a licensed pharmacist
 may sell it. A controlled medicine needs the patient's identity, quantities are capped, and dispensed medicine is not
@@ -6,14 +6,14 @@ taken back. Each rule differs by country and drug class. This recipe checks thos
 on the till, at a return's confirm, and at **Submit** of a sales order, delivery or sales invoice on the Desk. Every rule
 is a record the retailer fills. It is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
-**Reference implementation:** `samples/s39_pharmacy_counter/` (*Pharmacy counter rules*).
+**Reference implementation:** `samples/s39_pharmacy_counter/` (*Pharmacy counter*).
 
 **When to use it.** Use it for a rule that the till must apply before it takes money, and that needs state shared
 between tills: a refill that two tills must not both spend, or a cap per patient over days. The check before payment
 applies the rule at the till. A document check applies it on the Desk. Your records in the retailer's iVendNext keep
 the state, so the service that answers presses keeps nothing.
 
-**Who needs a licence** for *Pharmacy counter rules*: the app itself needs none. Its people: a Desk user for the pharmacist in charge and any pharmacist who works in Desk; at the till, no licence beyond the till. Patients: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Pharmacy counter*: the app itself needs none. Its people: a Desk user for the pharmacist in charge and any pharmacist who works in Desk; at the till, no licence beyond the till. Patients: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
@@ -75,7 +75,7 @@ the state, so the service that answers presses keeps nothing.
    from yours.
 
 3. **Work out each line's rule.**
-   - Read the schedules and item groups once a minute.
+   - Read the schedules and item groups once a minute, and the walk-in customers in your every-minute job.
    - Read the lines' items with `variant_of` and `stock_uom`.
    - Read their schedule rows (`GET /api/resource/<PREFIX> Item Schedule?parent=Item`, filtered by `parent`) and units
      (`UOM Conversion Detail`, `parent=Item`).
@@ -93,7 +93,12 @@ the state, so the service that answers presses keeps nothing.
      draft this operator owns. Then judge the pharmacist who owns that park, for no more of each pharmacist-only item
      than its lines have. A cashier still refused reads what to do (*Ask a pharmacist to ring it up; they can send it
      to this till.*);
-   - a named customer, never the walk-in (the settings' list and the `customer` set on each POS Profile);
+   - a named customer, never the walk-in: the *Cash Customer* on the store's Warehouse (`custom_cash_customer`), where the
+     till rings a sale nobody is named on, the `customer` set on each POS Profile, and the settings' list. Read the first
+     two side by side, for that one field each, in your every-minute job, ahead of the sales. HTTP 403 on Warehouse is a site that
+     has not agreed to the right yet: judge as without it. On any other failure judge what you still can (a cap, a
+     walk-in customer you know, prescription medicine at the front), and answer 503 for a line that needs a named
+     customer: never let it through as if the customer were known;
    - the identity fields the schedule needs, on the customer's `<PREFIX> Patient` record. Ask iVendNext *whether* each
      is set, both ways (`filters [["customer", "=", customer], ["<field>", "is", "set"]]` and `"is", "not set"`,
      `fields ["name", "customer"]`), so the value never leaves it; no record means none is set; an answer that names

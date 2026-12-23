@@ -121,6 +121,17 @@ class Orders(unittest.TestCase):
             self.assertTrue(self.press(svc, "draw")["message"]["body"].startswith("Already drawn on 2026-11-01 05:00 UTC"))
         self.assertEqual((t.c, t.writes), (c, []))
 
+    def test_a_campaign_1_2_0_drew_with_a_stores_walk_in_customer_in_it_keeps_every_field(self):
+        docs = [doc("S", 650), doc("N", 400, customer="STORE-WALK-IN")]
+        once = draw.entries_of(docs, [], set(), draw.rules_of(campaign()), None)      # 5 entries, 2 of them nobody's
+        c = campaign(status="Drawn", drawn_on="2026-11-01 05:00 UTC", drawn_by="boss@shop.example", draw_entries=5, entries_counted=5, sales_counted=2,
+                     count_fingerprint=draw.fingerprint(once, draw.ONCE), draw_fingerprint=draw.fingerprint(once, draw.ONCE), drawn_numbers="5",
+                     results=[{"customer": "STORE-WALK-IN", "entries": 2}])
+        t = FakeTenant(dict(c))
+        t.pos, t.stores = docs, ["STORE-WALK-IN"]
+        self.assertIn("the same sales, the same entries", self.press(self.service(t), "count")["message"]["body"])
+        self.assertEqual((t.c, t.writes), (c, []))
+
     def test_an_order_changed_or_canceled_after_the_draw_is_never_called_the_same(self):
         # the count before 1.2.0 cannot see a change booked after the last day: a match with it must not pass here
         for words, later in {"changed up": [order("T", 850, previous="S", day=LATE)], "cut": [order("T", 100, previous="S", day=LATE)],
@@ -179,7 +190,7 @@ class EveryAddress(unittest.TestCase):
                 filters = query["filters"]
                 if path == "Customer Group":
                     return {"data": S.GROUPS}
-                if path == "POS Profile" or ["is_return", "=", 1] in filters:
+                if path in ("POS Profile", "Warehouse") or ["is_return", "=", 1] in filters:
                     return {"data": []}
                 if [draw.PREVIOUS, "is", "set"] in filters:         # 500 orders placed before the campaign, changed in it
                     return {"data": held}

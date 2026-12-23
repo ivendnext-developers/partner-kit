@@ -82,6 +82,7 @@ class FakeTenant:
         self.sales = sales_ if sales_ is not None else sales()
         self.tills = [{"name": "POS-A", "customer": "WALK-IN", "warehouse": "Stores - DXB"},
                       {"name": "POS-B", "customer": "WALK-IN-B", "warehouse": "Stores - AUH"}]
+        self.stores = []                # the Cash Customers of its Warehouses; None: a site not updated to 1.2.0 (no right)
         self.customers = {"C5": {"name": "C5", "mobile_no": "", "email_id": "", "custom_phone_no": "050 765 4321",
                                  "custom_email": ""}, "C4": {"name": "C4"}}
         self.requests = {"OLD": {"name": "OLD", "sale": "OLD", "customer": "STOP", "asked_to_stop": 1,
@@ -106,6 +107,11 @@ class FakeTenant:
             return copy.deepcopy(out)
         if doctype == "POS Profile":
             return copy.deepcopy(self.tills)
+        if doctype == "Warehouse":
+            assert (fields, filters) == (["custom_cash_customer"], [["custom_cash_customer", "is", "set"]]), "one field of a store, by name"
+            if self.stores is None:
+                raise app.TenantError("refused", 403)
+            return [{"custom_cash_customer": c} for c in self.stores]
         if doctype == "POS Invoice":
             got = sorted((s for s in self.sales if _match(s, filters)), key=lambda s: s["creation"])
             return [{f: s[f] for f in fields if f in s} for s in (got[:limit] if limit else got)]     # what was asked for
@@ -184,6 +190,22 @@ class ServiceTest(unittest.TestCase):
         return code, json.loads(out)
 
     # ---- the press -------------------------------------------------------------------------------------------------
+
+    def test_s1b_a_stores_own_cash_customer_is_never_asked_even_with_the_stores_own_number_on_it(self):
+        self.shop.stores = ["C5", "ANOTHER"]                      # C5 carries a phone number
+        code, out = self.press()
+        self.assertEqual(sorted(set(self.shop.requests) - {"OLD"}), ["S10", "S2"])
+        self.assertIn("Made 2 feedback requests.", out["message"]["body"])
+
+    def test_s1c_a_site_not_updated_is_asked_as_before_and_a_slow_one_writes_nothing(self):
+        self.shop.stores = None
+        self.assertEqual(self.press()[0], 200)
+        self.assertEqual(sorted(set(self.shop.requests) - {"OLD"}), ["S10", "S2", "S5"])
+        self.shop = FakeTenant()
+        self.svc = app.Service(CONF, tenant=self.shop, now=NOW)
+        self.shop.down_on = "Warehouse"
+        self.assertEqual(self.press()[0], 502)
+        self.assertEqual(set(self.shop.requests), {"OLD"})
 
     def test_s1_a_press_asks_each_customer_of_the_rules_new_sales_once_with_their_contact(self):
         code, out = self.press()

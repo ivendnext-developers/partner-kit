@@ -2,7 +2,8 @@
 same calls as ``service/app.py``'s ``ShopApi`` (``get_list``, ``get_one``, ``insert``, ``update``, ``delete``). A list
 may group by a field and read ``max(<field>) as last``, ``count(name) as n`` and ``<field> as last``, as the shop's own does. Filters are the
 shapes the service sends: ``[field, "=" | "in", value]``. An insert whose name exists raises ``Taken`` (the shop's 409).
-``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down); ``before_insert`` runs a hook before an insert
+``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down), ``refuses`` the reads of the record types it names, each
+with its HTTP status; ``before_insert`` runs a hook before an insert
 (another till taking the number first)."""
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ class FakeShop:
         self.calls: list = []
         self.lock = threading.Lock()
         self.fail = False
+        self.refuses: dict = {}
         self.before_insert = None
 
     def add(self, doctype: str, **rec):
@@ -59,6 +61,8 @@ class FakeShop:
         self.calls.append(("list", doctype, filters, list(fields)))
         if self.fail:
             raise app.ShopUnreadable("down")
+        if doctype in self.refuses:
+            raise app.ShopUnreadable(f"the shop answered {self.refuses[doctype]}", self.refuses[doctype])
         specs = [self._field(f) for f in fields]
         with self.lock:
             rows = [r for r in self.rows(doctype) if self._match(r, filters)]

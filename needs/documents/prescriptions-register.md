@@ -14,7 +14,7 @@ related: prescription-before-payment, controlled-drug-register
 verified: read 2026-12-14 · S39 0.3.1's manifest (the report *Prescriptions register* on its dispensing records) and README; not run on a site · read 2026-12-18: release 26.12.0's notes and the till's changelog at its tag (which release carries each line)
 ---
 ## What you build
-Our app *Pharmacy counter rules* (the sample S39) writes a dispensing record for each prescription sold at the dispensary's till, and its report *Prescriptions register* lists them in order: the day, the patient, the prescriber, the medicine and its directions, the pharmacist, the prescription and whether it was dispensed. Printed or exported from iVendNext Desk like any report.
+Our app *Pharmacy counter* (the sample S39) writes a dispensing record for each prescription sold at the dispensary's till, and its report *Prescriptions register* lists them in order: the day, the patient, the prescriber, the medicine and its directions, the pharmacist, the prescription and whether it was dispensed. Printed or exported from iVendNext Desk like any report.
 
 ## Limits
 - It lists prescription sales only; a controlled drug's running register is the card *controlled-drug-register*.

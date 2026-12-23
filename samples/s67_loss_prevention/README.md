@@ -37,7 +37,7 @@ More: the [recipe](../../recipes/loss_prevention.md).
 What the app's role may do, and no more:
 
 - on the record types the app adds, read the rules, and read, write and create events and cases (`permissions` in `manifest.json`);
-- from `role_rights`, read POS Invoice, Cash Drawer Log, Retail Override Request, Manager Override Log, Loyalty Journal, POS Profile, POS Terminal, POS Opening Entry and System Settings.
+- from `role_rights`, read POS Invoice, Cash Drawer Log, Retail Override Request, Manager Override Log, Loyalty Journal, POS Profile, Warehouse (one field, asked for by name: the store's *Cash Customer*), POS Terminal, POS Opening Entry and System Settings.
 
 It writes nothing to a sale and keeps no loyalty account. It asks for the fields of a sale that it uses by name (`SALE` in `service/app.py`), at each pass and at **Open a case**: the customer's phone, e-mail and address stay on the retailer's site. *Loss-prevention investigator* reads sales and POS Profiles (the button checks again that whoever presses it may read the sale, and the sale's form reads its profile), and may pick a store and a customer (select on Warehouse and Customer).
 
@@ -85,12 +85,18 @@ POST /api/resource/PP%20LPC%20Event
 - It changes nothing at the till: *Checkout limits* and *Below list price* stay the till's guards.
 - It counts the discount a cashier gives on the whole sale, and lines the cashier discounts manually. It does not count a promotion (on the whole transaction or on a line), a coupon, or a sale discount given at the Desk POS, which carries no cashier's mark.
 - A loyalty redemption is points taken out on a sale; a return taking back the points its sale earned is not one.
-- A sale to a POS Profile's walk-in customer names no customer, so a rule per customer never counts the anonymous sales together.
+- A sale to a store's walk-in customer (the *Cash Customer* of its Warehouse, or the customer a POS Profile names) names no customer, so a rule per customer never counts the anonymous sales together.
 - A store's case lists the events that met its rules; a till's case those and the outside events at that till; a cashier's or a customer's case also gathers that person's other events of the window.
 - It keeps no loyalty account: a hold period on points is a setting of the loyalty program.
 - It adds no separate page of cases: the list of cases, sorted by score, with its filters (and Desk's Kanban view of it) serves that purpose.
 
 ## Versions
+
+### 0.3.0
+
+- **A rule per customer no longer adds up every sale to nobody.** Up to 0.2.0 only the customer named on a POS Profile was taken for nobody, but the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, a store's anonymous sales together met the rule and opened a case on that customer. Such an event now names no customer, at each pass and at **Open a case**. Its cashier, till and store stay, so no other rule counts otherwise.
+- Events and cases already written are not changed: close a case that is open on a store's walk-in customer.
+- **The app's role reads Warehouse** (that one field, asked for by name). That is a new right, so the retailer agrees to it once, at the update. On a site not updated, the pass works as before. In a copy, take `service/app.py` again and add the right to your manifest.
 
 ### 0.2.0
 

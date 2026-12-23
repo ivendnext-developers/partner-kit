@@ -165,8 +165,8 @@ def _sale_values(sale: dict, profiles: dict) -> dict:
 
 
 def without_walk_in(sale: dict, walk_ins: set) -> dict:
-    """A sale to a POS Profile's default (walk-in) customer names no customer: a rule per customer never counts the
-    anonymous sales of the whole chain together."""
+    """A sale to a walk-in customer (``Service.store_walk_ins`` and each POS Profile's own) names no customer: a rule per
+    customer never counts a store's anonymous sales together."""
     return dict(sale, customer="") if sale.get("customer") in walk_ins else sale
 
 

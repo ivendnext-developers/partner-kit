@@ -11,8 +11,8 @@ answers presses.
 
 For the pressed campaign it reads, with the app's own integration user's key (that user's rights, never the pressing
 user's): the campaign, its days' submitted till sales (each sale's name, kind, customer, customer group, total in the
-company's currency, date, time and till), the returns since its first day, the orders that replace another, every till's
-walk-in customer and, when the campaign lists customer groups, the group tree. It counts each sale's entries, an order
+company's currency, date, time and till), the returns since its first day, the orders that replace another, every store's
+walk-in customer (the *Cash Customer* of its Warehouse, and each till's own) and, when the campaign lists customer groups, the group tree. It counts each sale's entries, an order
 once (``draw.orders_once``, ``draw.entries_of``). *Count entries* writes the counts on the campaign; *Draw winners* draws
 once, after the campaign's last day, and writes the results, the draw's record and *Drawn*. On a drawn campaign *Count
 entries* says whether the sales still give the entries it was drawn from, and writes nothing. Every write carries the campaign's ``modified`` as read, so a press never writes over someone's edit, and a second
@@ -226,14 +226,26 @@ class Service:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(calls))) as pool:
             return list(pool.map(lambda call: call(), calls))
 
-    def entries(self, door, rules: draw.Rules, t0: float) -> tuple[list, list]:
-        """(the campaign's entries, read from the shop as they stand now; the entries as the versions before 1.2.0 counted
-        them, every till document alone: a campaign they drew is still checked against its own count)."""
+    def store_walk_ins(self, door, t0: float) -> set | None:
+        """The customer the till puts on a sale nobody is named on: the *Cash Customer* of the store's Warehouse. None on a
+        site whose app has no *Read* on Warehouse yet (not updated to 1.3.0): it is then counted as before."""
+        try:
+            return {r["custom_cash_customer"] for r in door.rows("Warehouse", ["custom_cash_customer"],
+                                                                 [["custom_cash_customer", "is", "set"]], timeout=self.left(t0))}
+        except TenantError as e:
+            if e.code != 403:
+                raise
+            return None
+
+    def entries(self, door, rules: draw.Rules, t0: float) -> list[tuple[str, list]]:
+        """The campaign's entries, read from the shop as they stand now, each list with the count it is of
+        (``draw.fingerprint``): this version's first, then the earlier versions', since a campaign they drew is still
+        checked against its own count."""
         days = [["posting_date", "between", [rules.start.isoformat(), rules.end.isoformat()]]]
         ours = [["docstatus", "=", 1], ["is_return", "=", 0], ["company", "=", rules.company]]
         since = ["posting_date", ">=", rules.start.isoformat()]
         till_lists = [[["pos_profile", "in", c]] for c in chunks(rules.tills)] or [[]]
-        returns, changes, tills, tree, *parts = self.together([
+        returns, changes, tills, stores, tree, *parts = self.together([
             lambda: door.rows("POS Invoice", ["return_against", "base_grand_total", "base_rounded_total"],
                               [["docstatus", "=", 1], ["is_return", "=", 1], ["company", "=", rules.company], since],
                               timeout=self.left(t0)),
@@ -241,6 +253,7 @@ class Service:
                               ours + [["transaction_mode", "=", "Order"], [draw.PREVIOUS, "is", "set"], since],
                               timeout=self.left(t0)),
             lambda: door.rows("POS Profile", ["name", "customer"], [], timeout=self.left(t0)),
+            lambda: self.store_walk_ins(door, t0),
             lambda: door.rows("Customer Group", ["name", "lft", "rgt"], [], timeout=self.left(t0)) if rules.groups else None,
             *[lambda f=f: door.rows("POS Invoice", SALE_FIELDS, ours + days + f, timeout=self.left(t0)) for f in till_lists]])
         sales = [s for part in parts for s in part]
@@ -253,7 +266,11 @@ class Service:
                                                             ["name", "in", c]], timeout=self.left(t0))
             for c in chunks(draw.first_versions(sales, changes))]) for r in part}
         once = draw.orders_once(sales, changes, outside)
-        return draw.entries_of(once, returns, walk_ins, rules, groups), draw.entries_of(sales, returns, walk_ins, rules, groups)
+        before = [(draw.ONCE, draw.entries_of(once, returns, walk_ins, rules, groups)),
+                  (draw.ALONE, draw.entries_of(sales, returns, walk_ins, rules, groups))]
+        if stores is None:
+            return before
+        return [(draw.NAMED, draw.entries_of(once, returns, walk_ins | stores, rules, groups)), *before]
 
     def run(self, door, sub: str, name: str, user: str) -> dict:
         t0 = self.clock()
@@ -273,13 +290,13 @@ class Service:
         running = draw.today_at(c.get("hours_from_utc"), now) <= rules.end
         if sub == "draw" and running:
             return _warning(too_soon(rules.end))
-        entries, as_before = self.entries(door, rules, t0)
+        counts = self.entries(door, rules, t0)
         if drawn:                       # the draw's record and its counts stay as the draw left them: nothing is written
-            return draw.drawn_answer(c, c["draw_fingerprint"] in (draw.fingerprint(entries),
-                                                                draw.fingerprint(as_before, draw.ALONE)))
+            return draw.drawn_answer(c, c["draw_fingerprint"] in [draw.fingerprint(e, count) for count, e in counts])
+        count, entries = counts[0]
         self.left(t0)                   # out of time after the reads: nothing is written
         sales, customers, n = len(entries), len({e[1] for e in entries}), sum(e[2] for e in entries)
-        mark = draw.fingerprint(entries)
+        mark = draw.fingerprint(entries, count)
         body = {"counted_on": _now_text(now), "sales_counted": sales, "customers_counted": customers,
                 "entries_counted": n, "count_fingerprint": mark, "modified": c.get("modified")}
         if sub == "count":

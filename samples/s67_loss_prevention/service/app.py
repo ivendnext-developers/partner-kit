@@ -10,7 +10,7 @@ service behind the Desk button *Open a case* on a sale (standard library only).
 
 It reads with the app's own user's key (that user's rights, never the pressing user's): submitted sales (POS Invoice,
 and the lines a manual discount or a typed price marks), the drawer log, the approval requests and the offline
-approvals' log, the loyalty journal's redemptions, the POS Profiles' and tills' stores, the till days an offline approval
+approvals' log, the loyalty journal's redemptions, the POS Profiles' and tills' stores, the stores' walk-in customers, the till days an offline approval
 names, and the site's time zone. It writes only the app's own records: events and cases. It writes nothing to a sale.
 
 ONE RETAILER (an env file):
@@ -221,11 +221,24 @@ class Service:
         return datetime.datetime.fromtimestamp(self.now(), kept[1]).replace(tzinfo=None, microsecond=0)
 
     # ── what the pass reads ──
+    @staticmethod
+    def store_walk_ins(door, customer: str = "") -> set:
+        """The customer the till puts on a sale nobody is named on: the *Cash Customer* of the store's Warehouse (every
+        store's, or ``customer`` alone when it is one). None on a site whose app has no *Read* on Warehouse yet (not
+        updated to 0.3.0): the tills' own customers are then all there is."""
+        try:
+            return {r["custom_cash_customer"] for r in door.rows("Warehouse", ["custom_cash_customer"], [
+                ["custom_cash_customer", "=", customer] if customer else ["custom_cash_customer", "is", "set"]])}
+        except TenantError as e:
+            if e.code != 403:
+                raise
+            return set()
+
     def lookups(self, door) -> tuple[dict, dict, set]:
-        """The store of each POS Profile and of each till (POS Terminal), and the profiles' walk-in customers."""
+        """The store of each POS Profile and of each till (POS Terminal), and the walk-in customers."""
         rows = door.rows("POS Profile", ["name", "warehouse", "customer"], [])
         profiles = {r["name"]: r.get("warehouse") or "" for r in rows}
-        walk_ins = {r["customer"] for r in rows if r.get("customer")}
+        walk_ins = {r["customer"] for r in rows if r.get("customer")} | self.store_walk_ins(door)
         terminals = {r["name"]: r.get("store") or "" for r in door.rows("POS Terminal", ["name", "store"], [])}
         return profiles, terminals, walk_ins
 
@@ -525,7 +538,10 @@ class Service:
         now = self.site_now(door, site)
         prof = door.rows("POS Profile", ["name", "warehouse", "customer"], [["name", "=", sale.get("pos_profile") or ""]])
         profiles = {r["name"]: r.get("warehouse") or "" for r in prof}
-        sale = lpc.without_walk_in(sale, {r["customer"] for r in prof if r.get("customer")})
+        nobody = {r["customer"] for r in prof if r.get("customer")}
+        if sale.get("customer") and sale["customer"] not in nobody:
+            nobody |= self.store_walk_ins(door, sale["customer"])
+        sale = lpc.without_walk_in(sale, nobody)
         event = lpc.hand_event(sale, profiles, why, clip, user, key, lpc.fmt(now))
         try:
             made = door.insert(lpc.EVENT, event)

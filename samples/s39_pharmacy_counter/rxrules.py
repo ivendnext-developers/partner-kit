@@ -1,4 +1,4 @@
-"""S39 — *Pharmacy counter rules*: the pure core (no framework, no network), shared by the service and its tests.
+"""S39 — *Pharmacy counter*: the pure core (no framework, no network), shared by the service and its tests.
 
 Three extension points, one app (the third, 0.2.5's scan capture, is ``dose_answer`` below):
 
@@ -277,7 +277,7 @@ def today_at(hours: float, now: float | None = None) -> datetime.date:
 
 def settings_of(record) -> dict:
     """The shop's settings, from its record *Default* (``None``: not made yet, so UTC and no walk-in customer named; the
-    POS Profile's own default customer is read beside it)."""
+    stores' own walk-in customers are read beside it)."""
     r = record if isinstance(record, dict) else {}
     hours = r.get("hours_from_utc")
     walk = r.get("walk_in_customers") if isinstance(r.get("walk_in_customers"), str) else ""
@@ -505,6 +505,11 @@ def _refuse(line: dict | None, text: str) -> dict:
     return {"verdict": "refuse", "reason": plain(head + text)}
 
 
+def needs_name(rule: dict | None) -> bool:
+    """Whether a line under ``rule`` is sold only to a named customer: a prescription, a cap per patient, an identity field."""
+    return bool(rule and (rule["rx"] or rule["freq"] or rule["ids"]))
+
+
 def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str) -> dict:
     """The answer for one sale, return or Desk document, and what to record. ``shop`` holds what the service read:
 
@@ -571,7 +576,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
     # 4 · a named customer for a prescription or a frequency cap (VR-34); 5 · the patient's identity (VR-08)
     for i in sold:
         r = rules[i]
-        if r and (r["rx"] or r["freq"] or r["ids"]) and shop["walk_in"]:
+        if needs_name(r) and shop["walk_in"]:
             return _refuse(lines[i], "needs a named customer, not a walk-in sale.")
         for _tick, field, words in IDENTITY:
             if r and field in r["ids"] and not shop["customer_fields"].get(field):
@@ -1002,7 +1007,7 @@ def press_context(body: dict, record_type: str) -> tuple[str, str, dict]:
 
 def message(body: str, level: str = "success", refresh: bool = False) -> dict:
     """A Desk button's answer: one message (title at most 60, body at most 280), the form reloaded when it changed."""
-    out = {"message": {"title": "Pharmacy counter rules", "body": plain(body, 280), "level": level}}
+    out = {"message": {"title": "Pharmacy counter", "body": plain(body, 280), "level": level}}
     if refresh:
         out["refresh"] = True
     return out

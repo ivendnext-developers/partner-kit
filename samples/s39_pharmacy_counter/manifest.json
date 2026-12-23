@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_rxc",
  "prefix": "PP RXC",
- "title": "Pharmacy counter rules",
- "version": "0.3.2",
+ "title": "Pharmacy counter",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "A pharmacy counter's rules, checked at Pay on the till and when a sales order, delivery or sales invoice is submitted on the Desk. A line whose drug schedule needs a prescription is paid only against a prescription the pharmacist entered on the Desk, for this customer, in date for its class, with quantity and a fill left; the fill is reserved when the check answers, so two tills cannot both take the last one, and it comes back if the sale is never booked and its POS day closes, its sale or document is cancelled, or the sale was sent to a till and voided there after Pay. A pharmacist-only line is paid only by a user on the app's Pharmacist list whose licence is in date, or at the till a pharmacist sent the sale to, by whoever rings it up there (for no more than the pharmacist sent; the dispensing keeps both names); a schedule can need the customer's ID, date of birth or authority to possess, a doctor's name and directions, a quantity cap per sale and per patient over days; dispensed medicine of a non-returnable schedule is refused at a till return and on a Desk return. The prescription's date goes on the sale for a register that books it: filled from the prescription at the till's Pay by the dispensary's service, with the prescriber, the prescriber's licence (for an insurer's claim) and the prescriber's address (for a register book that lists it), and at Submit on the Desk. Each dispensing keeps the prescriber, the directions and the pharmacist's name, listed day by day in the report PP RXC Prescriptions Register; a sale booked since reads Dispensed there within a minute (the service sweeps each minute). A dispensing label prints from the till's basket line in the line's unit: the item, its strength, route and storage, the lot, its expiry and the line's dose (the line detail Dose, which the install makes when the site has none). When a pharmacist on the app's Pharmacist list scans or picks a medicine with a Strength on a sale that already has its customer, a third till service fills that line's Dose from the directions of the customer's newest active prescription that lists the medicine; the pharmacist sees it before the line goes on, and a dose typed later is never replaced. From POS build 2.1.0.749 a fourth, on customer select, fills the doses of the medicines already rung when a pharmacist puts the customer on the sale after them (shown first; a typed dose is never replaced); it holds Pay until it answers, so limit it to the dispensary's tills, and switch it off on a till older than 749. After the keeping period set in PP RXC Settings, the Records Officer lists the patients due on a PP RXC Erasure and erases them there: their prescriptions, dispensings and patient record are deleted, and the record keeps who did it, when and under which period. Two till checks: the dispensary's refuses the sale when the service is down; the front's lets it through, flagged, and refuses medicine that must be sold at the dispensary. The dose's service, when down, lets the item on with no dose, flagged. Prescriptions, pharmacists, schedules, patients (their identity and consent, on a record only the pharmacist roles read) and dispensings are records on your site; the service reads them with the app's integration user, writes only its Dispensing and Erasure records, and deletes a patient's records only when the Records Officer presses Erase. The install makes the roles PP RXC Integration, PP RXC Pharmacist, PP RXC Pharmacist in Charge and PP RXC Records Officer (nobody holds it: you give it for destroying records whose keeping period has ended); every service is on from the install. allowed_urls is the programme bench's address; a partner writes its own. The install gives PP RXC Integration, from role_rights, read on Item, Item Group, Customer, POS Profile, POS Invoice, POS Opening Entry, Sales Order, Delivery Note and Sales Invoice, and PP RXC Pharmacist and PP RXC Pharmacist in Charge print on Retail Label Layout, for the dispensing label.",
+ "description": "A pharmacy counter's rules, checked at Pay on the till and when a sales order, delivery or sales invoice is submitted on the Desk. A line whose drug schedule needs a prescription is paid only against a prescription the pharmacist entered on the Desk, for this customer, in date for its class, with quantity and a fill left; the fill is reserved when the check answers, so two tills cannot both take the last one, and it comes back if the sale is never booked and its POS day closes, its sale or document is cancelled, or the sale was sent to a till and voided there after Pay. A pharmacist-only line is paid only by a user on the app's Pharmacist list whose licence is in date, or at the till a pharmacist sent the sale to, by whoever rings it up there (for no more than the pharmacist sent; the dispensing keeps both names); a schedule can need the customer's ID, date of birth or authority to possess, a doctor's name and directions, a quantity cap per sale and per patient over days. A line that needs a prescription, an identity or a cap per patient is sold to a named customer only, never to a store's walk-in customer. Dispensed medicine of a non-returnable schedule is refused at a till return and on a Desk return. The prescription's date goes on the sale for a register that books it: filled from the prescription at the till's Pay by the dispensary's service, with the prescriber, the prescriber's licence (for an insurer's claim) and the prescriber's address (for a register book that lists it), and at Submit on the Desk. Each dispensing keeps the prescriber, the directions and the pharmacist's name, listed day by day in the report Prescriptions register; a sale booked since reads Dispensed there within a minute (the service sweeps each minute). A dispensing label prints from the till's basket line in the line's unit: the item, its strength, route and storage, the lot, its expiry and the line's dose (the line detail Dose, which the install makes when the site has none). When a pharmacist on the app's Pharmacist list scans or picks a medicine with a Strength on a sale that already has its customer, a third till service fills that line's Dose from the directions of the customer's newest active prescription that lists the medicine; the pharmacist sees it before the line goes on, and a dose typed later is never replaced. From POS build 2.1.0.749 a fourth, on customer select, fills the doses of the medicines already rung when a pharmacist puts the customer on the sale after them (shown first; a typed dose is never replaced); it holds Pay until it answers, so limit it to the dispensary's tills, and switch it off on a till older than 749. After the keeping period set in Pharmacy counter settings, the Records Officer lists the patients due on a Patient erasure and erases them there: their prescriptions, dispensings and patient record are deleted, and the record keeps who did it, when and under which period. Two till checks: the dispensary's refuses the sale when the service is down; the front's lets it through, flagged, and refuses medicine that must be sold at the dispensary. The dose's service, when down, lets the item on with no dose, flagged. Prescriptions, pharmacists, schedules, patients (their identity and consent, on a record only the pharmacist roles read) and dispensings are records on your site; the service reads them with the app's integration user, writes only its dispensing and erasure records, and deletes a patient's records only when the Records Officer presses Erase. The install makes a role for the app's own user and the roles Pharmacist, Pharmacist in charge and Pharmacy records officer (nobody holds the last: you give it for destroying records whose keeping period has ended); every service is on from the install. allowed_urls is the programme bench's address; a partner writes its own. The install gives the app's own user read on Item, Item Group, Customer, POS Profile, Warehouse (one field: each store's walk-in customer, its Cash Customer), POS Invoice, POS Opening Entry, Sales Order, Delivery Note and Sales Invoice, and the two pharmacist roles print on Retail Label Layout, for the dispensing label.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rxc/dispensary/fills-address",
   "https://host.docker.internal:8125/rxc/front",
@@ -42,7 +42,7 @@
      "fieldname": "walk_in_customers",
      "fieldtype": "Small Text",
      "label": "Walk-in customers, one per line",
-     "description": "Customers that stand for an unnamed sale. Each POS Profile's own default customer counts as one already. A prescription or a frequency-capped medicine is never sold to them."
+     "description": "Other customers that stand for an unnamed sale. Each store's Cash Customer (on its Warehouse) and each POS Profile's customer count already. A medicine that needs a prescription, an identity or a cap per patient is never sold to them."
     },
     {
      "fieldname": "keep_section",
@@ -211,7 +211,7 @@
      "fieldname": "needs_consent",
      "fieldtype": "Check",
      "label": "Needs the patient's recorded consent",
-     "description": "Refuse the sale until the patient's PP RXC Patient record holds the day they consented to the pharmacy keeping their records."
+     "description": "Refuse the sale until the patient's Pharmacy patient record holds the day they consented to the pharmacy keeping their records."
     },
     {
      "fieldname": "own_sale_without_rx",
@@ -1247,7 +1247,7 @@
    "fieldtype": "Data",
    "label": "National or residence ID (moved)",
    "insert_after": "customer_group",
-   "description": "Not used since version 0.1.2: the patient's national or residence ID is on their PP RXC Patient record. Shown only while it holds a value: copy it there, then clear it.",
+   "description": "Not used since version 0.1.2: the patient's national or residence ID is on their Pharmacy patient record. Shown only while it holds a value: copy it there, then clear it.",
    "depends_on": "pp_rxc_id_number"
   },
   {
@@ -1256,7 +1256,7 @@
    "fieldtype": "Data",
    "label": "Date of birth (moved)",
    "insert_after": "pp_rxc_id_number",
-   "description": "Not used since version 0.1.2: the patient's date of birth is on their PP RXC Patient record. Shown only while it holds a value: copy it there, then clear it.",
+   "description": "Not used since version 0.1.2: the patient's date of birth is on their Pharmacy patient record. Shown only while it holds a value: copy it there, then clear it.",
    "depends_on": "pp_rxc_birth_date"
   },
   {
@@ -1265,7 +1265,7 @@
    "fieldtype": "Data",
    "label": "Authority to possess (moved)",
    "insert_after": "pp_rxc_birth_date",
-   "description": "Not used since version 0.1.2: the patient's authority to possess is on their PP RXC Patient record. Shown only while it holds a value: copy it there, then clear it.",
+   "description": "Not used since version 0.1.2: the patient's authority to possess is on their Pharmacy patient record. Shown only while it holds a value: copy it there, then clear it.",
    "depends_on": "pp_rxc_authority"
   },
   {
@@ -1274,7 +1274,7 @@
    "fieldtype": "Date",
    "label": "Consent to keep prescription records, given on (moved)",
    "insert_after": "pp_rxc_authority",
-   "description": "Not used since version 0.1.2: the patient's consent day is on their PP RXC Patient record. Shown only while it holds a value: copy it there, then clear it.",
+   "description": "Not used since version 0.1.2: the patient's consent day is on their Pharmacy patient record. Shown only while it holds a value: copy it there, then clear it.",
    "depends_on": "pp_rxc_consent_date"
   },
   {
@@ -1283,7 +1283,7 @@
    "fieldtype": "Data",
    "label": "Consent given by (moved)",
    "insert_after": "pp_rxc_consent_date",
-   "description": "Not used since version 0.1.2: the patient's consent giver is on their PP RXC Patient record. Shown only while it holds a value: copy it there, then clear it.",
+   "description": "Not used since version 0.1.2: the patient's consent giver is on their Pharmacy patient record. Shown only while it holds a value: copy it there, then clear it.",
    "depends_on": "pp_rxc_consent_by"
   },
   {
@@ -1292,7 +1292,7 @@
    "fieldtype": "Data",
    "label": "Prescription number(s)",
    "insert_after": "customer",
-   "description": "The Pharmacy counter rules check it at submit. Several: separate them with commas."
+   "description": "Pharmacy counter checks it at submit. Several: separate them with commas."
   },
   {
    "dt": "Sales Order",
@@ -1321,7 +1321,7 @@
    "fieldtype": "Date",
    "label": "Prescription's date",
    "insert_after": "pp_rxc_directions",
-   "description": "The date the prescription was written, filled from it by the Pharmacy counter rules at Submit."
+   "description": "The date the prescription was written, filled from it by Pharmacy counter at Submit."
   },
   {
    "dt": "Sales Order",
@@ -1337,7 +1337,7 @@
    "fieldtype": "Data",
    "label": "Prescription number(s)",
    "insert_after": "customer",
-   "description": "The Pharmacy counter rules check it at submit. Several: separate them with commas."
+   "description": "Pharmacy counter checks it at submit. Several: separate them with commas."
   },
   {
    "dt": "Delivery Note",
@@ -1366,7 +1366,7 @@
    "fieldtype": "Date",
    "label": "Prescription's date",
    "insert_after": "pp_rxc_directions",
-   "description": "The date the prescription was written, filled from it by the Pharmacy counter rules at Submit."
+   "description": "The date the prescription was written, filled from it by Pharmacy counter at Submit."
   },
   {
    "dt": "Delivery Note",
@@ -1382,7 +1382,7 @@
    "fieldtype": "Data",
    "label": "Prescription number(s)",
    "insert_after": "customer",
-   "description": "The Pharmacy counter rules check it at submit. Several: separate them with commas."
+   "description": "Pharmacy counter checks it at submit. Several: separate them with commas."
   },
   {
    "dt": "Sales Invoice",
@@ -1411,7 +1411,7 @@
    "fieldtype": "Date",
    "label": "Prescription's date",
    "insert_after": "pp_rxc_directions",
-   "description": "The date the prescription was written, filled from it by the Pharmacy counter rules at Submit."
+   "description": "The date the prescription was written, filled from it by Pharmacy counter at Submit."
   },
   {
    "dt": "Sales Invoice",
@@ -1764,6 +1764,7 @@
   {"doctype": "Item Group", "role": "PP RXC Integration", "rights": ["read"]},
   {"doctype": "Customer", "role": "PP RXC Integration", "rights": ["read"]},
   {"doctype": "POS Profile", "role": "PP RXC Integration", "rights": ["read"]},
+  {"doctype": "Warehouse", "role": "PP RXC Integration", "rights": ["read"]},
   {"doctype": "POS Invoice", "role": "PP RXC Integration", "rights": ["read"]},
   {"doctype": "POS Opening Entry", "role": "PP RXC Integration", "rights": ["read"]},
   {"doctype": "Sales Order", "role": "PP RXC Integration", "rights": ["read"]},
@@ -1787,6 +1788,7 @@
   {
    "language": "en",
    "words": {
+    "PP RXC": "Pharmacy counter",
     "PP RXC Settings": "Pharmacy counter settings",
     "PP RXC Drug Schedule": "Drug schedule",
     "PP RXC Item Schedule": "Item drug schedule",
@@ -1809,7 +1811,8 @@
     "PP RXC Pharmacist Licence Due": "Pharmacist licence due",
     "PP RXC Premises Licence Due": "Premises licence due",
     "PP RXC Pharmacist in Charge": "Pharmacist in charge",
-    "PP RXC Records Officer": "Pharmacy records officer"
+    "PP RXC Records Officer": "Pharmacy records officer",
+    "PP RXC Integration": "Pharmacy counter service"
    }
   }
  ]

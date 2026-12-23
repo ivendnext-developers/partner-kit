@@ -285,7 +285,7 @@ Its apps: recipes and food cost, front of house, guest ordering, kitchen screen,
 
 Sunbird Pharmacy is a Nigerian chain in Lagos and Abuja, in naira. It has a front of store and a dispensary in each city, a warehouse and a quarantine store. Its 64 medicines and health products sell by lot and expiry, at prices that include VAT (one switch for the whole site). The pack also has an insurer, the plan's price list and the plan's tender at the dispensaries.
 
-Install the pharmacy apps after Load, then press Refresh. Refresh gives the dispensing labels their fields and makes the expiry worklists and unit codes. The controlled medicine arrives once you switch on Drug register's Nigerian books and give the medicine its drug schedule in Pharmacy counter rules; then press Refresh. You set the insurer's co-pay and claims in the Third-party payer app's settings. Once the register has booked the controlled medicine, Remove keeps that medicine, its lot and its groups, because a register's lines are never deleted.
+Install the pharmacy apps after Load, then press Refresh. Refresh gives the dispensing labels their fields and makes the expiry worklists and unit codes. The controlled medicine arrives once you switch on Drug register's Nigerian books and give the medicine its drug schedule in Pharmacy counter; then press Refresh. You set the insurer's co-pay and claims in the Third-party payer app's settings. Once the register has booked the controlled medicine, Remove keeps that medicine, its lot and its groups, because a register's lines are never deleted.
 
 **A sandbox to itself:** Pharmacy loads only on a sandbox with no other company. Its prices include VAT, a switch that is one for the whole site, and it sets the site's currency, country and clock to Nigeria's. Choose it instead of Multi-category retail, or **Remove** the other packs first. The screen says so when another company is there.
 
@@ -300,4 +300,4 @@ Install the pharmacy apps after Load, then press Refresh. Refresh gives the disp
 | Ifeoma Nnaji | `claims` | `claims@demo-pharmacy.example` | Claims clerk, back office (no till) |
 | Chidi Okeke | `owner` | `owner@demo-pharmacy.example` | Owner, back office (no till) |
 
-Its apps: pharmacy counter rules, expiry and recall, drug register, third-party payer, age check, unit codes at the scan, expiry markdown, call-centre orders. Load takes about 4 minutes; Remove about 5 minutes.
+Its apps: pharmacy counter, expiry and recall, drug register, third-party payer, age check, unit codes at the scan, expiry markdown, call-centre orders. Load takes about 4 minutes; Remove about 5 minutes.

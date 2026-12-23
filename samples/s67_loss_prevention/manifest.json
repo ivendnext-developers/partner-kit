@@ -3,7 +3,7 @@
  "app": "pp_lpc",
  "prefix": "PP LPC",
  "title": "Loss prevention",
- "version": "0.2.0",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
  "description": "Rules over the day's till events (refunds, voids, manual discounts, typed prices, no-sale drawer opens, manager approvals, loyalty redemptions) score them by cashier, till, store or customer and open a case with an owner, followed to its finding. A CCTV, alarm or EAS system writes its own events with the clip's address. Reads after the sale; writes nothing to a sale.",
  "allowed_urls": [
@@ -710,6 +710,13 @@
   },
   {
    "doctype": "POS Profile",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
    "role": "PP LPC Integration",
    "rights": [
     "read"
