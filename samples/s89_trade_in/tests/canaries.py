@@ -69,6 +69,7 @@ CANARIES = [
     ("undo: a part-spent credit is kept", S, "            if balance() != agreed:", "            if False:", U + "test_spent_or_on_a_parked_sale_is_kept"),
     ("undo: the device must be there", S, '            if place.get("warehouse") != t["location"]:', "            if False:", U + "test_the_device_has_left_the_location"),
     ("undo: the credit comes back when the cancel is refused", S, '                    door.insert("Gift Card Balance", {"gift_card": card, "balance": float(agreed), "docstatus": 1})\n', "", U + "test_a_cancel_the_site_refuses_gives_the_credit_back"),
+    ("undo: its own receipt alone", S, 'door.rows("Stock Entry", ["name", "docstatus"], [[trd.LINK, "=", t["name"]], ["docstatus", "=", 1]])', 'door.rows("Stock Entry", ["name", "docstatus"], [["docstatus", "=", 1]])', U + "test_the_only_entry_it_cancels_is_its_own"),
     ("undo: the card to 0", S, '                door.insert("Gift Card Balance", {"gift_card": card, "balance": 0, "docstatus": 1})\n', "", U + "test_unspent"),
     ("undo: a sale in between is seen", S, '"docstatus": 1})\n                if used():', '"docstatus": 1})\n                if False:', U + "test_a_sale_that_uses_the_credit_while_it_is_undone"),
     # the flag

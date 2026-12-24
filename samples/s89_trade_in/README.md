@@ -65,7 +65,7 @@ More: the [recipe](../../recipes/trade_in.md).
 
 A partner running the service for one retailer sets `IVN_PAGE_SECRET` and `IVN_SETUP_SECRET`, handed back at install as `pp_trd:sub:page` and `pp_trd:sub:setup`.
 
-What the app's role may do, and no more: *Read* on Serial No, Item, Warehouse, POS Profile, Payment Template, Mode of Payment, Account, Company, Stock Settings and POS Invoice; *Read*, *Write*, *Create*, *Submit* and *Cancel* on Stock Entry, and all of them but *Read* on Serial and Batch Bundle, which the site makes with each serial number's receipt; *Read* and *Create* on Gift Card; *Read*, *Create* and *Submit* on Gift Card Balance. The app's user can therefore set the balance of any gift card and book stock entries: tell the retailer so. Every list read names its fields. No customer's record is read; the till sends the customer's id with the sale.
+What the app's role may do, and no more: *Read* on Serial No, Item, Warehouse, POS Profile, Payment Template, Mode of Payment, Account, Company, Stock Settings and POS Invoice; *Read*, *Write*, *Create*, *Submit* and *Cancel* on Stock Entry, and all of them but *Read* on Serial and Batch Bundle, which the site makes with each serial number's receipt (the service never names one itself, and the site refuses the app's user when it submits or cancels one that belongs to another entry); *Read* and *Create* on Gift Card; *Read*, *Create* and *Submit* on Gift Card Balance. The app's user can therefore set the balance of any gift card and book stock entries: tell the retailer so. Every list read names its fields. No customer's record is read; the till sends the customer's id with the sale.
 
 ## Run it
 

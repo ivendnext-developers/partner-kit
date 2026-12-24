@@ -525,6 +525,15 @@ class Undo(Case):
         self.assertEqual(self.shop.log[-3:], [("insert", "Gift Card Balance", "BAL-2"), ("update", "Stock Entry", "STE-1"), ("update", trd.TRADE, n)])       # the receipt last
         self.assertEqual(Till(self).scan()["state"], "value")
 
+    def test_the_only_entry_it_cancels_is_its_own(self):
+        """Two trade-ins and a receipt of the store's own are booked: Undo of the second cancels its receipt and no other, by the link the service wrote."""
+        self.shop.put("Stock Entry", "MINE", company="Co", items=[{"serial_no": "X9", "t_warehouse": STORE}]).update(docstatus=1)
+        Till(self).take("IMEI0002")
+        n, _ = self.asked()
+        self.assertEqual(self.run_pass()["undone"], 1)
+        self.assertEqual({k: r["docstatus"] for k, r in self.shop.t["Stock Entry"].items() if r["docstatus"] == 2}, {self.shop.t[trd.TRADE][n]["stock_receipt"]: 2})
+        self.assertFalse([x for x in self.shop.log if x[1] == "Serial and Batch Bundle"])
+
     def test_spent_or_on_a_parked_sale_is_kept(self):
         for spent, balance in ((True, 180), (False, 100)):
             self.setUp()
