@@ -115,18 +115,19 @@ One record for each offer or scarce product (`<PREFIX> Customer Limit`). A weeke
 | a return | taken off when its sale counts. The till books a return of handed-over goods against the order, not against the hand-over |
 | a return with no receipt | taken off. It is a till document with `is_return` 0 and quantities below zero |
 | a quotation, a sale on hold, an invoice made in Desk | no |
+| an item inside a set (a product bundle) | no: the till sends the set as one line, so list the set too |
 
 **The site's own day.** A sale's date is in the site's time, not the store's or UTC, and an app has no right to the site's time zone. Ask for one till sale with the filter `["posting_date", "Timespan", "today"]`: iVendNext works *today* out on its own clock (`read_day`).
 
 **A site that has not updated.** Your hosted service changes for every site at once, before any of them updates. Asked for a record type it does not have, a site answers 403, the same as for one your user has no right to. So add a hidden field to a record type the site has already, and ask for that field beside it: a site without it answers 417 with `exc_type` *DataError* (`read_updated`). Go by that kind, never by the words, which are in the site's own language.
 
-**On each release.** From 27.1.0 the check says which sale an exchange gives back (`exchange_of`) and which order a change replaces (`changes_order`), so both are judged. On 26.12.0 neither is there: an exchange that would take the customer over is refused even when it is fair, so tell the store to take the return first and then ring the new sale; a change to an order is not judged.
+**On each release.** From 27.1.0 the check says which sale an exchange gives back (`exchange_of`) and which order a change replaces (`changes_order`), so both are judged. On 26.12.0 neither is there: an exchange that would take the customer over is refused even when it is fair, so tell the store to take the return first and then ring the new sale; a change to an order is not judged. For a customer who is over already, that new sale is refused too: bring the piece back without its receipt in the same basket as the new one, or raise the number first.
 
-**A customer who is over already.** Head office may set or lower a limit after a customer has bought, and a sale rung offline is not checked. Refuse only a sale that would leave the customer with more than they have: they may still exchange a faulty piece for a good one, or change the date of an order.
+**A customer who is over already.** Head office may set or lower a limit after a customer has bought, and a sale rung offline is not checked. Refuse only a sale that would leave the customer with more than they have: they may still exchange a faulty piece for a good one, or change the date of an order (from release 27.1.0, below).
 
-**At the counter.** Nobody can approve the extra piece at the till. When a customer says *I never bought one*, the store opens the customer's card: it lists their sales, and a tap opens one. To let the piece go, raise the number on the limit or take the item off it. Offline, or if your service does not answer, the sale goes on, flagged for review, and counts from then on.
+**At the counter.** Nobody can approve the extra piece at the till. When a customer says *I never bought one*, the store looks their sales up with *Find a sale*. To let the piece go, raise the number on the limit or take the item off it. Offline, or if your service does not answer, the sale goes on, flagged for review, and counts from then on.
 
-**One customer record is one customer.** Every sale rung on one record adds up: a company whose staff buy on one account, or a delivery platform's orders on the platform's own record. Leave such goods off the limit, or give each buyer a record.
+**One customer record is one customer.** Every sale rung on one record adds up: a company whose staff buy on one account, or a delivery platform's orders on the platform's own record. Give each buyer a record. For a platform, ring its orders on a till whose POS Profile names that customer as its **Customer**: the service reads that one as a walk-in, so each sale is held to the limit alone.
 
 **What the retailer is told.** Your app reads every till sale's record type, so your card says so. S23 asks for the listed items' lines and for the numbers and dates of that customer's till orders: no payment, no price and no other item, and it keeps none of it.
 
