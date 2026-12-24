@@ -481,6 +481,8 @@ CANARIES = [
      X + "Exchange.test_a_return_with_no_exchange_leaves_the_occasion_spent_as_before"),
     ("swapped for another medicine, a prescription stays spent", RX, 'any(x.get("rx") == rx for x in c["lines"]) for c in counted)', "True for c in counted)",
      X + "Exchange.test_a_one_dispensing_medicine_swapped_for_another_leaves_its_prescription_spent"),
+    ("only a medicine coming back frees its prescription", RX, 'x["from"] == d["name"] and x["rx"] == rx for x in coming)', 'd["name"] == y["name"] for y in shop.get("swap_from") or [])',
+     X + "Exchange.test_a_one_dispensing_medicine_brought_back_before_is_not_freed_by_a_swap_of_something_else"),
     ("a give-back goes with the dispensing it came from", RX, 'if x.get("from") not in gone])', "])",
      X + "Exchange.test_an_order_handed_over_and_swapped_the_same_day_leaves_no_room_the_next"),
     ("a swap never takes its own reservation for the order's", SV, 'd["source"] != "desk" and d["sale_ref"] != asking and', 'd["source"] != "desk" and',

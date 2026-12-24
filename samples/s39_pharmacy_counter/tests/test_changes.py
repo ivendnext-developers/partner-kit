@@ -209,6 +209,12 @@ class Exchange(Till):
         self.assertTrue(self.swap(s, [(ONCE, 7)], [(CAP, 1)]).startswith("INV"))
         self.assertIn("nothing left", self.ask((ONCE, 7), rx="RX1")[1])
 
+    def test_a_one_dispensing_medicine_brought_back_before_is_not_freed_by_a_swap_of_something_else(self):
+        self.shop.prescription("RX1", "Ann", "PATCH", 7)
+        s = self.sale((ONCE, 7), (PLAIN, 1), rx="RX1")
+        self.assertTrue(self.back(s, (ONCE, 7)))
+        self.assertIn("nothing left", self.swap(s, [(PLAIN, 1)], [(ONCE, 7)], rx="RX1"))
+
     def test_a_return_with_no_exchange_leaves_the_occasion_spent_as_before(self):
         self.shop.prescription("RX1", "Ann", "PATCH", 7)
         s = self.sale((ONCE, 7), rx="RX1")

@@ -700,12 +700,13 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
     returned, day_of = _given(shop["dispensings"], (RETURNED,)), {d["name"]: d["day"] for d in counted}
     coming = given_back([x for x in shop.get("back") or [] if x[2] and x[2]["returnable"]],
                         [d for d in shop.get("swap_from") or [] if d["name"] in day_of], returned)
-    # a dispensing that an exchange took back whole is no longer an occasion of its prescription: its replacement, on that
-    # same prescription, is. An exchange taken up again after its return was booked is asked without that return: this sale's own earlier reservation
-    # remembers where the goods came from
+    # a dispensing that an exchange takes back whole is no longer an occasion of its prescription: its replacement, on that
+    # same prescription, is. An exchange taken up again after its return was booked is asked without that return: this sale's
+    # own earlier reservation remembers where the goods came from
     own = next((d for d in shop["dispensings"] if d["sale_ref"] == ctx["sale_ref"] and d.get("swap_of")), None)
     swapped = {d["name"] for d in shop.get("swap_from") or []} | set(own["swap_from"] if own else ())
-    replaced = lambda d, rx: d["name"] in swapped or any(   # noqa: E731
+    replaced = lambda d, rx: bool(own and d["name"] in own["swap_from"]) or any(   # noqa: E731
+        x["from"] == d["name"] and x["rx"] == rx for x in coming) or any(
         d["name"] in (c.get("swap_from") or ()) and any(x.get("rx") == rx for x in c["lines"]) for c in counted)
     undone = lambda d, rx: replaced(d, rx) and all(   # noqa: E731
         x["qty"] <= returned.get((d["name"], x.get("item")), 0.0) + 1e-9 for x in d["lines"] if x.get("rx") == rx)
