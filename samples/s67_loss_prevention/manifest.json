@@ -3,9 +3,9 @@
  "app": "pp_lpc",
  "prefix": "PP LPC",
  "title": "Loss prevention",
- "version": "0.3.0",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "Rules over the day's till events (refunds, voids, manual discounts, typed prices, no-sale drawer opens, manager approvals, loyalty redemptions) score them by cashier, till, store or customer and open a case with an owner, followed to its finding. A CCTV, alarm or EAS system writes its own events with the clip's address. Reads after the sale; writes nothing to a sale.",
+ "description": "Rules over the day's till events (refunds, items voided, sales voided whole, manual discounts, typed prices, no-sale drawer opens, manager approvals, receipts printed again, items given free, loyalty points redeemed and earned) score them by cashier, till, store or customer and open a case with an owner, followed to its finding. Once a night the stock counts and write-offs of this month and the last become the report and the dashboard Stock losses, by store and reason. A CCTV, alarm or EAS system writes its own events with the clip's address. Reads after the sale; writes nothing to a sale or to stock.",
  "allowed_urls": [
   "https://host.docker.internal:8125/lpc/open"
  ],
@@ -138,16 +138,16 @@
      "label": "Enabled",
      "default": "1",
      "in_list_view": 1,
-     "description": "Off: the pass neither reads these events nor opens cases by this rule. The nine examples come switched off: switch one on when its numbers are yours."
+     "description": "Off: the pass neither reads these events nor opens cases by this rule. The examples come switched off: switch one on when its numbers are yours. Stock counts and write-offs are read every night all the same, for the report Stock losses."
     },
     {
      "fieldname": "kind",
      "fieldtype": "Select",
      "label": "Event",
-     "options": "Refund\nRefund without receipt\nVoid\nManual discount\nPrice typed\nNo-sale drawer open\nManager approval\nLoyalty redemption\nOutside event\nFlagged by hand",
+     "options": "Refund\nRefund without receipt\nVoid\nSale voided\nManual discount\nPrice typed\nNo-sale drawer open\nManager approval\nReceipt reprint\nComp\nLoyalty redemption\nLoyalty points earned\nCount difference\nWrite-off\nOutside event\nFlagged by hand",
      "reqd": 1,
      "in_list_view": 1,
-     "description": "Which events it counts. Outside events are written by a CCTV, alarm or EAS system."
+     "description": "Which events it counts. Outside events are written by a CCTV, alarm or EAS system. Sale voided counts each sale kept by Save Voided Transaction (Retail Setting). With it off, it counts only voids a manager approved at the till, with no till, amount or items. Comp counts for the person who allowed it. Count difference and Write-off name no person: count them per Store."
     },
     {
      "fieldname": "source",
@@ -193,7 +193,7 @@
      "fieldname": "amount_at_least",
      "fieldtype": "Currency",
      "label": "Amount at least",
-     "description": "Optional: the events' amounts together must reach this too (refunds, discounts, prices typed below list)."
+     "description": "Optional: the events' amounts together must reach this too (refunds, discounts, prices typed below list, stock lost)."
     },
     {
      "fieldname": "score",
@@ -284,6 +284,18 @@
      "share": 0,
      "print": 0,
      "email": 0
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
     }
    ],
    "fields": [
@@ -291,7 +303,7 @@
      "fieldname": "kind",
      "fieldtype": "Select",
      "label": "Event",
-     "options": "Refund\nRefund without receipt\nVoid\nManual discount\nPrice typed\nNo-sale drawer open\nManager approval\nLoyalty redemption\nOutside event\nFlagged by hand",
+     "options": "Refund\nRefund without receipt\nVoid\nSale voided\nManual discount\nPrice typed\nNo-sale drawer open\nManager approval\nReceipt reprint\nComp\nLoyalty redemption\nLoyalty points earned\nCount difference\nWrite-off\nOutside event\nFlagged by hand",
      "reqd": 1,
      "in_list_view": 1,
      "in_standard_filter": 1
@@ -300,10 +312,10 @@
      "fieldname": "source",
      "fieldtype": "Select",
      "label": "From",
-     "options": "Till\nCCTV\nEAS\nAlarm\nOther",
+     "options": "Till\nStock\nCCTV\nEAS\nAlarm\nOther",
      "reqd": 1,
      "in_list_view": 1,
-     "description": "Till: read from the till's records by the app. Any other: written by that system."
+     "description": "Till and Stock: read from the site's own records by the app. Any other: written by that system."
     },
     {
      "fieldname": "at",
@@ -318,7 +330,15 @@
      "fieldtype": "Currency",
      "label": "Amount",
      "in_list_view": 1,
-     "description": "The refund, the discount, the amount typed below list; points for a loyalty redemption."
+     "description": "The refund, the discount, the amount typed below list, the stock lost; points for a loyalty event."
+    },
+    {
+     "fieldname": "reason",
+     "fieldtype": "Data",
+     "label": "Reason",
+     "length": 140,
+     "in_standard_filter": 1,
+     "description": "Why, in a word or two: a stock loss's reason, or the reason picked when a whole sale was voided. The rest is in Detail."
     },
     {
      "fieldname": "detail",
@@ -385,6 +405,49 @@
      "label": "Read from a record changed at",
      "read_only": 1,
      "hidden": 1
+    },
+    {
+     "fieldname": "sb_stock",
+     "fieldtype": "Section Break",
+     "label": "Stock",
+     "depends_on": "eval:doc.source=='Stock'"
+    },
+    {
+     "fieldname": "document_type",
+     "fieldtype": "Select",
+     "label": "Document type",
+     "options": "\nStock Entry\nStock Reconciliation",
+     "read_only": 1
+    },
+    {
+     "fieldname": "document",
+     "fieldtype": "Dynamic Link",
+     "options": "document_type",
+     "label": "Document",
+     "read_only": 1,
+     "description": "The write-off or the stock count this was read from."
+    },
+    {
+     "fieldname": "cb_stock",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "loss",
+     "fieldtype": "Currency",
+     "label": "Loss (a minus is stock found)",
+     "read_only": 1
+    },
+    {
+     "fieldname": "short",
+     "fieldtype": "Currency",
+     "label": "Short at a count",
+     "read_only": 1
+    },
+    {
+     "fieldname": "over",
+     "fieldtype": "Currency",
+     "label": "Over at a count",
+     "read_only": 1
     }
    ]
   },
@@ -556,6 +619,17 @@
    ]
   }
  ],
+ "custom_fields": [
+  {
+   "dt": "Stock Entry Type",
+   "fieldname": "pp_lpc_not_a_loss",
+   "fieldtype": "Check",
+   "label": "Not a loss",
+   "insert_after": "purpose",
+   "depends_on": "eval:doc.purpose=='Material Issue'",
+   "description": "Loss prevention: tick it on a type for goods the store uses itself (cleaning, tasting, staff uniforms). The report Stock losses then leaves them out."
+  }
+ ],
  "links": [
   {
    "doctype": "POS Invoice",
@@ -623,6 +697,120 @@
     ]
    ],
    "order_by": "score desc"
+  },
+  {
+   "name": "PP LPC Stock losses",
+   "ref_doctype": "PP LPC Event",
+   "report_type": "Report Builder",
+   "columns": [
+    "at",
+    "store",
+    "kind",
+    "reason",
+    "detail",
+    "short",
+    "over",
+    "loss",
+    "document_type",
+    "document"
+   ],
+   "filters": [
+    [
+     "source",
+     "=",
+     "Stock"
+    ],
+    [
+     "at",
+     "Timespan",
+     "last month"
+    ],
+    [
+     "reason",
+     "not in",
+     "Canceled, Not a loss"
+    ]
+   ],
+   "order_by": "at desc",
+   "add_total_row": 1
+  }
+ ],
+ "number_cards": [
+  {
+   "name": "PP LPC Lost last month",
+   "document_type": "PP LPC Event",
+   "function": "Sum",
+   "aggregate_function_based_on": "loss",
+   "filters": [
+    [
+     "source",
+     "=",
+     "Stock"
+    ],
+    [
+     "at",
+     "Timespan",
+     "last month"
+    ]
+   ]
+  }
+ ],
+ "dashboard_charts": [
+  {
+   "name": "PP LPC Stock losses by reason",
+   "document_type": "PP LPC Event",
+   "chart_type": "Group By",
+   "group_by_based_on": "reason",
+   "group_by_type": "Sum",
+   "aggregate_function_based_on": "loss",
+   "number_of_groups": 20,
+   "type": "Bar",
+   "filters": [
+    [
+     "source",
+     "=",
+     "Stock"
+    ],
+    [
+     "at",
+     "Timespan",
+     "last month"
+    ]
+   ]
+  },
+  {
+   "name": "PP LPC Stock losses by store",
+   "document_type": "PP LPC Event",
+   "chart_type": "Group By",
+   "group_by_based_on": "store",
+   "group_by_type": "Sum",
+   "aggregate_function_based_on": "loss",
+   "number_of_groups": 20,
+   "type": "Bar",
+   "filters": [
+    [
+     "source",
+     "=",
+     "Stock"
+    ],
+    [
+     "at",
+     "Timespan",
+     "last month"
+    ]
+   ]
+  }
+ ],
+ "dashboards": [
+  {
+   "name": "PP LPC Stock losses",
+   "charts": [
+    "PP LPC Stock losses by reason",
+    "PP LPC Stock losses by store"
+   ],
+   "cards": [
+    "PP LPC Lost last month"
+   ]
   }
  ],
  "registered_applications": [
@@ -744,6 +932,41 @@
    ]
   },
   {
+   "doctype": "Reprint Transaction Log",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Entry",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Entry Type",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Reconciliation",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Comment",
+   "role": "PP LPC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
    "doctype": "Warehouse",
    "role": "PP LPC Investigator",
    "rights": [
@@ -766,6 +989,20 @@
   },
   {
    "doctype": "POS Profile",
+   "role": "PP LPC Investigator",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Entry",
+   "role": "PP LPC Investigator",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Reconciliation",
    "role": "PP LPC Investigator",
    "rights": [
     "read"
@@ -890,6 +1127,86 @@
     "score": 1,
     "source": "EAS"
    }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Sales voided by one cashier",
+   "values": {
+    "title": "Sales voided by one cashier",
+    "enabled": 0,
+    "kind": "Sale voided",
+    "per": "Cashier",
+    "at_least": 3,
+    "within_hours": 8,
+    "score": 3
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Receipts printed again by one cashier",
+   "values": {
+    "title": "Receipts printed again by one cashier",
+    "enabled": 0,
+    "kind": "Receipt reprint",
+    "per": "Cashier",
+    "at_least": 5,
+    "within_hours": 24,
+    "score": 2
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Comps allowed by one person",
+   "values": {
+    "title": "Comps allowed by one person",
+    "enabled": 0,
+    "kind": "Comp",
+    "per": "Cashier",
+    "at_least": 10,
+    "within_hours": 168,
+    "score": 1
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Loyalty points earned by one customer",
+   "values": {
+    "title": "Loyalty points earned by one customer",
+    "enabled": 0,
+    "kind": "Loyalty points earned",
+    "per": "Customer",
+    "at_least": 5,
+    "within_hours": 24,
+    "score": 2
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Write-offs at one store",
+   "values": {
+    "title": "Write-offs at one store",
+    "enabled": 0,
+    "kind": "Write-off",
+    "per": "Store",
+    "at_least": 1,
+    "within_hours": 168,
+    "score": 1,
+    "amount_at_least": 1000
+   }
+  },
+  {
+   "doctype": "PP LPC Rule",
+   "name": "Count losses at one store",
+   "values": {
+    "title": "Count losses at one store",
+    "enabled": 0,
+    "kind": "Count difference",
+    "per": "Store",
+    "at_least": 1,
+    "within_hours": 720,
+    "score": 2,
+    "amount_at_least": 1000
+   }
   }
  ],
  "translations": [
@@ -906,7 +1223,11 @@
     "PP LPC Event": "Loss-prevention event",
     "PP LPC Case": "Loss-prevention case",
     "PP LPC Case Event": "Case event",
-    "PP LPC Open cases by score": "Open cases by score"
+    "PP LPC Open cases by score": "Open cases by score",
+    "PP LPC Stock losses": "Stock losses",
+    "PP LPC Lost last month": "Lost last month",
+    "PP LPC Stock losses by reason": "Stock losses by reason",
+    "PP LPC Stock losses by store": "Stock losses by store"
    }
   }
  ]

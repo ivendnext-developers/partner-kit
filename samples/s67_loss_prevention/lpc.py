@@ -1,8 +1,10 @@
 """S67 — *Loss prevention*: what the service decides, with no network (standard library only).
 
 The pass turns the day's till records into events (one per refund, void line, manual discount, typed price, no-sale
-drawer open, manager approval or loyalty redemption), scores them by the rules, and opens or adds to a case. This module
-holds every decision; ``service/app.py`` only reads and writes through the record API.
+drawer open, manager approval, voided sale, reprint, item given free, loyalty redemption or points earned), scores them by
+the rules, and opens or adds to a case. Once a night it turns the stock counts and write-offs of two months into events of
+their own (the stock loss report). This module holds every decision; ``service/app.py`` only reads and writes through the
+record API.
 
 The press check (``verify``) is S65's (``samples/s65_cash_office/cof.py``): a defect here is a defect there.
 """
@@ -31,11 +33,19 @@ APPROVAL = "Manager approval"
 LOYALTY = "Loyalty redemption"
 OUTSIDE = "Outside event"
 BY_HAND = "Flagged by hand"
-KINDS = (REFUND, NO_RECEIPT, VOID, DISCOUNT, PRICE, NO_SALE, APPROVAL, LOYALTY, OUTSIDE, BY_HAND)
-READ_KINDS = (REFUND, NO_RECEIPT, VOID, DISCOUNT, PRICE, NO_SALE, APPROVAL, LOYALTY)   # read from the till's records
+SALE_VOIDED = "Sale voided"
+REPRINT = "Receipt reprint"
+COMP = "Comp"
+EARNED = "Loyalty points earned"
+COUNT = "Count difference"
+WRITE_OFF = "Write-off"
+STOCK_KINDS = (COUNT, WRITE_OFF)                       # read once a night, whether a rule asks or not: they are the report
+READ_KINDS = (REFUND, NO_RECEIPT, VOID, SALE_VOIDED, DISCOUNT, PRICE, NO_SALE, APPROVAL, REPRINT, COMP, LOYALTY, EARNED)
+KINDS = READ_KINDS + STOCK_KINDS + (OUTSIDE, BY_HAND)  # READ_KINDS: from the till's records, while a rule asks for them
 
-TILL = "Till"
-SOURCES = (TILL, "CCTV", "EAS", "Alarm", "Other")
+TILL, STOCK = "Till", "Stock"
+SOURCES = (TILL, STOCK, "CCTV", "EAS", "Alarm", "Other")
+OURS = (TILL, STOCK)                                   # what the app reads itself; any other source is an outside system
 PER = {"Cashier": "cashier", "Till": "till", "Store": "store", "Customer": "customer"}
 OPEN, INVESTIGATING, CLOSED = "Open", "Investigating", "Closed"
 
@@ -44,6 +54,20 @@ LOOKBACK_H = 26                  # the pass never reads further back than this
 OVERLAP_H = 1                    # it reads again this far behind its newest event: a record committed late is not lost
 EVIDENCE_H_MAX = 168             # an open case gathers its subject's events from at most a week back
 RESOLVED = ("Approved", "Consumed", "Denied")   # a manager's answer to an approval request
+GIVEN = ("Approved", "Consumed")
+# an approval row a kind of its own counts, while a rule asks for that kind: {kind: (field, value)}
+OWN_KIND = {SALE_VOIDED: ("capability", "void-sale"), REPRINT: ("verb", "reprint"), COMP: ("capability", "check-comp")}
+A_QUANTITY = ("check-comp", "void-sent-line")   # approvals whose amount field holds a quantity: never money
+JAM_MIN = 30                     # a receipt printed again this soon after its sale is an empty roll or a jam
+ORDER, HANDOVER = "Order", "Delivery"           # a till order is judged when it is placed, never at its hand-over
+# a stock loss's reason (a write-off with a type of its own takes the type's name)
+COUNTED, DISPOSAL, OLD_STOCK, SEE_NOTE, NOT_GIVEN = "Count", "Disposal", "Old stock", "See note", "Not given"
+CANCELED, NOT_A_LOSS = "Canceled", "Not a loss"
+OUT = (CANCELED, NOT_A_LOSS)     # a document that no longer is a loss: its event stays, at 0, and no rule counts it
+PLAIN_ISSUE = "Material Issue"
+# *Restaurant back office*'s own issue of a day's ingredients, by the remark it writes and knows it by
+INGREDIENTS = re.compile(r"^[A-Z0-9 ]+: the ingredients of ")
+NIGHT_FROM = 2                   # the stock is read at the first pass from 02:00 on, on the site's clock
 # the till's void line, in whichever language the cashier's till wrote it (its own words: es *Anulación:*, fr
 # *Annulation :*, ar *إلغاء:*): read by its shape, ``<word>: <item> ×<qty> (<list amount | unpriced …>): <reason>…``.
 # No comma before the first colon: from release 27.1.0 *Taken off, coming back: …* is an item the customer was handing back
@@ -205,14 +229,64 @@ def void_events(sale: dict, profiles: dict) -> list[dict]:
             for i, line in enumerate(void_lines(sale.get("remarks")), 1)]
 
 
-def discount_event(sale: dict, lines: list[dict], profiles: dict) -> dict | None:
+def handed_over(sale: dict) -> bool:
+    """A till order's goods handed over: a sale of its own to the site, with the order's own discounts and prices on it."""
+    return sale.get("transaction_mode") == HANDOVER and not sale.get("is_return")
+
+
+def replaces(sale: dict) -> str:
+    """The till order a changed order takes the place of (both stay booked), or ``""``. An order made from a quotation names
+    the quotation there: no order of that name is found, so the whole of it counts."""
+    return (sale.get("custom_pos_recall_reference") or "") if sale.get("transaction_mode") == ORDER else ""
+
+
+def _unit(line: dict, field: str) -> tuple:
+    return line.get("item_code"), abs(money(line.get(field)))
+
+
+def _off_list(line: dict) -> Decimal:
+    """What a typed price took off a line's list price."""
+    cut = money(line.get("custom_mpos_list_rate")) - money(line.get("custom_mpos_typed_rate"))
+    return cut * abs(money(line.get("qty")) or Decimal(1)) if cut > 0 else ZERO
+
+
+def _off_line(line: dict) -> Decimal:
+    return abs(money(line.get("discount_amount"))) * abs(money(line.get("qty")) or Decimal(1))
+
+
+def not_judged(lines: list[dict], before: list[dict], field: str) -> list[dict]:
+    """Of a changed order's lines, those the order before it did not have at the same item and figure (S3's rule,
+    ``judged_before``): what was given when the order was placed counts once, on that day."""
+    had = {_unit(ln, field) for ln in before}
+    return [ln for ln in lines if _unit(ln, field) not in had]
+
+
+def _more(fresh: list[dict], lines: list[dict], before: list[dict], off) -> Decimal:
+    """What the sale gives on the items of its ``fresh`` lines, less what the order before gave on them: 10 off that became
+    15 is 5 more."""
+    total = ZERO
+    for item in {ln.get("item_code") for ln in fresh}:
+        now, was = (sum((off(ln) for ln in part if ln.get("item_code") == item), ZERO) for part in (lines, before))
+        total += max(now - was, ZERO)
+    return total
+
+
+def _stamp(sale: dict | None) -> tuple:
+    return tuple(money((sale or {}).get(f)) for f in ("custom_mpos_sale_discount_pct", "custom_mpos_sale_discount_amt"))
+
+
+def discount_event(sale: dict, lines: list[dict], profiles: dict, before: tuple | None = None) -> dict | None:
     """A sale with a discount the cashier gave: the till's whole-sale discount (its own stamp,
     ``custom_mpos_sale_discount_pct`` or ``_amt``: a basket promotion sets the sale's discount too, never the stamp) and
-    each line marked *Manual Discount*."""
-    stamped = money(sale.get("custom_mpos_sale_discount_pct")) > 0 or money(sale.get("custom_mpos_sale_discount_amt")) > 0
+    each line marked *Manual Discount*. ``before``: the order a changed order replaces, and its own such lines."""
+    was, had = before or (None, [])
+    stamped = any(v > 0 for v in _stamp(sale)) and _stamp(sale) != _stamp(was)
     total = abs(money(sale.get("discount_amount"))) if stamped else ZERO
-    for ln in lines:
-        total += abs(money(ln.get("discount_amount"))) * abs(money(ln.get("qty")) or Decimal(1))
+    if stamped and any(v > 0 for v in _stamp(was)):
+        total = max(total - abs(money(was.get("discount_amount"))), ZERO)
+    fresh = not_judged(lines, had, "discount_amount")
+    total += _more(fresh, lines, had, _off_line)
+    lines = fresh
     if not stamped and not lines:
         return None
     parts = []
@@ -225,15 +299,14 @@ def discount_event(sale: dict, lines: list[dict], profiles: dict) -> dict | None
                   **_sale_values(sale, profiles))
 
 
-def price_event(sale: dict, lines: list[dict], profiles: dict) -> dict | None:
-    """A sale with a price the cashier typed: the amount below list over its typed lines."""
-    if not lines:
+def price_event(sale: dict, lines: list[dict], profiles: dict, before: tuple | None = None) -> dict | None:
+    """A sale with a price the cashier typed: the amount below list over its typed lines. ``before``: as for a discount."""
+    had = before[1] if before else []
+    fresh = not_judged(lines, had, "custom_mpos_typed_rate")
+    if not fresh:
         return None
-    below = ZERO
-    for ln in lines:
-        cut = money(ln.get("custom_mpos_list_rate")) - money(ln.get("custom_mpos_typed_rate"))
-        if cut > 0:
-            below += cut * abs(money(ln.get("qty")) or Decimal(1))
+    below = _more(fresh, lines, had, _off_list)
+    lines = fresh
     return _event(PRICE, f"POS Invoice/{sale['name']}/price", sale_at(sale), sale.get("modified"),
                   amount=as_number(below.quantize(CENT)),
                   detail=f"{len(lines)} price{'s' if len(lines) != 1 else ''} typed at the till",
@@ -254,6 +327,8 @@ def request_event(row: dict) -> dict | None:
     if row.get("status") not in RESOLVED:
         return None
     amount = abs(money(row.get("discount_value"))) or abs(money(row.get("line_amount")))
+    if row.get("capability") in A_QUANTITY:
+        amount = ZERO
     who = row.get("resolved_approver") or ""
     detail = f"{row.get('request_type') or 'Approval'}: {row.get('status')}" + (f" by {who}" if who else "")
     if row.get("item_code"):
@@ -279,6 +354,89 @@ def override_log_event(row: dict, openings: dict, terminals: dict, profiles: dic
                   cashier=cashier, till=till, store=store, amount=0.0, detail=detail[:140])
 
 
+def is_own_kind(row: dict, kinds) -> bool:
+    """An approval that a kind of its own counts while a rule asks for it: never a *Manager approval* beside it."""
+    return row.get("status") in GIVEN and any(kind in kinds and row.get(field) == value
+                                              for kind, (field, value) in OWN_KIND.items())
+
+
+def one_reason(rows: list[dict]) -> list[dict]:
+    """A kept voided sale comes back once for each of its reason rows (once with none): one of each, with its own
+    *Void Sale* reason."""
+    out: dict = {}
+    for r in rows:
+        if r["name"] not in out or r.get("reason_type") == "Void Sale":
+            out[r["name"]] = r
+    return list(out.values())
+
+
+def sale_voided_events(drafts: list[dict], approvals: list[dict], profiles: dict) -> list[dict]:
+    """The sales voided whole. The till keeps one as a draft while *Save Voided Transaction* is on; an approval row beside
+    it names the draft. One event for each void, under the approval's own key where there is one: an approval written as a
+    *Manager approval* before a rule asked for this kind is never counted again."""
+    kept = {d["name"]: d for d in drafts}
+    asked = {r["consumed_invoice"]: r for r in approvals if r.get("consumed_invoice")}
+    out = []
+    for d in drafts:
+        r = asked.get(d["name"])
+        code = d.get("reason_code") if d.get("reason_type") == "Void Sale" else ""
+        said = (d.get("said") or "") if d.get("reason_type") == "Void Sale" else ""
+        detail = " ".join(x for x in (f"Approved by {r.get('resolved_approver') or 'a manager'}." if r else "", said) if x)
+        out.append(_event(SALE_VOIDED, f"Retail Override Request/{r['name']}" if r else f"POS Invoice/{d['name']}/sale-voided",
+                          sale_at(d), d.get("modified"), amount=as_number(abs(money(d.get("grand_total")))),
+                          reason=str(code or "")[:140], detail=_fit(detail, 140), **_sale_values(d, profiles)))
+    for r in approvals:
+        if r.get("consumed_invoice"):
+            continue                    # its draft is above, or this pass did not read it: the next one finds both
+        out.append(_event(SALE_VOIDED, f"Retail Override Request/{r['name']}",
+                          str(r.get("resolved_on") or r.get("creation") or "")[:19], r.get("modified"),
+                          cashier=r.get("requested_by") or "", store=r.get("store") or "", amount=0.0,
+                          detail=_fit(f"Approved by {r.get('resolved_approver') or 'a manager'}. Not kept: Save Voided "
+                                      "Transaction was off", 140)))
+    return out
+
+
+def reprint_events(logs: list[dict], sales: dict, profiles: dict) -> list[dict]:
+    """The receipts somebody printed again, one event for each sale, person and day. The till writes a row for each press,
+    whether paper came out or not. A press within ``JAM_MIN`` minutes of the sale is left out."""
+    out: dict = {}
+    for r in sorted(logs, key=lambda r: str(r.get("printed_on") or r.get("creation") or "")):
+        sale, at = sales.get(r.get("pos_invoice")), str(r.get("printed_on") or r.get("creation") or "")[:19]
+        rung, pressed = parse_at(sale_at(sale)) if sale else None, parse_at(at)
+        if not sale or not pressed or (rung and pressed - rung < datetime.timedelta(minutes=JAM_MIN)):
+            continue
+        who = r.get("cashier") or ""
+        key = f"Reprint/{sale['name']}/{who}/{at[:10]}"
+        if key not in out:
+            v = dict(_sale_values(sale, profiles), cashier=who)
+            out[key] = _event(REPRINT, key, at, r.get("modified"), amount=as_number(abs(money(sale.get("grand_total")))),
+                              detail=_fit("Reprint pressed" + (f", allowed by {r['manager']}" if r.get("manager") else ""),
+                                          140), **v)
+    return list(out.values())
+
+
+def comp_event(row: dict) -> dict:
+    """Items given free on an open check. The person on the event is the one who allowed it, not the waiter whose till it
+    was. No amount: the row holds the quantity alone."""
+    free = abs(money(row.get("line_amount")))
+    detail = f"{free.normalize():f} given free" + (f", asked by {row['requested_by']}" if row.get("requested_by") else "")
+    return _event(COMP, f"Retail Override Request/{row['name']}",
+                  str(row.get("resolved_on") or row.get("creation") or "")[:19], row.get("modified"),
+                  cashier=row.get("resolved_approver") or "", store=row.get("store") or "", amount=0.0,
+                  detail=_fit(detail, 140))
+
+
+def earned_event(row: dict, sale: dict | None, profiles: dict) -> dict | None:
+    """Points put into a customer's account by a sale: the redemption's reader with the sign turned round. Points a return
+    gives back are none, and points with no till sale behind them are not the till's."""
+    points = money(row.get("loyalty_points"))
+    if points <= 0 or not row.get("customer") or not sale or sale.get("is_return"):
+        return None
+    where = {k: v for k, v in _sale_values(sale, profiles).items() if k != "customer"}
+    return _event(EARNED, f"Loyalty Journal/{row['name']}", str(row.get("creation") or "")[:19], row.get("modified"),
+                  customer=row["customer"], amount=as_number(points), detail=f"{points:.0f} loyalty points earned", **where)
+
+
 def loyalty_event(row: dict, sale: dict | None = None, profiles: dict | None = None) -> dict | None:
     """Points taken out of a customer's account on a sale. A return's negative row takes back the points its sale earned
     (the loyalty app's clawback): that is no redemption, so a row whose sale is a return is left out."""
@@ -300,6 +458,110 @@ def hand_event(sale: dict, profiles: dict, why: str, clip: str, user: str, key: 
     if clip:
         out["clip"] = clip[:500]
     return out
+
+
+# ── the stock's losses, read once a night ──
+def months(now: datetime.datetime) -> list[tuple[str, str]]:
+    """This month and the one before, in weeks, the newest first: ``[(first day, last day)]``."""
+    first = (now.date().replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
+    out, end = [], now.date()
+    while end >= first:
+        start = max(end - datetime.timedelta(days=6), first)
+        out.append((start.isoformat(), end.isoformat()))
+        end = start - datetime.timedelta(days=1)
+    return out
+
+
+def selling_store(store: str, returns: dict) -> str:
+    """The store that took the goods back, for a returns store that one selling store alone names."""
+    own = returns.get(store) or set()
+    return next(iter(own)) if len(own) == 1 else store
+
+
+def plain(html: str) -> str:
+    """A comment's words, without the marks Desk keeps around them."""
+    return " ".join(re.sub(r"<[^>]+>", " ", str(html or "")).replace("&nbsp;", " ").replace("&amp;", "&").split())
+
+
+def is_loss(entry: dict, not_losses: set) -> bool:
+    """A stock issue that is a loss: not a day's ingredients, not a repair's parts, not of a type the retailer ticked."""
+    return not INGREDIENTS.match(entry.get("remarks") or "") and not entry.get("repair") \
+        and entry.get("stock_entry_type") not in not_losses
+
+
+def reason_of(entry: dict, note: str) -> str:
+    """Why goods were written off, in a short list a chart can group by; the words themselves go in *Detail*."""
+    kind, remarks = entry.get("stock_entry_type") or "", entry.get("remarks") or ""
+    if kind and kind != PLAIN_ISSUE:
+        return kind[:140]
+    if remarks.startswith("Disposal "):
+        return DISPOSAL
+    if remarks.startswith("Aged stock written off "):
+        return OLD_STOCK
+    return SEE_NOTE if remarks or note else NOT_GIVEN
+
+
+def _stock_event(kind: str, doctype: str, doc: dict, store: str, **values) -> dict:
+    t = str(doc.get("posting_time") or "00:00:00").split(".")[0]
+    at = parse_at(f"{str(doc.get('posting_date') or '')[:10]} {t.zfill(8)}")
+    return dict({"kind": kind, "source": STOCK, "event_key": f"{doctype}/{doc['name']}/{doc['store']}"[:140],
+                 "at": fmt(at) if at else str(doc.get("creation") or "")[:19], "store": store,
+                 "document_type": doctype, "document": doc["name"]}, **values)
+
+
+def write_off_event(entry: dict, note: str, returns: dict) -> dict:
+    """What one write-off took out of one store, at the value the site gave it. *Cashier* stays blank on every stock event:
+    a case gathers what names its person, and a store's losses are not its poster's."""
+    by = f"posted by {entry.get('owner') or 'the site'}"
+    words = plain(entry.get("remarks") or note)
+    return _stock_event(WRITE_OFF, "Stock Entry", entry, selling_store(entry["store"], returns),
+                        amount=as_number(money(entry.get("value"))), loss=as_number(money(entry.get("value"))),
+                        reason=reason_of(entry, note),
+                        detail=f"{_fit(words, 138 - len(by))}; {by}" if words else by[:1].upper() + by[1:])
+
+
+def count_event(part: dict, returns: dict) -> dict:
+    """What one count found in one store: *Short* and *Over* apart, and the loss they leave (below 0: stock found)."""
+    short, over = money(part.get("short")), money(part.get("over"))
+    return _stock_event(COUNT, "Stock Reconciliation", part, selling_store(part["store"], returns),
+                        amount=as_number(short - over), loss=as_number(short - over), short=as_number(short),
+                        over=as_number(over), reason=COUNTED,
+                        detail=_fit(f"Counted; posted by {part.get('owner') or 'the site'}", 140))
+
+
+def counted(rows: list[dict]) -> list[dict]:
+    """The counts' sums by count and store, their losses and their gains read apart (``value`` below 0 and above), as one."""
+    out: dict = {}
+    for r in rows:
+        if not r.get("store"):
+            continue
+        part = out.setdefault((r["name"], r["store"]), dict(r, short=ZERO, over=ZERO))
+        value = money(r.get("value"))
+        part["short" if value < 0 else "over"] += abs(value)
+    return list(out.values())
+
+
+FIGURES = ("amount", "loss", "short", "over")
+KEPT = FIGURES + ("reason", "detail", "store")         # what a night puts right on an event it wrote
+
+
+def night_changes(found: dict, events: list[dict], canceled: set) -> tuple[list[dict], list[tuple[str, dict]]]:
+    """What a night writes: the new events, and ``(event, what changed)`` for those whose document moved (stock valued
+    again after a late receipt) or is a loss no longer. ``found``: {key: event}; ``canceled``: the documents canceled."""
+    have = {e["event_key"]: e for e in events}
+    new = [e for k, e in sorted(found.items()) if k not in have]
+    moved = []
+    for key, e in sorted(have.items()):
+        want = found.get(key)
+        if want is None:
+            want = {**dict.fromkeys(FIGURES, 0.0),
+                    "reason": CANCELED if e.get("document") in canceled else NOT_A_LOSS}
+        change = {f: want[f] for f in KEPT if f in want
+                  and (money(want[f]) != money(e.get(f)) if f in FIGURES
+                       else (want[f] or "") != (e.get(f) or ""))}
+        if change:
+            moved.append((e["name"], change))
+    return new, moved
 
 
 # ── rules and cases ──
