@@ -85,7 +85,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((fields["customer"]["options"], fields["customer"]["unique"], fields["customer"]["reqd"]), ("Customer", 1, 1))
         self.assertEqual((fields["buyers"]["options"], fields["buyers"].get("reqd", 0)), (row["name"], 0))     # no row: nobody may buy
         columns = {f["fieldname"]: f for f in row["fields"]}
-        self.assertEqual({f"buyers.{c} as {c}" for c in columns}, set(buyers.FIELDS) - {"customer"})
+        self.assertEqual(["customer", *(f"buyers.{c} as {c}" for c in columns)], list(buyers.FIELDS))       # the order a pasted list has
+        self.assertEqual([c["label"] for c in columns.values()], ["Name", "Number", "Until", "Largest sale"])
         self.assertEqual([c for c in columns.values() if c.get("reqd")], [columns["buyer"]])
         self.assertTrue(all(c.get("in_list_view") for c in columns.values()))                               # a paste fills what the table shows
         self.assertIn("Not a national ID number", columns["number"]["description"])
@@ -99,7 +100,7 @@ class ManifestTest(unittest.TestCase):
         p = MANIFEST["prefix"] + " Account Buyers"
         self.assertEqual([(r["record_type"], r["kind"], r["mode"], r["child_table"], r["field"]) for r in MANIFEST["save_rules"]],
                          [(p, "unique_in_rows", "refuse", "buyers", "buyer"), (p, "unique_in_rows", "refuse", "buyers", "number")])
-        self.assertTrue(all(len(r["message"]) <= 140 for r in MANIFEST["save_rules"]))
+        self.assertFalse(any("message" in r for r in MANIFEST["save_rules"]))        # the till app's own words name the value on two rows
 
     def test_the_rights_the_app_and_the_clerk_are_given(self):
         p = MANIFEST["prefix"]
@@ -109,6 +110,8 @@ class ManifestTest(unittest.TestCase):
         for name in (" Account Buyers", " Account Buyers Settings"):
             row = next(x for x in TYPES[p + name]["permissions"] if x["role"] == p + " Integration")
             self.assertEqual({k for k, v in row.items() if k != "role" and v}, {"read"})
+        clerk = next(x for x in TYPES[p + " Account Buyers"]["permissions"] if x["role"] == p + " Account Buyers")
+        self.assertTrue(all(clerk[k] for k in ("read", "write", "create", "delete")))
         self.assertNotIn(p + " Account Buyers", [x["role"] for x in TYPES[p + " Account Buyers Settings"]["permissions"]])
 
     def test_the_english_words_cover_every_name_the_store_sees(self):   # Desk shows people's words, never the code

@@ -49,7 +49,7 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 An account customer gives the retailer a list of the people who may buy on its account. At Checkout the till leaves **On Account** out unless the buyer named on the sale is on that customer's list; cash and cards stay. The buyer is a sale detail like any other, so the sale keeps the name or number that the cashier typed.
 
 **What the retailer keeps:**
-- one *Account buyers* record (`<PREFIX> Account Buyers`) for each customer that sends a list, named by the customer, with a row for each person: *Name*, and if wanted *Number*, *Until* (the last day) and *Largest sale*. The clerk pastes the rows from Excel. A customer with no record buys as before. A record with no rows means that nobody may buy;
+- one *Account buyers* record (`<PREFIX> Account Buyers`) for each customer that sends a list, named by the customer, with a row for each person: *Name*, and if wanted *Number*, *Until* (the last day) and *Largest sale*. The clerk pastes the rows from Excel (the people only, not the heading row). A customer with no record buys as before. A record with no rows means that nobody may buy;
 - *Account buyers settings* (`<PREFIX> Account Buyers Settings`), one field: the sale detail that the buyer is typed in. Empty after the install, and while it is empty nothing is checked.
 
 **What the cashier sees**, when a customer with a list is on the sale (`buyers.py`, `judge`):
@@ -60,6 +60,7 @@ An account customer gives the retailer a list of the people who may buy on its a
 | A number on the list | Asks *"1042 is Joana Perez on this account. Is that the name on their card?"* **No** goes back to the basket |
 | Nothing | **On Account** is dimmed: *"This account lists who may buy on it. Go back, fill Buyer in Sale details, and tap Checkout again."* |
 | Anyone else | **On Account** is dimmed: *"Jo Perez is not on this account's list. Check the name or type their number, or take another payment."* |
+| A name on two rows, such as *Twin Lee* and *TWIN LEE* | **On Account** is dimmed: *"Two rows on this account's list match Twin Lee. Take another payment, and ask your office to correct the list."* |
 | A buyer past their last day, or over their largest sale | **On Account** is dimmed, with the date or the amounts |
 
 If the till offers nothing but **On Account**, the sale is refused with the same sentence.
@@ -72,8 +73,8 @@ If the till offers nothing but **On Account**, the sale is refused with the same
 4. **Count the last day on the store's own calendar:** the **Time Zone** on its Warehouse, else the site's (*System Settings*). Compare the largest sale with `totals.grand_minor`.
 5. **Read the list at each such sale and never keep it,** so a person taken off it cannot buy at the next Checkout. Keep for a minute only which customers have a list: a customer's first list takes up to a minute to count.
 6. **A read that fails is no answer (503), never *no list*.**
-7. **Serve the sites that have not updated.** Your service changes for every retailer at once, their manifest only when they update. Give a record type that you already read a new hidden field (the sample's `with_buyers` on the rule) and name it in that read: a site without it answers 417 with `exc_type` *DataError*. Read again without the field and answer as before. Do not change the check's address or name in the manifest: an update that changes a check clears the retailer's *May ask for a manager's approval*.
-8. **Refuse doubles as the clerk saves,** with two save rules of kind `unique_in_rows`, on the name and on the number.
+7. **Serve the sites that have not updated.** Your service changes for every retailer at once, their manifest only when they update. Give a record type that you already read a new hidden field (the sample's `with_buyers` on the rule) and ask for it in a small read of its own, side by side with the others: a site without it answers 417 with `exc_type` *DataError*. Answer that site as before. No other error means *not updated*. A retailer who does not use the lists must not wait longer for them. Do not change the check's address or name in the manifest: an update that changes a check clears the retailer's *May ask for a manager's approval*.
+8. **Refuse doubles as the clerk saves,** with two save rules of kind `unique_in_rows`, on the name and on the number (iVendNext's own words name the value). They compare as written, so two names that differ only in capitals save, and stop at the till.
 9. **Give the clerk's role *Select* on Customer** (`role_rights`), or the form cannot find one.
 
 **What it does not do:**

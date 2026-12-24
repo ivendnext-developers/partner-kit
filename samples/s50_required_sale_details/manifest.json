@@ -155,7 +155,7 @@
      "precision": "2",
      "in_list_view": 1,
      "columns": 2,
-     "description": "The most one sale may come to, tax included, in the sale's own currency. Blank: no limit."
+     "description": "The most one sale may come to, tax included, in the sale's own currency. 0 or blank: no limit. To stop a person, delete the row or use Until."
     }
    ]
   },
@@ -180,7 +180,7 @@
      "fieldtype": "Table",
      "label": "Who may buy",
      "options": "PP RSD Account Buyer",
-     "description": "Type the rows, or click in the first Name box and paste them from Excel: Name, Number, Until, Largest sale. No rows: nobody can buy on this account."
+     "description": "One row a person. To paste a list from Excel, add a row, click in its Name box and paste the people only, not the heading row: Name, Number, Until, Largest sale. No rows: nobody can buy on this account."
     }
    ],
    "permissions": [
@@ -291,8 +291,7 @@
    "kind": "unique_in_rows",
    "mode": "refuse",
    "child_table": "buyers",
-   "field": "buyer",
-   "message": "A name is on two rows. For two people with one name, write their number after each name."
+   "field": "buyer"
   },
   {
    "rule_name": "PP RSD buyer number once",
@@ -300,8 +299,7 @@
    "kind": "unique_in_rows",
    "mode": "refuse",
    "child_table": "buyers",
-   "field": "number",
-   "message": "A number is on two rows. Each person has a number of their own, or none."
+   "field": "number"
   }
  ],
  "registered_applications": [
