@@ -39,7 +39,7 @@ class Reads(unittest.TestCase):
             s.sales(history.POS, "Ann", 7)
         (_m, path, q, _b), (_m2, path2, q2, _b2) = rec.calls
         self.assertEqual(path, "/api/resource/Sales Invoice")
-        self.assertEqual(q["filters"], [["customer", "=", "Ann"], ["docstatus", "=", 1], ["is_consolidated", "=", 0]])
+        self.assertEqual(q["filters"], [["customer", "=", "Ann"], ["docstatus", "=", 1], ["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]])
         self.assertEqual((q["limit_page_length"], q2["limit_page_length"]), (7, 7))
         self.assertEqual(q2["filters"], [["customer", "=", "Ann"], ["docstatus", "=", 1],
                                          ["transaction_mode", "not in", ["Delivery", "AR-SO", "AR / Advance Payment", "Quotation"]]])

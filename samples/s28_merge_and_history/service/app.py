@@ -112,8 +112,8 @@ class Shop:
         filters = [["customer", "=", customer], ["docstatus", "=", 1]]
         fields = ["name", "customer", "docstatus", "posting_date", "posting_time"]
         if doctype == history.SI:
-            filters.append(["is_consolidated", "=", 0])
-            fields.append("is_consolidated")
+            filters += [["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]]
+            fields += ["is_consolidated", "is_opening"]
         else:
             filters.append(["transaction_mode", "not in", list(history.NOT_A_VISIT)])
             fields += ["is_return", "transaction_mode", history.PREVIOUS]

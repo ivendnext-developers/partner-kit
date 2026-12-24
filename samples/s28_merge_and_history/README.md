@@ -40,6 +40,10 @@ ivn try
 
 ## Versions
 
+### 0.3.5
+
+- **An opening invoice is no visit on the history page.** A customer's balance brought from the retailer's old system is a Sales Invoice with *Is Opening Entry* Yes, and the page showed it as a sale of its day. The manifest is unchanged: in a copy, take `history.py` and `service/app.py` again.
+
 ### 0.3.4
 
 - **A request to count is not merged.** A draft that asks a store to count (*Cycle count planner* makes them) has made-up quantities at a rate of 0, and a merge would add them. If one is ticked, the press is refused and says which draft and row. Goods of no value keep their *Allow Zero Valuation Rate* in the merged draft. The manifest is unchanged.
