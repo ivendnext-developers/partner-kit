@@ -91,7 +91,7 @@ POST /api/resource/PP%20LPC%20Event
 
 - It changes nothing at the till: *Checkout limits* and *Below list price* stay the till's guards.
 - It counts the discount a cashier gives on the whole sale, and lines the cashier discounts manually. It does not count a promotion (on the whole transaction or on a line), a coupon, or a sale discount given at the Desk POS, which carries no cashier's mark.
-- A till order counts once, when it is placed, for a discount or a typed price: not at its hand-over, not on its invoice, and at a change only for what is new.
+- A till order counts once, when it is placed, for a discount or a typed price: not at its hand-over, not on its invoice, and at a change only for what is new. An order changed to more units at the same discount or price keeps its first event, with the first quantity.
 - A sale voided whole leaves nothing to read when *Save Voided Transaction* is off and the cashier may void it alone, when its last item is voided, or when it is voided at the Desk POS.
 - A stock loss names no person: *Detail* says who entered it. The ingredients that *Recipes and food cost* issues, and the parts that *Repairs* issues, are no losses.
 - A loss older than last month is not put right any more.

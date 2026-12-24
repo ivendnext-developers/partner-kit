@@ -63,7 +63,7 @@ An event (*PP LPC Event*) is one thing that happened: its kind, where it came fr
 
 Every quarter of an hour the pass reads each kind's records changed since that kind's newest event (less an hour, so a record saved late is not missed; at most 26 hours back, so a rule switched on mid-day reads its kind from a day back) and writes each event once. A sale to a store's walk-in customer names no customer: the *Cash Customer* on its Warehouse, where the till rings a sale with no customer on it, and the customer a POS Profile names ([why both](customer_segments.md#a-stores-walk-in-customer)).
 
-**A till order counts once,** for its discounts and typed prices: when it is placed. The till books its hand-over, and each change, as sales of their own with the same lines. A change counts only for what is new on it (`counted_once` in `service/app.py`).
+**A till order counts once,** for its discounts and typed prices: when it is placed. The till books its hand-over, and each change, as sales of their own with the same lines. A change counts only for what is new on it (`counted_once` in `service/app.py`). An order changed to more units at the same discount or price keeps its first event, with the first quantity.
 
 ### Stock losses
 
@@ -117,7 +117,7 @@ POST /api/resource/PP%20LPC%20Event
 - Events are read after the sale, on the next pass (within about a quarter of an hour). Nothing is stopped at the till: *Checkout limits* does that, and *Below list price* records each line sold below list.
 - A record the site refuses to take as an event is skipped and named in the pass's log line (`failed`); a record type the app may not read is named there as `missed`.
 - A sale voided whole leaves nothing to read in three cases: *Save Voided Transaction* is off and the cashier may void a sale alone (or it is voided at the Desk POS); the last item is voided, which ends the sale; a held sale is canceled at the till, which deletes it.
-- iVendNext Handheld offers no type for goods taken out of stock, so goods a store used itself and took out there count as a loss, with the reason *See note*. Book them in Desk.
+- iVendNext Handheld offers no type for goods taken out of stock, so goods a store used itself and took out there count as a loss, with the reason *See note*, or *Not given* where nobody typed one. Book them in Desk.
 - The dashboard adds up the values as they were booked. Where companies keep their books in different currencies, read the report for one store at a time.
 - A stock loss posted today shows tomorrow. A loss older than last month is not put right any more.
 - The app keeps no loyalty account and changes no sale.
