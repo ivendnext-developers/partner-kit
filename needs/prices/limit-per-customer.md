@@ -5,7 +5,7 @@ area: prices
 topic: promotions
 asks: One piece per customer on the weekend offer, no more than so many of this item per customer, two per customer a day
 status: ready-with-limits
-door: configure
+door: check-before-payment
 blocked-by: -
 recipe: recipes/till_guard.md
 sample: samples/s23_till_guard
