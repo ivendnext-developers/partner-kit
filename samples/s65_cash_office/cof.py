@@ -410,14 +410,10 @@ def audit_of(counts: list[dict], days: dict[str, dict], safe_expected, safe_coun
 # The figure is the till's own. For its warning (*Warning Level*, *Lock Out Level* on the POS Shift Profile) the till
 # counts, for the POS Profile's default method when that is Cash and ticked *Affects Tipple Point*:
 #     the opening float + that method's payments on the day's sales + Cash In - Cash Out - Expense
-# and, from the release that has NETS_CHANGE, less the change given. A till at or over a level that is more than 0 is over.
+# and, from the till's version 3.1 (release 27.1.0), less the change given. A till at or over a level that is more than 0 is over.
 
 OVER, STOPPED, ENDED = "Over the limit", "Takes no cash", "Ended"
 TAKEN, UNDER, DAY_CLOSED = "Cash taken out", "Back under the limit", "Day closed"
-# The first build of the till's release 3.0.0 that takes the change off. None until that release is cut: until then every
-# released 3.0.0 build counts cash before change. One number, never a list of builds: the next update of the older release
-# would be missed.
-NETS_CHANGE: int | None = None
 FOLLOW_DAYS = 3                          # a till day opened longer ago than this was left open (a weekend is not): each pass
 #                                        would add up the whole chain's sales since then, so it is not followed
 
@@ -440,11 +436,9 @@ def counts_change(version) -> bool:
         parts = [int(x) for x in str(version or "").split(".")]
     except ValueError:
         return False
-    if len(parts) < 4 or parts[:3] > [3, 0, 0]:
+    if len(parts) < 4 or parts[:2] > [3, 0]:
         return False
-    if parts[:3] < [3, 0, 0]:
-        return True
-    return parts[3] > 0 and (NETS_CHANGE is None or parts[3] < NETS_CHANGE)
+    return parts[:2] < [3, 0] or parts[3] > 0      # 3.0 is release 26.12 and its fix releases (3.0.1 is 26.12.1)
 
 
 def levels_of(day: dict, profiles: dict[str, dict]) -> tuple[Decimal, Decimal]:

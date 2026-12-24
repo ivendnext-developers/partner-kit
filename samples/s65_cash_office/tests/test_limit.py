@@ -186,14 +186,9 @@ class Limit(unittest.TestCase):
         self.assertEqual((s.inserts[0]["counted"], s.inserts[0]["in_drawer"]), (1050.0, 1050.0))
 
     def test_a2_which_release_counts_before_change(self):
-        before = {v: cof.counts_change(v) for v in ("3.0.0.791", "3.0.0.1", "3.0.0.0", "3.1.0.5", "4.0.0.1", "2.1.0.749", "3.0.0", "", None, "x")}
-        self.assertEqual(before, {"3.0.0.791": True, "3.0.0.1": True, "3.0.0.0": False, "3.1.0.5": False, "4.0.0.1": False,
+        before = {v: cof.counts_change(v) for v in ("3.0.0.791", "3.0.0.1", "3.0.1.795", "3.0.2.900", "3.0.0.0", "3.1.0.5", "4.0.0.1", "2.1.0.749", "3.0.0", "", None, "x")}
+        self.assertEqual(before, {"3.0.0.791": True, "3.0.0.1": True, "3.0.1.795": True, "3.0.2.900": True, "3.0.0.0": False, "3.1.0.5": False, "4.0.0.1": False,
                                   "2.1.0.749": True, "3.0.0": False, "": False, None: False, "x": False})
-        cof.NETS_CHANGE = 900
-        try:
-            self.assertEqual([cof.counts_change(f"3.0.0.{b}") for b in (791, 899, 900, 1200)], [True, True, False, False])
-        finally:
-            cof.NETS_CHANGE = None
 
     def test_a3_only_the_default_cash_method_that_counts_towards_the_limit(self):
         for change in (lambda s: s.modes[0].update(custom_affects_tipple_point=0), lambda s: s.modes[0].update(type="Bank"),
