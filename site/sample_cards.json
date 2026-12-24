@@ -408,6 +408,12 @@
    "title": "Tool rental"
   }
  ],
+ "s93_sales_vs_last_year": [
+  {
+   "app": "ivendnext_svl",
+   "title": "Sales vs last year"
+  }
+ ],
  "s90_digital_codes": [
   {
    "app": "ivendnext_dgc",
