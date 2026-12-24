@@ -74,9 +74,24 @@ class ManifestTest(unittest.TestCase):
             ('POS Profile', 'PP KSC Integration', ['read']),
             ('Item', 'PP KSC Integration', ['read']),
             ('Warehouse', 'PP KSC Manager', ['select']),
+            ('Warehouse', 'PP KSC Times Reader', ['select']),
             ('Retail Kitchen Station', 'PP KSC Manager', ['select']),
         ]:
             self.assertIn((doctype, role, tuple(rights)), have)
+
+    def test_d1_a_kitchen_day_is_written_by_the_app_alone_and_names_nobody(self):
+        day = self.dt["PP KSC Kitchen Day"]
+        self.assertEqual(self.rights(day["name"], INT), ["create", "read"])
+        self.assertEqual(self.rights(day["name"], "PP KSC Times Reader"), ["export", "print", "read", "report"])
+        self.assertEqual(self.rights(day["name"], SM), ["delete", "export", "print", "read", "report"])
+        for name in (day["name"], "PP KSC Station Hour", "PP KSC Dish Off"):
+            for f in self.dt[name]["fields"]:
+                if f["fieldtype"] not in ("Section Break", "Column Break"):
+                    self.assertEqual(f.get("read_only"), 1, f["fieldname"])
+                self.assertNotEqual(f.get("options"), "User", f["fieldname"])
+        # the till's own records are read, never written
+        got = {(r["doctype"], tuple(r["rights"])) for r in self.m["role_rights"] if r["role"] == INT}
+        self.assertEqual({rights for _, rights in got}, {("read",)})
 
     def test_w1_desk_shows_the_staff_plain_words(self):   # F-HOSP-4
         (en,) = [t["words"] for t in self.m["translations"] if t["language"] == "en"]

@@ -2,6 +2,8 @@
 
 This app runs the kitchen from screens instead of paper: a screen for each station, an expo screen and a *Now serving* board. When a till presses *Send*, each station's ticket shows on that station's screen, oldest first, with how long it has waited. A cook taps it **Start**, then **Ready**, then **Bump**. At the pass, where finished dishes leave the kitchen, the expo screen shows every station's tickets of one order together and adds up what is still to make. The *Now serving* board shows the call numbers that are ready. A cook can mark any dish **sold out**, and can find it by name before anyone orders it. The tills then stop selling it within about a minute. A ticket shows the sale's service mode (*To go*). The app never voids a line, gives a dish free, changes a line or moves money.
 
+**The morning after,** the app writes one *Kitchen day* a store: how many tickets were sent, how many were timed, the average minutes from *Send* to *Ready*, how many were late, the same by station and hour, and the dishes taken off or given free after the kitchen had them. A ticket nobody tapped is counted, never timed, so an idle screen does not read as a fast kitchen.
+
 ![A station screen on a tablet: the grill's tickets, oldest first, each with its timer](screenshots/01_station.png)
 
 **Industries:** Hospitality
@@ -20,20 +22,22 @@ What a partner usually changes:
 - **The timers:** *Warn after* and *Late after* (8 and 15 minutes unless set), *Ticket size*, *Board shows tables* and *Sold out from the screens* on each row of `PP KSC Store` in `manifest.json`.
 - **The screens:** `PP KSC Screen` (kind *Station*, *Expo* or *Board*, its store and its stations) in `manifest.json`.
 - **Hearing a ticket within a second:** the always-on service in `live/` (`live/live.py`, `live/app.json`), reached through `KSC_LIVE_URL` on the service. Without it each screen reads every 3 seconds.
+- **What a kitchen's day is:** `kitchen_day.py`. It runs from 05:00 to 05:00 on the store's own clock (`CUT_H`), and its record is made from 06:00 (`MADE_H`). A figure of your own (a target for each station, times by course) goes in `figures`.
 - **The record types' names:** `KSC_PREFIX` for the service.
 
 More: the [recipe](../../recipes/kitchen_screen.md).
 
-**Who needs a licence:** none for the screens, which open by a link; a Desk user for the manager who makes the links; servers need no licence beyond their till.
+**Who needs a licence:** none for the screens, which open by a link; a Desk user for the manager who makes the links and for whoever reads the kitchen days; servers need no licence beyond their till.
 
 **The customer sets:**
 
 - the stations, as the till's *Kitchen Stations*, each listed on the till that sends (under *Kitchen Printers*, with its printer, or with none for a screen only);
 - one `PP KSC Settings` record for the company, with a row per store;
 - the role **PP KSC Manager**, for whoever makes the screens (the install gives it *Select* on *Warehouse* and *Kitchen Station*);
-- one `PP KSC Screen` for each screen, with **Make link** pressed and the link opened full screen on its browser.
+- one `PP KSC Screen` for each screen, with **Make link** pressed and the link opened full screen on its browser;
+- the role **PP KSC Times Reader**, for the managers who read the kitchen days, each with a User Permission for their store.
 
-The manifest's `role_rights` give **PP KSC Integration** *Read* on *POS Profile* and *Item* (a ticket in the store's usual service mode shows no pill; a cook finds any dish by name). Only for sold out, give it *Read*, *Write* and *Create* on *Retail Item Availability*. The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only **May Work a Kitchen Screen**, **Is Device User**, a row for every store, and a Shift Profile.
+The manifest's `role_rights` give **PP KSC Integration** *Read* on *POS Profile* and *Item* (a ticket in the store's usual service mode shows no pill; a cook finds any dish by name) and, for the kitchen days, on *Retail Kitchen Order*, *Retail Kitchen Ticket*, *Retail Open Check*, *Retail Open Check Event* and *Warehouse* (the store's time zone). Only for sold out, give it *Read*, *Write* and *Create* on *Retail Item Availability*. The app's user needs nothing: the install makes it (the manifest's `app_user_rights`). The user gets a separate Retail Permission that has only **May Work a Kitchen Screen**, **Is Device User**, a row for every store, and a Shift Profile.
 
 ## Run it
 
@@ -47,8 +51,17 @@ ivn try
 - In Desk, press Make link on a station's screen and open the link in a browser.
 - Send a check from the till; its ticket shows on the screen. Tap Start, Ready, Bump.
 - Close the till day when you are done.
+- For a kitchen day, run one hourly pass by hand after 06:00 (`python3 service/app.py --pass service/.env.local`) and open *Kitchen day* in Desk.
 
 ## Versions
+
+### 1.4.0
+
+Manifest 0.4.0. An update asks for *Read* on five record types of the retailer's (above).
+
+- **Kitchen times.** A new record, *Kitchen day*, one a store and day, made each morning by a pass every hour (`app.json` `schedule`): tickets, how many were timed, the average minutes from *Send* to *Ready*, late tickets by the store's own *Late after*, the average of the seven days before, and the same by station and hour.
+- **Dishes taken off or given free after sending,** with the station and the reason where the till keeps one, on the record and in a list of their own.
+- The screens, their links and the settings are as they were. On a site that has not updated, the pass finds no such record and writes nothing.
 
 ### 1.3.8
 

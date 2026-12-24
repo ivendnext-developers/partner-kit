@@ -11,7 +11,7 @@ recipe: recipes/kitchen_screen.md
 sample: samples/s59_kitchen_screen
 request: -
 verified: read 2026-12-13 · the help site's *What iVendNext offers a restaurant*, the App library's Kitchen screen card and the till's code in the December release, for the screen-only station and the phone orders (not run on a site); run by the product 2026-10-29 through the API and the site's live socket (a Send told the user's server within 0.1 s; read, move, repeat and refusals held); run by kit sample S59 2026-10-30 on a test site at POS 2.1.0.669 (two stations with printers: Send, moves, a void, the expo bump, table names and sold out held)
-related: open-check-from-an-app, call-centre-orders-by-district
+related: kitchen-times-by-station, open-check-from-an-app, call-centre-orders-by-district
 ---
 ## What you build
 The App library's Kitchen screen answers it as listed: a screen per station, an expo screen at the pass with *Bump order*, a *Now serving* board, and sold out marked from any screen. A screen of your own is built on the *station ticket* door (`station_ticket/1`) through `ivendnext_mpos.api.v1`: `station_tickets` reads a station's board (every ticket sent in the last 12 hours that is not bumped, and those bumped in the last 30 minutes), `station_ticket_move` moves one ticket one step (`new`, `started`, `ready`, `bumped`; the same step twice answers `already`), and the notice `mpos_station_ticket` on the site's live socket names the store and station that changed. `set_item_availability` marks an item sold out at a store. The calls, rights and refusals are on the station ticket page (`contracts/pages/station_ticket.md`).
