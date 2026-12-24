@@ -6,6 +6,34 @@ A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.7
 
 Customers get builds in releases. Release 26.12.0 (17 December) carries builds up to 2.1.0.767; builds 2.1.0.769 and later, and every *v16* line in their entries below, come with release 27.1.0 (21 January). A site on 26.12.0 shows its till app as *V3.0.0.791*, a number of the release line that does not compare with these builds: go by the release. Builds from 3.0.0.813 on are newer than 2.1.0.810, and they come with release 27.1.0 too. A site on 26.12.0 does not have them, although its own number also starts with 3.0.0.
 
+## Build 3.0.0.827 · 24 December
+
+- Nothing you call, check or install changes. Build 825, of 23 December, changes nothing for you either.
+
+## Build 3.0.0.826 · 24 December
+
+- **A check before payment is told what an exchange gives back, and which order a change replaces.** Two new facts in the call: `exchange_of` (the original sale and the lines coming back, while that return is still to be booked) and `changes_order` (the order that this one replaces). With them a check with a limit for each customer lets a fair swap through ([how to use them](../../recipes/rule_guard.md)). S36, *Duty-free allowance*, does so from its version 1.3.0.
+- **Look at your service before 21 January.** If it holds the call to a strict copy of the contract, it refuses every exchange and every changed order once a customer's site runs release 27.1.0, and a page's server refuses a sale with a planned line. Take the new contracts, or ignore a key that you do not know. A consent already given stays: the customer's site carries it over.
+- **A till page is told the day a line is planned for.** Each planned line of `sale.lines` carries `delivery_date`, so a page that books a delivery slot opens on that day ([the page's context](../../contracts/pages/partner_page.md)). A till key is never sent it.
+- **`item_prices` answers what the till charges a walk-in customer.** It starts from that customer's own price list, else its customer group's, and answers in the till's currency. A new key, `price_list_currency`, says the list's money. An answer without that key comes from an earlier release ([the API page](../../api/README.md)).
+- **An app's first update after a site moves to release 27.1.0 adds a flow that the site left out.** Release 26.12.0 installs an app without its automation flow. Publish a higher version once your customers run 27.1.0: its update adds the flow and asks for consent.
+- **Your app's new title reaches its own menu.** After an update that renames your app, the heading over its lists reads the new title, unless the administrator typed one.
+- **Words for what is not connected.** A till key or a Desk button of an app that CitiXsys hosts now says, when the site is not connected, where *Connect again* is.
+- The event feed's page names every document that one till order makes, and how to count each line once ([the recipe](../../recipes/event_feed.md)).
+
+## Build 3.0.0.824 · 23 December
+
+- **Your app has a place in the Retail menu.** Each installed app gets one closed group there, under your app's title, with the pages, lists and reports that the person signed in may open. The install window says so where your app places a Desk page. The administrator's own arrangement of the menu is not changed, and an uninstall leaves nothing behind.
+
+## Build 3.0.0.823 · 23 December
+
+- **A page that lists what each app added.** *Installed Apps* in Desk has a box for each installed app, with the app's screens that the person may open.
+
+## Build 3.0.0.822 · 23 December
+
+- **A new read: `brief_reorder_levels`.** For each store, the reorder levels that no longer match its last 90 days' sales, and the items that sell with no level ([the API page](../../api/README.md)).
+- Builds 3.0.0.820 and 3.0.0.821 change nothing you call, check or install.
+
 ## Build 3.0.0.819 · 22 December
 
 - **`replenishment_draft` also drafts transfers.** `request_type` *Transfer* drafts a request for each store whose reorder level moves stock from another warehouse; without it the call drafts purchases, as before. `not_drafted` says which lines were left out and why ([the API page](../../api/README.md)).

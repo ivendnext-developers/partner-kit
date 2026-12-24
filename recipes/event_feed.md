@@ -85,12 +85,13 @@ Write your handler against the labels and both ways run it unchanged. Prefer the
 **One till order is several documents**, a layaway plan too, each submitted with the same goods on it:
 
 - the order, a POS Invoice whose `transaction_mode` is `Order`. An order the customer changed stays submitted, and the new order names it in `custom_pos_recall_reference`;
-- its hand-over, a POS Invoice in mode `Delivery`;
-- the hand-over's own Sales Invoice (`is_consolidated` 0).
+- the order's Sales Order;
+- for each hand-over, a POS Invoice in mode `Delivery` with what was handed over that time;
+- for each hand-over, a Sales Invoice of its own (`is_consolidated` 0) with the same goods.
 
 Each POS Invoice reads `sale.booked`, and a canceled order reads `return.booked`. A sale paid in full and handed over later has a `Delivery` invoice as well, and no Sales Invoice of its own. The event carries no payload, so read the document before you count it.
 
-**To count what sold, each line once, on the day it sold,** take the POS Invoices whose mode is not `Order`, `Delivery` or `Quotation`, and the Sales Invoices with `is_consolidated` 0. An order then counts when it is handed over, as it was last changed. An order still waiting, or canceled, does not count. In a list read:
+**To count what sold, each line once, on the day it sold,** take the POS Invoices whose mode is not `Order`, `Delivery` or `Quotation`, and the Sales Invoices with `is_consolidated` 0. An order then counts when it is handed over, as it was last changed. An order still waiting, or canceled, does not count. Those Sales Invoices include the ones made in Desk and the ones for a web store's orders: leave out what you already count from there. A list read answers 20 names at a time unless you send `limit`:
 
 ```text
 /api/resource/POS Invoice?filters=[["docstatus","=",1],["transaction_mode","not in",["Order","Delivery","Quotation"]]]

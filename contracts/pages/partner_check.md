@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 00be10e1e4af, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -27,8 +27,8 @@ replacement basket and on its returned lines, before the credit note posts. **An
 layaway plan, at placement** (`stage: "sale"`, like any sale): before a layaway plan's deposit is taken
 (by card, in cash at the till, or sent as cash to another till), before an order's deposit, when an order
 for another store's stock or a quote converted to an order is placed (after any manager's approval of the
-order), and before an order's change is saved (asked on the order the change leaves). You are sent the order's lines and its whole total, never the deposit; nothing in the
-context tells an order from a sale.
+order), and before an order's change is saved (asked on the order the change leaves). You are sent the order's lines and its whole total, never the deposit. A change names the order it
+changes (`changes_order`, section 3); nothing else in the context tells an order from a sale.
 
 ⛔ **Never after money.** Once a card is charged nothing is refused: the sale books and a flagged row lands
 on the *Sales to review* report.
@@ -38,7 +38,8 @@ on the *Sales to review* report.
 Version 1. Every call carries `X-iVendNext-Point: check/1`, and the body is `{"point": "check/1",
 "context": {…}}` with `context.v = 1`. Within version 1 new `return_of.channel` values may appear (`"none"`
 and `"layaway"` were added): treat one you do not know as a return you did not expect, by your own rule
-(allow, refuse or ask), never as a malformed call.
+(allow, refuse or ask), never as a malformed call. New keys may appear too (`exchange_of` and `changes_order`
+were added): ignore one you do not know.
 
 ## 3. What is sent, and what you answer
 
@@ -120,6 +121,30 @@ tick the consent (section 5).
   their `qty_milli` is positive — judge them by your sale rule. A plan's or an order's credit paid back has
   no lines: its `totals.grand_minor` is the amount going back. ⚠ A cancelled plan's refund sends the cancel return's
   lines and their full value; the till pays back less where the plan keeps a cancellation fee.
+- On an exchange, `exchange_of`: what the customer gives back for these lines. You are asked about the new
+  goods first (`stage: "sale"`) and the return a moment later (`stage: "return"`), so without it a fair swap by
+  a customer at a limit looks like one item too many. It carries the original sale's `invoice`, `channel` and
+  `paid_by`, as `return_of` does, and `lines`: the lines coming back as the return's own call sends them, but
+  never with a lot or serial number. Their `qty_milli` and `amount_minor` are below zero; `rate_minor` is the
+  unit price, as on any line.
+  With a limit per customer, judge **what your records say the customer holds, plus `exchange_of.lines` (below
+  zero), plus `lines`**: a customer who holds 4 bottles of an allowance of 4 and swaps one is 4 − 1 + 1 = 4.
+  Take a line off only when your count still includes it: `exchange_of.invoice` names the sale it came from, so
+  a bottle bought on an earlier trip gives this trip's allowance nothing back. Take the return into your own
+  records from its own call or from the store's records, not from this one.
+  It is there only while that return is still to be booked. An exchange taken up again after the return was
+  booked comes without it: that return is already in the store's records, and counted twice it would allow too
+  much. A return without its sale with new goods in the same basket is one call (`return_of.channel` `"none"`),
+  with no `exchange_of`.
+- When an order is changed, `changes_order`: the name of the order (its POS Invoice) that this one replaces.
+  The order still stands when you are asked about its change, so leave it out of what the customer holds, or
+  you count it twice. The question at placement could not name it (the order did not exist yet): count a
+  customer's orders from the store's POS Invoice records, which your app declares a read for, and match this name
+  there. It is there on a change and on nothing else.
+- `exchange_of` and `changes_order` are **not part of the fingerprint**, and a module reads neither (section 6).
+  ⚠ Added after version 1 first shipped (release 27.1.0): a service that validates the request against an older
+  copy of this contract (`additionalProperties: false`) refuses an exchange and a changed order until it takes
+  this copy. A service that ignores keys it does not know is asked exactly as before.
 - No card data is sent. A line's lot and serial numbers are sent only to a check whose subscription ticks
   **Send each line's lot and serial number** (`check_send_lots`): each line then also carries `batch_no` (its
   lot, `""` when none) and `serial_no` (its serial numbers, one to a line, `""` when none), on a sale and on a
@@ -263,7 +288,8 @@ The System Manager's tick records who ticked it, when, for which address and for
 > each line's row number, item_code, item_name, item_group, quantity, unit, price, amount, discount and captured
 > values · the sale's net, tax, discount and grand totals · the tenders offered · on a return, the original
 > sale (none for a return without its sale; the plan's order for a layaway plan's refund), whether it was
-> an order or a layaway plan, and its tender types. No card data, serial or batch is sent.
+> an order or a layaway plan, and its tender types · in an exchange, the original sale and the lines coming
+> back · when an order is changed, the order it changes. No card data, serial or batch is sent.
 
 A unit's code a scan source records as a line value is among the captured values. For a check that ticks
 **Send each line's lot and serial number**, the list's last sentence reads instead: *"Each line's lot
@@ -276,7 +302,8 @@ fill these sale details: ⟨the names, as listed⟩."* Changing the list changes
 consent lapses until it is ticked again; a check that lists none keeps the words above, and its consent.
 
 Adding `pos_opening` and `pos_terminal` changed this list, so a consent ticked before it lapses: a check
-asks nobody until a System Manager ticks it again.
+asks nobody until a System Manager ticks it again. The words on an exchange and a changed order (release
+27.1.0) lapse nothing: a consent given before them is carried over by the update.
 
 **Down, slow, or an answer refused whole:** the declared down answer — `allow_and_flag` (the sale goes on;
 the round is flagged), `refuse` or `ask` — and one log row (no body, no secret). **Ten seconds is the most
@@ -307,7 +334,7 @@ shop, on the server online and on the till offline. It has no network: nothing i
   deploy the module is refused where it is added, the server stops running it, and the till's next snapshot
   names no module, so the check takes your down answer on every till. A till that stays offline runs the
   module it holds until it next reads a snapshot; such a sale syncs flagged, never refused.
-- **What it reads.** The same `check/1` context as section 3, never a line's `batch_no` or `serial_no` (`offered_tenders` is empty on the till
+- **What it reads.** The same `check/1` context as section 3, never `exchange_of` or `changes_order`, nor a line's `batch_no` or `serial_no` (`offered_tenders` is empty on the till
   offline; a line priced above its list reads `discount_minor` 0; a remote service reads 0 for a price
   typed above or below the list too, since the typed price is the line's list, as in iVendNext Desk), written as canonical JSON: keys sorted, no spaces, raw UTF-8, whole
   numbers only from 0 to 2⁵³−1, nested at most 32 deep. Server and till write the same bytes for the same
@@ -385,8 +412,12 @@ there in this version. A deposit sent as cash to another till is checked here, b
 that takes the cash does not ask again. A card already charged when your answer no longer holds books the
 order or plan and flags it on the *Sales to review* report, as a sale's does.
 
-**Not in this version:** a sale parked to a till, account collections and a gift card's balance paid
-out in cash are not checked. Two finishes move no money at the till, so nothing is checked: a cancelled layaway plan whose
+**A sale sent to another till is checked by the till that rings it up,** when it takes the payment, like any sale, if
+your check covers that till's POS Profile. The till that sends it asks you as well where your check is on, because
+the send is on its payment screen, so one sale can reach you twice. A refund sent to a till is not paid out there while
+a check is on: the cashier voids it and refunds the sale from Returns, where you are asked.
+
+**Not in this version:** account collections and a gift card's balance paid out in cash are not checked. Two finishes move no money at the till, so nothing is checked: a cancelled layaway plan whose
 refund was already paid back in iVendNext Desk, and an order cancel that pays nothing back (what stays on
 the order covers what was paid).
 
@@ -420,4 +451,6 @@ order paid by card."* An order here is one taken at the till (section 3).
 > Nothing is filled on a return, beside a third-party payer, at a placement (an order — a quote converted to
 > an order too — a layaway plan, an order's change), or by a module. Never refuse a return against its sale
 > (`return_of.channel` `pos`, or `order` with lines) for a missing sale detail: judge a line coming back
-> (`qty_milli` negative) only on whether it may be returned.
+> (`qty_milli` negative) only on whether it may be returned. For a limit per customer, add
+> `exchange_of.lines` (below zero) to what the customer holds where your count includes that sale, and leave
+> out the order named in `changes_order`. Ignore a key you do not know.

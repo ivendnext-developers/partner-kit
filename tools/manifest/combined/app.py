@@ -62,6 +62,7 @@ with open(os.path.join(HERE, "dispatch.json"), encoding="utf-8") as _f:
 MOUNTS = DISPATCH["mounts"]
 KIT_MODULES = {os.path.splitext(n)[0] for n in os.listdir(KIT) if n.endswith(".py")}
 LOCAL_PORT, LOCAL_SITE = 8000, "localhost"
+STOP_S = 8              # at SIGTERM, how long a call in hand is waited for: the platform kills at about 10
 _parts: dict = {}
 _lock = threading.RLock()
 
@@ -375,9 +376,19 @@ def main(argv=None):
         os.environ.update(local_settings(os.environ))
     port = int(os.environ.get("PORT") or (LOCAL_PORT if local else 8080))
     srv = make_server(port, "127.0.0.1" if local else "0.0.0.0")
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    srv.daemon_threads = local      # False: server_close() waits for the calls in hand. On a laptop Ctrl-C stops at once
+
+    def stop(*_):
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+        limit = threading.Timer(STOP_S, os._exit, (0,))         # a caller that never finishes is not waited for past this
+        limit.daemon = True
+        limit.start()
+
+    # A platform stops a container with SIGTERM: finish the call in hand, then exit 0.
+    signal.signal(signal.SIGTERM, stop)
     print(json.dumps({"listening": srv.server_address[1], "parts": sorted(MOUNTS)}), flush=True)
     srv.serve_forever()
+    srv.server_close()
 
 
 if __name__ == "__main__":

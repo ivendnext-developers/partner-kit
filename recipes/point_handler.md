@@ -68,7 +68,7 @@ The till refuses in words, with **nothing added to the sale**, never a partial a
 | What happens | The cashier reads |
 |---|---|
 | Your service takes longer than the deadline, or sends its reply very slowly | "*Warranty* did not answer in time. Nothing was added to the sale." |
-| Service down, a non-2xx status, a redirect, a bad signature | "*Warranty* could not finish. Nothing was added to the sale." |
+| Service down, a non-2xx status, a redirect, a bad signature | "*Warranty* could not finish. Nothing was added to the sale." From release 27.1.0, a 401 from an app that CitiXsys hosts reads *"Warranty is not connected to this site. Ask an administrator to open the app's Details in the App library and press Connect again, then try again."* |
 | Not JSON, not HTTP at all, oversize, a malformed or partial answer, an undeclared kind | "*Warranty* answered in a way this till cannot use. Nothing was added to the sale." |
 
 **Offline:** the key is online-only. On an offline till it is dimmed and the sale goes on without it.

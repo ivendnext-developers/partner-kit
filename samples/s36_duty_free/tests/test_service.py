@@ -207,6 +207,62 @@ class OneShop(unittest.TestCase):
         change["lines"][0]["qty_milli"] = 2000
         self.assertEqual(self.verdict(change), {"verdict": "allow"})
 
+    def swap(self, sells, back, invoice="POS-1", **k):
+        """An exchange as the till asks from release 27.1.0: the new goods, and the lines coming back (``exchange_of``)."""
+        return dict(context(sells, **k), exchange_of={"invoice": invoice, "channel": "pos", "paid_by": ["Cash"], "lines": back})
+
+    def test_a_fair_swap_at_the_allowance_is_allowed_and_one_too_many_is_not(self):
+        self.api.sales = [doc("POS-1", "Sale", 4)]
+        one = [line("WHISKY-1L", "Whisky", -1)]
+        self.assertEqual(self.verdict(self.swap([line("WHISKY-1L", "Whisky", 1)], one)), {"verdict": "allow"})
+        self.assertIn("Spirits: 5 litres", self.verdict(self.swap([line("WHISKY-1L", "Whisky", 2)], one))["reason"])
+        self.assertIn("Spirits: 5 litres", self.verdict(context([line("WHISKY-1L", "Whisky", 1)]))["reason"])      # release 26.12.0 says nothing
+
+    def test_a_swap_counts_each_items_own_measure_and_unit(self):
+        self.api.groups_by[URL] = GROUPS + [{"name": "Beer", "lft": 13, "rgt": 14, "pp_dfa_allowance": 6, "pp_dfa_unit": "litres"}]
+        self.api.sales = [doc("POS-1", "Sale", 12, item="BEER", group="Beer")]                                      # 12 bottles, 6 litres
+        case = [line("BEER", "Beer", -1, uom="Case")]                                                              # 6 bottles, 3 litres
+        self.assertEqual(self.verdict(self.swap([line("BEER", "Beer", 6, uom="Bottle")], case)), {"verdict": "allow"})
+        self.assertIn("Beer: 6.5 litres", self.verdict(self.swap([line("BEER", "Beer", 7, uom="Bottle")], case))["reason"])
+        self.api.sales = [doc("POS-1", "Sale", 4, item="VODKA-75", group="Spirits"), doc("POS-2", "Sale", 1)]       # 3 litres and 1
+        self.assertEqual(self.verdict(self.swap([line("WHISKY-1L", "Whisky", 0.75)], [line("VODKA-75", "Spirits", -1)])), {"verdict": "allow"})
+        self.assertIn("Spirits: 4.25 litres", self.verdict(self.swap([line("WHISKY-1L", "Whisky", 1)], [line("VODKA-75", "Spirits", -1)]))["reason"])
+
+    def test_a_bottle_from_an_earlier_trip_gives_this_trip_nothing(self):
+        self.api.sales = [doc("POS-1", "Sale", 4)]
+        out = self.verdict(self.swap([line("WHISKY-1L", "Whisky", 1)], [line("WHISKY-1L", "Whisky", -1)], invoice="LAST-YEAR"))
+        self.assertIn("Spirits: 5 litres", out["reason"])
+
+    def test_a_swap_with_the_return_already_booked_counts_it_once(self):
+        """The till sends no ``exchange_of`` then: the return is among the passenger's documents."""
+        self.api.sales = [doc("POS-1", "Sale", 4), back("POS-2", "POS-1", 1)]
+        self.assertEqual(self.verdict(context([line("WHISKY-1L", "Whisky", 1)])), {"verdict": "allow"})
+        self.assertIn("Spirits: 5 litres", self.verdict(context([line("WHISKY-1L", "Whisky", 2)]))["reason"])
+
+    def test_a_swap_opens_no_room_where_earlier_sales_are_not_counted(self):
+        self.api.settings_by[URL] = [dict(SETTINGS, count_earlier_sales=0)]
+        out = self.verdict(self.swap([line("WHISKY-1L", "Whisky", 5)], [line("WHISKY-1L", "Whisky", -1)]))
+        self.assertIn("Spirits: 5 litres", out["reason"])
+
+    def test_the_named_order_is_left_out_with_no_read_of_the_open_orders(self):
+        self.api.sales, self.api.open = [order("1", 1), order("2", 2)], ["1", "2"]
+        change = dict(context([line("WHISKY-1L", "Whisky", 3)]), sale_ref="foc-0b7c", changes_order="2")
+        self.assertEqual(self.verdict(change), {"verdict": "allow"})                        # 1 and 3; the older till could not say which
+        change["lines"][0]["qty_milli"] = 4000
+        self.assertIn("Spirits: 5 litres", self.verdict(change)["reason"])
+        self.assertFalse([c for c in self.api.calls if c[0] == "open_orders"])
+
+    def test_a_named_order_placed_with_no_pass_opens_no_room(self):
+        self.api.sales, self.api.open = [order("1", 3)], ["1", "7"]
+        change = dict(context([line("WHISKY-1L", "Whisky", 2)]), sale_ref="foc-0b7c", changes_order="7")
+        self.assertIn("Spirits: 5 litres", self.verdict(change)["reason"])
+
+    def test_an_exchange_or_a_change_it_cannot_read_is_a_400(self):
+        good = self.swap([line("WHISKY-1L", "Whisky", 1)], [line("WHISKY-1L", "Whisky", -1)])
+        for bad in (dict(good, exchange_of=[]), dict(good, exchange_of={"invoice": "1"}), dict(good, exchange_of={"lines": []}),
+                    dict(good, exchange_of={"invoice": "1", "lines": [{}]}), dict(good, changes_order=7)):
+            self.assertEqual(self.check(bad)[0], 400)
+
     def test_a_till_with_a_record_of_its_own_is_judged_by_it(self):
         """A departures store and an arrivals store on one site: the record titled as the POS Profile, else *Default*."""
         self.api.settings_by[URL] = [SETTINGS, dict(SETTINGS, name="arrivals hall", direction="arriving")]
@@ -232,8 +288,7 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.api.calls, [])
 
     def test_a_basket_that_takes_goods_back_and_sells_others_is_judged_for_both(self):
-        """As the till asks about a no-receipt exchange with nothing owed. An exchange against its sale is asked about its new
-        goods alone (the README)."""
+        """As the till asks about a no-receipt exchange with nothing owed. An exchange against its sale comes as ``exchange_of``."""
         ctx = context([line("WHISKY-1L", "Whisky", -1), line("WHISKY-1L", "Whisky", 5)], stage="return")
         self.assertEqual(self.verdict(ctx), {"verdict": "allow"})                          # 5 sold, 1 back: 4
         ctx["lines"][1]["qty_milli"] = 6000

@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ 00be10e1e4af, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -493,9 +493,11 @@ that user when its manifest carries an event feed, `app_user_rights` or an autom
 the condition in words too (`condition_words`, below): the administrator reads them at the install. Use it for
 your app's own step only: a person's step is kept by its role in `allowed`. Do not write *not* `by_the_app` on one:
 iVendFramework tests a condition as whoever saved the record last, so the approver would get no to-do for a record your
-app saved. The word comes with release 27.1.0. An earlier site installs the manifest, and the step then fails there;
-once that site moves to 27.1.0 the workflow reads as changed by the shop, so an update leaves it as it is. So
-publish a version that uses the word once your customers' sites run 27.1.0.
+app saved. The word comes with release 27.1.0. An earlier site installs the manifest without a warning and does not
+know the word, so it refuses every save that brings a record to the state the step leaves, whoever saves it. Moving
+that site to 27.1.0 does not end it: the workflow reads as changed by the shop, so an update leaves it as it is, and the
+saves are refused until the administrator takes `by_the_app` out of that step's condition, keeping any test of your own.
+So publish a version that uses the word once your customers' sites run 27.1.0.
 Sample: `accepted/26_a_step_only_the_app_takes.json`.
 A transition takes Desk's default for `allow_self_approval`: a person may take a step on their own document. A step that
 must stay two-person says `"allow_self_approval": 0`.
@@ -627,6 +629,9 @@ to its words. Nothing for the shop to set up; Desk shows them to every user whos
   your prefix (*Policy number*), as the consent names it.
 - **Your Desk buttons too.** A Desk button's label, its group, its dialog and its confirm sentence read through the same
   words.
+- **A name of your own with no word in the reader's language** (a record type, a report, a workflow's state or action
+  whose name begins with your prefix) shows your `en` word in Desk's menus, lists and forms, since 27.1.0 (a list may
+  word a state such as *Received* in the reader's language by itself); a word given for the reader's language is the one shown.
 - **The consent** names each language and how many words it brings, one line per language. A language is the code
   the site lists (its *Language* list: `ar`, `es-MX`); one the site does not list is refused at **Check**.
 - **An update** replaces a language's words: a changed word reads new, a word left out is gone, a record type the new
@@ -687,7 +692,7 @@ elements, and every new outside address), consent, update. An update:
   had switched off stays off. ⚠ The same holds for any such check switched on without a valid consent — never given,
   or lost;
 - asks nothing when nothing new is on the closed list below: the update's button says **Update**, no dialog opens, and
-  the record carries the earlier consent's who and when, with **What changes** still naming everything it does;
+  the record carries the earlier consent's who and when, with **What changes** still naming every part it adds, changes or drops;
 - keeps on what the shop had on: a changed service, Desk button or till key it had switched on and consented takes
   the update's own consent (*"consented with this update and kept on"*), at its old address or a new one, which the
   update's difference names before the shop consents; one the shop switched off or withdrew its consent from stays
@@ -697,6 +702,8 @@ elements, and every new outside address), consent, update. An update:
   and one service is told apart by its words, so new words on it replace it);
 - creates any role the new version names that the site does not have (a role it no longer names stays until
   uninstall);
+- adds an automation flow the site left out: a site before 27.1.0 knows no flows and installs the app without its own,
+  so the app's first update after the site moves to 27.1.0 adds the flow, the same or changed, and asks;
 - adds a detail slot to a register book it keeps, through the book's own save, and writes an event feed's new
   description; the book's switch, the feed's user and each of its events' switches stay the shop's;
 - gives the feed's user read on what the feed follows, if the installed version did not (an app installed before the
@@ -705,6 +712,8 @@ elements, and every new outside address), consent, update. An update:
   changed them since, and leaves a default record the new version drops as it is;
 - replaces a language's words (a changed word reads new, a word left out is gone) and removes a dropped language's
   words at once ([Words in a language](#words-in-a-language));
+- from 27.1.0, gives the app's own user, and the heading of the menu beside the app's lists, the new title, unless the administrator
+  changed them;
 - removes nothing else, but switches off a dropped webhook, notification, workflow, sale detail or service at once; it
   stays listed and goes at uninstall. A dropped display change (a help address included) has no switch: it stays
   as it was until uninstall;
@@ -727,7 +736,8 @@ service at a new extension point, or a new field a service or Desk button sends 
 capture answers when it cannot run · a new webhook, or one on a new record
 or event · a new record type on the event feed · a new notification recipient · a wider grant to the app's own user or
 a fiscal writer (a till right, a right of its role, a limited field its role reads or writes) · a new right for one of
-the app's own roles (`role_rights`) · a new default record (`records`). Anything on this list asks
+the app's own roles (`role_rights`) · a new default record (`records`) · a new or
+changed automation flow. Anything on this list asks
 for a consent to the whole new version. Nothing else asks: an added workflow, save rule, or a record type that gives the
 app's own role no right passes. So does a module's new version, which sends nothing out (a pricing service keeps the
 limit the shop set), and a new pricing service, whose limit starts at 0. **What changes** records it.
@@ -1004,8 +1014,9 @@ is back, after a secret was rotated, or after an integration user's key was made
 for one connect while the shop moves over, so to stop a leaked secret working, press **Connect again** twice (not while this site's key is withdrawn: no call is made).
 
 **A free app's key can arrive late.** It is asked for in the background when the app is taken, and never waited on. A
-key that arrives during the install is used by its connect, and one that arrives after it connects then. If the
-library was down, **Connect again** asks for the key once more.
+key that arrives during the install is used by its connect, and one that arrives after it connects then. An install
+that still has no key when it connects asks the library once more by itself. If the library was down,
+**Connect again** asks again.
 
 No call is made, and **Hosted app** says why, when this site holds no App library key for the app (a manifest pasted
 by hand for an app never taken from the library; a pasted update of a library app uses the newest key this site
