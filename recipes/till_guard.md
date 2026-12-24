@@ -95,6 +95,12 @@ One record for each offer or scarce product (`<PREFIX> Customer Limit`). A weeke
 | **Count all the items together** | the most is for all of them together, not for each |
 | **From**, **To** | the offer's own dates. Sales before *From* do not count |
 
+![On a demo site: a limit filled in for a weekend offer, one per customer](../samples/s23_till_guard/screenshots/till-guard-rules-limit.png)
+
+![On a demo site: the customer has bought one already, and the till refuses another](../samples/s23_till_guard/screenshots/till-guard-rules-limit-refused.png)
+
+Whoever types a limit needs a role that sees items as well as the right to write the record: with *System Manager* alone, Desk refuses each item picked.
+
 **When a setting is enough.** For one use of a promotion per customer, with the extra piece at full price, make the promotion for one piece, tick *Apply Once Per Customer*, leave *Can Repeat In Transaction* off, and build nothing. It is once ever for that promotion, so the next offer is a new one. This limit is for the rest: so many units over several sales, many items under one rule, goods that are not on a promotion, and stopping the extra piece at any price.
 
 **How the service judges it** (`limited` in `service/app.py`, `over_limit` in `guard.py`):
