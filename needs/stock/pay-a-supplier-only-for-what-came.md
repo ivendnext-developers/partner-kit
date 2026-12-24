@@ -18,6 +18,7 @@ Two settings in **Buying Settings** in iVendNext Desk, and no app. Untick **Bill
 
 ## Limits
 - The invoice must be made from the goods receipt: one linked to the purchase order alone is not compared with what came.
+- *Stop* also refuses a goods receipt at another price than its order's: correct the order first, or name a role under **Role allowed to override stop action**.
 - It holds the payment back. Nobody asks the supplier for the missing goods: the card *supplier-returns-followed-to-the-credit* does that, with a claim followed to its credit.
 - Goods refused at the door count when they are typed in **Rejected Quantity** on the receipt, in Desk.
 
