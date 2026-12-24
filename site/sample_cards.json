@@ -402,6 +402,12 @@
    "title": "Tool rental"
   }
  ],
+ "s90_digital_codes": [
+  {
+   "app": "ivendnext_dgc",
+   "title": "Digital codes"
+  }
+ ],
  "s86_compare_items": [
   {
    "app": "ivendnext_cmp",

@@ -25,7 +25,8 @@
       "s76_deliveries",
       "s77_bought_together",
       "s79_customer_segments",
-      "s86_compare_items"
+      "s86_compare_items",
+      "s90_digital_codes"
     ],
     "Fashion and footwear": [
       "s2_bins",
