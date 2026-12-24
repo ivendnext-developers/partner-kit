@@ -1,0 +1,1497 @@
+{
+ "manifest_version": 2,
+ "app": "pp_dgc",
+ "prefix": "PP DGC",
+ "title": "Digital codes",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "The codes a retailer buys in batches (top-up PINs, game cards, another brand's vouchers), kept as records in iVendNext Desk and sold at iVendNext POS. When a code item is paid, the app's service gives that line one code from the retailer's own stock, and the receipt prints it under the item. A code is never given twice. A line is given a code only when its list price is the code's face value. Each load is looked at before it sells, and a batch whose codes look damaged by a spreadsheet is stopped. A refund of a printed code waits until head office records that the vendor blocked it, on a request with a workflow whose steps are the retailer's to change. Every quarter of an hour the app counts what is left, every hour it compares the item's price with the face value, and every night it compares the codes given with the sales.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/dgc/fulfil"
+ ],
+ "doctypes": [
+  {
+   "name": "PP DGC Code Batch",
+   "autoname": "1.#####",
+   "title_field": "item",
+   "search_fields": "item,batch_reference",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "description": "One file of codes bought from a vendor: the item it is sold as, its face value and its use-by date.",
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "reqd": 1,
+     "set_only_once": 1,
+     "columns": 3,
+     "link_filters": "[[\"Item\", \"pp_dgc_sold_from_stock\", \"=\", 1]]",
+     "description": "An item with Sold from code stock ticked. It cannot change once saved: for another item, make another batch.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "face_value",
+     "fieldtype": "Currency",
+     "label": "Face value",
+     "options": "currency",
+     "reqd": 1,
+     "columns": 2,
+     "description": "What one code is worth. A line is given a code only when its list price is this value.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "reqd": 1
+    },
+    {
+     "fieldname": "use_by",
+     "fieldtype": "Date",
+     "label": "Use by",
+     "columns": 2,
+     "description": "The last day a code can be used. Leave it empty if the codes do not expire. Codes with the earliest date are sold first.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "col_file",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "batch_reference",
+     "fieldtype": "Data",
+     "label": "Vendor's batch reference",
+     "description": "As on the vendor's file or invoice, so the vendor can find a code that must be blocked."
+    },
+    {
+     "fieldname": "code_length",
+     "fieldtype": "Int",
+     "label": "Code length",
+     "reqd": 1,
+     "description": "How many characters one code of this file has, counted on the vendor's own copy. A code of another length is set aside, never sold."
+    },
+    {
+     "fieldname": "stop_selling",
+     "fieldtype": "Check",
+     "label": "Stop selling",
+     "description": "Tick it to sell no more codes of this batch. The app ticks it when a load looks damaged, and says why below. Untick it once the batch is right."
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note for head office",
+     "permlevel": 1,
+     "read_only": 1,
+     "depends_on": "note"
+    },
+    {
+     "fieldname": "sec_how",
+     "fieldtype": "Section Break",
+     "label": "Printed under the code"
+    },
+    {
+     "fieldname": "how_1",
+     "fieldtype": "Data",
+     "label": "How to use, line 1",
+     "description": "Up to 48 characters each. For example: Dial *123* and the code, then #."
+    },
+    {
+     "fieldname": "how_2",
+     "fieldtype": "Data",
+     "label": "How to use, line 2"
+    },
+    {
+     "fieldname": "how_3",
+     "fieldtype": "Data",
+     "label": "How to use, line 3"
+    },
+    {
+     "fieldname": "sec_app",
+     "fieldtype": "Section Break",
+     "label": "Filled in by the app"
+    },
+    {
+     "fieldname": "left_now",
+     "fieldtype": "Int",
+     "label": "Left",
+     "permlevel": 1,
+     "read_only": 1,
+     "columns": 1,
+     "description": "Codes of this batch still here, counted every quarter of an hour. A new load sells once it is counted.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "looked_until",
+     "fieldtype": "Datetime",
+     "label": "Looked at codes loaded until",
+     "permlevel": 1,
+     "read_only": 1,
+     "hidden": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1
+    },
+    {
+     "role": "System Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Reader",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Reader",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "read": 1,
+     "write": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "permlevel": 1,
+     "read": 1,
+     "write": 1
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Digital Code",
+   "autoname": "hash",
+   "search_fields": "item,status",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "allow_import": 1,
+   "description": "One code you bought, from its load to the sale that gave it to a customer. Load a file of them with Data Import.",
+   "fields": [
+    {
+     "fieldname": "batch",
+     "fieldtype": "Link",
+     "label": "Batch",
+     "options": "PP DGC Code Batch",
+     "reqd": 1,
+     "search_index": 1,
+     "columns": 2,
+     "description": "The number of the code batch this code came in.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "fetch_from": "batch.item",
+     "read_only": 1,
+     "search_index": 1,
+     "columns": 3,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "code",
+     "fieldtype": "Data",
+     "label": "Code",
+     "reqd": 1,
+     "unique": 1,
+     "description": "What the customer types in. Load the column as text: a spreadsheet drops leading zeros and changes long numbers.",
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "serial",
+     "fieldtype": "Data",
+     "label": "Serial",
+     "description": "The vendor's number for this code, if the file has one. It is printed under the code and helps the vendor find it."
+    },
+    {
+     "fieldname": "col_app",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "permlevel": 1,
+     "read_only": 1,
+     "options": "Available\nIssued\nSet aside\nRefund asked\nCancelled",
+     "default": "Available",
+     "search_index": 1,
+     "columns": 2,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Data",
+     "label": "Sale",
+     "permlevel": 1,
+     "read_only": 1,
+     "columns": 2,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "permlevel": 1,
+     "read_only": 1,
+     "options": "Warehouse"
+    },
+    {
+     "fieldname": "issued_on",
+     "fieldtype": "Datetime",
+     "label": "Issued on",
+     "permlevel": 1,
+     "read_only": 1,
+     "search_index": 1
+    },
+    {
+     "fieldname": "line_key",
+     "fieldtype": "Data",
+     "label": "Sale line",
+     "permlevel": 1,
+     "read_only": 1,
+     "search_index": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "import": 1
+    },
+    {
+     "role": "System Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "read": 1,
+     "create": 1,
+     "report": 1,
+     "import": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "read": 1,
+     "write": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "permlevel": 1,
+     "read": 1,
+     "write": 1
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Code Sale",
+   "autoname": "format:{line_key}",
+   "title_field": "sale",
+   "search_fields": "sale,item,store",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "description": "One sold line of a code item: which code it was given, or why it was given none. It never holds the code itself.",
+   "fields": [
+    {
+     "fieldname": "sale",
+     "fieldtype": "Data",
+     "label": "Sale",
+     "columns": 2,
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "columns": 3,
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "columns": 2,
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "state",
+     "fieldtype": "Select",
+     "label": "State",
+     "options": "Waiting\nIssued\nRefused\nCancel asked\nCancelled",
+     "default": "Waiting",
+     "reqd": 1,
+     "search_index": 1,
+     "columns": 2,
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "reason",
+     "fieldtype": "Data",
+     "label": "Why no code",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_code",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "digital_code",
+     "fieldtype": "Link",
+     "label": "Digital code",
+     "options": "PP DGC Digital Code",
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "face_value",
+     "fieldtype": "Currency",
+     "label": "Face value",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Sold for",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "line_key",
+     "fieldtype": "Data",
+     "label": "Sale line",
+     "reqd": 1,
+     "unique": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "line",
+     "fieldtype": "Data",
+     "label": "Line",
+     "search_index": 1,
+     "hidden": 1,
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Reader",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Code Refund Request",
+   "autoname": "format:{digital_code}",
+   "title_field": "item",
+   "search_fields": "sale,item,store",
+   "sort_field": "finished_as",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "description": "A customer wants the money back for a code that was printed. The till refunds it only after you record that the vendor blocked the code.",
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "permlevel": 1,
+     "read_only": 1,
+     "options": "Item",
+     "columns": 3,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Data",
+     "label": "Sale",
+     "permlevel": 1,
+     "read_only": 1,
+     "columns": 2,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "permlevel": 1,
+     "read_only": 1,
+     "options": "Warehouse",
+     "columns": 2,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "asked_on",
+     "fieldtype": "Datetime",
+     "label": "Asked on",
+     "permlevel": 1,
+     "read_only": 1,
+     "columns": 2,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "col_vendor",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "digital_code",
+     "fieldtype": "Link",
+     "label": "Digital code",
+     "permlevel": 1,
+     "read_only": 1,
+     "options": "PP DGC Digital Code",
+     "reqd": 1,
+     "description": "Open it to read the code for the vendor."
+    },
+    {
+     "fieldname": "serial",
+     "fieldtype": "Data",
+     "label": "Code's serial",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "batch_reference",
+     "fieldtype": "Data",
+     "label": "Vendor's batch reference",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "vendor_reference",
+     "fieldtype": "Data",
+     "label": "Vendor's reference",
+     "description": "What the vendor gave you when it blocked the code: a ticket, a credit note or a name. Save, then press Actions, Vendor blocked it."
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "report": 1
+    },
+    {
+     "role": "System Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "read": 1,
+     "write": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "read": 1,
+     "create": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "permlevel": 1,
+     "read": 1,
+     "write": 1
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Code Stock",
+   "autoname": "format:{item}",
+   "sort_field": "left_now",
+   "sort_order": "ASC",
+   "description": "How many codes of an item are left, given, and set aside, counted every quarter of an hour.",
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "reqd": 1,
+     "unique": 1,
+     "set_only_once": 1,
+     "columns": 4,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "warn_below",
+     "fieldtype": "Int",
+     "label": "Warn below",
+     "default": "20",
+     "description": "Head office is notified when fewer codes than this are left to sell."
+    },
+    {
+     "fieldname": "col_flags",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "running_low",
+     "fieldtype": "Check",
+     "label": "Running low",
+     "permlevel": 1,
+     "read_only": 1,
+     "columns": 2,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "price_differs",
+     "fieldtype": "Check",
+     "label": "Price differs from face value",
+     "permlevel": 1,
+     "read_only": 1,
+     "columns": 2,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "price_where",
+     "fieldtype": "Small Text",
+     "label": "Where",
+     "permlevel": 1,
+     "read_only": 1,
+     "depends_on": "price_differs",
+     "description": "A sale at one of these prices gets no code. Put the item's price right on that price list."
+    },
+    {
+     "fieldname": "sec_counts",
+     "fieldtype": "Section Break",
+     "label": "Codes"
+    },
+    {
+     "fieldname": "left_now",
+     "fieldtype": "Int",
+     "label": "Left",
+     "permlevel": 1,
+     "read_only": 1,
+     "columns": 2,
+     "description": "Not given yet, codes of a stopped batch included. Running low leaves those out.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "given",
+     "fieldtype": "Int",
+     "label": "Given",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "refund_asked",
+     "fieldtype": "Int",
+     "label": "Refund asked",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_counts",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "cancelled",
+     "fieldtype": "Int",
+     "label": "Cancelled",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "set_aside",
+     "fieldtype": "Int",
+     "label": "Set aside",
+     "permlevel": 1,
+     "read_only": 1,
+     "description": "Codes of another length than their batch says. Correct the batch's Code length, or have an administrator look at the load."
+    },
+    {
+     "fieldname": "expired",
+     "fieldtype": "Int",
+     "label": "Past their date",
+     "permlevel": 1,
+     "read_only": 1,
+     "description": "Codes nobody was given, of a batch past its Use by. Correct the date, and they sell again."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "report": 1
+    },
+    {
+     "role": "System Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "read": 1,
+     "write": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Reader",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Reader",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "permlevel": 1,
+     "read": 1,
+     "write": 1
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Daily Check",
+   "autoname": "format:{item} {day}",
+   "title_field": "item",
+   "search_fields": "item,day",
+   "sort_field": "day",
+   "sort_order": "DESC",
+   "description": "The codes given for an item on one day against its sales. A day with nothing to show has no record.",
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "reqd": 1,
+     "columns": 3,
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Day of the sale",
+     "reqd": 1,
+     "columns": 2,
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "needs_look",
+     "fieldtype": "Check",
+     "label": "Needs a look",
+     "columns": 2,
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "what_differs",
+     "fieldtype": "Text",
+     "label": "What differs",
+     "depends_on": "what_differs",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_counts",
+     "fieldtype": "Section Break",
+     "label": "The day's lines"
+    },
+    {
+     "fieldname": "sold_lines",
+     "fieldtype": "Int",
+     "label": "Sold lines",
+     "columns": 1,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "codes_given",
+     "fieldtype": "Int",
+     "label": "Codes given",
+     "columns": 1,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "lines_refused",
+     "fieldtype": "Int",
+     "label": "Lines with no code",
+     "description": "Refused at the till, or cancelled before a code came.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "lines_waiting",
+     "fieldtype": "Int",
+     "label": "Lines waiting",
+     "read_only": 1
+    },
+    {
+     "fieldname": "returned_lines",
+     "fieldtype": "Int",
+     "label": "Returned lines",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_below",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "below_lines",
+     "fieldtype": "Int",
+     "label": "Lines sold below face value",
+     "read_only": 1
+    },
+    {
+     "fieldname": "below_total",
+     "fieldtype": "Currency",
+     "label": "Total below face value",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Manager",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Reader",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP DGC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Item",
+   "fieldname": "pp_dgc_sold_from_stock",
+   "fieldtype": "Check",
+   "label": "Sold from code stock",
+   "insert_after": "is_stock_item",
+   "description": "Tick it on an item you sell codes for (a top-up PIN, a game card), with Maintain Stock unticked. When it is paid at the till, a code from your code stock prints on the receipt."
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP DGC Code Refund Request",
+   "document_type": "PP DGC Code Refund Request",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP DGC Asked",
+     "allow_edit": "PP DGC Manager",
+     "update_field": "finished_as",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP DGC Blocked with the vendor",
+     "allow_edit": "PP DGC Manager",
+     "update_field": "finished_as",
+     "update_value": "Blocked",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP DGC Not blocked",
+     "allow_edit": "PP DGC Manager",
+     "update_field": "finished_as",
+     "update_value": "Not blocked",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP DGC Asked",
+     "action": "PP DGC Vendor blocked it",
+     "next_state": "PP DGC Blocked with the vendor",
+     "allowed": "PP DGC Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP DGC Asked",
+     "action": "PP DGC Vendor will not block it",
+     "next_state": "PP DGC Not blocked",
+     "allowed": "PP DGC Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP DGC Blocked with the vendor",
+     "action": "PP DGC Put it back",
+     "next_state": "PP DGC Asked",
+     "allowed": "PP DGC Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP DGC Not blocked",
+     "action": "PP DGC Ask again",
+     "next_state": "PP DGC Asked",
+     "allowed": "PP DGC Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 240
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 860,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 860,
+      "y": 400
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 460,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 460,
+      "y": 140
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-3",
+     "type": "transition",
+     "source": "2",
+     "target": "action-3",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-1",
+     "type": "transition",
+     "source": "action-3",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 460,
+      "y": 340
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 460,
+      "y": 440
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-3-action-4",
+     "type": "transition",
+     "source": "3",
+     "target": "action-4",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-1",
+     "type": "transition",
+     "source": "action-4",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP DGC code length",
+   "record_type": "PP DGC Digital Code",
+   "kind": "length",
+   "mode": "refuse",
+   "field": "code",
+   "message": "A code has 1 to 40 characters.",
+   "min_length": 1,
+   "max_length": 40
+  },
+  {
+   "rule_name": "PP DGC code as text",
+   "record_type": "PP DGC Digital Code",
+   "kind": "pattern",
+   "mode": "refuse",
+   "field": "code",
+   "message": "A code holds no full stop. Load the code column as text.",
+   "pattern": "^[^.<>]+$"
+  },
+  {
+   "rule_name": "PP DGC serial length",
+   "record_type": "PP DGC Digital Code",
+   "kind": "length",
+   "mode": "refuse",
+   "field": "serial",
+   "message": "A serial has at most 40 characters.",
+   "max_length": 40
+  },
+  {
+   "rule_name": "PP DGC serial as text",
+   "record_type": "PP DGC Digital Code",
+   "kind": "pattern",
+   "mode": "refuse",
+   "field": "serial",
+   "message": "A serial holds no full stop. Load the serial column as text.",
+   "pattern": "^[^.<>]+$"
+  },
+  {
+   "rule_name": "PP DGC how to use 1 length",
+   "record_type": "PP DGC Code Batch",
+   "kind": "length",
+   "mode": "refuse",
+   "field": "how_1",
+   "message": "Each how-to-use line has at most 48 characters: one line of the receipt.",
+   "max_length": 48
+  },
+  {
+   "rule_name": "PP DGC how to use 1 plain",
+   "record_type": "PP DGC Code Batch",
+   "kind": "pattern",
+   "mode": "refuse",
+   "field": "how_1",
+   "message": "A how-to-use line cannot hold < or >.",
+   "pattern": "^[^<>]+$"
+  },
+  {
+   "rule_name": "PP DGC how to use 2 length",
+   "record_type": "PP DGC Code Batch",
+   "kind": "length",
+   "mode": "refuse",
+   "field": "how_2",
+   "message": "Each how-to-use line has at most 48 characters: one line of the receipt.",
+   "max_length": 48
+  },
+  {
+   "rule_name": "PP DGC how to use 2 plain",
+   "record_type": "PP DGC Code Batch",
+   "kind": "pattern",
+   "mode": "refuse",
+   "field": "how_2",
+   "message": "A how-to-use line cannot hold < or >.",
+   "pattern": "^[^<>]+$"
+  },
+  {
+   "rule_name": "PP DGC how to use 3 length",
+   "record_type": "PP DGC Code Batch",
+   "kind": "length",
+   "mode": "refuse",
+   "field": "how_3",
+   "message": "Each how-to-use line has at most 48 characters: one line of the receipt.",
+   "max_length": 48
+  },
+  {
+   "rule_name": "PP DGC how to use 3 plain",
+   "record_type": "PP DGC Code Batch",
+   "kind": "pattern",
+   "mode": "refuse",
+   "field": "how_3",
+   "message": "A how-to-use line cannot hold < or >.",
+   "pattern": "^[^<>]+$"
+  },
+  {
+   "rule_name": "PP DGC batch code length least",
+   "record_type": "PP DGC Code Batch",
+   "kind": "threshold",
+   "mode": "refuse",
+   "field": "code_length",
+   "message": "Code length is 1 to 40 characters.",
+   "operator": ">=",
+   "value": "1"
+  },
+  {
+   "rule_name": "PP DGC batch code length most",
+   "record_type": "PP DGC Code Batch",
+   "kind": "threshold",
+   "mode": "refuse",
+   "field": "code_length",
+   "message": "Code length is 1 to 40 characters.",
+   "operator": "<=",
+   "value": "40"
+  },
+  {
+   "rule_name": "PP DGC batch face value",
+   "record_type": "PP DGC Code Batch",
+   "kind": "threshold",
+   "mode": "refuse",
+   "field": "face_value",
+   "message": "Give the face value of one code.",
+   "operator": ">",
+   "value": "0"
+  },
+  {
+   "rule_name": "PP DGC vendor's reference",
+   "record_type": "PP DGC Code Refund Request",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "vendor_reference",
+   "message": "Fill in Vendor's reference and save, then press Vendor blocked it.",
+   "conditions": [
+    {
+     "field": "finished_as",
+     "operator": "=",
+     "value": "Blocked"
+    }
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP DGC Codes running low",
+   "document_type": "PP DGC Code Stock",
+   "event": "Value Change",
+   "value_changed": "running_low",
+   "channel": "System Notification",
+   "condition": "doc.running_low",
+   "subject": "{{ doc.item }}: fewer than {{ doc.warn_below }} codes left to sell",
+   "message": "<p>Look at its batches first: codes of a stopped batch, or of one past its date, do not sell. Then buy more, add a Code batch and load the file.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP DGC Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Price is not the face value",
+   "document_type": "PP DGC Code Stock",
+   "event": "Value Change",
+   "value_changed": "price_differs",
+   "channel": "System Notification",
+   "condition": "doc.price_differs",
+   "subject": "{{ doc.item }}: its price is not its codes' face value",
+   "message": "<p>Open it to see on which price list. A sale at that price gets no code, and the cashier has to refund it.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP DGC Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Refund asked",
+   "document_type": "PP DGC Code Refund Request",
+   "event": "New",
+   "channel": "System Notification",
+   "subject": "{{ doc.item }}, sale {{ doc.sale }}: ask the vendor to block a code",
+   "message": "<p>Its cancel was asked at the till, or its sale was cancelled. Record the vendor's answer on this request. The till refunds the line only after the code is blocked.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP DGC Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Batch needs a look",
+   "document_type": "PP DGC Code Batch",
+   "event": "Value Change",
+   "value_changed": "note",
+   "channel": "System Notification",
+   "condition": "doc.note",
+   "subject": "Code batch {{ doc.name }} of {{ doc.item }} needs a look",
+   "message": "<p>{{ doc.note }}</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP DGC Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP DGC Day needs a look",
+   "document_type": "PP DGC Daily Check",
+   "event": "Value Change",
+   "value_changed": "needs_look",
+   "channel": "System Notification",
+   "condition": "doc.needs_look",
+   "subject": "Digital codes: look at {{ doc.item }}, {{ doc.day }}",
+   "message": "<p>The day's codes and sales are on this record.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP DGC Manager"
+    },
+    {
+     "receiver_by_role": "PP DGC Reader"
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP DGC Code stock by item",
+   "ref_doctype": "PP DGC Code Stock",
+   "report_type": "Report Builder",
+   "columns": [
+    "item",
+    "left_now",
+    "warn_below",
+    "running_low",
+    "given",
+    "refund_asked",
+    "cancelled",
+    "set_aside",
+    "expired",
+    "price_differs"
+   ],
+   "order_by": "left_now asc",
+   "roles": [
+    "PP DGC Manager",
+    "PP DGC Reader",
+    "System Manager"
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP DGC Code Batch",
+   "link_doctype": "PP DGC Digital Code",
+   "link_fieldname": "batch"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP DGC Code Batch",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/digital_codes.html#a-code-batch"
+  },
+  {
+   "doc_type": "PP DGC Digital Code",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/digital_codes.html#a-digital-code"
+  },
+  {
+   "doc_type": "PP DGC Code Sale",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/digital_codes.html#a-code-sale"
+  },
+  {
+   "doc_type": "PP DGC Code Refund Request",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/digital_codes.html#a-code-refund-request"
+  },
+  {
+   "doc_type": "PP DGC Code Stock",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/digital_codes.html#the-code-stock"
+  },
+  {
+   "doc_type": "PP DGC Daily Check",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/digital_codes.html#the-daily-code-check"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP DGC Digital codes feed",
+   "description": "the digital codes service gives codes to paid lines and keeps the code records as this user",
+   "events": [
+    "PP DGC Daily Check"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "fulfil",
+   "point": "fulfil",
+   "label": "Head office",
+   "endpoint_url": "https://host.docker.internal:8125/dgc/fulfil",
+   "timeout_seconds": 10,
+   "down_answer": "wait",
+   "settings": {
+    "item_field": "pp_dgc_sold_from_stock"
+   }
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP DGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP DGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP DGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP DGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP DGC Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP DGC Reader",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP DGC": "Digital codes",
+    "PP DGC Code Batch": "Code batch",
+    "PP DGC Digital Code": "Digital code",
+    "PP DGC Code Sale": "Code sale",
+    "PP DGC Code Refund Request": "Code refund request",
+    "PP DGC Code Stock": "Code stock",
+    "PP DGC Daily Check": "Daily code check",
+    "PP DGC Manager": "Digital codes manager",
+    "PP DGC Reader": "Digital codes reader",
+    "PP DGC Integration": "Digital codes app",
+    "PP DGC Code stock by item": "Code stock by item",
+    "PP DGC Digital codes feed": "Digital codes feed",
+    "PP DGC Asked": "Asked",
+    "PP DGC Blocked with the vendor": "Blocked with the vendor",
+    "PP DGC Not blocked": "Not blocked",
+    "PP DGC Vendor blocked it": "Vendor blocked it",
+    "PP DGC Vendor will not block it": "Vendor will not block it",
+    "PP DGC Put it back": "Put it back",
+    "PP DGC Ask again": "Ask again",
+    "PP DGC Codes running low": "Codes running low",
+    "PP DGC Price is not the face value": "Price is not the face value",
+    "PP DGC Refund asked": "Refund asked",
+    "PP DGC Batch needs a look": "Batch needs a look",
+    "PP DGC Day needs a look": "Day needs a look"
+   }
+  }
+ ]
+}
