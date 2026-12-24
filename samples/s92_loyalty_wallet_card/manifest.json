@@ -5,7 +5,7 @@
  "title": "Loyalty wallet card",
  "version": "0.1.0",
  "publisher": "Partner Programme sample",
- "description": "Your loyalty members carry their card in Apple Wallet or Google Wallet, and the cashier scans it to put them on the sale. Each loyalty member with an address in Email gets one e-mail, sent by a notification of your own, with a link to a page that adds the card. The card shows your programme's name and a random card number as a QR code: no name, no points, no e-mail address. The app adds two fields on the customer (the card number and the link), one settings screen and the button Send phone wallet card, which replaces a lost card. Every 15 minutes its service gives a number and a link to the members who have none, takes them from customers who were disabled or left the programme, and keeps the setting that lets the till scan the card. It reads customers' codes, never their e-mail address or phone, and writes only those two fields.",
+ "description": "Your loyalty members carry their card in Apple Wallet or Google Wallet, and the cashier scans it to put them on the sale. Each loyalty member with an address in Email gets one e-mail, sent by a notification of your own, with a link to a page that adds the card. The card shows your programme's name and a random card number as a QR code: no name, no points, no e-mail address. The app adds two fields on the customer (the card number and the link), one settings screen and the button Send phone wallet card, which replaces a lost card. Every 15 minutes its service gives a number and a link to the members who have none, takes them from customers who were disabled or left the programme, and keeps the setting that lets the till scan the card. It is sent customers' codes, never their e-mail address or phone, and writes only those two fields on them; a press of the button tells it who pressed.",
  "allowed_urls": [
   "https://host.docker.internal:8125/wlc/send"
  ],
@@ -29,7 +29,7 @@
      "fieldname": "logo",
      "fieldtype": "Attach Image",
      "label": "Logo",
-     "description": "A PNG picture, with Private unticked: Apple and Google show it on the card."
+     "description": "A PNG picture under 500 KB, with Private unticked: Apple and Google show it on the card."
     },
     {
      "fieldname": "send_break",
@@ -58,7 +58,7 @@
      "fieldtype": "Small Text",
      "label": "What to fix",
      "read_only": 1,
-     "description": "Empty when all is well. No card is sent while a sentence here says so."
+     "description": "Empty when all is well."
     },
     {
      "fieldname": "first_opened",
@@ -103,7 +103,7 @@
      "fieldtype": "Int",
      "label": "Records that could not be saved",
      "read_only": 1,
-     "description": "Open the customer in Desk and press Save to see why."
+     "description": "What to fix names one of them."
     },
     {
      "fieldname": "apple_section",
@@ -238,7 +238,7 @@
    "channel": "Email",
    "condition": "doc.fix_is_new and doc.what_to_fix",
    "subject": "Loyalty wallet card: something to fix",
-   "message": "<p>{{ doc.what_to_fix }}</p><p>Then look at the settings of Loyalty wallet card in iVendNext Desk: the sentence goes within 15 minutes.</p>",
+   "message": "<p>{{ doc.what_to_fix }}</p><p>This is from Wallet card settings in iVendNext Desk. Put it right, and the sentence there goes within 15 minutes.</p>",
    "recipients": [
     {
      "receiver_by_role": "System Manager"
@@ -346,7 +346,7 @@
    "words": {
     "PP WLC": "Loyalty wallet card",
     "PP WLC Loyalty wallet card feed": "Loyalty wallet card feed",
-    "PP WLC Settings": "Loyalty wallet card settings",
+    "PP WLC Settings": "Wallet card settings",
     "PP WLC What to fix": "Loyalty wallet card: what to fix",
     "PP WLC Integration": "Loyalty wallet card service"
    }

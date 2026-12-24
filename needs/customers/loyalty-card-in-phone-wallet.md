@@ -20,8 +20,9 @@ A store manager replaces a lost card with one press, and the earlier card stops 
 
 ## Limits
 - The card does not scan while the till is offline, nor for up to 15 minutes after an update of the site.
+- The cashier scans the card before the payment: scanned on a finished sale, it starts the next one with that member.
 - The retailer needs Apple and Google accounts of its own, and a scanner that reads QR codes or a till with a camera.
-- A card on a phone never changes: no points and no level on it.
+- A card on a phone never changes, so it shows no balance and no level.
 - It needs iVendNext Loyalty.
 
 ## Tell the customer

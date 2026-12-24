@@ -103,18 +103,19 @@ SENT, STOPPED = "A new card is on its way to the member's e-mail address.", " Th
 NO_ADDRESS = "This member has no address in Email. Add one on the customer, then press again."
 NO_CONSENT = "This member has not agreed to this e-mail. Record their consent, then press again."
 NOT_A_MEMBER = "This customer is not a loyalty member, or is disabled. Tick Loyalty Member on the customer, save, then press again."
-NOT_SAVED = "This customer's record could not be saved. Open it in Desk and press Save to see why, put that right, then press again."
+NOT_SAVED = ("This customer's record could not be saved. Change any field here and press Save: Desk says why. Put that right, then press "
+             "again.")
 GOOGLE_STILL = " Google did not take the change, so the earlier card still shows in Google Wallet."
 OPEN_ONE = "Send a card to yourself with Send phone wallet card on your own customer record, and open its link: sending starts then."
 PROVE_AGAIN = ("The card e-mail was changed. Send a card to yourself with Send phone wallet card and open its link: sending goes on "
                "then.")
-MAIL_BROKEN = ("A Notification on Customer broke while the card e-mail was being made, so no card was sent. Open the one that "
-               "watches Phone wallet card link and compare its Subject and Message with the guide's.")
+MAIL_BROKEN = ("Another Notification on Customer breaks when a customer is saved, so no card was sent. The Error Log says which: "
+               "check its Condition, or untick Enabled on it.")
 MAY_NOT = "The app's user may not change customers any more. In Role Permissions Manager give its role Read and Write on Customer."
 CONSENT_UNREAD = ("The consents could not be read, so no card was sent. In Role Permissions Manager give the role Loyalty wallet "
                   "card service Read on Consent and on Consent purpose.")
 NO_PURPOSE = "The Consent app has no purpose {0}, so no card was sent. Type Consent purpose as that app names it."
-LOGO_AWAY = "The Logo's picture cannot be opened from outside. Attach a PNG picture under 1 MB, with Private unticked."
+LOGO_AWAY = "The Logo's picture cannot be opened from outside. Attach a PNG picture under 500 KB, with Private unticked."
 LONG_NAME = "Google's link would be too long. Shorten Name on the card, or give the Logo's file a shorter name."
 
 
@@ -284,8 +285,11 @@ class Service:
     def site_reads(self, door) -> list:
         """The four reads of the set-up check: the scan control, the retail settings, the scale labels and the member's mail."""
         return [lambda: door.doc("Input Control", wlc.CONTROL), lambda: door.doc("Retail Setting", "Retail Setting"),
-                lambda: door.rows("Barcode Mask", ["name", "start_sentinel"], []),
-                lambda: door.rows("Notification", NOTE_FIELDS, [["document_type", "=", "Customer"], ["value_changed", "=", wlc.LINK]])]
+                lambda: door.rows("Barcode Mask", ["name", "start_sentinel"], []), lambda: self.card_mail(door)]
+
+    @staticmethod
+    def card_mail(door) -> list:
+        return door.rows("Notification", NOTE_FIELDS, [["document_type", "=", "Customer"], ["value_changed", "=", wlc.LINK]])
 
     def keep_row(self, door, control: dict) -> dict:
         """The scan control with this app's row, added when it is not there. An administrator's change made since the read is
@@ -401,6 +405,8 @@ class Service:
             for i in range(0, len(members), A_CALL):
                 if self.clock() >= until or out["sent"] >= MOST_SAVED:
                     return "stop"
+                if not mark.stands(self.card_mail(door)):   # switched off or changed while this pass sends: they would hold a
+                    return "stop"                           # number and get no mail. The next pass says what to do
                 batch = members[i:i + A_CALL]
                 failed, written = self.issue(door, site, secret, batch)
                 out["sent"] += len(batch) - len(failed)
@@ -562,8 +568,9 @@ class Service:
             except ConsentUnread as e:
                 return wlc.message(str(e), "warning")
         mark = wlc.Mark(settings.get("send_mark"), "")
-        if mark.another_mail(notes, self.now()):            # this card is the one that may prove it
-            self.write(door, settings, {"first_opened": None, "send_mark": mark.stored()})
+        seen, another = mark.mail, mark.another_mail(notes, self.now())
+        if mark.mail != seen:                   # this card is the one that may prove this e-mail, and no later version of it
+            self.write(door, settings, {"send_mark": mark.stored(), **({"first_opened": None} if another else {})})
         before = found[0].get(wlc.NUMBER) or ""
         failed, written = self.issue(door, site, secret, [found[0]])
         if failed.get(name) in BUSY:            # somebody saved the customer meanwhile: once more, as it now stands

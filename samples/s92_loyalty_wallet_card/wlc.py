@@ -249,7 +249,7 @@ def mail_fix(notes: list) -> str:
     """What is wrong with the notification that mails a member their link: ``notes`` are the notifications on Customer
     that watch the link field, one row a recipient."""
     if not notes:
-        return "Make the e-mail your members get: a Notification on Customer, as the set-up's step 4 says."
+        return "Make the e-mail your members get: a new Notification on Customer, as the guide's section The card e-mail shows."
     by_name: dict = {}
     for r in notes:
         n = by_name.setdefault(r.get("name"), dict(r, to=set()))
@@ -305,7 +305,7 @@ def agreed(purpose: list, consents: list) -> set | None:
 class Mark:
     """Where sending stands, kept in the settings record's hidden field.
 
-    One round a day goes through the members who wait, newest first: ``down`` is the ``modified`` of the last one read,
+    A round goes through the members who wait, newest first, and the next one starts on the day after it ended: ``down`` is the ``modified`` of the last one read,
     ``refused`` how many the site would not save, ``names`` who (with the ``modified`` they had: a record saved since is
     tried again at once), ``said`` what was last said of them. A refused member keeps their place in the list, so without
     this a few hundred of them would stand before everyone else for good.
@@ -326,7 +326,7 @@ class Mark:
             d = {}
         d = d if isinstance(d, dict) else {}
         self.said, self.top, self.mail, self.since = (str(d.get(k) or "") for k in ("said", "top", "mail", "since"))
-        d = d if d.get("day") == day else {}
+        d = d if d.get("day") == day or not d.get("done") else {}      # a round longer than a day goes on where it was
         names = d.get("names")
         self.day, self.down, self.done = day, str(d.get("down") or ""), bool(d.get("done"))
         self.refused, self.names = int(d.get("refused") or 0), dict(names) if isinstance(names, dict) else {}
@@ -334,7 +334,10 @@ class Mark:
     def refuse(self, name: str, modified: str) -> None:
         if name not in self.names:
             self.refused += 1
-        self.names = dict(list({**self.names, name: str(modified)}.items())[-self.KEPT:])
+        kept = {**self.names, name: str(modified)}
+        while len(kept) > self.KEPT:                     # the newest stay: they are the ones each pass looks at again
+            del kept[min(kept, key=kept.get)]
+        self.names = kept
 
     def saved(self, name: str) -> None:
         if self.names.pop(name, None) is not None:
@@ -353,6 +356,10 @@ class Mark:
             self.since = str(int(now))
         return bool(before)
 
+    def stands(self, notes: list) -> bool:
+        """Whether the card e-mail is still, whole and unchanged, the one this pass began with."""
+        return not mail_fix(notes) and any(f"{n.get('name')}|{n.get('modified')}" == self.mail for n in notes)
+
     def proves(self, token: str) -> bool:
         """Whether an opened link was made since the card e-mail last changed."""
         made = int(token.split(".")[1]) - LINK_DAYS * 86400
@@ -368,5 +375,5 @@ def refused_words(mark: Mark) -> str:
     if n < 1 or not latest:
         return ""
     if n == 1:
-        return f"Customer {latest} could not be saved. Open it in Desk and press Save to see why."
-    return f"{n} customers could not be saved, {latest} among them. Open it in Desk and press Save to see why."
+        return f"Customer {latest} could not be saved. Open it in Desk, change any field and press Save: Desk says why."
+    return f"{n} customers could not be saved, {latest} among them. Open it in Desk, change any field and press Save: Desk says why."

@@ -91,7 +91,8 @@ class PassTest(Base):
         self.assertRegex(s.number("Ann"), wlc.SHAPE)
         self.assertNotEqual(s.number("Ann"), s.number("Bob"))
         self.assertEqual((s.attach(s.number("Ann")), s.attach(s.number("Bob"))), (["Ann"], ["Bob"]))
-        self.assertEqual((self.pass_()["sent"], len(s.mails), self.fix), (0, 2, ""))
+        for _ in range(3):
+            self.assertEqual((self.pass_()["sent"], len(s.mails), self.fix), (0, 2, ""))
 
     def test_nobody_is_sent_a_card_before_the_tick_nor_before_a_first_link_was_opened(self):
         s = self.shop
@@ -132,6 +133,48 @@ class PassTest(Base):
         self.assertEqual((bool(s.number("Bob")), self.fix, s.mails[-1][0]), (True, "", "bob@mail.example"))
         self.pass_()
         self.assertEqual(self.fix, "")
+
+    def test_a_card_mail_changed_between_the_first_card_and_the_first_pass_is_proved_too(self):
+        s = self.shop
+        s.customer("Admin"), s.customer("Ann")
+        s.settings.update(send_cards=0, first_opened=None)
+        self.press("Admin")
+        self.assertEqual(self.call("/wlc/open", s.link("Admin"))[0], 200)
+        s.notes[0]["modified"], s.broken_message, s.settings["send_cards"] = s.stamp(), True, 1
+        self.at(NOW + 60)
+        self.pass_(), self.pass_()
+        self.assertEqual((s.number("Ann"), self.fix), ("", app.PROVE_AGAIN))
+
+    def test_a_card_mail_switched_off_while_a_pass_sends_leaves_nobody_without_one(self):
+        s = self.shop
+        for i in range(40):
+            s.customer(f"M{i:02d}")
+        save, count = s.save, [0]
+
+        def then_off(doc):
+            out = save(doc)
+            count[0] += doc["doctype"] == "Customer"
+            if count[0] == 20:
+                s.notes[0].update(enabled=0, modified=s.stamp())
+            return out
+        s.save = then_off
+        self.assertEqual(self.pass_()["sent"], 20)
+        self.assertEqual((len(s.mails), sum(bool(c[NUM]) for c in s.customers.values())), (20, 20))
+        self.pass_()
+        self.assertIn("is switched off", self.fix)
+
+    def test_a_long_list_with_few_consents_is_read_to_its_end_over_days(self):
+        s = self.shop
+        s.purposes = [{"name": "P", "needs_no_consent": 0}]
+        s.settings["consent_purpose"] = "P"
+        s.customer("Yes")
+        s.consents = [{"customer": "Yes", "status": "Given", "purpose": "P", "channel": "Email", "modified": "1"}]
+        for i in range(1100):
+            s.customer(f"Asked nothing {i:04d}")
+        for day in range(4):                                              # one pass a day: a day is too short for this list
+            self.at(NOW + day * DAY)
+            self.pass_()
+        self.assertEqual([m[0] for m in s.mails], ["yes@mail.example"])
 
     def test_a_member_somebody_is_still_working_on_waits_one_pass(self):
         s = self.shop
@@ -274,7 +317,7 @@ class PassTest(Base):
         self.assertEqual(self.pass_(60 + 30)["sent"], 10)                  # 30 seconds of work, 25 a call
         clock[0] = 0
         self.assertEqual(self.pass_()["sent"], 2)
-        self.assertEqual(len({m[0] for m in s.mails}), len(s.mails), 12)
+        self.assertEqual((len({m[0] for m in s.mails}), len(s.mails)), (12, 12))
 
     def test_a_new_member_is_served_while_a_long_list_waits(self):
         s = self.shop
@@ -294,7 +337,7 @@ class PassTest(Base):
             s.refuse[f"Bad{i:02d}"] = "MandatoryError"
         self.assertEqual(self.pass_()["sent"], 20)
         self.assertEqual((s.settings["not_saved"], s.settings["waiting"], s.settings["with_card"]), (90, 90, 20))
-        self.assertRegex(self.fix, r"^90 customers could not be saved, Bad\d\d among them\. Open it in Desk and press Save to see why\.$")
+        self.assertRegex(self.fix, r"^90 customers could not be saved, Bad\d\d among them\. Open it in Desk, change any field and press Save: Desk says why\.$")
         self.assertEqual(len(s.told), 1)
         n = len(s.saves)
         s.customer("New")
@@ -305,7 +348,7 @@ class PassTest(Base):
         s.refuse["Bad07"] = "MandatoryError"
         self.assertEqual(self.pass_()["sent"], 89)
         self.assertEqual((self.fix, s.settings["not_saved"], len(s.told)),
-                         ("Customer Bad07 could not be saved. Open it in Desk and press Save to see why.", 1, 1))
+                         ("Customer Bad07 could not be saved. Open it in Desk, change any field and press Save: Desk says why.", 1, 1))
 
     def test_a_broken_card_mail_leaves_nobody_with_a_number_and_is_said(self):
         s = self.shop
@@ -504,6 +547,13 @@ class PressTest(Base):
         self.assertEqual((self.press("Ann")["body"], s.attach(old), s.number("Ann")), (app.NOT_SAVED + app.STOPPED, [], ""))
         self.assertEqual(said_nothing_of(self.log.getvalue(), s), [])
 
+    def test_only_the_kind_of_a_refusal_is_kept(self):
+        s = self.shop
+        ann = s.customer("Ann")
+        s.refuse["Ann"] = "InvalidEmailAddressError"
+        failed, written = self.svc.issue(self.svc.tenants(s.url, "k:s"), self.svc.site, b"k", [{"name": "Ann", "modified": ann["modified"]}])
+        self.assertEqual((failed, written), ({"Ann": "InvalidEmailAddressError"}, {}))      # the site's text quotes the address
+
     def test_a_customer_saved_by_somebody_else_meanwhile_is_read_again_once(self):
         s = self.shop
         s.customer("Ann")
@@ -575,6 +625,8 @@ class PageTest(Base):
         self.assertEqual((code, hdrs["Content-Type"], hdrs["Cache-Control"]), (200, "application/vnd.apple.pkpass", "no-store"))
         words = json.loads(zipfile.ZipFile(io.BytesIO(body)).read("pass.json"))
         self.assertEqual(words["serialNumber"], self.shop.number("Ann"))
+        everything = b" ".join(zipfile.ZipFile(io.BytesIO(body)).read(n) for n in zipfile.ZipFile(io.BytesIO(body)).namelist()).decode("latin-1")
+        self.assertEqual((said_nothing_of(everything, self.shop), "Ann" in everything, "750" in words.values()), ([], False, False))
         event = {"httpMethod": "POST", "path": "/wlc/apple", "headers": {}, "body": urllib.parse.urlencode(self.link)}
         app._KEPT["svc"] = self.svc
         self.addCleanup(app._KEPT.clear)
@@ -646,6 +698,17 @@ class PrivacyTest(Base):
         self.press("Ann Adams")
         self.assertEqual(len(heard), 2)
         self.assertEqual((said_nothing_of(" ".join(heard), s), "Ann" in " ".join(heard)), ([], False))
+
+
+class RedirectTest(Base):
+    def test_a_site_that_points_elsewhere_never_sends_the_key_there(self):
+        heard, other = [], Shop()
+        self.addCleanup(other.close)
+        other.answer = lambda method, path, query, headers, raw: heard.append(headers.get("Authorization")) or (200, "application/json", b'{"data": {}}')
+        s = self.shop
+        s.moved = other.url
+        self.assertIn("error", self.pass_())
+        self.assertEqual(heard, [])
 
 
 class ManyRetailersTest(Base):

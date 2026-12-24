@@ -298,6 +298,8 @@ SKIP = {
     "Workspace": "a Desk page of shortcuts, which a manifest carries as its own kind (`ivn capture` reads it from your test site); not "
                  "a business record",
     "Error Log": "the site's own error log, which the sign-in tool reads for a failed sign-in",
+    "Input Control": "the till's search and scan settings, whose one row for an app's own customer field S92 keeps in place; a "
+                     "screen's configuration, not a business record",
     "Competitor": "the engine's list of competitors (CRM), which S80 reads for its page and the retailer keeps in Desk; a "
                   "master with a name and a website, not a business record",
     "Sales Taxes and Charges Template": "a store's tax rates and whether each is in the price, set up once in Desk (S80 reads its "

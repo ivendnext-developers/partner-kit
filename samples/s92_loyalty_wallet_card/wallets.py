@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import datetime
 import hashlib
+import http.client
 import io
 import json
 import struct
@@ -31,7 +32,7 @@ SAVE = "https://pay.google.com/gp/v/save/"
 API, TOKEN = "https://walletobjects.googleapis.com", "https://oauth2.googleapis.com/token"
 SCOPE = "https://www.googleapis.com/auth/wallet_object.issuer"
 LINK_MAX = 1800              # Google: a longer save link may be cut by a browser
-LOGO_MAX = 1024 * 1024
+LOGO_MAX = 500 * 1024        # the card file holds it, and a function behind a load balancer answers 1 MB at most
 PNG = b"\x89PNG\r\n\x1a\n"
 INK, PAPER = "rgb(29, 36, 51)", "rgb(255, 255, 255)"
 
@@ -65,7 +66,7 @@ def pass_words(setup, number: str) -> dict:
 def card_file(setup, number: str, logo: bytes, now: float) -> bytes:
     files = {"pass.json": _json(pass_words(setup, number)), "icon.png": icon(29), "icon@2x.png": icon(58), "icon@3x.png": icon(87)}
     if logo:
-        files["logo.png"] = files["logo@2x.png"] = logo
+        files["logo.png"] = logo
     files["manifest.json"] = _json({name: hashlib.sha1(data).hexdigest() for name, data in files.items()})  # noqa: S324 — Apple's format
     files["signature"] = signing.detached(setup.apple.key, setup.apple.chain, files["manifest.json"],
                                           datetime.datetime.fromtimestamp(now, datetime.timezone.utc))
@@ -119,7 +120,7 @@ class Wallet:
         except urllib.error.HTTPError as e:
             e.close()
             return e.code, b""
-        except (OSError, ValueError):                          # URLError, a timeout, TLS
+        except (OSError, ValueError, http.client.HTTPException):    # OSError holds URLError, a timeout, TLS
             return 0, b""
 
     def stop(self, number: str) -> str:

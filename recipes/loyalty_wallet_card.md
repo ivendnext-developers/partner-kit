@@ -26,7 +26,7 @@ openssl pkcs12 -in pass.p12 -nocerts -nodes           # Certificate key (add -le
 
 **Google Wallet.** *Issuer ID* is the number of the issuer account. *Service account key* takes the whole JSON file of a service account that was added to the issuer account as a user.
 
-**Logo.** A PNG picture under 1 MB, attached with **Private** unticked: Google reads it from the retailer's site, with no sign-in.
+**Logo.** A PNG picture under 500 KB, attached with **Private** unticked: Google reads it from the retailer's site, with no sign-in.
 
 The service reads each of these before it sends anything, and says which one is wrong: a key that does not belong to the certificate, a certificate made for another pass type ID, a missing one of Apple's, a file that was cut short.
 
@@ -48,9 +48,11 @@ The kit's rule is that a manifest's notification goes to the retailer's own peop
 <p>The link works for 30 days. If you had a card from us on your phone before, delete that one.</p>
 ```
 
+In a copy under another prefix the field has that prefix: `acme_wlc_link`.
+
 The condition runs at every save of a customer, the till's included. This one is safe even when the field is gone, and it keeps the app from mailing an empty link when a card is taken back.
 
-⚠ **A fault in the message stops nothing.** iVendNext saves the customer, mails nobody, and says so in the Error Log only. Your service sees a success. So the app sends nobody a card until a first link was opened, and when the notification is changed it waits for a card made after the change to be opened.
+⚠ **A fault in the message stops nothing.** iVendNext saves the customer, mails nobody, and says so in the Error Log only. Your service sees a success. So the app sends nobody a card until a first link was opened, and when the notification is changed it waits for a card made after the change to be opened. It also reads the notification again before each save, because an administrator may switch it off while a pass is sending.
 
 ## The number
 
@@ -86,7 +88,7 @@ The link is the page's address with `#s=⟨the site⟩&t=⟨number⟩.⟨runs ou
 
 ## A member who leaves
 
-At each pass the service looks for customers who hold a number and are disabled, or are no longer members. It marks the Google card inactive first, then empties the two fields. There is no test on time: iVendNext's *Erase personal data* disables the customer with a direct write and tells no app.
+At each pass the service looks for customers who hold a number and are disabled, or are no longer members. It marks the Google card inactive first, then empties the two fields. There is no test on time: iVendNext's *Erase personal data* disables the customer with a direct write and tells no app. While the Google details are half filled in or cannot be read, it waits: a card it could not stop at Google would stay active there.
 
 Where the erase emptied a field that the chain made mandatory, the site refuses the save. The number then stays, and opens nothing.
 
@@ -96,6 +98,7 @@ With *Consent purpose* empty the card is the member's own, sent as a welcome mai
 
 ## Limits
 
+- Scan the card before the payment. Scanned on the home screen or on a finished sale, it starts the next sale with that member.
 - Online only. The till's offline list of customers holds no app's field.
 - A counter scanner that types letters wrongly is set to another keyboard layout: set the scanner to send what the code holds, or use the till's camera.
 - 300 members a pass for each retailer: 50,000 members take about two days.

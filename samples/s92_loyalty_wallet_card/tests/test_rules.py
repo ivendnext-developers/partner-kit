@@ -47,7 +47,6 @@ class NumberTest(unittest.TestCase):
         self.assertIsNone(wlc.number_of("shop.example.com:8210", token, [b"k"], now + 30 * 86400 + 1))
         self.assertIsNone(wlc.number_of("shop.example.com", token, [b"k"], now))
         self.assertIsNone(wlc.number_of("shop.example.com:8210", token, [], now))
-        self.assertGreater(len(link), 0)
 
 
 class SignatureTest(unittest.TestCase):
@@ -78,7 +77,7 @@ class SignatureTest(unittest.TestCase):
         said = json.loads(z.read("manifest.json"))
         files = set(z.namelist()) - {"manifest.json", "signature"}
         self.assertEqual(said, {n: hashlib.sha1(z.read(n)).hexdigest() for n in files})
-        self.assertEqual(files, {"pass.json", "icon.png", "icon@2x.png", "icon@3x.png", "logo.png", "logo@2x.png"})
+        self.assertEqual(files, {"pass.json", "icon.png", "icon@2x.png", "icon@3x.png", "logo.png"})
         self.assertEqual(z.read("logo.png"), LOGO)
 
     def test_openssl_reads_the_google_links_signature(self):
@@ -101,7 +100,8 @@ class SignatureTest(unittest.TestCase):
 
 
 class CardTest(unittest.TestCase):
-    """The member has a name, a phone, an address and points: the card is made from the settings and the number alone."""
+    """Each card key by key: it is made from the settings and the number alone (the file a member with a name, an address and
+    points receives is read in test_service)."""
 
     def setUp(self):
         self.setup, self.number = wlc.SetUp(details(), time.time()), wlc.new_number()
@@ -196,10 +196,16 @@ class WordsTest(unittest.TestCase):
         self.assertEqual((again.down, again.refused, again.names, again.said), (m.down, 2, {"A": "9", "B": "8"}, m.said))
         self.assertTrue(again.tried({"name": "A", "modified": "9"}) and not again.tried({"name": "A", "modified": "10"}))
         again.saved("A"), again.saved("Nobody")
-        self.assertEqual((again.refused, wlc.refused_words(again)), (1, "Customer B could not be saved. Open it in Desk and press Save to see why."))
+        self.assertEqual((again.refused, wlc.refused_words(again)), (1, "Customer B could not be saved. Open it in Desk, change any field and press Save: Desk says why."))
+        self.assertEqual(wlc.Mark(m.stored(), "2026-12-25").down, m.down)          # not ended: it goes on
+        m.done = True
         tomorrow = wlc.Mark(m.stored(), "2026-12-25")
         self.assertEqual((tomorrow.down, tomorrow.refused, tomorrow.names, tomorrow.said), ("", 0, {}, m.said))
         self.assertEqual((tomorrow.top, tomorrow.mail, tomorrow.since), ("7", "Your card|1", "5"))
+        many = wlc.Mark("", "2026-12-24")
+        for i in range(300):
+            many.refuse(f"C{i}", f"{500 - i:04d}")                         # read newest first
+        self.assertEqual((many.refused, len(many.names), "C0" in many.names, "C299" in many.names), (300, 200, True, False))
         for bad in ("not json", "[]", None):
             self.assertEqual(wlc.Mark(bad, "2026-12-24").down, "")
 
