@@ -9,7 +9,8 @@ shapes them here (``pick``, ``visit``): the date, the store, who served, the sal
 
 The sales are read from *POS Invoice* and from *Sales Invoice* rows that are **not** consolidated: a day's roll-up
 invoice repeats the till's sales, so counting it would show each sale twice. An order is one visit, the day it was placed or last
-changed: its hand-over, a payment on it, the order a change replaced and the invoice that bills it are left out. ⛔ The page answers nothing to the sale.
+changed: its hand-over, a payment on it, the order a change replaced and the invoice that bills it are left out. An opening
+invoice, a balance brought from the retailer's old system, is no visit (0.3.5). ⛔ The page answers nothing to the sale.
 
 ``read_context`` is S17's (``samples/s17_partner_page/page.py``): a defect here is a defect there — report it through
 the feedback forms (``feedback/README.md``).
@@ -97,11 +98,11 @@ def clock(value) -> tuple:
 
 def pick(pos_rows: list[dict], si_rows: list[dict], customer: str, count: int, billed: set | frozenset = frozenset()) -> list[tuple[str, str]]:
     """The newest ``count`` sales of this customer across both lists, as ``(record type, name)``. A row of another
-    customer, a draft or cancelled row, and a consolidated Sales Invoice are dropped here too, whatever the read asked; so are
+    customer, a draft or cancelled row, and a consolidated or opening Sales Invoice are dropped here too, whatever the read asked; so are
     ``NOT_A_VISIT``, an order that a later one replaced, and ``billed``: the Sales Invoices that bill an order of the till's."""
     replaced = {r.get(PREVIOUS) for r in pos_rows if r.get("transaction_mode") == "Order" and not r.get("is_return")}
     rows = [(POS, r) for r in pos_rows if r.get("transaction_mode") not in NOT_A_VISIT and r.get("name") not in replaced]
-    rows += [(SI, r) for r in si_rows if not r.get("is_consolidated") and r.get("name") not in billed]
+    rows += [(SI, r) for r in si_rows if not r.get("is_consolidated") and r.get("is_opening") != "Yes" and r.get("name") not in billed]
     rows = [(dt, r) for dt, r in rows if r.get("customer") == customer and r.get("docstatus") == 1]
     rows.sort(key=lambda x: _when(x[1]), reverse=True)
     return [(dt, r["name"]) for dt, r in rows[:count]]

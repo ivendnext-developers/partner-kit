@@ -37,43 +37,70 @@ def context(codes=(), customer="CUST-1", group="Retail", stage="sale", lines=Non
             "offered_tenders": ["Cash", "Credit Card"]}
 
 
-def order(name, instead_of=None, at="2026-12-24 10:00:00", mode="Order"):
-    """A till document as the shop answers it, the oldest first in a list."""
-    return {"name": name, "custom_pos_recall_reference": instead_of, "transaction_mode": mode, "creation": at}
+def order(name, instead_of=None, at="10", qty=2):
+    """A till order as the shop answers it."""
+    return {"name": name, "custom_pos_recall_reference": instead_of, "creation": f"2026-12-24 {at}:00:00", "is_return": 0,
+            "return_against": None, "total_qty": qty}
+
+
+def cancel(of, qty=2, at="20"):
+    """An order's cancel, whole or a line of it: a return against it."""
+    return dict(order(f"C-{of}", at=at, qty=-qty), is_return=1, return_against=of, custom_pos_recall_reference="")
+
+
+def sold(name, at):
+    return {"name": name, "creation": f"2026-12-24 {at}:00:00"}
 
 
 class BoughtBefore(unittest.TestCase):
-    """1.2.6: a changed order, named by the till from release 27.1.0. Each version of it stands in the shop's records."""
+    def test_an_order_that_stands_is_a_purchase(self):
+        self.assertFalse(coupons.bought_before([], []))
+        self.assertTrue(coupons.bought_before([order("1")], []))
+        self.assertTrue(coupons.bought_before([], [sold("S", "10")]))
+
+    def test_a_canceled_order_is_none(self):
+        self.assertFalse(coupons.bought_before([order("1"), cancel("1")], []))
+        self.assertTrue(coupons.bought_before([order("1"), order("2"), cancel("1")], []))
+        self.assertTrue(coupons.bought_before([order("1"), cancel("1")], [sold("S", "10")]))
+
+    def test_an_order_changed_and_then_canceled_is_none(self):
+        """Every version stays submitted; the cancel names the last."""
+        self.assertTrue(coupons.bought_before([order("1"), order("2", "1")], []))
+        self.assertFalse(coupons.bought_before([order("1"), order("2", "1"), order("3", "2"), cancel("3")], []))
+
+    def test_an_order_with_a_line_left_stands(self):
+        self.assertTrue(coupons.bought_before([order("1", qty=3), cancel("1", 1)], []))
+        self.assertFalse(coupons.bought_before([order("1", qty=3), cancel("1", 1), cancel("1", 2)], []))
+        self.assertFalse(coupons.bought_before([order("1", qty=0.8), cancel("1", 0.1), cancel("1", 0.7)], []))
+
+
+class ChangedOrder(unittest.TestCase):
+    """1.2.6: a changed order, named by the till from release 27.1.0."""
 
     def test_the_first_order_changed_once_and_again(self):
         self.assertFalse(coupons.bought_before([order("1")], [], "1"))
-        self.assertFalse(coupons.bought_before([order("1"), order("2", "1")], [], "2"))
-        self.assertFalse(coupons.bought_before([order("1"), order("2", "1"), order("3", "2")], [], "3"))
+        self.assertFalse(coupons.bought_before([order("1"), order("2", "1", "11")], [], "2"))
+        self.assertFalse(coupons.bought_before([order("1"), order("2", "1", "11"), order("3", "2", "12")], [], "3"))
 
     def test_a_sale_after_the_first_order_was_not_before_it(self):
-        self.assertFalse(coupons.bought_before([order("1"), order("S", mode="Sale"), order("2", "1")], [], "2"))
+        self.assertFalse(coupons.bought_before([order("1"), order("2", "1", "12")], [sold("S", "11")], "2"))
 
-    def test_a_second_order_that_claims_to_be_the_first(self):
-        self.assertTrue(coupons.bought_before([order("S", mode="Sale"), order("2")], [], "2"))
-        self.assertTrue(coupons.bought_before([order("1"), order("2")], [], "2"))
-        self.assertTrue(coupons.bought_before([order("1"), order("2"), order("3", "1")], [], "2"))
+    def test_a_second_order_is_refused(self):
+        self.assertTrue(coupons.bought_before([order("2", at="11")], [sold("S", "10")], "2"))
+        self.assertTrue(coupons.bought_before([order("1"), order("2", at="11")], [], "2"))
+        self.assertTrue(coupons.bought_before([order("1"), order("2", at="11"), order("3", "1", "12")], [], "2"))      # 3 is order 1, changed
+
+    def test_an_order_placed_again_after_a_cancel_is_the_first(self):
+        self.assertFalse(coupons.bought_before([order("1"), cancel("1", at="11"), order("2", at="12"), order("3", "2", "13")], [], "3"))
 
     def test_an_order_that_is_not_this_customers_leaves_nothing_out(self):
         self.assertTrue(coupons.bought_before([order("1")], [], "9"))
         self.assertFalse(coupons.bought_before([], [], "9"))
-        self.assertTrue(coupons.bought_before([], [{"name": "SI-1"}], "9"))
-
-    def test_a_hand_over_names_its_order_too_and_is_no_version_of_it(self):
-        self.assertTrue(coupons.bought_before([order("1"), order("D", "1", mode="Delivery")], [], "D"))
-
-    def test_the_back_offices_sale_counts_when_it_was_first(self):
-        si = [{"name": "SI-1", "creation": "2026-12-24 09:00:00"}]
-        self.assertTrue(coupons.bought_before([order("1")], si, "1"))
-        self.assertFalse(coupons.bought_before([order("1", at="2026-12-24 08:00:00")], si, "1"))
+        self.assertTrue(coupons.bought_before([], [sold("SI-1", "10")], "9"))
 
 
 class Counter:
-    """A stand-in for the shop's count of a customer's sales: answers from a dict, counts its calls."""
+    """A stand-in for the look at a customer's sales: answers from a dict, counts its calls."""
 
     def __init__(self, sales=None):
         self.sales, self.calls = sales or {}, []
