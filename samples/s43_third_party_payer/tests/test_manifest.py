@@ -40,7 +40,7 @@ class ManifestTest(unittest.TestCase):
         for s in subs.values():
             self.assertEqual(app.ROUTES[s["endpoint_url"].split("8142", 1)[1]][0], s["key"])
             self.assertIn(s["endpoint_url"], MANIFEST["allowed_urls"])
-        self.assertEqual(MANIFEST["version"], "0.5.12")
+        self.assertEqual(MANIFEST["version"], "0.6.0")
         self.assertEqual(next(t["words"] for t in MANIFEST["translations"] if t["language"] == "en")[P], MANIFEST["title"])   # the menu's heading
 
     def test_the_payer_service_carries_only_settings_the_door_takes_and_never_a_clearing_mode(self):
@@ -105,7 +105,7 @@ class ManifestTest(unittest.TestCase):
                          "needs_card_serial", "needs_gtin", "needs_prescription", "needs_dose_frequency"}
                         <= fields(f"{P} Payer"))
         self.assertTrue({"payer", "price_list", "formulary", "covers", "copay_percent", "invoice_upper_limit",
-                         "max_patient_amount", "discount_order", "copay_order", "no_partial_refund", "active"}
+                         "max_patient_amount", "allowance", "discount_order", "copay_order", "no_partial_refund", "active"}
                         <= fields(f"{P} Plan"))
         self.assertTrue({"customer", "plan", "member_number", "card_serial", "policy_number", "valid_from",
                          "valid_to", "active"} <= fields(f"{P} Member"))
@@ -117,6 +117,18 @@ class ManifestTest(unittest.TestCase):
                         <= fields(f"{P} Remittance Line"))
         cf = {c["fieldname"] for c in MANIFEST["custom_fields"]}
         self.assertEqual(cf, {"pp_icp_insurance_barred"})
+
+    def test_the_records_the_service_writes_back_are_read_with_every_field_of_their_lines(self):
+        """A save clears a line's field that is sent without its value."""
+        for dt, takes in (("Claim Line", app.CLAIM_LINES), ("Remittance Line", app.REMIT_LINES)):
+            self.assertEqual({f["fieldname"] for f in DT[f"{P} {dt}"]["fields"] if not f["fieldtype"].endswith("Break")}, set(takes) - {"idx", "name"}, dt)
+        self.assertLessEqual(set(app.CLAIM_FIELDS) - {"name", "creation", "modified"}, fields(f"{P} Claim"))
+        self.assertLessEqual(set(app.WRITTEN) | {"billed_back", "incomplete_reason"}, set(app.CLAIM_FIELDS))
+        self.assertLessEqual(set(app.REMIT_FIELDS) - {"name", "creation"}, fields(f"{P} Remittance"))
+
+    def test_the_allowance_is_on_the_plan_and_off_until_filled(self):
+        f = next(f for f in DT[f"{P} Plan"]["fields"] if f["fieldname"] == "allowance")
+        self.assertEqual((f["label"], f["fieldtype"], f.get("default"), f.get("reqd")), ("Monthly allowance per customer", "Currency", None, None))
 
     def test_the_plan_selects_carry_the_rules_own_words(self):
         import copay

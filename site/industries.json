@@ -138,7 +138,8 @@
       "s2_bins",
       "s16_pick_route",
       "s29_print_pack",
-      "s76_deliveries"
+      "s76_deliveries",
+      "s81_supplier_returns"
     ]
   },
   "every_industry": [
