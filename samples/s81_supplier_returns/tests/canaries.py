@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """S81's canaries: each manifest test must go RED when the rule it guards is broken. For each mutation this copies the
 sample (and the kit's checker it imports) to a temporary folder, runs the one test named on that unmutated copy (it must
-pass, else BROKEN), applies ONE change to the manifest (the anchor must match exactly once, and the mutant must still
-be JSON), runs the test again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S57's
+pass, else BROKEN), applies ONE change to the manifest (the anchor must match exactly once, or in the return follow-up and the delivery
+claim alike, when the test's own record is the one changed; the mutant must still be JSON), runs the test again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S57's
 (`samples/s57_donation_intake/tests/canaries.py`, itself S33's; a defect there is a defect here).
 
     python3 samples/s81_supplier_returns/tests/canaries.py      # exit 0 only when every canary is RED
@@ -20,6 +20,8 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 M = "manifest.json"
 T = "test_manifest.ManifestTest."
+C = "test_claims.ClaimTest."
+CR = "test_claims.ClaimRetailerSteps."
 R = "test_retailer_steps.RetailerSteps."
 
 CANARIES = [
@@ -77,8 +79,8 @@ CANARIES = [
      '"PP SRT Raised"\n    ],\n    [\n     "finished_as",\n     "is",\n     "not set"\n    ]\n   ],\n   "order_by"',
      T + "test_the_bell_the_report_and_the_card_read_the_open_follow_ups"),
     ("the store's person only reads the return", M,
-     '"doctype": "Purchase Receipt",\n   "role": "PP SRT Store",\n   "rights": [\n    "read"\n   ]',
-     '"doctype": "Purchase Receipt",\n   "role": "PP SRT Store",\n   "rights": [\n    "read",\n    "write"\n   ]',
+     '"doctype": "Purchase Receipt",\n   "role": "PP SRT Store",\n   "rights": [\n    "read",\n    "report"\n   ]',
+     '"doctype": "Purchase Receipt",\n   "role": "PP SRT Store",\n   "rights": [\n    "read",\n    "report",\n    "write"\n   ]',
      T + "test_rights_on_the_retailers_records_read_and_select_only"),
     ("the follow-up opens its help", M, "supplier_returns.html#the-follow-up", "supplier_returns.html",
      T + "test_the_follow_up_is_listed_under_its_return_and_its_supplier_and_opens_its_help"),
@@ -102,7 +104,42 @@ CANARIES = [
     ("a step back clears the mark", M, '"workflow_builder_id": "2",\n     "update_field": "finished_as"', '"workflow_builder_id": "2"',
      R + "test_a_step_back_waits_for_credit_again"),
     ("the mark is hidden", M, '"read_only": 1,\n     "hidden": 1,\n     "no_copy": 1', '"read_only": 1,\n     "no_copy": 1', R + "test_the_mark"),
+    # the delivery claim
+    ("a claim names the goods", M, '"label": "Which goods, and what came",\n     "reqd": 1', '"label": "Which goods, and what came"',
+     C + "test_a_claim_asks_for_the_receipt_what_is_wrong_and_which_goods_alone"),
+    ("one receipt takes several claims", M, '"label": "Goods receipt",', '"label": "Goods receipt",\n     "unique": 1,',
+     C + "test_a_claim_asks_for_the_receipt_what_is_wrong_and_which_goods_alone"),
+    ("the claim's store is its receipt's", M, '"fetch_from": "receipt.set_warehouse"', '"fetch_from": "receipt.rejected_warehouse"',
+     C + "test_the_rest_is_fetched_from_the_receipt"),
+    ("the amount claimed books nothing", M, " A note for the buyer: it books nothing.", "", C + "test_the_amounts_are_notes_typed_by_a_person"),
+    ("a duplicate brings no amount", M, '"label": "Amount claimed",\n     "options": "currency",\n     "no_copy": 1,', '"label": "Amount claimed",\n     "options": "currency",',
+     C + "test_a_duplicate_brings_no_amount_answer_credit_or_mark"),
+    ("a closed claim may be opened again", M, '"action": "PP SRT Open again",\n     "next_state": "PP SRT Raised"', '"action": "PP SRT Open again",\n     "next_state": "PP SRT Disputed"',
+     C + "test_the_steps_who_takes_them_and_what_each_needs"),
+    ("a claim's Credited needs the credit note", M, '"condition": "doc.credit_note_no",\n     "condition_words": "the credit note\'s number is filled in",\n     "workflow_builder_id": "action-2"',
+     '"condition": "doc.name",\n     "condition_words": "the credit note\'s number is filled in",\n     "workflow_builder_id": "action-2"', C + "test_the_steps_who_takes_them_and_what_each_needs"),
+    ("the claim's bell counts from the claim", M, '"date_changed": "raised_on"', '"date_changed": "received_on"',
+     C + "test_the_report_the_count_and_the_bell_read_the_open_claims_from_the_day_they_were_made"),
+    ("a claim's bell waits 14 days", M, '"days_in_advance": 14,', '"days_in_advance": 1,',
+     C + "test_the_report_the_count_and_the_bell_read_the_open_claims_from_the_day_they_were_made"),
+    ("Rejected at receipt leaves out returns", M, '[\n     "is_return",\n     "=",\n     0\n    ],\n    ', '', C + "test_rejected_at_receipt_leaves_out_returns_and_names_its_roles"),
+    ("Rejected at receipt names the buyer's role", M, '"System Manager",\n    "PP SRT Buyer",', '"System Manager",', C + "test_rejected_at_receipt_leaves_out_returns_and_names_its_roles"),
+    ("the claims' list is on the page", M, '"shortcut_name": "Claims waiting for credit"', '"shortcut_name": "Delivery claims"',
+     C + "test_the_page_shows_both_lists_and_the_claim_is_under_its_receipt_and_supplier"),
+    ("a credited claim filed by the retailer rings no bell", M, ' and not doc.finished_as', '', CR + "test_a_check_before_credited_and_a_step_after_it"),
+    ("a claim's Credited writes the mark", M, '"update_field": "finished_as",\n     "update_value": "Credited"', '"update_field": "finished_as"',
+     CR + "test_a_check_before_credited_and_a_step_after_it"),
+    ("opening a claim again clears the mark", M, '"state": "PP SRT Raised",\n     "allow_edit": "Desk User",\n     "workflow_builder_id": "1",\n     "update_field": "finished_as"',
+     '"state": "PP SRT Raised",\n     "allow_edit": "Desk User",\n     "workflow_builder_id": "1"', CR + "test_the_steps_as_the_app_ships_them"),
 ]
+ANCHORS_IN_BOTH = {
+    '"state": "PP SRT Credited",\n     "allow_edit": "PP SRT Buyer",', '"days_in_advance": 14,', '"receiver_by_role": "PP SRT Buyer"', ' and not doc.finished_as',
+    '"PP SRT Closed"\n    ],\n    [\n     "finished_as",\n     "is",\n     "not set"\n    ]\n   ],\n   "order_by"',
+    '"PP SRT Closed"\n    ],\n    [\n     "finished_as",\n     "is",\n     "not set"\n    ]\n   ],\n   "color"',
+    '"update_field": "finished_as",\n     "update_value": "Credited"', '"update_field": "finished_as",\n     "update_value": "Closed"',
+    '"workflow_builder_id": "2",\n     "update_field": "finished_as"', '"read_only": 1,\n     "hidden": 1,\n     "no_copy": 1',
+    '"state": "PP SRT Raised",\n     "allow_edit": "Desk User",\n     "workflow_builder_id": "1",\n     "update_field": "finished_as"',
+}
 
 
 def run(name, path, anchor, mutant, test) -> tuple[str, str]:
@@ -119,9 +156,11 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
             return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
         f = os.path.join(dest, path)
         src = open(f).read()
-        if src.count(anchor) != 1:
+        both = anchor in ANCHORS_IN_BOTH           # the same words in the follow-up (first) and in the claim (last)
+        if src.count(anchor) != 1 + both:
             return "BROKEN", f"anchor found {src.count(anchor)} times"
-        open(f, "w").write(src.replace(anchor, mutant))
+        at = src.rfind(anchor) if test.startswith("test_claims") else src.find(anchor)
+        open(f, "w").write(src[:at] + mutant + src[at + len(anchor):])
         json.loads(open(f).read())       # the mutant is still a manifest the test can read
         p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
                            capture_output=True, text=True, timeout=120)
