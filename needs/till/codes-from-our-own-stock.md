@@ -21,7 +21,7 @@ A refund of a printed code waits until head office records that the vendor block
 ## Limits
 - One code for each line, sold and paid at the till, online. Not on a quote, an order, a layaway plan or a held sale.
 - A line is refused after it is paid when no code is left, or when its list price is not the code's face value. The cashier refunds it.
-- One item for each face value and currency. A line sold with a discount still gets a code of full value, so leave these items out of promotions and coupons.
+- One item for each face value and currency. A line sold with a discount still gets a code worth its face value, so leave these items out of promotions and coupons.
 - The service asks no vendor whether a code still works. When a vendor makes each code over its own live service, see *A partner's voucher or PIN made at payment*.
 - Some vendors never block a code that was printed, and then there is no refund.
 
