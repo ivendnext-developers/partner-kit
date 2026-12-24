@@ -22,10 +22,10 @@ class Doc(dict):
 
 
 class Site:
-    """The follow-up's workflow and lists, as the retailer has them."""
+    """A record's workflow and lists, as the retailer has them: the follow-up's (n 0) or the delivery claim's (n 1)."""
 
-    def __init__(self):
-        self.wf = copy.deepcopy(MANIFEST["workflows"][0])
+    def __init__(self, n=0):
+        self.wf = copy.deepcopy(MANIFEST["workflows"][n])
 
     def step(self, state, action, to, role, condition=None):
         self.wf["transitions"].append({"state": state, "action": action, "next_state": to, "allowed": role, "condition": condition})
@@ -33,7 +33,7 @@ class Site:
     def check_before(self):
         self.wf["states"].append({"state": CHECKED, "allow_edit": FINANCE})
         first, *others = [t for t in self.wf["transitions"] if t["next_state"] == CREDITED]
-        for s in (RAISED, COLLECTED, DISPUTED):
+        for s in [first["state"], *(t["state"] for t in others)]:
             self.step(s, "Approve", CHECKED, FINANCE, first["condition"])
         self.step(CHECKED, "Reject", RAISED, FINANCE)
         first["state"] = CHECKED
@@ -59,11 +59,11 @@ def new(state=RAISED, **values):
     return Doc({"name": "SRT-00001", "workflow_state": state, **values})
 
 
-def lists(doc):
+def lists(doc, n=0):
     """On the report, in the count, named by the bell: an empty field read as the site reads it."""
     ok = {"!=": lambda have, v: (have or "") != v, "is": lambda have, v: bool(have) == (v == "set")}
-    out = [all(ok[op](doc.get(f), v) for f, op, v in x["filters"]) for x in (MANIFEST["reports"][0], MANIFEST["number_cards"][0])]
-    return (*out, bool(eval(MANIFEST["notifications"][0]["condition"], {}, {"doc": doc})))
+    out = [all(ok[op](doc.get(f), v) for f, op, v in x["filters"]) for x in (MANIFEST["reports"][n], MANIFEST["number_cards"][n])]
+    return (*out, bool(eval(MANIFEST["notifications"][n]["condition"], {}, {"doc": doc})))
 
 
 class RetailerSteps(unittest.TestCase):
