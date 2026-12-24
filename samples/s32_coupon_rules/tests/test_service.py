@@ -222,6 +222,12 @@ class OneShop(unittest.TestCase):
         self.api.down = True
         self.assertEqual(self.check(context(["WELCOME10"]))[0], 503)
 
+    def test_the_orders_not_read_is_a_503_never_an_allow(self):
+        def down(*a):
+            raise app.ShopUnreadable("down")
+        self.api.oldest = down
+        self.assertEqual(self.check(context(["WELCOME10"]))[0], 503)
+
     def test_a_refused_key_refuses_a_ruled_coupon_in_words(self):
         self.api.refuse = True
         self.assertEqual(self.check(context(["WELCOME10"])), (200, {"verdict": "refuse", "reason": app.KEY_REFUSED}))

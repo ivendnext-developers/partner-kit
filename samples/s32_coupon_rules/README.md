@@ -52,7 +52,7 @@ ivn try
 
 ### 1.2.7
 
-- **A customer who canceled their first order keeps the first-purchase coupon.** A canceled order stays a submitted document at the till, so *First purchase only* counted it as a purchase, and refused the coupon when the order was placed again. The same went for a layaway plan given up, and for money paid in on an account with nothing bought. An order counts while it stands: a changed order once, and an order with one line canceled still. A sale returned whole counts, as before.
+- **A customer who canceled their first order keeps the first-purchase coupon.** A canceled order stays a submitted document at the till, so *First purchase only* counted it as a purchase, and refused the coupon when the order was placed again. The same went for a layaway plan canceled and paid back, and for money paid in on an account with nothing bought. An order counts while it stands: a changed order once, and an order with one line canceled still. A sale returned whole counts, as before; so does a layaway plan that the store forfeits, since nothing at the till cancels its order.
 - The service alone changed: in a copy, take `coupons.py` and `service/app.py` again.
 
 ### 1.2.6
