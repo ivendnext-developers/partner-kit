@@ -563,8 +563,9 @@ class Service:
             return 503, {"state": "unavailable"}
 
     # ── each morning: yesterday's kitchen ──
-    def pass_site(self, door, site: str) -> dict:
-        """A *Kitchen day* for each store of the settings, for each day that ended and has none yet."""
+    def pass_site(self, door, site: str, end: float = float("inf")) -> dict:
+        """A *Kitchen day* for each store of the settings, for each day that ended and has none yet. ``end``: when the pass
+        must be over; the stores left then are made in the next hour's."""
         door = copy.copy(door)
         door.timeout = PASS_READ_S
         utc = datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).replace(tzinfo=None)
@@ -583,6 +584,9 @@ class Service:
         zones = self.zones(door, rows)
         kept: dict = {}                 # a day's history, read once for the stores that share a clock
         for store in sorted(rows):
+            if self.clock() > end - PASS_LEAVE_S:
+                out["state"] = "next hour"
+                break
             try:
                 shift = kd.shift_of(zones.get(store), as_of, utc)
                 here = kd.when(as_of) + datetime.timedelta(minutes=shift)
@@ -684,7 +688,7 @@ class Service:
                     out[site] = {"state": "next hour"}
                     continue
                 door = self.retailer(site)[2]
-                out[site] = self.pass_site(door, site) if door else {"state": "not_set_up"}
+                out[site] = self.pass_site(door, site, end) if door else {"state": "not_set_up"}
             except TenantError as e:
                 out[site] = {"state": "not updated yet"} if e.code in (403, 404) else {"error": str(e)}
             except Exception as e:      # noqa: BLE001 — one site's odd record never costs the next retailer its morning

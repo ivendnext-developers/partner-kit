@@ -9,7 +9,9 @@ import calendar
 import datetime
 import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 import urllib.parse
 
@@ -43,7 +45,7 @@ class Figures(unittest.TestCase):
                  send("b", 1, "Grill", "2026-12-18 19:59:59"), send("c", 1, "Grill", "2026-12-18 21:00:00")],
                 [tap("a", 1, "2026-12-18 19:08:00"), tap("a", 2, "2026-12-18 19:04:30"), tap("b", 1, "2026-12-18 20:12:29"),
                  tap("c", 1, "2026-12-18 21:03:00")])
-        self.assertEqual((f["tickets"], f["timed"], f["late"], f["average"]), (4, 4, 1, 7.0))      # 8 + 4.5 + 12.5 + 3 = 28
+        self.assertEqual((f["tickets"], f["timed"], f["late"], f["average"]), (4, 4, 1, "7.0"))      # 8 + 4.5 + 12.5 + 3 = 28
         self.assertEqual(f["stations"], [
             {"station": "Fryer", "hour": "19:00", "tickets": 1, "timed": 1, "average": "4.5", "slowest": "4.5", "late": 0},
             {"station": "Grill", "hour": "19:00", "tickets": 2, "timed": 2, "average": "10.3", "slowest": "12.5", "late": 1},
@@ -51,8 +53,8 @@ class Figures(unittest.TestCase):
 
     def test_k2_a_ticket_nobody_tapped_is_counted_and_not_timed(self):
         f = day([send("a", 1, "Printer", "2026-12-18 19:00:00"), send("b", 1, "Printer", "2026-12-18 19:05:00")])
-        self.assertEqual((f["tickets"], f["timed"], f["late"], f["average"]), (2, 0, 0, 0))
-        self.assertEqual((f["stations"][0]["average"], f["stations"][0]["slowest"]), ("", ""))      # never a fast 0.0
+        self.assertEqual((f["tickets"], f["timed"], f["late"], f["average"]), (2, 0, 0, ""))      # blank, never a fast 0.0
+        self.assertEqual((f["stations"][0]["average"], f["stations"][0]["slowest"]), ("", ""))
 
     def test_k3_late_is_the_screens_own_late(self):
         rows = [send("a", 1, "Grill", "2026-12-18 19:00:00"), send("b", 1, "Grill", "2026-12-18 19:00:00")]
@@ -128,8 +130,8 @@ class TheStoresClock(unittest.TestCase):
         self.assertEqual((len(kd.due(None, at(6))), kd.due(None, at(6))[-1]), (7, DAY))
 
     def test_c5_the_week_counts_each_ticket_once(self):
-        self.assertEqual(kd.week_average([{"timed": 1, "average": 20}, {"timed": 3, "average": 8}]), 11.0)
-        self.assertEqual(kd.week_average([{"timed": 0, "average": 0}]), 0)
+        self.assertEqual(kd.week_average([{"timed": 1, "average": 20}, {"timed": 3, "average": "8.0"}]), "11.0")
+        self.assertEqual(kd.week_average([{"timed": 0, "average": ""}]), "")
         self.assertEqual(kd.one(8.25), 8.3)
 
 
@@ -208,7 +210,7 @@ class ThePass(unittest.TestCase):
         s.data[TICKET] = [dict(tap("a", 1, "2026-12-18 19:12:00"), store=STORE, creation="2026-12-18 19:01:00"),
                           dict(tap("a", 2, "2026-12-18 19:59:00"), store=STORE, creation="2026-12-18 19:06:00")]
         ev = lambda verb, check, at, **d: {"verb": verb, "check": check, "creation": at, "detail": json.dumps(d)}       # noqa: E731
-        s.data[app.HISTORY] = [ev("check_void_line", "c1", "2026-12-18 19:05:00", line="l1", kitchen_order="a", reason="Dropped"),
+        s.data[app.HISTORY] = [ev("check_void_line", "c1", "2026-12-18 19:05:00", line="l1", kitchen_order="a", reason="voided"),      # the till's own
                                ev("check_comp_line", "c1", "2026-12-18 20:00:00", line="l9", sent=True, reason="Birthday"),
                                ev("check_comp_line", "c1", "2026-12-18 20:01:00", line="l8", sent=False, reason="Not cooked"),
                                ev("check_comp_line", "c2", "2026-12-18 20:02:00", line="l7", sent=True, reason="Theirs"),
@@ -224,9 +226,9 @@ class ThePass(unittest.TestCase):
         self.assertEqual(run(s)["made"], 2)                        # Thursday had a tab, Friday a night; the five days before nothing
         self.assertEqual([d["day"] for d in s.inserted], ["2026-12-17", "2026-12-18"])
         f = s.inserted[1]
-        self.assertEqual((f["store"], f["tickets"], f["timed"], f["average"], f["late"], f["late_after"]), (STORE, 2, 1, 12.0, 1, 10))
+        self.assertEqual((f["store"], f["tickets"], f["timed"], f["average"], f["late"], f["late_after"]), (STORE, 2, 1, "12.0", 1, 10))
         self.assertEqual([(d["dish"], d["what"], d["station"], d["reason"]) for d in f["dishes"]],
-                         [("Burger", "Taken off", "Grill", "Dropped"), ("Cake", "Given free", "Bar", "Birthday")])
+                         [("Burger", "Taken off", "Grill", ""), ("Cake", "Given free", "Bar", "Birthday")])
         self.assertEqual(run(s), {"made": 0, "failed": 0})
 
     def test_p2_a_day_with_nothing_is_written_only_for_yesterday(self):
@@ -236,10 +238,12 @@ class ThePass(unittest.TestCase):
 
     def test_p3_an_outage_is_made_good_day_by_day_a_closed_day_too(self):
         s = Site()
-        s.data["PP KSC Kitchen Day"] = [{"store": STORE, "day": "2026-12-15", "timed": 2, "average": 9.0}]
+        s.data["PP KSC Kitchen Day"] = [{"store": STORE, "day": "2026-12-15", "timed": 2, "average": "9.0"},
+                                           {"store": STORE, "day": "2026-12-08", "timed": 50, "average": "40.0"},     # over a week before the first
+                                           {"store": FAR, "day": "2026-12-15", "timed": 50, "average": "1.0"}]       # another store's
         run(s)
         self.assertEqual([d["day"] for d in s.inserted], ["2026-12-16", "2026-12-17", "2026-12-18"])
-        self.assertEqual([d["average_7"] for d in s.inserted], [9.0] * 3)
+        self.assertEqual([d["average_7"] for d in s.inserted], ["9.0"] * 3)
 
     def test_p4_a_store_in_another_zone_has_its_own_five_oclock(self):
         s = Site()
@@ -290,6 +294,12 @@ class ThePass(unittest.TestCase):
         self.assertEqual((run(s), seen), ({"made": 0, "failed": 0}, ["2026-12-17", "2026-12-18"]))
         self.assertTrue(real)
 
+    def test_p8b_a_reason_an_app_gave_with_its_void_is_kept(self):
+        s = self.friday()
+        s.data[app.HISTORY][0]["detail"] = json.dumps({"line": "l1", "kitchen_order": "a", "reason": "Dropped"})
+        run(s)
+        self.assertEqual(s.inserted[1]["dishes"][0]["reason"], "Dropped")
+
     def test_p9_the_function_runs_the_pass_on_the_hostings_clock(self):
         s = self.friday()
         app._KEPT["svc"] = service(s, datetime.datetime(2026, 12, 19, 4, 10))
@@ -298,6 +308,50 @@ class ThePass(unittest.TestCase):
         finally:
             app._KEPT.clear()
         self.assertEqual(len(s.inserted), 2)
+
+    def many(self, sites, seconds=900):
+        """The hosted app's pass over ``sites`` ({name: a stand-in site}), the stores table a file: (what it says, the table)."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        self.addCleanup(app.ksc.use_prefix, "PP KSC")
+        store = app.shops.FileStore(os.path.join(tmp, "shops.json"))
+        for name, s in sites.items():
+            store.put(name, {"site": name, "url": f"https://{name}", "secrets": {"user:ksc@x": "k:s"} if s else {}})
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_ksc", "KSC_PREFIX": "IVENDNEXT KSC", "KSC_PAGE_URL": "https://k.example.app"}, store=store,
+                          tenants=lambda url, key: sites[url[8:]], now=lambda: calendar.timegm((2026, 12, 19, 4, 10, 0)), clock=lambda: self.t)
+        self.t = 0
+        for s in filter(None, sites.values()):
+            s.data["IVENDNEXT KSC Kitchen Day"], s.data["IVENDNEXT KSC Store"] = s.data["PP KSC Kitchen Day"], s.data["PP KSC Store"]
+        out = svc.pass_all(seconds)
+        with open(os.path.join(tmp, "shops.json")) as f:
+            self.assertNotIn("pass|", f.read())                 # every claim given back
+        return out
+
+    def test_p11_many_retailers_each_with_its_own_morning(self):
+        odd = Site()
+        odd.data["PP KSC Kitchen Day"] = [{"store": STORE, "day": None}]
+        odd.call = lambda *a, **k: {"as_of": 7}.nothing
+        good, old = self.friday(), Site()
+        old.refuse["IVENDNEXT KSC Kitchen Day"] = 403
+        out = self.many({"a.ivendnext.com": odd, "b.ivendnext.com": None, "c.ivendnext.com": old, "d.ivendnext.com": good})
+        self.assertEqual(out, {"a.ivendnext.com": {"error": "AttributeError"}, "b.ivendnext.com": {"state": "not_set_up"},
+                               "c.ivendnext.com": {"state": "not updated yet"}, "d.ivendnext.com": {"made": 2, "failed": 0}})
+
+    def test_p12_a_slow_chain_stops_in_time_and_goes_on_the_next_hour(self):
+        slow, next_ = self.friday(), self.friday()
+        slow.data["PP KSC Store"].insert(0, {"store": "Alpha - BC"})
+        real = slow.insert
+
+        def insert(doctype, body):
+            self.t = 850                                        # less than a minute left of 900 seconds
+            return real(doctype, body)
+        slow.insert = insert
+        self.assertEqual(self.many({"a.ivendnext.com": slow, "b.ivendnext.com": next_}),
+                         {"a.ivendnext.com": {"made": 1, "failed": 0, "state": "next hour"}, "b.ivendnext.com": {"state": "next hour"}})
+        self.assertEqual({d["store"] for d in slow.inserted}, {"Alpha - BC"})
+        slow.insert = real
+        self.assertEqual(self.many({"a.ivendnext.com": slow, "b.ivendnext.com": next_}),
+                         {"a.ivendnext.com": {"made": 2, "failed": 0}, "b.ivendnext.com": {"made": 2, "failed": 0}})
 
     def test_p10_every_right_the_pass_uses_is_in_the_manifest(self):
         s = self.friday()

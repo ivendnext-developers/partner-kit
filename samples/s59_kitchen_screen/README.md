@@ -59,8 +59,8 @@ ivn try
 
 Manifest 0.4.0. An update asks for *Read* on five record types of the retailer's (above).
 
-- **Kitchen times.** A new record, *Kitchen day*, one a store and day, made each morning by a pass every hour (`app.json` `schedule`): tickets, how many were timed, the average minutes from *Send* to *Ready*, late tickets by the store's own *Late after*, the average of the seven days before, and the same by station and hour.
-- **Dishes taken off or given free after sending,** with the station and the reason where the till keeps one, on the record and in a list of their own.
+- **Kitchen times.** A new record, *Kitchen day*, one a store and day, made each morning by a pass every hour (`app.json` `schedule`): tickets, how many were timed, the average minutes from *Send* to *Ready*, late tickets by the store's own *Late after*, the average of the last seven days, and the same by station and hour.
+- **Dishes taken off or given free after sending,** with the station, and the reason typed for a free one (the till asks for none when a dish is taken off), on the record and in a list of their own.
 - The screens, their links and the settings are as they were. On a site that has not updated, the pass finds no such record and writes nothing.
 
 ### 1.3.8

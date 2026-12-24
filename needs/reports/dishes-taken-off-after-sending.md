@@ -15,10 +15,11 @@ verified: 2026-12-24 · our test bench · the report view of Retail Kitchen Orde
 related: kitchen-times-by-station, manager-approvals-kept
 ---
 ## What you build
-A saved report in iVendNext Desk, with no app: open *Retail Kitchen Order* in the report view, add the columns *Item Name*, *Qty*, *Station* and *Sent At* from its lines, filter the lines by *Kind* equals *Void*, and save it. A Retail Manager can do it.
+A saved report in iVendNext Desk, with no app: open *Retail Kitchen Order* in the report view, add the order's *Register* and, from its lines, *Item Name*, *Quantity*, *Station* and *Sent At*, filter the lines by *Kind* equals *Void*, and save it. A Retail Manager can do it.
 
 ## Limits
-- It gives the dish, the quantity, the station and the time, without the reason, and it leaves out the dishes given free. The App library's Kitchen screen lists both kinds each morning, with the reason typed on a table's check.
+- It gives the dish, the quantity, the station and the time, and it leaves out the dishes given free. The App library's Kitchen screen lists both kinds each morning, with the reason typed for a free one.
+- The till asks for no reason when a dish is taken off, so no list can give one.
 - A dish taken off is not always bad cooking: a slip at the till is on the list too.
 - Who allowed each one is in the approvals list (the card *manager-approvals-kept*).
 
