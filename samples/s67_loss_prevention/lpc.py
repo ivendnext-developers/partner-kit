@@ -153,12 +153,10 @@ def fmt(at: datetime.datetime) -> str:
 
 
 def sale_at(sale: dict) -> str:
-    """When the sale was rung: its posting date and time (the site's clock)."""
-    d, t = str(sale.get("posting_date") or "")[:10], str(sale.get("posting_time") or "00:00:00")
-    t = t.split(".")[0]
-    if len(t) == 7:          # 9:05:00
-        t = "0" + t
-    at = parse_at(f"{d} {t}")
+    """When the sale was rung, or the stock document booked: its posting date and time (the site's clock). The site writes
+    five past one as ``1:05:00`` or ``1:5:0``."""
+    d, t = str(sale.get("posting_date") or "")[:10], str(sale.get("posting_time") or "00:00:00").split(".")[0]
+    at = parse_at(f"{d} " + ":".join(x.zfill(2) for x in t.split(":")))
     return fmt(at) if at else str(sale.get("creation") or "")[:19]
 
 
@@ -240,25 +238,31 @@ def replaces(sale: dict) -> str:
     return (sale.get("custom_pos_recall_reference") or "") if sale.get("transaction_mode") == ORDER else ""
 
 
-def _unit(line: dict, field: str) -> tuple:
-    return line.get("item_code"), abs(money(line.get(field)))
+def typed(line: dict) -> Decimal:
+    """The price the cashier typed. The till writes it as the line's own price, and keeps the list price beside it; a till
+    before release 26.12.0 wrote it in ``custom_mpos_typed_rate``."""
+    return money(line.get("custom_mpos_typed_rate")) or money(line.get("price_list_rate"))
 
 
 def _off_list(line: dict) -> Decimal:
     """What a typed price took off a line's list price."""
-    cut = money(line.get("custom_mpos_list_rate")) - money(line.get("custom_mpos_typed_rate"))
+    cut = money(line.get("custom_mpos_list_rate")) - typed(line)
     return cut * abs(money(line.get("qty")) or Decimal(1)) if cut > 0 else ZERO
 
 
 def _off_line(line: dict) -> Decimal:
-    return abs(money(line.get("discount_amount"))) * abs(money(line.get("qty")) or Decimal(1))
+    return _by_hand(line) * abs(money(line.get("qty")) or Decimal(1))
 
 
-def not_judged(lines: list[dict], before: list[dict], field: str) -> list[dict]:
+def _by_hand(line: dict) -> Decimal:
+    return abs(money(line.get("discount_amount")))
+
+
+def not_judged(lines: list[dict], before: list[dict], figure) -> list[dict]:
     """Of a changed order's lines, those the order before it did not have at the same item and figure (S3's rule,
     ``judged_before``): what was given when the order was placed counts once, on that day."""
-    had = {_unit(ln, field) for ln in before}
-    return [ln for ln in lines if _unit(ln, field) not in had]
+    had = {(ln.get("item_code"), figure(ln)) for ln in before}
+    return [ln for ln in lines if (ln.get("item_code"), figure(ln)) not in had]
 
 
 def _more(fresh: list[dict], lines: list[dict], before: list[dict], off) -> Decimal:
@@ -284,7 +288,7 @@ def discount_event(sale: dict, lines: list[dict], profiles: dict, before: tuple 
     total = abs(money(sale.get("discount_amount"))) if stamped else ZERO
     if stamped and any(v > 0 for v in _stamp(was)):
         total = max(total - abs(money(was.get("discount_amount"))), ZERO)
-    fresh = not_judged(lines, had, "discount_amount")
+    fresh = not_judged(lines, had, _by_hand)
     total += _more(fresh, lines, had, _off_line)
     lines = fresh
     if not stamped and not lines:
@@ -302,7 +306,7 @@ def discount_event(sale: dict, lines: list[dict], profiles: dict, before: tuple 
 def price_event(sale: dict, lines: list[dict], profiles: dict, before: tuple | None = None) -> dict | None:
     """A sale with a price the cashier typed: the amount below list over its typed lines. ``before``: as for a discount."""
     had = before[1] if before else []
-    fresh = not_judged(lines, had, "custom_mpos_typed_rate")
+    fresh = not_judged(lines, had, typed)
     if not fresh:
         return None
     below = _more(fresh, lines, had, _off_list)
@@ -502,10 +506,8 @@ def reason_of(entry: dict, note: str) -> str:
 
 
 def _stock_event(kind: str, doctype: str, doc: dict, store: str, **values) -> dict:
-    t = str(doc.get("posting_time") or "00:00:00").split(".")[0]
-    at = parse_at(f"{str(doc.get('posting_date') or '')[:10]} {t.zfill(8)}")
     return dict({"kind": kind, "source": STOCK, "event_key": f"{doctype}/{doc['name']}/{doc['store']}"[:140],
-                 "at": fmt(at) if at else str(doc.get("creation") or "")[:19], "store": store,
+                 "at": sale_at(doc), "store": store,
                  "document_type": doctype, "document": doc["name"]}, **values)
 
 

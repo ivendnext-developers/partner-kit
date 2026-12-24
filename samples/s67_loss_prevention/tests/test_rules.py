@@ -75,6 +75,18 @@ class TillEventsTest(unittest.TestCase):
         self.assertEqual((e["kind"], e["amount"]), (lpc.PRICE, 60.0))
         self.assertIsNone(lpc.price_event(SALE, [], PROFILES))
 
+    def test_the_typed_price_is_the_lines_own_price_on_a_till_of_today(self):
+        """Release 26.12.0 writes the typed price as the line's price and leaves ``custom_mpos_typed_rate`` at 0."""
+        line = {"custom_mpos_list_rate": 80, "custom_mpos_typed_rate": 0, "price_list_rate": 70, "qty": 2}
+        self.assertEqual(lpc.price_event(SALE, [line], PROFILES)["amount"], 20.0)
+        self.assertEqual(lpc.price_event(SALE, [dict(line, price_list_rate=95)], PROFILES)["amount"], 0.0)
+        self.assertEqual(lpc.price_event(SALE, [dict(line, custom_mpos_list_rate=0)], PROFILES)["amount"], 0.0)
+
+    def test_the_sites_short_times_are_read(self):
+        for t, want in (("9:05:00.123", "09:05:00"), ("1:5:2.514707", "01:05:02"), ("0:00:01", "00:00:01"), ("21:00:00", "21:00:00")):
+            self.assertEqual(lpc.sale_at(dict(SALE, posting_time=t)), f"2026-12-10 {want}")
+        self.assertEqual(lpc.sale_at(dict(SALE, posting_time="noon", creation="2026-12-10 11:59:00.5")), "2026-12-10 11:59:00")
+
     def test_a_no_sale_open_takes_its_tills_store(self):
         e = lpc.drawer_event({"name": "CDL-1", "cashier": "ana@x", "pos_terminal": "T1", "modified": "m",
                               "cash_drawer_opening_date": "2026-12-10 10:00:00"}, {"T1": "Store 1 - QM"})

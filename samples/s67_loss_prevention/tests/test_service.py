@@ -437,6 +437,18 @@ class NightTest(Base):
         self.later(15)
         self.assertEqual(self.run_pass()["stock"]["new"], 1)
 
+    def test_one_refused_loss_never_stops_the_night(self):
+        for i in range(3):
+            self.shop.stock_entry(f"STE-{i}", [(fs.STORE, 10)])
+        orig = self.shop.insert
+        def insert(doctype, body):
+            if body.get("document") == "STE-1":
+                raise app.TenantError("POST -> HTTP 417", 417, "LinkValidationError")
+            return orig(doctype, body)
+        self.shop.insert = insert
+        self.assertEqual(self.run_pass()["stock"], {"done": True, "new": 3, "put_right": 0, "failed": ["POST -> HTTP 417"]})
+        self.assertEqual(len(self.stock()), 2)
+
     def test_a_night_that_runs_out_of_time_goes_on_at_the_next_pass(self):
         for i in range(90):
             self.shop.stock_entry(f"STE-{i:02d}", [(fs.STORE, 10)])

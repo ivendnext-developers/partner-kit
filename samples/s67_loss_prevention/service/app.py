@@ -334,7 +334,7 @@ class Service:
                     if (e := lpc.discount_event(clean(s), lines, profiles, before))]
         if kind == lpc.PRICE:
             marked = ("custom_mpos_price_intent", "Open Price",
-                      ["item_code", "custom_mpos_list_rate", "custom_mpos_typed_rate", "qty"])
+                      ["item_code", "custom_mpos_list_rate", "custom_mpos_typed_rate", "price_list_rate", "qty"])
             # a return of a sale, or an order's cancel, carries the price typed at that sale: nobody typed it again
             sales = [(s, lines) for s, lines in self.sales_with_lines(door, marked[0], marked[1], start, marked[2])
                      if not (s.get("is_return") and s.get("return_against"))]
@@ -602,7 +602,7 @@ class Service:
         for r in door.rows("POS Profile", ["warehouse", "custom_mpos_return_warehouse"],
                            [["custom_mpos_return_warehouse", "is", "set"], ["disabled", "=", 0]]):
             returns.setdefault(r["custom_mpos_return_warehouse"], set()).add(r.get("warehouse"))
-        repairs = [REPAIR]
+        repairs, failed = [REPAIR], []
         for first, last in lpc.months(now):
             found = {e["event_key"]: e for e in self.write_offs(door, first, last, not_losses, returns, repairs)
                      + self.counts(door, first, last, returns)}
@@ -616,22 +616,25 @@ class Service:
             new, moved = lpc.night_changes(found, events, canceled)
             jobs = [lambda e=e: door.insert(lpc.EVENT, e) for e in new] \
                 + [lambda n=n, c=c: door.update(lpc.EVENT, n, c) for n, c in moved]
-            wrote = self.write_all(jobs, deadline)
+            wrote = self.write_all(jobs, deadline, failed)
             out["new"] += min(wrote, len(new))
             out["put_right"] += max(wrote - len(new), 0)
             if wrote < len(jobs):
                 return dict(out, done=False)
-        return out
+        return dict(out, **({"failed": failed[:5]} if failed else {}))
 
     @staticmethod
-    def write_all(jobs: list, deadline: float) -> int:
-        """The writes, a few side by side, until the time is up; how many were made. An event another pass wrote is one."""
+    def write_all(jobs: list, deadline: float, failed: list) -> int:
+        """The writes, a few side by side, until the time is up; how many were tried. An event another pass wrote is one. One
+        the site refuses never stops the rest: it is said in the pass's log line, and tried again the next night."""
         def one(job):
             try:
                 job()
             except TenantError as e:
-                if e.kind not in TWICE:
+                if e.code is None:                     # the site did not answer: the next pass goes on from here
                     raise
+                if e.kind not in TWICE:
+                    failed.append(str(e))
         done = 0
         with concurrent.futures.ThreadPoolExecutor(WRITERS) as pool:
             while done < len(jobs) and time.monotonic() < deadline:
@@ -645,8 +648,8 @@ class Service:
         store = of(ENTRY_LINE, "s_warehouse")
 
         def read(more: list) -> list:
-            return door.rows(ENTRY, ["name", "posting_date", "posting_time", "owner", "stock_entry_type", "remarks",
-                                     f"{store} as store", f"sum({of(ENTRY_LINE, 'amount')}) as value", *more],
+            return door.rows(ENTRY, ["name", "posting_date", "posting_time", "creation", "owner", "stock_entry_type",
+                                     "remarks", f"{store} as store", f"sum({of(ENTRY_LINE, 'amount')}) as value", *more],
                              [["docstatus", "=", 1], ["purpose", "=", lpc.PLAIN_ISSUE], ["posting_date", ">=", first],
                               ["posting_date", "<=", last], [ENTRY_LINE, "s_warehouse", "is", "set"]],
                              group_by=f"{of(ENTRY, 'name')}, {store}")
@@ -673,8 +676,8 @@ class Service:
         store, value = of(COUNT_LINE, "warehouse"), of(COUNT_LINE, "amount_difference")
         rows = []
         for sign in ("<", ">"):
-            rows += door.rows(STOCK_COUNT, ["name", "posting_date", "posting_time", "owner", f"{store} as store",
-                                            f"sum({value}) as value"],
+            rows += door.rows(STOCK_COUNT, ["name", "posting_date", "posting_time", "creation", "owner",
+                                            f"{store} as store", f"sum({value}) as value"],
                               [["docstatus", "=", 1], ["purpose", "=", STOCK_COUNT], ["posting_date", ">=", first],
                                ["posting_date", "<=", last], [COUNT_LINE, "quantity_difference", "not in", ["0", "0.0", "-0.0"]],
                                [COUNT_LINE, "amount_difference", sign, 0]], group_by=f"{of(STOCK_COUNT, 'name')}, {store}")
