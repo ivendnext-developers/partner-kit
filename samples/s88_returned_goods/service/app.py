@@ -311,7 +311,8 @@ class Service:
         return datetime.datetime.fromtimestamp(self.now(), zone_of(zone or SITE_DEFAULT_ZONE))
 
     def tills(self, door, t: Clock) -> dict:
-        """{"stores": {returns store: the stores of the tills that name it}, "of": {till: its store}, "picks": the returns stores where, from
+        """{"stores": {returns store: the stores of the tills that name it}, "of": {till: its store}, "sells": the
+        stores a till sells from, "picks": the returns stores where, from
         release 27.1.0, only what the cashier marks comes}. A store a till sells from is never a returns store: it would list the whole shelf."""
         got, ticks = self.since_27(lambda f: door.rows("POS Profile", f, [], timeout=t.left()), ["name", "warehouse", "disabled", STORE_FIELD], TICK_FIELD)
         live = [p for p in got if not rgc.num(p.get("disabled"))]
@@ -321,7 +322,7 @@ class Service:
                 stores.setdefault(p[STORE_FIELD], set()).add(p.get("warehouse") or "")
                 if rgc.num(p.get(TICK_FIELD)):
                     ticked.add(p[STORE_FIELD])
-        return {"stores": stores, "of": {p["name"]: p.get("warehouse") or "" for p in got}, "picks": set(stores) - ticked if ticks else set()}
+        return {"stores": stores, "of": {p["name"]: p.get("warehouse") or "" for p in got}, "sells": sells, "picks": set(stores) - ticked if ticks else set()}
 
     def sent_rows(self, door, store: str, t: Clock) -> list:
         """The decided rows of the store's sent sheets that something may still follow: no draft yet, a draft to look at again, or a
@@ -338,7 +339,7 @@ class Service:
             lambda: door.rows("Stock Entry", ["name as draft", *(f"items.{f} as {f}" for f in ("item_code", "transfer_qty", "serial_no", "batch_no", "serial_and_batch_bundle"))],
                               [[rgc.LINK, "is", "set"], ["docstatus", "=", 0], [line, "s_warehouse", "=", store]], timeout=t.left()),
             lambda: self.by_name(door, "Stock Entry", ["name", "docstatus"], "name", [r["draft"] for r in rows if r.get("draft")], t),
-            lambda: door.rows("Stock Entry", ["name", "docstatus"], [[rgc.LINK, "is", "set"], ["docstatus", "=", 2]], timeout=t.left()))
+            lambda: door.rows("Stock Entry", ["name", "docstatus"], [[rgc.LINK, "is", "set"], ["docstatus", "=", 2], [line, "s_warehouse", "=", store]], timeout=t.left()))
         bundles = self.bundles(door, waits, t)
         out = [{"draft": w["draft"], "key": k, "qty": n} for w in waits for k, n in self.split(w["item_code"], rgc.num(w.get("transfer_qty")), w, bundles)]
         return out, {e["name"]: int(rgc.num(e.get("docstatus"))) for e in [*named, *canceled]}
@@ -482,7 +483,9 @@ class Service:
             elif r.get("result") != rgc.NOT_MOVED:
                 continue
             settled.setdefault(r["sheet"], {})[r["name"]] = {"result": rgc.NOT_MOVED, "not_moved_because": r.get("not_moved_because"), "settled": 1}
-            rows.append(rgc.carried(r))
+            r = rgc.carried(r)      # once: a refresh whose note on the sent sheet did not land finds the same row again
+            if not any(rgc.key(x) == rgc.key(r) and all((x.get(f) or "") == (r.get(f) or "") for f in ("till_line", "not_moved_because")) for x in rows):
+                rows.append(r)
         again = {n for by in settled.values() for n, w in by.items() if w["result"] == rgc.NOT_MOVED}
         waiting: dict = {}
         for d in drafts:
@@ -571,11 +574,11 @@ class Service:
             raise
         try:                                # sent on: from here the pass takes up whatever this press cannot finish
             done, refused, waits = self.draft(door, sheet, company, t)
+            if waits:                       # no new sheet yet: a draft made whose answer was lost would count twice, and take a like piece off it
+                return FOLLOWS, "success"
             new = self.refresh(door, store, None, tills, now, t)
         except TenantError as e:
             print(json.dumps({"left_to_the_pass": str(e)[:200]}), flush=True)
-            return FOLLOWS, "success"
-        if waits:
             return FOLLOWS, "success"
         titles = {n: w.get("warehouse_name") or n for n, w in stores.items()}
         return rgc.sent_words(done, refused, titles, new["name"], new["pieces"]), "warning" if refused else "success"
@@ -625,13 +628,13 @@ class Service:
             have.setdefault("" if e.get("stock_entry_type") == rgc.OFF else e.get("t_warehouse") or "", e["name"])
         done, refused, by, waits = [], [], {}, False
         for to, body, rows in plan:
-            n = rgc.num(sum(rgc.num(r["qty"]) for r in rows))
+            n = rgc.count(rows)
             try:
                 if to not in have and t.rest() < 2 * SAVE_FROM:      # one draft, then its number on the rows
                     raise TenantError("the press ran out of time")
                 made = have.get(to) or door.insert("Stock Entry", body, timeout=t.left(SAVE_S))["name"]
                 done.append((to, n))
-                by.update({r["name"]: {"result": rgc.DRAFTED, "draft": made} for r in rows})
+                by.update({r["name"]: {"result": rgc.DRAFTED, "draft": made, "not_moved_because": None} for r in rows})
             except TenantError as e:
                 print(json.dumps({"no_draft": str(e)[:200], "kind": e.kind}), flush=True)       # never the site's words
                 if not e.said_no:
@@ -685,7 +688,7 @@ class Service:
         now, tills = self.together(lambda: self.site_now(door, t), lambda: self.tills(door, t))
         got = self.refresh(door, sheet["store"], sheet, tills, now, t)
         more = f" {got['rows']} of {got['rows'] + got['more']} rows shown." if got["more"] else ""
-        late = f" The return beside {rgc.g(got['looking'])} of them is added within 5 minutes." if got["looking"] else ""
+        late = f" The return beside {rgc.g(got['looking'])} of them is added within 5 minutes: reload the page then, before you check them." if got["looking"] else ""
         return f"The list is up to date: {rgc.pieces(got['pieces'])}.{more}{late}", "success"
 
     # ---- the scheduled pass ----------------------------------------------------------------------------------------
@@ -698,30 +701,29 @@ class Service:
         ago = (now - datetime.timedelta(seconds=LEFT_S)).strftime("%Y-%m-%d %H:%M:%S")
         open_, left, looking = self.together(
             lambda: door.rows(rgc.SHEET, ["name", "store", "workflow_state", "refreshed_on"], [["sent_at", "is", "not set"]], timeout=t.left()),
-            lambda: door.rows(rgc.SHEET, ["name", "pieces.name as row"], [["sent_at", "is", "set"], ["sent_at", "<", ago], [rgc.PIECE, "outcome", "is", "set"], [rgc.PIECE, "result", "is", "not set"]],
+            lambda: door.rows(rgc.SHEET, ["name", "store", "sent_at", "pieces.name as row"], [["sent_at", "is", "set"], [rgc.PIECE, "outcome", "is", "set"], [rgc.PIECE, "result", "is", "not set"]],
                               timeout=t.left()),
             lambda: {r["name"] for r in door.rows(rgc.SHEET, ["name", "pieces.name as row"], [["sent_at", "is", "not set"], [rgc.PIECE, "return_no", "=", rgc.LOOKING]], timeout=t.left())})
         night = now.replace(hour=NIGHT, minute=0, second=0, microsecond=0)
         due = night if now >= night else night - datetime.timedelta(days=1)
-        sold = set(tills["of"].values())
+        busy = {r["store"] for r in left}               # its next sheet waits for the drafts: a press is at work, or ``finish`` makes it
 
         def finish(name):
             sheet = door.doc(rgc.SHEET, name, timeout=t.left())
             company = next((w.get("company") for w in door.rows("Warehouse", ["name", "company"], [["name", "=", sheet["store"]]], timeout=t.left())), "")
             self.draft(door, sheet, company or "", t)
             again = next((s for s in open_ if s["store"] == sheet["store"]), None)
-            if again is None or again.get("workflow_state") in (None, "", rgc.OPEN):
-                self.refresh(door, sheet["store"], door.doc(rgc.SHEET, again["name"], timeout=t.left()) if again else None, tills, now, t)
+            one(again) if again else self.refresh(door, sheet["store"], None, tills, now, t)
 
         def one(s):
             sheet = door.doc(rgc.SHEET, s["name"], timeout=t.left())
             if not sheet.get("sent_at") and sheet.get("workflow_state") in (None, "", rgc.OPEN):     # else taken on since the list was read
                 self.refresh(door, s["store"], sheet, tills, now, t)
 
-        jobs = [("drafted", n, lambda n=n: finish(n)) for n in sorted({r["name"] for r in left})]
-        jobs += [("made", s, lambda s=s: self.refresh(door, s, None, tills, now, t)) for s in sorted(set(tills["stores"]) - {o["store"] for o in open_})]
+        jobs = [("drafted", n, lambda n=n: finish(n)) for n in sorted({r["name"] for r in left if str(r.get("sent_at"))[:19] < ago})]
+        jobs += [("made", s, lambda s=s: self.refresh(door, s, None, tills, now, t)) for s in sorted(set(tills["stores"]) - {o["store"] for o in open_} - busy)]
         jobs += [("refreshed", s["name"], lambda s=s: one(s)) for s in sorted(open_, key=lambda s: str(s.get("refreshed_on") or ""))
-                 if s["store"] not in sold and s.get("workflow_state") in (None, "", rgc.OPEN) and (s["name"] in looking or str(s.get("refreshed_on") or "")[:19] < due.strftime("%Y-%m-%d %H:%M:%S"))]
+                 if s["store"] not in tills["sells"] and s.get("workflow_state") in (None, "", rgc.OPEN) and (s["name"] in looking or str(s.get("refreshed_on") or "")[:19] < due.strftime("%Y-%m-%d %H:%M:%S"))]
         for kind, what, job in jobs:
             if self.clock() > stop:
                 out["later"] += 1

@@ -60,7 +60,7 @@ class Count(Case):
         self.shop.came_back(("JACKET", 3))
         self.run_pass()
         self.shop.person(ONE, ("JACKET", {**SHELF, "qty": 1}))
-        self.assertEqual(self.send(ONE), "1 stock entry drafted: 1 to Main store. 2 pieces are on your new sheet, Returns - DR 2.")
+        self.assertEqual(self.send(ONE), "1 stock entry drafted: 1 to Main store. Submit it to move the stock. 2 pieces are on your new sheet, Returns - DR 2.")
         return self.shop.drafts()[0]["name"]
 
     def test_holds_three_one_drafted_shows_two(self):
@@ -114,7 +114,7 @@ class Count(Case):
         self.shop.came_back(*((f"I{n:02d}", 1) for n in range(12)))
         self.run_pass()
         self.shop.person(ONE, *((f"I{n:02d}", SHELF if n < 8 else OFF) for n in range(10)))
-        self.assertEqual(self.send(ONE), "2 stock entries drafted: 8 to Main store and 2 written off. 2 pieces are on your new sheet, Returns - DR 2.")
+        self.assertEqual(self.send(ONE), "2 stock entries drafted: 8 to Main store and 2 written off. Submit them to move the stock. 2 pieces are on your new sheet, Returns - DR 2.")
         self.assertEqual(self.rows(TWO, "item"), [("I10",), ("I11",)])
 
     def test_one_with_a_finding_stays_when_one_is_moved_by_hand(self):
@@ -173,8 +173,36 @@ class Count(Case):
         d = self.three_with_one_drafted()
         self.shop.by_hand("JACKET", 3)
         self.refresh(TWO)
-        self.assertEqual(self.shop.sheet(TWO)["top_line"], f"Draft {d} asks for 1 Jacket and the store holds 0. Correct that line on the draft and save, then press Refresh list.")
+        self.assertEqual(self.shop.sheet(TWO)["top_line"], f"Draft {d} asks for 1 Jacket and the store holds none. Take that line off and save, or delete the draft if it has no other, then press Refresh list.")
         self.assertEqual(self.rows(TWO, "item"), [])
+
+
+    def test_a_piece_back_once_however_often_the_note_on_the_old_sheet_fails(self):
+        self.shop.came_back(("JACKET", 3))
+        self.run_pass()
+        self.shop.person(ONE, ("JACKET", {**OFF, "qty": 1}))
+        self.send(ONE)
+        self.shop.delete(self.shop.drafts()[0]["name"])
+
+        def no(what):
+            if what[:3] == ("update", rgc.SHEET, ONE):
+                raise app.TenantError("PUT -> TimeoutError")
+        self.shop.fail = no
+        for _ in range(3):
+            self.refresh(TWO)
+        self.assertEqual(sorted(self.rows(TWO, "qty", "finding"), key=str), [(1, "Damaged"), (2, None)])
+
+    def test_a_canceled_entry_of_another_store_is_not_read(self):
+        self.three_with_one_drafted()
+        self.refresh(TWO)
+        asked = [json.loads(c[2])[1] for c in self.shop.calls if c[:2] == ("rows", "Stock Entry") and '["docstatus", "=", 2]' in c[2]]
+        self.assertTrue(asked and all(["Stock Entry Detail", "s_warehouse", "=", BACK] in f for f in asked))
+
+    def test_a_returns_store_a_closed_till_once_sold_from(self):
+        self.shop.till("Old-1", BACK, disabled=1)
+        self.run_pass()
+        self.clock.on(days=1)
+        self.assertEqual(self.run_pass()["refreshed"], 1)
 
 
 class Names(Case):
@@ -206,7 +234,7 @@ class Names(Case):
         self.shop.lot("L1", "2026-12-01")
         self.shop.lot("L2", disabled=1)
         self.shop.came_back({"item": "PHONE", "qty": 2, "serial": "A1\nA2"}, {"item": "MILK", "qty": 3, "lot": "L1"}, {"item": "PUMP", "qty": 1, "serial": "P1", "lot": "L2"})
-        self.assertEqual(self.named("qty", "serial_or_lot", "return_no"), [("MILK", 3, "L1 (Expired)", "R-001"), ("PHONE", 1, "A1", "R-001"), ("PHONE", 1, "A2", "R-001"), ("PUMP", 1, "P1 · L2 (Recalled)", "R-001")])
+        self.assertEqual(self.named("qty", "serial_or_lot", "return_no"), [("MILK", 3, "Expired · L1", "R-001"), ("PHONE", 1, "A1", "R-001"), ("PHONE", 1, "A2", "R-001"), ("PUMP", 1, "Recalled · P1 · L2", "R-001")])
 
     def test_a_line_with_only_a_bundle(self):
         self.shop.stock("PHONE", 1, serial="A1")
@@ -220,6 +248,23 @@ class Names(Case):
         self.shop.stock("CHEESE", 0.005)
         self.assertEqual(self.named("qty", "return_no"), [("CHEESE", 0.35, "R-001")])
         self.assertEqual(self.refresh(ONE), "The list is up to date: 1 piece.")
+
+    def test_three_rounded_weights_and_what_an_earlier_one_left(self):
+        for _ in range(3):
+            self.shop.came_back(("CHEESE", 0.345))
+        self.shop.stock("CHEESE", 0.015)
+        self.assertEqual(sorted(self.named("qty", "return_no")), [("CHEESE", 0.345, "R-002"), ("CHEESE", 0.345, "R-003"), ("CHEESE", 0.36, "R-001")])
+        self.setUp()
+        self.shop.came_back(("CHEESE", 0.344), on="2026-12-20")     # posted as 0.34, and sent on
+        self.shop.stock("CHEESE", -0.004)
+        self.run_pass()
+        self.shop.person(ONE, ("CHEESE", OFF))
+        self.send(ONE)
+        self.shop.submit()
+        self.shop.came_back(("CHEESE", 0.345))
+        self.shop.stock("CHEESE", 0.005)
+        self.refresh(TWO)
+        self.assertEqual(self.rows(TWO, "qty", "return_no"), [(0.35, "R-002")])
 
     def test_a_set_that_went_back_on_the_shelf_names_nothing_here(self):
         self.shop.came_back({"item": "SET", "qty": 1, "parts": [{"item": "BODY", "qty": 1}]}, stock=False)
@@ -279,15 +324,47 @@ class Late(Case):
         self.shop.came_back(("CUP", 1), ("LAMP", 2), ("FAN", 1), reason="FAULT")
         self.shop.stock("OLD", 1)
         self.slow()
-        self.assertEqual(self.refresh(ONE), "The list is up to date: 5 pieces. The return beside 5 of them is added within 5 minutes.")
+        self.assertEqual(self.refresh(ONE), "The list is up to date: 5 pieces. The return beside 5 of them is added within 5 minutes: reload the page then, before you check them.")
         self.shop.person(ONE, ("LAMP", {**OFF, "qty": 1}))          # worked on before its return is there
-        self.assertEqual(self.refresh(ONE), "The list is up to date: 5 pieces. The return beside 5 of them is added within 5 minutes.")
+        self.assertEqual(self.refresh(ONE), "The list is up to date: 5 pieces. The return beside 5 of them is added within 5 minutes: reload the page then, before you check them.")
         self.slow(False)
         self.assertEqual(self.run_pass()["refreshed"], 1)
         self.assertEqual(sorted(self.rows(ONE, "item", "qty", "return_no", "reason", "outcome"), key=str), sorted([
             ("CUP", 1, "R-001", "Does not work", None), ("FAN", 1, "R-001", "Does not work", None), ("LAMP", 1, "R-001", "Does not work", "Write off"), ("LAMP", 1, "R-001", "Does not work", None),
             ("OLD", 1, "Came in another way, before 24 Dec 2026", None, None)], key=str))
         self.assertEqual(self.run_pass()["refreshed"], 0)
+
+    def test_a_row_worked_on_too_soon_takes_each_of_its_returns(self):
+        self.run_pass()
+        self.shop.came_back(("CUP", 1), on="2026-12-22", reason="SIZE")
+        self.shop.came_back(("CUP", 1), reason="FAULT")
+        self.slow()
+        self.refresh(ONE)
+        self.shop.person(ONE, ("CUP", {"finding": "Opened"}))
+        self.slow(False)
+        self.run_pass()
+        self.assertEqual(sorted(self.rows(ONE, "qty", "return_no", "reason", "finding")), [(1, "R-001", "Wrong size", "Opened"), (1, "R-002", "Does not work", "Opened")])
+
+    def test_a_late_return_does_not_join_goods_that_came_another_way(self):
+        self.shop.stock("CUP", 1)
+        self.run_pass()
+        self.clock.on(days=1)
+        self.shop.came_back(("CUP", 1), on="2026-12-25", reason="SIZE")
+        self.slow()
+        self.refresh(ONE)
+        self.slow(False)
+        self.run_pass()
+        self.assertEqual(sorted(self.rows(ONE, "qty", "return_no")), [(1, "Came in another way, before 24 Dec 2026"), (1, "R-001")])
+
+    def test_sent_on_before_its_return_was_found(self):
+        self.run_pass()
+        self.shop.came_back(("CUP", 1))
+        self.slow()
+        self.refresh(ONE)
+        self.shop.person(ONE, ("CUP", OFF))
+        self.send(ONE)
+        self.assertEqual(self.rows(ONE, "return_no", "result"), [(None, "Drafted")])
+        self.assertNotIn("5 minutes", self.shop.drafts()[0]["remarks"])
 
     def test_a_refusal_is_no_delay(self):
         self.run_pass()
@@ -360,7 +437,7 @@ class Sending(Case):
             return got
         self.shop.insert = lost
         self.assertEqual(self.send(ONE), app.FOLLOWS)
-        self.assertEqual((self.rows(ONE, "result"), self.qty(TWO)), ([("Drafted",), (None,)], 0))
+        self.assertEqual((self.rows(ONE, "result"), len(self.shop.t[rgc.SHEET])), ([("Drafted",), (None,)], 1))
         self.shop.insert = real
         self.assertEqual(self.run_pass()["drafted"], 0)             # 30 seconds after: the press's own
         self.clock.on(minutes=11)
@@ -396,9 +473,11 @@ class Sending(Case):
                 raise app.TenantError("POST Stock Entry -> TimeoutError")
         self.shop.fail = down
         self.assertEqual(self.send(ONE), app.FOLLOWS)
+        self.assertEqual((self.shop.drafts(), self.run_pass()["made"]), ([], 0))
+        self.clock.on(minutes=11)
+        self.run_pass()                                             # the site is still down for stock entries: the store has its list all the same
         self.assertEqual((self.shop.drafts(), self.qty(self.one_open())), ([], 0))
         self.shop.fail = None
-        self.clock.on(minutes=11)
         self.run_pass()
         self.assertEqual((len(self.shop.drafts()), self.qty(self.one_open())), (2, 0))
 
@@ -432,8 +511,9 @@ class Sending(Case):
         self.assertEqual(self.rows(ONE, "item", "result"), [("CUP", "Drafted"), ("LAMP", "Not moved")])
         self.refresh(TWO)
         self.assertEqual(self.qty(TWO), 1)
-        self.shop.person(TWO, ("LAMP", OFF))                        # put right: the same piece goes on
-        self.assertEqual(self.send(TWO), "1 stock entry drafted: 1 written off. 0 pieces are on your new sheet, Returns - DR 3.")
+        self.shop.person(TWO, ("LAMP", OFF))                        # put right: the same piece goes on, and its old words go
+        self.assertEqual(self.send(TWO), "1 stock entry drafted: 1 written off. Submit it to move the stock. Your new sheet, Returns - DR 3, is empty.")
+        self.assertEqual(self.rows(TWO, "result", "not_moved_because"), [("Drafted", None)])
 
     def test_a_long_refusal_is_cut_to_the_answer(self):
         self.assertTrue(self.refused("word " * 200).endswith("… Its 1 piece is on your new sheet, Returns - DR 2."))
@@ -455,6 +535,75 @@ class Sending(Case):
         self.assertIn("1 to Repairs", self.send(TWO))
         self.shop.person(THREE, ("OLD", SHELF))                     # no return named, and two selling stores name this one
         self.assertEqual(self.send(THREE), "Row 1: pick the store it goes to.")
+
+    def test_a_piece_that_comes_back_forgets_where_it_was_going(self):
+        self.shop.came_back(("PHONE", 1))
+        self.run_pass()
+        self.shop.person(ONE, ("PHONE", SHELF))
+        self.send(ONE)
+        self.shop.delete(self.shop.drafts()[0]["name"])
+        self.refresh(TWO)
+        self.assertEqual(self.rows(TWO, "outcome", "goes_to", "return_no"), [(None, None, "R-001")])
+        self.shop.person(TWO, ("PHONE", {"outcome": rgc.REPAIR, "finding": "Faulty"}))
+        self.assertEqual(self.send(TWO), "Row 1: pick the store it goes to.")
+
+    def test_what_was_typed_on_a_row_nobody_decided_is_on_the_next_sheet(self):
+        self.two()
+        self.shop.came_back(("FAN", 1), reason="SIZE")
+        self.refresh(ONE)
+        self.shop.person(ONE, ("FAN", {"finding": "Opened", "note": "ask the vendor"}))
+        self.send(ONE)
+        self.assertEqual(self.rows(TWO, "item", "finding", "note", "reason"), [("FAN", "Opened", "ask the vendor", "Wrong size")])
+
+    def test_a_like_piece_and_its_note_stay_while_a_draft_is_late(self):
+        """The site made the write-off and its answer was lost: counted once as a draft and once as a row with no Result, it would take the other
+        jacket off a sheet made now."""
+        self.shop.came_back(("JACKET", 2), reason="FAULT")
+        self.run_pass()
+        self.shop.person(ONE, ("JACKET", {**OFF, "qty": 1}))
+        self.refresh(ONE)
+        self.shop.person(ONE, ("JACKET", {"note": "box torn, ask the buyer"}))
+        real = self.shop.insert
+
+        def lost(doctype, body, timeout=None):
+            got = real(doctype, body, timeout)
+            if doctype == "Stock Entry":
+                raise app.TenantError("POST Stock Entry -> TimeoutError")
+            return got
+        self.shop.insert = lost
+        self.assertEqual(self.send(ONE), app.FOLLOWS)
+        self.shop.insert = real
+        self.assertEqual(self.run_pass()["made"], 0)
+        self.clock.on(minutes=11)
+        self.run_pass()
+        self.assertEqual((self.rows(TWO, "item", "qty", "note"), len(self.shop.drafts())), ([("JACKET", 1, "box torn, ask the buyer")], 1))
+
+    def test_a_second_sheet_while_the_first_ones_draft_is_late(self):
+        self.shop.came_back(("CUP", 2))
+        self.run_pass()
+        self.shop.person(ONE, ("CUP", {**SHELF, "qty": 1}))
+
+        def down(what):
+            if what[:2] == ("insert", "Stock Entry"):
+                raise app.TenantError("timeout")
+        self.shop.fail = down
+        self.send(ONE)
+        self.clock.on(minutes=11)
+        self.run_pass()
+        self.shop.fail = None
+        two = self.one_open()
+        self.assertEqual(self.qty(two), 1)
+        self.shop.person(two, ("CUP", {**SHELF, "qty": 2}))
+        self.assertIn("you picked 2 and only 1 is free to send. Lower to 1", self.send(two))
+
+    def test_the_store_picked_last_of_two(self):
+        for n, to in enumerate((FIX, OUTBOUND, None), 1):
+            self.shop.came_back(("FAN", 1))
+            self.run_pass()
+            self.refresh(f"{BACK} {n}")
+            self.shop.person(f"{BACK} {n}", ("FAN", {"outcome": rgc.REPAIR, "finding": "Faulty", "goes_to": to}))
+            said = self.send(f"{BACK} {n}")
+        self.assertIn("1 to Supplier returns", said)
 
     def test_a_piece_with_no_return_goes_to_the_one_selling_store(self):
         self.shop.stock("OLD", 1)
@@ -483,7 +632,7 @@ class RetailersSteps(Case):
         self.clock.on(days=1)
         self.assertEqual(self.run_pass(), {"drafted": 0, "made": 0, "refreshed": 0, "later": 0, "failed": 0})
         self.assertEqual(json.dumps(self.shop.sheet(ONE), sort_keys=True), was)
-        self.assertEqual(self.send(ONE), "2 stock entries drafted: 1 to Main store and 1 written off. 2 pieces are on your new sheet, Returns - DR 2.")
+        self.assertEqual(self.send(ONE), "2 stock entries drafted: 1 to Main store and 1 written off. Submit them to move the stock. 2 pieces are on your new sheet, Returns - DR 2.")
         self.shop.step(ONE, "Filed", "Stock Manager")
         self.clock.on(minutes=20)
         self.assertEqual(self.run_pass()["made"], 0)
@@ -657,6 +806,35 @@ class Arrives(Case):
             raise app.TenantError("no", 403)
         self.shop.fail = refuse
         self.assertIn("app's user and its role", call("/rgc/send", b"x")[1]["message"]["body"])
+
+
+class Wire(unittest.TestCase):
+    """The calls themselves, as they leave for the site: the stand-in takes the service's place for them everywhere else."""
+
+    def setUp(self):
+        self.door, self.sent = app.Tenant("https://shop.example", "k", "s"), []
+
+        def sent(method, url, what, body, ctype, timeout):
+            self.sent.append((method, url, json.loads(body) if body else None))
+            return {"data": [], "message": [{"batch_no": "L1", "qty": 1}]}
+        self.door._open = sent
+
+    def test_the_lot_read_asks_for_expired_and_recalled_lots_too(self):
+        self.assertEqual(self.door.lots(BACK), [{"batch_no": "L1", "qty": 1}])
+        self.assertEqual(self.sent, [("POST", "https://shop.example/api/method/ivendnext_mpos.api.v1.get_batch_qty", {"warehouse": BACK, "for_stock_levels": 1})])
+
+    def test_a_tables_rows_are_read_through_their_record_and_all_of_them(self):
+        self.door.rows("POS Invoice Item", ["name"], [["item_code", "in", ["CUP"]]], parent="POS Invoice")
+        self.assertIn("parent=POS+Invoice", self.sent[0][1])
+        self.assertIn("limit_page_length=0", self.sent[0][1])
+
+    def test_the_sites_words_on_a_refusal(self):
+        import io
+        import urllib.error
+        body = json.dumps({"exc_type": "ValidationError", "_server_messages": json.dumps([json.dumps({"message": "Set an <b>Expense Account</b>."})])}).encode()
+        kind, words = app._said(urllib.error.HTTPError("u", 417, "", {}, io.BytesIO(body)))
+        self.assertEqual((kind, rgc.plain(words)), ("ValidationError", "Set an Expense Account."))
+        self.assertEqual(app._said(urllib.error.HTTPError("u", 502, "", {}, io.BytesIO(b"<html>"))), ("", ""))
 
 
 class Pass(Case):

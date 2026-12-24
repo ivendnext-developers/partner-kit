@@ -35,8 +35,9 @@ TRANSFER, OFF = "Material Transfer", "Write-off (damaged)"      # the stock entr
 PLACES = 6
 CRUMB = 0.01                        # a weight the site rounded as it posted: 0.345 kg came back and the store holds 0.35
 SITS = {"item", "item_name", "qty", "uom", "serial_or_lot", "reason", "return_no", "here_since", "till_line", "serial_no", "lot", "home_store"}
-TYPED = {"finding", "note", "goes_to"}                          # what a person typed that travels with a piece not sent on
-ROW = (*sorted(SITS), "outcome", *sorted(TYPED), "result", "draft", "not_moved_because", "settled")
+TYPED = {"finding", "note"}                                     # what a person typed that travels with a piece not sent on: never where
+                                                                # it was going, or another outcome would send it there
+ROW = (*sorted(SITS), "outcome", *sorted(TYPED), "goes_to", "result", "draft", "not_moved_because", "settled")
 
 
 def use_prefix(prefix: str) -> None:
@@ -207,26 +208,32 @@ def name(rows: list, missing: dict, units: dict | None, items: dict, lots: dict,
     here_since, reason, home_store, qty}]}, what was sent on or is listed already taken off), and the rest as goods that came in
     another way. An untouched row of the same return takes the pieces in. ``units`` None: they were not read in time (``LOOKING``)."""
     rows, late, units = [dict(r) for r in rows], units is None, units or {}
-    for r in rows:                      # a row somebody worked on before its return was found
-        if looking(r) and not late:
-            u = next((u for u in units.get(key(r), []) if num(u["qty"]) >= num(r.get("qty"))), None)
-            r.update({f: u.get(f) or "" for f in ("till_line", "return_no", "here_since", "reason", "home_store")} if u else {"return_no": OTHER_WAY.format(day_words(today))})
-            if u:
-                u["qty"] = num(u["qty"] - num(r.get("qty")))
-    for k, want in sorted(missing.items()):
-        item = items.get(k[0]) or {}
-        found = []
+
+    def found(k: tuple, want: float) -> list:
+        out = []
         for u in units.get(k, []):
             n = min(want, num(u["qty"]))
-            if n > 0:
-                found.append({**{f: u.get(f) or "" for f in ("till_line", "return_no", "here_since", "reason", "home_store")}, "qty": n})
-                want = num(want - n)
-        if found and want < CRUMB:
-            found[-1]["qty"] = num(found[-1]["qty"] + want)
+            if n > 0 and num(u["qty"]) >= CRUMB:            # less is what a rounded weight left of an earlier return
+                out.append({**{f: u.get(f) or "" for f in ("till_line", "return_no", "here_since", "reason", "home_store")}, "qty": n})
+                u["qty"], want = num(u["qty"] - n), num(want - n)
+        if out and want < CRUMB * len(out):
+            out[-1]["qty"] = num(out[-1]["qty"] + want)
         elif want > 0:
-            found.append({"till_line": "", "return_no": EMPTIES if item.get("container") else LOOKING if late else OTHER_WAY.format(day_words(today)), "qty": want})
-        for f in found:
-            same = next((r for r in rows if key(r) == k and text(r.get("till_line")) == f["till_line"] and not touched(r)), None)
+            out.append({"till_line": "", "return_no": EMPTIES if (items.get(k[0]) or {}).get("container") else LOOKING if late else OTHER_WAY.format(day_words(today)), "qty": want})
+        return out
+
+    for r in [r for r in rows if looking(r) and not late]:      # somebody worked on it before its returns were found: a row for each
+        first, *more = found(key(r), num(r.get("qty")))
+        r.update(first)
+        rows += [{**{f: v for f, v in r.items() if f != "name"}, **f} for f in more]
+    for k, want in sorted(missing.items()):
+        item = items.get(k[0]) or {}
+        mine = [r for r in rows if key(r) == k]
+        if mine and want < CRUMB:
+            mine[0]["qty"] = num(num(mine[0].get("qty")) + want)
+            continue
+        for f in found(k, want):
+            same = next((r for r in rows if key(r) == k and (text(r.get("till_line")), r.get("return_no")) == (f["till_line"], f["return_no"]) and not touched(r)), None)
             if same:
                 same["qty"] = num(num(same.get("qty")) + f["qty"])
             else:
@@ -237,9 +244,10 @@ def name(rows: list, missing: dict, units: dict | None, items: dict, lots: dict,
 
 
 def lot_words(r: dict, lots: dict) -> str:
+    """The mark comes first: the column cuts a long number."""
     lot = text(r.get("lot"))
-    said = {"recalled": " (Recalled)", "expired": " (Expired)"}.get((lots.get(lot) or {}).get("is") or "", "")
-    return " · ".join(x for x in (text(r.get("serial_no")), lot + said if lot else "") if x)
+    said = {"recalled": "Recalled", "expired": "Expired"}.get((lots.get(lot) or {}).get("is") or "", "")
+    return " · ".join(x for x in (said, text(r.get("serial_no")), lot) if x)
 
 
 def listed(rows: list) -> tuple[list, int]:
@@ -262,10 +270,9 @@ def top_line(shown: int, more: int, held: dict, drafts: list, items: dict, cashi
         if total > has:
             what = (items.get(k[0]) or {}).get("item_name") or k[0]
             who = sorted(by)
-            said.append(f"Draft {who[0]} asks for {g(total)} {what} and the store holds {g(has)}. Correct that line on the draft and save, then press "
-                        "Refresh list." if len(who) == 1 else
-                        f"Drafts {names(who)} ask for {g(total)} {what} together and the store holds {g(has)}. Correct one of them and save, then "
-                        "press Refresh list.")
+            asks = f"Draft {who[0]} asks for {g(total)} {what}" if len(who) == 1 else f"Drafts {names(who)} ask for {g(total)} {what} together"
+            put = "Correct that line on the draft and save" if has else "Take that line off and save, or delete the draft if it has no other"
+            said.append(f"{asks} and the store holds {g(has) if has else 'none'}. {put}, then press Refresh list.")
     if cashier_picks:
         said.append("Only returns the cashier marks Not for sale come here. To check every return, tick Every return starts as Not for sale on the "
                     "till's POS Profile.")
@@ -284,6 +291,8 @@ def with_stores(rows: list, last: dict, shelf: str) -> list:
     out = []
     for r in rows:
         r, o = dict(r), text(r.get("outcome"))
+        if o and looking(r):
+            r["return_no"] = None           # it goes before its return was found: a promise is no return
         if o == WRITE_OFF:
             r["goes_to"] = None
         elif o and not text(r.get("goes_to")):
@@ -358,7 +367,9 @@ def sent_words(done: list, refused: list, titles: dict, new: str, there: float) 
     n = len(done)
     head = f"{'1 stock entry' if n == 1 else f'{n} stock entries'} drafted"
     if not refused:
-        return f"{head}: {names([where(*d) for d in done], 4)}. {pieces(there)} {'is' if there == 1 else 'are'} on your new sheet, {new}."
+        rest = f"{pieces(there)} {'is' if there == 1 else 'are'} on your new sheet, {new}." if there else f"Your new sheet, {new}, is empty."
+        said, submit = f"{head}: {names([where(*d) for d in done], 4)}. {{}}{rest}", f"Submit {'it' if n == 1 else 'them'} to move the stock. "
+        return said.format(submit if len(said) - 2 + len(submit) <= 280 else "")
     to, qty, words = refused[0]
     what = f"The one to {titles.get(to) or to}" if to else "The write-off"
     also = f" So {'was' if len(refused) == 2 else 'were'} {len(refused) - 1} more." if len(refused) > 1 else ""

@@ -395,5 +395,11 @@
    "app": "ivendnext_rnt",
    "title": "Tool rental"
   }
+ ],
+ "s88_returned_goods": [
+  {
+   "app": "ivendnext_rgc",
+   "title": "Returned goods check"
+  }
  ]
 }
