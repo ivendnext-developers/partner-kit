@@ -33,7 +33,7 @@ The page is the contract; this recipe is the order to build it in.
      - `<PREFIX> Payer`, each linked to the payer's Customer record: the door books what the payer owes against it;
      - `<PREFIX> Plan`: the co-pay rules, a price list, a formulary, a monthly allowance per customer;
      - `<PREFIX> Formulary`: rows by item or item group (covered, extra-item pay a unit, most units on a sale: count the item over all the sale's lines, because the till makes a line for each lot);
-     - `<PREFIX> Member`: a customer's policy, member number and card serial;
+     - `<PREFIX> Member`: a customer's policy, member number and card serial. To let an administrator load a list of hundreds with Data Import, add a property setter `allow_import` = 1 on it, and in `role_rights` a role of its own with `read`, `write`, `create` and `import` on it and `select` on Customer. Do not write `allow_import` and `import` on the record type itself: a fresh install takes that, but a site's update leaves `allow_import` out and then stops at the right. A `unique_across` save rule on the customer, within the plan, the member number and *Valid from*, keeps a list loaded twice from enrolling anyone twice. Give the rule's field `search_index`: the site refuses such a rule on a list of more than 10,000 records with no index;
    - **the records your service writes:** `<PREFIX> Claim`, named by its claim reference (`autoname:
      field:claim_ref`), so a sale is never claimed twice; `<PREFIX> Claim Batch` (the claims file);
      `<PREFIX> Remittance`, entered by the clerk and matched by your service;
@@ -77,7 +77,7 @@ The page is the contract; this recipe is the order to build it in.
    - Answer every `line_id` asked exactly once. Each line's two shares add up to its `amount_minor`, and the totals add up to `total_minor`. Your share is never more than the sale's rounded total.
    - Keep `claim_ref` the same on every ask for one `sale_ref`.
    - Answer one of three: `cover`; `refuse` (a line not sellable on this cover, with its reason and message); or `no_cover`.
-   - **Split the sale, never re-price it** (`copay.py`): spread your share over the covered lines to the minor unit.
+   - **Split the sale, never re-price it** (`copay.py`): spread your share over the covered lines to the minor unit. When rounding leaves a unit over, give it to a line that has room: one unit more than a line costs, and the till refuses the whole answer.
    - A line that your plan's list does not carry, or carries at zero, is the customer's in full, on the same sale. The door takes either answer for such a line: `refuse`, or `cover` with the line `covered: false`, its reason (`not_on_list`, `zero_on_list`) and a payer share of 0. This sample answers the second, so one prescription stays one sale. (A sale with no line on the list pays nothing: answer `no_cover`.)
    - On a `cover`, the till shows totals. The plan's payment line shows your share. The rest (the co-pay and any line off the list) stays as the customer's balance on the same sale. From POS build 2.1.0.749, the cashier reads your `message` for a line you leave uncovered, under your payment line on the split. Before that build, no screen names the line.
    - Judge coverage by **reading your list itself**, never from `rate_minor`. For a line that the list does not carry, the till keeps the price it would otherwise give: the customer's default list, else the store's.
