@@ -7,7 +7,7 @@ function El(tag, id) {
   return { tag, id, hidden: false, children: [], className: "", dir: "", type: "", value: "", disabled: false, attrs: {}, handlers: {}, _text: "",
     get textContent() { return this._text + this.children.map((c) => c.textContent).join(""); }, set textContent(v) { this._text = String(v); this.children = []; },
     appendChild(c) { this.children.push(c); return c; }, addEventListener(k, f) { (this.handlers[k] = this.handlers[k] || []).push(f); }, setAttribute(k, v) { this.attrs[k] = v; },
-    focus() {}, select() {}, querySelector() { return $("find-button"); }, fire(k, ev) { (this.handlers[k] || []).forEach((f) => f(ev || { preventDefault() {} })); } };
+    focus() {}, select() { this.chosen = this.value; }, querySelector() { return $("find-button"); }, fire(k, ev) { (this.handlers[k] || []).forEach((f) => f(ev || { preventDefault() {} })); } };
 }
 const $ = (id) => els[id] || (els[id] = El("div", id));
 ["note", "deal", "wait", "ready", "pick", "model", "grades", "worth"].forEach((id) => { $(id).hidden = true; });
@@ -35,7 +35,7 @@ function seen() {
   await settle();
   const after = [seen()];
   for (const s of opts.steps || []) {
-    if (s.scan != null) { $("serial").value = s.scan; $("scan").fire("submit"); }
+    if (s.scan != null) { const b = $("serial"); b.value = b.chosen === b.value ? s.scan : b.value + s.scan; b.chosen = null; $("scan").fire("submit"); }       // as a scanner types: over what is chosen, else after it
     if (s.find != null) { $("find").value = s.find; $("find").fire("input"); }
     if (s.model != null) $("models").children[s.model].fire("click");
     if (s.grade != null) $("grade-list").children[s.grade].fire("click");

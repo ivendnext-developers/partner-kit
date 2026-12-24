@@ -73,7 +73,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([n for n in names if n not in words or "TRD" in words[n]], [])
 
     def test_the_description_says_what_leaves(self):
-        for word in ("the customer's id", "the cashier's sign-in name", "the balance of any gift card", "cancel stock entries", "reads no customer"):
+        for word in ("the customer's id", "the cashier's sign-in name", "the till's own number for it", "sign-in name of whoever approved each", "sign-in name of whoever presses it", "Payment Templates", "whether a sale has used that card and which",
+                     "the last week's returned sales", "serial number's record", "the balance of any gift card", "cancel stock entries", "reads no customer"):
             self.assertIn(word, M["description"])
 
 

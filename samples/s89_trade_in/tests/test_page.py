@@ -63,14 +63,27 @@ class PageTest(unittest.TestCase):
         self.assertEqual((out["after"][6]["on"], out["after"][7]["on"]), (["wait"], ["ready"]))
 
     def test_a_step_of_the_retailers_own_is_named(self):
-        out = page([*self.TO_VALUE, {"take": 1}], answers={"scan": [FOUND], "take": [dict(WAITING, at_step="Area manager checked")]})
-        self.assertEqual(out["after"][-1]["title"], "Waiting at the step Area manager checked")
+        out = page([*self.TO_VALUE, {"take": 1}], answers={"scan": [FOUND], "take": [dict(WAITING, at_step="Approved", own_step=1)]})
+        self.assertEqual(out["after"][-1]["title"], "Waiting at the step Approved")
 
     def test_cancel_and_a_refusal_go_back_to_the_scan(self):
         out = page([*self.TO_VALUE, {"take": 1}, {"press": "cancel"}], answers={"scan": [FOUND], "take": [WAITING], "cancel": [{"state": "ended", "why": "Cancelled. Hand the device back."}]})
         self.assertEqual((out["after"][-1]["on"], out["after"][-1]["note"]), (["scan"], "Cancelled. Hand the device back."))
         out = page([{"scan": "IMEI1"}], answers={"scan": [{"state": "no", "why": "In stock."}]})
         self.assertEqual((out["after"][-1]["on"], out["after"][-1]["note"]), (["scan"], "In stock."))
+
+    def test_the_next_scan_takes_the_place_of_the_one_refused(self):
+        for no in ({"state": "no", "why": "In stock."}, {"state": "ended", "why": "Not approved."}):
+            out = page([{"scan": "IMEI1"}, {"scan": "IMEI2"}], answers={"scan": [no, FOUND]})
+            self.assertEqual([s["serial"] for s in out["sent"][1:]], ["IMEI1", "IMEI2"])
+
+    def test_the_wrong_device_scanned_goes_back_to_the_scan(self):
+        out = page([*self.TO_VALUE, {"press": "again"}, {"scan": "IMEI2"}], answers={"scan": [FOUND, FOUND]})
+        self.assertEqual((out["after"][5]["on"], out["sent"][2]["serial"]), (["scan"], "IMEI2"))
+
+    def test_a_credit_that_takes_long_says_what_to_do(self):
+        out = page([*self.TO_VALUE, {"take": 1}], answers={"scan": [FOUND], "take": [dict(WAITING, state="working")]})
+        self.assertIn("scan the device: the credit's number shows then. Keep the device.", out["after"][-1]["what"])
 
     def test_a_number_that_is_not_on_the_sale_says_write_it_down(self):
         out = page([{"scan": "IMEI1"}], answers={"scan": [dict(READY, on_sale=False)]})

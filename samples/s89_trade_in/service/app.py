@@ -87,7 +87,7 @@ STALE_KIND = "TimestampMismatchError"
 TAKEN_KINDS = ("UniqueValidationError", "DuplicateEntryError")
 NO_STEP = ("WorkflowTransitionError", "WorkflowPermissionError", "WorkflowStateError")
 FIELDS = ["name", "store", "serial", "item", "stock_item", "own_item", "grade", "list_value", "agreed_value", "currency", "location", "needs_manager", "workflow_state", "finished_as",
-          "cancelled", "stock_receipt", "card_number", "sale_ref", "open_serial", "touched", "problem", "creation", "modified", "modified_by"]
+          "cancelled", "approved_by", "stock_receipt", "card_number", "sale_ref", "open_serial", "touched", "problem", "creation", "modified", "modified_by"]
 ITEM = ["name", "item_name", "disabled", "end_of_life", "is_stock_item", "has_serial_no", "valuation_method", "use_serial_no_wise_valuation"]
 CARD_ITEM = ["name", "item_name", "disabled", "custom_is_gift_card", "custom_allow_multiple_redemptions", "custom_expiry_days", "custom_recharge", "custom_cashback", "custom_use_as_store_credit"]
 
@@ -98,18 +98,21 @@ LATE = "This page has been open for a while. Close it, press Trade-in again and 
 UNKNOWN = "Close this page and press Trade-in again. If this stays, ask whoever looks after iVendNext to check the app."
 UNREACHABLE = "Trade-in can't be taken in right now. Try again in a minute."
 BAD_SERIAL = "Scan or type one device's number: letters and digits, at least three."
-NOT_LISTED = "This model is not on your trade-in price list."
+NOT_LISTED = "This model is not on your trade-in price list. Ask the buying team, or hand the device back."
 NO_MODELS = "No model on your trade-in price list can be taken in. Ask the buying team."
-OTHER_STORE = "Another store has started a trade-in for this device."
+OTHER_STORE = "Another store has started a trade-in for this device. Ask a manager at that store to drop it."
 IN_STOCK = "Your stock shows this device in {0}. Check the number, or ask a manager."
 BEING_UNDONE = "The trade-in of this device is being undone. Scan it again in a minute."
+BEING_CANCELLED = "The earlier trade-in for this device is being cancelled. Scan it again in a minute."
 STUCK_CANCELLED = "The earlier trade-in for this device is still at {0}. Ask a manager to drop it."
 NO_GRADE = "This condition has no value on the price list any more. Scan the device again."
 BAD_VALUE = "Type a value above 0{0}."
 HAND_BACK = "Not approved. Hand the device back."
 CANCELLED = "Cancelled. Hand the device back."
-NOT_FINISHED = "The press did not finish, so nothing was taken in."
-NOT_BOOKED = "The stock receipt was not booked, so nothing was taken in."
+NOT_FINISHED = "The last try did not finish, so nothing was taken in. Scan the device again."
+NOT_BOOKED = "The stock receipt was not booked."
+TRY_OR_BACK = "Not taken in: {0} Scan the device again, or hand it back."
+TWO_COMPANIES = "Stores of {0} name a Trade-in location. A credit can be spent at every store, so keep trade-ins to the stores of one company."
 USED = "A sale has used this credit."
 MOVED = "The device is no longer in the trade-in location."
 RACED = "A sale used this credit while it was being undone. Check the card's balance with the customer."
@@ -346,8 +349,7 @@ class Service:
         why = why or trd.location_problem(shop, location, {r["warehouse"] for r in sells})
         if not why and not offered & {m["name"] for m in methods}:
             why = "its till offers no gift card payment"
-        if why:
-            print(json.dumps({"not_set_up": why[:200]}), flush=True)
+        if why:                                           # which it is, *Check setup* says on the retailer's own site
             raise _Answer("no", NOT_SET_UP)
         return {"card_item": item["name"], "location": place, "limit": shop.get(trd.LIMIT), "account": account, "currency": firm.get("default_currency") or "", "company": company, "store": store}
 
@@ -406,9 +408,13 @@ class Service:
                 return t
         return next((t for t in found if t["name"] in today and t.get("store") == store), None)
 
-    def device(self, door, serial: str) -> tuple[list[dict], bool]:
+    def first_look(self, door, sale: dict, serial: str) -> list:
+        """What every scan and every press reads first: the store's setup, its own trade-in of the device, the serial's record."""
+        return together(lambda: self.setup(door, sale["store"], sale["pos_profile"], sale["company"]), lambda: self.mine(door, serial, sale["store"]),
+                        lambda: self.one(door, "Serial No", serial, ["name", "item_code", "warehouse"]))
+
+    def device(self, door, known: dict | None) -> tuple[list[dict], bool]:
         """(the price rows it may be taken in on, whether iVendNext knows it), or the refusal in words."""
-        known = self.one(door, "Serial No", serial, ["name", "item_code", "warehouse"])
         if known and known.get("warehouse"):
             raise _Answer("no", IN_STOCK.format(known["warehouse"]))
         rows = self.models(door, (known or {}).get("item_code") or "")
@@ -430,10 +436,10 @@ class Service:
         serial = trd.serial_of(body.get("serial"))
         if not serial:
             raise _Answer("no", BAD_SERIAL)
-        setup, mine = together(lambda: self.setup(door, sale["store"], sale["pos_profile"], sale["company"]), lambda: self.mine(door, serial, sale["store"]))
+        setup, mine, known = self.first_look(door, sale, serial)
         if mine:
             return self.go_on(door, sale, mine, now_on, setup)
-        rows, known = self.device(door, serial)
+        rows, known = self.device(door, known)
         return {"state": "value", "serial": serial, "known": known, "currency": setup["currency"], "decimals": trd.decimals(setup["currency"]),
                 "models": [{"row": r["name"], "model": r["model"], "grades": trd.grades(r)} for r in rows]}
 
@@ -441,10 +447,10 @@ class Service:
         serial = trd.serial_of(body.get("serial"))
         if not serial:
             raise _Answer("no", BAD_SERIAL)
-        setup, mine = together(lambda: self.setup(door, sale["store"], sale["pos_profile"], sale["company"]), lambda: self.mine(door, serial, sale["store"]))
+        setup, mine, known = self.first_look(door, sale, serial)
         if mine:                                          # a second press, or the first one's answer was lost
             return self.go_on(door, sale, mine, now_on, setup)
-        rows, known = self.device(door, serial)
+        rows, known = self.device(door, known)
         row = next((r for r in rows if r["name"] == body.get("row")), None)
         on_list = trd.listed(row, body.get("grade")) if row else 0
         if not on_list:
@@ -476,7 +482,7 @@ class Service:
     def cancel(self, door, sale: dict, body: dict, now_on: tuple) -> dict:
         for _ in range(3):                                # a manager's Approve may land in between: the cashier's word still counts
             t = self.its(door, sale, body)
-            state = trd.words_of(t.get("workflow_state"))
+            state = trd.own(t.get("workflow_state"))
             if t.get("finished_as") or state in ("Taking in", "Undo asked", "Undoing"):
                 return self.shown(door, sale, t, now_on)
             try:
@@ -514,14 +520,14 @@ class Service:
 
     def go_on(self, door, sale: dict, t: dict, now_on: tuple, setup: dict, marked: bool = False) -> dict:
         """A cashier's page is open with the device scanned: take the trade-in as far as it goes now."""
-        state = trd.words_of(t.get("workflow_state"))
+        state = trd.own(t.get("workflow_state"))
         if t.get("finished_as") or state not in ("Valued", "Approved") or int(trd.number(t.get("cancelled"))):
             return self.shown(door, sale, t, now_on)
         try:
             # worked out again from the store's limit as it is now; only an Approved one is past a manager
             if state == "Valued" and (int(trd.number(t.get("needs_manager"))) or trd.needs_manager(t["agreed_value"], t["list_value"], setup["limit"])):
                 return self.shown(door, sale, self.move(door, t, "Ask a manager", marked), now_on)
-            by = {"approved_by": t.get("modified_by")} if state == "Approved" else {}
+            by = {"approved_by": t.get("modified_by")} if state == "Approved" and not t.get("approved_by") else {}
             t = self.move(door, t, "Take in", marked, **by)
         except Lost:
             return self.shown(door, sale, self.its(door, sale, {"trade": t["name"]}), now_on)
@@ -545,21 +551,20 @@ class Service:
         booked = None if setup else self.receipt(door, t)      # a page holds a claim it has just taken: there is none yet
         if setup:                                         # ⛔ without a cashier's page (the pass) no receipt is ever made
             try:
-                door.insert("Stock Entry", {
+                booked = door.insert("Stock Entry", {
                     "stock_entry_type": "Material Receipt", "company": setup["company"], "docstatus": 1, trd.LINK: name,
                     "items": [{"item_code": t["stock_item"], "t_warehouse": t["location"], "qty": 1, "conversion_factor": 1, "basic_rate": agreed, "expense_account": setup["account"],
                                "use_serial_batch_fields": 1, "serial_no": t["serial"]}]})
             except TenantError as e:
                 if not e.said_no:
                     raise
-                if not self.receipt(door, t):
-                    return self.move(door, t, "Refuse", problem=e.words or NOT_BOOKED, open_serial=None)
-            booked = self.receipt(door, t)
-        if not booked:
-            if setup:
+                return self.move(door, t, "Refuse", problem=e.words or NOT_BOOKED, open_serial=None)
+            if booked.get("docstatus") != 1:              # ⛔ no card before the receipt is read as booked
                 raise TenantError("the receipt is not booked yet")
+        if not booked:
             return self.move(door, t, "Refuse", problem=NOT_BOOKED, open_serial=None)
-        if not t.get("card_number"):                      # once written, it is the one: the card is looked for by it
+        fresh = not t.get("card_number")                  # a number written this moment has no card yet; once written, the card is looked for by it
+        if fresh:
             try:
                 t = {**t, **door.update(trd.TRADE, name, {"stock_receipt": booked["name"], "card_number": trd.card_number(), "touched": int(self.now()), "modified": t["modified"]})}
             except TenantError as e:
@@ -567,21 +572,17 @@ class Service:
                     raise Lost(str(e)) from None
                 raise
         card = t["card_number"]
-        if not self.one(door, "Gift Card", card, ["name"]):
+        if fresh or not self.one(door, "Gift Card", card, ["name"]):
             item = (setup or {}).get("card_item") or door.doc(trd.SETTINGS, trd.THE_ONE).get("card_item")
             door.insert("Gift Card", {"serial_number": card, "item_code": item, "total": agreed, "balance": 0, "warehouse": t["store"], trd.LINK: name})
-        self.fill(door, card, agreed)
-        return self.move(door, t, "Finish", open_serial=None, problem=None)
-
-    @staticmethod
-    def fill(door, card: str, agreed: float) -> None:
-        """The card's one opening balance: only on a card that never had one. ⛔ A balance record SETS the balance."""
-        if not door.rows("Gift Card Balance", ["name"], [["gift_card", "=", card], ["docstatus", "=", 1]], limit=1):
+        # the card's one opening balance, only on a card that never had one. ⛔ A balance record SETS the balance
+        if fresh or not door.rows("Gift Card Balance", ["name"], [["gift_card", "=", card], ["docstatus", "=", 1]], limit=1):
             door.insert("Gift Card Balance", {"gift_card": card, "balance": agreed, "docstatus": 1})
+        return self.move(door, t, "Finish", open_serial=None, problem=None)
 
     # ── what the page shows ──
     def shown(self, door, sale: dict, t: dict, now_on: tuple) -> dict:
-        state, ended = trd.words_of(t.get("workflow_state")), t.get("finished_as")
+        state, ended = trd.own(t.get("workflow_state")), t.get("finished_as")
         more = {"trade": t["name"], "serial": t.get("serial"), "value": str(trd.number(t.get("agreed_value"))), "currency": t.get("currency") or "", "decimals": trd.decimals(t.get("currency"))}
         if ended == trd.TAKEN and state in ("Undo asked", "Undoing"):
             return {"state": "ended", "why": BEING_UNDONE}
@@ -590,12 +591,12 @@ class Service:
         if ended == trd.DROPPED:
             return {"state": "ended", "why": CANCELLED if int(trd.number(t.get("cancelled"))) else HAND_BACK}
         if ended:
-            return {"state": "ended", "why": f"Not taken in: {t['problem']}" if t.get("problem") else CANCELLED if int(trd.number(t.get("cancelled"))) else NOT_FINISHED}
+            return {"state": "ended", "why": CANCELLED if int(trd.number(t.get("cancelled"))) else TRY_OR_BACK.format(t["problem"].rstrip(".") + ".") if t.get("problem") and t["problem"] != NOT_FINISHED else NOT_FINISHED}
         if int(trd.number(t.get("cancelled"))):
-            return {"state": "ended", "why": STUCK_CANCELLED.format(state)}
+            return {"state": "ended", "why": BEING_CANCELLED if state else STUCK_CANCELLED.format(trd.words_of(t.get("workflow_state")))}
         if state in ("Valued", "Taking in"):
             return {"state": "working", **more}
-        return {"state": "waiting", "at_step": state, **more}
+        return {"state": "waiting", "at_step": trd.words_of(t.get("workflow_state")), "own_step": int(not state), **more}
 
     def tell_the_till(self, door, sale: dict, t: dict, now_on: tuple) -> bool:
         """The page's one answer, server to server: every trade-in of this sale, so a second device keeps the first one's number."""
@@ -655,7 +656,7 @@ class Service:
             lambda: self.items(door, [n for r in rows for n in (r["item"], r["stock_item"])], ITEM), lambda: self.one(door, "Item", settings.get("card_item"), CARD_ITEM),
             lambda: door.rows("POS Profile", ["name", "payments.mode_of_payment as method"], [["disabled", "=", 0]]),
             lambda: door.rows("Payment Template", ["name", "payment_details.mode_of_payment as method"], []))
-        out = [w for w in [self.common_problems(settings, item, stock)] if w]
+        out = [w for w in [self.common_problems(settings, item, stock), TWO_COMPANIES.format(" and ".join(accounts)) if len(accounts) > 1 else ""] if w]
         for company, (account, wrong) in accounts.items():
             why = wrong or self.books_problem(firms[company], books.get(account))
             out += [why] if why else []
@@ -716,19 +717,16 @@ class Service:
     # ── the scheduled pass ──
     def pass_site(self, door, site: str, once=None) -> dict:
         out = {"finished": 0, "refused": 0, "dropped": 0, "undone": 0, "kept": 0, "flagged": 0, "failed": 0}
-        open_, undo = together(lambda: door.rows(trd.TRADE, FIELDS, [["open_serial", "is", "set"]]),
+        open_, undo = together(lambda: door.rows(trd.TRADE, FIELDS, [["finished_as", "is", "not set"]]),
                                lambda: door.rows(trd.TRADE, FIELDS, [["workflow_state", "in", [trd.named("Undo asked"), trd.named("Undoing")]]]))
-        parked = [t for t in open_ if not t.get("finished_as") and trd.words_of(t["workflow_state"]) in ("Waiting for a manager", "Approved")]
-        today = {r["name"] for r in door.rows(trd.TRADE, ["name"], [["open_serial", "is", "set"], ["creation", "Timespan", "today"]])} if parked else set()
+        parked = [t for t in open_ if trd.own(t["workflow_state"]) in ("Waiting for a manager", "Approved")]
+        today = {r["name"] for r in door.rows(trd.TRADE, ["name"], [["finished_as", "is", "not set"], ["creation", "Timespan", "today"]])} if parked else set()
         old = lambda t: self.now() - int(trd.number(t.get("touched"))) > trd.STALE_S               # noqa: E731
 
         def work(t):
-            state = trd.words_of(t["workflow_state"])
+            state = trd.own(t["workflow_state"])
             if state == "Undo asked" or state == "Undoing" and old(t):
                 out[self.undo(door, t)] += 1
-            elif t.get("finished_as"):
-                if t.get("open_serial"):
-                    door.update(trd.TRADE, t["name"], {"open_serial": None, "modified": t["modified"]})
             elif state == "Taking in" and old(t):         # a page still at work is never joined: its claim is younger
                 out["finished" if self.finish(door, t).get("finished_as") == trd.TAKEN else "refused"] += 1
             elif state == "Valued" and old(t):
@@ -754,7 +752,8 @@ class Service:
         once = self.flagged_on if once is None else once
         if once.get(site) != day:
             out["flagged"] = self.flag(door)
-            once[site] = day
+            if once is self.flagged_on:               # many retailers: the claim taken at ``get`` is the record
+                once[site] = day
         return out
 
     def undo(self, door, t: dict) -> str:
@@ -763,7 +762,7 @@ class Service:
         card, agreed = t["card_number"], trd.number(t["agreed_value"])
         used = lambda: bool((door.method(CARD_STATUS, {"gift_card_no": card}) or {}).get("redeemed"))                       # noqa: E731
         balance = lambda: trd.number((self.one(door, "Gift Card", card, ["name", "balance"]) or {}).get("balance"))         # noqa: E731
-        if trd.words_of(t["workflow_state"]) == "Undo asked":
+        if trd.own(t["workflow_state"]) == "Undo asked":
             if balance() != agreed:
                 self.move(door, t, "Keep", undo_problem=USED)
                 return "kept"
@@ -822,7 +821,7 @@ class Service:
         def one(site):
             try:
                 _, door = self.retailer(site, store=claimed) if self.app else self.retailer(site)
-                out[site] = self.pass_site(door, site, _Daily(once) if once else None) if door else {"state": "not_set_up"}
+                out[site] = self.pass_site(door, site, once) if door else {"state": "not_set_up"}
             except TenantError as e:
                 out[site] = {"error": str(e)[:200]}
             finally:
@@ -862,19 +861,6 @@ class Service:
         if verb in API:
             return _json(200, self.page(verb, raw)) if len(raw) <= BODY_MAX else _json(413, {"error": "too large"})
         return _json(404, {"error": "not found"})
-
-
-class _Daily:
-    """``function.OncePerDay`` read the way ``pass_site`` asks: the claim is taken at ``get``."""
-
-    def __init__(self, once):
-        self.once = once
-
-    def get(self, site):
-        return self.once.get(site)
-
-    def __setitem__(self, site, day):
-        pass
 
 
 def _json(code: int, body: dict) -> tuple[int, bytes, dict]:

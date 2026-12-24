@@ -6,7 +6,7 @@ read again from the price list once the service has claimed the trade-in.
 
 - ``value`` reads what the cashier typed, in the company's currency's own decimals;
 - ``needs_manager`` says when a store manager decides (above the store's limit, above the price list, or no limit set);
-- ``setup_problems`` says what is missing at a store before anything may be bought;
+- ``card_item_problem``, ``account_of`` and ``location_problem`` say what is missing before a store may buy anything;
 - ``model_problem`` says why a price row's stock item cannot be received at the agreed value;
 - ``flagged`` finds the return of a first sale that was booked after the phone was taken in.
 
@@ -56,6 +56,12 @@ use_prefix(PREFIX)
 def named(word: str) -> str:
     """A state or a step as the site names it."""
     return f"{PREFIX} {word}"
+
+
+def own(state) -> str:
+    """One of the app's own states by its word, or ``""`` for a state of the retailer's: *Approved*, which every site ships, is not ours."""
+    s = str(state or "")[len(PREFIX) + 1:] if str(state or "").startswith(PREFIX + " ") else ""
+    return s if s in STATES else ""
 
 
 def words_of(state) -> str:

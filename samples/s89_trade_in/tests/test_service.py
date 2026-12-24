@@ -159,7 +159,7 @@ class TakeIn(Case):
     def test_a_receipt_the_site_refuses_ends_it_in_the_sites_words(self):
         self.shop.fail("insert", "Stock Entry", error=app.TenantError("no", 417, "ValidationError", "Stock transactions before today are frozen"))
         a = Till(self).take()
-        self.assertEqual((a["state"], a["why"]), ("ended", "Not taken in: Stock transactions before today are frozen"))
+        self.assertEqual((a["state"], a["why"]), ("ended", "Not taken in: Stock transactions before today are frozen. Scan the device again, or hand it back."))
         n = self.trade()["name"]
         self.assertEqual((self.state(n), self.trade(n)["open_serial"]), (("Not taken in", "Not taken in"), None))
         self.nothing(n)
@@ -225,6 +225,16 @@ class Refusals(Case):
         self.shop.t["Payment Template"]["All tills"]["payment_details"].append({"mode_of_payment": "Gift card"})
         self.shop.t["POS Profile"][TILL]["payments"] = []
         self.whole(Till(self).take()["trade"], 180)
+
+    def test_two_companies(self):
+        self.shop.put("Company", "Acme Canada", default_currency="CAD", enable_perpetual_inventory=1)
+        self.shop.put("Account", "Gift cards - C", account_type="", is_group=0, disabled=0)
+        self.shop.t["Mode of Payment"]["Gift card"]["accounts"].append({"company": "Acme Canada", "default_account": "Gift cards - C"})
+        for w in (STORE2, "Trade-ins Mall - A"):
+            self.shop.t["Warehouse"][w]["company"] = "Acme Canada"
+        said, missing = self.press()
+        self.assertIn("Stores of Acme and Acme Canada name a Trade-in location", missing)
+        self.assertIn("1 thing to put right", said)
 
     def test_everything_right(self):
         said, missing = self.press()
@@ -318,7 +328,8 @@ class Manager(Case):
         n = self.approved()
         for later in (0, 400, 4000):
             self.run_pass(later)
-        self.assertEqual(self.state(n)[0], "Approved")
+        was = self.trade(n)["modified"]
+        self.assertEqual((self.state(n)[0], was), ("Approved", self.trade(n)["modified"]))
         self.nothing(n)
         self.shop.day = "2027-02-11"
         self.assertEqual(self.run_pass()["dropped"], 1)
@@ -334,6 +345,14 @@ class Manager(Case):
         self.trade(n).update(workflow_state="PP TRD Valued")
         self.assertEqual(Till(self).scan()["state"], "waiting")
         self.nothing(n)
+
+    def test_who_approved_is_the_manager_after_a_try_that_failed(self):
+        n = self.approved()
+        self.shop.fail("method", "apply_workflow")
+        self.assertEqual(Till(self).look(n)["why"], app.UNREACHABLE)
+        self.assertEqual(Till(self).look(n)["state"], "ready")
+        self.assertEqual(self.trade(n)["approved_by"], "maya@acme.example")
+        self.whole(n, 250)
 
     def test_dropped_then_started_again_at_once(self):
         n = self.waiting()
@@ -449,7 +468,31 @@ class Stopped(Case):
         self.assertEqual((self.state(n), self.trade(n)["problem"]), (("Not taken in", "Not taken in"), app.NOT_FINISHED))
         self.nothing(n)
 
-    def test_scanned_again_after_a_lost_answer_shows_the_same_credit(self):
+    def test_a_step_that_fails_after_its_mark_is_taken_up_again(self):
+        """The service writes the step's name, then takes the step. Between the two: the site does not answer, or it answered and the answer was lost."""
+        for after in (False, True):
+            for step, begin, end in (("Finish", lambda: Till(self).take(), "Taken in"), ("Refuse", lambda: (self.shop.fail("insert", "Stock Entry", error=app.TenantError("no", 417, "ValidationError", "Frozen")), Till(self).take()), "Not taken in"),
+                                     ("Cancel", lambda: Till(self).call("cancel", trade=self.approved()), "Dropped")):
+                with self.subTest(f"{step} {'done, its answer lost' if after else 'not done'}"):
+                    self.setUp()
+                    real = self.shop.method
+
+                    def method(name, body, real=real, step=step):
+                        if body.get("action") == f"PP TRD {step}":
+                            self.shop.method = real
+                            if after:
+                                real(name, body)
+                            raise app.TenantError("no answer")
+                        return real(name, body)
+                    self.shop.method = method
+                    begin()
+                    n = self.trade()["name"]
+                    self.run_pass(400)
+                    self.assertEqual(self.state(n), (end, end))
+                    self.whole(n, 180) if step == "Finish" else self.nothing(n)
+                    self.assertNotEqual(Till(self).scan()["state"], "working")
+
+    def test_a_claim_with_no_receipt_ends_and_the_device_may_be_scanned_again(self):
         self.shop.fail("method", "apply_workflow", after=True)
         Till(self).take()
         n = self.trade()["name"]
@@ -531,8 +574,19 @@ class Undo(Case):
         n = Till(self).take()["trade"]
         with self.assertRaises(app.TenantError):
             self.shop.person(n, "PP TRD Undo", role="Retail Cashier")
-        with self.assertRaises(app.TenantError):
-            self.shop.person(n, "PP TRD Start undo", role="PP TRD Integration", user="Administrator")
+
+    def test_no_person_is_given_the_services_steps_whatever_roles_they_hold(self):
+        """The Administrator holds every role: at each state that has a step of the service's, it is refused."""
+        for action, reach in (("Take in", self.approved), ("Cancel", self.waiting), ("Cancel", self.approved), ("Start undo", lambda: self.asked()[0]), ("Keep", lambda: self.asked()[0])):
+            with self.subTest(action):
+                self.setUp()
+                n = reach()
+                at, _ = self.state(n)
+                self.trade(n)["checked_move"] = action     # even with the mark there: a person was the last to save it
+                self.trade(n)["modified_by"] = "Administrator"
+                with self.assertRaises(app.TenantError):
+                    self.shop.person(n, f"PP TRD {action}", role="PP TRD Integration", user="Administrator")
+                self.assertEqual(self.state(n)[0], at)
 
 
 class Flag(Case):
@@ -560,12 +614,28 @@ class Flag(Case):
 class RetailersSteps(Case):
     """The change test: another role on a person's step; a state of theirs before the app's; one after it."""
 
-    def before(self):
+    def before(self, theirs=AREA):
         for t in self.shop.steps:
             if t["action"] == "PP TRD Approve":
-                t["state"] = AREA
-        self.shop.states.append({"state": AREA, "allow_edit": "Retail Manager"})
-        self.shop.steps += [{"state": "PP TRD Waiting for a manager", "action": "Check", "next_state": AREA, "allowed": "Area Manager"}, {"state": AREA, "action": "PP TRD Drop", "next_state": "PP TRD Dropped", "allowed": "Retail Manager"}]
+                t["state"] = theirs
+        self.shop.states.append({"state": theirs, "allow_edit": "Retail Manager"})
+        self.shop.steps += [{"state": "PP TRD Waiting for a manager", "action": "Check", "next_state": theirs, "allowed": "Area Manager"}, {"state": theirs, "action": "PP TRD Drop", "next_state": "PP TRD Dropped", "allowed": "Retail Manager"}]
+
+    def test_a_state_of_theirs_with_one_of_our_words(self):
+        """Every site ships a workflow state *Approved*; the app's own is *PP TRD Approved*."""
+        self.before("Approved")
+        n = self.waiting()
+        self.shop.person(n, "Check", "Area Manager", "ada@acme.example")
+        was = copy.deepcopy(self.trade(n))
+        a = Till(self).scan()
+        self.assertEqual((a["state"], a["at_step"], a["own_step"]), ("waiting", "Approved", 1))
+        self.shop.day = "2027-02-11"
+        self.run_pass(4000)
+        self.assertEqual(self.trade(n), was)               # nothing written, nothing dropped: it is where they put it
+        self.shop.person(n, "PP TRD Approve")
+        Till(self).scan()
+        self.whole(n, 250)
+        self.assertEqual(self.trade(n)["approved_by"], "maya@acme.example")
 
     def test_a_step_of_theirs_before_approve(self):
         self.before()
@@ -591,7 +661,7 @@ class RetailersSteps(Case):
         self.assertEqual(g.call("cancel", trade=n)["why"], app.CANCELLED)
         self.assertEqual(Till(self).scan()["why"], app.STUCK_CANCELLED.format(AREA))
         self.shop.person(n, "PP TRD Approve")
-        self.assertEqual(Till(self).scan()["state"], "ended")
+        self.assertEqual(Till(self).scan()["why"], app.BEING_CANCELLED)
         self.assertEqual(Till(self).look(n)["state"], "ended")
         self.nothing(n)
         self.assertEqual(self.run_pass()["dropped"], 1)

@@ -5,7 +5,7 @@
  "title": "Trade-in",
  "version": "0.1.0",
  "publisher": "Partner Programme sample",
- "description": "A customer's old phone or device taken in at the till against a new one. The cashier presses Trade-in on a sale, scans the device's IMEI or serial number and picks its condition; the value comes from the retailer's trade-in price list, or the cashier types another. The device goes into the store's trade-in location at that value, by its serial number, and the customer gets the value as one of the retailer's own gift cards, whose number goes on the sale. Above the store's limit, or above the price list, a store manager approves it in Desk first; those steps are the retailer's to change. When the key is pressed the till sends the service, outside your site, the store, the POS Profile, the cashier's sign-in name and the sale: its currency, the customer's id, and its items, quantities and units. The service reads, as the app's own user, the trade-ins, the price list, the scanned serial number, items, warehouses, POS Profiles, payment methods, one account, companies, Stock Settings and, once a day, the serial numbers on returned sales. It writes the trade-in, one stock receipt and one gift card with its balance; its user can set the balance of any gift card, and make, submit and cancel stock entries. It reads no customer. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "A customer's old phone or device taken in at the till against a new one. The cashier presses Trade-in on a sale, scans the device's IMEI or serial number and picks its condition; the value comes from the retailer's trade-in price list, or the cashier types another. The device goes into the store's trade-in location at that value, by its serial number, and the customer gets the value as one of the retailer's own gift cards, whose number goes on the sale. Above the store's limit, or above the price list, a store manager approves it in Desk first; those steps are the retailer's to change. When the key is pressed the till sends the service, outside your site, the store, the company, the POS Profile, the cashier's sign-in name and the sale: the till's own number for it, its currency, the customer's id, and its items, quantities and units. The service reads, as the app's own user, the trade-ins with the sign-in name of whoever approved each, the price list, the scanned serial number, items, warehouses, POS Profiles, Payment Templates and payment methods, one account, companies, Stock Settings, a trade-in's own stock receipt, gift card and balance records, whether a sale has used that card and which, and, once a day, the serial numbers on the last week's returned sales. Check setup sends it the sign-in name of whoever presses it. It writes the trade-in, one stock receipt with its serial number's record, and one gift card with its balance; its user can set the balance of any gift card, and make, submit and cancel stock entries. It reads no customer. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/trd/",
   "https://host.docker.internal:8125/trd/setup"
@@ -238,6 +238,7 @@
      "fieldname": "own_item",
      "fieldtype": "Check",
      "label": "Came back under its own item",
+     "in_standard_filter": 1,
      "description": "iVendNext knew this serial number. If a till sold it before, the till does not sell it again: the back office sells it or sends it on.",
      "read_only": 1
     },
@@ -245,6 +246,7 @@
      "fieldname": "sold_return",
      "fieldtype": "Check",
      "label": "First sale returned after the trade-in",
+     "in_standard_filter": 1,
      "depends_on": "sold_return",
      "no_copy": 1,
      "read_only": 1
@@ -568,7 +570,7 @@
    "fieldname": "pp_trd_section",
    "fieldtype": "Section Break",
    "label": "Trade-in",
-   "insert_after": "company"
+   "insert_after": "customer"
   },
   {
    "dt": "Warehouse",
@@ -1421,7 +1423,7 @@
  ],
  "reports": [
   {
-   "name": "PP TRD Trade-ins by store and day",
+   "name": "PP TRD Trade-ins, last 30 days",
    "ref_doctype": "PP TRD Trade-in",
    "report_type": "Report Builder",
    "columns": [
@@ -1474,6 +1476,39 @@
     ]
    ],
    "color": "#b26b00"
+  }
+ ],
+ "list_marks": [
+  {
+   "record_type": "PP TRD Trade-in",
+   "conditions": [
+    {
+     "field": "sold_return",
+     "operator": "=",
+     "value": "1"
+    }
+   ],
+   "label": "First sale returned",
+   "colour": "red",
+   "sequence": 1
+  },
+  {
+   "record_type": "PP TRD Trade-in",
+   "conditions": [
+    {
+     "field": "own_item",
+     "operator": "=",
+     "value": "1"
+    },
+    {
+     "field": "finished_as",
+     "operator": "=",
+     "value": "Taken in"
+    }
+   ],
+   "label": "Came back",
+   "colour": "blue",
+   "sequence": 2
   }
  ],
  "property_setters": [
@@ -1679,7 +1714,7 @@
     "PP TRD Price": "Trade-in price",
     "PP TRD Settings": "Trade-in settings",
     "PP TRD Trade-in credit": "Trade-in credit",
-    "PP TRD Trade-ins by store and day": "Trade-ins by store and day, last 30 days",
+    "PP TRD Trade-ins, last 30 days": "Trade-ins, last 30 days",
     "PP TRD Trade-ins waiting for a manager": "Trade-ins waiting for a manager",
     "PP TRD Trade-in feed": "Trade-in feed",
     "PP TRD Integration": "Trade-in (the app's own user)",

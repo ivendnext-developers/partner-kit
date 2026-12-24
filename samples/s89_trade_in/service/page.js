@@ -79,16 +79,16 @@
   }
   function deal(a) {
     clear(); state.found = a; show("deal", true); note("");
-    $("device").textContent = "Device " + a.serial; show("model", false); show("grades", false); show("worth", false);
+    $("device").textContent = a.serial; show("model", false); show("grades", false); show("worth", false);
     if (a.models.length === 1) { show("pick", false); choose(a.models[0]); return; }
     show("pick", true); $("find").value = ""; models(); $("find").focus();
   }
   function waiting(a) {
     clear(); note(""); state.trade = a.trade; show("wait", true);
     var working = a.state === "working";
-    $("wait-title").textContent = working ? "Taking it in…" : a.at_step === "Waiting for a manager" ? "Waiting for a manager" : a.at_step === "Approved" ? "Approved. Taking it in…" : "Waiting at the step " + a.at_step;
-    $("wait-what").textContent = working ? "Device " + a.serial + " at " + money(a.value, a) + "." :
-      "Device " + a.serial + " at " + money(a.value, a) + ". Fetch a store manager: they approve it in iVendNext Desk, under Trade-ins. You may close this page meanwhile: press Trade-in again and scan the device to go on.";
+    $("wait-title").textContent = working ? "Taking it in…" : !a.own_step && a.at_step === "Waiting for a manager" ? "Waiting for a manager" : !a.own_step && a.at_step === "Approved" ? "Approved. Taking it in…" : "Waiting at the step " + a.at_step;
+    $("wait-what").textContent = working ? "Device " + a.serial + " at " + money(a.value, a) + ". If this stays, close the page, press Trade-in again in a few minutes and scan the device: the credit's number shows then. Keep the device." :
+      "Device " + a.serial + " at " + money(a.value, a) + ". Fetch a store manager: they approve it in iVendNext Desk, under Trade-in. You may close this page meanwhile: press Trade-in again and scan the device to go on.";
     show("cancel", !working); $("cancel").disabled = false;
     state.timer = setTimeout(function () { post("look", { trade: a.trade }).then(function (b) { if (state.trade === a.trade && !state.busy) go(b, true); }); }, LOOK_MS);
   }
@@ -96,7 +96,7 @@
     clear(); note(""); show("ready", true);
     $("ready-value").textContent = money(a.value, a); $("number").textContent = a.card.replace(/(\d{4})(?=\d)/g, "$1 "); draw(a.card);
     $("next").textContent = a.on_sale ? "Press Done, then Apply. At Checkout, press Gift Card and scan the photo or type the number: it is also in the sale's details."
-      : "The number could not be put on the sale. Write it down before you close this page: it is also on the trade-in in iVendNext Desk.";
+      : "The number is not on the sale. Write it down, or close this page, press Trade-in again and scan the device once more.";
   }
   /* what every call answers; ``looking`` is the page asking by itself: a call that did not get through is asked again */
   function go(a, looking) {
@@ -106,7 +106,8 @@
     if (a.state === "ended") return start_again(a.why);
     if (looking && a.state === "no") { note(a.why); state.timer = setTimeout(function () { post("look", { trade: state.trade }).then(function (b) { if (state.trade && !state.busy) go(b, true); }); }, LOOK_MS); return; }
     note(a.why);
-    if (a.state === "late" || a.state === "unknown") { clear(); }
+    if (a.state === "late" || a.state === "unknown") { clear(); return; }
+    if (!$("scan").hidden) { $("serial").select(); $("serial").focus(); }        /* the next scan takes the place of the one refused */
   }
 
   /* ── the service ── */
@@ -133,6 +134,7 @@
   });
   $("find").addEventListener("input", models);
   $("find").addEventListener("keydown", function (ev) { if (ev.key === "Enter") ev.preventDefault(); });
+  $("again").addEventListener("click", function () { start_again(""); });
   $("other").addEventListener("click", function () { deal(state.found); });
   $("deal").addEventListener("submit", function (ev) {
     ev.preventDefault();
