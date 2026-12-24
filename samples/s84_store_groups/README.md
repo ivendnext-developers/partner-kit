@@ -87,13 +87,7 @@ The app's prefix is a setting (`GRP_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
-### 0.1.1
-
-Manifest 0.1.1 (words, and one list column).
-
-- **The help under *Store groups* starts with the step that a first-time user misses:** iVendNext refuses the first save with no store in *Applicable Source*, whatever groups are picked.
-- *Group's store* says that the app fills it in. *Could not update* is no longer a column of the group list: an empty column with that heading read as an error. It shows on the group when it has something to say.
-
 ### 0.1.0
 
 - First version in the kit: store groups on promotions and coupons, the mark on each store row, a pass over the event feed every minute and a compare of every promotion and coupon that names a group every 15 minutes, and *Could not update* on the store group for a save that iVendNext refused.
+- Manifest 0.1.1 (words, and one list column): the help under *Store groups* starts with the step that a first-time user misses, because iVendNext refuses the first save with no store in *Applicable Source*, whatever groups are picked. *Group's store* says that the app fills it in. *Could not update* is no longer a column of the group list, where an empty column with that heading read as an error: it shows on the group when it has something to say.
