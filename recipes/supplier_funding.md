@@ -129,6 +129,8 @@ The stores' tills gave out 5,000 coupons. How many came back, what did they sell
 | **Still out** | of all this coupon's that the tills ever gave out, those not used and not taken back |
 | **By store** | sales, amounts and uses at each store |
 
+![A coupon result on a demo site after Work out: used on 4 sales, 126.50 before tax, 8.50 taken off; 7 given out, 4 of them used (57%), 1 taken back, 2 still out](../samples/s70_supplier_funding/screenshots/06_coupon_result.png)
+
 - **Press again** while the campaign runs, or after more goods come back: an unchanged result is not written again, and *Worked out at* says when it last changed.
 - **Other days, or another coupon:** add another result. Once a result is worked out, its coupon and days cannot be changed on the form.
 - **A coupon that anyone may use** (no serial number) has its uses, its sales and what it took off. Nothing links a use to a coupon that was given out, so there is no share.
@@ -152,7 +154,7 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **A coupon on top of the promotion:** the line claims nothing, because what the promotion took off is not told apart from the coupon.
 - **Margin** is at today's cost: each store's valuation rate when someone presses *Work out* (the till's lines carry no cost), else the item's. With no cost for a unit sold, the margin stays blank.
 - **One currency:** the press does not add up a promotion whose stores keep two currencies, and says so. Give the stores of each currency a separate promotion. A coupon result shows such stores' amounts by store, each in its own currency.
-- **A coupon result** has no lift and no margin, and nothing of it goes into a claim. Sales rung on iVendNext's older sale screen in Desk keep a coupon's cut for one piece, and none on an order, so *What it took off* reads low for them.
+- **A coupon result** has no lift and no margin, and nothing of it goes into a claim. Sales rung on iVendNext's older sale screen in Desk keep a coupon's cut for one piece, so *What it took off* reads low for them, and an order taken there keeps no coupon row, so it is not in the result.
 - **What the till recorded:** an online order's promotion is in the results, not in the claim. On a buy-one-get-another deal, a return of the bought item that takes back the free item's discount is not seen, so the claim keeps that discount.
 
 ## Technical notes

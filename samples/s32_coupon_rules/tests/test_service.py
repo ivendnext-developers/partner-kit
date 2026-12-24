@@ -28,7 +28,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE.parent / "service"), str(HERE)]
 import app  # noqa: E402
 import coupons  # noqa: E402
 import shops  # noqa: E402
-from test_rules import RECORDS, context, order, refused  # noqa: E402
+from test_rules import RECORDS, cancel, context, order, refused, sold  # noqa: E402
 
 CHECK = "check-secret-1"
 ONE = {"IVN_CHECK_SECRET": CHECK, "IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}
@@ -77,7 +77,8 @@ class Api:
     def oldest(self, url, key, doctype, fields, filters, limit):
         self.calls.append(("oldest", url, key, doctype, fields, filters, limit))
         self._gate()
-        return getattr(self, "oldest_by", {}).get(doctype, [])
+        orders = ["transaction_mode", "=", "Order"] in filters
+        return getattr(self, "oldest_by", {}).get("Order" if orders else "Sale" if doctype == "POS Invoice" else doctype, [])
 
 
 class Clock:
@@ -107,7 +108,8 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.check(context(["WELCOME10"])), (200, {"verdict": "allow"}))
         counts = sorted((c for c in self.api.calls if c[0] == "count"), key=lambda c: c[3])
         self.assertEqual([c[3] for c in counts], ["POS Invoice", "Sales Invoice"])
-        self.assertEqual(json.loads(counts[0][4]), [["customer", "=", "CUST-1"], ["docstatus", "=", 1], ["is_return", "=", 0]])
+        self.assertEqual(json.loads(counts[0][4]), [["customer", "=", "CUST-1"], ["docstatus", "=", 1], ["is_return", "=", 0],
+                                                    ["transaction_mode", "not in", ["Order", "Quotation", "AR-SO", "AR / Advance Payment"]]])
         self.assertEqual(json.loads(counts[1][4]), [["customer", "=", "CUST-1"], ["docstatus", "=", 1], ["is_return", "=", 0],
                                                     ["is_consolidated", "=", 0]])
 
@@ -120,24 +122,33 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.check(context(["WELCOME10"]))[1]["verdict"], "refuse")
         self.assertEqual(sorted(c[3] for c in self.api.calls if c[0] == "count"), ["POS Invoice", "Sales Invoice"])
 
+    def test_a_canceled_first_order_is_no_purchase_and_the_orders_are_read_only_with_no_other_sale(self):
+        """1.2.7: a canceled order stays submitted, and its cancel is a return against it."""
+        self.api.oldest_by = {"Order": [order("INV-1")]}
+        refused(self, self.check(context(["WELCOME10"]))[1], coupons.NEW_CUSTOMER, "WELCOME10")
+        self.api.oldest_by = {"Order": [order("INV-1"), cancel("INV-1")]}
+        self.assertEqual(self.check(context(["WELCOME10"])), (200, {"verdict": "allow"}))
+        read = [c[3:] for c in self.api.calls if c[0] == "oldest"][-1]
+        self.assertEqual(read, ("POS Invoice", app.ORDER_FIELDS, [["customer", "=", "CUST-1"], ["docstatus", "=", 1], ["transaction_mode", "=", "Order"]], app.OLDEST))
+        self.api.calls.clear()
+        self.api.sales_by = {"https://shop.example": {("Sales Invoice", "CUST-1"): 1}}
+        self.assertEqual(self.check(context(["WELCOME10"]))[1]["verdict"], "refuse")
+        self.assertFalse([c for c in self.api.calls if c[0] == "oldest"])
+
     def test_a_changed_first_order_keeps_its_coupon_and_the_oldest_sales_are_read_in_place_of_the_count(self):
         """1.2.6, from release 27.1.0: the till names the order that the change replaces."""
         ctx = dict(context(["WELCOME10"]), changes_order="INV-2")
-        self.api.sales_by = {"https://shop.example": {("POS Invoice", "CUST-1"): 2}}      # both versions stand
-        self.api.oldest_by = {"POS Invoice": [order("INV-1"), order("INV-2", "INV-1")]}
+        self.api.oldest_by = {"Order": [order("INV-1"), order("INV-2", "INV-1", "11")]}
         self.assertEqual(self.check(ctx), (200, {"verdict": "allow"}))
-        reads = {c[3]: c[4:] for c in self.api.calls if c[0] == "oldest"}
-        self.assertEqual(sorted(reads), ["POS Invoice", "Sales Invoice"])
-        self.assertEqual(reads["POS Invoice"], (["name", "creation", "transaction_mode", "custom_pos_recall_reference"], [
-            ["customer", "=", "CUST-1"], ["docstatus", "=", 1], ["is_return", "=", 0]], app.OLDEST))
-        self.assertEqual(reads["Sales Invoice"][0], ["name", "creation"])
+        reads = [c[3:] for c in self.api.calls if c[0] == "oldest"]
+        self.assertEqual(sorted((r[0], r[1], r[3]) for r in reads), [("POS Invoice", ["name", "creation"], 1), ("POS Invoice", app.ORDER_FIELDS, app.OLDEST),
+                                                                     ("Sales Invoice", ["name", "creation"], 1)])
         self.assertFalse([c for c in self.api.calls if c[0] == "count"])
+        for ledger in ("Sale", "Sales Invoice"):          # bought at the till, or from the back office, before that order
+            self.api.oldest_by[ledger] = [sold("S-1", "09")]
+            refused(self, self.check(ctx)[1], coupons.NEW_CUSTOMER, "WELCOME10")
+            del self.api.oldest_by[ledger]
         refused(self, self.check(dict(ctx, changes_order="INV-9"))[1], coupons.NEW_CUSTOMER, "WELCOME10")
-
-    def test_a_till_before_the_release_is_counted_as_before(self):
-        self.api.sales_by = {"https://shop.example": {("POS Invoice", "CUST-1"): 1}}
-        self.assertEqual(self.check(context(["WELCOME10"]))[1]["verdict"], "refuse")
-        self.assertFalse([c for c in self.api.calls if c[0] == "oldest"])
 
     def test_a_capped_coupon_is_refused_over_the_wire_and_reads_no_count(self):
         self.api.rules_by = {"https://shop.example": RECORDS + [
@@ -209,6 +220,12 @@ class OneShop(unittest.TestCase):
     def test_the_count_down_is_a_503_never_an_allow(self):
         self.check(context(["STAFF15"], group="Staff"))        # the rules are kept
         self.api.down = True
+        self.assertEqual(self.check(context(["WELCOME10"]))[0], 503)
+
+    def test_the_orders_not_read_is_a_503_never_an_allow(self):
+        def down(*a):
+            raise app.ShopUnreadable("down")
+        self.api.oldest = down
         self.assertEqual(self.check(context(["WELCOME10"]))[0], 503)
 
     def test_a_refused_key_refuses_a_ruled_coupon_in_words(self):

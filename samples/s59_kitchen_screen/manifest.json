@@ -3,7 +3,7 @@
  "app": "pp_ksc",
  "prefix": "PP KSC",
  "title": "Kitchen screen",
- "version": "0.4.0",
+ "version": "0.4.1",
  "publisher": "Partner Programme sample",
  "description": "A kitchen screen for each station, an expo screen at the pass and a Now serving board, on the till's own station tickets (the station-ticket door): each screen reads its store's board every few seconds through the app's service. A cook taps a ticket started, ready and bumped; a void ticket shows its dishes struck through; the expo shows every station's tickets of one order together, what is still waiting, and bumps an order when every station's part is ready; the board shows the call numbers preparing and ready. A ticket shows the sale's service mode (To go). When the store's row allows it, a cook marks any dish sold out at the screen's own store, found by name before anyone orders it, and the tills stop selling it; when the till keeps a cleared dish sold out, the screen says why (an app's line on an open check is refused when the check is paid). Make link, on a PP KSC Screen record, writes the screen's signed link; pressing it again replaces a link that leaked (the old one stops). The app never voids, comps, changes a line or touches money, and keeps no guest data. Each morning it writes one Kitchen day record a store for the day that ended at 05:00: how many tickets were sent and how many timed, the average minutes from Send to Ready, how many were late, the same by station and hour, and the dishes taken off or given free after sending, each with its station, and the reason typed for a free one; it reads the till's kitchen orders, tickets and tables' checks for it, and names no staff member. The install makes the roles PP KSC Manager, PP KSC Times Reader and PP KSC Integration and the app's own user; from role_rights it gives PP KSC Integration read on POS Profile, Item, Warehouse (a store's time zone), Retail Kitchen Order, Retail Kitchen Ticket, Retail Open Check and Retail Open Check Event, PP KSC Times Reader select on Warehouse, and PP KSC Manager select on Warehouse and Retail Kitchen Station; from app_user_rights, the install gives that user its own Retail Permission with only May Work a Kitchen Screen, Is Device User, a row at every store and a Shift Profile; the feed PP KSC Kitchen screen feed is on from the install. allowed_urls is the programme bench's address; a partner writes their own service's address.",
  "allowed_urls": [
@@ -503,7 +503,7 @@
      "fieldtype": "Table",
      "label": "Dishes taken off or given free after sending",
      "options": "PP KSC Dish Off",
-     "description": "Not a list of bad cooking: a slip at the till and a birthday are here too.",
+     "description": "Not a list of bad cooking: a mistake at the till and a birthday are here too.",
      "read_only": 1
     }
    ],
@@ -688,6 +688,7 @@
   {
    "language": "en",
    "words": {
+    "PP KSC": "Kitchen screen",
     "PP KSC Settings": "Kitchen screen settings",
     "PP KSC Store": "Kitchen screen store",
     "PP KSC Screen": "Kitchen screen",

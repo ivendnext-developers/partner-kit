@@ -12,8 +12,9 @@ The call is checked with the secret the install made for the check, ``<app>:sub:
 allowed at once, without reading the shop. Otherwise the shop's switched-on rule records (``<prefix> Rule``, every one) are
 read with the app's integration key and kept one minute (``RULES_TTL``); a first-purchase rule then counts the customer's
 submitted sales in the shop, live, through the shop's own ``ivendnext_mpos.api.v1.get_count`` (POS Invoices and Sales
-Invoices made outside the till, both at once; neither a return). For a changed order (``changes_order``, from release
-27.1.0) it reads the customer's oldest sales instead, to see whether that order was their first. The service writes nothing
+Invoices made outside the till, both at once; neither a return). When it finds none, it reads their till orders, to leave out
+the canceled ones. For a changed order (``changes_order``, from release 27.1.0) it reads the customer's orders and oldest
+sales instead, to see whether that order was their first. The service writes nothing
 to the shop.
 
 When the shop cannot be read, or has not handed over its integration user's key yet, the service answers 503 and the till
@@ -62,14 +63,19 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 
 KEY, ROUTE = "coupons", "/cpn/check"   # the subscription's key in the manifest; its secret is "<app>:sub:<key>"
-RULES_TTL, READ_TIMEOUT = 60, 0.9      # two steps at most (the rules, then both counts at once) inside the check's 3 s
+RULES_TTL, READ_TIMEOUT = 60, 0.9      # three steps at most (the rules, both counts at once, the orders) inside the check's 3 s
 GET_COUNT = "/api/method/ivendnext_mpos.api.v1.get_count"
 KEY_REFUSED = "Coupon rules cannot read your site: it refused the app's user. Remove the coupon, or ask your administrator to check the app's setup."
 # what counts as having bought before: a submitted sale that is not a return, at the till or in the back office
-# (a consolidated Sales Invoice is the till's sales a second time, so it is left out, as the till's own customer history does)
-SALES = (("POS Invoice", [["docstatus", "=", 1], ["is_return", "=", 0]]),
+# (a consolidated Sales Invoice is the till's sales a second time, so it is left out, as the till's own customer history does).
+# A till document that is a quotation or takes money alone sells nothing; an order is read by itself, since a canceled one
+# stays submitted (coupons.standing)
+ORDER, NOT_A_PURCHASE = "Order", ("Quotation", "AR-SO", "AR / Advance Payment")
+SALES = (("POS Invoice", [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "not in", [ORDER, *NOT_A_PURCHASE]]]),
          ("Sales Invoice", [["docstatus", "=", 1], ["is_return", "=", 0], ["is_consolidated", "=", 0]]))
-OLDEST = 50     # a customer's oldest till sales read when an order is changed: its versions are among them when it was the first
+ORDERS = ("POS Invoice", [["docstatus", "=", 1], ["transaction_mode", "=", ORDER]])
+ORDER_FIELDS = ["name", "creation", "is_return", "return_against", "total_qty", "custom_pos_recall_reference"]
+OLDEST = 50     # a customer's oldest till orders read, their cancels among them
 
 
 class ShopUnreadable(Exception):
@@ -116,7 +122,6 @@ class ShopApi:
         if not isinstance(n, int) or isinstance(n, bool) or n < 0:
             raise ShopUnreadable("the count is not a whole number")
         return n
-
 
     def oldest(self, url: str, key: str, doctype: str, fields: list, filters: list, limit: int) -> list:
         """The oldest matching records, the oldest first."""
@@ -167,25 +172,29 @@ class Service:
         return rules
 
     def prior_sales(self, shop: dict):
-        """``customer, the order a change replaces → how many sales``, live: the till's and the back office's, counted at the
-        same time (each read has its own timeout, so two in a row could outrun the check's 3 s). An error is raised in the
-        ledgers' order: the till's first, so a till read that times out answers 503 even when the back office refused the
-        key. When an order is changed, the oldest sales are read in the same way, and the answer is 0 or 1
+        """``customer, the order a change replaces → had they bought before?``, live: the till's sales and the back office's are
+        counted at the same time (each read has its own timeout), and only a customer with neither has their orders read. An error
+        is raised in the ledgers' order: the till's first, so a till read that times out answers 503 even when the back office
+        refused the key. When an order is changed, the orders and the oldest sale of each ledger are read at the same time
         (``coupons.bought_before``)."""
-        def read(one):
-            with ThreadPoolExecutor(max_workers=len(SALES)) as pool:
-                return list(pool.map(one, SALES))
+        url, key = shop["url"], shop["key"]
 
-        def count(customer: str, order: str = "") -> int:
+        def at_once(one, ledgers) -> list:
+            with ThreadPoolExecutor(max_workers=len(ledgers)) as pool:
+                return list(pool.map(one, ledgers))
+
+        def before(customer: str, order: str = "") -> bool:
             mine = [["customer", "=", customer]]
-            if not order:
-                return sum(read(lambda s: self.api.count(shop["url"], shop["key"], s[0], mine + s[1])))
-            till, office = read(lambda s: self.api.oldest(
-                shop["url"], shop["key"], s[0],
-                ["name", "creation"] + (["transaction_mode", "custom_pos_recall_reference"] if s[0] == "POS Invoice" else []),
-                mine + s[1], OLDEST if s[0] == "POS Invoice" else 1))
-            return int(coupons.bought_before(till, office, order))
-        return count
+
+            def oldest(s):
+                fields, limit = (ORDER_FIELDS, OLDEST) if s is ORDERS else (["name", "creation"], 1)
+                return self.api.oldest(url, key, s[0], fields, mine + s[1], limit)
+            if order:
+                orders, *others = at_once(oldest, (ORDERS, *SALES))
+                return coupons.bought_before(orders, sum(others, []), order)
+            return (sum(at_once(lambda s: self.api.count(url, key, s[0], mine + s[1]), SALES)) > 0
+                    or coupons.bought_before(oldest(ORDERS), []))
+        return before
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path != ROUTE:

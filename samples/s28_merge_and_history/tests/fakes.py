@@ -74,7 +74,7 @@ class FakeShop:
         rows = [s for s in self.sales_rows.values() if s["doctype"] == doctype and s["customer"] == customer
                 and s["docstatus"] == 1]     # roll-ups included: the page's own check must drop them
         rows.sort(key=lambda s: (s["posting_date"], s.get("posting_time", "")), reverse=True)
-        return [{k: s.get(k) for k in ("name", "customer", "docstatus", "posting_date", "posting_time", "is_consolidated", "is_return",
+        return [{k: s.get(k) for k in ("name", "customer", "docstatus", "posting_date", "posting_time", "is_consolidated", "is_opening", "is_return",
                                        "transaction_mode", history.PREVIOUS)} for s in rows[:count]]
 
     def billed(self, invoices):

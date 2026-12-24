@@ -95,7 +95,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_w1_desk_shows_the_staff_plain_words(self):   # F-HOSP-4
         (en,) = [t["words"] for t in self.m["translations"] if t["language"] == "en"]
-        seen = {d["name"] for d in self.m["doctypes"]}
+        seen = {d["name"] for d in self.m["doctypes"]} | {self.m["prefix"]}      # the heading of the app's own menu in Desk
         for key in ("reports", "workspaces", "number_cards", "print_formats", "registered_applications"):
             seen |= {x["name"] for x in self.m.get(key) or []}
         seen |= {r for a in self.m.get("desk_actions") or [] for r in a.get("roles") or []} | set()
