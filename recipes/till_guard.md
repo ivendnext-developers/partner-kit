@@ -109,7 +109,7 @@ One record for each offer or scarce product (`<PREFIX> Customer Limit`). A weeke
 | The till's document | Counts |
 |---|---|
 | a sale | yes |
-| an order or a layaway plan | yes, on the day it was first placed. A change is a new document with a day of its own, so follow `custom_pos_recall_reference` back to the first |
+| an order or a layaway plan | yes, on the day it was first placed. A change is a new document with a day of its own, so follow `custom_pos_recall_reference` back to the first. A plan given up with nothing paid back still counts: the till books no return for it |
 | an order that a change replaced, and a line canceled on it | no: the change keeps only what was left |
 | a hand-over (mode *Delivery*) | no, its order or sale does; but yes for goods handed over before their order was changed, because the change no longer has them |
 | a return | taken off when its sale counts. The till books a return of handed-over goods against the order, not against the hand-over |
