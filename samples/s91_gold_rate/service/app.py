@@ -718,7 +718,7 @@ class Pass:
             if r["day"] == self.today:
                 body["other_lists"] = "\n".join(self.other_words(n, *c) for n, c in sorted((self.book.get("others") or {}).items()))
                 body["named_prices"] = "\n".join(
-                    f"{n} holds {gold.plural(c, 'gold price')} for one customer or one batch ({codes}). At Pay, gold at that price is refused: end the customer's price, delete the batch's."
+                    f"{n} holds {gold.plural(c, 'gold price')} for one customer or one batch ({codes}). At Checkout, gold at that price is refused: end the customer's price, delete the batch's."
                     for n, (c, codes) in sorted((self.book.get("named") or {}).items()))
             self.put(r, body)
 

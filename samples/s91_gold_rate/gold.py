@@ -314,8 +314,8 @@ def said(words: str, line: dict, **more) -> str:
 
 BACK = "{item} is priced by the day's gold rate. Find its sale and return it against that."
 NO_PRICE = "{item} has no gold price: {why}. Ask head office."
-NO_RATE = "There is no gold rate for {purity} today. Ask head office to confirm today's rate, then press Pay again."
-WRITING = "Today's gold prices are still being written. Wait a few minutes, then press Pay again."
+NO_RATE = "There is no gold rate for {purity} today. Ask head office to confirm today's rate, then press Checkout again."
+WRITING = "Today's gold prices are still being written. Wait a few minutes, then press Checkout again."
 OTHER = "{item} is not at today's gold price: this sale's price list has its own price. Ask head office."
 NAMED = "{item}: not today's gold price. Ring it again. If refused again, a customer or batch price is on record: ask head office."
 STALE = "{item} is not at today's gold price. Ring it again as a new line, or in a new sale. If refused again, ask head office."
