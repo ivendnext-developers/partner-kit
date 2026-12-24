@@ -70,6 +70,7 @@ CANARIES = [
     ("a recalled lot is stopped", R, '.get("is") == "recalled":', '.get("is") == "never":', F + "test_a_recalled_lot_not_even_written_off"),
     ("more than there is is stopped", R, "        if n > has:\n", "        if False:\n", F + "test_more_than_there_is"),
     ("the sheet says which returns come", R, "    if cashier_picks:\n", "    if False:\n", V + "test_the_sheet_says_which_returns_come"),
+    ("a deleted draft's number on another entry is not the app's", S, " if e.get(rgc.LINK) == of[e[\"name\"]]]", "]", C + "test_a_deleted_drafts_number_on_somebody_elses_entry_is_not_the_apps"),
     ("one store refused does not stop the others", S, '                out["failed"] += 1                              # one', "                raise                              # one", P + "test_one_store_the_site_refuses_does_not_stop_the_others"),
     ("the app may not submit", J, '    "read",\n    "create"\n', '    "read",\n    "create",\n    "submit"\n', M + "test_the_apps_user_makes_a_stock_entry_and_never_changes_or_submits_one"),
 ]

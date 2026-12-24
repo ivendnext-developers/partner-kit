@@ -79,6 +79,18 @@ class Count(Case):
         self.refresh(TWO)
         self.assertEqual(self.qty(TWO), 3)
 
+    def test_a_deleted_drafts_number_on_somebody_elses_entry_is_not_the_apps(self):
+        for link in (None, TWO):
+            with self.subTest(names=link):          # the site gives the number to the next entry made
+                self.setUp()
+                d = self.three_with_one_drafted()
+                other = {**self.shop.entry(d), "docstatus": 1, "owner": "manager@shop.example", "pp_rgc_sheet": link, "items": []}
+                self.shop.delete(d)
+                self.shop.t["Stock Entry"].append(other)
+                self.refresh(TWO)
+                self.assertEqual((self.qty(TWO), self.rows(ONE, "result")[0]), (3, ("Not moved",)))
+                self.assertIn(f"Stock entry {d} was deleted.", [r[0] for r in self.rows(TWO, "not_moved_because")])
+
     def test_submitted_two_then_canceled_three_then_amended_two(self):
         for between in (True, False):
             with self.subTest(refresh_between=between):

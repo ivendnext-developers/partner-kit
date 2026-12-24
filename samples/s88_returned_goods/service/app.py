@@ -351,12 +351,13 @@ class Service:
 
     def entries(self, door, store: str, rows: list, t: Clock) -> tuple[list, dict]:
         """(what waits to leave ``store`` on the app's draft stock entries, a line each; {stock entry: its state} of the drafts that
-        ``rows`` name, and of every canceled one of the app's)."""
-        line = "Stock Entry Detail"
+        ``rows`` name, and of every canceled one of the app's). A site gives a deleted draft's number to the next entry made: one that names
+        another sheet, or none, is not the row's."""
+        line, of = "Stock Entry Detail", {r["draft"]: r["sheet"] for r in rows if r.get("draft")}
         waits, named, canceled = self.together(
             lambda: door.rows("Stock Entry", ["name as draft", *(f"items.{f} as {f}" for f in ("item_code", "transfer_qty", "serial_no", "batch_no", "serial_and_batch_bundle"))],
                               [[rgc.LINK, "is", "set"], ["docstatus", "=", 0], [line, "s_warehouse", "=", store]], timeout=t.left()),
-            lambda: self.by_name(door, "Stock Entry", ["name", "docstatus"], "name", [r["draft"] for r in rows if r.get("draft")], t),
+            lambda: [e for e in self.by_name(door, "Stock Entry", ["name", "docstatus", rgc.LINK], "name", of, t) if e.get(rgc.LINK) == of[e["name"]]],
             lambda: door.rows("Stock Entry", ["name", "docstatus"], [[rgc.LINK, "is", "set"], ["docstatus", "=", 2], [line, "s_warehouse", "=", store]], timeout=t.left()))
         bundles = self.bundles(door, waits, t)
         out = [{"draft": w["draft"], "key": k, "qty": n} for w in waits for k, n in self.split(w["item_code"], rgc.num(w.get("transfer_qty")), w, bundles)]
