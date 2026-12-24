@@ -192,15 +192,10 @@ def valid(row: dict, today: str) -> bool:
     return (not a or a <= today) and (not b or b >= today)
 
 
-def link(item: dict, price_list: str, rows: list) -> str:
-    """The address that opens a new Item Price in iVendNext Desk with the item, a unit and the list filled in. The unit is the one
-    whose price clears the line: the stock unit, or, where that has its price already (``rows``: the item's general rows valid
-    today) and a row by the pack hides it, the unit a tap rings."""
-    stock = item.get("stock_uom") or ""
-    priced = any(usable(r, item) and (r.get("uom") or "") in ("", stock) for r in rows)
-    return "/app/item-price/new?" + urllib.parse.urlencode(
-        {"item_code": item["name"], "uom": (item.get("sales_uom") if priced else "") or stock, "price_list": price_list},
-        quote_via=urllib.parse.quote)
+def link(item: str, price_list: str) -> str:
+    """The address that opens a new Item Price in iVendNext Desk with the item and the list filled in. The form fills in the item's
+    stock unit by itself, over any unit an address names."""
+    return "/app/item-price/new?" + urllib.parse.urlencode({"item_code": item, "price_list": price_list}, quote_via=urllib.parse.quote)
 
 
 # ── when ────────────────────────────────────────────────────────────────────────────────────────────────────────────

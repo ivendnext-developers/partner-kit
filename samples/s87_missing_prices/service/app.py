@@ -315,10 +315,9 @@ class Service:
                 return said, True
         return said, False
 
-    def write(self, door, price_list: str, items: dict, lines: dict, said: dict, gone: set, today: str, known: dict, figures=None) -> None:
+    def write(self, door, price_list: str, items: dict, lines: dict, said: dict, gone: set, today: str, figures=None) -> None:
         """Bring the list's lines to what was said. ``gone``: the listed items no till of this
-        list sells any more. ``known``: each item's
-        general rows valid today. ``figures(item)``: (stores, on hand), when the stock was read."""
+        list sells any more. ``figures(item)``: (stores, on hand), when the stock was read."""
         stay = [c for c in lines if c not in gone and said.get(c, True)]
         room = max(0, msp.LINES_MAX - len(stay))
         fresh = [c for c in said if said[c] and c not in lines][:room] if figures else []
@@ -333,7 +332,7 @@ class Service:
             return out
 
         def add(code):
-            to = msp.link(items[code], price_list, known.get(code) or [])
+            to = msp.link(code, price_list)
             try:
                 door.insert(msp.LINE, {"price_list": price_list, "item_code": code, "add_the_price": to if len(to) <= LINK_MAX else "",
                                        **body(code)})
@@ -401,7 +400,7 @@ class Service:
         said, more = self.ask(door, name, fallback, conf["till"], items, msp.questions(items, rows, stores, moved, held, set(lines)),
                               set(lines), today, rows, deadline)
         gone = {c for c in lines if c not in items or not msp.in_range(items[c], stores)}
-        self.write(door, name, items, lines, said, gone, today, rows, lambda i: msp.stock_of(i, stores, held))
+        self.write(door, name, items, lines, said, gone, today, lambda i: msp.stock_of(i, stores, held))
         return more
 
     # ── every hour: the lines there are ────────────────────────────────────────────────────────────────────────────
@@ -425,7 +424,7 @@ class Service:
             try:
                 rows = msp.by_item(self.prices(door, name, fallback, today, codes))
                 said, _ = self.ask(door, name, fallback, lists[name]["till"], items, codes, set(mine), today, rows, deadline)
-                self.write(door, name, items, mine, said, set(mine) - set(codes), today, rows)
+                self.write(door, name, items, mine, said, set(mine) - set(codes), today)
             except TenantError as e:                       # the other lists are looked at all the same; this one in an hour
                 print(json.dumps({"list_failed": str(e)}), flush=True)
         return out

@@ -3,7 +3,7 @@
  "app": "pp_msp",
  "prefix": "PP MSP",
  "title": "Missing prices",
- "version": "0.1.0",
+ "version": "0.1.1",
  "publisher": "Partner Programme sample",
  "description": "Items with no price at the retailer's tills, found each night before a cashier meets them: at the till they ring at 0. The service asks the iVendNext POS itself which items have no price on each price list its tills use, and lists them in iVendNext Desk (Missing price): one line for each price list and item, with why it has no price, how many stores hold it, how much is on hand, and a link that opens a new price filled in. A line goes within about an hour of being put right. Each night leaves one Missing price check saying when it ran, how many there are and how many are new; when there are new ones, people with the role Sales Master Manager get one e-mail. Nothing to switch on. It reads POS Profiles, item groups, items, price rows (their units and dates, never the rate), stock, and the Selling and System Settings; it reads no customer, supplier, cost or sale, and writes only its own two records.",
  "doctypes": [
@@ -58,7 +58,7 @@
      "label": "Add the price",
      "read_only": 1,
      "length": 500,
-     "description": "Click it: a new price opens with this item, the unit and this price list filled in. Needs the roles Sales Master Manager and Sales User."
+     "description": "Click it: a new price opens with this item and this price list filled in. Needs the roles Sales Master Manager and Stock User."
     },
     {
      "fieldname": "column_why",
@@ -73,7 +73,7 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "columns": 3,
-     "description": "To clear this line, click Add the price: a price on this list in the unit it fills in, valid today, with no Packing Unit, customer, supplier or lot. Free? Add a price of 0. Priced at the till? Tick Open Price on the item. Never sold? Untick Allow Sales on it. Sold only by stores on another list? On these stores' POS Profiles, list only the item groups they sell."
+     "description": "To clear this line, add a price on this list for one unit, valid today, with no Packing Unit, customer, supplier or lot. The unit is priced already? A tap rings a case: set UOM on the new price to that case. Free? Add a price of 0. Priced at the till? Tick Open Price on the item. Never sold? Untick Allow Sales on it. Sold only by stores on another list? On these stores' POS Profiles, list only the item groups they sell."
     },
     {
      "fieldname": "stores",

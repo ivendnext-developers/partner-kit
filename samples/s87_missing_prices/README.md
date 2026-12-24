@@ -38,8 +38,8 @@ More: the [recipe](../../recipes/missing_prices.md).
 
 **The customer sets, in this order:**
 
-1. Nothing to switch on. The next morning, **Missing price** opens for two roles: *Sales Master Manager*, who can add a price, and *Item Manager*, who can take an item off sale. Someone who holds *Sales Master Manager* alone also needs *Sales User*, which reads items: without it iVendNext's own price form says *No permission for Item*.
-2. On the first morning, an *Item Manager* unticks **Allow Sales** on the things that are never sold, such as ingredients and cleaning: in the Item list tick them, then **Actions** → **Edit**.
+1. Nothing to switch on. The next morning, **Missing price** opens for two roles: *Sales Master Manager*, who can add a price, and *Item Manager*, who can take an item off sale. Someone who holds *Sales Master Manager* alone also needs *Stock User*, which reads items and units: without it iVendNext's own price form says *No permission for Item*, and with *Sales User* it says *Insufficient Permission for UOM*.
+2. On the first morning, an *Item Manager* unticks **Allow Sales** on the things that are never sold, such as ingredients and cleaning: in the Item list tick them, then **Actions** → **Edit**. The first click on **Value** can be lost: look at the tick before you press **Update**.
 
 What the app's role may do, and no more:
 
@@ -77,6 +77,10 @@ The tests: `python3 -m unittest discover -s samples/s87_missing_prices/tests -p 
 The app's prefix is a setting (`MSP_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. A copy moves no records: its first night makes the list again.
 
 ## Versions
+
+### 0.1.1
+
+- The help names the role that works beside *Sales Master Manager* (*Stock User*), and what to do when a tap rings a case priced only by several. The link names no unit: iVendNext's price form fills in the item's stock unit over it.
 
 ### 0.1.0
 
