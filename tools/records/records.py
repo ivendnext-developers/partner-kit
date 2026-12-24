@@ -300,6 +300,8 @@ SKIP = {
     "Error Log": "the site's own error log, which the sign-in tool reads for a failed sign-in",
     "Input Control": "the till's search and scan settings, whose one row for an app's own customer field S92 keeps in place; a "
                      "screen's configuration, not a business record",
+    "Coupon Ledger": "the engine's list of the coupons the tills gave out and what each was spent on; S70 reads it for a coupon's "
+                     "result, and only a System Manager opens it",
     "Competitor": "the engine's list of competitors (CRM), which S80 reads for its page and the retailer keeps in Desk; a "
                   "master with a name and a website, not a business record",
     "Sales Taxes and Charges Template": "a store's tax rates and whether each is in the price, set up once in Desk (S80 reads its "
