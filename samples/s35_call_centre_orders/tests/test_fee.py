@@ -62,10 +62,10 @@ class Site(ts.FakeTenant):
     """``no_answer``: the first save's answer never comes, and it lands after this many looks at the order (-1: never). ``no_rule``:
     the site refuses a save that names a rule. ``off_fails``: how the save that takes the rule off fails, each time it is tried."""
 
-    def __init__(self, orders, no_answer=None, no_rule=False, off_fails=(), chosen=None, unread=0, **k):
+    def __init__(self, orders, no_answer=None, no_rule=False, off_fails=(), chosen=None, unread=0, blind=0, **k):
         super().__init__(orders, rules=k.pop("rules", rules()), **k)
         self.no_answer, self.no_rule, self.off_fails, self.chosen, self.unread = no_answer, no_rule, list(off_fails), chosen, unread
-        self.late, self.tried = None, []
+        self.late, self.tried, self.blind = None, [], blind        # ``blind``: this many looks at the header fail
 
     def write(self, name, body):
         self.tried.append(copy.deepcopy(body))
@@ -75,6 +75,10 @@ class Site(ts.FakeTenant):
             return super().write(name, body)
         if set(body) == {"shipping_rule", "modified"} and not body["shipping_rule"] and self.off_fails:
             how = self.off_fails.pop(0)
+            if how == "gone":                       # another copy of the service took the rule off first
+                o["shipping_rule"] = ""
+                self._touch(name)
+                raise app.TenantError("save", 417, "TimestampMismatchError")
             if how == "edited":                     # a person saved the order between the two saves
                 o["po_no"] = "typed"
                 self._touch(name)
@@ -108,6 +112,9 @@ class Site(ts.FakeTenant):
             raise app.TenantError("save", *refusal)
 
     def header(self, name):
+        if self.blind:
+            self.blind -= 1
+            raise app.TenantError("GET -> HTTP 500", 500)
         if self.late and self.late[0] >= 0:
             left, who, body = self.late
             self.late = (left - 1, who, body) if left else None
@@ -167,14 +174,19 @@ class Fee(unittest.TestCase):
         self.press(t=tree(Cairo=BANDS))
         self.charged((BANDS, 0.0), total=230.46)                    # over 200.00: free
         self.o["items"][0].update(qty=1.0, amount=100.0)            # the agent takes one off: 130.46
+        ts.charge(self.o)
         self.press(again=True)
         self.charged((BANDS, 25.0), total=155.46)
-        self.says("Delivery fee is now 25.00 (was 0.00).", "already ships from Maadi Store - S", title="Already with its store")
+        self.says("Delivery fee 25.00 (Free over 200). Its total is now 155.46 (was 130.46). This order already ships from Maadi Store - S", title="Already with its store")
         self.assertNotIn("Nothing changed", self.said["body"])
         self.assertIs(self.out["refresh"], True)
         self.press(again=True)
         self.charged((BANDS, 25.0), total=155.46)
-        self.says("Delivery fee 25.00 (Free over 200).")
+        self.says("Delivery fee 25.00 (Free over 200). This order")
+        self.o["items"][0].update(qty=3.0, amount=300.0)
+        ts.charge(self.o)
+        self.press(again=True)
+        self.says("Delivery fee is now 0.00 (was 25.00). Its total is now 330.46")
 
     def test_f3_the_nearest_rule_up_the_tree_is_taken_above_the_store_too(self):
         self.press(t=tree(Egypt=B, Maadi=A))
@@ -212,6 +224,7 @@ class Fee(unittest.TestCase):
         self.press(order(taxes=[fee(12.5, "Typed", cost_center="Branch - S")]))      # the rule fills no row of another cost center: it adds one
         self.charged(("Typed", 12.5), (A, 25.0), total=267.96)
         self.says("Typed 12.50 and Zone A 25.00")
+        self.assertNotIn("Delivery fee", self.said["body"])         # 37.50 is nobody's fee
 
     def test_f7_the_no_fee_rule_an_agent_chose_stays_and_no_press_adds_a_fee(self):
         self.press(order(rule=NONE, taxes=[fee(0.0, NONE)]))
@@ -221,7 +234,7 @@ class Fee(unittest.TestCase):
         self.charged((NONE, 0.0), total=230.46, rule=NONE)
         self.says("no delivery fee", "Nothing changed.")
         self.press(order(rule=NONE, taxes=[fee(0.0, NONE), fee(25.0, "Old", account_head=OTHER)]))
-        self.says("It carries Old 25.00: correct or delete it.", level="warning")
+        self.says("no delivery fee. It carries Old 25.00: delete it if it is an old delivery fee.", title="Sent to store")
 
     def test_f7b_a_no_fee_rule_the_app_put_on_never_stays(self):
         self.press(t=tree(Cairo=NONE))                              # a district delivered free: were it left on, the next district's fee would never come
@@ -236,6 +249,10 @@ class Fee(unittest.TestCase):
         self.says("The fee of Zone B, which you chose, was kept: 40.00. The next press sets the district's fee.")
         self.press(again=True)
         self.charged((A, 25.0), total=255.46)
+        self.press(order(rule=B, taxes=[fee(40.0, B)]), t=tree(Cairo="Off"))
+        self.assertNotIn("next press", self.said["body"])           # it would set none: the district's rule is disabled
+        self.press(order(rule=B, taxes=[fee(40.0, B)]), off_fails=[500, 500])
+        self.assertNotIn("The next press", self.said["body"])
         self.press(order(rule=B, taxes=[fee(40.0, B)], territory="Giza", at=HOME), t=dict(tree(Maadi=A), Giza={"parent_territory": "Egypt", ts.F: HOME}))
         self.says("was kept: 40.00. This order")                    # this district has no rule: no next press will set one
 
@@ -246,10 +263,11 @@ class Fee(unittest.TestCase):
             self.assertEqual(self.o["set_warehouse"], HOME)
             self.assertEqual(len(self.site.tried), 1)
             self.assertNotIn("shipping_rule", self.site.tried[0])
-            self.says(f"The delivery fee was not added: the rule {name} is {why}. Add the fee yourself and tell your manager.", title="Check the delivery fee", level="warning")
+            self.says(f"The delivery fee was not added: the rule {name} is {why}. Add the fee yourself, and tell your manager.", title="Check the delivery fee", level="warning")
             self.press(order(rule=name, taxes=[fee(25.0, name)]), t=tree(Cairo=name))      # already on the order: it comes off, and its row is named
             self.charged((name, 25.0), total=255.46)
-            self.says(f"It carries {name} 25.00: correct or delete it.")
+            self.says(f"It carries {name} 25.00: check that it is the right delivery fee, and tell your manager.")
+            self.assertNotIn("Add the fee", self.said["body"])      # an agent who added it, and pressed again, is not told to add another
 
     def test_f9a_an_agents_rule_that_may_not_be_used_gives_way_to_the_districts(self):
         self.press(order(rule="Off", taxes=[fee(25.0, "Off")]), t=tree(Cairo=B))
@@ -257,14 +275,13 @@ class Fee(unittest.TestCase):
 
     def test_f9b_a_rule_the_app_may_not_read_is_never_put_on(self):
         self.press(rules=None)                                      # the field is there and the right is not
-        self.site.any_fee = lambda: True
         self.charged(total=230.46)
         self.says("Zone A is not readable by the app")
 
     def test_f10_a_district_with_no_rule_is_said_when_others_have_one(self):
         self.press(order(territory="Giza", taxes=[fee(25.0)]), t=dict(tree(Maadi=A), Giza={"parent_territory": "Egypt", ts.F: HOME}))
         self.charged((A, 25.0), total=255.46)
-        self.says("No delivery fee rule covers Giza. Add the fee yourself, and ask your manager to set Delivery fee rule on the district. It carries Zone A 25.00: correct or delete it.",
+        self.says("No delivery fee rule covers Giza. It carries Zone A 25.00: check that it is the right delivery fee, and ask your manager to set Delivery fee rule on the district.",
                   title="Check the delivery fee")
         self.press(again=True)
         self.says("No delivery fee rule covers Giza.", "Nothing changed.")
@@ -286,7 +303,7 @@ class Fee(unittest.TestCase):
         self.press(order(taxes=[fee(40.0, B)]), no_rule=True)
         self.charged((B, 40.0), total=270.46)                       # not renamed either
         self.assertEqual(self.o["set_warehouse"], HOME)
-        self.says("The delivery fee was not added: iVendNext would not take the rule Zone A on this order.", "It carries Zone B 40.00: correct or delete it.", level="warning")
+        self.says("The delivery fee was not added: iVendNext would not take the rule Zone A on this order.", "It carries Zone B 40.00: check that it is the right delivery fee, and tell your manager.", level="warning")
         self.press(again=True)                                      # already there: nothing is left to save
         self.says("iVendNext would not take the rule Zone A", "Nothing changed.")
         self.press(order(rule=A, at=HOME), no_rule=True)            # the rule was on it: it comes off
@@ -302,6 +319,8 @@ class Fee(unittest.TestCase):
             self.press(no_answer=looks)
             self.charged((A, 25.0), total=255.46)
             self.says("Delivery fee 25.00 (Zone A).", title="Sent to store")
+        self.press(no_answer=1, blind=1)                            # one look fails: the next one is made
+        self.charged((A, 25.0), total=255.46)
         with self.assertRaises(app.TenantError):                    # it never landed: the site says *did not answer*, as before
             self.press(no_answer=-1)
         self.assertEqual(self.site.orders["SO-0001"]["set_warehouse"], "Call Centre - S")
@@ -310,6 +329,11 @@ class Fee(unittest.TestCase):
         self.press(off_fails=["edited"])
         self.charged((A, 25.0), total=255.46)
         self.assertEqual(self.o["po_no"], "typed")
+        self.press(off_fails=["gone"])
+        self.charged((A, 25.0), total=255.46)
+        self.says("Delivery fee 25.00", title="Sent to store")
+        self.press(off_fails=[500], blind=1)                        # it failed, and the order cannot be looked at: never said as off
+        self.says("Press Send to store once more before you submit it.")
         self.press(off_fails=[500, 500])
         self.charged((A, 25.0), total=255.46, rule=A)
         self.says("The delivery fee is on the order. Press Send to store once more before you submit it.", title="Check the delivery fee", level="warning")
@@ -327,6 +351,8 @@ class Fee(unittest.TestCase):
             self.press(order(at=at), edit_before_write=1)
             self.assertEqual(self.said["body"], app.CHANGED)
             self.charged(total=230.46)
+        self.press(order(rule=A, taxes=[fee(25.0)]), edit_before_write=1)         # the district's rule, left there by another press: it comes off
+        self.charged((A, 25.0), total=255.46)
         self.press(order(rule=B, taxes=[fee(40.0, B)]), edit_before_write=1)      # the rule the agent chose is still theirs at the next press
         self.charged((B, 40.0), total=270.46, rule=B)
 
@@ -349,6 +375,18 @@ class Fee(unittest.TestCase):
         self.press(o, t=t, bins=bins)
         self.assertEqual(self.o["set_warehouse"], "Cairo Store - S")
         self.charged((A, 25.0), total=255.46)
+
+    def test_f20a_a_lost_tax_and_the_fee_come_back_in_one_press(self):
+        o = order(at=HOME)
+        for ln in o["items"]:
+            ln["item_tax_rate"] = json.dumps({"City tax - S": 5.0})
+        o["taxes"] = [{"name": "t1", "idx": 1, "charge_type": "On Net Total", "account_head": "Old tax - S", "rate": 0.0}]
+        ts.charge(o)
+        self.press(o)
+        self.charged((A, 25.0), total=266.98)                       # 230.46 + 5% 11.52 + 25.00
+        self.says("sales tax was missing from the order, and it is on it now. Delivery fee 25.00 (Zone A). Its total is now 266.98", title="Sales tax added")
+        self.press(o, t=tree(Cairo="Off"))
+        self.says("The delivery fee was not added", title="Check the delivery fee")
 
     def test_f20b_a_tax_on_the_fee_hides_no_warning_about_the_goods(self):
         on_fee = [{"charge_type": "Actual", "account_head": FEES, "tax_amount": 25.0}, {"charge_type": "On Previous Row Amount", "account_head": "Delivery tax - S", "row_id": "1", "rate": 8.0}]

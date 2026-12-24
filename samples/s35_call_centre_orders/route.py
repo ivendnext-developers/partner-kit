@@ -305,7 +305,7 @@ def fee_of(order: dict, named: str | None, rules: dict) -> dict:
         if rules[own].get("calculate_based_on") == "Fixed" and not _n(rules[own].get("shipping_amount")):
             return {"why": "none", "rule": own}
         if own != named:
-            return {"why": "kept", "rule": own, "row": rules[own], "next": bool(named)}
+            return {"why": "kept", "rule": own, "row": rules[own], "next": bool(named) and not unusable(rules.get(named), order)}
     rule = named or own
     if not rule:
         return {"why": "uncovered"}
@@ -362,9 +362,11 @@ def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> d
             do = "" if off else "The delivery fee is on the order. Press Send to store once more before you submit it. "
             if len(now) > 1:
                 do += f"This order has two charges on the delivery fee's account: {named(now)}. Delete the one that is not the delivery fee. "
-            if why == "kept":
-                said = f"The fee of {rule}, which you chose, was kept: {money(amount)}. " + ("The next press sets the district's fee. " if fee["next"] else "")
-            elif was and amount != before:
+            if len(now) > 1:        # which of them is the fee, the agent must say: no amount is read out
+                said = ""
+            elif why == "kept":
+                said = f"The fee of {rule}, which you chose, was kept: {money(amount)}. " + ("The next press sets the district's fee. " if fee["next"] and off else "")
+            elif before and amount != before:
                 said = f"Delivery fee is now {money(amount)} (was {money(before)}). "
             else:
                 said = f"Delivery fee {money(amount)} ({rule}). "
@@ -375,15 +377,16 @@ def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> d
                     "moved": amount != before}
         why = "refused"         # the site took the save and charged nothing: never said as a fee
     left = [t for t in charges(saved) if _n(t.get("tax_amount"))]
-    carries = f"It carries {named(left)}: correct or delete it. " if left else ""
     if why == "none":
-        return {"do": carries, "said": f"This order has your rule {rule}: no delivery fee. ", "moved": False}
+        return {"do": "", "said": f"This order has your rule {rule}: no delivery fee. " + (
+            f"It carries {named(left)}: delete it if it is an old delivery fee. " if left else ""), "moved": False}
+    add = f"It carries {named(left)}: check that it is the right delivery fee" if left else "Add the fee yourself"
     if why == "uncovered":
-        do = f"No delivery fee rule covers {order.get('territory')}. Add the fee yourself, and ask your manager to set Delivery fee rule on the district. "
+        do = f"No delivery fee rule covers {order.get('territory')}. {add}, and ask your manager to set Delivery fee rule on the district. "
     else:
         do = (f"The delivery fee was not added: the rule {rule} is {fee['bad']}. " if why == "unused" else
-              f"The delivery fee was not added: iVendNext would not take the rule {rule} on this order. ") + "Add the fee yourself and tell your manager. "
-    return {"do": do + carries, "said": "", "moved": False}
+              f"The delivery fee was not added: iVendNext would not take the rule {rule} on this order. ") + f"{add}, and tell your manager. "
+    return {"do": do, "said": "", "moved": False}
 
 
 def _fit(text: str, most: int = 280) -> str:
@@ -442,7 +445,10 @@ def not_set(store: str, item: str) -> str:
 
 def _total(moved: tuple | None, fee: dict, blame: str = "") -> str:
     """The new total; ``blame`` says why it moved, and is left out when the fee moved it."""
-    return f"Its total is now {moved[1]} (was {moved[0]}){'. ' if fee.get('moved') or not blame else blame}" if moved else ""
+    if not moved:
+        return ""
+    was, now = map(money, moved) if fee else moved
+    return f"Its total is now {now} (was {was})" + (". " if fee.get("moved") or not blame else blame)
 
 
 def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "", note: str = "", fee: dict | None = None) -> dict:
@@ -450,7 +456,7 @@ def sent(order: dict, store: str, named_by: str | None, saved: dict | None = Non
     store's own tax or prices), the agent is told before the customer hangs up. ``why``: STOCKED when the store was chosen
     for its stock (``named_by`` is then the territory whose store had not got it, or None), SHORT when no store holds
     every line and the territory's own store took it. ``fee``: ``fee_words``."""
-    fee, n = fee or {}, len(order.get("items") or [])
+    fee, short, n = fee or {}, "", len(order.get("items") or [])
     if why in (STOCKED, OWN_OUT):
         body = f"This order and its {_lines(n)} now ship from {store}, the nearest store with every line in stock"
         if named_by:
@@ -458,13 +464,15 @@ def sent(order: dict, store: str, named_by: str | None, saved: dict | None = Non
         else:
             body += "."
     elif why == SHORT:
-        body = f"No store has every line in stock. This order and its {_lines(n)} now ship from {store}, {_for(order, named_by)}."
+        short = "No store has every line in stock. "
+        body = f"This order and its {_lines(n)} now ship from {store}, {_for(order, named_by)}."
     else:
         body = f"This order and its {_lines(n)} now ship from {store}, {_for(order, named_by)}."
     moved = total_moved(order, saved or {})
     note = note or _tax_note(saved or {})
     do = fee.get("do", "")
-    body = note + do + fee.get("said", "") + _total(moved, fee, ": the store's own tax or prices apply. ") + body
+    total = _total(moved, fee, ": the store's own tax or prices apply. ")
+    body = note + do + (short + fee["said"] + total if fee else total + short) + body
     return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Check the delivery fee" if do else "Sent to store", "body": _fit(body),
                                          "level": "warning" if note or do or (moved and not fee.get("moved")) or why in (SHORT, OWN_OUT) else "success"}}
 
@@ -474,7 +482,7 @@ def put_right(order: dict, store: str, saved: dict, fee: dict | None = None) -> 
     fee, note, moved = fee or {}, _tax_note(saved), total_moved(order, saved)
     body = note or "This store's sales tax was missing from the order, and it is on it now. "
     body = fee.get("do", "") + body + fee.get("said", "") + _total(moved, fee) + f"It ships from {store}, as before."
-    return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Sales tax added", "body": _fit(body),
+    return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Check the delivery fee" if fee.get("do") else "Sales tax added", "body": _fit(body),
                                          "level": "warning"}}
 
 

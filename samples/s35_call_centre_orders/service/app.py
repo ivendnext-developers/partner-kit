@@ -15,7 +15,7 @@ reserved for submitted orders) and writes the territory's own store if it holds 
 does; if none does, the territory's own store, and the answer says so. The write carries the order's ``modified`` as read, so the
 shop refuses it if the order changed meanwhile; the service reads it once more without writing, answers Already if a
 second press routed it meanwhile, and otherwise asks the agent to reload: it never writes over someone's edit. A press repeated (a retry, a second click, two copies of the function) finds the order already routed
-and writes nothing: the routing is the same every time, so no press needs remembering. The shop's save may change the
+and writes nothing but its delivery fee, worked out again: the routing is the same every time, so no press needs remembering. The shop's save may change the
 total (a store's own item tax, a price limited to a warehouse): the answer then says so.
 
 Since 1.5.0 the same press puts the district's delivery fee on the order: a territory names one of Desk's own Shipping Rules
@@ -627,7 +627,7 @@ class Service:
             if e.code == 404:
                 return 200, _warning(GONE)
             # the shop tells the user "did not answer in time. Check the record before you try again": true, because
-            # a write may have landed; a second press finds the order routed and writes nothing
+            # a write may have landed; a second press finds the order routed, and adds no second fee
             return 502, {"error": str(e)}
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:
