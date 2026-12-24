@@ -320,6 +320,8 @@ SKIP = {
     "Retail Device Trust": "the till's record of each phone or till enrolled at a store, with its last contact (S14's applier "
                            "counts the tills in touch since a price was set); it joins the list above at the kit's next "
                            "catch-up fetch against the pinned release",
+    "Reprint Transaction Log": "the engine's log of each receipt printed again (S67 reads it after the sale, never writes it); it "
+                               "is not opened to partners as a record type of its own",
     "Manager Override Log": "the engine's log of a manager's act on a till day (S67 reads the approvals given when an offline "
                             "till's sales were posted); it joins the list above at the kit's next catch-up fetch",
     "Delivery Trip": "a delivery run: its vehicle, its driver and its stops, each a delivery note, in the order the van goes "

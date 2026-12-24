@@ -64,9 +64,38 @@ class ManifestTest(unittest.TestCase):
         for f in ("closed_at",):
             self.assertIn(f, self.fields[lpc.CASE])
 
+    def test_the_stock_losses_the_service_writes_are_what_the_report_and_the_dashboard_add_up(self):
+        doc = {"name": "D", "store": "W", "posting_date": "2026-12-10", "posting_time": "9:00:00", "owner": "a", "value": 3}
+        made = [lpc.write_off_event(doc, "", {}), lpc.count_event(dict(doc, short=5, over=2), {}),
+                lpc.comp_event({"name": "R", "line_amount": 2, "modified": "m"}),
+                *lpc.sale_voided_events([], [{"name": "R", "modified": "m"}], {})]
+        for e in made:
+            self.assertTrue(set(e) <= set(self.fields[lpc.EVENT]), set(e) - set(self.fields[lpc.EVENT]))
+        self.assertEqual([e["loss"] for e in made[:2]], [3.0, 3.0])
+        self.assertEqual(set(self.fields[lpc.EVENT]["document_type"]["options"].split("\n")) - {""},
+                         {e["document_type"] for e in made[:2]})
+        report = next(r for r in self.m["reports"] if r["name"] == f"{lpc.PREFIX} Stock losses")
+        self.assertTrue({"loss", "short", "over", "reason", "store", "document"} <= set(report["columns"]))
+        last_month = [["source", "=", lpc.STOCK], ["at", "Timespan", "last month"]]
+        for x in (report, *self.m["number_cards"], *self.m["dashboard_charts"]):        # the same losses, so the same total
+            self.assertEqual(x["filters"], last_month + [["reason", "not in", ", ".join(lpc.OUT)]], x["name"])
+        for x in (*self.m["number_cards"], *self.m["dashboard_charts"]):
+            self.assertEqual(x["aggregate_function_based_on"], "loss", x["name"])
+
+    def test_finance_reads_events_and_changes_none(self):
+        for t, d in self.types.items():
+            p = [x for x in d["permissions"] if x["role"] == "Accounts Manager"]
+            self.assertEqual([{k for k, v in x.items() if v and k != "role"} for x in p],
+                             [{"read", "report"}] if t == lpc.EVENT else [], t)
+
+    def test_the_type_a_retailer_ticks_is_the_one_the_service_leaves_out(self):
+        [f] = self.m["custom_fields"]
+        self.assertEqual((f["dt"], f["fieldname"], f["fieldtype"]), ("Stock Entry Type", "pp_lpc_not_a_loss", "Check"))
+
     def test_the_apps_user_may_read_every_record_type_the_service_reads(self):
         src = open(os.path.join(SAMPLE, "service", "app.py"), encoding="utf-8").read()
-        read = set(re.findall(r'door\.(?:rows|doc)\("([A-Z][A-Za-z ]+)"', src))
+        read = set(re.findall(r'door\.(?:rows|doc)\(\s*"([A-Z][A-Za-z ]+)"', src)) | {svc.ENTRY, svc.STOCK_COUNT}
+        self.assertLessEqual({"Comment", "Stock Entry Type", "Reprint Transaction Log", "Retail Override Request"}, read)
         granted = {r["doctype"] for r in self.m["role_rights"] if r["role"] == lpc.INTEGRATION and "read" in r["rights"]}
         self.assertEqual(read - granted, set())
         own = {d["name"] for d in self.m["doctypes"]}
@@ -103,8 +132,9 @@ class ManifestTest(unittest.TestCase):
         [t] = self.m["translations"]
         self.assertEqual(t["words"][lpc.CASE], "Loss-prevention case")
         self.assertEqual((t["words"][lpc.PREFIX], self.m["title"]), ("Loss prevention",) * 2)       # the left menu's heading
-        roles = {p["role"] for d in self.types.values() for p in d["permissions"]} - {"System Manager"}
-        shown = {r["name"] for k in ("reports", "notifications", "registered_applications") for r in self.m[k]}
+        roles = {p["role"] for d in self.types.values() for p in d["permissions"]} - {"System Manager", "Accounts Manager"}
+        shown = {r["name"] for k in ("reports", "notifications", "registered_applications", "number_cards", "dashboard_charts",
+                                     "dashboards") for r in self.m[k]}
         self.assertEqual(set(t["words"]) - {lpc.PREFIX}, set(self.types) | roles | shown)            # each has a plain name
         self.assertFalse([w for w in t["words"].values() if lpc.PREFIX in w])
 

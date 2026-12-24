@@ -78,7 +78,7 @@ CANARIES = [
     ("one list's failure in the hour", S, "            except TenantError as e:                       # the other", "            except ZeroDivisionError as e:                       # the other", E + "test_one_list_that_fails_in_the_hour_stops_no_other"),
     ("new lines are counted from the site", S, "len(set(after.get(n, {})) - set(lines.get(n, {})))", "0", E + "test_lines_added_before_a_failure_are_counted_as_new"),
     ("the night drops what is off sale", S, "if c not in items or not msp.in_range(items[c], stores)}\n        self.write", "if False}\n        self.write", N + "test_the_night_takes_away_what_is_no_longer_for_sale"),
-    ("the link's unit clears the line", R, '(item.get("sales_uom") if priced else "") or stock', "stock", RU + "test_the_links_unit_is_the_one_whose_price_clears_the_line"),
+    ("an empty record somebody made", S, '            if r.get("price_list") and r.get("item_code"):', "            if True:", G + "test_an_empty_record_somebody_made_stops_nothing"),
     ("a mail only for new ones", J, '"doc.new_lines > 0"', '"doc.missing > 0"', M + "test_one_mail_only_when_something_new_is_missing"),
 ]
 
