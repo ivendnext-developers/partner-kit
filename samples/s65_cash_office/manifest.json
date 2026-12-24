@@ -1402,8 +1402,7 @@
      "options": "Warehouse",
      "read_only": 1,
      "in_list_view": 1,
-     "in_standard_filter": 1,
-     "columns": 2
+     "in_standard_filter": 1
     },
     {
      "fieldname": "till_day",
@@ -1438,8 +1437,7 @@
      "options": "Over the limit\nTakes no cash\nEnded",
      "read_only": 1,
      "in_list_view": 1,
-     "in_standard_filter": 1,
-     "columns": 1
+     "in_standard_filter": 1
     },
     {
      "fieldname": "over_since",
@@ -1449,8 +1447,7 @@
      "read_only": 1,
      "in_list_view": 1,
      "no_copy": 1,
-     "description": "When it was first seen, up to five minutes after the sale.",
-     "columns": 3
+     "description": "When it was first seen, up to five minutes after the sale."
     },
     {
      "fieldname": "told",
