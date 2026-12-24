@@ -1,0 +1,95 @@
+# S91: Gold-rate pricing (`pp_gld`)
+
+This app prices gold from the day's gold rate. Someone at head office types the rate per gram for each purity and confirms it. The app's service then writes each gold item's price for that day only: rate × weight + making charge, in each unit the item sells in, on every price list the retailer names. Two checks at Pay keep a gold line from selling at any other price. It is the kit's first sample with a **check module**: a small sandboxed function that also runs on a till that is offline.
+
+![A Gold rate in Draft: a rate per gram for each purity, the last rate beside it, how many items each one reprices, and Confirm under Actions](screenshots/01_gold_rate.png)
+
+- **A mistyped rate is seen before it goes live.** Within a minute of a save the service writes beside each rate the last one, the change and the number of items. A rate more than one twentieth away from the last is not checked until the person fixes it or ticks *This change is right*. **Confirm** is offered only for figures the service has checked.
+- **No old price ends before the new one is there.** The service writes the day's price, reads it back, and only then ends the rows it replaces. An item it cannot price keeps the price it had until the app has priced it once.
+- **A price row has its day as its start and its end.** With no rate confirmed for today a gold item has no price at all, and the two checks refuse it: it never sells at yesterday's rate.
+- **A pass that was cut short is finished by the next.** The service compares what the site holds with what it should hold, and writes what differs.
+
+![A mistyped rate: 22K is about ten times the last confirmed rate, so it is not checked, and there is no Confirm](screenshots/02_a_rate_far_from_the_last.png)
+
+**Industries:** every industry
+
+**When to use it:** coins, bars and pieces made to a standard weight. The same shape prices anything whose price follows a daily figure (silver, copper cable by the metre, fish at the auction price). A piece weighed at the counter needs its weight at the till, which this app does not read.
+
+## Start from it
+
+```bash
+ivn new acme_gold_rate --from s91
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **The formula:** `piece` and `prices` in `gold.py`. A second making charge, a percentage, a stone's price.
+- **How far is far:** `FAR` in `gold.py`, one twentieth.
+- **What the till says:** the sentences above `judge` in `gold.py`. Each must stay within 140 characters with no `<` or `>`: the till throws away the whole answer otherwise, and the sale goes through.
+- **Who confirms:** the workflow on *Gold rate*. The service reads the mark that **Confirm** leaves (`confirmed_as`), so steps can be added on either side.
+- **The check module needs its own build and our certificate.** iVendNext takes one module's bytes once on a site, so a copy of ours is refused beside the App library's *Gold-rate pricing*. Change its sentence in `module/src/point.rs`, build it with the [Wasm kit](../../tools/wasm_kit/README.md), and send us the source to certify.
+
+More: the [recipe](../../recipes/gold_rate.md).
+
+**Who needs a licence:** a Desk user for each person who types the rate. The app itself needs none.
+
+**The customer sets, in this order:**
+
+1. **The two checks.** Both arrive switched on at every till. Install when the stores are closed. If a store must go on ringing items at 0 that day, untick *Enabled* on *The no-price rule* until step 5.
+2. **The role** *Gold rate keeper*, for the people who type the rate.
+3. ***Gold pricing settings*:** every price list a gold sale can be on, and the rounding.
+4. **On each gold item:** its weight in grams, its *Gold purity* and its *Making charge*.
+5. **A price and a full discount** for anything that should ring at 0. Then, on both checks, the POS Profiles that can sell gold, or none for all.
+6. **The day's *Gold rate*.** On later days, duplicate yesterday's: it brings the purities and no rate.
+
+What the app's role may do, and no more: read Item, Price List and System Settings, read, write and create Item Price, and keep its own records. The service asks for named fields only. A price row that names a customer or a batch reaches it as the row's name, its item and its list.
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+The tests: `python3 -m unittest discover -s samples/s91_gold_rate/tests -p 'test_*.py'` (laptop tests, against a stand-in site) and `python3 samples/s91_gold_rate/tests/canaries.py` (each rule that can fail, removed one at a time). The module: `python tools/wasm_kit/kit.py build samples/s91_gold_rate/module`, then `kit.py admit` with `module/samples/samples.json`.
+
+On your own server, put the env file's names in place (`service/app.py` lists them) and run:
+
+```bash
+python3 service/app.py service/.env.local           # the till's check
+python3 service/app.py --pass service/.env.local    # every minute
+```
+
+**Hosted, for many retailers:** `service/app.py` with `app.json` is the same service as a function with a pass a minute. Set `IVN_LIBRARY_APP` and `GLD_PREFIX` (your prefix). The App library's *Gold-rate pricing* is this sample, hosted.
+
+## Try it
+
+- Try installs the app but does not run its service. Put the service behind an https address the site can reach, and set that address on the check's record, *Gold price check*.
+- Name a price list in *Gold pricing settings*. Make a *Gold purity*, 24K. Make an item that weighs 10 grams, 24K, with a making charge of 15.
+- Add a *Gold rate* for today with 72.50 for 24K, save, and run `--pass`. **Confirm** appears under **Actions**. Press it, and run `--pass` again: the item's price is 740.00 for today.
+- Press **Correct**, type 725, save, and run `--pass`: the rate is about ten times the last one, and there is no **Confirm**. Type 72.50 again.
+
+## Try it at the till
+
+- Scan the item: it rings 740.00. Press **Checkout**: the payment screen opens.
+- Give the line 10% off and press **Checkout**: your discount is yours, and the sale goes on.
+- Type another price on the line and press **Checkout**: the till refuses it, and says to ring it again.
+- Scan an item that has no price and press **Checkout**: *The no-price rule* refuses the line. Turn the till's network off and do it again.
+- Close the till day when you are done.
+
+## What it does not do
+
+- One rate a day for every store, in one currency. One weight and one making charge an item, and one tax for the piece.
+- A sale rung on an offline till, or while the service is not answering, is not checked against today's price. iVendNext flags it for review.
+- The module is not asked about a sale that also pays money back: the till asks the cashier *Continue anyway?* there.
+- **To stop using it,** the retailer empties the price lists in *Gold pricing settings* and waits two minutes, then gives each gold item a price that starts tomorrow and has no end date, and uninstalls after the day's last sale. While a list is named, the app ends such a price, and gold would stand at 0 the next day.
+- An app that carries a module can be installed again after an uninstall only with its next version: iVendNext uses a module's version once on a site.
+- It takes no gold from a customer: that is a trade-in ([S89](../s89_trade_in/README.md)).
+
+## Versions
+
+### 0.1.0
+
+- First version in the kit: the day's rate with its check before **Confirm**, the day's price rows, the check at Pay, and the certified module for a line with no price.

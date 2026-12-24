@@ -284,7 +284,8 @@ class Warehouse(Base):
         self.store.db.execute("update watermark set last_modified=?", (older,))
         B.backfill(self.api, self.store.db)
         got = self.facts()
-        self.assertEqual([[r[:-1] if t == 0 else r for r in rows] for t, rows in enumerate(got)], [[r[:-1] if t == 0 else r for r in rows] for t, rows in enumerate(full)])
+        at = [c[1] for c in self.store.db.execute("pragma table_info(fact_sale)")].index("extracted_at")       # when it was read, which moved
+        self.assertEqual(*([[r[:at] + r[at + 1:] if t == 0 else r for r in rows] for t, rows in enumerate(facts)] for facts in (got, full)))
 
     def test_control_clean_then_names_a_total_and_a_missing_invoice(self):
         self.api.close("C1", ["S0", "S1"])
