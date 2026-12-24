@@ -21,7 +21,8 @@ in, a sale to a customer who has a list, at a till that offers a method of type 
 minute beside the rules: the setting, the *On Account* methods, which customers have a list, the site's time zone. Read at each
 such sale and never kept: that one customer's list, and the store's time zone. A retailer that chose no detail waits for one
 step of reads, as before, and nothing about buyers is read; so is one whose site is not yet updated (it refuses a read naming
-the rule's hidden field, 417): the answer is the rule's alone.
+the rule's hidden field, 417): the answer is the rule's alone. When the setting cannot be read, the last one kept stands if it
+was empty; else the service cannot answer.
 
 When the retailer's iVendNext cannot be read, has not handed over its integration user's key yet, or refuses the key (401
 or 403: a key withdrawn, a user disabled, a right not given), the service answers 503 and the till applies the
@@ -128,12 +129,13 @@ class ShopApi:
         return self._list(url, key, prefix + " Rule", details.RULE_FIELDS, [["enabled", "=", 1]])
 
     def updated(self, url: str, key: str, prefix: str) -> bool:
-        """Whether the site has Account buyers: one that has not updated refuses a read naming the rule's hidden field."""
+        """Whether the site has Account buyers: one that has not updated refuses a read naming the rule's hidden field (or, should
+        a release leave an unknown field out instead, answers a rule without it)."""
         try:
-            self._list(url, key, prefix + " Rule", [details.MARK], [], limit=1)
+            rows = self._list(url, key, prefix + " Rule", [details.MARK], [], limit=1)
         except FieldMissing:
             return False
-        return True
+        return not rows or details.MARK in rows[0]
 
     def tree(self, url: str, key: str) -> list:
         """The retailer's Customer Group tree: every group's ``lft`` and ``rgt``."""
@@ -219,8 +221,8 @@ class Service:
             try:
                 has = updated.result()
                 detail = "" if not has else setting.result() if setting else self.api.buyer_detail(url, key, self.prefix)
-            except ShopUnreadable:                      # the rules may still answer; nothing is kept
-                return *kept, None
+            except ShopUnreadable:                      # nothing is kept: the rules may still answer, and a retailer whose
+                return *kept, "" if hit and hit[1] == key and hit[2][2] == "" else None      # setting was empty is answered as before
         with self.lock:
             self.kept[name] = (now, key, (*kept, detail), has)
         return *kept, detail

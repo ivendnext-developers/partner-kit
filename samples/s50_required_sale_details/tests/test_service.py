@@ -235,6 +235,18 @@ class AccountBuyers(unittest.TestCase):
         self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
         self.assertEqual(sorted(self.names()), ["buyer_detail", "rules", "tree", "updated"])      # one step, side by side
 
+    def test_a_retailer_whose_setting_was_empty_is_answered_as_before_when_it_cannot_be_read(self):
+        self.api.detail = ""
+        self.ask("Jo Perez")
+        self.clock.t += 61
+        self.api.broken = {"buyer_detail"}
+        self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
+        self.api.broken, self.api.detail = set(), "Buyer"
+        self.assertEqual(self.ask("Jo Perez")[1]["exclude_tenders"], ["On Account"])       # and nothing of it was kept
+        self.clock.t += 61
+        self.api.broken = {"buyer_detail"}
+        self.assertEqual(self.ask("Jo Perez")[0], 503)
+
     def test_the_first_reads_of_a_minute_are_made_side_by_side(self):
         together = threading.Barrier(4, timeout=5)
         for name in ("rules", "tree", "updated", "buyer_detail"):
@@ -381,9 +393,11 @@ class ShopApi(unittest.TestCase):
                     h.send_header("Location", f"http://{h.headers['Host']}/api/resource/PP%20RSD%20Rule?{q}")
                     h.end_headers()
                     return
-                code, body = {"/api/resource/PP%20RSD%20Rule": (200, {"data": RECORDS}),
+                code, body = {"/api/resource/PP%20RSD%20Rule": (200, {"data": [{"with_buyers": 0}] if "with_buyers" in q else RECORDS}),
                               "/api/resource/Customer%20Group": (200, {"data": TREE_ROWS}),
                               "/api/resource/Listed%20Rule": (417, {"exc_type": "DataError"}) if "with_buyers" in q else (200, {"data": RECORDS}),
+                              "/api/resource/Quiet%20Rule": (200, {"data": [{}]}),
+                              "/api/resource/None%20Rule": (200, {"data": []}),
                               "/api/resource/Odd%20Rule": (417, {"exc_type": "ValidationError"}),
                               "/api/resource/PP%20RSD%20Account%20Buyers": (200, {"data": [{"customer": "CUST-1", "buyer": "Joana Perez"}]}),
                               "/api/resource/PP%20RSD%20Account%20Buyers%20Settings/PP%20RSD%20Account%20Buyers%20Settings": (200, {"data": {"name": "x"}}),
@@ -436,6 +450,8 @@ class ShopApi(unittest.TestCase):
 
     def test_a_site_without_the_field_is_not_updated(self):
         self.assertIs(self.api.updated(self.url, "k:s", "Listed"), False)
+        self.assertIs(self.api.updated(self.url, "k:s", "Quiet"), False)         # a release that leaves an unknown field out
+        self.assertIs(self.api.updated(self.url, "k:s", "None"), True)           # updated, and no rule yet
         self.assertIs(self.api.updated(self.url, "k:s", "PP RSD"), True)
         self.assertEqual(self.asked()[1], {"fields": ["with_buyers"], "filters": [], "limit_page_length": 1})
 
