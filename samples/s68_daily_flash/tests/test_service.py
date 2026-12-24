@@ -226,7 +226,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(json.loads(one[2]), [["docstatus", "=", 1], ["company", "=", CO], ["posting_date", "=", DAY],
                                               no_order, nothing_sold])
         inv = [json.loads(c[2]) for c in calls if c[1] == "Sales Invoice"]
-        self.assertTrue(inv and all(["is_consolidated", "=", 0] in f for f in inv))
+        self.assertTrue(inv and all(["is_consolidated", "=", 0] in f and ["is_opening", "!=", "Yes"] in f for f in inv))
         self.assertIn(("rows", fls.TARGET, json.dumps([["target_date", "=", DAY]]), ""), self.shop.calls)
         (rep,) = [json.loads(c[2]) for c in calls if c[0] == "report"]
         self.assertEqual((rep["report_by"], rep["from_date"], rep["to_date"]), ("POS", DAY, DAY))
@@ -332,6 +332,8 @@ class ServiceTest(unittest.TestCase):
         del self.shop.reports["FLS-1"]
         self.shop.sold_by_company = {DAY: [{"company": CO, "count": 0}]}
         self.assertEqual(list(self.svc.pass_all().values())[0], {"made": 0, "worked": 0, "unchanged": 0, "failed": 0})
+        (inv,) = [json.loads(c[2]) for c in self.shop.calls if c[:2] == ("rows", "Sales Invoice")]
+        self.assertEqual(inv[2:], [["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]])      # a day with opening invoices alone
 
     def test_s10c_the_pass_uses_the_sites_own_day(self):
         del self.shop.reports["FLS-1"]
