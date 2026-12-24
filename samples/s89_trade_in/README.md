@@ -40,7 +40,7 @@ The **agreed value** on the trade-in is the stock receipt's rate, the gift card'
 
 ## A device the retailer sold before
 
-iVendNext knows its serial number, so it comes back under its own item, and the list shows *Came back*. **If a till sold it before, the till does not sell it again:** a unit sells once there. The back office sells it on a sales invoice out of the trade-in location, or sends it on. ⛔ **Never return such a device against its first sale.** While it is in stock the site refuses that return. After the back office has sold it on, the return books: it pays back the first price and takes the device into stock a second time. The list then shows *Sale returned* with the return's number.
+iVendNext knows its serial number, so it comes back under its own item, and the list shows *Came back*. **If a till sold it before, the till does not sell it again:** a unit sells once there. The back office sells it on a sales invoice out of the trade-in location, or sends it on. ⛔ **Never return such a device against its first sale.** While it is in stock the site refuses that return. After the back office has sold it on, the return books: it pays back the first price and takes the device into stock a second time. The list then ticks *Sale returned*, and the trade-in names the return.
 
 A device bought elsewhere enters under the price row's *Enters stock as* item, and a till sells it once it is moved to the selling location.
 
@@ -94,7 +94,7 @@ The tests: `python3 -m unittest discover -s samples/s89_trade_in/tests -p 'test_
 ## What was proven where
 
 - **Laptop:** the tests above, and the barcode read back from a picture of the page by a computer's own reader.
-- **Our test bench** (the product's code of 23 December 2026, release 27.1.0's): about 60 trade-ins, each with one receipt, one card and one balance at the agreed value; three callers at the same moment, sixteen times; a stop in seven places; an undo of an unspent credit, a part-spent one, a device that had left and a cancel the site refused; credit spent at two stores, one on a Payment Template, with both days closed and the gift card account back where it was; the retailer's own steps.
+- **Our test bench** (the product's code of 23 December 2026, release 27.1.0's): 47 trade-ins, one receipt, one card and one opening balance at the agreed value for each one taken in, and nothing for the others; three callers at the same moment, sixteen times; a stop in seven places; an undo of an unspent credit, a part-spent one, a device that had left and a cancel the site refused; credit spent at two stores, one on a Payment Template, with both days closed and the gift card account back where it was; the retailer's own steps.
 - **A demo site on release 26.12.0:** the whole day at a real till, the manager's steps in Desk, the back office's invoice, a first sale's return refused and then booked, and the workflow changed in its own form.
 
 ## Versions

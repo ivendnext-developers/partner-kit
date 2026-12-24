@@ -18,7 +18,7 @@ Print it beside the blank form: [this example as a PDF](https://developer.ivendn
 
 *What the customer wants, and what you will deliver. Two lines, no more.*
 
-Corvane Mobile wants its nine stores and its web store on iVendNext, with every handset tracked by its IMEI from delivery to sale. We deliver the configuration, our Acumatica and WooCommerce connectors, two checks before payment, a warranty key, a pay-later payment connector, and a request for the door it lacks.
+Corvane Mobile wants its nine stores and its web store on iVendNext, with every handset tracked by its IMEI from delivery to sale. We deliver the configuration, our Acumatica and WooCommerce connectors, two checks before payment, a warranty key, a pay-later payment connector, a trade-in key at the till, and a request for the door it lacks.
 
 ## (b) Fit-gap
 
@@ -34,7 +34,7 @@ Corvane Mobile wants its nine stores and its web store on iVendNext, with every 
 | 6 | No more than two of a new launch phone in one sale | line-quantity-cap | Ready, with limits | Check before payment | Answered at Pay, not when the quantity is typed; the card's check is per line (risk 5). |
 | 7 | Prepaid airtime top-ups: the PIN is made when the sale is paid and printed on the receipt | voucher-at-payment | Ready, with limits | Fulfil at sale | The PIN is made after the sale is paid, one per line, and prints on the receipt; a top-up is sold online only, and its refund waits until the PIN is canceled with the provider. |
 | 8 | Customers can pay for a phone in instalments with a pay-later provider | buy-now-pay-later | Ready, with limits | Payment connector | Certified by our conformance kit before it takes a payment; no pay-later provider's connector has been certified yet. |
-| 9 | Take the customer's old phone as a trade-in, valued at the till and taken off the new one | none | Not yet | Request | No card. Nearest request class: payment / tender (the trade-in as a tender, so the new phone's price never changes after the cashier has seen it, rule 1). An extension-point request to send. |
+| 9 | Take the customer's old phone as a trade-in, and sell it again at our own tills | none | Not yet | Request | The trade-in itself is ready: the card *trade-in-at-the-till*, a page on the till. What has no door is the second sale: a till sells one IMEI once, so a phone we sold first is sold on by the back office. An extension-point request to send. |
 | 10 | Every sale, stock move and purchase goes to our Acumatica | erp-acumatica | Ready, with limits | Our connector | About 2.75 complete sales a minute per connection (165 an hour): the launch-day peak is above it (risk 1); one ERP per company. |
 | 11 | Our WooCommerce web store shows the stores' stock and prices, and its orders come in | online-shop-woocommerce | Ready, with limits | Our connector | It does not reserve stock; it takes percentage vouchers only. |
 | 12 | Store staff receive deliveries and count stock with a Handheld | receiving-and-counts-on-handheld | Ready, with limits | Configure | Handheld books online only; a count has no in-app approval step; Handheld's one extension point is an app page under Apps. |
@@ -93,4 +93,4 @@ Corvane Mobile wants its nine stores and its web store on iVendNext, with every 
 | 3 | The maker keeps the warranty per IMEI, but the till key's request carries no serial numbers | row 4 | answer by model and the original sale's date at the till, or by IMEI once the return is booked; try both on the sandbox | the builder; the customer |
 | 4 | A five-hour outage at a mall store: Handhelds cannot receive or count, and the warranty key is dimmed | rows 4 and 12, (c) | a rehearsal on the sandbox with the till offline, and a paper fallback for deliveries | the builder; the customer's store operations team |
 | 5 | The two-per-sale limit is checked per line, so a cashier could put the launch phone on two lines | row 6 | a test sale on the sandbox: the service adds up the phone's lines before it answers | the builder |
-| 6 | Trade-ins have no door: stores value them manually until we answer the extension-point request | row 9 | the answer to the extension-point request | us |
+| 6 | A phone we sold, took back and want to sell again is refused at the till: the back office sells it until we answer the extension-point request | row 9 | the answer to the extension-point request | us |

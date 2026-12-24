@@ -98,7 +98,7 @@ class Shop:
                 refuse("DoesNotExistError", 404)
             return {k: copy.deepcopy(v) for k, v in self.t[dt][name].items() if v not in (None, "")}
 
-    def rows(self, dt, fields, filters, limit=0, order_by=""):
+    def rows(self, dt, fields, filters, limit=0, order_by="", timeout=None):
         with self.lock:
             self._fault("rows", dt, False)
             self.seen.append(("rows", dt, tuple(fields)))

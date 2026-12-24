@@ -54,6 +54,8 @@ One row a model, with a value for each condition the retailer buys. An empty val
 
 Set the card to 0, read again whether a sale has used it, and cancel the receipt last. If the site refuses the cancel, give the balance back only after you have read that the receipt is still booked. The engine's answer (`get_gift_card_status`) counts a parked sale as use, and so should you.
 
+**The wrong model picked** for a device iVendNext did not know: after the undo, iVendNext still keeps the number under the first item, and takes a known number only under its own. The number's record cannot be deleted, because the canceled receipt names it. Take the device in again under another number it carries: a phone's IMEI 2, or its serial number.
+
 A location's stock value may lag for up to an hour after a cancel, until the site's own job has worked it out again. Its count is right at once.
 
 ## Change the steps
@@ -63,6 +65,7 @@ The retailer may add steps to the workflow ([how](approvals.md#when-the-customer
 ## Limits
 
 - **The credit can leave as cash.** A refund is never paid to a gift card, so a new item that is returned is refunded the store's usual way. Say so on your card.
+- The credit is a payment: it does not lower the tax on the new sale.
 - A device a till sold before is not sold at a till again. The back office sells it.
 - One company: a gift card names none, so a credit given by one would be spent at the other's expense.
 - The page prints nothing. The customer photographs the number.

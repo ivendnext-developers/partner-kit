@@ -186,11 +186,11 @@ class Tenant:
     def doc(self, doctype: str, name: str) -> dict:
         return self._data("GET", f"{doctype}/{name}")
 
-    def rows(self, doctype: str, fields: list, filters: list, limit: int = 0, order_by: str = "") -> list:
+    def rows(self, doctype: str, fields: list, filters: list, limit: int = 0, order_by: str = "", timeout: float | None = None) -> list:
         q = {"fields": fields, "filters": filters, "limit_page_length": limit}
         if order_by:
             q["order_by"] = order_by
-        return [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
+        return [r for r in self._data("GET", doctype, query=q, kind=list, timeout=timeout) if isinstance(r, dict)]
 
     def insert(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, body, timeout=SAVE_S)
@@ -804,7 +804,7 @@ class Service:
             return 0
         mine = {t["serial"] for t in trades}
         got = door.rows("POS Invoice", ["name", "return_against as against", "creation as at", "items.serial_no as serial_no"],
-                        [["is_return", "=", 1], ["docstatus", "=", 1], ["posting_date", "Timespan", RETURN_DAYS]])
+                        [["is_return", "=", 1], ["docstatus", "=", 1], ["posting_date", "Timespan", RETURN_DAYS]], timeout=60)      # a chain's week of returns, once a day, where nobody waits
         got = [r for r in got if r.get("against") and mine & trd.serials_in(r.get("serial_no"))]
         sold = {r["name"]: r["creation"] for c in chunks(sorted({r["against"] for r in got})) for r in door.rows("POS Invoice", ["name", "creation"], [["name", "in", c]])}
         found = trd.flagged(trades, got, sold)

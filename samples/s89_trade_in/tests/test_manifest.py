@@ -38,6 +38,10 @@ class ManifestTest(unittest.TestCase):
     def test_one_open_trade_in_a_serial(self):
         self.assertEqual(OURS[trd.TRADE]["open_serial"].get("unique"), 1)
 
+    def test_what_the_service_looks_records_up_by_has_an_index(self):
+        self.assertEqual({f for f, d in OURS[trd.TRADE].items() if d.get("search_index") or d.get("unique")}, {"serial", "sale_ref", "finished_as", "open_serial"})
+        self.assertEqual([c.get("search_index") for c in M["custom_fields"] if c["dt"] == "Stock Entry"], [1])
+
     def test_every_step_of_the_service_is_kept_from_people(self):
         for t in WF["transitions"]:
             if t["allowed"] == APP:
