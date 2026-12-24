@@ -36,6 +36,7 @@ A hosted function has no crypto package. `signing.py` signs with the standard li
 
 The kit's rule is that a manifest's notification goes to the retailer's own people, so the retailer makes the one that goes to a member. A new **Notification**:
 
+- *Name*: anything you like, such as **Loyalty wallet card e-mail**
 - *Channel* **Email**, *Document Type* **Customer**, *Send Alert On* **Value Change**, *Value Changed* **pp_wlc_link (Phone wallet card link)**
 - *Recipients*: a row with *Receiver By Document Field* **custom_email (Email)**, not *email_id (Email Id)*
 - *Condition*: `doc.get("pp_wlc_link")`
@@ -70,6 +71,8 @@ A row that is there and switched off is the store saying no. Leave it, and say s
 
 ## A link that opens one card
 
+![The member's page on an iPhone](../samples/s92_loyalty_wallet_card/screenshots/02_page.png)
+
 The link is the page's address with `#s=⟨the site⟩&t=⟨number⟩.⟨runs out⟩.⟨signature⟩`. What stands after `#` is never sent to a server in an address, so no log holds it. The page sends it in the body.
 
 - The signature covers the site, the number and the end date, with the secret the install made for this app. Check it before you read anything.
@@ -83,6 +86,7 @@ The link is the page's address with `#s=⟨the site⟩&t=⟨number⟩.⟨runs ou
 - **That answer's text can quote the customer's e-mail address.** Keep the kind of the refusal and drop the rest unread.
 - **Name `modified` in every save.** A record that a manager or a cashier changed since your read is then refused, and waits for the next pass.
 - **Leave a record that has just changed alone.** If your service saves a customer while a cashier has their edit sheet open, the till loads the sheet again and the cashier types once more. This one gives a member who has just joined one pass of peace.
+- **Say who can put a record right.** On a site as it comes, a *Retail Manager* and a plain *System Manager* cannot change customers: *Sales User* and *Sales Master Manager* can. A message to a manager that says *press Save* sends them to a button they do not have.
 - **A refusal can come after the write.** When a rule breaks late, the field is saved all the same. Read the record back, and undo your own value.
 - **Some records will never save,** for example where a field was made mandatory last year. Keep your place in the list (`Mark` in `wlc.py`), or a few hundred of them stand before everybody else for good.
 
@@ -98,11 +102,12 @@ With *Consent purpose* empty the card is the member's own, sent as a welcome mai
 
 ## Limits
 
-- Scan the card before the payment. Scanned on the home screen or on a finished sale, it starts the next sale with that member.
+- Scan the card on the sale, before the payment. Scanned after it, the card does not add the member to the sale just paid.
 - Online only. The till's offline list of customers holds no app's field.
 - A counter scanner that types letters wrongly is set to another keyboard layout: set the scanner to send what the code holds, or use the till's camera.
 - 300 members a pass for each retailer: 50,000 members take about two days.
 - Before an uninstall, empty the two key fields: the uninstall's export file holds the settings and each member's number and link. Delete that file afterwards, and the notification.
+- An uninstall leaves the app's scan row in *IN - Smart Input Control*. It finds nobody and every other scan works as before. The next update of the site removes it, or an administrator can.
 - On release 26.12.0 the site keeps its copy of the card e-mail on an erased customer's record. From 27.1.0 the erase removes it.
 
 ## Make it your own
