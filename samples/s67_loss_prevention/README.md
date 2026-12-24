@@ -1,6 +1,6 @@
 # S67: Loss prevention (`pp_lpc`)
 
-This app scores the till's exceptions into loss-prevention cases. A supermarket chain's loss-prevention team wants to know, every day, which cashier, till or store refunds, voids, discounts or opens the drawer more than it should. The team also wants to follow each pattern to its end, with the video beside it. With this app, the team writes **rules**, each with a score: *3 refunds by one cashier within 8 hours*, *2 refunds without a receipt at one till*, *3 EAS alarms at one store within an hour*. Every quarter of an hour, the app reads the day's till records after the sale. It writes one **event** for each refund, void, manual discount, typed price, no-sale drawer open, manager approval and loyalty redemption. It opens a **case**, with its events listed and its score, for the cashier, till, store or customer that meets a rule. The case gathers that cashier's other events of the shift as they come, has an owner, and closes with a finding. A CCTV, alarm or EAS system (electronic article surveillance: the tag alarms at the door) writes its events over the record API with the clip's address, and the clip appears on the case. **Open a case** on a sale does the same manually.
+This app scores the till's exceptions into loss-prevention cases. A supermarket chain's loss-prevention team wants to know, every day, which cashier, till or store refunds, voids, discounts or opens the drawer more than it should. The team also wants to follow each pattern to its end, with the video beside it. With this app, the team writes **rules**, each with a score: *3 refunds by one cashier within 8 hours*, *2 refunds without a receipt at one till*, *3 EAS alarms at one store within an hour*. Every quarter of an hour, the app reads the day's till records after the sale. It writes one **event** for each refund, item voided, sale voided whole, manual discount, typed price, no-sale drawer open, manager approval, receipt printed again, item given free, and loyalty points redeemed or earned. It opens a **case**, with its events listed and its score, for the cashier, till, store or customer that meets a rule. The case gathers that cashier's other events of the shift as they come, has an owner, and closes with a finding. A CCTV, alarm or EAS system (electronic article surveillance: the tag alarms at the door) writes its events over the record API with the clip's address, and the clip appears on the case. **Open a case** on a sale does the same manually. Once a night, the app also reads the stock counts and the write-offs: the dashboard and the report **Stock losses** show what each store lost last month, and why.
 
 ![A case on a demo site: its owner, store and why, the sale flagged manually and the CCTV event on it, each with its clip](screenshots/case.png)
 
@@ -18,8 +18,9 @@ ivn new acme_lpc --from s67
 
 What a partner usually changes:
 
-- **The rules:** none in code. The nine example rules are records the retailer edits (`records` in `manifest.json`), installed switched off: the count, the window, the amount, the score, who owns the cases.
-- **What counts as an event:** `service/app.py` reads each kind (`read_kind`) and `lpc.py` builds it (`refund_events`, `void_events`, `discount_event`, `price_event`, `drawer_event`, `request_event`, `override_log_event`, `loyalty_event`). A new kind (for example, a gift card sold and refunded the same day) is a function there and an option on *Event*.
+- **The rules:** none in code. The fifteen example rules are records the retailer edits (`records` in `manifest.json`), installed switched off: the count, the window, the amount, the score, who owns the cases.
+- **What counts as an event:** `service/app.py` reads each kind (`read_kind`) and `lpc.py` builds it (`refund_events`, `void_events`, `discount_event`, `price_event`, `drawer_event`, `request_event`, `override_log_event`, `loyalty_event`, `sale_voided_events`, `reprint_events`, `comp_event`, `earned_event`). A new kind (for example, a gift card sold and refunded the same day) is a function there and an option on *Event*.
+- **What counts as a stock loss:** `lpc.is_loss` and `lpc.reason_of`. If your own app issues stock that is no loss, leave it out there by the remark or the field it writes.
 - **The score:** each rule met adds its score once (`lpc.Case.meet`). A weighted or decaying score is a partner's version.
 - **The outside systems:** a video vendor's overlay (finding the clip for a sale, writing its event) is the partner's to build: it writes a *PP LPC Event* as below.
 - **The names:** the record types in `manifest.json`; `LPC_PREFIX` names them for the service.
@@ -31,15 +32,18 @@ More: the [recipe](../../recipes/loss_prevention.md).
 **The customer sets, in this order:**
 
 1. The role **Loss-prevention investigator** (`PP LPC Investigator`) for the loss-prevention team and for store managers (the install makes it with no user). With it they may also change the rules. If the retailer already limits a store manager to their store with a user permission, that manager sees the store's cases and events, and those with no store.
-2. The nine example rules come switched off. Change the counts, the windows and the scores to yours, set **Cases go to** (who owns a case the rule opens; the app e-mails them when it opens), and tick **Enabled** on the ones you want. The first pass reads back about a day. A rule's *Store* tries it in one store first.
-3. For each CCTV, alarm or EAS system that writes events: a user (tick *Is Desk User*; it never signs in) with the role **Security system** (`PP LPC Outside System`) alone (it creates and reads events, nothing else), and its API key (*Generate Keys* on the user).
+2. The fifteen example rules come switched off. Change the counts, the windows and the scores to yours, set **Cases go to** (who owns a case the rule opens; the app e-mails them when it opens), and tick **Enabled** on the ones you want. The first pass reads back about a day. A rule's *Store* tries it in one store first.
+3. Finance opens **Stock losses** with the role *Accounts Manager*, which they hold. To open a count or a write-off from it they need a stock role too.
+4. If stores book goods they use themselves (cleaning, tasting) as a *Material Issue*, a Stock Entry Type of its own for them, with **Not a loss** ticked.
+5. To count each sale voided whole: a System Manager or a Retail Manager ticks **Save Voided Transaction** in *Retail Setting*. It applies to every till.
+6. For each CCTV, alarm or EAS system that writes events: a user (tick *Is Desk User*; it never signs in) with the role **Security system** (`PP LPC Outside System`) alone (it creates and reads events, nothing else), and its API key (*Generate Keys* on the user).
 
 What the app's role may do, and no more:
 
 - on the record types the app adds, read the rules, and read, write and create events and cases (`permissions` in `manifest.json`);
-- from `role_rights`, read POS Invoice, Cash Drawer Log, Retail Override Request, Manager Override Log, Loyalty Journal, POS Profile, Warehouse (one field, asked for by name: the store's *Cash Customer*), POS Terminal, POS Opening Entry and System Settings.
+- from `role_rights`, read POS Invoice, Cash Drawer Log, Retail Override Request, Manager Override Log, Loyalty Journal, POS Profile, Warehouse (one field, asked for by name: the store's *Cash Customer*), POS Terminal, POS Opening Entry, Reprint Transaction Log, Stock Entry, Stock Entry Type, Stock Reconciliation, Comment and System Settings.
 
-It writes nothing to a sale and keeps no loyalty account. It asks for the fields of a sale that it uses by name (`SALE` in `service/app.py`), at each pass and at **Open a case**: the customer's phone, e-mail and address stay on the retailer's site. *Loss-prevention investigator* reads sales and POS Profiles (the button checks again that whoever presses it may read the sale, and the sale's form reads its profile), and may pick a store and a customer (select on Warehouse and Customer).
+It writes nothing to a sale and keeps no loyalty account. It asks for the fields of a sale that it uses by name (`SALE` in `service/app.py`), at each pass and at **Open a case**: the customer's phone, e-mail and address stay on the retailer's site. *Loss-prevention investigator* reads sales and POS Profiles (the button checks again that whoever presses it may read the sale, and the sale's form reads its profile), reads stock entries and stock counts (to open one from its event), and may pick a store and a customer (select on Warehouse and Customer).
 
 ## Run it
 
@@ -58,6 +62,7 @@ The tests: `python3 -m unittest discover -s samples/s67_loss_prevention/tests -p
 - Write a CCTV event for one of the returns (below): on the next pass it is on the case, with its clip.
 - Set the case to *Closed* with your finding. A new case for that cashier counts only what happens after.
 - On any submitted sale, **Loss prevention → Open a case**, say why: the case opens.
+- Write off two units with a *Material Issue*, and run `python3 service/app.py --night <env>`: the report *Stock losses*, set to this month, lists it with its value and its reason.
 
 ## An outside system writes an event
 
@@ -80,10 +85,16 @@ POST /api/resource/PP%20LPC%20Event
 - The pass leaves alone a case that someone is editing in Desk at that moment, and the next pass adds what it found.
 - **Open a case** answers within the button's 8 seconds; if the service is down, the site says so and the app writes nothing.
 
+- The stock is read at the first pass from 02:00 on, on the site's clock. If that night cannot finish, the next pass goes on from what is written. Look for `stock` in the pass's log line.
+
 ## What it does not do
 
 - It changes nothing at the till: *Checkout limits* and *Below list price* stay the till's guards.
 - It counts the discount a cashier gives on the whole sale, and lines the cashier discounts manually. It does not count a promotion (on the whole transaction or on a line), a coupon, or a sale discount given at the Desk POS, which carries no cashier's mark.
+- A till order counts once, when it is placed, for a discount or a typed price: not at its hand-over, not on its invoice, and at a change only for what is new. An order changed to more units at the same discount or price keeps its first event, with the first quantity.
+- A sale voided whole leaves nothing to read when *Save Voided Transaction* is off and the cashier may void it alone, when its last item is voided, or when it is voided at the Desk POS.
+- A stock loss names no person: *Detail* says who entered it. The ingredients that *Recipes and food cost* issues, and the parts that *Repairs* issues, are no losses.
+- A loss older than last month is not put right any more.
 - A loyalty redemption is points taken out on a sale; a return taking back the points its sale earned is not one.
 - A sale to a store's walk-in customer (the *Cash Customer* of its Warehouse, or the customer a POS Profile names) names no customer, so a rule per customer never counts the anonymous sales together.
 - A store's case lists the events that met its rules; a till's case those and the outside events at that till; a cashier's or a customer's case also gathers that person's other events of the window.
@@ -91,6 +102,16 @@ POST /api/resource/PP%20LPC%20Event
 - It adds no separate page of cases: the list of cases, sorted by score, with its filters (and Desk's Kanban view of it) serves that purpose.
 
 ## Versions
+
+### 0.4.0
+
+- **The report and the dashboard *Stock losses*.** Once a night the app reads this month's and last month's stock counts and write-offs: one event for each document and store, with its value, its reason and the document. A count shows what was short and what was over. A value that the site works out again later is put right, and a canceled document goes to 0. Finance opens both with *Accounts Manager*. The type of a stock entry has a new tick, *Not a loss*.
+- **New kinds for rules:** *Sale voided* (a sale voided whole), *Receipt reprint*, *Comp* (items given free on an open check), *Loyalty points earned*, *Count difference* and *Write-off*, with six more example rules, switched off. While a rule counts sales voided, reprints or comps, their approvals are no longer *Manager approvals* too, in every store, even when the rule names one.
+- **A till order counts once.** A discount or a typed price on an order counted again at its hand-over and at each change. It now counts when the order is placed, and at a change only for what is new.
+- **A typed price counts what it took off the list.** On the tills of release 26.12.0, 70 typed over a list price of 80 counted as 80. It is now 10, so look again at the *Amount at least* of a rule on typed prices. Events already written keep their amount.
+- **A *Void* rule can count more:** it now also finds the items taken off before a kept sale was voided whole.
+- **A quantity is never money.** Three dishes given free were a *Manager approval* of 3.00. They now have no amount.
+- **New rights,** agreed once at the update: the app's role reads Reprint Transaction Log, Stock Entry, Stock Entry Type, Stock Reconciliation and Comment; *Loss-prevention investigator* reads Stock Entry and Stock Reconciliation. On a site not updated, the pass works as before. In a copy, take `lpc.py`, `service/app.py` and the manifest again.
 
 ### 0.3.1
 
