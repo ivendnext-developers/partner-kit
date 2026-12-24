@@ -91,7 +91,7 @@ class Site(ts.FakeTenant):
         refusal, self.refuse_after = self.refuse_after, None        # a step after the first write refuses it, and the write stands
         super().write(name, body)
         o = self.orders[name]
-        r = self.rules_on[o["shipping_rule"]] if o.get("shipping_rule") else None
+        r = (self.rules_on or {}).get(o.get("shipping_rule"))       # a site not updated has rules too: this stand-in only does not know their amounts
         if r:
             net = sum(ln["amount"] for ln in o["items"])
             amount = r["shipping_amount"] if r["calculate_based_on"] == "Fixed" else next(a for top, a in r["bands"] if top is None or net <= top)
@@ -188,6 +188,9 @@ class Fee(unittest.TestCase):
         self.press(order(taxes=[fee(40.0, B)]))
         self.charged((A, 25.0), total=255.46)
         self.says("Delivery fee is now 25.00 (was 40.00).")
+        blank = rules(**{A: rule(25.0, cost_center=None)})          # a rule with no cost center fills the row on the company's own
+        self.press(order(taxes=[fee(40.0, B)]), rules=blank)
+        self.assertEqual(self.site.tried[0]["taxes"][0]["description"], A)
 
     def test_f5_a_fee_typed_by_hand_on_the_fees_account_is_taken_over_not_added_to(self):
         self.press(order(taxes=[fee(12.5, "Typed")]))
@@ -197,7 +200,9 @@ class Fee(unittest.TestCase):
     def test_f5b_a_fee_typed_on_another_account_is_named(self):
         self.press(order(taxes=[fee(12.5, "Delivery", account_head=OTHER)]))
         self.charged(("Delivery", 12.5), (A, 25.0), total=267.96)
-        self.says("It also carries Delivery 12.50: delete it if it is a delivery fee too.")
+        self.says("It also carries Delivery 12.50: delete it if it is a delivery fee too.", title="Check the delivery fee", level="warning")
+        self.press(again=True)                                      # said again, and no longer a warning: the agent has read it
+        self.says("It also carries Delivery 12.50", title="Already with its store", level="info")
 
     def test_f6_two_rows_on_the_fees_account_are_named_and_none_renamed(self):
         self.press(order(taxes=[fee(10.0, "Island"), fee(5.0, B)]))
@@ -276,8 +281,6 @@ class Fee(unittest.TestCase):
                     self.press(again=True)
                     self.assertEqual(self.said["body"], "This order already ships from Maadi Store - S, the store for Maadi. Nothing changed.")
                     self.assertNotIn("refresh", self.out)
-                if on is None:
-                    break                                           # (the stand-in cannot charge a rule it does not hold)
 
     def test_f12_a_save_the_site_refuses_with_the_rule_is_made_without_it(self):
         self.press(order(taxes=[fee(40.0, B)]), no_rule=True)
@@ -295,7 +298,7 @@ class Fee(unittest.TestCase):
         self.assertEqual(len(self.site.tried), 1)
 
     def test_f14_a_first_save_with_no_answer_still_ends_with_the_rule_off(self):
-        for looks in (0, 1, 3):
+        for looks in (0, 1, 3, 5):
             self.press(no_answer=looks)
             self.charged((A, 25.0), total=255.46)
             self.says("Delivery fee 25.00 (Zone A).", title="Sent to store")

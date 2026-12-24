@@ -22,7 +22,7 @@ What a partner usually changes:
 - **The button:** `desk_actions` in `manifest.json` (its label and the roles that see it), on a draft Sales Order's form.
 - **The delivery fee:** `fee_of`, `with_fee` and `fee_words` in `route.py`, and `save` in `service/app.py`, which puts a Shipping Rule on the order for one save and takes it off again.
 - **The fields:** **Serving store**, **Ship from** and **Delivery fee rule** on Territory, in `custom_fields` in `manifest.json`.
-- **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there.
+- **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there, and give the button 10 seconds (`timeout_seconds`): a press that sets a fee makes two saves.
 - **The answers the agent reads:** the sentences in `route.py`.
 
 More: the [recipe](../../recipes/call_centre_orders.md).
@@ -50,7 +50,7 @@ ivn try
 - **Pressed again, the fee is worked out again,** so a line added since, or another district, is right after the next press. A press that sets a fee now saves the order twice.
 - **Never put on an order:** a rule that is disabled, not for selling, another company's, deleted, or refused by the site for that order. The order is sent without the fee, and the agent reads why. A no-fee rule that the agent chose stays, and no press adds a fee; any other rule the agent chose keeps its fee for one press.
 - The app adds no tax to the fee: the retailer's own tax template does, and both of its shapes are in the recipe.
-- Manifest 0.6.0: one new field and **one new right, read on Shipping Rule**, so an update asks the retailer's administrator to agree again. A retailer with no Delivery fee rule on any territory gets every order and every answer as before: 34 pairs of orders came out equal in 15,366 values. In a copy, take `route.py`, `service/app.py` and the manifest again, and give the function 30 seconds (it finishes the second save after the site has stopped waiting).
+- Manifest 0.6.0: one new field and **one new right, read on Shipping Rule**, so an update asks the retailer's administrator to agree again. A retailer with no Delivery fee rule on any territory gets every order and every answer as before: 34 pairs of orders came out equal in 15,366 values. In a copy, take `route.py`, `service/app.py` and the manifest again, and give the function 30 seconds (`timeout` in `app.json`): it finishes the second save after the site has stopped waiting.
 
 ### 1.4.0
 

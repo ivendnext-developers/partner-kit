@@ -320,14 +320,15 @@ def charges(order: dict, account: str | None = None) -> list:
 
 def with_fee(body: dict, order: dict, fee: dict | None) -> dict:
     """``body`` (what the press writes, or nothing) with the fee's rule put on, or taken off when it may not be used. The one charge
-    row that the rule will fill takes the rule's name when it has another (the district changed): the site changes its amount alone."""
+    row that the rule will fill takes the rule's name when it has another (the district changed): the site changes its amount alone.
+    A rule with no cost center fills the row on the company's own."""
     if not fee or fee["why"] in ("none", "uncovered"):
         return body
     if fee["why"] in ("unused", "refused"):
         return {**body, "shipping_rule": ""} if order.get("shipping_rule") else body
     row, out = fee["row"], {**body, "shipping_rule": fee["rule"]}
     was = charges(order, row.get("account"))
-    if len(was) == 1 and was[0].get("cost_center") == row.get("cost_center") and was[0].get("description") != row.get("label"):
+    if len(was) == 1 and row.get("cost_center") in (None, "", was[0].get("cost_center")) and was[0].get("description") != row.get("label"):
         out["taxes"] = [{**t, "description": row.get("label")} if t.get("name") == was[0].get("name") and t.get("name") else t
                         for t in body.get("taxes") or order["taxes"]]
     return out
@@ -362,7 +363,10 @@ def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> d
                 said = f"Delivery fee is now {money(amount)} (was {money(before)}). "
             else:
                 said = f"Delivery fee {money(amount)} ({rule}). "
-            return {"do": do, "said": said + (f"It also carries {named(other)}: delete it if it is a delivery fee too. " if other else ""),
+            more = f"It also carries {named(other)}: delete it if it is a delivery fee too. " if other else ""
+            if not was:             # the fee is new beside another charge: two fees, if the agent does not look
+                do, more = do + more, ""
+            return {"do": do, "said": said + more,
                     "moved": amount != before}
         why = "refused"         # the site took the save and charged nothing: never said as a fee
     left = [t for t in charges(saved) if _n(t.get("tax_amount"))]

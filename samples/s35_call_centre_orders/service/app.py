@@ -72,7 +72,7 @@ HEADER = ["name", "docstatus", "modified", "company", "territory", "set_warehous
 TABLES = {"items": ("Sales Order Item", ["name", "item_code", "warehouse", "qty", "uom", "conversion_factor", "rate", "net_rate", "amount",
                                          "item_tax_template", "item_tax_rate"]),
           "packed_items": ("Packed Item", ["name", "warehouse"]),
-          "taxes": ("Sales Taxes and Charges", ["name", "charge_type", "account_head", "rate", "tax_amount", "description", "cost_center"])}
+          "taxes": ("Sales Taxes and Charges", ["name", "charge_type", "account_head", "rate", "tax_amount", "description"])}
 APP_NAME = "Send to store"
 NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this iVendNext site has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
@@ -309,7 +309,7 @@ def _chunks(names: list) -> list:
     return out + [part] if part else out
 
 
-WAIT_S = (1, 1, 2, 3, 4)    # a save slower than the service's own wait: how long between looks at the order before the press gives up
+WAIT_S = (1, 1, 2, 3, 4, 0)     # a save slower than the service's own wait: the seconds after each look at the order; then the press gives up
 READERS = 6         # list reads made side by side: a press waits for one round of them, not for each
 
 

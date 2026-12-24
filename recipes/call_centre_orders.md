@@ -169,12 +169,14 @@ iVendNext already works a delivery fee out: a save of an order that names a **Sh
 
 ### Sales tax on the fee
 
-iVendNext works an item's sales tax out on the line, and the fee is not a line, so *On Net Total* adds no tax on it. The retailer taxes the fee in their **Sales Taxes and Charges Template**, which the order must use. After the stores' tax rows, it holds a row for the fee (*Actual*, amount 0, on the Shipping Rules' own account and cost center), which the rule then fills, and a tax row after that: *On Previous Row Amount*, *Reference Row #* the fee's row. Untick *Is this Tax included in Basic Rate?* on both. Two shapes, each measured on our test bench on the order, on the invoices of its two parts and on a return, with 400.00 of goods and a fee of 25.00:
+iVendNext works an item's sales tax out on the line, and the fee is not a line, so *On Net Total* adds no tax on it. The retailer taxes the fee in their **Sales Taxes and Charges Template**, the one marked *Default* for the company: a new order in Desk starts with its rows, and the order's form does not show the template. An order that your own system makes over the API starts with no rows, so it must bring them. After the stores' tax rows, it holds a row for the fee (*Actual*, amount 0, on the Shipping Rules' own account and cost center), which the rule then fills, and a tax row after that: *On Previous Row Amount*, *Reference Row #* the fee's row. Untick *Is this Tax included in Basic Rate?* on both. Two shapes, each measured on our test bench on the order, on the invoices of its two parts and on a return, with 400.00 of goods and a fee of 25.00:
 
 | The tax row's account | Its rate | The tax on the fee |
 |---|---|---|
 | a tax account of its own, at 8% | 8 | 2.00, whatever the goods are |
 | the stores' own tax account (one row for each) | 0 | each line's own rate on its share of the fee: 1.25 when every line is taxed at 5%, 0.63 when half the goods are zero-rated, 0.00 when all are |
+
+When a store with a tax account of its own opens, the retailer adds that account's row on the fee to the template too. The app adds the missing row for the goods, and none for the fee.
 
 ### What the service sends and writes
 
