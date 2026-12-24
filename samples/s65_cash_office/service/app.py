@@ -579,12 +579,12 @@ class Service:
             shops=lambda: rows("POS Profile", ["name", "warehouse", "company"]),
             default=lambda: rows("POS Payment Method", ["parent", "mode_of_payment"], [["default", "=", 1]],
                                  parent="POS Profile"),
-            cash=lambda: rows("Mode of Payment", ["name"], [["type", "=", "Cash"], ["custom_affects_tipple_point", "=", 1]]),
+            cash=lambda: rows("Mode of Payment", ["name", "custom_affects_tipple_point"], [["type", "=", "Cash"]]),
             people=lambda: rows(cof.PERSON, ["parent", "user"], [["parenttype", "=", "Warehouse"]], parent="Warehouse"),
             before=lambda: self.before_change(site, door),
         )
         shops = {p["name"]: p for p in got["shops"] if p.get("name")}
-        cash = {m["name"] for m in got["cash"] if m.get("name")}
+        cash = {m["name"] for m in got["cash"] if m.get("custom_affects_tipple_point")}
         method = {r.get("parent"): r.get("mode_of_payment") for r in got["default"] if r.get("mode_of_payment") in cash}
         days = {d["name"]: d for d in got["opened"] if d.get("name")}
         now = self.wall()
@@ -605,7 +605,7 @@ class Service:
         follow = [n for n in follow if n not in shut and (d_mark(days[n]) or n in counted)]
         # the rows of a day that closed are read too: a pick-up just before the close is on its alert
         listed = sorted({*follow, *(n for n in kept if n not in old)})
-        sums = self.day_sums(door, [days[n] for n in follow], {method[days[n]["pos_profile"]] for n in follow})
+        sums = self.day_sums(door, [days[n] for n in follow], {m["name"] for m in got["cash"]})
         side = self._pass_reads(
             floats=lambda: self._of_days(door, "POS Opening Entry Detail", ["parent", "mode_of_payment", "opening_amount"],
                                          follow, parent="POS Opening Entry"),
@@ -623,7 +623,7 @@ class Service:
             fig = None
             if n in follow:
                 m = method[days[n]["pos_profile"]]
-                fig = cof.drawer_of(floats.get(n, []), moves.get(n, []), m, sums["paid"].get((n, m)), sums["change"].get(n),
+                fig = cof.drawer_of(floats.get(n, []), moves.get(n, []), m, *sums(n, m),
                                     got["before"])
             if n in kept:
                 if n in old and n not in shut:       # a day left open too long to follow: its row waits for the close
@@ -656,25 +656,26 @@ class Service:
             out[f.result()] += 1
         return out
 
-    def day_sums(self, door, days: list[dict], methods: set) -> dict:
-        """Two totals a till day from the site's own sums, and nothing of any sale: each cash method's payments, and the
-        change given. Two reads, because a sale with two payment rows would count its change twice. The sale's till day has
-        no index, its date has one: both read by date alone, from the oldest day followed, so they are two reads however
-        many tills are open; a till day that is not followed is left out here."""
-        names = {d["name"] for d in days}
-        if not names:
-            return {"paid": {}, "change": {}}
-        sale = [["docstatus", "=", 1], ["posting_date", ">=", str(min(cof.date_of(d.get("posting_date")) for d in days))]]
-        day, method = "custom_pos_opening_entry", "`tabSales Invoice Payment`.mode_of_payment"
-        got = self._pass_reads(
-            paid=lambda: door.rows("POS Invoice", [f"{day} as till_day", f"{method} as method",
-                                                   "sum(`tabSales Invoice Payment`.base_amount) as paid"],
-                                   sale + [["Sales Invoice Payment", "mode_of_payment", "in", sorted(methods)]],
-                                   group_by=f"{day}, {method}", timeout=PASS_READ_S),
-            change=lambda: door.rows("POS Invoice", [f"{day} as till_day", "sum(base_change_amount) as given"], sale,
-                                     group_by=day, timeout=PASS_READ_S))
-        return {"paid": {(r["till_day"], r.get("method")): r.get("paid") for r in got["paid"] if r.get("till_day") in names},
-                "change": {r["till_day"]: r.get("given") for r in got["change"] if r.get("till_day") in names}}
+    def day_sums(self, door, days: list[dict], methods: set):
+        """(cash paid, change given) by a till day and its cash method, from the site's own sums and nothing of any sale:
+        the payments of each cash method, and the change. Two reads, because a sale with two payment rows would count its
+        change twice. The sale's till day has no index, its date has one: both read by date alone, from the oldest day
+        followed, so they are two reads however many tills are open; a till day that is not followed is left out."""
+        paid, back = [], []
+        if days:
+            sale = [["docstatus", "=", 1], ["posting_date", ">=", str(min(cof.date_of(d.get("posting_date")) for d in days))]]
+            day, line = "custom_pos_opening_entry", "`tabSales Invoice Payment`"
+            got = self._pass_reads(
+                paid=lambda: door.rows("POS Invoice", [f"{day} as till_day", f"{line}.mode_of_payment as method",
+                                                       f"{line}.account as account", f"sum({line}.base_amount) as paid",
+                                                       "sum(base_change_amount) as given"],
+                                       sale + [["Sales Invoice Payment", "mode_of_payment", "in", sorted(methods)]],
+                                       group_by=f"{day}, {line}.mode_of_payment, {line}.account", timeout=PASS_READ_S),
+                back=lambda: door.rows("POS Invoice", [f"{day} as till_day", "account_for_change_amount as account",
+                                                       "sum(base_change_amount) as given"], sale,
+                                       group_by=f"{day}, account_for_change_amount", timeout=PASS_READ_S))
+            paid, back = got["paid"], got["back"]
+        return lambda n, method: cof.sums_of(paid, back, n, method)
 
     def pass_all(self, seconds: float = 900) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""

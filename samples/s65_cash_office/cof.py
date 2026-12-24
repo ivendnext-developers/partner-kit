@@ -473,6 +473,20 @@ def drawer_of(floats: list[dict], moves: list[dict], method: str, paid, change, 
     return {"counted": cash if before_change else drawer, "drawer": drawer}
 
 
+def sums_of(paid: list[dict], back: list[dict], day: str, method: str) -> tuple[Decimal, Decimal]:
+    """(cash paid, change given) of one till day for its cash ``method``. The change is every sale's, one paid in foreign
+    cash too, less that of the sales another cash method of the same account took: the till counts it to that method."""
+    cash = change = ZERO
+    for b in back:
+        if b.get("till_day") == day:
+            change += exact(b.get("given")) - sum((exact(p.get("given")) for p in paid if p.get("till_day") == day
+                                                   and p.get("method") != method and p.get("account") == b.get("account")), ZERO)
+    for p in paid:
+        if p.get("till_day") == day and p.get("method") == method:
+            cash += exact(p.get("paid"))
+    return cash, change
+
+
 def taken_since(moves: list[dict], seen: int) -> dict:
     """The *Cash Out* rows after the first ``seen`` of the day: their sum, when the day was last saved and who recorded the
     last one. Counted by the row's place, so no clock is compared. ⚠ A movement keeps no time of its own: the site gives

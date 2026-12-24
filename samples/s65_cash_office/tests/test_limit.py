@@ -36,6 +36,8 @@ class LimitShop:
         self.defaults = [{"parent": "Riverside", "mode_of_payment": "Cash", "default": 1},
                          {"parent": "Riverside", "mode_of_payment": "Card", "default": 0}]
         self.modes = [{"name": "Cash", "type": "Cash", "custom_affects_tipple_point": 1},
+                      {"name": "Cash USD", "type": "Cash", "custom_affects_tipple_point": 0},
+                      {"name": "Petty till", "type": "Cash", "custom_affects_tipple_point": 0},
                       {"name": "Card", "type": "Bank", "custom_affects_tipple_point": 0}]
         self.people = [{"parent": STORE, "parenttype": "Warehouse", "user": u} for u in ("head@qs.example", "office@qs.example")]
         self.days, self.floats, self.moves, self.notes, self.closes, self.sales = [], [], [], [], [], []
@@ -101,16 +103,17 @@ class LimitShop:
         out = {}
         for s in mine:
             if methods is None:
-                assert "given" in fields[-1] and group_by == "custom_pos_opening_entry", (fields, group_by)
-                k = (s["custom_pos_opening_entry"],)
+                assert "given" in fields[-1] and group_by == "custom_pos_opening_entry, account_for_change_amount", (fields, group_by)
+                k = (s["custom_pos_opening_entry"], "Till cash")
                 out[k] = out.get(k, 0) + s["base_change_amount"]
             else:
                 for m, a in s["pays"]:
                     if m in methods:
-                        k = (s["custom_pos_opening_entry"], m)
-                        out[k] = out.get(k, 0) + a
-        return [dict(till_day=k[0], given=v) if methods is None else dict(till_day=k[0], method=k[1], paid=v)
-                for k, v in out.items()]
+                        k = (s["custom_pos_opening_entry"], m, "USD cash" if m == "Cash USD" else "Till cash")
+                        was = out.get(k, (0, 0))              # joined to its payment rows, a sale's change is on each of them
+                        out[k] = (was[0] + a, was[1] + s["base_change_amount"])
+        return [dict(till_day=k[0], account=k[1], given=v) if methods is None else
+                dict(till_day=k[0], method=k[1], account=k[2], paid=v[0], given=v[1]) for k, v in out.items()]
 
     def insert(self, doctype, body, timeout=None):
         assert doctype == cof.ALERT, doctype
@@ -172,6 +175,15 @@ class Limit(unittest.TestCase):
                 self.assertEqual(len(s.inserts), int(over), (version, level))
                 if over:
                     self.assertEqual((s.inserts[0]["counted"], s.inserts[0]["in_drawer"]), (figure, 350.0))
+
+    def test_a4_a_second_cash_method_in_the_same_account_keeps_its_own_change(self):
+        """The till counts neither that method's cash nor its change: 800 + 300 - 50 = 1,050."""
+        s = LimitShop(NEXT)
+        d = s.open(float_=800.0)
+        s.sale(d, [("Cash", 300.0)], change=50.0)
+        s.sale(d, [("Petty till", 130.0)], change=30.0)
+        self.go(s=s, svc=self.service(s))
+        self.assertEqual((s.inserts[0]["counted"], s.inserts[0]["in_drawer"]), (1050.0, 1050.0))
 
     def test_a2_which_release_counts_before_change(self):
         before = {v: cof.counts_change(v) for v in ("3.0.0.791", "3.0.0.1", "3.0.0.0", "3.1.0.5", "4.0.0.1", "2.1.0.749", "3.0.0", "", None, "x")}
@@ -376,6 +388,7 @@ class Limit(unittest.TestCase):
         self.go()
         sales = {f for r in self.shop.reads if r[0] == "POS Invoice" for f in r[1]}
         self.assertEqual(sales, {"custom_pos_opening_entry as till_day", "`tabSales Invoice Payment`.mode_of_payment as method",
+                                 "`tabSales Invoice Payment`.account as account", "account_for_change_amount as account",
                                  "sum(`tabSales Invoice Payment`.base_amount) as paid", "sum(base_change_amount) as given"})
         asked = " ".join(f for r in self.shop.reads if len(r) > 1 for f in r[1])
         for word in ("customer", "*", "phone", "email", "item"):
