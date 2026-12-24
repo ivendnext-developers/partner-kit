@@ -17,7 +17,7 @@ page (standard library only).
 
 **The slot at the till.** The till signs the page's context with that page's own secret: the store, the sale's reference and
 its lines (no price), for fifteen minutes. A tap writes a *Slot* at once (*Held*, two hours), counts the lower numbers of
-that window and day, and answers the till (``page.submit``) with a message and the sale detail *Delivery slot*, which the
+that window and day, and answers the till (``page.submit``) with a message and the sale detail *Booked delivery*, which the
 cashier confirms. If the till does not take the answer, the slot is freed.
 
 **The pass** (``slots.settle``, ``slots.look``) reads the sales with a delivery or a slot that changed in the last two hours,

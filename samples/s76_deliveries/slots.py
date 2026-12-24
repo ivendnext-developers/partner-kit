@@ -21,7 +21,7 @@ import datetime
 import re
 
 HELD, BOOKED, NO_SLOT, FREED = "Held", "Booked", "No slot", "Freed"
-DETAIL = "Delivery slot"                 # the sale detail the till keeps: "Thu 24 Dec, 09:00 to 13:00 · DS-00412"
+DETAIL = "Booked delivery"               # the sale detail the till keeps: "Thu 24 Dec, 09:00 to 13:00 · DS-00412"
 HOLD_H = 2                               # a hold nobody paid for is freed after this
 WEEK = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 HOME = "Home Delivery"                   # a Fulfillment Plan's delivery_mode: the van's
@@ -184,7 +184,7 @@ def detail(day: datetime.date, words: str, name: str) -> str:
 # ── the pass: a sale as the pass knows it ──
 def sales_of(rows: list, days: list, details: list, returned: list) -> dict:
     """{name: sale} from the lists read: ``rows`` one for each line, ``days`` one for each plan row, ``details`` the
-    *Delivery slot* details, ``returned`` the lines of the returns against them."""
+    *Booked delivery* details, ``returned`` the lines of the returns against them."""
     out: dict = {}
     for r in rows:
         s = out.setdefault(r["name"], {"name": r["name"], "store": r.get("set_warehouse") or "", "mode": r.get("transaction_mode") or "",

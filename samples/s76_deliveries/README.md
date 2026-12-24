@@ -4,7 +4,7 @@ This app books each delivery into a window the vans can still take, while the cu
 
 ## The slot at the till
 
-The planner writes each store's **delivery windows**: the hours, how many deliveries on each weekday, and until when they can be booked. At iVendNext POS the cashier presses **Delivery slot**, sees the days and the places left, and taps a window. It is held for two hours. The till's own sheet says which day to set in **Order & delivery**, and **Apply** puts the slot on the sale as a sale detail: *Thu 24 Dec, 09:00 to 13:00 · DS-00412*.
+The planner writes each store's **delivery windows**: the hours, how many deliveries on each weekday, and until when they can be booked. At iVendNext POS the cashier presses **Delivery slot**, sees the days and the places left, and taps a window. It is held for two hours. The till's own sheet says which day to set in **Order & delivery**, and **Apply** puts the slot on the sale as the sale detail *Booked delivery*: *Thu 24 Dec, 09:00 to 13:00 · DS-00412*.
 
 - **The last place goes to one till.** The service writes the slot first, then counts the lower numbers of that window and day. The site gives its numbers out one at a time, so no lock is needed.
 - **One pass every 15 minutes ties each slot to its paid sale or order.** An order keeps one place however often it changes. A slot nobody paid for is freed, and so is one whose goods were returned or are collected.
@@ -70,7 +70,7 @@ For the slots at the till:
 
 6. The planner makes a **Delivery window** for each of a store's windows (*Every store* for one depot that delivers for the whole chain), and a **Changed delivery day** with 0 for a holiday. With no window the app is the driver's page and the proofs alone.
 7. In **POS Studio**, under **Apps**, tick **Delivery slot** in the stores' till theme and save.
-8. To print the slot, tick **Print on the receipt** on *Delivery slot* in **Sale Attribute**: a manifest cannot set it.
+8. To print the slot, tick **Print on the receipt** on *Booked delivery* in **Sale Attribute**: a manifest cannot set it.
 9. On a **Fulfillment Plan** a courier carries, tick **Goes without a delivery slot**, or each parcel is listed as sold with none.
 
 What the app's role may do, and no more:
@@ -115,7 +115,7 @@ Slots have none. The proof's workflow is the retailer's to add steps to: a check
 
 ## Make it your own
 
-The app's prefix is a setting (`DLV_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. A copy moves no records: proofs and slots kept under the old prefix stay with it. The sale detail *Delivery slot* has no prefix, because the receipt prints its stored name: a site that already has one of that name refuses the install until the retailer renames theirs.
+The app's prefix is a setting (`DLV_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. A copy moves no records: proofs and slots kept under the old prefix stay with it. The sale detail *Booked delivery* has no prefix, because the receipt prints its stored name. A site that already has one of that name refuses the install, and iVendNext can neither rename a sale detail nor delete one a sale has used, so the name is one a retailer is unlikely to have made: keep it that way if you change it.
 
 ## The release it needs
 

@@ -223,7 +223,7 @@ class BookTest(Base):
         s = self.slot("DS-00001")
         self.assertEqual((s["status"], s["held_until"], s["day"], s["store"], s["sale_ref"]), ("Held", "2026-12-21 12:00:00", "2026-12-24", "Main", "ref-1"))
         nonce, result, secret = self.site.answers[0]
-        self.assertEqual((nonce, secret, result["sale_attributes"]), ("n" * 32, SECRET, [{"sale_attribute": "Delivery slot", "attribute_value": "Thu 24 Dec, 09:00 to 13:00 · DS-00001"}]))
+        self.assertEqual((nonce, secret, result["sale_attributes"]), ("n" * 32, SECRET, [{"sale_attribute": "Booked delivery", "attribute_value": "Thu 24 Dec, 09:00 to 13:00 · DS-00001"}]))
         self.assertIn("Now set the delivery date to Thu 24 Dec", result["message"]["body"])
 
     def test_the_last_place_two_tills_at_once(self):
