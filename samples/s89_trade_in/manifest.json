@@ -238,6 +238,7 @@
      "fieldname": "own_item",
      "fieldtype": "Check",
      "label": "Came back under its own item",
+     "in_list_view": 1,
      "in_standard_filter": 1,
      "description": "iVendNext knew this serial number. If a till sold it before, the till does not sell it again: the back office sells it or sends it on.",
      "read_only": 1
@@ -246,6 +247,7 @@
      "fieldname": "sold_return",
      "fieldtype": "Check",
      "label": "First sale returned after the trade-in",
+     "in_list_view": 1,
      "in_standard_filter": 1,
      "depends_on": "sold_return",
      "no_copy": 1,
@@ -1476,39 +1478,6 @@
     ]
    ],
    "color": "#b26b00"
-  }
- ],
- "list_marks": [
-  {
-   "record_type": "PP TRD Trade-in",
-   "conditions": [
-    {
-     "field": "sold_return",
-     "operator": "=",
-     "value": "1"
-    }
-   ],
-   "label": "First sale returned",
-   "colour": "red",
-   "sequence": 1
-  },
-  {
-   "record_type": "PP TRD Trade-in",
-   "conditions": [
-    {
-     "field": "own_item",
-     "operator": "=",
-     "value": "1"
-    },
-    {
-     "field": "finished_as",
-     "operator": "=",
-     "value": "Taken in"
-    }
-   ],
-   "label": "Came back",
-   "colour": "blue",
-   "sequence": 2
   }
  ],
  "property_setters": [
