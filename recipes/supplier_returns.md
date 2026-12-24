@@ -1,6 +1,6 @@
 # Supplier returns
 
-Follow each return to a supplier until its credit arrives: who collected the goods, what the supplier said, any dispute, and the credit note. Sample: [S81](../samples/s81_supplier_returns/README.md). Nothing is hosted: a manifest with an [automation flow](automation_flows.md) and a [workflow](approvals.md) does it all, on a version 16 site.
+Follow each return to a supplier, and each claim for a short, damaged or overcharged delivery, until its credit arrives: who collected the goods, what the supplier said, any dispute, and the credit note. Sample: [S81](../samples/s81_supplier_returns/README.md). Nothing is hosted: a manifest with an [automation flow](automation_flows.md) and a [workflow](approvals.md) does it all, on a version 16 site.
 
 A return to a supplier is a Purchase Receipt marked as a return (*Is Return*), made on iVendNext Handheld against the goods receipt or in Desk with **Create › Purchase Return** on the receipt. It posts the stock as before. The app adds one record of its own beside it and books nothing.
 
@@ -32,6 +32,23 @@ Make it from the return alone. A naming field (`autoname` `field:…`) would nam
 
 A step's condition reads only the follow-up's own fields, so the person types the field and saves, and **Actions** then offers the step: say so in the field's help. Let *Desk User* edit the open states (each state has one editing role), and only the buyer the closed ones. Nothing leaves *Credited* or *Closed*; the retailer's administrator adds a way back in the workflow if they want one, to *Raised*, *Collected* or *Disputed*, and the return then waits for its credit again.
 
+## The claim
+
+A short, damaged or overcharged delivery has no return to start from: goods that never came, or are too broken to send back, move no stock. Give it a record type of its own beside the follow-up, not a second use of the first: the follow-up's *Return* is required and unique, and half its fields come from the return.
+
+1. The person who finds the fault makes it, from the submitted goods receipt. A `links` entry on Purchase Receipt shows the claims under its **Connections**, and **+** there (Desk shows none on a draft) opens a new claim with the receipt filled in. Desk fills every Link to that record type, so have one Link to Purchase Receipt on the claim, no more. Ask for three things at the door: the receipt, what is wrong, and which goods. Never an amount: the buyer types it when they call the supplier.
+
+   ![A goods receipt's Connections on a demo site (release 26.12.0): one Delivery claim, and + to start another](../samples/s81_supplier_returns/screenshots/03_connections.png)
+2. Fetch the supplier, the store, the date, the currency and the company from the receipt. The person who makes a claim needs Read on Supplier, or the form says *Insufficient Permission for Supplier* as it fills: everybody who may enter a goods receipt or a supplier's invoice has it (*Stock User*, *Purchase User*, *Accounts User*), so give your role beside one of those.
+3. Leave the receipt's Link open to change, and not unique: one delivery may be short and damaged at once (goods that go back are a return, with its own follow-up), and a receipt cancelled and typed again has a new number that nothing leads to.
+4. Set `no_copy` on the amounts, the supplier's answers, the credit and the mark, so **Duplicate** (a second claim on the same delivery) brings the receipt, what is wrong and the goods, and nothing the supplier answered.
+5. Its workflow is the follow-up's without *Collected*: *Raised*, *Disputed*, *Credited*, *Closed*, the same conditions without the debit note, the same mark (`finished_as`), and one step back, **Open again** from *Closed* to *Raised*. Two workflows of one app may share the names of their states.
+6. Count the bell from the day the claim was **made** (a read-only Date with the default *Today*), not from the receipt: a clerk's claim comes with the invoice, weeks later.
+
+A person makes each claim. A delivery that comes in parts looks short, only the person at the door knows which it is, and a flow cannot read a receipt's lines.
+
+**What was refused at the door** is on the receipt already, in **Rejected Quantity**: S81's *Rejected at receipt* is a saved report on Purchase Receipt with columns and a filter from its lines (`items.rejected_qty`), without returns. Name your roles on a report on a retailer's record type (`roles`): one with none named takes the roles that record type has as the report is made, which on a first install is before yours has its right there. The role needs **Report** on Purchase Receipt too.
+
 ## When the retailer changes the steps
 
 The commonest change is a check before the credit counts. The administrator (a System Manager) makes it in the workflow's own form, not in the Workflow Builder: search Desk for **Workflow** and open the one for return follow-ups. Other apps have states with the same short names, so type the whole name of one of yours (*PP SRT Raised*).
@@ -43,10 +60,14 @@ The commonest change is a check before the credit counts. The administrator (a S
 
 A return at the check is still on *Waiting for credit*, in the count, and its bell still rings.
 
+The claims have a workflow of their own, *Delivery claim*, changed the same way; it has no *Collected*, so there are two *Approve* rows, and one *Credited* row to delete. Its *Credited* rows' **Condition** is `doc.credit_note_no`. *Closed* already has a way back there, **Open again**.
+
 **A state after *Credited*,** for example *Filed*: the return stays finished.
 
 1. **Document States**, **Add row**: the new state, with **Only Allow Edit For** the buyer. Set **Update Field** *finished_as* and **Update Value** *Credited*, so that a return credited before this version (0.2.0) is marked as it moves on. After *Closed*, the value is *Closed*; for one state that both lead to, *Finished*. The report, the count and the bell only ask whether there is a mark.
 2. **Transitions**, **Add row**: from *Credited* to the new state, with an **Action** (*Review*, for example) and the role that takes it. **Save.**
+
+**An update from 0.2 to 0.3 leaves the return follow-up's workflow and bell as the retailer has them,** and adds the claims' own.
 
 **An update from 0.1 changes the workflow.** A follow-up that is already past *Credited* or *Closed* has no mark, so after the update it would wait for credit. So before the update, on any release:
 
@@ -56,7 +77,7 @@ A return at the check is still on *Waiting for credit*, in the count, and its be
 
 ## Who sees what
 
-The store's people get a user permission on their store's warehouse, so they see only their store's follow-ups: the fetched *Store* is a Link to Warehouse. Head office's buyers get none, and see every store's. Give the store role and the buyer Read on Purchase Receipt, so they open the return from the follow-up, and the buyer Select on Supplier, Warehouse and Purchase Invoice for the filters and the debit note.
+The store's people get a user permission on their store's warehouse, so they see only their store's follow-ups and claims (one whose receipts name a store for rejected goods needs that store too, or they cannot open those receipts): the fetched *Store* is a Link to Warehouse. Head office's buyers get none, and see every store's. Give the store role and the buyer Read on Purchase Receipt, so they open the return from the follow-up, and the buyer Select on Supplier, Warehouse and Purchase Invoice for the filters and the debit note.
 
 ## Limits
 
@@ -64,6 +85,7 @@ The store's people get a user permission on their store's warehouse, so they see
 - A return cancelled later keeps its follow-up: close it without credit, with why.
 - The debit note does not move the follow-up by itself: the buyer picks it and takes *Credited*. (The debit note names the return on its lines, and a flow reads only a record's own fields.)
 - A *Days After* notification fires once, on that day: a follow-up added by hand later gets no bell.
+- A claim's *Goods receipt* is not checked over the API: Desk offers a store's person their own store's receipts, but a program that signs in as them can name any.
 - Version 16 only: a version 15 site refuses the whole package for its flow. An app's own flows start with release 27.1.0 (on 26.12.0 the administrator can add a flow in Desk, but a package cannot bring one): there the install only warns (*'automation_flows' is not a kind this product installs*) and installs the rest (and, with no flow, makes no app user), so say in your card and guide that the buyer adds each follow-up by hand there. Read your target release's installer for every door you use, not only the bench's heads.
 
 ## Make it your own

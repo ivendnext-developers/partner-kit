@@ -303,6 +303,8 @@ SKIP = {
     "Sales Taxes and Charges Template": "a store's tax rates and whether each is in the price, set up once in Desk (S80 reads its "
                                         "rows to take the tax out of a shelf price); a setting, not a business record",
     "Account": "one account of the retailer's books, which S89 reads to see that gift cards are a liability; the accountant keeps it in Desk",
+    "POS Shift Profile": "a cashier's rules for a till day (its cash limits, how far a count may be off), set up in Desk; S65 reads "
+                         "its two cash limits",
     "Payment Template": "the payment methods a POS Profile takes from one shared list, set up once in Desk (S89 reads whether a till takes "
                         "gift cards)",
     "Shipping Rule": "a delivery fee and what it goes by, set up once in Desk (S35 reads a district's before it puts it on an order); a "

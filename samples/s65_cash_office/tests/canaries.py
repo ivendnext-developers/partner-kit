@@ -2,7 +2,8 @@
 """S65's canaries: each test that guards a retailer's secret or key, the cash counted in the safe (the date's till days
 and closes of the store only, a pick-up by its reason, the cash method only, the clerk's own lines kept), a review made
 once per close and routed by the store's limit, a safe closed only counted and explained, a banking handed over only
-complete, an edit never written over, or the service's words must go RED when that check is removed. For each mutation
+complete, an edit never written over, a till over its cash limit told once by the till's own figure, or the service's
+words must go RED when that check is removed. For each mutation
 this copies the sample (and the kit folders it uses) to a temporary folder, runs the one test named on the unmutated
 copy (it must pass, else BROKEN), applies ONE change (the anchor must match exactly once, and the mutant must compile),
 runs the test again, and reports RED (the test caught it) or GREEN (a dead test). The runner is S61's
@@ -23,6 +24,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, R, S, C = "test_service.", "test_many_shops.ManyShops.", "test_rules.Core.", "service/app.py", "cof.py"
 W = "test_retailer_steps.Steps."
+L = "test_limit.Limit."
 
 CANARIES = [
     ("the signature is checked", S, "        if not secrets or all(cof.verify(ts, sig, raw, s) for s in secrets):",
@@ -184,6 +186,55 @@ CANARIES = [
      W + "test_b3_a_cancelled_banking_moved_on_is_never_expected"),
     ("the audit keeps a finished day's figure", S, "            if not cof.day_finished(d): ", "            if True: ",
      W + "test_a1_the_audit_of_a_day_moved_on_since_it_closed_keeps_its_figure"),
+    # 0.5: the cash limit alerts
+    ("the change is taken off where the till does", C, '{"counted": cash if before_change else drawer,', '{"counted": cash,',
+     L + "test_a1_the_figure_turns_at_the_level_to_the_cent_on_both_releases"),
+    ("another cash method keeps its own change", C, 'and p.get("method") != method and p.get("account") == b.get("account")', "and False",
+     L + "test_a4_a_second_cash_method_in_the_same_account_keeps_its_own_change"),
+    ("foreign cash gives the store's own change", C, ' and p.get("account") == b.get("account")', "",
+     L + "test_a1_the_figure_turns_at_the_level_to_the_cent_on_both_releases"),
+    ("a released build counts before change", C, "    return parts[3] > 0 and (", "    return parts[3] < 0 and (",
+     L + "test_a2_which_release_counts_before_change"),
+    ("at the level is over", C, 'return OVER if warning > 0 and cash >= warning else ""',
+     'return OVER if warning > 0 and cash > warning else ""', L + "test_a1_the_figure_turns_at_the_level_to_the_cent_on_both_releases"),
+    ("only a cash method that counts towards the limit", S, 'if m.get("custom_affects_tipple_point")}', "}",
+     L + "test_a3_only_the_default_cash_method_that_counts_towards_the_limit"),
+    ("only the profile's default method", S, '[["default", "=", 1]]', "[]",
+     L + "test_a3_only_the_default_cash_method_that_counts_towards_the_limit"),
+    ("a cancelled sale is not cash", S, 'sale = [["docstatus", "=", 1], ', "sale = [",
+     L + "test_a1_the_figure_turns_at_the_level_to_the_cent_on_both_releases"),
+    ("an open row is never made again", S, "[[\"state\", \"!=\", cof.ENDED]]", "[[\"state\", \"=\", \"no such\"]]",
+     L + "test_b1_one_row_while_it_stays_over_and_nothing_written_again"),
+    ("a later time over is a new row", S, "[[\"state\", \"!=\", cof.ENDED]]", "[]",
+     L + "test_b2_twice_over_in_a_day_is_two_rows"),
+    ("only a Cash Out since it went over", C, "[seen:] if m.get", " if m.get", L + "test_b3_emptied_then_over_again"),
+    ("a pick-up already on the row is not what ended it", C, '    fresh = took and exact(took["taken_out"]) != exact(row.get("taken_out"))',
+     "    fresh = bool(took)", L + "test_b7_on_the_release_a_pick_up_after_much_change_stays_on_the_open_row"),
+    ("the second level is written on the same row", C, '        if state != row.get("state"):', "        if False:",
+     L + "test_b5_the_second_level_is_the_same_row"),
+    ("a close still being booked ends the row", S, "n not in days or n in shut, now)", "n not in days, now)",
+     L + "test_c1_the_day_closed"),
+    ("a draft close changes nothing", S, "                                       [[\"docstatus\", \"=\", 1]], by=\"pos_opening_entry\"),",
+     "                                       [], by=\"pos_opening_entry\"),", L + "test_c2_a_draft_close_changes_nothing"),
+    ("a till with no drawer is not followed", S, "and (d_mark(days[n]) or n in counted)]", "]", L + "test_d1_a_day_with_a_drawer_only"),
+    ("the team's levels come first", C, 'day.get(FIELD + "team_profile") or day.get(FIELD + "cashier_profile")',
+     'day.get(FIELD + "cashier_profile") or day.get(FIELD + "team_profile")', L + "test_d2_the_teams_levels_before_the_cashiers"),
+    ("a day left open too long is not followed", S, "if n not in old and (n in kept", "if (n in kept",
+     L + "test_d3_a_day_left_open_overnight_and_one_left_for_over_three_days"),
+    ("a site not yet updated is left alone", S, "            if e.code in (403, 404, 417):        # a site", "            if False:        # a site",
+     L + "test_e1_a_site_not_yet_updated_is_left_alone"),
+    ("the address stays short", S, "DAYS_A_READ = 60 ", "DAYS_A_READ = 200 ", L + "test_e4_no_address_is_longer_than_the_site_takes"),
+    ("one retailer's odd record never stops the next", S, "            except Exception as e:               # noqa: BLE001 — one retailer's",
+     "            except KeyError as e:               # noqa: BLE001 — one retailer's",
+     "test_limit.ManyRetailers.test_m5_one_retailers_odd_record_does_not_stop_the_next"),
+    ("two copies never work one site at once", S, "claimed = function.Claimed(self.store, seconds) if self.app else None\n        for site in (claimed.sites() if claimed else [\"-\"]):",
+     "claimed = function.Claimed(self.store, seconds) if self.app else None\n        for site in (self.store.sites() if claimed else [\"-\"]):",
+     "test_limit.ManyRetailers.test_m2_two_copies_at_once_make_one_row"),
+    ("each message once", "manifest.json", '"event": "New",\n   "channel": "Email"', '"event": "Save",\n   "channel": "Email"',
+     "test_manifest.ManifestTest.test_0_5_each_message_goes_once_to_the_people_told"),
+    ("the day keeps a name, never a link", "manifest.json", '"fieldname": "pp_cof_team_profile",\n   "fieldtype": "Data"',
+     '"fieldname": "pp_cof_team_profile",\n   "fieldtype": "Link"',
+     "test_manifest.ManifestTest.test_0_5_the_day_keeps_its_shift_profiles_by_name_never_as_a_link"),
     ("the last state writes the mark", "manifest.json", '"update_value": "Closed"', '"update_value": ""',
      W + "test_d0_the_unchanged_workflow"),
 ]

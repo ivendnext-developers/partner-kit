@@ -37,7 +37,7 @@ class ManifestTest(unittest.TestCase):
     def test_four_records_and_their_tables(self):
         self.assertEqual(sorted(self.types), sorted(f"{P} {n}" for n in (
             "Safe Day", "Safe Line", "Method Total", "Banking", "Banking Note", "Cash Audit", "Audit Line",
-            "Variance Review", "Expense Line")))
+            "Variance Review", "Expense Line", "Cash Limit Alert", "Alert Person")))
         self.assertEqual(self.fields("Safe Day")["expense_lines"]["options"], f"{P} Expense Line")   # 0.2
         self.assertEqual(self.fields("Safe Day")["lines"]["options"], f"{P} Safe Line")
         self.assertEqual(self.fields("Banking")["safe_day"]["options"], f"{P} Safe Day")
@@ -50,9 +50,41 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_two_settings_live_on_the_retailers_own_records(self):
         cf = {(c["dt"], c["fieldname"]): c for c in self.m["custom_fields"]}
-        self.assertEqual(sorted(cf), [("Reason Code Master", "pp_cof_pickup"), ("Warehouse", "pp_cof_expenses_above"),
-                                      ("Warehouse", "pp_cof_treasury_above")])
+        self.assertEqual(sorted(cf), [("POS Opening Entry", "pp_cof_cashier_profile"), ("POS Opening Entry", "pp_cof_team_profile"),
+                                      ("Reason Code Master", "pp_cof_pickup"), ("Warehouse", "pp_cof_alerts_to"),
+                                      ("Warehouse", "pp_cof_expenses_above"), ("Warehouse", "pp_cof_treasury_above")])
         self.assertFalse(any(d.get("issingle") for d in self.m["doctypes"]))   # no settings record of its own
+
+    def test_0_5_the_alert_is_the_services_to_write_and_the_cash_offices_to_read(self):
+        t = self.types[f"{P} Cash Limit Alert"]
+        can = {p["role"]: {k for k, v in p.items() if v == 1} for p in t["permissions"]}
+        for role in ("Accounts User", "Retail Manager", "Accounts Manager"):
+            self.assertFalse(can[role] & {"write", "create", "delete"}, role)
+        self.assertEqual(can[INT], {"read", "write", "create"})
+        data = [f for f in t["fields"] if "Break" not in f["fieldtype"]]
+        self.assertTrue(all(f.get("read_only") for f in data))
+        self.assertNotIn(t["name"], self.flows)                 # only the service moves it: no workflow
+        # every amount is in the company's currency, as the till's own levels are
+        self.assertEqual({f["options"] for f in data if f["fieldtype"] == "Currency"}, {"Company:company:default_currency"})
+
+    def test_0_5_the_day_keeps_its_shift_profiles_by_name_never_as_a_link(self):
+        """A Link to a profile somebody has deleted would stop the day from opening."""
+        cf = {c["fieldname"]: c for c in self.m["custom_fields"] if c["dt"] == "POS Opening Entry"}
+        self.assertEqual({k: (c["fieldtype"], c["fetch_from"], c["hidden"], c["read_only"]) for k, c in cf.items()},
+                         {"pp_cof_cashier_profile": ("Data", "user.custom_shift_profile", 1, 1),
+                          "pp_cof_team_profile": ("Data", "custom_team.shift_profile", 1, 1)})
+
+    def test_0_5_each_message_goes_once_to_the_people_told(self):
+        sent = [(n["channel"], n["event"], n.get("value_changed"), n.get("condition")) for n in self.m["notifications"]]
+        stop = 'doc.state == "Takes no cash"'
+        self.assertEqual(sorted(sent, key=str), sorted([(c, e, v, q) for c in ("Email", "System Notification")
+                                                        for e, v, q in (("New", None, None), ("Value Change", "state", stop))], key=str))
+        self.assertEqual({json.dumps(n["recipients"]) for n in self.m["notifications"]},
+                         {'[{"receiver_by_document_field": "user,told"}]'})
+        person = self.types[f"{P} Alert Person"]["fields"]
+        self.assertEqual([(f["fieldname"], f["options"], f["in_list_view"]) for f in person], [("user", "User", 1)])
+        store = next(c for c in self.m["custom_fields"] if c["fieldname"] == "pp_cof_alerts_to")
+        self.assertEqual({store["options"], self.fields("Cash Limit Alert")["told"]["options"]}, {f"{P} Alert Person"})
 
     def test_what_the_service_works_out_is_read_only(self):
         for name, fields in (("Safe Day", ("total_in", "total_out", "expected", "difference", "to_bank", "summary",
@@ -218,7 +250,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sorted((r["doctype"], tuple(r["rights"])) for r in self.m["role_rights"]),
                          sorted((d, ("read",)) for d in ("POS Opening Entry", "POS Closing Entry", "POS Profile",
                                                          "Reason Code Master", "Mode of Payment",
-                                                         "Retail Drawer Spot Count", "Warehouse", "Store Expense")))
+                                                         "Retail Drawer Spot Count", "Warehouse", "Store Expense",
+                                                         "POS Shift Profile", "POS Invoice")))         # 0.5
         self.assertEqual({r["role"] for r in self.m["role_rights"]}, {INT})
 
     def test_1_2_the_walks_screens(self):
