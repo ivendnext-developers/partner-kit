@@ -57,7 +57,7 @@ The site can round a weight as it posts: 0.345 kg came back and the store held 0
 
 ## When the customer's administrator changes it
 
-The service never lists the open states. A sheet with no *Sent at* is the store's open one, whatever its state, and it is brought up to date in *Open* only; one with a *Sent at* is finished, whatever comes after. So a retailer can add *Manager checked* before *Sent on* or a state after it. At a step of theirs, **Send on** says that their own step comes first and writes nothing. Give their step a way back to *Open*, or a sheet with a row that cannot go is stuck. [More on changed workflows](approvals.md#when-the-customers-administrator-changes-it).
+The service never lists the open states. A sheet with no *Sent at* is the store's open one, whatever its state, and it is brought up to date in *Open* only; one with a *Sent at* is finished, whatever comes after. So a retailer can add *Manager checked* before *Sent on* or a state after it. At a step of theirs, **Send on** says that their own step comes first and writes nothing. Allow the action into their step to whoever approves, not to the checker: **Send on** works at that step for everyone who holds the button. Give their step a way back to *Open*, or a sheet with a row that cannot go is stuck. [More on changed workflows](approvals.md#when-the-customers-administrator-changes-it).
 
 ## Limits
 
