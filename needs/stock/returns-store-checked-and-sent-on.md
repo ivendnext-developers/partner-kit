@@ -10,7 +10,7 @@ blocked-by: -
 recipe: guide/04_configure_first.md
 sample: none
 request: -
-related: returned-goods-checked-by-app, return-disposition, return-to-supplier-on-handheld, write-off-damaged-stock, reason-codes
+related: returned-goods-checked-by-app, return-disposition, return-to-supplier-on-handheld, write-off-damaged-stock
 verified: read 2026-12-22 · release 26.12.0's code (POS 3.0.0.791), for the returns store, the stock entry and *Stock Ageing*; the set-up as a whole not run on a site
 ---
 ## What you build
