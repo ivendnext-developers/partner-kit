@@ -531,22 +531,22 @@ class Service:
     def _canceled(self, shop, orders: list) -> dict:
         """1.4.1: ``{order: {item: stock quantity}}`` canceled on these changed orders before their goods were handed over
         (the till books a cancel as a return of mode *Order*; goods brought back after a hand-over are a *Sale Return*)."""
+        of = {r["name"]: r["return_against"] for r in self._list(shop, "POS Invoice", ["name", "return_against"], [
+            ["return_against", "in", orders], ["docstatus", "=", 1], ["is_return", "=", 1], ["transaction_mode", "=", "Order"]])}
         out: dict = {}
-        for r in self._list(shop, "POS Invoice", ["name", "return_against"], [
-                ["return_against", "in", orders], ["docstatus", "=", 1], ["is_return", "=", 1], ["transaction_mode", "=", "Order"]]):
-            for x in self._list(shop, "POS Invoice Item", ["item_code", "stock_qty"], [["parent", "=", r["name"]]],
-                                parent="POS Invoice"):
-                if rxrules._number(x.get("stock_qty")):
-                    one = out.setdefault(r["return_against"], {})
-                    one[x.get("item_code")] = one.get(x.get("item_code"), 0.0) + abs(x["stock_qty"])
+        for x in self._list(shop, "POS Invoice Item", ["parent", "item_code", "stock_qty"], [["parent", "in", sorted(of)]],
+                            parent="POS Invoice") if of else ():
+            if rxrules._number(x.get("stock_qty")):
+                one = out.setdefault(of.get(x.get("parent")), {})
+                one[x.get("item_code")] = one.get(x.get("item_code"), 0.0) + abs(x["stock_qty"])
         return out
 
-    def taken_in(self, shop: dict, invoice: str, dispensings: list, states: dict) -> list:
+    def taken_in(self, shop: dict, invoice: str, dispensings: list, states: dict, asking: str) -> list:
         """1.4.1: the dispensings that stand for this till document: a sale's by its reference, a changed order's by its
         name, a hand-over's by the order or sale whose goods it hands over, and an order placed for delivery, which carries
-        no reference, by its POS day and quantities (``rxrules.placed_as``). None when it is not this patient's, or no longer
-        counts: nothing is then taken off."""
-        sold = [d for d in dispensings if d["source"] != "desk" and rxrules.counts(d) and any(x["qty"] > 0 for x in d["lines"])]
+        no reference, by its POS day and quantities (``rxrules.placed_as``), never the reservation of the sale that is
+        ``asking``. None when it is not this patient's, or no longer counts: nothing is then taken off."""
+        sold = [d for d in dispensings if d["source"] != "desk" and d["sale_ref"] != asking and rxrules.counts(d) and any(x["qty"] > 0 for x in d["lines"])]
         for _ in range(2):
             rows = self._list(shop, "POS Invoice", ["name", "transaction_mode", "custom_mpos_sale_ref", "custom_deliver_against",
                                                     "custom_pos_opening_entry"], [["name", "=", invoice]])
@@ -717,9 +717,9 @@ class Service:
             if back and dispensings:
                 data["back"] = [(x["item"], -q if (q := rxrules.to_stock(x, items, units)) is not None else None, rule_of(x))
                                 for x in back]
-                data["swap_from"] = self.taken_in(shop, ctx["swap_of"], dispensings, states)
+                data["swap_from"] = self.taken_in(shop, ctx["swap_of"], dispensings, states, ctx["sale_ref"])
             if changes and dispensings:       # the order's own dispensing, and a change of it that nobody saved
-                was = self.taken_in(shop, changes, dispensings, states)
+                was = self.taken_in(shop, changes, dispensings, states, ctx["sale_ref"])
                 data["instead_of"] = was + [d for d in dispensings if d["order"] == changes and d not in was
                                             and d["status"] == rxrules.RESERVED and d["sale_ref"] != ctx["sale_ref"]]
             answer = rxrules.decide(ctx, route, data, today, self.prefix)

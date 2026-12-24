@@ -123,6 +123,7 @@ class OneShop(unittest.TestCase):
     def test_a_changed_first_order_keeps_its_coupon_and_the_oldest_sales_are_read_in_place_of_the_count(self):
         """1.2.6, from release 27.1.0: the till names the order that the change replaces."""
         ctx = dict(context(["WELCOME10"]), changes_order="INV-2")
+        self.api.sales_by = {"https://shop.example": {("POS Invoice", "CUST-1"): 2}}      # both versions stand
         self.api.oldest_by = {"POS Invoice": [order("INV-1"), order("INV-2", "INV-1")]}
         self.assertEqual(self.check(ctx), (200, {"verdict": "allow"}))
         reads = {c[3]: c[4:] for c in self.api.calls if c[0] == "oldest"}

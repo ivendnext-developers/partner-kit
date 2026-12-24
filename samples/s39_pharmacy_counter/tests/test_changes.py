@@ -145,7 +145,9 @@ class Exchange(Till):
 
     def test_another_patients_sale_makes_no_room(self):
         self.sale((CAP, 2))
+        self.assertEqual(self.ask((CAP, 2), ref="bobs", customer="Bob"), (True, ""))
         other = self.book(ref="bobs", lines=[(CAP, 2)])
+        self.shop.rows("POS Invoice")[-1]["customer"] = "Bob"
         self.assertIn("has reached the limit", self.swap(other, [(CAP, 1)], [(CAP, 1)]))
         self.assertIn("has reached the limit", self.swap("INV-GONE", [(CAP, 1)], [(CAP, 1)]))
 
@@ -201,6 +203,12 @@ class Exchange(Till):
         self.assertEqual(self.ask((ONCE, 7), ref="swap", rx="RX1"), (True, ""))
         self.assertFalse(self.could((ONCE, 7), rx="RX1"))
 
+    def test_a_one_dispensing_medicine_swapped_for_another_leaves_its_prescription_spent(self):
+        self.shop.prescription("RX1", "Ann", "PATCH", 7)
+        s = self.sale((ONCE, 7), rx="RX1")
+        self.assertTrue(self.swap(s, [(ONCE, 7)], [(CAP, 1)]).startswith("INV"))
+        self.assertIn("nothing left", self.ask((ONCE, 7), rx="RX1")[1])
+
     def test_a_return_with_no_exchange_leaves_the_occasion_spent_as_before(self):
         self.shop.prescription("RX1", "Ann", "PATCH", 7)
         s = self.sale((ONCE, 7), rx="RX1")
@@ -214,6 +222,29 @@ class Exchange(Till):
         self.assertEqual([x[0] for x in self.states()], ["Dispensed", "Reserved", "Reserved"])
         self.assertFalse(self.could((CAP, 1)))
         self.assertEqual([x[0] for x in self.states()], ["Dispensed", "Dispensed", "Returned"])
+
+
+    def test_an_order_handed_over_and_swapped_the_same_day_leaves_no_room_the_next(self):
+        """The order's own reservation is released when its day closes, and what the swap gave back of it with it."""
+        o = self.order((CAP, 2))
+        dl = self.book(mode="Delivery", lines=[(CAP, 2)], custom_deliver_against=o)
+        self.assertTrue(self.swap(dl, [(CAP, 2)], [(("FLU", "Food"), 2)]).startswith("INV"))
+        self.assertFalse(self.could((CAP, 1)))
+        self.night()
+        self.assertFalse(self.could((CAP, 1)))
+
+    def test_a_prescription_order_handed_over_and_swapped_the_same_day_is_not_dispensed_again(self):
+        self.shop.prescription("RX1", "Ann", "SYRUP", 7)
+        dl = self.book(mode="Delivery", lines=[(FILL, 7)], custom_deliver_against=self.order((FILL, 7), rx="RX1"))
+        self.assertTrue(self.swap(dl, [(FILL, 7)], [(FILL, 7)], rx="RX1").startswith("INV"))
+        self.night()
+        self.assertFalse(self.could((FILL, 7), rx="RX1"))
+
+    def test_the_same_swap_asked_twice_never_takes_its_own_reservation_for_the_orders(self):
+        """The till asks again after a fill: the asking sale's reservation is by now the newest of those quantities."""
+        dl = self.book(mode="Delivery", lines=[(CAP, 2)], custom_deliver_against=self.order((CAP, 2)))
+        for _ in range(3):
+            self.assertEqual(self.ask((CAP, 2), ref="swap", swap=(dl, [(CAP, 2)])), (True, ""))
 
 
 class ChangedOrder(Till):
@@ -277,6 +308,22 @@ class ChangedOrder(Till):
         self.change(o, (CAP, 1))
         self.svc.sweep_all()
         self.assertEqual([x for x in self.states() if x[0] != "Released"], [("Reserved", "FLU 1"), ("Dispensed", "COLD 1")])
+
+    def test_the_fullest_reservation_that_fits_is_the_orders(self):
+        """An order of two medicines, then a basket of one of them left at another till."""
+        self.shop.prescription("RX1", "Ann", "SYRUP", 7)
+        o = self.order((CAP, 1), (FILL, 7), rx="RX1")
+        self.ask((CAP, 1), ref="left")
+        self.assertTrue(self.change(o, (CAP, 1), (FILL, 7), rx="RX1").startswith("INV"))
+
+    def test_the_cancels_of_many_orders_are_read_in_two_calls(self):
+        for _ in range(3):
+            o = self.change(self.order((CAP, 2)), (CAP, 2))
+            self.book(mode="Order", return_against=o, lines=[(CAP, -2)])
+            self.shop.rows("POS Invoice")[-1]["is_return"] = 1
+        self.shop.calls.clear()
+        self.assertTrue(self.could((CAP, 2)))
+        self.assertEqual(len([c for c in self.shop.calls if c[1] == "POS Invoice Item"]), 1)
 
     def test_an_order_nobody_can_place_makes_no_room(self):
         """Its day is another, or its quantities: no reservation is taken for it."""

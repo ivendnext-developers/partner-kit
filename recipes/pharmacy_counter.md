@@ -118,9 +118,9 @@ the state, so the service that answers presses keeps nothing.
      the return itself follows (step 5's give-back). Take nothing off for goods whose schedule gives nothing back, for
      another patient's sale, for a dispensing older than the cap's days, or for a quantity that an earlier return gave back.
      An exchange taken up again after its return was booked comes without `exchange_of`: keep on your own reservation where the
-     goods came from.
-   - `changes_order`: leave out that order's dispensing. An order placed for delivery is booked with no `custom_mpos_sale_ref`,
-     so match it by its POS day (`custom_pos_opening_entry`) and its quantities. A changed order is booked under its change's
+     goods came from. Count a give-back only while the dispensing it came from counts, or it makes room for as much again.
+   - `changes_order`: leave out that order's dispensing. An order placed on the till's order screen (to deliver or to collect) is
+     booked with no `custom_mpos_sale_ref`, so match it by its POS day (`custom_pos_opening_entry`) and its quantities. A changed order is booked under its change's
      own key: `custom_mpos_idempotency_key` equals the `sale_ref` you were asked with. Write on the new reservation which ones
      it stands in for, and release them only when the change is booked: until then the old order still stands.
    Answer `refuse` with one sentence of at most 140 characters, naming the line. On the Desk, an allowed document whose

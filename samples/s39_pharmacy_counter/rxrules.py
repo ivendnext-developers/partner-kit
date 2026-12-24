@@ -459,8 +459,8 @@ def settle(dispensings: list, shop: dict) -> None:
 
 def placed_as(opening: str, items: dict, dispensings: list, sales: dict) -> list:
     """1.4.1: the reservation of an order placed for delivery, which the till books with no sale reference: this POS day's,
-    of a sale never booked, for the order's own quantities (``items``: ``{item: stock quantity}``). The newest, when two are
-    the same."""
+    of a sale never booked, for the order's own quantities (``items``: ``{item: stock quantity}``). The fullest when several
+    fit, then the newest."""
     def holds(d):
         got: dict = {}
         for x in d["lines"]:
@@ -469,7 +469,7 @@ def placed_as(opening: str, items: dict, dispensings: list, sales: dict) -> list
     same = [d for d in dispensings if d["status"] == RESERVED and d["source"] != "desk" and not d["order"] and opening
             and d["pos_opening"] == opening and sale_key(d["sale_ref"]) not in sales and d["lines"]
             and all(q > 0 and abs(items.get(i, 0.0) - q) < 1e-6 for i, q in holds(d).items())]
-    return sorted(same, key=lambda d: d["seq"])[-1:]
+    return sorted(same, key=lambda d: (len(holds(d)), d["seq"]))[-1:]
 
 
 def counts(d: dict) -> bool:
@@ -689,21 +689,25 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
     # the sent sale's own reservation is this sale's (0.1.5): it is taken over, never counted against it
     taken = sale_key(sent["sale_ref"]) if sent else ""
     instead_of = {d["name"] for d in shop.get("instead_of") or []}      # 1.4.1: the order a change replaces
-    counted = [d for d in shop["dispensings"] if counts(d) and d["sale_ref"] != ctx["sale_ref"]
+    # 1.4.1: goods given back come off only while the dispensing they came from counts: that of an order placed for delivery is
+    # released when its POS day closes, and a give-back left standing alone would make room for as much again
+    gone = {d["name"] for d in shop["dispensings"] if d["status"] == RELEASED}
+    counted = [dict(d, lines=[x for x in d["lines"] if x.get("from") not in gone])
+               for d in shop["dispensings"] if counts(d) and d["sale_ref"] != ctx["sale_ref"]
                and not (taken and sale_key(d["sale_ref"]) == taken) and d["name"] not in instead_of]
     # 1.4.1: what an exchange's return is about to give back, off what still counts: this exchange's own unbooked return is
     # left aside, so Pay pressed again is answered the same
-    returned = _given(shop["dispensings"], (RETURNED,))
+    returned, day_of = _given(shop["dispensings"], (RETURNED,)), {d["name"]: d["day"] for d in counted}
     coming = given_back([x for x in shop.get("back") or [] if x[2] and x[2]["returnable"]],
-                        [d for d in shop.get("swap_from") or [] if d in counted], returned)
-    day_of = {d["name"]: d["day"] for d in counted}
-    # a dispensing that an exchange took back whole is no longer an occasion of its prescription: its replacement is. An
-    # exchange taken up again after its return was booked is asked without that return: this sale's own earlier reservation
+                        [d for d in shop.get("swap_from") or [] if d["name"] in day_of], returned)
+    # a dispensing that an exchange took back whole is no longer an occasion of its prescription: its replacement, on that
+    # same prescription, is. An exchange taken up again after its return was booked is asked without that return: this sale's own earlier reservation
     # remembers where the goods came from
     own = next((d for d in shop["dispensings"] if d["sale_ref"] == ctx["sale_ref"] and d.get("swap_of")), None)
     swapped = {d["name"] for d in shop.get("swap_from") or []} | set(own["swap_from"] if own else ())
-    exchanged = swapped.union(*(d.get("swap_from") or () for d in counted))
-    undone = lambda d, rx: d["name"] in exchanged and all(   # noqa: E731
+    replaced = lambda d, rx: d["name"] in swapped or any(   # noqa: E731
+        d["name"] in (c.get("swap_from") or ()) and any(x.get("rx") == rx for x in c["lines"]) for c in counted)
+    undone = lambda d, rx: replaced(d, rx) and all(   # noqa: E731
         x["qty"] <= returned.get((d["name"], x.get("item")), 0.0) + 1e-9 for x in d["lines"] if x.get("rx") == rx)
     record_lines, fps, recorded = [], {}, set()
     rx_lines = [i for i in sold if rules[i] and rules[i]["rx"]]
