@@ -38,7 +38,7 @@ class ManifestTest(unittest.TestCase):
             f = self.added[(t, sg.MARK)]
             self.assertEqual((f["fieldtype"], f["options"], f["read_only"], f["in_list_view"], f.get("no_copy")), ("Link", "Warehouse", 1, 1, None))
         g = self.types[sg.GROUP]
-        self.assertEqual((g["could_not_update"]["depends_on"], g["could_not_update"]["in_list_view"]), ("eval:doc.could_not_update", 1))
+        self.assertEqual((g["could_not_update"]["depends_on"], g["could_not_update"].get("in_list_view")), ("eval:doc.could_not_update", None))
         self.assertEqual((g["stores"]["options"], g["stores"]["reqd"], g["could_not_update"]["read_only"]), (sg.GROUP_STORE, 1, 1))
 
     def test_the_choice_and_the_store_show_in_their_lists(self):
@@ -71,8 +71,9 @@ class ManifestTest(unittest.TestCase):
     def test_the_help_keeps_its_facts(self):
         for dt, start in ((sg.PROMOTION, "The promotion runs at "), (sg.COUPON, "The coupon is taken at ")):
             says = self.added[(dt, sg.GROUPS)]["description"]
-            self.assertTrue(says.startswith(start))
-            for fact in ("delete the ones you do not want", "Add one store of a group before the first save", "within a few minutes", "comes back",
+            self.assertTrue(says.startswith("Pick the groups here, and add one of their stores to Applicable Source below before the first save"))    # iVendNext refuses a save with no store
+            self.assertIn(start, says)
+            for fact in ("delete the ones you do not want", "within a few minutes", "comes back",
                          "Take all groups off", "after 15 minutes", "Could not update"):
                 self.assertIn(fact, says)
 
