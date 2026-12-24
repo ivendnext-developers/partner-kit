@@ -25,6 +25,7 @@ C = "test_core."
 MF = "test_manifest.ManifestTest."
 MJ = "manifest.json"
 W = "test_retailer_steps.Steps."
+CP, K = "coupons.py", "test_coupons.CouponTest."
 
 CANARIES = [
     ("the press's signature is checked", S, "        if not secrets or all(spf.verify(ts, sig, raw, s.decode()) for s in secrets):",
@@ -93,8 +94,7 @@ CANARIES = [
      '"role": "PP SPF Promotions",\n     "read": 1,\n     "write": 1,\n     "create": 1,', MF + "test_the_rights"),
     ("the returns are the till's", S, '                [["docstatus", "=", 1], ["is_return", "=", 1], ["posting_date", ">=", promo["start"].isoformat()],',
      '                [["docstatus", "=", 1], ["posting_date", ">=", promo["start"].isoformat()],', T + "test_s10b_the_returns_are_the_tills"),
-    ("stores in two currencies make no figures", S, "            if len(currencies) != 1:", "            if False:",
-     T + "test_s10c_stores_in_two_currencies_make_no_figures"),
+    ("stores in two currencies make no figures", S, "        if len(kept) != 1:", "        if False:", T + "test_s10c_stores_in_two_currencies_make_no_figures"),
     ("one claim a funding", S, "        if mine:                          # one claim a funding: the press makes it once",
      "        if False:", T + "test_s4_pressed_again_with_nothing_changed_writes_nothing"),
     ("a claim made with no time left says press again", S, "            if claim_doc:               # the claim is saved;",
@@ -128,7 +128,7 @@ CANARIES = [
      MF + "test_the_results_list_shows_the_money_first"),
     ("a site not yet updated keeps its answers", D, "        if k in NEWER and k not in doc:\n            continue\n", "",
      C + "Results.test_a_site_not_yet_updated_keeps_its_answers"),
-    ("the words field is never blank on a site that has it", MJ, ',\n     "default": "Press Work out"', '',
+    ("the words field is never blank on a site that has it", MJ, 'since this field came.",\n     "default": "Press Work out"', 'since this field came."',
      MF + "test_the_lift_reads_in_words"),
     ("the press writes the words", D, '"lift", "lift_words", "forecast_units",', '"lift", "forecast_units",',
      C + "Results.test_the_lift_in_words"),
@@ -218,7 +218,7 @@ CANARIES = [
      T + "test_s31_each_button_has_its_own_secret_and_record"),
     ("an unset secret signs nothing", S, "[self.secrets[sub].encode()] if self.secrets[sub] else []", "[self.secrets[sub].encode()]",
      T + "test_s31_each_button_has_its_own_secret_and_record"),
-    ("Check and send is on a claim", S, '(spf.CLAIM, "Supplier claim") if sub == SEND', '("", "Supplier claim") if sub == SEND',
+    ("Check and send is on a claim", S, 'SEND: (spf.CLAIM, "Supplier claim"', 'SEND: (spf.FUNDING, "Supplier claim"',
      T + "test_s31_each_button_has_its_own_secret_and_record"),
     ("a send out of time writes nothing", S, "        if t.rest() < SAVE_FROM:\n            return LATE, \"warning\"\n        try:\n            if moved:",
      "        try:\n            if moved:", T + "test_s32_out_of_time_sends_nothing"),
@@ -261,6 +261,39 @@ CANARIES = [
     ("the button stays in a step of the retailer's", MJ, '"operator": "!=",\n     "value": "PP SPF Sent"', '"operator": "=",\n     "value": "PP SPF Draft"',
      MF + "test_the_buyer_alone_checks_and_sends_a_claim_until_it_is_sent"),
     ("the role has a plain name", MJ, '    "PP SPF Promotions": "Promotions",\n', "", MF + "test_what_a_person_reads_names_no_code"),
+    # 0.7: a coupon's results
+    ("a sale's coupon rows are added up in one line for the sale", S, '                         group_by=", ".join(x for _k, x in by), most=most and most + 1)',
+     '                         group_by=", ".join([x for _k, x in by] + [_c(USED, "name")]), most=most and most + 1)', K + "test_a_coupon_on_three_lines_is_one_use_and_the_sale_counts_once"),
+    ("only this coupon's rows", S, '[USED, "coupon_name", "=", coupon]] + days', '] + days', K + "test_only_this_coupon_in_these_days"),
+    ("a hand-over and a quotation are not uses", S, 'SOLD + [["is_return", "=", 0], [USED,', '[["docstatus", "=", 1], ["is_return", "=", 0], [USED,', K + "test_an_order_changed_twice_and_handed_over_counts_once_as_it_is_now"),
+    ("a replaced order does not count", CP, "        if name in replaced:\n            continue\n", "", K + "test_an_order_changed_twice_and_handed_over_counts_once_as_it_is_now"),
+    ("a changed order's coupon rows are worked out again", S, ' | {n for n, s in counted.items() if s["inside"] and len(s["chain"]) > 1}', "", K + "test_an_order_changed_twice_and_handed_over_counts_once_as_it_is_now"),
+    ("a row is found on the order it was written on", CP, '        while _text(origin.get("source")) in mine', '        while False and _text(origin.get("source")) in mine', K + "test_a_line_dropped_from_the_order_takes_its_cut_with_it"),
+    ("goods brought back take their part of the cut", CP, ' - back.get(_text(x.get("name")), 0.0), 0.0)', ", 0.0)", K + "test_part_of_a_line_brought_back_weeks_later"),
+    ("goods brought back come off the sales", S, '                kept[r["against"]]["sales"] += spf._num(r.get("sales"))', "                pass", K + "test_part_of_a_line_brought_back_weeks_later"),
+    ("a canceled order does not count", S, "for n, s in counted.items() if n not in gone}", "for n, s in counted.items()}", K + "test_an_order_canceled_whole_does_not_count_and_one_canceled_in_part_does"),
+    ("an order counts on the day it was first placed", CP, "        first = by_name[chain[-1]]", "        first = {**by_name[chain[-1]], \"day\": s[\"day\"]}", K + "test_an_order_counts_in_the_week_it_was_first_placed_whenever_it_was_changed"),
+    ("an order placed before the days is not theirs", CP, 'first["previous"] not in older and ', "", K + "test_an_order_counts_in_the_week_it_was_first_placed_whenever_it_was_changed"),
+    ("a quotation is no order", S, 'coupons.unknown_orders(every), [["transaction_mode", "=", "Order"]], t)', "coupons.unknown_orders(every), [], t)", K + "test_an_order_made_from_a_quotation_is_a_first_order"),
+    ("the share is of the coupons given out in the days", CP, '"used": len(given & used)', '"used": len(used)', K + "test_what_became_of_the_coupons_the_tills_gave_out"),
+    ("a use after the days counts in the share", S, "every = list({(r.get(\"name\"), r.get(\"serial\"), r.get(\"store\")): r for r in sales + changed + later}.values())",
+     "every = list({(r.get(\"name\"), r.get(\"serial\"), r.get(\"store\")): r for r in sales + changed}.values())", K + "test_what_became_of_the_coupons_the_tills_gave_out"),
+    ("a mark that names a return is not a use", CP, '"back": sum(m in returns for m in rest)', '"back": 0', K + "test_what_became_of_the_coupons_the_tills_gave_out"),
+    ("a coupon spent on a canceled order is told apart", S, ", set(marked) | (set(counted) - set(kept))))", ", set(marked)))", K + "test_what_became_of_the_coupons_the_tills_gave_out"),
+    ("a coupon with no serial numbers has no share", S, "follow, why = bool(serials) and numbered and not many", "follow, why = bool(serials) and not many", K + "test_a_coupon_with_no_serial_numbers_that_a_promotion_gives_out"),
+    ("a coupon never given out says so", S, "        if given or any(spf._num(r.get(\"n\")) for r in ledger):", "        if True:", K + "test_a_coupon_the_tills_never_gave_out_says_not_counted"),
+    ("too many sales are not added up in part", S, "        if len(sales) > coupons.MOST_SALES:", "        if False:", K + "test_too_many_sales_says_choose_fewer_days_and_writes_nothing"),
+    ("too many uses since leave the share out", S, "            if max(len(later), len(marks)) > coupons.MOST_LATER:", "            if False:", K + "test_too_many_uses_since_leaves_the_share_out"),
+    ("too many given out leave the share out", S, "follow, why = bool(serials) and numbered and not many", "follow, why = bool(serials) and numbered", K + "test_too_many_given_out_keeps_the_sales_and_leaves_the_share_out"),
+    ("a long list of stores is read in parts", S, "at = [w for c in chunks(stores) if c for", "at = [w for c in [stores] if c for", K + "test_a_long_list_of_sales_and_stores_stays_under_a_customers_sites_address_limit"),
+    ("an unchanged coupon result writes nothing", S, '        if not spf.changed(doc, new, coupons.FIGURES, ("stores",)):', "        if False:", K + "test_pressed_again_writes_nothing_until_something_moves"),
+    ("two currencies are not added up", CP, "    one = len(set(money.values())) <= 1", "    one = True", K + "test_two_currencies_are_by_store_and_not_added_up"),
+    ("only this coupon's cut comes off with goods brought back", S, '[["name", "in", c], [USED, "coupon_name", "=", coupon]]', '[["name", "in", c]]', K + "test_two_coupons_on_one_sale_each_have_the_whole_sale"),
+    ("a canceled sale gave no coupon out", S, 'given_out = [["docstatus", "=", 1], [GIVEN,', 'given_out = [[GIVEN,', K + "test_what_became_of_the_coupons_the_tills_gave_out"),
+    ("a coupon result changed meanwhile is not written over", S, '"%Y-%m-%d %H:%M:%S"), "modified": doc.get("modified")}', '"%Y-%m-%d %H:%M:%S"), "modified": door.doc(coupons.RESULT, name)["modified"]}', K + "test_a_press_out_of_time_and_a_change_meanwhile_write_nothing"),
+    ("a coupon result is pressed alone on its own route", S, "COUPON: (coupons.RESULT, ", "COUPON: (spf.FUNDING, ", K + "test_the_press_is_signed_with_its_own_secret_and_is_on_a_coupon_result"),
+    ("the coupon and the days are fixed once worked out", MJ, '"label": "To",\n     "reqd": 1,\n     "in_list_view": 1,\n     "description": "Save, then press Work out. For other days, or another coupon, add another result.",\n     "read_only_depends_on": "eval:doc.worked_out_at"',
+     '"label": "To",\n     "reqd": 1,\n     "in_list_view": 1,\n     "description": "Save, then press Work out. For other days, or another coupon, add another result."', MF + "test_a_coupon_result_is_the_teams_to_ask_and_the_services_to_fill"),
 ]
 
 
