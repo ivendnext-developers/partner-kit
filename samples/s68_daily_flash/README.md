@@ -75,6 +75,7 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 ## How the figures are made
 
 - **Sales before tax** are the till's totals (`base_net_total` of the day's submitted POS Invoices, returns taken off, orders left out) and the invoices' (`base_net_total` of the day's submitted Sales Invoices that a till's day close did not make: those are the till's sales again).
+- **An opening invoice is no sale.** It brings over what a customer still owed in the old system, and its sale was made there. The app leaves it out of the day's figures and of last year's (`is_opening`; `app.INVOICED`), with any credit note made from it (iVendNext copies the mark).
 - **An order counts once, on its invoice.** The till books an order, each change of it, its cancel and its hand-over as POS Invoices with the same goods (`transaction_mode` *Order* and *Delivery*): the app leaves them all out (`fls.NOT_SOLD`). The hand-over also makes a Sales Invoice of its own, and an order that the back office delivers is billed with one: that invoice is the sale, on its day and in its store, under *Invoices*. So an order still waiting, and one delivered but not billed yet, is not in the flash. A sale paid in full and collected later has no such invoice: it counts at the till, on the day it was rung. A credit note made in Desk has no store of its own: it counts in the store of the invoice it credits. *Customers named* and *Till use* count the same till sales. A deposit is in the **takings** on the day it is paid.
 - The record API adds both sums up by till and by store (`sum(...)` with `group_by`), so a chain of 750 tills is one read. A till is the **POS Terminal** its sales name, else their POS Profile (a sale with no terminal on it, such as one entered straight as a POS Invoice, shows under its profile): a store with four terminals on one profile shows four tills in *By till*.
 - **Takings** come from the retailer's Tender Collection Report, *Report By* POS, through `run_report`: each POS Profile's takings by tender, with refunds taken off and loyalty points redeemed shown as a separate tender, added up by store. The report counts cash less the change given (since release 26.12.0), so the takings are what the tills kept. Sales put on account and loyalty points redeemed are lines of their own in them: leave both out to match the bank.
@@ -99,6 +100,10 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - The branch's end-of-day mail is iVendNext's **Auto Email Report** of any report, set up in Desk: no app is needed for it.
 
 ## Versions
+
+### 0.3.1
+
+- **An opening invoice is no longer counted as a sale.** Since 0.1.0 a balance brought from the old system was in the sales of the day it was posted, under *Invoices*, and in *last year* a year later. A day with nothing but opening invoices no longer makes a flash. The service alone cures it, from its next working out: a flash still in *Draft* is put right within the hour if its day is one of the last four, and by **Work out again** at any age. **An approved flash is never changed**, nor one waiting at a step of your own: reopen the one, send the other back, and press **Work out again**. In a copy of S68, take `service/app.py`.
 
 ### 0.3.0
 
