@@ -61,6 +61,10 @@ ivn try
 
 ## Versions
 
+### 1.4.1
+
+- **A fix release counts as its release.** The till's version 3.0.1 is a fix release of 26.12 and counts cash before change, as 3.0.0 does; 1.4.0 took it for a later one, so an alert there would have come late or not at all. The service alone: no update for the retailer.
+
 ### 1.4.0
 
 - **Cash limit alerts:** when a till's cash reaches the *Warning Level* or the *Lock Out Level* of its cashier's or team's POS Shift Profile, the people named on the store (*Cash alerts go to*) get an e-mail and a Desk notification, once each time, within about five minutes. **Cash limit alert** keeps one row each time: since when, how much, how it ended, for how many minutes, and the cash taken out.
