@@ -17,6 +17,10 @@ buttons (standard library only).
     POST /pst/make      {"s", "t", "worker", "item", "qty", "req"}           →  200 {"state": "posted", "entry", …} | refused
     POST /pst/waste     {"s", "t", "worker", "item", "qty", "reason", "req"} →  200 {"state": "posted", …} | refused
     POST /pst/cut       {"s", "t", "worker", "bom", "used", "weights", "req"} → 200 {"state": "posted", …} | refused
+    A counter whose settings tick *Shows orders* lists its customers' orders due, by day (0.7.0; the rules are in orders.py):
+    POST /pst/orders    {"s", "t", "find"?}                      →  200 {"state": "open", "today", "read", "cards": […]}
+    POST /pst/ready     {"s", "t", "worker", "line", "order", "v", "ready"}  →  200 {"state": "marked", "card"?} | refused
+    POST /pst/words     {"s", "t", "worker", "line", "order", "v", "words"}  →  200 {"state": "marked", "card"} | refused
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -35,6 +39,10 @@ retailer named; a carcass broken into cuts is, on v16, the engine's Manufacture 
 splits the cost by the recipe's cost shares) and, on v15, a Repack whose cut rates are each cut's share of weight x
 selling price of the cost the engine read off the draft, so the cuts add up to the carcass exactly. Each entry names
 the station and the tap: a tap sent again finds its entry and never posts twice.
+
+**Orders post nothing** (0.7.0): the list is read live from the retailer's own records, by the named fields of ``SO_LINE`` and
+the till's own lines, never a customer or an amount; a record of the app's own is kept only when someone taps Ready or types
+new words. *Ready* is not *Made*: it moves no stock, and neither the plan nor the requisition takes an order in.
 
 **Cart full posts stock** (Tier S): a Material Receipt of the cart's tags into the processing room at no value, then a
 Material Transfer of the same lines to the place chosen, both naming the cart. Before each entry it looks for a
@@ -79,6 +87,7 @@ sys.path[:0] = [HERE, SAMPLE]
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import function  # noqa: E402
 import oneshop  # noqa: E402
+import orders  # noqa: E402
 import pst  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
@@ -92,6 +101,14 @@ LABEL = "/api/method/ivendnext_pos.api.label_printing.get_item_barcode_for_label
 RESOLVE = "/api/method/ivendnext_pos.api.barcode_mask.resolve_barcode"              # the engine's own barcode reader
 TILL, TILL_LINE = "POS Invoice", "POS Invoice Item"  # a till sale and its lines
 UNITS = f"sum(`tab{TILL_LINE}`.stock_qty) as units"  # its lines' units, in each item's stock unit (a box of six is six)
+SALES_ORDER, ORDER_LINE = "Sales Order", "Sales Order Item"
+PLAN, DETAIL = "Fulfillment Plan Details", "POS Invoice Sale Attribute"     # the days a till order's lines are due; its sale details
+# all the service ever reads of a Sales Order: its number, and each line's own name, item, quantity (ordered, delivered, returned, in the
+# stock unit) with its unit, day and words. Never the customer, a price or an amount (tests/test_orders.py holds it to this list)
+SO_LINE = ["name as order", "items.name as line", "items.item_code as item", "items.qty as qty", "items.delivered_qty as delivered",
+           "items.returned_qty as returned", "items.stock_qty as units", "items.uom as uom", "items.delivery_date as day", "items.description as words"]
+ORDER_KEEP_S = 30                    # a counter's orders, shared by its tablets (the crew's own marks are read each time)
+FIND_LEAST, FIND_MOST = 3, 20        # an order found by the end of its number: the fewest letters, the most cards
 MOST_BYTES = 3900                    # a read's address: a site refuses a request line over 4,094 bytes
 STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``modified`` is not the row's own
 TWICE = ("UniqueValidationError", "DuplicateEntryError")   # the shop's refusal of a second value of a unique field
@@ -211,7 +228,7 @@ class Tenant:
         return self._data("GET", f"{doctype}/{name}")
 
     def rows(self, doctype: str, fields: list, filters: list, limit: int = 500, start: int = 0, order_by: str = "",
-             group_by: str = "") -> list:
+             group_by: str = "", or_filters: list = ()) -> list:
         q = {"fields": fields, "filters": filters, "limit_page_length": limit}
         if start:
             q["limit_start"] = start
@@ -219,16 +236,20 @@ class Tenant:
             q["order_by"] = order_by
         if group_by:
             q["group_by"] = group_by
+        if or_filters:
+            q["or_filters"] = list(or_filters)
         with self._turn:
             return [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
 
-    def rows_in(self, doctype: str, fields: list, field: list, names, filters: list = (), group_by: str = "") -> list:
+    def rows_in(self, doctype: str, fields: list, field: list, names, filters: list = (), group_by: str = "",
+                or_filters: list = ()) -> list:
         """``rows`` whose ``field`` ([its name], or [the child record type, its name]) is one of ``names``, however many:
         as many names a read as a site's request line holds, the reads side by side. A grouped read answers a name once,
         since one name is in one read."""
         names, parts = sorted(set(names)), [[]]
         empty = len(self._url(doctype, {"fields": fields, "filters": [*filters, [*field, "in", []]],
-                                        "limit_page_length": TAGS_MAX, **({"group_by": group_by} if group_by else {})}))
+                                        "limit_page_length": TAGS_MAX, **({"group_by": group_by} if group_by else {}),
+                                        **({"or_filters": or_filters} if or_filters else {})}))
         size = empty
         for n in names:
             more = len(urllib.parse.quote_plus(json.dumps(n) + ", "))
@@ -239,7 +260,8 @@ class Tenant:
             size += more
 
         def one(part):
-            return whole(self.rows(doctype, fields, [*filters, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by))
+            return whole(self.rows(doctype, fields, [*filters, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by,
+                                   **({"or_filters": or_filters} if or_filters else {})))
         if len(parts) == 1:
             return one(parts[0]) if names else []
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(parts))) as pool:
@@ -348,6 +370,7 @@ class Service:
         self._barcodes: dict = {}
         self._zones: dict = {}
         self._boms: dict = {}
+        self._due: dict = {}
         self._posting: set = set()      # taps being posted by this copy now: the same tap again is told busy
         self._lock = threading.Lock()
         self.last_read = ""             # how the last report read the tags: "grouped" or "pages" (the log says it)
@@ -847,6 +870,8 @@ class Service:
     def fresh_board(self, door, site: str, s: dict, settings: dict, counter: dict | None) -> dict:
         out = {"state": "open", "fresh": True, "title": (s.get("title") or s["name"])[:80], "counter": "",
                "workers": [], "made": [], "cuts": [], "waste": [], "reasons": []}
+        if counter is not None and counter["orders"]:
+            out["orders"] = True        # 0.7.0: only where the settings tick it, so any other counter's screen stays as it was
         if counter is None:             # a counter the settings no longer name: the page says so
             return out
         stocked, make, cut, reasons = self.recipes(door, site, counter)
@@ -1226,21 +1251,28 @@ class Service:
         _, make, cuts, _ = self.recipes(door, site, counter)
         mine = set(make) | {o["item"] for b in cuts.values() for o in pst.outputs_of(b)}
         days = [d.isoformat() for d in pst.same_weekdays(day, self.site_now(door, site).date())]
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
             sold = pool.submit(self.left_store, door, [["posting_date", "in", days]], [counter["warehouse"]], mine, t0)
             done = pool.submit(self.done_on, door, settings, counter, day)
-            sold, (made, wasted) = sold.result(), done.result()
-        lines = pst.day_lines(pst.plan_of(sold), made, wasted)
+            due = pool.submit(self.promised, door, site, counter, day, t0) if counter["orders"] else None
+            sold, (made, wasted), due = sold.result(), done.result(), due.result() if due else None
+        lines = pst.day_lines(pst.plan_of(sold), made, wasted, due)
         self.left(t0)
         summary = (f"{self.site_day(door, site, day)} at {counter['name']}: {len(lines)} item{'' if len(lines) == 1 else 's'}; "
                    f"the plan is the average sold or handed over on the last {pst.WEEKS} {day.strftime('%A')}s.")
-        if not mine:
+        if not mine and counter["orders"]:
+            summary += " No item of this counter has a recipe, so nothing is planned."
+        elif not mine:
             summary += " No item of this counter has a recipe yet: give each a default BOM."
         elif not sold:
             summary += (f" No sales of these items were found at {counter['warehouse']}: check that the tills sell from "
                         "the counter's store.")
-        else:
+        elif not counter["orders"]:
             summary += " Customers' orders still waiting are not in it."
+        if counter["orders"]:
+            summary += (" The day's orders could not be read: press again to see them." if due is None else
+                        " Ordered is what customers have ordered for this day. The requisition does not add it."
+                        + (" A usual day's orders are already in the plan." if sold else ""))
         if stop and stop():
             return None
         try:
@@ -1294,7 +1326,7 @@ class Service:
         lines, summary = worked
         short = pst.short_of(lines)
         if not short:
-            return pst.message("Nothing is left to make: " + ("the day's plan is made." if lines else summary), "warning")
+            return pst.message("Nothing is left to make: " + ("the day's plan is made." if any(r["planned"] or r["made"] or r["wasted"] for r in lines) else summary), "warning")
         items, boms, todo = {}, {}, set(short)
         for _ in range(pst.DEPTH + 1):          # the recipes and their parts, a level at a time
             todo -= set(items)
@@ -1343,6 +1375,231 @@ class Service:
         door.update(pst.dt("Production Day"), name, {"requisition": mr["name"]})
         return pst.message(f"{mr['name']} raised: {len(need)} item{'' if len(need) == 1 else 's'} from "
                            f"{counter['main_store']} to {counter['warehouse']}, needed by {by}." + others)
+
+    # ── the orders due, by day (0.7.0; the rules are in orders.py) ──
+    def group_items(self, door, site: str, counter: dict) -> list:
+        """The codes of the counter's item group, read once a minute: a disabled item too, since an order placed before still waits."""
+        key = (site, "group", counter["item_group"])
+        kept = self._kept(self._items, key, ITEM_KEEP_S)
+        if kept is None:
+            kept = [r["name"] for r in whole(door.rows("Item", ["name"], [["item_group", "=", counter["item_group"]]], limit=TAGS_MAX))]
+            self._keep(self._items, key, kept)
+        return kept
+
+    def item_words(self, door, site: str, codes) -> dict:
+        """{item: its name, its own text, its stock unit}, kept ten minutes: a line's words are the ones that are not its item's."""
+        out = {c: self._kept(self._items, (site, "words", c), BOM_KEEP_S) for c in set(codes)}
+        for r in door.rows_in("Item", ["name", "item_name", "description", "stock_uom"], ["name"], [c for c, kept in out.items() if kept is None]):
+            out[r["name"]] = r
+            self._keep(self._items, (site, "words", r["name"]), r)
+        return {c: kept or {} for c, kept in out.items()}
+
+    def due(self, door, site: str, counter: dict, frm: str = "", to: str = "", names=lambda: (), t0: float | None = None) -> list:
+        """The lines of customers' orders for the counter's items at its store that are due from ``frm`` to ``to`` on the Sales Order or
+        on a till order (a line moved at the till has its new day there alone), and every such line of the orders and sales ``names``
+        answers; each with its one right day, quantity and words (``orders``). Three rounds of reads, each round side by side. ``t0``:
+        a press's clock; no round begins that could outlast it."""
+        def round_(calls: list) -> list:
+            if t0 is not None and self.clock() - t0 > BUDGET_S - READ_S:
+                raise TenantError("the press ran out of time")
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(calls))) as pool:
+                return [f.result() for f in [pool.submit(c) for c in calls]]
+        store, codes = counter["warehouse"], self.group_items(door, site, counter)
+        mine = [["docstatus", "=", 1], ["status", "not in", list(orders.HIDDEN)], [ORDER_LINE, "warehouse", "=", store]]
+        till = [["docstatus", "=", 1], ["is_return", "=", 0]]
+        there = [[TILL_LINE, "target_warehouse", "=", store], [TILL_LINE, "warehouse", "=", store]]
+        ref, day, waits = "custom_sale_order_reference_number", "custom_fulfillment_plan_details.delivery_date", [TILL_LINE, "transaction_mode", "=", "FulFillment"]
+        lines, sos, sales = [], set(), set()
+        if frm:
+            when = [[PLAN, "delivery_date", ">=", frm], [PLAN, "delivery_date", "<=", to]]
+            lines, moved, paid = round_([
+                lambda: door.rows_in(SALES_ORDER, SO_LINE, [ORDER_LINE, "item_code"], codes, [*mine, [ORDER_LINE, "delivery_date", ">=", frm], [ORDER_LINE, "delivery_date", "<=", to]]),
+                lambda: door.rows_in(TILL, [f"{ref} as so"], [TILL_LINE, "item_code"], codes, [*till, ["transaction_mode", "=", "Order"], [ref, "is", "set"], *when], ref, there),
+                lambda: door.rows_in(TILL, ["name"], [TILL_LINE, "item_code"], codes, [*till, waits, *when], f"`tab{TILL}`.name", there)])
+            sos, sales = {r["so"] for r in moved}, {r["name"] for r in paid}
+        extra = {n for n in names() if n}
+        every = {r["order"] for r in lines} | sos | extra
+
+        def copies(fields, table, *more):
+            return lambda: door.rows_in(TILL, [f"{ref} as so", "name", *(f"{table}.{f} as {a}" for f, a in fields)], [ref], every, [*till, ["transaction_mode", "=", "Order"], *more])
+
+        def waiting(fields, table, *more):
+            return lambda: door.rows_in(TILL, ["name", *(f"{table}.{f} as {a}" for f, a in fields)], ["name"], sales | extra, [*till, *more])
+        plan = [("row_no", "row_no"), ("item", "item"), ("delivery_date", "day")], "custom_fulfillment_plan_details", [PLAN, "row_no", ">", 0]
+        text = [("name", "line"), ("idx", "idx"), ("item_code", "item"), ("description", "words")]
+        time_ = [("attribute_value", "time")], "custom_pos_invoice_sale_attribute", [DETAIL, "sale_attribute", "=", pst.dt("Collection time")]
+        more, heads, texts, plans, times, stext, splans, stimes = round_([
+            lambda: door.rows_in(SALES_ORDER, SO_LINE, ["name"], sos | extra, mine),
+            lambda: door.rows_in(TILL, [f"{ref} as so", "name", "custom_pos_recall_reference as recall", "creation as made"], [ref], every, [*till, ["transaction_mode", "=", "Order"]]),
+            copies([*text, ("so_detail", "so_detail")], "items"), copies(*plan), copies(*time_),
+            waiting([*text, ("qty", "qty"), ("stock_qty", "units"), ("uom", "uom"), ("warehouse", "wh"), ("target_warehouse", "to"),
+                     ("custom_is_fulfillment_delivered", "done"), ("custom_is_fulfillment_returned", "back")], "items", waits),
+            waiting(*plan), waiting(*time_)])
+        lines = list({r["line"]: r for r in [*lines, *more] if r.get("item") in set(codes)}.values())
+        made: dict = {}
+        for r in heads:
+            made.setdefault(r["so"], {})[r["name"]] = dict(r, lines=[], plans=[])
+        for k, rows in (("lines", texts), ("plans", plans), ("time", times)):
+            for r in rows:
+                copy = made.get(r["so"], {}).get(r["name"])     # none: a change booked between two of these reads; the next list has it
+                if copy and k == "time":
+                    copy["time"] = pst.text(r.get("time"))
+                elif copy:
+                    copy[k].append(r)
+        chains = {so: orders.chain(list(by.values())) for so, by in made.items()}
+        held: dict = {}
+        for r in stext:
+            held.setdefault(r["name"], {"name": r["name"], "lines": [], "plans": []})["lines"].append(dict(r, order=r["name"]))
+        for r in splans:
+            if r["name"] in held:
+                held[r["name"]]["plans"].append(r)
+        for r in stimes:
+            if r["name"] in held:
+                held[r["name"]]["time"] = pst.text(r.get("time"))
+        paid = [(r, s) for s in held.values() for r in s["lines"] if (r.get("to") or r.get("wh")) == store and r.get("item") in set(codes)]
+        asks: dict = {}                 # who added a line that no till order had at first: the till, or head office?
+        for r in lines:
+            first = orders.unsure(r, chains.get(r["order"]) or [])
+            if first:
+                asks.setdefault(first["made"], []).append(r["line"])
+        items, *added = round_([lambda: self.item_words(door, site, {r["item"] for r in lines} | {r["item"] for r, _ in paid}),
+                                *(lambda since=since, rows=rows: door.rows_in(SALES_ORDER, ["items.name as line"], [ORDER_LINE, "name"], rows, [[ORDER_LINE, "creation", ">=", since]])
+                                  for since, rows in asks.items())])
+        by_till = frozenset(r["line"] for got in added for r in got)
+        return [orders.order_line(r, chains.get(r["order"]) or [], items.get(r["item"]) or {}, by_till) for r in lines] + [
+            orders.sale_line(r, s, items.get(r["item"]) or {}) for r, s in paid]
+
+    def promised(self, door, site: str, counter: dict, day: datetime.date, t0: float) -> dict | None:
+        """{item: units} ordered for the day, or None when they could not be read in time: the plan and its requisition go on without them."""
+        try:
+            return orders.ordered(self.due(door, site, counter, day.isoformat(), day.isoformat(), t0=t0), day)
+        except TenantError as e:
+            print(json.dumps({"note": "the day's orders not read", "error": str(e)}), flush=True)
+            return None
+
+    NOTE = ["name", "modified", "line", "order_no", "item", "day", "quantity", "ready", "ready_by", "ready_on", "ready_words", "new_words",
+            "old_words", "changed_by", "changed_on"]
+
+    def order_list(self, door, site: str, settings: dict, counter: dict, body: dict) -> dict:
+        """The counter's list: what was due yesterday and is still here, today, and the seven days after; or the orders whose number ends
+        with what was typed, whatever their day."""
+        now = self.site_now(door, site)
+        frm, to = ((now.date() + datetime.timedelta(days=n)).isoformat() for n in (-1, orders.AHEAD))
+        out = {"state": "open", "today": now.date().isoformat(), "read": now.strftime("%H:%M"), "group": counter["item_group"], "store": counter["warehouse"]}
+        find = pst.text(body.get("find"), 60).replace("%", "").replace("\\", "")
+        if pst.text(body.get("find"), 60):
+            if len(find) < FIND_LEAST:
+                return _refused("find_more")
+            lines = self.found(door, site, counter, find, frm)
+            notes = self.notes(door, lines)
+            cards = [c for c in orders.cards(lines, notes, "", "9999", {}) if not c.get("gone")]
+            return dict(out, cards=[orders.answer(c) for c in cards[:FIND_MOST]], more=len(cards) > FIND_MOST)
+        key = (site, settings["name"], counter["name"], frm)
+
+        def of_the_days():
+            return whole(door.rows(pst.dt("Order Note"), self.NOTE, [["settings", "=", settings["name"]], ["counter", "=", counter["name"]], ["day", ">=", frm], ["day", "<=", to]], limit=TAGS_MAX))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            days = pool.submit(of_the_days)
+            lines = None if body.get("again") else self._kept(self._due, key, ORDER_KEEP_S)      # again: a tap was refused as out of date
+            if lines is None:
+                lines = self.due(door, site, counter, frm, to, names=lambda: {n["order_no"] for n in days.result()})
+                self._keep(self._due, key, lines)
+            notes = {n["name"]: n for n in [*days.result(), *self.notes(door, lines)]}
+        gone = [n for n in orders.notes_on(lines, list(notes.values()))[1] if pst.num(n.get("ready"))]
+        collected = frozenset(r["line"] for r in door.rows_in(SALES_ORDER, ["items.name as line"], [ORDER_LINE, "name"], {n["line"] for n in gone},
+                                                              [[ORDER_LINE, "delivered_qty", ">", 0]])) if gone else frozenset()
+        names = {c: i.get("item_name") for c, i in self.item_words(door, site, {n["item"] for n in gone}).items()} if gone else {}
+        return dict(out, cards=[orders.answer(c) for c in orders.cards(lines, list(notes.values()), frm, to, names, collected)])
+
+    def notes(self, door, lines: list) -> list:
+        return door.rows_in(pst.dt("Order Note"), self.NOTE, ["line"], {ln["line"] for ln in lines})
+
+    def found(self, door, site: str, counter: dict, find: str, frm: str) -> list:
+        """The lines still to hand over of the orders whose number is, or ends with, ``find``: a till order's (a changed order's earlier
+        numbers too: they are on the customer's receipt), a paid sale's or a Sales Order's."""
+        end = "%" + find.replace("_", "\\_")
+        store, codes, ref = counter["warehouse"], self.group_items(door, site, counter), "custom_sale_order_reference_number"
+        since = (datetime.date.fromisoformat(frm) - datetime.timedelta(days=92)).isoformat()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            tills = pool.submit(door.rows_in, TILL, ["name", f"{ref} as so"], [TILL_LINE, "item_code"], codes,
+                                [["docstatus", "=", 1], ["is_return", "=", 0], ["name", "like", end], [PLAN, "delivery_date", ">=", since]], f"`tab{TILL}`.name",
+                                [[TILL_LINE, "target_warehouse", "=", store], [TILL_LINE, "warehouse", "=", store]])
+            sos = pool.submit(door.rows_in, SALES_ORDER, ["name"], [ORDER_LINE, "item_code"], codes,
+                              [["docstatus", "=", 1], ["name", "like", end], [ORDER_LINE, "warehouse", "=", store], [ORDER_LINE, "delivery_date", ">=", since]], f"`tab{SALES_ORDER}`.name")
+            names = {r.get("so") or r["name"] for r in tills.result()} | {r["name"] for r in sos.result()}
+        return [ln for ln in self.due(door, site, counter, names=lambda: names) if ln["left"] > 0] if names else []
+
+    def _order_line(self, door, site: str, counter: dict, body: dict) -> tuple[dict | None, dict | None, list]:
+        """(the line a tap names as it is now, its note, the order's notes: by the order alone, whatever the counter was called then)."""
+        line, order = pst.text(body.get("line")), pst.text(body.get("order"))
+        lines = [ln for ln in self.due(door, site, counter, names=lambda: {order}) if ln["order"] == order] if order else []
+        notes = whole(door.rows(pst.dt("Order Note"), self.NOTE, [["order_no", "=", order]], limit=TAGS_MAX))
+        on, _ = orders.notes_on(lines, notes)
+        ln = next((x for x in lines if x["line"] == line and x["left"] > 0), None)
+        named = pst.text(body.get("note"))          # a canceled or moved cake's card: its own note, whatever took its row since
+        note = next((n for n in notes if n["name"] == named), None) if named else on.get(line)
+        return ln, note, notes
+
+    def mark(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict, write) -> dict:
+        """One tap on an order's card. ``write(card, note, worker, now)`` answers what its note holds from now on, or why not. Two tablets on
+        one card: the second one reads again and finds what the first one wrote."""
+        worker = self._crew_member(settings, counter, body)
+        if not counter["orders"] or not worker:
+            return _refused("no_worker" if counter["orders"] else "no_counter")
+        for again in (False, True):
+            line, note, notes = self._order_line(door, site, counter, body)
+            change = write(orders.with_note(line, note or {}) if line else None, note, worker, self.site_now(door, site).replace(tzinfo=None, microsecond=0).isoformat(sep=" "))
+            if isinstance(change, str):
+                return _refused(change)
+            if note and any(n["name"] != note["name"] and n.get("line") == change.get("line") for n in notes):
+                change.pop("line", None)        # the row is on another note still: this one is found by its words
+            try:
+                if change and note:
+                    note = dict(note, **door.update(pst.dt("Order Note"), note["name"], dict(change, modified=note.get("modified"))))
+                elif change:
+                    note = door.insert(pst.dt("Order Note"), dict(change, settings=settings["name"], counter=counter["name"]))
+                break
+            except TenantError as e:
+                if again or e.kind not in (STALE, *TWICE):
+                    raise
+        if not line or body.get("note"):        # a canceled or moved cake's card cleared: its row may be another cake's now
+            return {"state": "marked"}
+        return {"state": "marked", "card": orders.answer(orders.with_note(line, note or {}))}
+
+    def ready(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict) -> dict:
+        """*Ready*, and the same button taken back. It is the worker's own mark: it posts no stock and tells nobody."""
+        want = bool(body.get("ready"))
+
+        def write(card, note, worker, now):
+            if not want:                # taken back, or a canceled order's card cleared
+                return {"ready": 0} if note and pst.num(note.get("ready")) else {}
+            if not card:
+                return "order_gone"
+            if card["ready"]:
+                return {}               # another tablet marked it: its name stays
+            if card["v"] != body.get("v"):
+                return "order_changed"
+            return {"line": card["line"], "order_no": card["order"], "item": card["item"], "day": card["day"], "quantity": card["qty"], "ready": 1,
+                    "ready_by": worker, "ready_on": now, "ready_words": card["shown"]}
+        return self.mark(door, site, s, settings, counter, body, write)
+
+    def words(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict) -> dict:
+        """*Change words*: the customer called. The new words show with the order's own beside them, struck through; the order and its
+        receipt keep the first ones. The order's own words typed again take the change back."""
+        new = pst.text(body.get("words"), orders.WORDS_MAX + 1)
+
+        def write(card, note, worker, now):
+            if not card:
+                return "order_gone"
+            if len(new) > orders.WORDS_MAX:
+                return "words_long"
+            if card["v"] != body.get("v"):
+                return "order_changed"
+            own = card["words"]
+            back = new == own
+            return {"line": card["line"], "order_no": card["order"], "item": card["item"], **({} if note and pst.num(note.get("ready")) else {"day": card["day"], "quantity": card["qty"]}),
+                    "new_words": "" if back else new, "old_words": "" if back else own, "changed_by": worker, "changed_on": now}
+        return self.mark(door, site, s, settings, counter, body, write)
 
     # ── Work out (S54's shape) ──
     def left(self, t0: float) -> float:
@@ -1464,10 +1721,15 @@ class Service:
                 return 200, self.tag(door, site, s, settings, body)
             if path == "/pst/undo":
                 return 200, self.undo(door, s, body)
+            if path == "/pst/orders":
+                counter = pst.counter_of(settings, s)
+                return 200, self.order_list(door, site, settings, counter, body) if counter and counter["orders"] else _refused("no_counter")
             if path in FRESH:
                 counter = pst.counter_of(settings, s)
                 if counter is None:
                     return 200, _refused("no_counter")
+                if path in ("/pst/ready", "/pst/words"):
+                    return 200, FRESH[path](self, door, site, s, settings, counter, body)
                 req = pst.req_of(body.get("req"))
                 if not self._once(req):
                     return 200, {"state": "busy_post"}
@@ -1512,12 +1774,13 @@ class Service:
             return _json(*shops.handle(self.store, self.app, path, headers, raw))
         if path in SUBS:
             return _json(*self.press(SUBS[path], headers, raw))
-        if path in ("/pst/board", "/pst/tag", "/pst/undo", "/pst/tags", "/pst/cart") or path in FRESH:
+        if path in ("/pst/board", "/pst/tag", "/pst/undo", "/pst/tags", "/pst/cart", "/pst/orders") or path in FRESH:
             return _json(*self.station_call(path, raw))
         return _json(404, {"error": "not found"})
 
 
-FRESH = {"/pst/make": Service.make, "/pst/waste": Service.waste_tap, "/pst/cut": Service.cut}
+FRESH = {"/pst/make": Service.make, "/pst/waste": Service.waste_tap, "/pst/cut": Service.cut, "/pst/ready": Service.ready,
+         "/pst/words": Service.words}
 
 
 def _json(code: int, body: dict) -> tuple[int, bytes, dict]:

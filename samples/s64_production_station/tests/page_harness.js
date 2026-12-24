@@ -76,8 +76,9 @@ async function run(opts) {
     fetch: (url, init) => {
       const b = JSON.parse(init.body); calls.push(Object.assign({ path: url }, b));
       const q = answers[url] || [{ state: "unavailable" }];
-      const a = q.length > 1 ? q.shift() : q[0];
-      return Promise.resolve({ json: () => Promise.resolve(a) });
+      const a = q.length > 1 ? q.shift() : q[0], answer = { json: () => Promise.resolve(a) };
+      if (slow === url) { slow = ""; return new Promise((r) => { held = () => r(answer); }); }    // an answer still on its way
+      return Promise.resolve(answer);
     },
     print: () => {
       const bars = byId["tag-bars"].children[0];
@@ -88,6 +89,7 @@ async function run(opts) {
     },
     ivnKit: { openDialog(el) { el.open = true; }, closeDialog(el) { el.open = false; } },
   };
+  let slow = "", held = null;
   const clock = { t: 1000 };
   Object.defineProperty(win, "localStorage", {
     get() {
@@ -119,6 +121,15 @@ async function run(opts) {
       if (!b) throw new Error("no listed tag " + what);
       b.click();
     }
+    else if (kind === "press") {                    // 0.7.0: a button of an order's card: press:<its line>:<the button's words>
+      const [line, words] = [what.slice(0, what.indexOf(":")), what.slice(what.indexOf(":") + 1)];
+      const box = body.all().find((e) => e.getAttribute && e.getAttribute("data-line") === line && !hiddenUp(e));
+      const b = box && box.all().find((e) => e.tagName === "BUTTON" && e.textContent === words);
+      if (!b) throw new Error("no button " + words + " on " + line);
+      b.click();
+    }
+    else if (kind === "slow") slow = what;           // the next answer of this path waits for "arrive:"
+    else if (kind === "arrive") held();
     else if (kind === "advance") clock.t += Number(what);
     else if (kind === "type") { const [id, v] = what.split("="); doc.getElementById(id).value = v; }   // a box typed into
     else if (kind === "submit") (byId[what].listeners.submit || []).forEach((fn) => fn({ preventDefault() {} }));
@@ -139,6 +150,12 @@ async function run(opts) {
     listed: byId["tags-list"].children.map((li) => li.children[0].textContent),
     noteHidden: byId.note.hidden, noteEmpty: byId.note.classList.contains("is-empty"),
     printed: body.getAttribute("data-printed"), docTitle: doc.title,
+    count_: shown("ocount"), read: shown("oread"), day: shown("oday"), totals: shown("ototals"), late: shown("olate"),
+    cards: body.all().filter((e) => e.getAttribute && e.getAttribute("data-line") && !hiddenUp(e)).map((e) => ({ line: e.getAttribute("data-line"), ready: e.classList.contains("is-ready"),
+      text: e.all().filter((x) => (x.tagName === "P" || x.tagName === "SPAN") && x.textContent).map((x) => x.textContent), struck: e.all().filter((x) => x.tagName === "S").map((x) => x.textContent),
+      buttons: e.all().filter((x) => x.tagName === "BUTTON").map((x) => x.textContent) })),
+    sheet: byId["osheet"].textContent, wordsNote: byId["words-note"].textContent,
+    wordsOpen: !!byId["words-dialog"].open, typed: byId["words-text"].value || "", isList: body.classList.contains("is-list"),
     words: { undo: byId.undo.textContent, full: byId.full.textContent, change: byId.change.textContent },
   };
 }

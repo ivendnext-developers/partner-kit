@@ -416,5 +416,160 @@ class FreshCounter(unittest.TestCase):
         self.assertEqual(a["note"], "No waste reasons are set up. Tell your lead.")
 
 
+
+SHOWS = {"state": "open", "fresh": True, "title": "Bakery", "counter": "Store 12 Bakery", "workers": ["Dee", "Eli"], "made": [{"item": "LOAF", "name": "Loaf", "uom": "Nos"}],
+         "cuts": [], "waste": [{"item": "LOAF", "name": "Loaf", "uom": "Nos"}], "reasons": ["Expired"], "orders": True}
+
+
+def card(line, day="2026-11-04", **more):
+    return dict({"line": line, "order": "SO-" + line, "number": "SALE-" + line, "name": "Cake", "item": "CAKE", "uom": "Nos", "stock_uom": "Nos", "left": 1, "each": 1, "day": day,
+                 "ready": False, "shown": "Happy 40th Ana", "v": "v-" + line}, **more)
+
+
+def listed(*cards, **more):
+    return dict({"state": "open", "today": "2026-11-04", "read": "09:42", "group": "Bakery", "store": "Bakery - GW", "cards": list(cards)}, **more)
+
+
+@unittest.skipIf(NODE is None, "node is not installed")
+class OrdersDue(unittest.TestCase):
+    def page(self, orders, steps=(), board=SHOWS, **answers):
+        return page(answers=dict({"/pst/board": [board], "/pst/orders": orders if isinstance(orders, list) else [orders]}, **{"/pst/" + k: v for k, v in answers.items()}),
+                    storage={FKEY: "Dee"}, steps=list(steps))
+
+    def test_the_screen_opens_on_todays_orders_earliest_first_with_the_count_still_to_make(self):
+        a = self.page(listed(card("a", time="10:00", left=2), card("b", ready=True, ready_by="Eli", ready_on="2026-11-04 08:10"), card("c", day="2026-11-06")))
+        self.assertEqual([(t["text"], t["on"]) for t in a["tiles"]][:4], [("Orders (1)", True), ("Made", False), ("Wasted", False), ("Today (1)", True)])
+        self.assertEqual((a["count_"], a["read"], a["totals"]), ("Today: 2 · Ready: 1 · Still to make: 1", "Read at 09:42", "Still to make: Cake 2 Nos"))
+        self.assertEqual([(c["line"], c["ready"], c["buttons"]) for c in a["cards"]], [("a", False, ["Ready", "Change words"]), ("b", True, ["Not ready", "Change words"])])
+        self.assertEqual(a["cards"][0]["text"], ["10:00", "2 Nos · Cake", "\u201cHappy 40th Ana\u201d", "Order SALE-a"])
+        self.assertIn("Ready: Eli, 08:10", a["cards"][1]["text"])
+        self.assertTrue(a["isList"])
+
+    def test_the_seven_days_after_are_one_tap_each(self):
+        a = self.page(listed(card("a"), card("c", day="2026-11-06")), ["tap:Fri, Nov 6 (1)"])
+        self.assertEqual([t["text"] for t in a["tiles"]][3:], ["Today (1)", "Thu, Nov 5", "Fri, Nov 6 (1)", "Sat, Nov 7", "Sun, Nov 8", "Mon, Nov 9", "Tue, Nov 10", "Wed, Nov 11"])
+        self.assertEqual(([c["line"] for c in a["cards"]], a["count_"]), (["c"], "Fri, Nov 6: 1 · Ready: 0 · Still to make: 1"))
+
+    def test_no_words_no_time_and_a_box_said_in_the_counters_unit(self):
+        a = self.page(listed(card("a", shown=None, left=2, uom="Box", each=6)))
+        self.assertEqual(a["cards"][0]["text"][:3], ["No time given", "2 Box (12 Nos) · Cake", "No words typed"])
+
+    def test_an_empty_day_says_what_was_read(self):
+        a = self.page(listed())
+        self.assertEqual((a["day"], a["cards"], a["count_"]), ("No orders for Today: Bakery at Bakery - GW.", [], "Today: 0 · Ready: 0 · Still to make: 0"))
+
+    def test_ready_sends_what_the_card_showed_and_shows_kept_only_when_it_is(self):
+        kept = {"state": "marked", "card": card("a", ready=True, ready_by="Dee", ready_on="2026-11-04 09:43")}
+        a = self.page(listed(card("a")), ["press:a:Ready"], ready=[kept])
+        (c,) = [x for x in a["calls"] if x["path"] == "/pst/ready"]
+        self.assertEqual({k: c[k] for k in ("worker", "line", "order", "v", "ready")}, {"worker": "Dee", "line": "a", "order": "SO-a", "v": "v-a", "ready": True})
+        self.assertEqual((a["cards"][0]["ready"], a["tiles"][0]["text"], a["note"]), (True, "Orders (0)", ""))
+        b = self.page(listed(card("a")), ["press:a:Ready"], ready=[{"state": "unavailable"}])
+        self.assertEqual((b["cards"][0]["ready"], b["note"]), (False, "That did not go through. Tap again."))
+
+    def test_a_card_that_changed_is_read_again(self):
+        a = self.page([listed(card("a")), listed(card("a", left=4))], ["press:a:Ready"], ready=[{"state": "refused", "why": "order_changed"}])
+        self.assertEqual((a["cards"][0]["text"][1], a["note"]), ("4 Nos · Cake", "This order has just changed. Look at the card again, then tap."))
+
+    def test_after_a_refusal_the_list_is_asked_for_anew(self):
+        a = self.page([listed(card("a")), listed(card("a", left=4))], ["press:a:Ready"], ready=[{"state": "refused", "why": "order_changed"}])
+        self.assertEqual([c.get("again") for c in a["calls"] if c["path"] == "/pst/orders"], [None, True])
+
+    def test_a_list_read_before_a_tap_never_undoes_it(self):
+        kept = {"state": "marked", "card": card("a", ready=True, ready_by="Dee", ready_on="2026-11-04 09:43")}
+        a = self.page([listed(card("a")), listed(card("a"))], ["slow:/pst/orders", "timer:60000", "press:a:Ready", "arrive:"], ready=[kept])
+        self.assertTrue(a["cards"][0]["ready"])
+
+    def test_words_that_did_not_go_through_say_so_where_they_are_typed(self):
+        a = self.page(listed(card("a")), ["press:a:Change words", "type:words-text=Lemon", "submit:words-form"], words=[{"state": "unavailable"}])
+        self.assertEqual((a["wordsOpen"], a["wordsNote"]), (True, "That did not go through. Tap again."))
+        self.assertIn('id="words-text" class="ivn-input pst-owords" rows="3" maxlength="140" required', open(os.path.join(os.path.dirname(HERE), "service", "page.html"), encoding="utf-8").read())
+
+    def test_the_printed_sheet_names_its_counter_and_its_day(self):
+        self.assertEqual(self.page(listed(card("a")))["sheet"], "Store 12 Bakery \u00b7 Wednesday, November 4, 2026")
+
+    def test_a_search_is_left_by_the_orders_button(self):
+        a = self.page([listed(card("a")), listed(card("z", day="2026-11-24")), listed(card("a"))], ["type:ofind-text=0042", "submit:ofind", "tap:Orders (1)"])
+        self.assertEqual([c["line"] for c in a["cards"]], ["a"])
+
+    def test_a_new_worker_starts_on_the_orders_and_elsewhere_stays_on_the_same_button(self):
+        off = {k: v for k, v in SHOWS.items() if k != "orders"}
+        a = self.page(listed(), ["tap:Wasted", "click:change", "tap:Eli"], board=off)
+        self.assertEqual([t["text"] for t in a["tiles"] if t["on"]], ["Wasted"])
+        b = self.page(listed(card("a")), ["tap:Wasted", "click:change", "tap:Eli"])
+        self.assertEqual([t["text"] for t in b["tiles"] if t["on"]][0], "Orders (1)")
+
+    def test_what_changed_after_it_was_ready_and_two_days(self):
+        a = self.page(listed(card("a", changed={"day": "2026-11-05", "qty": 1, "shown": ""}), card("b", days=["2026-11-09", "2026-11-07"])))
+        self.assertIn("Changed after it was ready. It was: Thu, Nov 5, 1 Nos, No words typed.", a["cards"][0]["text"])
+        self.assertIn("The till says Mon, Nov 9, head office says Sat, Nov 7. Ask your lead which is right.", a["cards"][1]["text"])
+
+    def test_a_finished_cake_canceled_or_moved_is_explained_never_counted_and_cleared(self):
+        a = self.page(listed(card("a", gone="moved", to="2026-11-07"), card("b", gone="canceled")))
+        self.assertIn("Moved to Sat, Nov 7. It was marked ready.", a["cards"][0]["text"])
+        self.assertIn("No longer due here: canceled, on hold or moved to another store. It was marked ready.", a["cards"][1]["text"])
+        self.assertEqual((a["tiles"][0]["text"], a["count_"]), ("Orders (0)", "Today: 0 · Ready: 0 · Still to make: 0"))
+        b = self.page(listed(card("b", gone="canceled")), ["press:b:Clear"], ready=[{"state": "marked"}])
+        self.assertEqual((b["cards"], [c["ready"] for c in b["calls"] if c["path"] == "/pst/ready"]), ([], [False]))
+
+    def test_yesterdays_are_apart(self):
+        a = self.page(listed(card("y", day="2026-11-03"), card("a")))
+        self.assertIn("Due yesterday, not collected", a["late"])
+        self.assertEqual(a["count_"], "Today: 1 · Ready: 0 · Still to make: 1")
+
+    def test_words_changed_the_first_ones_struck_through(self):
+        kept = {"state": "marked", "card": card("a", shown="Happy 41st Ana", was="Happy 40th Ana", by="Dee", on="2026-11-04 09:43")}
+        a = self.page(listed(card("a")), ["press:a:Change words"], words=[kept])
+        self.assertEqual((a["wordsOpen"], a["typed"]), (True, "Happy 40th Ana"))
+        b = self.page(listed(card("a")), ["press:a:Change words", "type:words-text=Happy 41st Ana", "submit:words-form"], words=[kept])
+        self.assertEqual([c["words"] for c in b["calls"] if c["path"] == "/pst/words"], ["Happy 41st Ana"])
+        self.assertEqual((b["wordsOpen"], b["cards"][0]["struck"]), (False, ["\u201cHappy 40th Ana\u201d"]))
+        self.assertIn("New words typed here by Dee, 09:43. The receipt keeps the first ones.", b["cards"][0]["text"])
+
+    def test_words_typed_for_another_state_of_the_order_say_to_check(self):
+        a = self.page(listed(card("a", other="Lemon", by="Dee", on="2026-11-04 09:43")))
+        self.assertIn("Dee typed other words here: \u201cLemon\u201d. The order has changed since. Check which is right.", a["cards"][0]["text"])
+
+    def test_an_order_is_found_by_its_number_and_a_day_goes_back_to_the_list(self):
+        far = card("z", day="2026-11-24")
+        a = self.page([listed(card("a")), listed(far)], ["type:ofind-text=0042", "submit:ofind"])
+        self.assertEqual(([c["line"] for c in a["cards"]], a["day"]), (["z"], "Orders whose number ends with 0042"))
+        self.assertEqual([c.get("find") for c in a["calls"] if c["path"] == "/pst/orders"], [None, "0042"])
+        b = self.page([listed(card("a")), listed()], ["type:ofind-text=0042", "submit:ofind"])
+        self.assertEqual(b["day"], "No order that ends with 0042 is waiting at this counter.")
+        c = self.page([listed(card("a")), listed(far)], ["type:ofind-text=0042", "submit:ofind", "tap:Today (1)"])
+        self.assertEqual([x["line"] for x in c["cards"]], ["a"])
+
+    def test_a_rush_order_is_seen_from_made_and_what_is_typed_there_stays(self):
+        a = self.page([listed(card("a")), listed(card("a"), card("b"))], ["tap:Made", "tap:Loaf", "type:q-n=12", "timer:60000"])
+        self.assertEqual((a["tiles"][0]["text"], a["fields"], a["isList"]), ("Orders (2)", [{"id": "q-n", "value": "12"}], False))
+
+    def test_a_lost_connection_leaves_the_last_list_with_its_time(self):
+        a = self.page([listed(card("a")), {"state": "unavailable"}], ["timer:60000"])
+        self.assertEqual(([c["line"] for c in a["cards"]], a["read"], a["note"]), (["a"], "Read at 09:42", "Cannot reach iVendNext. Trying again."))
+
+    def test_the_list_prints_without_a_tags_page_size(self):
+        a = self.page(listed(card("a")), ["click:oprint"])
+        self.assertEqual((len(a["prints"]), a["rules"]), (1, []))
+
+    def test_a_counter_that_does_not_show_them_never_asks(self):
+        a = self.page(listed(card("a")), ["timer:60000"], board={k: v for k, v in SHOWS.items() if k != "orders"})
+        self.assertEqual(([t["text"] for t in a["tiles"]], [c["path"] for c in a["calls"]]), (["Made", "Wasted", "Loaf"], ["/pst/board", "/pst/board"]))
+
+    def test_a_counter_that_only_makes_to_order_is_not_told_it_has_no_recipe(self):
+        a = self.page(listed(card("a")), board=dict(SHOWS, made=[]))
+        self.assertEqual((a["note"], a["tiles"][0]["on"]), ("", True))
+
+    def test_in_spanish(self):
+        a = page(answers={"/pst/board": [SHOWS], "/pst/orders": [listed(card("a", time="10:00"))]}, storage={FKEY: "Dee"}, languages=["es-MX"])
+        self.assertEqual((a["tiles"][0]["text"], a["count_"], a["cards"][0]["buttons"]), ("Pedidos (1)", "Hoy: 1 · Listos: 0 · Por hacer: 1", ["Listo", "Cambiar indicaciones"]))
+
+    def test_every_word_of_the_list_is_in_both_languages(self):
+        src = open(os.path.join(os.path.dirname(HERE), "service", "page.js"), encoding="utf-8").read()
+        en, es = (set(__import__("re").findall(r"\b(o[A-Z]\w*|orders|find_more|order_gone|order_changed|words_long): \"", part)) for part in src.split("    es: {")[:2])
+        self.assertEqual(en, es)
+        self.assertGreater(len(en), 25)
+
+
 if __name__ == "__main__":
     unittest.main()

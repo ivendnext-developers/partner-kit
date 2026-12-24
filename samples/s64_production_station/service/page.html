@@ -28,6 +28,20 @@
   <div id="fresh" hidden>
     <div id="modes" class="pst-tiles pst-cats"></div>
     <div id="fitems" class="pst-tiles pst-items"></div>
+    <section id="orders" class="pst-orders" hidden>
+      <div class="pst-obar">
+        <p id="osheet" class="pst-osheet" dir="auto"></p>
+        <p id="ocount" class="pst-ocount" role="status"></p>
+        <p id="oread" class="pst-oread"></p>
+        <form id="ofind" class="pst-ofind"><input id="ofind-text" class="ivn-input" type="search" autocomplete="off" enterkeyhint="search"><button id="ofind-go" type="submit" class="ivn-btn pst-act"></button></form>
+        <button id="oprint" type="button" class="ivn-btn pst-act"></button>
+      </div>
+      <div id="odays" class="pst-odays"></div>
+      <h2 id="oday" class="pst-oday" dir="auto"></h2>
+      <p id="ototals" class="pst-ototals" dir="auto"></p>
+      <div id="ocards" class="pst-ocards"></div>
+      <div id="olate" hidden><h2 id="olate-title" class="pst-oday"></h2><div id="olate-cards" class="pst-ocards"></div></div>
+    </section>
     <form id="fform" class="pst-form" hidden>
       <div id="fields" class="pst-fields"></div>
       <div id="reasons" class="pst-tiles pst-items"></div>
@@ -49,6 +63,13 @@
   <div class="ivn-dialog-head"><h2 id="tags-title" class="ivn-dialog-title"></h2></div>
   <div class="ivn-dialog-body"><ul id="tags-list" class="pst-list"></ul><p id="tags-more" class="pst-more" hidden></p></div>
   <div class="ivn-dialog-foot"><button id="tags-close" type="button" class="ivn-btn" data-ivn-close="close"></button></div>
+</dialog>
+<dialog id="words-dialog" class="ivn-dialog pst-dialog">
+  <form id="words-form">
+    <div class="ivn-dialog-head"><h2 id="words-title" class="ivn-dialog-title"></h2></div>
+    <div class="ivn-dialog-body"><p id="words-which" class="pst-owhich" dir="auto"></p><textarea id="words-text" class="ivn-input pst-owords" rows="3" maxlength="140" required dir="auto"></textarea><p id="words-note" class="pst-more"></p></div>
+    <div class="ivn-dialog-foot"><button id="words-close" type="button" class="ivn-btn" data-ivn-close="close"></button><button id="words-keep" type="submit" class="ivn-btn ivn-btn-primary pst-act"></button></div>
+  </form>
 </dialog>
 <div id="tag" class="pst-tag" aria-hidden="true">
   <p id="tag-price" class="pst-tag-price"></p>
