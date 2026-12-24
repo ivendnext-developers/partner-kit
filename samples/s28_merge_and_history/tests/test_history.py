@@ -59,6 +59,11 @@ class Visits(unittest.TestCase):
         self.assertEqual((code, out["state"], out["on"]), (200, "ok", "till"))
         self.assertEqual([v["name"] for v in out["visits"]], ["POS-2", "SI-1", "POS-1"])
 
+    def test_a_balance_brought_from_the_old_system_is_no_visit(self):
+        rows = [sale("SI-OPEN", "Ann", "2026-10-07", doctype=history.SI, is_opening="Yes"), sale("SI-DESK", "Ann", "2026-10-06", doctype=history.SI, is_opening="No")]
+        self.assertEqual([v["name"] for v in service(sales=rows)[0].open({"ctx": context("Ann")})[1]["visits"]], ["SI-DESK"])
+        self.assertEqual(service(sales=rows[:1])[0].open({"ctx": context("Ann")})[1]["visits"], [])
+
     def test_an_order_is_one_visit_as_it_was_last_changed(self):
         old = history.PREVIOUS
         rows = [sale("O-1", "Ann", "2026-10-01", transaction_mode="Order"), sale("O-2", "Ann", "2026-10-02", transaction_mode="Order", **{old: "O-1"}),

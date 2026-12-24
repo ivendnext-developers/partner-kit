@@ -18,7 +18,7 @@ A partner page, opened by a till key with the customer on the sale (or in Desk f
 ## Limits
 - The till's own customer card already shows, read from the code at the pinned build and not run on a site: name, phone, e-mail, member since, credit limit and balance, lifetime spend, visits, what they buy, loyalty and the last 10 sales, each with its number, date, first item, store, amount, whether a return and its mode.
 - It does not show who served or the discount on each sale: your page adds them, read from the sale records (run on a sandbox).
-- The sales come from till sales and non-consolidated Desk sales; the day's roll-up invoice is skipped, or each sale shows twice (Desk sales and a hand-made roll-up run on a sandbox; till sales and a roll-up made by a till's closing: laptop only).
+- The sales come from till sales and non-consolidated Desk sales; an opening invoice (a balance from the old system) is no visit; the day's roll-up invoice is skipped, or each sale shows twice (Desk sales and a hand-made roll-up run on a sandbox; till sales and a roll-up made by a till's closing: laptop only).
 - Online only; the cashier presses the key; a customer and an item must be on the sale. A default walk-in customer on every sale opens the page for the walk-in.
 - The app's key reads every sale and every user's full name; the built-in Administrator's name is not readable (run).
 

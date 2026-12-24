@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 MANIFEST = os.path.join(SAMPLE, "manifest.json")
 sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), HERE]
+import coupons  # noqa: E402
 import spf  # noqa: E402
 
 sys.path.insert(0, os.path.join(SAMPLE, "..", "..", "tools", "manifest"))
@@ -26,6 +27,8 @@ SERVICE = {"key": "work", "point": "desk_action", "label": "Supplier funding",
            "endpoint_url": "https://host.docker.internal:8125/spf/work", "timeout_seconds": 10}
 SEND = {"key": "send", "point": "desk_action", "label": "Supplier funding: check and send",
         "endpoint_url": "https://host.docker.internal:8125/spf/send", "timeout_seconds": 10}
+COUPON = {"key": "coupon", "point": "desk_action", "label": "Promotion funding: coupon results",
+          "endpoint_url": "https://host.docker.internal:8125/spf/coupon", "timeout_seconds": 10}
 INT, TEAM, BUYER = "PP SPF Integration", "PP SPF Promotions", "Purchase Manager"
 MASTER = "Promotion Bonus Buys Master"
 TERMS = {"promotion", "supplier", "status", "basis", "per_unit", "share", "fixed_sum", "cap", "items", "like_funding"}
@@ -125,7 +128,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(b["conditions"], [{"field": "workflow_state", "operator": "!=", "value": s} for s in (spf.SENT, spf.AGREED)])
 
     def test_the_button_on_the_funding_for_the_team_and_the_buyer(self):
-        b, _send = self.m["desk_actions"]
+        b, _send, _coupon = self.m["desk_actions"]
         self.assertEqual((b["record_type"], b["label"], b["service"], b["send_fields"]), (spf.FUNDING, "Work out", "work", "name"))
         self.assertEqual(sorted(b["roles"]), sorted([TEAM, BUYER]))
         self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]])
@@ -143,6 +146,29 @@ class ManifestTest(unittest.TestCase):
         claim = {p["role"]: p for p in self.types[spf.CLAIM]["permissions"]}
         self.assertEqual(sorted(k for k, v in claim[INT].items() if v == 1), ["create", "read", "write"])
         self.assertFalse(claim[TEAM].get("create"))                       # only the press makes a claim
+
+    def test_a_coupon_result_is_the_teams_to_ask_and_the_services_to_fill(self):
+        fields = {f["fieldname"]: f for f in self.types[coupons.RESULT]["fields"] if f["fieldtype"] not in ("Section Break", "Column Break")}
+        asked = {k for k, f in fields.items() if not f.get("read_only")}
+        self.assertEqual(asked, {"coupon", "from_date", "to_date"})
+        for k in asked:                 # once it is worked out, its figures are of that coupon and those days: another result for others
+            self.assertEqual((fields[k]["reqd"], fields[k]["read_only_depends_on"]), (1, "eval:doc.worked_out_at"), k)
+        self.assertEqual(set(fields) - asked, set(coupons.FIGURES) | {"stores", "worked_out_at"})
+        self.assertTrue(all(fields[k].get("no_copy") for k in set(fields) - asked))       # Duplicate asks for other days
+        self.assertEqual([f["fieldname"] for f in self.types[fields["stores"]["options"]]["fields"]], ["store", "used", "sales", "taken_off", "currency"])
+        for k in ("section_results", "section_given", "section_stores"):        # no 0 that reads as "nobody used it"
+            self.assertEqual(next(f for f in self.types[coupons.RESULT]["fields"] if f["fieldname"] == k)["depends_on"], "eval:doc.worked_out_at")
+        self.assertEqual(fields["given_used"]["default"], "Press Work out")
+        b = self.m["desk_actions"][2]
+        self.assertEqual((b["record_type"], b["label"], b["service"], sorted(b["roles"])), (coupons.RESULT, "Work out", "coupon", sorted([TEAM, BUYER])))
+        perms = {p["role"]: sorted(k for k, v in p.items() if v == 1) for p in self.types[coupons.RESULT]["permissions"]}
+        self.assertEqual(perms[INT], ["read", "write"])
+        self.assertIn("create", perms[TEAM])
+        self.assertNotIn("write", perms[BUYER])
+        rights = {(r["role"], r["doctype"]): r["rights"] for r in self.m["role_rights"]}
+        self.assertEqual((rights[(INT, "Coupon")], rights[(INT, "Coupon Ledger")], rights[(TEAM, "Coupon")]), (["read"], ["read"], ["select"]))
+        report = next(r for r in self.m["reports"] if r["ref_doctype"] == coupons.RESULT)
+        self.assertEqual(report["columns"][:7], ["coupon", "from_date", "to_date", "used", "given_used", "sales", "taken_off"])
 
     def test_the_claim_shows_under_its_funding(self):
         self.assertEqual(self.m["links"], [{"doctype": spf.FUNDING, "link_doctype": spf.CLAIM, "link_fieldname": "funding",
@@ -164,8 +190,9 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_service_entries_are_frozen(self):
         # an update compares the whole entry: a changed one is switched off and its consent cleared on every site. The
-        # claim's button has a service of its own (0.5), because a new button that names a listed service clears its consent
-        self.assertEqual(self.m["extension_subscriptions"], [SERVICE, SEND])
+        # claim's button has a service of its own (0.5), because a new button that names a listed service clears its consent,
+        # and so has a coupon result's (0.7)
+        self.assertEqual(self.m["extension_subscriptions"], [SERVICE, SEND, COUPON])
 
     def test_our_own_promotion_needs_no_supplier(self):
         # 0.2: the supplier, its status and its cap are asked only when a supplier pays
