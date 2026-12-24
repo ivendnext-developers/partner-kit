@@ -454,7 +454,7 @@ class ManyRetailers(unittest.TestCase):
         self.assertEqual(self.made(), [0, 1])
 
     def test_m5_one_retailers_odd_record_does_not_stop_the_next(self):
-        self.sites["https://shop-a.ivendnext.com"].days[0]["posting_date"] = None
+        self.sites["https://shop-a.ivendnext.com"].profiles[0]["name"] = ["not a name"]
         out = self.svc().pass_all(300)
         self.assertEqual((out["shop-a.ivendnext.com"], self.made()), ({"error": "TypeError"}, [0, 1]))
 
