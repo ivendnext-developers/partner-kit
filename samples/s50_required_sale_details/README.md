@@ -2,7 +2,7 @@
 
 This app makes a customer group give some sale details before they pay. The retailer decides which details each group must give: an account customer's purchase order number, an insured patient's policy number, a contractor's project. When the cashier presses **Checkout** and a detail the customer's group needs is empty, the till refuses the sale in the retailer's words. The cashier fills the detail under the sale's details and taps **Checkout** again.
 
-![The sale refused at Pay in the rule's words](screenshots/required-sale-details-refused.png)
+![The sale refused at Checkout in the rule's words](screenshots/required-sale-details-refused.png)
 
 It can also check who buys on account (*Account buyers*). The retailer keeps a list of people for each account customer, and the till leaves **On Account** out when the buyer named on the sale is not on that customer's list. Cash and cards stay.
 

@@ -3,14 +3,14 @@ id: required-sale-details-for-some-customers
 title: Sale details some customers must give before paying
 area: till
 topic: payment
-asks: An account customer's purchase order number, an insured patient's policy number or a contractor's project required at Pay, and nothing asked of other customers
+asks: An account customer's purchase order number, an insured patient's policy number or a contractor's project required at Checkout, and nothing asked of other customers
 status: ready-with-limits
 door: check-before-payment
 blocked-by: -
 recipe: recipes/required_sale_details.md
 sample: samples/s50_required_sale_details
 request: -
-verified: run on our test bench 2026-10-24 · a rule per customer group refusing Pay while a needed sale detail is empty, a group taking the rule above it, a rule held only at its POS Profiles
+verified: run on our test bench 2026-10-24 · a rule per customer group refusing Checkout while a needed sale detail is empty, a group taking the rule above it, a rule held only at its POS Profiles
 popular: yes
 ---
 ## What you build
