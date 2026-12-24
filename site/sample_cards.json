@@ -414,6 +414,12 @@
    "title": "Digital codes"
   }
  ],
+ "s92_loyalty_wallet_card": [
+  {
+   "app": "ivendnext_wlc",
+   "title": "Loyalty wallet card"
+  }
+ ],
  "s91_gold_rate": [
   {
    "app": "ivendnext_gld",

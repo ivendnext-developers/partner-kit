@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Your card</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<main>
+  <p id="name" class="name"></p>
+  <h1 id="title"></h1>
+  <div id="wallets" class="wallets"></div>
+  <form id="apple" method="post" action="/wlc/apple" hidden>
+    <input type="hidden" name="s"><input type="hidden" name="t">
+  </form>
+  <p id="note" class="note" role="status" aria-live="polite"></p>
+</main>
+<script src="page.js"></script>
+</body>
+</html>
