@@ -11,7 +11,7 @@ The service keeps one rule, whatever is cut short: **a code a customer may hold 
 - **No answer is better than a wrong one.** Where a read or a write is not clear, the service answers nothing. The till waits, and asks again with the same key.
 - **A refund waits for the vendor.** The first **Cancel code** makes a *Code refund request*. Head office asks the vendor to block the code and records the answer as a step of a workflow. Only then does **Cancel code** go through.
 
-**Industries:** electronics and phones
+**Industries:** Electronics and phones
 
 **When to use it:** a retailer that buys codes by the file and hands them out at the till. When a vendor makes each code over its own live service at the sale, keep the till's half and replace the stock with that service.
 
