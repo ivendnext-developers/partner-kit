@@ -20,7 +20,8 @@ total (a store's own item tax, a price limited to a warehouse): the answer then 
 
 Since 1.5.0 the same press puts the district's delivery fee on the order: a territory names one of Desk's own Shipping Rules
 (*Delivery fee rule*), the save that sends the order carries it, the shop works the fee out, and a second save takes the rule
-off again, so that a part delivery does not charge it anew (route.py, *the delivery fee*).
+off again, so that a part delivery does not charge it anew (route.py, *the delivery fee*). Since 1.6.0 the district also says whether the fee
+is taxed as the goods are (*Tax on the delivery fee*): its tax rows go in the first save, and no tax template is needed.
 
 ONE SHOP (an env file):
     PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_POINT_SECRET (handed back at install as pp_cco:sub:route),
@@ -72,7 +73,7 @@ HEADER = ["name", "docstatus", "modified", "company", "territory", "set_warehous
 TABLES = {"items": ("Sales Order Item", ["name", "item_code", "warehouse", "qty", "uom", "conversion_factor", "rate", "net_rate", "amount",
                                          "item_tax_template", "item_tax_rate"]),
           "packed_items": ("Packed Item", ["name", "warehouse"]),
-          "taxes": ("Sales Taxes and Charges", ["name", "charge_type", "account_head", "rate", "tax_amount", "description"])}
+          "taxes": ("Sales Taxes and Charges", ["name", "charge_type", "account_head", "rate", "tax_amount", "description", "row_id"])}
 APP_NAME = "Send to store"
 NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this iVendNext site has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
@@ -411,18 +412,18 @@ class Service:
                 raise
             return above[t]
 
-        store, named_by, how, rule = route.walk(territory, read)
+        store, named_by, how, *asks = route.walk(territory, read)     # ``asks``: the district's fee rule, and the tax on its fee
         need = {}
         if how == route.NEAREST:
             parts = sorted({p.get("item_code") for p in order.get("packed_items") or [] if p.get("item_code")})
             need = route.need_of(order, door.non_stock(parts) if parts else set())
         if need:                # Ship from: the nearest store with the stock (an order with no stock line routes as 1.1)
-            return self.route_by_stock(door, name, order, store, named_by, need, rule)
+            return self.route_by_stock(door, name, order, store, named_by, need, asks)
         if not store:           # the tree's top cannot be edited, so nobody can set a store on it: the order needs a district
             top = territory in above and not above[territory].get("parent_territory")
             return _warning(no_district(territory) if top else no_store(territory))
         if route.routed(order, store):
-            return self.there(door, name, order, store, named_by, rule=rule)
+            return self.there(door, name, order, store, named_by, asks=asks)
         try:            # the shop takes a group or another company's warehouse on a DRAFT and refuses it only at submit
             wh = door.warehouse(store)
         except TenantError as e:
@@ -431,9 +432,9 @@ class Service:
             raise
         if not route.can_ship(wh, order):
             return _warning(not_taken(store))
-        return self.write(door, name, order, store, named_by, rule=rule)
+        return self.write(door, name, order, store, named_by, asks=asks)
 
-    def route_by_stock(self, door, name: str, order: dict, home, named_by, need: dict, rule: str | None = None) -> dict:
+    def route_by_stock(self, door, name: str, order: dict, home, named_by, need: dict, asks=(None, "")) -> dict:
         """The territory's own store if it holds every line, else the nearest Serving store that does (the shop's own tree
         is the map); a store that cannot ship (a group, disabled, another company's, gone) is never chosen. If none holds
         every line the territory's own store takes the order, as 1.1 did, and the answer says so."""
@@ -453,22 +454,23 @@ class Service:
         else:
             why = "" if pick == home else route.STOCKED if home in ok or not home else route.OWN_OUT
         if route.routed(order, pick):
-            return self.there(door, name, order, pick, named_by, why, rule)
-        return self.write(door, name, order, pick, named_by, why, rule)
+            return self.there(door, name, order, pick, named_by, why, asks)
+        return self.write(door, name, order, pick, named_by, why, asks)
 
     @staticmethod
-    def fee(door, order: dict, rule: str | None) -> dict | None:
+    def fee(door, order: dict, asks) -> dict | None:
         """What this press does about the delivery fee (``route.fee_of``); None when no territory of the retailer has a rule."""
+        rule, tax = asks
         if not rule and not door.any_fee():
             return None
         names = sorted({n for n in (rule, order.get("shipping_rule")) if n})
-        return route.fee_of(order, rule, door.rules(names) if names else {})
+        return {**route.fee_of(order, rule, door.rules(names) if names else {}), "tax": tax}
 
-    def there(self, door, name: str, order: dict, store: str, named_by, why: str = "", rule: str | None = None) -> dict:
+    def there(self, door, name: str, order: dict, store: str, named_by, why: str = "", asks=(None, "")) -> dict:
         """The order already ships from its store. Its fee is worked out again (a line may have changed since), and its store's tax
         rows are added if its tax was lost on the way there (this app did that before 1.3.0, between two stores with different tax
         accounts). With neither to do, nothing is written."""
-        fee = self.fee(door, order, rule)
+        fee = self.fee(door, order, asks)
         lost = route.lost(order)
         body = {"taxes": route.tax_rows(order, order["items"])} if lost else {}
         if not route.with_fee(body, order, fee):
@@ -513,7 +515,7 @@ class Service:
                     return {}, no_rate(store, ln["item_code"])
         return out, ""
 
-    def write(self, door, name: str, order: dict, store: str, named_by, why: str = "", rule: str | None = None) -> dict:
+    def write(self, door, name: str, order: dict, store: str, named_by, why: str = "", asks=(None, "")) -> dict:
         """Write the order to ``store`` once, with that store's tax; an order whose tax cannot be told there is not sent."""
         try:
             tax, not_sent = self.tax_there(door, order, store)
@@ -525,7 +527,7 @@ class Service:
             return _warning(not_sent)
         return self.save(door, name, order, route.plan(order, store, tax),
                          lambda saved, words: route.sent(order, store, named_by, saved, why, self.tills_tax(door, saved, store), words),
-                         store, named_by, why, self.fee(door, order, rule))
+                         store, named_by, why, self.fee(door, order, asks))
 
     def save(self, door, name: str, order: dict, base: dict, say, store: str, named_by, why: str, fee: dict | None = None) -> dict:
         """One write of ``base`` and the fee's rule, carrying ``modified`` as read; a stale write is answered, never retried. Then a
