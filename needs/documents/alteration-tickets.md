@@ -17,7 +17,7 @@ A ticket as your manifest's own record type: the garments and what to do to each
 
 ## Limits
 - The ticket is written in iVendNext Desk; staff name the sale or the order on it. A till key that writes it from the basket is a version of your own.
-- A manifest's notification goes only to the retailer's own users: the message to the customer is the retailer's own Notification (an SMS one names the phone in its condition, or each ticket of a customer with no phone logs a failed send).
+- A manifest's notification goes by e-mail or the bell only: an SMS or WhatsApp message to the customer is the retailer's own Notification (an SMS one names the phone in its condition, or each ticket of a customer with no phone logs a failed send).
 
 ## Tell the customer
 Each alteration and made-to-measure piece has a ticket from the counter to the hand-over, with a slip, a garment tag, its fittings and a message when it is ready.
