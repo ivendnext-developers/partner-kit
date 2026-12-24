@@ -490,18 +490,15 @@ class Service:
         buyers = [d for d in till if d["customer"] and d["customer"] not in nobody and not any(x["qty"] < 0 for x in d["lines"])]
         with ThreadPoolExecutor(max_workers=8) as pool:
             orders = pool.submit(self.orders, shop, sorted({d["customer"] for d in buyers}),
-                                 min(d["day"] for d in buyers)) if buyers else None
+                                 max(min(d["day"] for d in buyers), datetime.date(2000, 1, 1))) if buyers else None
             if sale_refs:
-                jobs.append(("sales", pool.submit(self._list, shop, "POS Invoice", [
-                    "name", "docstatus", "custom_mpos_sale_ref"], [["custom_mpos_sale_ref", "in", sale_refs],
-                                                                  ["is_return", "=", 0]])))
+                jobs.append(("sales", pool.submit(self._many, shop, "POS Invoice", ["name", "docstatus", "custom_mpos_sale_ref"],
+                                                  "custom_mpos_sale_ref", sale_refs, [["is_return", "=", 0]])))
             if return_keys:
-                jobs.append(("returns", pool.submit(self._list, shop, "POS Invoice", [
-                    "name", "docstatus", "custom_mpos_idempotency_key"], [["custom_mpos_idempotency_key", "in", return_keys],
-                                                                          ["is_return", "=", 1]])))
+                jobs.append(("returns", pool.submit(self._many, shop, "POS Invoice", ["name", "docstatus", "custom_mpos_idempotency_key"],
+                                                    "custom_mpos_idempotency_key", return_keys, [["is_return", "=", 1]])))
             if days:
-                jobs.append(("days", pool.submit(self._list, shop, "POS Opening Entry", ["name", "status"],
-                                                 [["name", "in", days]])))
+                jobs.append(("days", pool.submit(self._many, shop, "POS Opening Entry", ["name", "status"], "name", days)))
             for doctype, names in desk.items():
                 if doctype in rxrules.DESK_TYPES:
                     jobs.append((f"doc:{doctype}", pool.submit(self._documents, shop, doctype, sorted(names))))
@@ -535,8 +532,10 @@ class Service:
         return out
 
     def _many(self, shop, doctype, fields, field, names, more=(), parent=None) -> list:
-        """The records whose ``field`` is one of ``names``, asked a few names at a time."""
-        return [r for some in self._some(names) for r in self._list(shop, doctype, fields, [[field, "in", some], *more], parent=parent)]
+        """The records whose ``field`` is one of ``names``, asked a few names at a time, side by side."""
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            return [r for rows in list(pool.map(lambda some: self._list(shop, doctype, fields, [[field, "in", some], *more],
+                                                                        parent=parent), self._some(names))) for r in rows]
 
     @staticmethod
     def _some(names: list) -> list:
@@ -580,7 +579,7 @@ class Service:
             for x in goods.result():
                 add(docs[x["parent"]]["items"], x.get("item_code"), x.get("stock_qty"))
             try:
-                left = {h["name"]: ({}, {}, h) for h in heads.result()}
+                left, shown = {h["name"]: ({}, {}, h) for h in heads.result()}, {x.get("parent") for x in rows.result()}
                 for x in rows.result():
                     if x.get("parent") in left:
                         stands, given, head = left[x["parent"]]
@@ -591,9 +590,9 @@ class Service:
             except ShopUnreadable as e:
                 if e.code != 403:
                     raise
-                left = {}                                     # not shown to the app: never read as canceled
+                left, shown = {}, set()                       # not shown to the app: never read as canceled
         for o in docs.values():
-            if o["sales_order"] in left:
+            if o["sales_order"] in left and o["sales_order"] in shown:
                 o["stands"], o["given"], _ = left[o["sales_order"]]
         return docs
 
@@ -618,7 +617,7 @@ class Service:
         return is asked for by name: a 404 is gone (``None``); any other refusal means the shop will not show it to the
         app's user (a User Permission), which is never read as gone (``"hidden"``)."""
         rows = {r["name"]: (r.get("docstatus"), r.get("customer"))
-                for r in self._list(shop, doctype, ["name", "docstatus", "customer"], [["name", "in", names]])}
+                for r in self._many(shop, doctype, ["name", "docstatus", "customer"], "name", names)}
         for n in names:
             if n not in rows:
                 try:
@@ -681,17 +680,18 @@ class Service:
             nobody = settings["walk_ins"] | (self.nobody.get((name, shop["key"])) or (0, set()))[1]
             buyers = sorted({r["customer"] for r in reserved if r.get("customer")} - nobody)
             moved = sorted({r["customer"] for rows in moved for r in rows if r.get("customer")} - nobody)
-            changed = {}
+            written = 0
             # every dispensing of those sales (the newest of each is the one its booking matches, an older one is released) and
             # of those patients' last days (two of one day are told apart only side by side)
             for asks in ([("sale_ref", refs, []), ("customer", buyers, [["day", ">=", since]])], [("customer", moved, [])]):
                 rows = {r["name"]: r for field, names, more in asks for r in self._dispensed(shop, field, names, more)}
                 every = rxrules.dispensings_of(list(rows.values()))
                 if every:
-                    changed.update(self.news(every, self.shop_states(shop, every, "", today, nobody)))
-            some = dict(list(changed.items())[:SWEEP_WRITES])    # a sweep's cap: the next writes the rest
-            self.write_back(shop, some)
-            return len(some)
+                    changed = self.news(every, self.shop_states(shop, every, "", today, nobody))
+                    some = dict(list(changed.items())[:SWEEP_WRITES - written])    # a sweep's cap: the next writes the rest
+                    self.write_back(shop, some)
+                    written += len(some)
+            return written
         except Exception as e:          # noqa: BLE001 — best effort: the patient's next check resolves it anyway
             print(json.dumps({"sweep": type(e).__name__}), file=sys.stderr, flush=True)
             return 0
@@ -850,11 +850,14 @@ class Service:
     def write_back(self, shop: dict, changed: dict) -> None:
         """Each status the shop gave back, written on its dispensing so the Desk list reads it (best effort: the next
         decision reads it back again)."""
-        for name, values in changed.items():
+        def one(item):
             try:
-                self.api.update(shop["url"], shop["key"], self.dt("Dispensing"), name, values)
+                self.api.update(shop["url"], shop["key"], self.dt("Dispensing"), *item)
             except (ShopUnreadable, Taken):
                 pass
+        if changed:
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                list(pool.map(one, changed.items()))
 
     def release_earlier(self, shop: dict, ctx: dict, keep: str | None, allowed: bool = False) -> None:
         """This sale's (or document's) earlier reservations, made on an earlier press of Pay or an earlier submit, other
@@ -864,15 +867,15 @@ class Service:
         if not ctx["sale_ref"]:
             return
         try:
-            rows = rxrules.dispensings_of(
-                self._dispensings(shop, [["sale_ref", "=", ctx["sale_ref"]], ["status", "=", rxrules.RESERVED]]))
+            rows = rxrules.dispensings_of(self._dispensings(shop, [["sale_ref", "=", ctx["sale_ref"]]]))
         except (ShopUnreadable, ValueError):
             return
         for d in rows:
-            if d["sale_ref"] == ctx["sale_ref"] and d["status"] == rxrules.RESERVED and d["name"] != keep:
-                values = {"status": rxrules.RELEASED}
-                if allowed and (not keep or d["customer"] != ctx["customer"]):
-                    values["lines_json"] = json.dumps({"lines": [], "taken_off": True})
+            # one a refused press released before is taken off too: it still says what it held
+            off = allowed and (not keep or d["customer"] != ctx["customer"]) and not d["taken_off"]
+            if d["sale_ref"] == ctx["sale_ref"] and d["name"] != keep and (d["status"] == rxrules.RESERVED or (
+                    off and d["status"] == rxrules.RELEASED)):
+                values = {"status": rxrules.RELEASED, **({"lines_json": json.dumps({"lines": [], "taken_off": True})} if off else {})}
                 try:
                     self.api.update(shop["url"], shop["key"], self.dt("Dispensing"), d["name"], values)
                 except (ShopUnreadable, Taken):

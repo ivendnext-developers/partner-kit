@@ -508,6 +508,24 @@ class OrderStands(Till):
         self.night()
         self.shop.refuses["Sales Order"] = 403
         self.assertFalse(self.could((CAP, 1)))
+        self.shop.refuses.clear()
+        self.shop.tables["Sales Order Item"] = []               # its head shown and not its rows
+        self.assertFalse(self.could((CAP, 1)))
+
+    def test_a_patient_who_comes_every_day_is_read_in_lines_a_site_takes(self):
+        """200 days of a supervised dose, each its own sale with a reference of the till's own length."""
+        for n in range(200):
+            ref = f"{n:08d}-aaaa-bbbb-cccc-{n:012d}"
+            self.shop.add(f"{P} Dispensing", name=f"day~{n}", seq=n + 1, customer="Ann", status="Dispensed", source="till", sale_ref=ref, pos_opening=f"POS-OPE-2026-{n:05d}",
+                          day="2026-09-01", lines_json=json.dumps({"lines": [{"item": "COLD", "qty": 1, "schedules": ["CAPPED"]}]}), summary="COLD 1")
+            self.shop.booked(ref, name=f"WLK-{n}")
+        self.assertTrue(self.could((CAP, 2)))
+        self.ask((CAP, 1), ref="now")
+        self.book(ref="now", lines=[(CAP, 1)])
+        o = self.order((CAP, 1))
+        self.cancel(o)
+        self.assertGreater(self.svc.sweep_all()["-"], 0)
+        self.assertEqual([x[0] for x in self.states()[-2:]], ["Dispensed", "Released"])
 
     def test_a_basket_left_unpaid_is_still_released_at_the_close(self):
         self.ask((CAP, 2), ref="left")
@@ -653,6 +671,13 @@ class TakenOff(Till):
         self.book(ref="sale", lines=[(PLAIN, 1)])
         self.assertTrue(self.could((CAP, 2)))
         self.assertEqual(self.states(), [("Released", "COLD 2")])
+
+    def test_a_medicine_refused_and_then_taken_off_uses_nothing_up(self):
+        self.ask((CAP, 2), (PLAIN, 1), ref="sale")
+        self.assertFalse(self.ask((CAP, 3), (PLAIN, 1), ref="sale")[0])
+        self.ask((PLAIN, 1), ref="sale")
+        self.book(ref="sale", lines=[(PLAIN, 1)])
+        self.assertTrue(self.could((CAP, 2)))
 
     def test_put_back_on_it_counts(self):
         self.ask((CAP, 2), (PLAIN, 1), ref="sale")
