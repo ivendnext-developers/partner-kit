@@ -105,7 +105,7 @@ A person counts **once**, however many apps and kinds of work they use: a Desk, 
 "page_placement": "Desk page", "page_route": "/delivery", "page_roles": ["ACME DLV Driver"], "page_send_user": 1
 ```
 
-They sign in on the retailer's site and land on `/delivery`; with several pages they get a list. The install makes a role that you name only there without Desk access; a role an earlier version of your app made keeps its Desk access until the retailer unticks **Desk Access** on it. The retailer gives each person a login with that role and ticks **Is Limited User**. One address opens one page: an install that names an address the site already uses is refused, in words. [S76, Store deliveries](../samples/s76_deliveries/README.md) is the example.
+They sign in on the retailer's site and land on `/delivery`; with several pages they get a list. The install makes a role that you name only there without Desk access; a role an earlier version of your app made keeps its Desk access until the retailer unticks **Desk Access** on it. The retailer gives each person a login with that role and ticks **Is Limited User**. One address opens one page: an install that names an address the site already uses is refused, in words. [S76, Customer deliveries](../samples/s76_deliveries/README.md) is the example.
 
 - **A person who does work through your app signs in as themselves.** Your app's own user is only for the app's machine work.
 - **A Limited user is not a Desk user with fewer rights.** They never open the Desk: your page is all they see.
