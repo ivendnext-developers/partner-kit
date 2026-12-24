@@ -71,7 +71,7 @@ At the first pass from 02:00 on, on the site's clock, the app reads this month's
 
 | Event | Read from | Reason |
 |---|---|---|
-| Write-off | a Stock Entry whose purpose is *Material Issue*, at the value the site gave it | its type, when it is not the plain one; *Disposal* (*Expiry and recall*); *Old stock* (*Aged stock decisions*); *See note* where someone typed a remark, or a comment on iVendNext Handheld; else *Not given* |
+| Write-off | a Stock Entry whose purpose is *Material Issue*, at the value the site gave it | its type, when it is not the plain one; *Disposal* (*Expiry and recall*); *Old stock* (*Aged stock*); *See note* where someone typed a remark, or a comment on iVendNext Handheld; else *Not given* |
 | Count difference | a Stock Reconciliation whose purpose is *Stock Reconciliation*, on the lines whose quantity changed: *Short*, *Over*, and the loss they leave | *Count* |
 
 - **What is no loss:** the ingredients that *Recipes and food cost* issues for the dishes sold, the parts that *Repairs* issues, a type with **Not a loss** ticked, a store's opening stock, and a cost price put right.

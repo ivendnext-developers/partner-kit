@@ -1,10 +1,10 @@
-# Aged stock decisions by store
+# Aged stock
 
 Let each store decide what to do with its old stock, have head office approve it, and follow each step to its end. Sample: [S75](../samples/s75_aged_stock/README.md).
 
-iVendNext's *Stock Ageing* report shows how old each store's stock is, but nothing records what the store will do about it, who approved it, or whether it was done. This app reads the report for each store, keeps the store's decision on a record of its own, and follows it.
+iVendNext's *Stock Ageing* report shows how old each store's stock is, but nothing records what the store will do about it, who approved it, or whether it was done, or which store could still sell it. This app reads the report for each store, keeps the store's decision on a record of its own, and follows it.
 
-**Who needs a licence** for *Aged stock decisions by store*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Aged stock*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
@@ -12,8 +12,21 @@ iVendNext's *Stock Ageing* report shows how old each store's stock is, but nothi
 2. Make a *Review* record type with a child table of lines (item, stock, the quantity past the age, the oldest unit's age, the treatment, the quantity, the store a transfer goes to, the act-by date), and a workflow: the store's *Propose*, head office's *Approve* and *Send back*. A step's condition can read the review's own lines, for example that every transfer names its store. Give *To store* `ignore_user_permissions`, so a store-fenced user can name another store.
 3. Each day, at an hour before the stores open on the site's own clock (a schedule every hour that works only at that hour), run *Stock Ageing* as your app's user (`ivendnext_mpos.api.v1.run_report`, with the right to run it in `role_rights`), for one store at a time and once for each distinct number of days, with that number as the report's one age boundary: its `range2` column is then the quantity older than it. Run it on the site's own date (its time zone), or stock booked since is left out.
 4. Keep one open review per store: refresh a draft one with the day's figures and keep the store's decisions; leave a proposed one alone.
-5. When a review is approved, make one *Action* per line that needs doing, with an owner and a to-do, and draft the stock entries a person submits: a Material Transfer per destination store, a Material Issue for the write-offs. An action is done when its draft is submitted or its owner closes the to-do.
-6. A notification *Days After* the act-by date e-mails the owner of an action still open.
+5. Suggest a store that sells each item (the next section), before you write the day's reviews.
+6. When a review is approved, make one *Action* per line that needs doing, with an owner and a to-do, and draft the stock entries a person submits: a Material Transfer per destination store, a Material Issue for the write-offs. Read the store's stock first and draft no more than is there: a site that allows negative stock refuses nothing when the draft is submitted. An action is done when its draft is submitted with the action's item still on it, or, with no draft, when its owner closes the to-do. Whoever checks the shelf may take an item off the draft: let that action go of the draft, so its owner can finish or cancel it.
+7. A notification *Days After* the act-by date e-mails the owner of an action still open.
+
+## Suggest a store that sells it
+
+Each store's review is worked out from its own stock, so suggesting the best store line by line gives one store's room away many times: ten stores with the same slow shirt would each send twelve to the one that sold twelve. Work out every store's old items first, then share.
+
+1. **Units sold:** one read of *Stock Ledger Entry* for all the day's items, summed by the site: `fields` `["item_code", "warehouse", "sum(actual_qty) as moved"]` with `group_by` `item_code, warehouse`, for *Sales Invoice* and *Delivery Note*, not cancelled, since the days you count. A till sale, a return, a set's parts and an order handed over later each reach it once, when the goods move. Count over the item group's own days, at most 90: four weeks is too short for goods that are slow by nature.
+2. **What the store has and expects:** *Bin* (`actual_qty`, `indented_qty`, `ordered_qty`), and its maximum from the item's *Item Reorder* rows, read through *Item*: `` `tabItem Reorder`.custom_mpos_max_stock_level as most ``.
+3. **Which places are stores:** the warehouses of the POS Profiles that are not disabled, of the sender's company. A warehouse that ships web orders sells the most of everything, and an entry between two companies is refused when it is submitted.
+4. **Share once** (`ags.py` `share`): the oldest stock first, each line to the store that sold the most of those with room left. A store that sells what it has itself sends none: otherwise two stores with a remainder each are told to swap them. Take off what is promised already: your own open transfers and the lines marked *Transfer*, since a draft stock entry is in none of the site's figures.
+5. Names go in short batches (100 at most, and under 2,400 bytes in the address): a site refuses a request line over 4,094 bytes.
+
+Leave *Quantity* at 0 on a new line (Desk shows an empty number as 0) and say in its help what 0 means. Had it come filled with all of the old stock, one tap on *Transfer* would send sixty to a store that could take twelve. Write the store and the figure in once the review is proposed, so whoever approves reads what will go, and take the figure out again when it is sent back, or a line changed to *Write off* would write off twelve of the sixty.
 
 ## The review
 
@@ -21,9 +34,27 @@ The store manager opens the review from their to-do, picks a treatment per line 
 
 ## Limits
 
+- It suggests a store for old stock only, never for best sellers that run low.
 - The app never submits: a person submits each draft, and the site's own stock check applies then.
 - A markdown is done the usual way; a supplier return needs its receipt and is not drafted.
 - *Stock Ageing* made a prepared report answers no rows: untick *Prepared Report* on it.
+
+## When the retailer changes the steps
+
+Both workflows are the retailer's to change. A state of their own, *Area manager checked* for example, is one your service does not know, so S75 keeps to these rules:
+
+- **A review is being decided until it is approved,** whatever its state is called (`deciding`): no second one is made of the same stock, and its transfers keep their room. The workflow writes `finished_as` at *Approved* and clears it at the steps before it, so a review moved on a moment after *Approve* still gets its actions (`approved`).
+- **An action is open until it is *Done* or *Cancelled*** (`unfinished`), and stays finished in a state after them, by the same mark.
+- **A step the site refuses leaves its record where it is, and the pass goes on** (`moved`: iVendNext answers 417 for a step it does not have, and for a state an update took away).
+- **The app's own *Done* asks for a mark** (`checked_move`), so no person is offered it, the administrator included. The site reads a step's condition from the record as it was last saved, so the service saves the mark first and takes the step in a second save.
+
+To add a check before *Approved*: search Desk for **Workflow** and open the one for *Aged stock review*. Under **Document States** add a row, type *Area manager checked* as its **State** and pick **Create a new Workflow State**, with *Aged stock approver* under **Only Allow Edit For** (head office writes its note there). Give the role that checks *Read* and *Write* on *Aged stock review* in **Role Permissions Manager**. Under **Transitions**:
+
+1. Add a row from *Proposed*, **Approve** to *Area manager checked*, for the role that checks.
+2. Add a row from *Proposed*, **Reject** to *Sent back*, for the same role. *Sent back* gives the store manager a new to-do; *Draft* would not.
+3. On both of the app's own rows that start from *Proposed* (to *Approved* and to *Sent back*), change the **State** to *Area manager checked*. Left as it is, the first is a way round the check; without the second, head office could only approve.
+
+For *Aged stock action*: a row from *Open*, **Approve** to the check; a row from the check, **Reject** back to *Open*; and the **State** changed to the check on both rows that lead to *Done* (one is the app's own). For a state after *Approved*, *Done* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it. Every step added before the app's last one leads on to it or back to *Sent back* (*Open* for an action): a review left anywhere else is still being decided, and its store gets no new one. Never rename or delete the app's own states and actions.
 
 ## Make it your own
 
