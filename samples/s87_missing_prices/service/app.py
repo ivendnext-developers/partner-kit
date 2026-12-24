@@ -286,7 +286,8 @@ class Service:
         """The lines there are: {price list: {item: its line}}."""
         out = {}
         for r in door.rows(msp.LINE, ["name", "price_list", "item_code", "why", "stores", "on_hand"], []):
-            out.setdefault(r["price_list"], {})[r["item_code"]] = r
+            if r.get("price_list") and r.get("item_code"):          # never a record somebody made empty
+                out.setdefault(r["price_list"], {})[r["item_code"]] = r
         return out
 
     def ask(self, door, price_list: str, fallback: str, till: str, items: dict, codes: list, listed, today: str, rows: dict,

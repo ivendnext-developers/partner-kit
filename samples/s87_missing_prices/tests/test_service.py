@@ -295,6 +295,15 @@ class LineGoesTest(Case):
         self.go(day=26)
         self.assertEqual(self.said(BAKERY), {})
 
+    def test_an_empty_record_somebody_made_stops_nothing(self):
+        self.go()
+        self.shop.all(msp.LINE)["BLANK"] = {"name": "BLANK"}
+        self.shop.price("LOAF", CENTRAL, 4)
+        self.go(hour=9)
+        self.assertEqual(set(self.shop.all(msp.LINE)), {"BLANK"})
+        self.go(day=25, hour=2)
+        self.assertEqual([r["note"] for r in self.shop.checks()[-1]["lists"]], ["", ""])
+
     def test_nothing_is_saved_that_did_not_change(self):
         self.go()
         self.shop.calls = []
