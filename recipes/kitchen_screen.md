@@ -6,9 +6,9 @@ A kitchen screen shows the tickets a station must make, and a cook taps each one
 
 **When to use it.** Use it in any store whose till sends to kitchen stations: quick service, full service, a bar, a café, a cloud kitchen, a hotel's restaurant. The stations are the till's *Kitchen Stations*. Each dish reaches its station by the station set on the item, its item group or the register. The register that sends lists each station under *Kitchen Printers*, with its printer, or with no printer for a station that has a screen only.
 
-**The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service: by the *Make link* button, and by each screen's page. The service reads and moves tickets only through the till's station-ticket door (`station_tickets`, `station_ticket_move`), as the app's user, with one right: *May Work a Kitchen Screen*. Sold out goes through the till's item availability (`item_availability`, `set_item_availability`), at the screen's store only. The service never voids, comps or changes a line, and never sends a price.
+**The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service: by the *Make link* button, and by each screen's page. The screens read and move tickets only through the till's station-ticket door (`station_tickets`, `station_ticket_move`), as the app's user, with one right: *May Work a Kitchen Screen*. Each morning the service also reads the till's kitchen and check records for the [kitchen times](#kitchen-times); it never writes them. Sold out goes through the till's item availability (`item_availability`, `set_item_availability`), at the screen's store only. The service never voids, comps or changes a line, and never sends a price.
 
-**Who needs a licence** for *Kitchen screen*: the app itself needs none. Its people: none for the screens, which open by a link; a Desk user for the manager who makes the links; servers need no licence beyond their till. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Kitchen screen*: the app itself needs none. Its people: none for the screens, which open by a link; a Desk user for the manager who makes the links and for whoever reads the kitchen days; servers need no licence beyond their till. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the kitchen and the counter see
 
@@ -22,7 +22,7 @@ A kitchen screen shows the tickets a station must make, and a cook taps each one
 
 ### Settings
 
-1. Install the manifest. It adds the settings (one per company, with a row per store), the screen record and its stations table, the roles **PP KSC Manager** and **PP KSC Integration**, the button *Make link* and its service, and the feed registration that makes a separate user for the app (`pp_ksc@integration.example` (or `pp_ksc@integration.invalid` where an install before release 27.1.0 made it)).
+1. Install the manifest. It adds the settings (one per company, with a row per store), the screen record and its stations table, the roles **PP KSC Manager**, **PP KSC Times Reader** and **PP KSC Integration**, the button *Make link* and its service, and the feed registration that makes a separate user for the app (`pp_ksc@integration.example` (or `pp_ksc@integration.invalid` where an install before release 27.1.0 made it)).
 2. You set up nothing for the app's user. The manifest's `app_user_rights` set it up under the one consent:
    - a Retail Permission for the app, **PP KSC Integration**, with **May Work a Kitchen Screen** and nothing else;
    - **Is Device User** beside *Is Desk User*;
@@ -30,7 +30,7 @@ A kitchen screen shows the tickets a station must make, and a cook taps each one
    - any Shift Profile.
 
    The page [package install](../contracts/pages/package_install.md#the-apps-own-user-at-the-till) has the rest. The site hands the key to a hosted service itself. For a service you run yourself, the install shows the key once to whoever installed, and **Generate Keys** on the user makes a new one. A chain that wants the app at fewer stores removes rows on the user; unticking *Is Device User* takes the app off the till, and to put it back tick it again and add the store rows on the user.
-3. The manifest's `role_rights` give **PP KSC Integration** **Read** on *POS Profile* (so a ticket in the store's usual service mode shows no pill and *To go* stands out; registers that default to different modes keep every pill) and on *Item* (so a cook can find any dish by name). **Sold out** needs one more grant, only if the kitchen should mark dishes sold out: in **Role Permissions Manager**, give **Read**, **Write** and **Create** on *Retail Item Availability*. The app marks only the screen's store.
+3. The manifest's `role_rights` give **PP KSC Integration** **Read** on *POS Profile* (so a ticket in the store's usual service mode shows no pill and *To go* stands out; registers that default to different modes keep every pill) and on *Item* (so a cook can find any dish by name), and on the five record types the [kitchen times](#kitchen-times) are read from. **Sold out** needs one more grant, only if the kitchen should mark dishes sold out: in **Role Permissions Manager**, give **Read**, **Write** and **Create** on *Retail Item Availability*. The app marks only the screen's store.
 4. On **PP KSC Settings**, one row per store: *Sold out from the screens*, *Warn after* and *Late after* (8 and 15 minutes to start), the screens' look (*Dark*), an accent color, the screens' language, *Ticket size* (*Standard*) and *Board shows tables* (off: the board shows counter sales' numbers only).
 
 ### Screens
@@ -52,9 +52,20 @@ A kitchen screen shows the tickets a station must make, and a cook taps each one
 10. The *Now serving* board shows *Preparing* and *Ready*: an order is ready when every station's ticket of it is ready or bumped, and it leaves when all are bumped. Call numbers only, no dish.
 11. **Sold out:** a cook taps *Sold out* and marks a dish on the board's tickets, or types part of any dish's name and marks one nobody has ordered yet; the service calls `set_item_availability` for the screen's store, and the tills stop selling it within about a minute (a till's sale is refused; a line an app adds to an open check is refused when the check is paid; a till that is offline sells it until it syncs). The same list clears it. When the till answers that a cleared dish still does not sell (head office has it sold out for every store, or it is outside the store's hours for it), the row says so, and why.
 
+### Kitchen times
+
+![A kitchen day in Desk: tickets, how many were timed, the average minutes, how many were late, and the same by station and hour](../samples/s59_kitchen_screen/screenshots/04_kitchen_day.png)
+
+12. Every hour the service looks for a store whose day has ended and has no **PP KSC Kitchen Day** yet, and makes it. A day runs from 05:00 to 05:00 on the store's own clock (the Warehouse's *Time Zone*, else the site's), so a kitchen that closes at one in the morning has one Friday. The record is made from 06:00: the last tickets have an hour to be tapped. A day missed in an outage is made afterwards, up to seven days back. On CitiXsys hosting the clock is `app.json`'s `schedule`; on a server of your own, run `python3 service/app.py --pass <settings file>` every hour.
+13. **Count from the orders, time from the taps.** `Retail Kitchen Order` holds what each ticket carried (its `lines`: *kind*, *ticket*, *station*, *sent at*); `Retail Kitchen Ticket` exists only once a cook has tapped it. So a ticket nobody tapped has no record: count the tickets from the orders, and say how many were timed (*48 of 60*). A station with only a printer reads *0 timed*, and its minutes stay blank. On the day's own record the average is a number, so that a chain can sort its stores by it: it is 0 when nothing was timed, so show *Timed* beside it.
+14. **Four things that are not a ticket to time.** A line of kind *Void* is the slip that takes a dish off: it has a ticket number of its own, and a cook may tap it. Ticket number 0 is a dish sent while the till was offline. State *failed* is a ticket the till's printer reported unprinted: its dishes go on the next one. And a ticket is late by its tap on *Ready*, never by its *Bump*.
+15. **The dishes that came off.** A *Void* line is a dish taken off, with its station and time. **The till asks for no reason** when a dish is taken off (release 26.12.0), so expect none: the check's own history (`Retail Open Check Event`, `check_void_line`, its `detail`) says *voided*, or the reason an app of yours gave when it voided the line, matched by the kitchen order and the check's line. A dish given free prints no slip: it is `check_comp_line` in the same history, with the reason the till asks for and *sent* saying whether the kitchen had it, and its dish and station come from the check's line and the order it was sent on. The `detail` also names who approved it: S59 leaves that out, and names no staff member anywhere.
+16. Read by day, never by record: filter the orders by their own `modified` and `creation` (both are indexed) beside the lines' `sent_at`, in one read a store (`lines.ticket`, `lines.station` … in `fields`). 600 tickets of three dishes came back in 19 ms on our test bench.
+17. Give **PP KSC Times Reader** to whoever reads the days, with a **User Permission** on *Warehouse* for their store. They open **Kitchen day** for the times, and **Dishes taken off** for the dishes; it opens on the last 30 days, and **Add Group** there with *Dish*, *Sum* and *Quantity* adds them up by dish.
+
 ## What the retailer does
 
-Day to day the tills send as before; the kitchen taps tickets on its screens; the counter reads the board. The app never voids, comps, changes or prices a line: those are a manager's decisions, at a till.
+Day to day the tills send as before; the kitchen taps tickets on its screens; the counter reads the board; the manager reads yesterday's *Kitchen day* in the morning. The app never voids, comps, changes or prices a line: those are a manager's decisions, at a till.
 
 ## Limits
 
@@ -66,6 +77,10 @@ Day to day the tills send as before; the kitchen taps tickets on its screens; th
 - Sold out needs the item-availability right (read, write and create). A store with separate hours for a dish stays sold out while head office has it sold out for every store: *Available again* at that store leaves it sold out, and the screen says so. To sell it there anyway, a manager clears the store's hours in Desk, and types them in again once head office lifts the mark: until then the dish sells all day there.
 - A dish already sold out that no ticket on the board names is listed by its name (from the till's sold-out record), or by its item code when the record has none.
 - A line of a sold-out dish that reaches an open check by another way (an app adding to a check) is refused when the check is paid, not when it is added.
+- Kitchen times are as good as the taps: a cook who taps ten tickets *Ready* at the end of the rush makes them read long. Dishes sent together share one ticket and one tap, so a main held back for the starters reads late.
+- Dishes a till sent while offline are counted on the day the till is back online, and are never timed.
+- *Dishes taken off* is not a list of bad cooking: a mistake at the till and a birthday are on it.
+- On a weekend when the clocks change, a store whose zone changes on another day than the site's reads an hour off in *Hour*, and a ticket open across the change is not timed right.
 - Allergens show only where the store's receipt theme shows them on the item.
 
 ## Technical notes
