@@ -2,6 +2,7 @@
 buttons (Bill to the customer among them), the records, the barred tick on Customer and the reports; members and claims
 are read by the claims clerk and the service only, never a till role; the record types and fields are the ones the
 service reads and writes."""
+import csv
 import json
 import sys
 import os
@@ -40,7 +41,7 @@ class ManifestTest(unittest.TestCase):
         for s in subs.values():
             self.assertEqual(app.ROUTES[s["endpoint_url"].split("8142", 1)[1]][0], s["key"])
             self.assertIn(s["endpoint_url"], MANIFEST["allowed_urls"])
-        self.assertEqual(MANIFEST["version"], "0.6.0")
+        self.assertEqual(MANIFEST["version"], "0.7.0")
         self.assertEqual(next(t["words"] for t in MANIFEST["translations"] if t["language"] == "en")[P], MANIFEST["title"])   # the menu's heading
 
     def test_the_payer_service_carries_only_settings_the_door_takes_and_never_a_clearing_mode(self):
@@ -64,10 +65,34 @@ class ManifestTest(unittest.TestCase):
         rights = {(r["doctype"], r["role"]): r["rights"] for r in MANIFEST["role_rights"]}
         self.assertEqual(rights, {**{(dt, f"{P} Integration"): ["read"] for dt in
                                      ("Retail Payer Record", "Item", "Item Price", "Price List", "Customer")},
-                                  ("Customer", f"{P} Claims Clerk"): ["select"]})
+                                  ("Customer", f"{P} Claims Clerk"): ["select"],
+                                  (f"{P} Member", f"{P} Member Import"): ["read", "write", "create", "import"],
+                                  ("Customer", f"{P} Member Import"): ["select"]})
         for dt in (f"{P} Member", f"{P} Payer"):
             self.assertIn("Customer", {f.get("options") for f in DT[dt]["fields"] if f["fieldtype"] == "Link"}, dt)
             self.assertTrue(next(p for p in DT[dt]["permissions"] if p["role"] == f"{P} Claims Clerk")["create"], dt)
+
+    def test_members_come_in_from_a_file_by_a_role_of_their_own(self):
+        """Desk's Data Import takes the member record and no other. A site's update leaves out a record type's *allow import* and
+        then stops at an *Import* right on its rows, so the two are a property setter and a ``role_rights`` entry."""
+        self.assertEqual([(p["doc_type"], p["value"]) for p in MANIFEST["property_setters"] if p["property"] == "allow_import"], [(f"{P} Member", "1")])
+        self.assertEqual([(r["doctype"], r["role"], r["rights"]) for r in MANIFEST["role_rights"] if "import" in r["rights"]],
+                         [(f"{P} Member", f"{P} Member Import", ["read", "write", "create", "import"])])
+        self.assertEqual([n for n, d in DT.items() if d.get("allow_import") or any(p.get("import") for p in d["permissions"])], [])
+
+    def test_a_list_loaded_twice_enrols_nobody_twice(self):
+        """The same customer, plan, number and first day is one member; a renewal from a later day is another. The rule's field has its
+        index: the site refuses the rule without one on a list past 10,000 members."""
+        (rule,) = MANIFEST["save_rules"]
+        self.assertEqual((rule["record_type"], rule["kind"], rule["mode"], rule["field"], rule["scope_fields"]),
+                         (f"{P} Member", "unique_across", "refuse", "customer", ["plan", "member_number", "valid_from"]))
+        self.assertEqual(next(f for f in DT[f"{P} Member"]["fields"] if f["fieldname"] == "customer")["search_index"], 1)
+
+    def test_the_example_file_has_the_members_own_columns(self):
+        with open(HERE.parent / "members_example.csv", encoding="utf-8", newline="") as f:
+            head, *rows = csv.reader(f)
+        self.assertEqual(head, [f["label"] for f in DT[f"{P} Member"]["fields"] if f.get("label") and not f.get("read_only") and f["fieldname"] != "active"])
+        self.assertTrue(rows and all(len(r) == len(head) and all(r[:2]) and r[head.index("Member number")] for r in rows))
 
     def test_only_the_clerk_and_the_service_write_claims_and_no_one_deletes_one(self):
         for p in DT[f"{P} Claim"]["permissions"]:
@@ -155,6 +180,7 @@ class ManifestTest(unittest.TestCase):
             names |= {wf["name"]} | {s["state"] for s in wf["states"]} | {t["action"] for t in wf["transitions"]}
         for d in m.get("doctypes", []):
             names |= {p["role"] for p in d.get("permissions", []) if not p["role"].endswith(" Integration")}
+        names |= {r["role"] for r in m.get("role_rights", []) if not r["role"].endswith(" Integration")}
         (en,) = [t["words"] for t in m["translations"] if t["language"] == "en"]
         self.assertEqual(sorted(n for n in names if n.startswith(m["prefix"]) and n not in en), [])
         self.assertTrue(all(w and not w.startswith(m["prefix"]) for w in en.values()))

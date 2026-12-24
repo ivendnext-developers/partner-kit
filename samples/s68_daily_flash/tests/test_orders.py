@@ -24,11 +24,11 @@ class Books(T.FakeTenant):
         self.docs = []
 
     def add(self, day, doctype, net, mode=None, store=A, till="A-1", consolidated=0, customer="Mary", is_return=0, docstatus=1,
-            company=CO, against=None):
+            company=CO, against=None, opening="No"):
         self.docs.append({"doctype": doctype, "docstatus": docstatus, "company": company, "posting_date": day, "base_net_total": net,
                           "transaction_mode": mode, "is_consolidated": consolidated, "set_warehouse": store, "against_store": against, "till": till,
                           "terminal": till, "customer": customer, "is_return": is_return, "cashier": "ann@x",
-                          "posting_time": "09:05:00"})
+                          "posting_time": "09:05:00", "is_opening": opening})
 
     @staticmethod
     def holds(d, f, op, v):
@@ -125,6 +125,14 @@ class Orders(unittest.TestCase):
         self.s.add(LY, SI, -30.0, store="", against=B, is_return=1)
         self.assertEqual({r["store"]: r["sales"] for r in self.flash(D2)["store_lines"]}, {A: 150.0, fls.NO_STORE: 10.0})
         self.assertEqual({r["store"]: r["last_year"] for r in self.flash(D3)["store_lines"] if r["last_year"]}, {B: -30.0})
+
+    def test_an_opening_invoice_is_no_sale_this_year_or_last(self):
+        for day in (D1, LY):
+            self.s.add(day, SI, 1240.0, store="", opening="Yes")        # a balance brought from the old system
+            self.s.add(day, SI, 200.0)
+            self.s.add(day, SI, 30.0, opening=None)                     # an invoice that names neither is a sale
+        self.says((D1, 230.0, 0, 230.0))
+        self.assertEqual(self.flash(D3)["last_year"], 230.0)
 
     def test_last_year_counts_the_same_way(self):
         for mode in ("Order", "Delivery", "Quotation"):

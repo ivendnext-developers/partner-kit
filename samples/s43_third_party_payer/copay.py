@@ -258,7 +258,8 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
         raw = [(i, payer_total * out[i][2] / w_n) for i in cov]
         floor = {i: (v // unit) * unit for i, v in raw}
         left = int((payer_total - sum(floor.values(), ZERO)) / unit)
-        for i, _ in sorted(raw, key=lambda iv: (iv[1] - floor[iv[0]], -iv[0]), reverse=True)[:left]:
+        room = [iv for iv in raw if floor[iv[0]] + unit <= out[iv[0]][1]]      # a line's share is never more than the line costs
+        for i, _ in sorted(room, key=lambda iv: (iv[1] - floor[iv[0]], -iv[0]), reverse=True)[:left]:
             floor[i] += unit
         for i in cov:
             shares[i] = floor[i]

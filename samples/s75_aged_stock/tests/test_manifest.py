@@ -8,6 +8,7 @@ service's; the overdue notice goes to the action's owner; the app's user drafts 
 import json
 import os
 import sys
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,8 +35,9 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_records_hold_what_the_service_writes(self):
         self.assertTrue(set(ags.LINE_FIELDS + ags.DECIDED) <= set(self.f[ags.LINE]))
+        self.assertTrue({"quantity_rule", "finished_as", "actions_made"} <= set(self.f[ags.REVIEW]))
         a = {"store", "review", "line", "item", "treatment", "qty", "to_store", "action_owner", "act_by", "draft", "note",
-             "done_note"}
+             "done_note", "finished_as", "checked_move"}
         self.assertTrue(a <= set(self.f[ags.ACTION]), a - set(self.f[ags.ACTION]))
         self.assertEqual(self.f[ags.LINE]["treatment"]["options"].split("\n")[1:], list(ags.TREATMENTS))
 
@@ -65,7 +67,53 @@ class ManifestTest(unittest.TestCase):
         rights = {(r.get("doctype") or r.get("report"), r["role"]): r.get("rights") for r in self.m["role_rights"]}
         self.assertEqual(rights[("Stock Entry", ags.INTEGRATION)], ["read", "create", "write"])     # no submit
         self.assertIn(("Stock Ageing", ags.INTEGRATION), rights)
-        self.assertEqual([c["fieldname"] for c in self.m["custom_fields"]], [ags.field("reviewer"), ags.field("days")])
+        for dt in ("POS Profile", "Bin", "Stock Ledger Entry"):
+            self.assertEqual(rights[(dt, ags.INTEGRATION)], ["read"])
+
+    def test_the_suggestion_stands_after_the_age_and_opens_for_a_store_fenced_user(self):
+        got = [c for c in self.m["custom_fields"] if c["dt"] == ags.LINE]          # a field added to a listed table goes where it is told
+        self.assertEqual([(c["fieldname"], c["insert_after"]) for c in got],
+                         [("suggested_store", "oldest_days"), ("sold_there", "suggested_store"), ("could_send", "sold_there")])
+        self.assertTrue(all(c["read_only"] and c["in_list_view"] for c in got))
+        self.assertEqual(got[0]["ignore_user_permissions"], 1)
+        self.assertEqual([c["fieldname"] for c in self.m["custom_fields"] if c not in got], [ags.field("reviewer"), ags.field("days")])
+
+    def ask(self, doctype, state, action, allowed, **doc):
+        t = next(t for t in self.wf[doctype]["transitions"] if (t["state"], t["action"], t["allowed"]) == (state, f"PP AGS {action}", allowed))
+        return bool(eval(t["condition"], {}, {"doc": types.SimpleNamespace(**doc)}))
+
+    def test_a_transfer_may_be_proposed_to_the_suggested_store(self):
+        def line(**k):
+            return types.SimpleNamespace(**dict({"treatment": "Transfer", "to_store": None, "suggested_store": None}, **k))
+        for state in (ags.R_DRAFT, ags.R_SENT_BACK):
+            self.assertFalse(self.ask(ags.REVIEW, state, "Propose", ags.REVIEWER, lines=[line()]))
+            self.assertTrue(self.ask(ags.REVIEW, state, "Propose", ags.REVIEWER, lines=[line(suggested_store="B"), line(to_store="C"), line(treatment="Keep")]))
+
+    def test_a_step_with_a_draft_is_done_by_submitting_it_and_the_apps_own_done_is_offered_to_no_one(self):
+        self.assertFalse(self.ask(ags.ACTION, ags.A_OPEN, "Done", ags.REVIEWER, draft="MAT-STE-1"))
+        self.assertTrue(self.ask(ags.ACTION, ags.A_OPEN, "Done", ags.REVIEWER, draft=None))
+        self.assertFalse(self.ask(ags.ACTION, ags.A_OPEN, "Done", ags.INTEGRATION, checked_move=None))
+        self.assertTrue(self.ask(ags.ACTION, ags.A_OPEN, "Done", ags.INTEGRATION, checked_move=ags.DONE))
+
+    def test_each_ending_writes_its_mark_and_every_step_before_it_clears_it(self):
+        self.assertEqual({s["state"]: (s["update_field"], s.get("update_value")) for w in self.m["workflows"] for s in w["states"]},
+                         {ags.R_DRAFT: ("finished_as", None), ags.R_PROPOSED: ("finished_as", None), ags.R_SENT_BACK: ("finished_as", None),
+                          ags.R_APPROVED: ("finished_as", ags.APPROVED), ags.A_OPEN: ("finished_as", None),
+                          ags.A_DONE: ("finished_as", ags.DONE), ags.A_CANCELLED: ("finished_as", ags.CANCELLED)})
+        self.assertTrue(all(self.f[d]["finished_as"]["hidden"] and self.f[d]["finished_as"]["no_copy"] for d in (ags.REVIEW, ags.ACTION)))
+
+    def test_the_overdue_notice_rings_for_a_step_waiting_at_a_state_of_the_retailers_own_and_never_for_a_finished_one(self):
+        cond = self.m["notifications"][0]["condition"]
+
+        def rings(state, mark=""):
+            return bool(eval(cond, {}, {"doc": types.SimpleNamespace(workflow_state=state, finished_as=mark)}))
+        self.assertEqual([rings(ags.A_OPEN), rings("Area manager checked"), rings(ags.A_DONE), rings(ags.A_CANCELLED), rings("Filed", ags.DONE)],
+                         [True, True, False, False, False])
+
+    def test_no_person_reads_a_code_name(self):
+        words = self.m["translations"][0]["words"]
+        self.assertTrue({ags.PREFIX, ags.REVIEWER, ags.APPROVER, ags.REVIEW, ags.ACTION, ags.LINE} <= set(words))
+        self.assertNotIn(ags.PREFIX, self.m["description"])
 
 
 if __name__ == "__main__":
