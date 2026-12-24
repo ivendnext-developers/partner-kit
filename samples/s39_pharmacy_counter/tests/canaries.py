@@ -475,7 +475,7 @@ CANARIES = [
      "True for x in", X + "Exchange.test_a_one_dispensing_prescription_exchanged_again_and_again_but_never_dispensed_twice"),
     ("the second exchange remembers the first", RX, 'd["name"] in (c.get("swap_from") or ()) and any(', "False and any(",
      X + "Exchange.test_a_one_dispensing_prescription_exchanged_again_and_again_but_never_dispensed_twice"),
-    ("an exchange taken up again remembers its return", RX, 'set(own["swap_from"] if own else ())', "set()",
+    ("an exchange taken up again remembers its return", RX, 'bool(own and d["name"] in own["swap_from"])', "False",
      X + "Exchange.test_an_exchange_taken_up_again_after_its_return_was_booked"),
     ("a plain return leaves the occasion spent", RX, "undone = lambda d, rx: replaced(d, rx) and all(", "undone = lambda d, rx: all(",
      X + "Exchange.test_a_return_with_no_exchange_leaves_the_occasion_spent_as_before"),
