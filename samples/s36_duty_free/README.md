@@ -62,6 +62,8 @@ The till asks about an exchange's new goods before it books the return.
 - **From release 27.1.0** the question names what is coming back (`exchange_of`): the original sale and its lines. The service takes those lines off the count, so a passenger with 4 bottles of an allowance of 4 may swap one. It does so only when the original sale is on this passenger's pass for this flight: a bottle from an earlier trip makes no room on this one.
 - **On release 26.12.0** the question does not say that goods are coming back. The original sale still counts in full, and a passenger at the allowance is refused a fair swap. The way round there: return the items first, then ring the new ones as a new sale with the same pass.
 
+On both, the cashier scans the pass into **Sale details** again, on the exchange. An exchange rung without its original sale takes what comes back off the count whichever flight it was bought for: ask for the receipt.
+
 The same service answers both releases, and the retailer sets nothing.
 
 ## Versions

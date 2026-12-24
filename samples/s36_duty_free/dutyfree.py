@@ -87,7 +87,7 @@ def check_context(body: dict) -> dict:
         raise ValueError("lines are rows of item_code, item_group, uom and qty_milli")
     if swap is not None and not (isinstance(swap, dict) and isinstance(swap.get("invoice"), str) and _lines(swap.get("lines"))):
         raise ValueError("exchange_of names the original sale and the lines coming back")
-    if not isinstance(ctx.get("changes_order", ""), str):
+    if not isinstance(ctx.get("changes_order") or "", str):
         raise ValueError("changes_order names an order")
     if not isinstance(attrs, list) or not all(
             isinstance(a, dict) and isinstance(a.get("name"), str) and isinstance(a.get("value"), str) for a in attrs):

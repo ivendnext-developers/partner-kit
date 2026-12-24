@@ -8,10 +8,13 @@ template's handshake), and the down cases the till turns into its down answer.
 import base64
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import os
+import signal
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -227,6 +230,12 @@ class OneShop(unittest.TestCase):
         self.api.sales = [doc("POS-1", "Sale", 4, item="VODKA-75", group="Spirits"), doc("POS-2", "Sale", 1)]       # 3 litres and 1
         self.assertEqual(self.verdict(self.swap([line("WHISKY-1L", "Whisky", 0.75)], [line("VODKA-75", "Spirits", -1)])), {"verdict": "allow"})
         self.assertIn("Spirits: 4.25 litres", self.verdict(self.swap([line("WHISKY-1L", "Whisky", 1)], [line("VODKA-75", "Spirits", -1)]))["reason"])
+
+    def test_every_line_that_comes_back_counts_and_one_of_no_limited_group_is_passed_over(self):
+        self.api.sales = [doc("POS-1", "Sale", 4), doc("POS-1", "Sale", 2, item="BREAD", group="Food")]
+        two = [line("BREAD", "Food", -1), line("WHISKY-1L", "Whisky", -1), line("WHISKY-1L", "Whisky", -1)]
+        self.assertEqual(self.verdict(self.swap([line("WHISKY-1L", "Whisky", 2)], two)), {"verdict": "allow"})
+        self.assertIn("Spirits: 5 litres", self.verdict(self.swap([line("WHISKY-1L", "Whisky", 3)], two))["reason"])
 
     def test_a_bottle_from_an_earlier_trip_gives_this_trip_nothing(self):
         self.api.sales = [doc("POS-1", "Sale", 4)]
@@ -606,6 +615,34 @@ class AsAFunction(unittest.TestCase):
 
     def test_the_module_entry_is_the_templates(self):
         self.assertTrue(callable(app.lambda_handler))
+
+
+@unittest.skipIf(os.name == "nt", "a platform's SIGTERM is not a Windows signal")
+class Stop(unittest.TestCase):
+    """As a container: a call in hand is answered before the service stops (the app template's test, a call never signed)."""
+
+    def test_a_call_in_hand_at_sigterm_is_answered_and_the_exit_is_0(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("IVN_")}
+        proc = subprocess.Popen([sys.executable, str(HERE.parent / "service" / "app.py")], stdout=subprocess.PIPE, text=True,
+                                env={**env, **ONE, "PORT": "0"})
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        port = json.loads(proc.stdout.readline())["listening"]
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.putrequest("POST", "/dfa/check")
+        conn.putheader("Content-Length", "2")
+        conn.endheaders()
+        conn.send(b"{")                             # the call is in hand: the service is reading it
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as r:
+            r.read()                                # a later connection was answered, so the service has taken the first
+        proc.send_signal(signal.SIGTERM)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            proc.wait(1.5)                          # it waits for the call
+        conn.send(b"}")
+        self.assertEqual(conn.getresponse().status, 401)
+        self.assertEqual(proc.wait(5), 0)
 
 
 class OverTheWire(unittest.TestCase):
