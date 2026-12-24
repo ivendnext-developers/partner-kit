@@ -75,7 +75,16 @@ def _bare(named):
 
 
 class ShopUnreadable(Exception):
-    pass
+    """The shop gave no usable answer: not reached, too slow, an answer cut short, or its own fault (a 5xx)."""
+
+
+class ShopRefused(Exception):
+    """The shop answered, and refused the app: its key (401), its rights (403) or its record type (404, the app is not on
+    that site). Someone at the store puts it right; the service is not down."""
+
+
+REFUSED = (401, 403, 404)
+_SAID = threading.local()       # the shop's own status code on this call, for the log line
 
 
 class NotPriced(Exception):
@@ -103,21 +112,27 @@ def _call(url: str, key: str, path: str, body: dict | None = None, timeout: floa
         raise ShopUnreadable(type(e).__name__) from None
 
 
+def _refusal(code: int) -> Exception:
+    """What the shop's error answer means for the kiosk, its status code kept for the log line."""
+    _SAID.code = code
+    return (ShopRefused if code in REFUSED else ShopUnreadable)(f"the shop answered {code}")
+
+
 class ShopApi:
     """The three reads the service makes, each with the app's key. Swapped for a stand-in in the tests."""
 
     def kiosk(self, url: str, key: str, prefix: str, code: str) -> dict | None:
-        """The Kiosk record; None when the shop says that record does not exist. Any other 404 (no such record type: a
-        wrong prefix) or any other refusal is unreadable, never "no kiosk"."""
+        """The Kiosk record; None when the shop says that record does not exist. Any other 404 (no such record type: the app
+        is not on that site, or a wrong prefix) is the shop refusing the app, never "no kiosk"."""
         path = "/api/resource/" + urllib.parse.quote(f"{prefix} Kiosk") + "/" + code
         try:
             return _call(url, key, path).get("data") or None
         except urllib.error.HTTPError as e:
             body = e.read() or b""
             e.close()
-            if e.code == 404 and f"{prefix} Kiosk {code}".encode() in body:
+            if e.code == 404 and code.encode() in body:     # the code alone: the shop says the record type's plain name, in its own language
                 return None
-            raise ShopUnreadable(f"the shop answered {e.code}") from None
+            raise _refusal(e.code) from None
 
     def check(self, url: str, key: str, text: str, args: dict) -> dict:
         """The shop's price check, one call: ``{"scan": …, "price": …}``. ``args`` carry no item (the scan supplies it)
@@ -130,7 +145,7 @@ class ShopApi:
             e.close()
             if e.code == 417:       # the pricer refused the item the shop found (disabled, past its end of life, a template)
                 raise NotPriced(str(e.code)) from None
-            raise ShopUnreadable(f"the shop answered {e.code}") from None
+            raise _refusal(e.code) from None
 
 
 class Service:
@@ -205,6 +220,8 @@ class Service:
             answer = price.answer_of(both["price"], kiosk)
         except NotPriced:
             return 200, price.refusal("not_on_sale")
+        except ShopRefused:             # the store's to put right, never told as the service being down
+            return 403, price.refusal("refused")
         except ShopUnreadable:
             return 503, price.refusal("unavailable")
         if answer.get("image"):
@@ -243,11 +260,12 @@ def _json(code: int, body: dict) -> tuple[int, bytes, dict]:
 
 
 def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[int, bytes, dict]:
-    """One call, and one log line (the route, the status and the time; never the body, the scan, a code or a key)."""
-    t0 = time.monotonic()
+    """One call, and one log line (the route, the status, the time and, when the shop answered with an error, ``site``: the
+    shop's own status code; never the body, the scan, a code or a key)."""
+    t0, _SAID.code = time.monotonic(), None
     code, body, hdrs = svc.handle(method, path, headers, raw)
-    print(json.dumps({"route": path.split("?", 1)[0][:20], "status": code, "ms": int((time.monotonic() - t0) * 1000)}),
-          flush=True)
+    line = {"route": path.split("?", 1)[0][:20], "status": code, "ms": int((time.monotonic() - t0) * 1000)}
+    print(json.dumps(dict(line, site=_SAID.code) if _SAID.code else line), flush=True)
     return code, body, hdrs
 
 

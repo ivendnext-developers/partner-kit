@@ -26,7 +26,9 @@ More: the [recipe](../../recipes/price_checker.md).
 
 **The customer sets:** one **Price-checker kiosk** (`PP PRC Kiosk`) record for each screen, with the store's till profile. On the tablet, open the app's address in full screen, with `#shop=` and the site's **key address**, then `&kiosk=` and the record's name. The App library shows the key address at its top: *This site's key address: …*, with **Copy**. A domain that the retailer owns and points at the site is not the key address. A kiosk given another address answers *This kiosk is not set up*. A barcode scanner connected as a keyboard scans into the page. The kiosk also reads a pre-packed label. It reads a label that carries the price or the weight (a scale's label for a meat pack) in the same way as the till, and shows the item's price for one unit. This needs POS build `2.1.0.698` or later; on an earlier build, the kiosk says it could not find the item.
 
-**On a version 16 site at release 26.12.0** of 17 December the kiosk shows no price: iVendNext refuses the price to a user who may not read sales, and the page says *Price checks are not available right now*. From release 27.1.0 (POS build 3.0.0.815) it prices, with no change to the app or its rights. No setting fixes it before then, so set up the kiosk on such a site after it moves.
+**On a version 16 site at release 26.12.0** of 17 December the kiosk shows no price: iVendNext refuses the price to a user who may not read sales, and the page says *This store is not set up for price checks*. From release 27.1.0 (POS build 3.0.0.815) it prices, with no change to the app or its rights. No setting fixes it before then, so set up the kiosk on such a site after it moves.
+
+**What the kiosk says when it gets no price from the site.** *This store is not set up for price checks* means that the site answered and refused the app: its key was changed (401), its user may not read what it needs (403), or the app is no longer on the site (404). Someone at the store puts that right. *Price checks are not available right now* means that the service got no usable answer: the site is down, too slow or answers with an error of its own. The service's log line carries the site's own status code as `site`.
 
 ## Run it
 
@@ -36,6 +38,10 @@ ivn try
 ```
 
 ## Versions
+
+### 1.1.7
+
+- A site that refuses the app (401, 403 or 404) is a store to set up, not a service that is down: the kiosk says *This store is not set up for price checks. Please ask a member of staff.*, and the service answers 403 where it answered 503. The service keeps 503 for a site that it cannot reach. When a site answers with an error, the log line carries the site's status code (`"site": 403`). A kiosk whose code is wrong, or whose record was deleted, says *This kiosk is not set up* again: since 1.1.3 gave the record type a plain name, the site's answer no longer held the name that the service looked for. The manifest is unchanged.
 
 ### 1.1.6
 
