@@ -40,6 +40,7 @@ class ManifestTest(unittest.TestCase):
         self.assertGreaterEqual(self.f[msp.LINE]["add_the_price"]["length"], 500)
 
     def test_nobody_types_in_either_record(self):
+        self.assertEqual([k for k, x in self.f[msp.LINE].items() if x.get("reqd")], ["item_code", "price_list"])      # so an empty one is refused
         for n, fields in self.f.items():
             self.assertEqual([k for k, x in fields.items() if x["fieldtype"] not in ("Column Break", "Section Break") and not x.get("read_only")], [], n)
 
