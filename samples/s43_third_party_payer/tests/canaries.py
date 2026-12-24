@@ -459,6 +459,9 @@ CANARIES = [
     ("a claim's lines are read with every field", SV, '*K.LINE_FIELDS, "returned_qty", "payer_back"]', '*K.LINE_FIELDS, "payer_back"]', M + "test_the_records_the_service_writes_back_are_read_with_every_field_of_their_lines"),
     ("an older store's claim has no line position", SV, "        except NoSuchField:             # a store on a manifest before", "        except KeyError:             # a store on a manifest before",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_bills_its_claim"),
+    ("a line is never paid more than it costs", CP, "if floor[iv[0]] + unit <= out[iv[0]][1]]", "]", R + "LimitOverTheWholeSale.test_a_line_is_never_paid_more_than_it_costs"),
+    ("a list loaded twice", "manifest.json", '   "kind": "unique_across",', '   "kind": "unique_in_rows",', M + "test_a_list_loaded_twice_enrols_nobody_twice"),
+    ("the member record takes a file", "manifest.json", '   "property": "allow_import",', '   "property": "allow_copy",', M + "test_members_come_in_from_a_file_by_a_role_of_their_own"),
     ("a line past the limit is not covered", CP, "covered=cqty > 0,", "covered=True,",
      R + "LimitOverTheWholeSale.test_two_lots_take_the_limit_once"),
 ]

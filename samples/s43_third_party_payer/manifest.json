@@ -3,9 +3,9 @@
  "app": "pp_icp",
  "prefix": "PP ICP",
  "title": "Third-party payer",
- "version": "0.6.0",
+ "version": "0.7.0",
  "publisher": "Partner Programme sample",
- "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. On a plan with its own price list, it reads from your site only the prices for everyone and those of the sale's own customer, and, where those leave open whether the plan pays a line, the site's own item details for that line. On a plan with a monthly allowance, it also reads that customer's payer sales of the month: their numbers, dates and payer amounts. From a sale a payer pays part of, it reads only what the claim uses. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
+ "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Members are enrolled one at a time or from a file, with Data Import. On a plan with its own price list, it reads from your site only the prices for everyone and those of the sale's own customer, and, where those leave open whether the plan pays a line, the site's own item details for that line. On a plan with a monthly allowance, it also reads that customer's payer sales of the month: their numbers, dates and payer amounts. From a sale a payer pays part of, it reads only what the claim uses. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
  "allowed_urls": [
   "https://host.docker.internal:8142/icp/payer",
   "https://host.docker.internal:8142/icp/press/claims",
@@ -455,7 +455,8 @@
      "label": "Customer",
      "options": "Customer",
      "reqd": 1,
-     "in_list_view": 1
+     "in_list_view": 1,
+     "search_index": 1
     },
     {
      "fieldname": "plan",
@@ -1148,6 +1149,12 @@
    "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#what-the-retailer-does-now"
   },
   {
+   "doc_type": "PP ICP Member",
+   "property": "allow_import",
+   "property_type": "Check",
+   "value": "1"
+  },
+  {
    "doc_type": "PP ICP Claim Batch",
    "property": "documentation",
    "property_type": "Data",
@@ -1171,6 +1178,21 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#claims"
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP ICP a member is enrolled once",
+   "record_type": "PP ICP Member",
+   "kind": "unique_across",
+   "mode": "refuse",
+   "field": "customer",
+   "scope_fields": [
+    "plan",
+    "member_number",
+    "valid_from"
+   ],
+   "message": "Already enrolled: this customer is on this plan with this member number and this Valid from. To change it, open that member."
   }
  ],
  "registered_applications": [
@@ -1455,7 +1477,9 @@
   {"doctype": "Item Price", "role": "PP ICP Integration", "rights": ["read"]},
   {"doctype": "Price List", "role": "PP ICP Integration", "rights": ["read"]},
   {"doctype": "Customer", "role": "PP ICP Integration", "rights": ["read"]},
-  {"doctype": "Customer", "role": "PP ICP Claims Clerk", "rights": ["select"]}
+  {"doctype": "Customer", "role": "PP ICP Claims Clerk", "rights": ["select"]},
+  {"doctype": "PP ICP Member", "role": "PP ICP Member Import", "rights": ["read", "write", "create", "import"]},
+  {"doctype": "Customer", "role": "PP ICP Member Import", "rights": ["select"]}
  ],
  "translations": [
   {
@@ -1478,6 +1502,7 @@
     "PP ICP Payer share by month": "Payer share by month",
     "PP ICP Claims by status": "Claims by status",
     "PP ICP Claims Clerk": "Claims clerk",
+    "PP ICP Member Import": "Plan member import",
     "PP ICP": "Third-party payer"
    }
   }

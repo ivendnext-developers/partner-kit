@@ -40,6 +40,15 @@ The role **PP ICP Integration** needs no read from the retailer's administrator.
 
 Give the role **PP ICP Claims Clerk** to whoever enrolls members and files claims. The manifest's `role_rights` give it *Select* on Customer, so the *Customer* box of a new plan member or payer lists the store's customers to pick from. *Select* fills that list only, with what the customer search shows for each customer: their ID (their name, unless your customers are numbered by a series), group, territory, mobile number and main address. The clerk cannot open a customer's record or read anything else on it. Plans and formularies pick a price list, items and item groups, which the clerk's role does not read: your administrator makes them, and the payers too.
 
+**Enroll members from a file:** a clerk types a member, or an administrator loads a list with Desk's **Data Import** (record type *Plan member*, *Insert New Records*).
+
+- **Who runs it:** a System Manager who also has the role **PP ICP Member Import** (*Plan member import* in Desk). *Data Import* opens for a System Manager only, and the right to import members is that role's alone.
+- **The file:** copy [`members_example.csv`](members_example.csv). *Customer* is the customer's ID in Desk, and *Plan* the plan's *Name*. *Customer*, *Plan* and *Member number* are filled on every row; leave the rest empty where you have nothing. Keep member numbers as text, so that leading zeros stay.
+- **The customers come first.** The import makes none: it stops at a customer the store does not have, until you match the name to another customer or skip the row.
+- **A list loaded twice enrolls nobody twice.** A save rule refuses a customer who is already on that plan with the same member number and the same *Valid from*, in the form too. The other rows go in. A renewal from a later day is a new member: give the old one a *Valid to* first, or the cashier has both to choose from. For members you already typed, use the same *Valid from* in the file, or leave them out. A new member number, or a move to another plan, is changed on the member: in a file it would add a second cover.
+- **Leavers:** export the members with *ID* and *Valid to* alone, fill in *Valid to*, and load the file with *Update Existing Records*.
+- The import keeps its file, which holds each member's number: delete the import when it is done.
+
 **Needs POS build `2.1.0.691` or later.** On an earlier site, the install warns that `role_rights` is unknown and skips it. The feed's user then gets no read and the clerk gets no *Select*, so the events wait. A build older still stops the install at the payer service, because it does not know the service's `line_net`. The service's log says which record type the site refused (`ivn logs`). Members and claims are health data for a pharmacy: run the service where the law of the retailer's country lets that data go.
 
 **Switching the payer on:** do this once, after the install. The install leaves the payer service off until the store names its clearing mode, which a manifest may not carry. In Desk, open **Retail Extension Subscription** *Third-party payer* and add `clearing_mode` to **Settings for this extension point**, naming the store's mode of payment for the clearing. Keep the two settings already there (`bill_back_role`, `line_net`) as they are: changing `line_net` clears the consent. The settings then read:
@@ -81,6 +90,12 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.7.0
+
+- **Members can be enrolled from a file** (*Enroll members from a file*, above). A company with hundreds of staff had each one typed. The member record now takes Desk's Data Import. A new role, *Plan member import*, reads, adds, changes and imports members and picks customers from the list (*Select*). The update asks the administrator's consent for it, and nobody has it until the store gives it. The manifest makes the record importable with a property setter, not with `allow_import` on the record type: an update leaves that key out, and then stops at an *Import* right on the type's own rows.
+- **The same member is not enrolled twice.** A new save rule refuses it, from a file or typed. Members already there twice stay, and still take changes; delete the one you do not need, since the till offers both.
+- **A line's share is never more than the line costs.** This needs a plan that pays in full, with *Most units on a sale* on two or more items, and a sale where the covered units of a line cost a part of a cent: one tablet of a box of four at 20.33, or a discount that does not divide evenly. The cent left over from rounding could then go to a line already paid whole. The till refused the answer, and the customer had no cover on that sale (rare; since 0.1.0). The cent now goes to a line that has room for it. No answer that the till took has changed. This part is the service's, so a store on an earlier version of the manifest gets it at once.
 
 ### 0.6.0
 
