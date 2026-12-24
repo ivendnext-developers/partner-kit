@@ -41,7 +41,6 @@ In the App library now, 89 apps, free or with a key:
 - Stock loss report
 - Delivery slots booked at the sale
 - Digital codes sold at the till
-- Tool and equipment hire
 
 ## Starters
 
