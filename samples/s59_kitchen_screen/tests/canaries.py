@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, R, F = "test_service.ServiceTest.", "test_many_shops.", "test_rules.Rules.", "test_manifest.ManifestTest."
 FR, PR, PF = "test_page.FitRules.", "test_page.PageRules.", "test_page.PageFit."
 S, C, FIT, PAGE = "service/app.py", "ksc.py", "service/fit.js", "service/page.js"
+D, KD, KC, KP = "kitchen_day.py", "test_kitchen_day.Figures.", "test_kitchen_day.TheStoresClock.", "test_kitchen_day.ThePass."
 L, LS, SS, PL = "test_live.", "live/live.py", "live/sitesocket.py", "test_page.PageLive."
 
 CANARIES = [
@@ -381,6 +382,47 @@ CANARIES = [
      '        if path == "/ksc/link":\n',
      '        if testcall.is_test(headers):\n            return _json(*testcall.answer("x"))\n        if path == "/ksc/link":\n',
      "test_service.TestCall.test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404"),
+    # the kitchen's day
+    ("a slip that takes a dish off is no ticket", D, '        if r.get("kind") == "Void":\n            if', '        if False:\n            if',
+     KD + "test_k4_a_slip_that_takes_a_dish_off_is_no_ticket_even_when_it_is_tapped"),
+    ("an untapped station reads no minutes", D, 'if minutes else ""', 'if minutes else "0.0"',
+     KD + "test_k2_a_ticket_nobody_tapped_is_counted_and_not_timed"),
+    ("late is at the setting, not past it", D, "sum(m >= late_after for m in minutes)", "sum(m > late_after for m in minutes)",
+     KD + "test_k3_late_is_the_screens_own_late"),
+    ("an offline dish is no ticket", D, '        elif not r.get("ticket"):', "        elif False:", KD + "test_k5_offline_dishes_are_dishes_never_a_ticket"),
+    ("an unprinted ticket is no ticket", D, '        elif r.get("state") == "failed":\n            continue\n', "",
+     KD + "test_k6_a_ticket_the_printer_never_printed_is_no_ticket"),
+    ("a choice leaves with its dish", D, ' and (r.get("name"), r.get("ticket"), r["option_of"]) in whole:', " and False:",
+     KD + "test_k8_a_choice_leaves_with_its_dish_and_is_listed_when_it_leaves_alone"),
+    ("the till's own word is no reason", D, '"" if reason.lower() == NO_REASON else reason', "reason",
+     KD + "test_k10_the_tills_own_word_for_no_reason_is_no_reason"),
+    ("the hour is the store's", D, 'hour = _clock(t["at"], shift)', 'hour = _clock(t["at"], 0)', KC + "test_c2_a_day_is_five_to_five_on_the_stores_clock"),
+    ("the cut is the store's five o'clock", D, "datetime.time(CUT_H)) - datetime.timedelta(minutes=shift)", "datetime.time(CUT_H))",
+     KC + "test_c2_a_day_is_five_to_five_on_the_stores_clock"),
+    ("a day waits for its last tickets", D, "datetime.timedelta(hours=MADE_H)", "datetime.timedelta(hours=CUT_H)", KC + "test_c4_a_day_is_made_from_six_and_a_missed_one_after"),
+    ("the week counts each ticket once", D, 'float(d.get("average") or 0) * int(d.get("timed") or 0)', 'float(d.get("average") or 0)',
+     KC + "test_c5_the_week_counts_each_ticket_once"),
+    ("a dish never sent is not listed", S, 'if e["free"] and e["sent"] and e["at"]}', 'if e["free"] and e["at"]}', KP + "test_p1_one_record_a_store_and_day_once"),
+    ("another store's register is not read", S, '[["warehouse", "=", store]], limit=0) if r.get("name")]', "[], limit=0) if r.get(\"name\")]",
+     KP + "test_p1_one_record_a_store_and_day_once"),
+    ("a day is made once", S, 'kd.due(latest.get(store), here)', "kd.due(None, here)", KP + "test_p3_an_outage_is_made_good_day_by_day_a_closed_day_too"),
+    ("no row of noughts before the first ticket", S, "            if kd.empty(f) and not known and day != days[-1]:", "            if False:",
+     KP + "test_p2_a_day_with_nothing_is_written_only_for_yesterday"),
+    ("the zone is a nicety", S, "            if not e.refused:\n                raise\n        return out", "            raise\n        return out",
+     KP + "test_p5_without_the_right_to_the_zone_the_sites_clock_stands"),
+    ("one store's trouble stops no other", S, "            except TenantError as e:    # one store's trouble", "            except ZeroDivisionError as e:    # one store's trouble",
+     KP + "test_p7_one_stores_trouble_never_costs_the_next_its_morning"),
+    ("a day another pass made is no failure", S, "                if e.code != 409:", "                if True:", KP + "test_p8_another_pass_that_made_the_day_first_is_no_failure"),
+    ("the week is the store's own", S, '[["store", "=", store], ["day", ">=", (day', '[["day", ">=", (day', KP + "test_p3_an_outage_is_made_good_day_by_day_a_closed_day_too"),
+    ("the week is seven days", S, "(day - datetime.timedelta(days=7))", "(day - datetime.timedelta(days=70))", KP + "test_p3_an_outage_is_made_good_day_by_day_a_closed_day_too"),
+    ("a slow chain stops in time", S, '                out["state"] = "next hour"\n                break\n', "                pass\n",
+     KP + "test_p12_a_slow_chain_stops_in_time_and_goes_on_the_next_hour"),
+    ("no retailer is begun too late", S, '                    out[site] = {"state": "next hour"}\n                    continue\n', "                    pass\n",
+     KP + "test_p12_a_slow_chain_stops_in_time_and_goes_on_the_next_hour"),
+    ("one retailer's odd record stops no other", S, "            except Exception as e:      # noqa: BLE001 — one site's odd", "            except ZeroDivisionError as e:      # noqa: BLE001 — one site's odd",
+     KP + "test_p11_many_retailers_each_with_its_own_morning"),
+    ("a claim is given back", S, "                if claimed:\n                    claimed.release(site)", "                pass", KP + "test_p11_many_retailers_each_with_its_own_morning"),
+    ("the function runs the pass", S, 'if isinstance(event, dict) and "ivn_schedule" in event:', "if False:", KP + "test_p9_the_function_runs_the_pass_on_the_hostings_clock"),
 ]
 
 
