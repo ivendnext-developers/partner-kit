@@ -15,6 +15,10 @@ Each rule is off until the retailer sets it in the app's settings record in Desk
 
 ![The settings record with Warn of a shorter-dated batch instead of asking ticked](screenshots/till-guard-rules-settings.png)
 
+![A limit per customer filled in for a weekend offer: two items, one per customer, From and To set](screenshots/till-guard-rules-limit.png)
+
+![The till refusing a sale: 1 per customer on this offer, and this customer has bought 1. Take 1 off.](screenshots/till-guard-rules-limit-refused.png)
+
 **What is in it:** a check at Pay, a capture on scan.
 
 **Industries:** Electronics and phones
