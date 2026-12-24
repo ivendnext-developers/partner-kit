@@ -34,6 +34,8 @@ How a sale is decided (``Service.decide``):
 4. ``rxrules.decide``; on allow, the reservation is inserted as the patient's next number. The name is unique: an insert
    another till made first fails, and the decision is made again from a fresh read (at most ``TRIES`` times);
 5. this sale's earlier reservation, and every status the shop gave back, are written (best effort).
+From release 27.1.0 the till names an exchange's original sale with the goods coming back, and the order a change replaces
+(1.4.1): only then are that document and its dispensing looked for (``Service.taken_in``).
 
 When the shop cannot be read, refuses the key, or has not handed over its integration user's key yet, the service
 answers 503 and the till applies the subscription's down answer.
@@ -478,7 +480,13 @@ class Service:
                     except ShopUnreadable:
                         pass                                  # not shown to the app: never read as gone
         jobs = []
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        # 1.4.1: a changed order is booked under its change's own key, which was the check's sale reference
+        changes = sorted({rxrules.sale_key(d["sale_ref"]) for d in till if d["order"]})
+        with ThreadPoolExecutor(max_workers=7) as pool:
+            if changes:
+                jobs.append(("changes", pool.submit(self._list, shop, "POS Invoice", [
+                    "name", "docstatus", "custom_mpos_idempotency_key"], [["custom_mpos_idempotency_key", "in", changes],
+                                                                          ["is_return", "=", 0]])))
             if sale_refs:
                 jobs.append(("sales", pool.submit(self._list, shop, "POS Invoice", [
                     "name", "docstatus", "custom_mpos_sale_ref"], [["custom_mpos_sale_ref", "in", sale_refs],
@@ -493,13 +501,13 @@ class Service:
             for doctype, names in desk.items():
                 if doctype in rxrules.DESK_TYPES:
                     jobs.append((f"doc:{doctype}", pool.submit(self._documents, shop, doctype, sorted(names))))
-            orig = pool.submit(self._list, shop, "POS Invoice", ["name", "custom_mpos_sale_ref"],
+            orig = pool.submit(self._list, shop, "POS Invoice", ["name", "custom_mpos_sale_ref", "custom_deliver_against"],
                                [["name", "=", return_of]]) if return_of else None
             for kind, job in jobs:
                 rows = job.result()
-                if kind == "sales":
+                if kind in ("sales", "changes"):
                     for r in rows:                                    # a booked sale wins over a cancelled one
-                        k = (r.get("custom_mpos_sale_ref") or "").strip().lower()
+                        k = (r.get("custom_mpos_sale_ref" if kind == "sales" else "custom_mpos_idempotency_key") or "").strip().lower()
                         if k not in out["sales"] or r.get("docstatus") == 1:
                             out["sales"][k] = (r["name"], r.get("docstatus"))
                 elif kind == "returns":
@@ -514,7 +522,49 @@ class Service:
                     out["documents"].update({f"{doctype}:{k}": v for k, v in rows.items()})
             orig_rows = orig.result() if orig else []
         out["return_of_ref"] = (orig_rows[0].get("custom_mpos_sale_ref") or "").strip().lower() if orig_rows else ""
+        out["return_of_order"] = rxrules._text(orig_rows[0].get("custom_deliver_against")) if orig_rows else ""
+        saved = sorted({out["sales"][k][0] for k in changes if k in out["sales"]})
+        out["canceled"] = self._canceled(shop, saved) if saved else {}
+        rxrules.settle(dispensings, out)
         return out, []
+
+    def _canceled(self, shop, orders: list) -> dict:
+        """1.4.1: ``{order: {item: stock quantity}}`` canceled on these changed orders before their goods were handed over
+        (the till books a cancel as a return of mode *Order*; goods brought back after a hand-over are a *Sale Return*)."""
+        out: dict = {}
+        for r in self._list(shop, "POS Invoice", ["name", "return_against"], [
+                ["return_against", "in", orders], ["docstatus", "=", 1], ["is_return", "=", 1], ["transaction_mode", "=", "Order"]]):
+            for x in self._list(shop, "POS Invoice Item", ["item_code", "stock_qty"], [["parent", "=", r["name"]]],
+                                parent="POS Invoice"):
+                if rxrules._number(x.get("stock_qty")):
+                    one = out.setdefault(r["return_against"], {})
+                    one[x.get("item_code")] = one.get(x.get("item_code"), 0.0) + abs(x["stock_qty"])
+        return out
+
+    def taken_in(self, shop: dict, invoice: str, dispensings: list, states: dict) -> list:
+        """1.4.1: the dispensings that stand for this till document: a sale's by its reference, a changed order's by its
+        name, a hand-over's by the order or sale whose goods it hands over, and an order placed for delivery, which carries
+        no reference, by its POS day and quantities (``rxrules.placed_as``). None when it is not this patient's, or no longer
+        counts: nothing is then taken off."""
+        sold = [d for d in dispensings if d["source"] != "desk" and rxrules.counts(d) and any(x["qty"] > 0 for x in d["lines"])]
+        for _ in range(2):
+            rows = self._list(shop, "POS Invoice", ["name", "transaction_mode", "custom_mpos_sale_ref", "custom_deliver_against",
+                                                    "custom_pos_opening_entry"], [["name", "=", invoice]])
+            if not rows:
+                return []
+            row, ref = rows[0], rxrules.sale_key(rows[0].get("custom_mpos_sale_ref"))
+            found = [d for d in sold if (ref and rxrules.sale_key(d["sale_ref"]) == ref) or (
+                d["order"] and (states["sales"].get(rxrules.sale_key(d["sale_ref"])) or ("",))[0] == invoice)]
+            if found or not row.get("custom_deliver_against"):
+                break
+            invoice = row["custom_deliver_against"]
+        if found or row.get("transaction_mode") != "Order":
+            return found
+        items: dict = {}
+        for x in self._list(shop, "POS Invoice Item", ["item_code", "stock_qty"], [["parent", "=", invoice]], parent="POS Invoice"):
+            if rxrules._number(x.get("stock_qty")):
+                items[x.get("item_code")] = items.get(x.get("item_code"), 0.0) + x["stock_qty"]
+        return rxrules.placed_as(rxrules._text(row.get("custom_pos_opening_entry")), items, sold, states["sales"])
 
     def _documents(self, shop, doctype, names) -> dict:
         """``{name: (docstatus, customer)}`` for the Desk documents a patient's dispensings name. One the list does not
@@ -583,6 +633,8 @@ class Service:
                     new = rxrules.resolve(d, states)
                     if new != d["status"]:
                         changed[d["name"]] = new
+            for n in states["replaced"]:       # 1.4.1: the dispensing of an order whose change was saved since
+                changed[n] = rxrules.RELEASED
             some = dict(list(changed.items())[:SWEEP_WRITES])    # a sweep's cap: the next writes the rest
             self.write_back(shop, some)
             return len(some)
@@ -599,11 +651,15 @@ class Service:
         settings, groups, schedules = self.basics(name, shop)
         today = rxrules.today_at(settings["hours"], self.now())
         codes = [x["item"] for x in ctx["lines"]]
-        items, item_rows, units = self.item_data(shop, codes, any(x["uom"] for x in ctx["lines"]), today)
-        rules = [rxrules.strictest(rxrules.schedules_for(x["item"], x["group"], items, item_rows, groups, schedules))
-                 for x in ctx["lines"]]
+        back, changes = ctx.get("back") or [], ctx.get("changes") or ""     # 1.4.1: only a till of release 27.1.0 sends them
+        items, item_rows, units = self.item_data(shop, codes + [x["item"] for x in back],
+                                                 any(x["uom"] for x in ctx["lines"] + back), today)
+
+        def rule_of(x):
+            return rxrules.strictest(rxrules.schedules_for(x["item"], x["group"], items, item_rows, groups, schedules))
+        rules = [rule_of(x) for x in ctx["lines"]]
         directions = [bool(rxrules.nearest_group(x["group"], groups, lambda row: row[3])) for x in ctx["lines"]]
-        if not any(rules) and not any(directions):
+        if not any(rules) and not any(directions) and not changes:
             self.release_earlier(shop, ctx, keep=None)
             return {"verdict": "allow"}
         walk, sure = not ctx["customer"] or ctx["customer"] in settings["walk_ins"], True
@@ -629,7 +685,8 @@ class Service:
                 pat = self.patient(shop, ctx, refs, ids, today)
             dispensings = rxrules.dispensings_of(pat["dispensings"])
             states, _ = self.shop_states(shop, dispensings, ctx["return_of"], today) if dispensings else (
-                {"sales": {}, "returns": {}, "closed_days": set(), "documents": {}, "newest": {}, "return_of_ref": ""}, [])
+                {"sales": {}, "returns": {}, "closed_days": set(), "documents": {}, "newest": {}, "return_of_ref": "",
+                 "return_of_order": ""}, [])
             changed = {}
             for d in dispensings:
                 new = rxrules.resolve(d, states)
@@ -644,7 +701,12 @@ class Service:
                 returned_from = [d for d in positive if d["source"] == "desk" and d["document"] in parents]
             else:
                 ref = states.get("return_of_ref") or ""
-                returned_from = [d for d in positive if d["source"] != "desk" and ref and d["sale_ref"].strip().lower() == ref]
+                # 1.4.1: or a changed order's, by its hand-over, or the ones this return's own exchange took off
+                order, swapped = states.get("return_of_order") or "", {n for d in positive if ctx["return_of"] and
+                                                                       d["swap_of"] == ctx["return_of"] for n in d["swap_from"]}
+                returned_from = [d for d in positive if d["source"] != "desk" and (
+                    (ref and d["sale_ref"].strip().lower() == ref) or d["name"] in swapped or (order and d["order"] and (
+                        states["sales"].get(rxrules.sale_key(d["sale_ref"])) or ("",))[0] == order))]
             rx_items = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "qty", "directions"],
                                   [["parent", "in", [r["name"] for r in pat["rx_headers"]]]],
                                   parent=self.dt("Prescription")) if pat["rx_headers"] else []
@@ -652,6 +714,14 @@ class Service:
                     "pharmacist": pat["pharmacist"], "customer_fields": pat["customer_fields"],
                     "rxs": rxrules.prescriptions_of(pat["rx_headers"], rx_items), "dispensings": dispensings,
                     "returned_from": returned_from, "sent": pat.get("sent") or []}
+            if back and dispensings:
+                data["back"] = [(x["item"], -q if (q := rxrules.to_stock(x, items, units)) is not None else None, rule_of(x))
+                                for x in back]
+                data["swap_from"] = self.taken_in(shop, ctx["swap_of"], dispensings, states)
+            if changes and dispensings:       # the order's own dispensing, and a change of it that nobody saved
+                was = self.taken_in(shop, changes, dispensings, states)
+                data["instead_of"] = was + [d for d in dispensings if d["order"] == changes and d not in was
+                                            and d["status"] == rxrules.RESERVED and d["sale_ref"] != ctx["sale_ref"]]
             answer = rxrules.decide(ctx, route, data, today, self.prefix)
             if not walk and not sure and answer["verdict"] != "refuse" and any(
                     rxrules.needs_name(r) and x["qty"] > 0 and not x["linked"] for r, x in zip(rules, ctx["lines"])):
@@ -699,7 +769,8 @@ class Service:
                "document_type": ctx["doctype"], "document": ctx["name"], "day": today.isoformat(),
                "operator": ctx["operator"], "give_back": 1 if give_back else 0,
                "prescription": next((x["rx"] for x in record["lines"] if x.get("rx")), ""),
-               "lines_json": json.dumps({"lines": record["lines"], "fingerprints": record["fingerprints"]}),
+               "lines_json": json.dumps({k: record[k] for k in ("lines", "fingerprints", "order", "instead_of", "swap_of",
+                                                                "swap_from") if k in record}),
                "summary": rxrules.summary(record["lines"]), "prescriber": record.get("prescriber") or "",
                "directions": record.get("directions") or "", "pharmacist_name": record.get("pharmacist_name") or ""}
         if record.get("sent"):           # 0.1.5: the park it was sent as, so a void of it frees the fill

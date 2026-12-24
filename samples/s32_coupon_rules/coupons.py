@@ -8,7 +8,9 @@ record per coupon (``<prefix> Rule``, named by the coupon). ``on_check`` refuses
   does not reach its children, as the product's own item groups);
 - **first purchase only**, when the customer has bought before (``prior_sales``: the service counts the customer's
   submitted sales in the shop), or when the sale names no customer. The till always names one (its walk-in customer
-  when the cashier has added none, who has usually bought before), so the refusal says to add the new customer;
+  when the cashier has added none, who has usually bought before), so the refusal says to add the new customer. A changed
+  order is not a second purchase (1.2.6): from release 27.1.0 the till names the order that a change replaces
+  (``changes_order``), and ``bought_before`` asks what the customer bought before that order was first placed;
 - **a sale needed for each use** (1.1.0): on a sale (``stage`` ``sale``), every coupon whose rule names an amount
   takes that much of the sale before its discounts (``before_discounts``, 1.2.3: the total as rounded for payment, tax
   included, with every discount the check is sent added back, so a coupon never counts against its own minimum; an
@@ -78,6 +80,8 @@ def check_context(body: dict) -> dict:
         raise ValueError("coupon_codes is a list of text")
     if not (_text_or_none(ctx.get("customer")) and _text_or_none(ctx.get("customer_group"))):
         raise ValueError("customer and customer_group are text")
+    if not _text_or_none(ctx.get("changes_order")):
+        raise ValueError("changes_order names an order")
     exp, totals = ctx.get("currency_exponent"), ctx.get("totals")
     if not _whole(exp) or not 0 <= exp <= 4 or not isinstance(totals, dict) or not _whole(totals.get("grand_minor")):
         raise ValueError("currency_exponent and totals.grand_minor are whole numbers")
@@ -172,9 +176,26 @@ def over_cap(ctx: dict, rules: dict, mine: list) -> dict | None:
     return {"verdict": "refuse", "reason": plain(lead + tail)}
 
 
+def bought_before(till: list, office: list, order: str) -> bool:
+    """Whether the customer had bought before they placed ``order``, which a change now replaces. ``till`` and ``office``:
+    their oldest submitted sales, the oldest first. An order that was changed is one purchase: the till keeps each version as
+    a document that names the one it replaced (``custom_pos_recall_reference``), and all of them stand. So the customer's
+    oldest till sale must be the first version of this very order, with no sale of the back office before it."""
+    if not till:
+        return bool(office)
+    after = {r.get("custom_pos_recall_reference"): r["name"] for r in till if r.get("transaction_mode") == "Order"}
+    name = till[0]["name"]
+    for _ in till:
+        if name == order:
+            return bool(office) and str(office[0].get("creation")) < str(till[0].get("creation"))
+        name = after.get(name)
+    return True
+
+
 def on_check(ctx: dict, rules: dict, prior_sales) -> dict:
     """The answer for one check. Every group rule first, then the sale-needed cap (neither reads anything), then every
-    first-purchase rule, which asks ``prior_sales(customer)`` at most once; the first refusal is the answer, else allow."""
+    first-purchase rule, which asks ``prior_sales(customer, the order a change replaces or "")`` at most once; the first
+    refusal is the answer, else allow."""
     mine = [c for c in ctx["coupon_codes"] if c in rules]     # in the sale's order (sorted, by the contract)
     for c in mine:
         group = rules[c]["group"]
@@ -190,7 +211,7 @@ def on_check(ctx: dict, rules: dict, prior_sales) -> dict:
         if not customer:
             return {"verdict": "refuse", "reason": plain(
                 f"Coupon {plain(c, 40)} is for a first purchase only. " + ADD_CUSTOMER)}
-        if prior_sales(customer) > 0:
+        if prior_sales(customer, ctx.get("changes_order") or "") > 0:
             return {"verdict": "refuse", "reason": plain(
                 f"Coupon {plain(c, 30)} is for a first purchase only; this customer has bought before. " + NEW_CUSTOMER)}
     return {"verdict": "allow"}

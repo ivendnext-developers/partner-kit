@@ -22,6 +22,12 @@ till decides again. A dispensing counts from the moment it is reserved, and stop
 deleted. Never on a timer: a check's approval does not expire. A give-back (a return where the schedule allows it) is a
 dispensing with negative quantities that counts only once its return is booked.
 
+**An exchange and a changed order** (1.4.1, from release 27.1.0, whose till names both). An exchange asks about the new
+goods while the old ones still count: what its return will give back (``given_back``, the rule a return itself follows) comes
+off first. A change asks while the order it replaces still stands: that order's dispensing is left out, and the new one
+names it, so once the change is saved the old one is released (``settle``). A till before that release says neither, and
+every answer there is as before.
+
 ⛔ No answer moves money or writes a sale: the only record the app writes is its own Dispensing.
 
 ``verify`` and ``plain`` are S37's (``samples/s37_age_check/agecheck.py``), copied: a defect there is a defect here.
@@ -117,12 +123,23 @@ def sale_context(body: dict) -> dict:
     ret = ctx.get("return_of")
     if ret is not None and not (isinstance(ret, dict) and isinstance(ret.get("invoice") or "", str)):
         raise ValueError("return_of names the original sale")
+    swap = ctx.get("exchange_of")
+    if swap is not None and not (isinstance(swap, dict) and isinstance(swap.get("invoice"), str) and isinstance(
+            swap.get("lines"), list) and all(isinstance(x, dict) and isinstance(x.get("item_code"), str) and x["item_code"]
+                                             and isinstance(x.get("item_group"), str) and _number(x.get("qty_milli"))
+                                             for x in swap["lines"])):
+        raise ValueError("exchange_of names the original sale and the lines coming back")
+    if not isinstance(ctx.get("changes_order") or "", str):
+        raise ValueError("changes_order names an order")
     if not _text(ctx.get("sale_ref")):
         raise ValueError("no sale_ref: a reservation could never be matched to its booking")
     return {"source": "till", "stage": ctx["stage"], "moves_stock": True, "sale_ref": _text(ctx.get("sale_ref")),
             "operator": _text(ctx.get("operator")), "customer": _text(ctx.get("customer")),
             "pos_profile": _text(ctx.get("pos_profile")), "pos_opening": _text(ctx.get("pos_opening")),
             "return_of": _text((ret or {}).get("invoice")), "doctype": "", "name": "",
+            "changes": _text(ctx.get("changes_order")), "swap_of": _text((swap or {}).get("invoice")),
+            "back": [{"item": x["item_code"], "group": x["item_group"], "qty": x["qty_milli"] / 1000, "uom": _text(x.get("uom"))}
+                     for x in (swap or {}).get("lines") or [] if x["qty_milli"] < 0],
             "details": {a["name"]: a["value"].strip() for a in attrs},
             "lines": [{"n": x.get("line_no") if isinstance(x.get("line_no"), int) else i + 1, "item": x["item_code"],
                        "group": x["item_group"], "qty": x["qty_milli"] / 1000, "uom": _text(x.get("uom")), "linked": False}
@@ -413,8 +430,46 @@ def dispensings_of(records) -> list:
                     "park": _text(r.get("park")),
                     "day": _date(r.get("day")) or datetime.date.min,
                     "lines": [x for x in lines or [] if isinstance(x, dict) and _number(x.get("qty"))],
-                    "fingerprints": body.get("fingerprints") if isinstance(body.get("fingerprints"), dict) else {}})
+                    "fingerprints": body.get("fingerprints") if isinstance(body.get("fingerprints"), dict) else {},
+                    "order": _text(body.get("order")), "instead_of": _names(body.get("instead_of")),
+                    "swap_of": _text(body.get("swap_of")), "swap_from": _names(body.get("swap_from"))})
     return out
+
+
+def _names(v) -> list:
+    return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+
+
+def settle(dispensings: list, shop: dict) -> None:
+    """1.4.1: what became of each order that a till of release 27.1.0 changed, before ``resolve``. ``shop["sales"]`` holds the
+    booked changes by their key, as it holds the sales by their reference, and ``shop["canceled"]`` what was canceled on
+    them before the hand-over (``{order: {item: quantity}}``). A saved change releases the dispensings it
+    names (``shop["replaced"]``): the order's own, and a change of it that nobody saved."""
+    shop["replaced"] = set()
+    for d in dispensings:
+        booked = shop["sales"].get(sale_key(d["sale_ref"])) if d.get("order") else None
+        if booked and booked[1] in (1, 2):
+            shop["replaced"].update(d["instead_of"])
+            off, d["lines"] = dict(shop.get("canceled", {}).get(booked[0]) or {}), [dict(x) for x in d["lines"]]
+            for x in d["lines"]:
+                take = min(x["qty"], off.get(x.get("item"), 0.0))
+                x["qty"], off[x.get("item")] = x["qty"] - take, off.get(x.get("item"), 0.0) - take
+            d["lines"] = [x for x in d["lines"] if x["qty"] > 1e-9]
+
+
+def placed_as(opening: str, items: dict, dispensings: list, sales: dict) -> list:
+    """1.4.1: the reservation of an order placed for delivery, which the till books with no sale reference: this POS day's,
+    of a sale never booked, for the order's own quantities (``items``: ``{item: stock quantity}``). The newest, when two are
+    the same."""
+    def holds(d):
+        got: dict = {}
+        for x in d["lines"]:
+            got[x.get("item")] = got.get(x.get("item"), 0.0) + x["qty"]
+        return got
+    same = [d for d in dispensings if d["status"] == RESERVED and d["source"] != "desk" and not d["order"] and opening
+            and d["pos_opening"] == opening and sale_key(d["sale_ref"]) not in sales and d["lines"]
+            and all(q > 0 and abs(items.get(i, 0.0) - q) < 1e-6 for i, q in holds(d).items())]
+    return sorted(same, key=lambda d: d["seq"])[-1:]
 
 
 def counts(d: dict) -> bool:
@@ -444,6 +499,8 @@ def resolve(d: dict, shop: dict) -> str:
     newest = shop.get("newest")
     if newest is not None and newest.get(d["sale_ref"], d["name"]) != d["name"]:
         return RELEASED                                         # replaced by a later press of Pay or a later submit
+    if d["name"] in shop.get("replaced", ()):
+        return RELEASED                                         # 1.4.1: the order was changed since
     if d["source"] == "desk":
         found = shop["documents"].get(d["sale_ref"])
         status, owner = found if isinstance(found, tuple) else (found, None)
@@ -461,6 +518,8 @@ def resolve(d: dict, shop: dict) -> str:
     else:
         booked = shop["sales"].get(d["sale_ref"].strip().lower())
     if booked and booked[1] == 1:
+        if d.get("order") and not d["lines"]:
+            return RELEASED                                     # 1.4.1: the changed order holds nothing more, or was canceled
         return RETURNED if give_back else DISPENSED
     if booked and booked[1] == 2:
         return RELEASED
@@ -510,13 +569,47 @@ def needs_name(rule: dict | None) -> bool:
     return bool(rule and (rule["rx"] or rule["freq"] or rule["ids"]))
 
 
+def given_back(lines: list, sources: list, given: dict) -> list:
+    """What goods coming back give back of the dispensings they came from (``sources``), where their schedule says so: rows
+    as a dispensing records them, below zero, each with ``from``. ``lines``: ``(item, quantity above zero, rule)``. Never
+    more than was dispensed less ``given`` (``{(dispensing, item): quantity}``, added to here)."""
+    out = []
+    for item, left, r in lines:
+        if not r or not r["gives_back"] or left is None:
+            continue
+        for d in sources:
+            for x in d["lines"]:
+                if x.get("item") == item and x["qty"] > 0 and left > 1e-9:
+                    take = min(left, x["qty"] - given.get((d["name"], item), 0.0))
+                    if take <= 1e-9:
+                        continue
+                    out.append({"item": item, "qty": -take, "rx": x.get("rx", ""), "schedules": x.get("schedules") or [],
+                                "from": d["name"]})
+                    given[(d["name"], item)] = given.get((d["name"], item), 0.0) + take
+                    left -= take
+    return out
+
+
+def _given(dispensings: list, statuses: tuple, but: str = "") -> dict:
+    """What earlier returns gave back, ``{(dispensing, item): quantity}``, those of the sale ``but`` left out."""
+    out: dict = {}
+    for d in dispensings:
+        if d["sale_ref"] != but and d["status"] in statuses:
+            for x in d["lines"]:
+                if x["qty"] < 0 and x.get("from"):
+                    out[(x["from"], x.get("item"))] = out.get((x["from"], x.get("item")), 0.0) - x["qty"]
+    return out
+
+
 def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str) -> dict:
     """The answer for one sale, return or Desk document, and what to record. ``shop`` holds what the service read:
 
     ``rules`` (per line, ``strictest`` or ``None``) · ``qty`` (per line, in the stock unit, or ``None``) · ``items`` ·
     ``group_directions`` (per line) · ``walk_in`` (bool) · ``pharmacist`` (the operator's record or ``None``) ·
     ``customer_fields`` · ``rxs`` · ``dispensings`` (the patient's, resolved) · ``returned_from`` (the dispensings of
-    the sale or document a return takes back).
+    the sale or document a return takes back). From a till of release 27.1.0 (1.4.1): ``back`` (an exchange's goods coming
+    back: ``(item, stock quantity, rule)``) and ``swap_from`` (the dispensings they came from) · ``instead_of`` (the
+    dispensings of the order a change replaces).
 
     Returns ``{"verdict": …, ["reason": …], "record": None | {"lines": [...], "fingerprints": {...}}}``. ``record`` is the
     dispensing to reserve when the answer is allow."""
@@ -595,8 +688,23 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
     # 7 · prescriptions (VR-01 to VR-05, VR-33, and the freeze after the first dispense)
     # the sent sale's own reservation is this sale's (0.1.5): it is taken over, never counted against it
     taken = sale_key(sent["sale_ref"]) if sent else ""
+    instead_of = {d["name"] for d in shop.get("instead_of") or []}      # 1.4.1: the order a change replaces
     counted = [d for d in shop["dispensings"] if counts(d) and d["sale_ref"] != ctx["sale_ref"]
-               and not (taken and sale_key(d["sale_ref"]) == taken)]
+               and not (taken and sale_key(d["sale_ref"]) == taken) and d["name"] not in instead_of]
+    # 1.4.1: what an exchange's return is about to give back, off what still counts: this exchange's own unbooked return is
+    # left aside, so Pay pressed again is answered the same
+    returned = _given(shop["dispensings"], (RETURNED,))
+    coming = given_back([x for x in shop.get("back") or [] if x[2] and x[2]["returnable"]],
+                        [d for d in shop.get("swap_from") or [] if d in counted], returned)
+    day_of = {d["name"]: d["day"] for d in counted}
+    # a dispensing that an exchange took back whole is no longer an occasion of its prescription: its replacement is. An
+    # exchange taken up again after its return was booked is asked without that return: this sale's own earlier reservation
+    # remembers where the goods came from
+    own = next((d for d in shop["dispensings"] if d["sale_ref"] == ctx["sale_ref"] and d.get("swap_of")), None)
+    swapped = {d["name"] for d in shop.get("swap_from") or []} | set(own["swap_from"] if own else ())
+    exchanged = swapped.union(*(d.get("swap_from") or () for d in counted))
+    undone = lambda d, rx: d["name"] in exchanged and all(   # noqa: E731
+        x["qty"] <= returned.get((d["name"], x.get("item")), 0.0) + 1e-9 for x in d["lines"] if x.get("rx") == rx)
     record_lines, fps, recorded = [], {}, set()
     rx_lines = [i for i in sold if rules[i] and rules[i]["rx"]]
     named = refs_of(detail(RX))
@@ -638,7 +746,8 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             fills = min(fills, r["max_fills"])
         if rx["retained"]:
             fills = 1
-        mine = [d for d in counted if any(x.get("rx") == rx["name"] and x["qty"] > 0 for x in d["lines"])]
+        mine = [d for d in counted if any(x.get("rx") == rx["name"] and x["qty"] > 0 for x in d["lines"])
+                and not undone(d, rx["name"])]
         # 0.1.5: what an unpaid sale holds comes back when its day closes; a voided one, sooner, by hand
         held = f"Prescription {rx['name']} is held by an unpaid sale. If voided, the pharmacist in charge frees it " \
                "on the Desk." if any(d["status"] == RESERVED and d["source"] != "desk" for d in mine) else ""
@@ -647,7 +756,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         if r["one_drug"] and len({it["item"] for it in rx["items"]}) > 1:
             return _refuse(line, f"Prescription {rx['name']} names more than one drug; this class allows one per prescription.")
         per_fill = sum(it["qty"] for it in rx["items"] if it["item"] == line["item"])
-        dispensed = sum(x["qty"] for d in counted for x in d["lines"]
+        dispensed = sum(x["qty"] for x in [x for d in counted for x in d["lines"]] + coming
                         if x.get("rx") == rx["name"] and x.get("item") == line["item"])
         left = per_fill * fills - dispensed
         if left <= 1e-9:
@@ -735,6 +844,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             since = today - datetime.timedelta(days=days - 1)
             had = sum(x["qty"] for d in counted if d["day"] >= since for x in d["lines"]
                       if name in (x.get("schedules") or []))
+            had += sum(x["qty"] for x in coming if day_of[x["from"]] >= since and name in x["schedules"])
             now = sum(qty[j] for j in sold if rules[j] and name in rules[j]["schedules"] and qty[j] is not None)
             if had + now > cap + 1e-9:
                 until = min((d["day"] for d in counted if d["day"] >= since), default=today) + datetime.timedelta(days=days)
@@ -753,30 +863,12 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
 
     # 10 · a return gives back what its dispensing took, where its schedule says so (FR-K1-08): only a return that moves
     # stock back (a money-only credit note returns no medicine), and never twice for one dispensed quantity
-    given: dict = {}
-    for d in shop["dispensings"]:
-        if d["sale_ref"] != ctx["sale_ref"] and d["status"] in (RESERVED, RETURNED):
-            for x in d["lines"]:
-                if x["qty"] < 0 and x.get("from"):
-                    given[(x["from"], x.get("item"))] = given.get((x["from"], x.get("item")), 0.0) - x["qty"]
-    for i in back if ctx.get("moves_stock", True) else ():
-        r = rules[i]
-        if not r or not r["gives_back"]:
-            continue
-        left = -qty[i]
-        for d in shop["returned_from"]:
-            for x in d["lines"]:
-                if x.get("item") == lines[i]["item"] and x["qty"] > 0 and left > 1e-9:
-                    take = min(left, x["qty"] - given.get((d["name"], x["item"]), 0.0))
-                    if take <= 1e-9:
-                        continue
-                    record_lines.append({"item": x["item"], "qty": -take, "rx": x.get("rx", ""),
-                                         "schedules": x.get("schedules") or [], "from": d["name"]})
-                    given[(d["name"], x["item"])] = given.get((d["name"], x["item"]), 0.0) + take
-                    left -= take
+    if back and ctx.get("moves_stock", True):
+        record_lines += given_back([(lines[i]["item"], -qty[i] if qty[i] is not None else None, rules[i]) for i in back],
+                                   shop["returned_from"], _given(shop["dispensings"], (RESERVED, RETURNED), ctx["sale_ref"]))
 
     record = None
-    if record_lines:      # 0.1.3: what the prescriptions register prints of the dispensing, beside its lines
+    if record_lines or instead_of:      # 1.4.1: a change that leaves no such medicine still replaces the order. 0.1.3: what the prescriptions register prints of the dispensing, beside its lines
         used = [x for x in found if any(ln.get("rx") == x["name"] for ln in record_lines)]
         dose = []
         for ln in record_lines:          # the dose: the prescriber's own directions, never the sale's or the item's
@@ -788,6 +880,10 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         record = {"lines": record_lines, "fingerprints": fps,
                   "prescriber": plain("; ".join(dict.fromkeys(x["prescriber"] for x in used if x["prescriber"])), 1000),
                   "directions": plain("; ".join(dict.fromkeys(dose)), 4000)}
+        if ctx.get("changes"):      # 1.4.1: once this change is saved, the order's earlier dispensings are released
+            record.update(order=ctx["changes"], instead_of=sorted(instead_of))
+        if swapped:       # 1.4.1: where the goods coming back were dispensed, for their return and for this sale asked again
+            record.update(swap_of=ctx.get("swap_of") or own["swap_of"], swap_from=sorted(swapped))
         if sent:          # 0.1.5: the sale a pharmacist sent here, whose reservation this one takes over
             record.update(sent=sent, by_sender=by_sender)
     if fill and on_desk:

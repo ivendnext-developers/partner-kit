@@ -28,7 +28,7 @@ sys.path[:0] = [str(HERE.parent), str(HERE.parent / "service"), str(HERE)]
 import app  # noqa: E402
 import coupons  # noqa: E402
 import shops  # noqa: E402
-from test_rules import RECORDS, context, refused  # noqa: E402
+from test_rules import RECORDS, context, order, refused  # noqa: E402
 
 CHECK = "check-secret-1"
 ONE = {"IVN_CHECK_SECRET": CHECK, "IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}
@@ -74,6 +74,11 @@ class Api:
         customer = next(f[2] for f in filters if f[0] == "customer")
         return self.sales_by.get(url, {}).get((doctype, customer), 0)
 
+    def oldest(self, url, key, doctype, fields, filters, limit):
+        self.calls.append(("oldest", url, key, doctype, fields, filters, limit))
+        self._gate()
+        return getattr(self, "oldest_by", {}).get(doctype, [])
+
 
 class Clock:
     def __init__(self):
@@ -114,6 +119,24 @@ class OneShop(unittest.TestCase):
         self.api.sales_by = {"https://shop.example": {("POS Invoice", "CUST-1"): 1}}
         self.assertEqual(self.check(context(["WELCOME10"]))[1]["verdict"], "refuse")
         self.assertEqual(sorted(c[3] for c in self.api.calls if c[0] == "count"), ["POS Invoice", "Sales Invoice"])
+
+    def test_a_changed_first_order_keeps_its_coupon_and_the_oldest_sales_are_read_in_place_of_the_count(self):
+        """1.2.6, from release 27.1.0: the till names the order that the change replaces."""
+        ctx = dict(context(["WELCOME10"]), changes_order="INV-2")
+        self.api.oldest_by = {"POS Invoice": [order("INV-1"), order("INV-2", "INV-1")]}
+        self.assertEqual(self.check(ctx), (200, {"verdict": "allow"}))
+        reads = {c[3]: c[4:] for c in self.api.calls if c[0] == "oldest"}
+        self.assertEqual(sorted(reads), ["POS Invoice", "Sales Invoice"])
+        self.assertEqual(reads["POS Invoice"], (["name", "creation", "transaction_mode", "custom_pos_recall_reference"], [
+            ["customer", "=", "CUST-1"], ["docstatus", "=", 1], ["is_return", "=", 0]], app.OLDEST))
+        self.assertEqual(reads["Sales Invoice"][0], ["name", "creation"])
+        self.assertFalse([c for c in self.api.calls if c[0] == "count"])
+        refused(self, self.check(dict(ctx, changes_order="INV-9"))[1], coupons.NEW_CUSTOMER, "WELCOME10")
+
+    def test_a_till_before_the_release_is_counted_as_before(self):
+        self.api.sales_by = {"https://shop.example": {("POS Invoice", "CUST-1"): 1}}
+        self.assertEqual(self.check(context(["WELCOME10"]))[1]["verdict"], "refuse")
+        self.assertFalse([c for c in self.api.calls if c[0] == "oldest"])
 
     def test_a_capped_coupon_is_refused_over_the_wire_and_reads_no_count(self):
         self.api.rules_by = {"https://shop.example": RECORDS + [
@@ -284,6 +307,8 @@ class ShopApi(unittest.TestCase):
                     return
                 else:
                     code, body = {"/api/resource/PP%20CPN%20Rule": (200, {"data": RECORDS}),
+                                  "/api/resource/POS%20Invoice": (200, {"data": [{"name": "INV-1"}]}),
+                                  "/api/resource/Sales%20Invoice": (200, {"data": [{"creation": "x"}]}),
                                   "/api/resource/Gone%20Rule": (404, {"exc_type": "DoesNotExistError"}),
                                   "/api/resource/Locked%20Rule": (401, {"exc_type": "AuthenticationError"}),
                                   "/api/resource/Broken%20Rule": (500, {"exc_type": "x"})}[path]
@@ -313,6 +338,14 @@ class ShopApi(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
+
+    def test_the_oldest_sales_are_asked_for_oldest_first(self):
+        api = app.ShopApi()
+        self.assertEqual(api.oldest(self.url, "k:s", "POS Invoice", ["name"], [["customer", "=", "C"]], 50), [{"name": "INV-1"}])
+        args = dict(urllib.parse.parse_qsl(self.seen[-1][0].split("?", 1)[1]))
+        self.assertEqual((args["order_by"], args["limit_page_length"], json.loads(args["filters"])), ("creation asc", "50", [["customer", "=", "C"]]))
+        with self.assertRaises(app.ShopUnreadable):
+            api.oldest(self.url, "k:s", "Sales Invoice", ["name"], [], 1)
 
     def test_reads_every_switched_on_rule_with_the_token(self):
         self.assertEqual(self.api.rules(self.url, "k:s", "PP CPN"), RECORDS)

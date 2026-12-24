@@ -50,6 +50,11 @@ ivn try
 
 ## Versions
 
+### 1.2.6
+
+- **A new customer can change their first order and keep the coupon, from release 27.1.0.** *First purchase only* counted the customer's own order as an earlier purchase, so any change to it was refused. The till now names the order that a change replaces (`changes_order`). The check then reads the customer's oldest sales: the order must be their first, whatever they bought since. A change to a second order is refused as before.
+- A site on release 26.12.0 is answered as before. The service alone changed: in a copy, take `coupons.py` and `service/app.py` again.
+
 ### 1.2.5
 
 - The manifest marks its event feed `"reads_events": false`. This app reads its records itself and follows the feed only to get its user. So the package's connection test, which `ivn try` and the hosting dashboard read, reports the feed as *Passed* on POS build 2.1.0.728 or later. No logic changed.

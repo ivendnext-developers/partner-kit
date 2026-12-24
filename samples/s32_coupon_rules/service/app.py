@@ -12,7 +12,9 @@ The call is checked with the secret the install made for the check, ``<app>:sub:
 allowed at once, without reading the shop. Otherwise the shop's switched-on rule records (``<prefix> Rule``, every one) are
 read with the app's integration key and kept one minute (``RULES_TTL``); a first-purchase rule then counts the customer's
 submitted sales in the shop, live, through the shop's own ``ivendnext_mpos.api.v1.get_count`` (POS Invoices and Sales
-Invoices made outside the till, both at once; neither a return). The service writes nothing to the shop.
+Invoices made outside the till, both at once; neither a return). For a changed order (``changes_order``, from release
+27.1.0) it reads the customer's oldest sales instead, to see whether that order was their first. The service writes nothing
+to the shop.
 
 When the shop cannot be read, or has not handed over its integration user's key yet, the service answers 503 and the till
 applies the subscription's down answer (``allow_and_flag`` in this manifest: the sale goes on and is flagged). When the
@@ -67,6 +69,7 @@ KEY_REFUSED = "Coupon rules cannot read your site: it refused the app's user. Re
 # (a consolidated Sales Invoice is the till's sales a second time, so it is left out, as the till's own customer history does)
 SALES = (("POS Invoice", [["docstatus", "=", 1], ["is_return", "=", 0]]),
          ("Sales Invoice", [["docstatus", "=", 1], ["is_return", "=", 0], ["is_consolidated", "=", 0]]))
+OLDEST = 50     # a customer's oldest till sales read when an order is changed: its versions are among them when it was the first
 
 
 class ShopUnreadable(Exception):
@@ -115,6 +118,17 @@ class ShopApi:
         return n
 
 
+    def oldest(self, url: str, key: str, doctype: str, fields: list, filters: list, limit: int) -> list:
+        """The oldest matching records, the oldest first."""
+        out = self._get(url, key, "/api/resource/" + urllib.parse.quote(doctype),
+                        {"fields": json.dumps(fields), "filters": json.dumps(filters), "order_by": "creation asc",
+                         "limit_page_length": limit})
+        rows = out.get("data") if isinstance(out, dict) else None
+        if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get("name"), str) for r in rows):
+            raise ShopUnreadable("the sales are not a list of records")
+        return rows
+
+
 class Service:
     def __init__(self, conf: dict, store=None, api=None, clock=time.monotonic):
         self.prefix = (conf.get("CPN_PREFIX") or "PP CPN").strip()
@@ -153,13 +167,24 @@ class Service:
         return rules
 
     def prior_sales(self, shop: dict):
-        """``customer → how many sales``, live: the till's and the back office's, counted at the same time (each read has
-        its own timeout, so two in a row could outrun the check's 3 s). An error is raised in the ledgers' order: the
-        till's first, so a till read that times out answers 503 even when the back office refused the key."""
-        def count(customer: str) -> int:
+        """``customer, the order a change replaces → how many sales``, live: the till's and the back office's, counted at the
+        same time (each read has its own timeout, so two in a row could outrun the check's 3 s). An error is raised in the
+        ledgers' order: the till's first, so a till read that times out answers 503 even when the back office refused the
+        key. When an order is changed, the oldest sales are read in the same way, and the answer is 0 or 1
+        (``coupons.bought_before``)."""
+        def read(one):
             with ThreadPoolExecutor(max_workers=len(SALES)) as pool:
-                return sum(pool.map(lambda s: self.api.count(shop["url"], shop["key"], s[0], [["customer", "=", customer]] + s[1]),
-                                    SALES))
+                return list(pool.map(one, SALES))
+
+        def count(customer: str, order: str = "") -> int:
+            mine = [["customer", "=", customer]]
+            if not order:
+                return sum(read(lambda s: self.api.count(shop["url"], shop["key"], s[0], mine + s[1])))
+            till, office = read(lambda s: self.api.oldest(
+                shop["url"], shop["key"], s[0],
+                ["name", "creation"] + (["transaction_mode", "custom_pos_recall_reference"] if s[0] == "POS Invoice" else []),
+                mine + s[1], OLDEST if s[0] == "POS Invoice" else 1))
+            return int(coupons.bought_before(till, office, order))
         return count
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
