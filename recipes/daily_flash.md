@@ -8,11 +8,11 @@ A daily flash report shows yesterday's sales against the target and against last
 - a hosted service that runs on a schedule;
 - the sums that the record API works out;
 - a report run through `run_report`;
-- a manifest (a file of data, not code, that adds record types and settings to the retailer's iVendNext) with the app's two record types, six tables inside the flash, a workflow, a save rule, a print format, one notification and one report.
+- a manifest (a file of data, not code, that adds record types and settings to the retailer's iVendNext) with the app's four record types, six tables inside the flash, a workflow, a save rule, a print format, one notification and one report.
 
 It adds nothing to the till.
 
-**Who meets it:** finance every morning (it reads, and approves); management every morning (it receives the mail); whoever sets the targets, once a month or a year.
+**Who meets it:** finance every morning (it reads, and approves); management every morning (it receives the mail); whoever sets the targets, once a month or a year; a store or area manager each week, where the doors are counted.
 
 **Who needs a licence** for *Daily flash report*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
@@ -56,6 +56,34 @@ Import the targets with Desk's **Data Import** (*Insert new records*), one row f
 
 A store with no target shows no share of a target in the mail and the print (its form shows 0). The flash works out the share from the stores that have a target. In a retailer's first year on iVendNext, the same row may carry *Last year's sales before tax* from the old system. The flash uses that figure where iVendNext has no sales for that store on last year's weekday.
 
+## Store visitors
+
+A store sold less this week. Were there fewer visitors, or did fewer of them buy? *PP FLS Store Visitors* is one record for each store and day: the visitors by hour, how many **bought**, the **share who bought**, and the share over the **last seven days**. The flash itself is not touched: finance approves it, and a door counter should not hold it up.
+
+The counter's system writes a day in one call, with the API key of a user that has the role *PP FLS Visitor Counter* and no other:
+
+```text
+POST /api/resource/PP FLS Store Visitors
+{"store": "Harbour Mall - AR", "day": "2026-12-22", "hours": [{"hour": 9, "visitors": 41}, {"hour": 10, "visitors": 63}]}
+```
+
+- `store` is the warehouse the store's tills sell from. An `hour` is 0 to 23, on the store's own clock: 9 is 09:00 to 09:59.
+- **A second call for the same day is refused** (409). To correct a day, or to send it hour by hour, change the same record: `PUT /api/resource/PP FLS Store Visitors/<store>-<day>` **with all the day's hours each time**, because the new hours take the place of the old.
+- **A store with two doors sends one total for each hour.** An hour that is there twice is not added up.
+- Send only what was counted: an hour left out is left out of the share, sales and all.
+
+With no link, load the counter's file with **Data Import** (*Insert New Records*): the columns *Store*, *Day*, *Hour (Hours)* and *Visitors (Hours)*, one row for each hour, with the store and the day on the first row of each day alone.
+
+Within the hour the pass fills in the rest. **Who bought** is counted when the visitor was in the store: a sale, or an order on the day it is placed. The flash counts an order when it is billed, which is right for money and wrong for a visit.
+
+A manager reads the list with *PP FLS Visitor Reader*. A User Permission for their store, applied to *PP FLS Store Visitors*, keeps them to it. That role is not the flash's: *PP FLS Reader* is the flash's mailing list, for the whole company.
+
+## Sales against target
+
+*PP FLS Period* adds up the flashes: each store's sales so far, its target so far and the share, the target of the whole period and what is still to sell. The app makes each month's record once the month has a flash and a target. For a season, make a record with its name and two dates.
+
+The figures are the flashes' own, up to yesterday, so they agree with what finance approved. The share compares the sales of the days that had a target with those targets, and a store with no target shows none.
+
 ## Limits
 
 - **Last year** is the same weekday 52 weeks back. A different retail calendar is a partner's version.
@@ -72,5 +100,7 @@ A store with no target shows no share of a target in the mail and the print (its
 - **The engine's report:** `POST /api/method/ivendnext_mpos.api.v1.run_report` with `report_name` *Tender Collection Report* and `filters` `{"report_by": "POS", "from_date", "to_date", …}` (every filter sent, blank as `""`). The report refuses a user that lacks a look-up on a filter's record type (417), so the app's role has *Select* on Mode of Payment and User. See [reports](shop_reports.md).
 - **The closed-till check** reads POS Opening Entry (with `custom_shift_start_on_terminal`, the till day's terminal, which a suspend or a closing leaves in place) and POS Closing Entry: a till that never closed has no closing, and a closing's merge leaves its till day *Open* until it works, so a closing still *Queued* or *Failed*, of any day, is read first.
 - **One sale a row, counted:** `GET /api/resource/POS Invoice` with `fields` `pos_profile as till`, `custom_pos_terminal as terminal`, `owner as cashier`, `customer`, `posting_time`, `is_return` and the sums' own filters, no `group_by`. The cash customers are a store's `custom_cash_customer` and the `customer` of each POS Profile of that store; a till is the sale's `custom_pos_terminal`, else its POS Profile; an hour is on the store's own clock (`custom_mpos_time_zone`, else the site's); read with `fields` `["*"]` on Warehouse: naming a field a site's record type lacks is refused with 417, the wildcard never is. The service writes only counts.
+- **Which counts to work out:** the pass lists the records whose `modified_by` is not its own user (`GET /api/method/ivendnext_mpos.api.v1.get_logged_user`), the oldest first, and the last four days' again. Each save sends the record's `modified`: a count that arrived meanwhile is refused with 417 (`TimestampMismatchError`) and taken by the next pass.
+- **A percentage that may be empty is text.** Desk shows an empty number as 0, and a day nobody has read yet is not 0%.
 - **The change given:** since release 26.12.0 the report counts cash less the change, so take nothing off yourself.
-- **What it sends outside:** nothing to anyone else. The service reads the site as the app's user: totals, and each till sale's till, cashier, customer and time, which it only counts. It writes only the app's flash. The mail goes from the retailer's site to the retailer's people.
+- **What it sends outside:** nothing to anyone else. The service reads the site as the app's user: totals, and each till sale's till, cashier, customer and time, which it only counts. It writes only the app's own records. The mail goes from the retailer's site to the retailer's people.

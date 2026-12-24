@@ -7,7 +7,9 @@
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
     a schedule ``pass`` (every hour): for each connected retailer, makes yesterday's report (the site's own day) for each
     company that sold, and works out again every report of the last four days still in Draft, so a till closed late is in
-    by the morning. An unchanged report is not written again.
+    by the morning. An unchanged report is not written again. Then (0.4) *Store visitors*: who bought, beside each door
+    count someone sent or changed, and the last four days' again (``visits.py``); and *Sales against target*: the month and
+    each season someone made, added up from the flashes (``periods.py``). A site not yet updated has neither record type.
 
 A work-out reads, with the app's own integration user's key (that user's rights, never the pressing user's), side by
 side: the company's tills (POS Profile) and stores (Warehouse) and its currency; the record API's own sums of the day's
@@ -57,8 +59,10 @@ sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the t
 import fls  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
+import periods  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
+import visits  # noqa: E402
 
 SUB = "work"                         # the manifest's extension_subscriptions[].key
 BUDGET_S = 7.0                       # the whole press; the retailer waits 10 seconds at most, a cold start first
@@ -68,6 +72,15 @@ SAVE_FROM = 1.0                      # seconds the save needs left: less, and no
 PASS_READ_S = 30.0                   # one read in the scheduled pass, where nobody waits
 READERS = 8                          # reads at once
 RECENT_DAYS = 4                      # the pass works out again the flashes still in Draft of the last four days (a long weekend)
+VISITS_S = 120.0                     # a pass's time for one site's door counts: a long file is finished by the next ones
+BATCH = 200                          # door counts worked out at once
+PERIOD_DAYS = 35                     # a month or season is worked out for this long after it ends (a flash reopened late)
+CHUNK_BYTES = 2000                   # an ``in`` list's share of a request line: a customer's site refuses one over 4,094
+ME = "ivendnext_mpos.api.v1.get_logged_user"
+STALE = "TimestampMismatchError"     # the record was saved after the service read it: the next pass takes it
+BOUGHT_FIELDS = ["name", "pos_profile as till", "posting_date as day", "posting_time as time", "transaction_mode as mode",
+                 "custom_pos_recall_reference as before"]       # what an order replaces, or the quotation it came from
+VISIT_FIELDS = ["name", "store", "day", *visits.FILLED, "modified", "modified_by"]
 ZONE_KEEP_S = 3600
 NOT_SOLD = ["transaction_mode", "not in", list(fls.NOT_SOLD)]
 INVOICED = [["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]]   # the invoices that are sales of their own: one a till's day close
@@ -89,6 +102,7 @@ NOT_SET_UP = ("The daily flash is not set up yet: no key from this site has reac
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
 REFUSED = ("The daily flash may not read the day's sales, tills or report, or write the flash. Ask whoever looks after "
            "iVendNext to check the app's user and its role.")
+NOT_UPDATED = "not updated yet"      # a site on a version before 0.4 has no such record type, and refuses it (403)
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
 REPORT_REFUSED = ("The daily flash could not run {0}: check that the app's role is on it (the install adds it; see Role "
@@ -165,8 +179,11 @@ class Tenant:
     def doc(self, doctype: str, name: str, timeout: float | None = None) -> dict:
         return self._data("GET", f"{doctype}/{name}", timeout=timeout)
 
-    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None, group_by: str = "") -> list:
-        query = {"fields": fields, "filters": filters, "limit_page_length": 0}
+    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None, group_by: str = "",
+             order_by: str = "", limit: int = 0) -> list:
+        query = {"fields": fields, "filters": filters, "limit_page_length": limit}
+        if order_by:
+            query["order_by"] = order_by
         if group_by:
             query["group_by"] = group_by
         return [r for r in self._data("GET", doctype, query=query, kind=list, timeout=timeout) if isinstance(r, dict)]
@@ -176,6 +193,10 @@ class Tenant:
 
     def update(self, doctype: str, name: str, body: dict, timeout: float | None = None) -> dict:
         return self._data("PUT", f"{doctype}/{name}", body, timeout=timeout)
+
+    def me(self, timeout: float | None = None) -> str:
+        """The user this door signs in as."""
+        return self._open("GET", f"{self.base}/api/method/{ME}", ME, None, "application/json", timeout).get("message") or ""
 
     def report(self, name: str, filters: dict, timeout: float | None = None) -> dict:
         """``run_report``: the report's columns and rows, as the integration user reads them."""
@@ -187,6 +208,19 @@ class Tenant:
             if e.code in (403, 417):
                 raise ReportRefused(name, e.code) from None
             raise
+
+
+def chunks(names) -> list:
+    """The names in lists whose ``in`` filter, as the address carries it, stays within ``CHUNK_BYTES`` (S93's)."""
+    out, size = [], CHUNK_BYTES
+    for n in sorted(names):
+        w = len(urllib.parse.quote_plus(json.dumps(n))) + 4
+        if size + w > CHUNK_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(n)
+        size += w
+    return out
 
 
 def tenant_of(url: str, key: str) -> Tenant:
@@ -433,7 +467,167 @@ class Service:
             except TenantError as e:
                 out["failed"] += 1
                 print(json.dumps({"pass_failed": site, "report": r.get("name"), "error": str(e)}), flush=True)
+        for what, work in (("visits", self.pass_visits), ("periods", self.pass_periods)):     # never in the flash's way
+            try:
+                out[what] = work(door, site, today, t)
+            except TenantError as e:
+                out[what] = NOT_UPDATED if e.code in (403, 404) else f"failed: {e}"
         return out
+
+    # ---- store visitors (0.4) --------------------------------------------------------------------------------------
+
+    def pass_visits(self, door, site: str, today: datetime.date, t: Clock) -> dict:
+        """The door counts someone sent or changed since the app last saved them, the oldest first, and every one of the last four
+        days again, for the sales that came late. What is left when the time is up is the next pass's."""
+        end = self.clock() + VISITS_S
+        since, me = today - datetime.timedelta(days=RECENT_DAYS), door.me(t.left())
+        fresh = [["modified_by", "!=", me], ["day", "<", since.isoformat()]]
+        out = {"written": 0, "left": 0}
+        recent = door.rows(fls.VISITORS, VISIT_FIELDS, [["day", ">=", since.isoformat()]], timeout=t.left())
+        for i in range(0, len(recent), BATCH):
+            out["written"] += self.count_visits(door, site, me, recent[i:i + BATCH], today, t)
+        seen: set = set()
+        while self.clock() < end:
+            batch = door.rows(fls.VISITORS, VISIT_FIELDS, fresh, timeout=t.left(), order_by="day asc", limit=BATCH)
+            if not batch or {r["name"] for r in batch} <= seen:        # nothing new, or none of them could be saved
+                break
+            seen |= {r["name"] for r in batch}
+            out["written"] += self.count_visits(door, site, me, batch, today, t)
+        else:
+            out["left"] = 1
+        return out
+
+    def count_visits(self, door, site: str, me: str, batch: list, today: datetime.date, t: Clock) -> int:
+        """Who bought on these records' days, and each one's last seven days, with those of the six days after it. How many were
+        written. A save that someone else's save came before is left for the next pass."""
+        recs = {r["name"]: r for r in batch if visits.day_of(r.get("day"))}
+        for r in recs.values():
+            r.update(hours=[], at=visits.day_of(r["day"]))
+        if not recs:
+            return 0
+        for r in self.named(door, fls.VISITORS, ["name", "hours.name as row", "hours.hour as hour", "hours.visitors as visitors",
+                                                 "hours.bought as bought", "hours.share as share", "hours.idx as idx"], recs, t):
+            if r.get("row"):
+                recs[r["name"]]["hours"].append({**r, "name": r["row"]})
+        for r in recs.values():
+            r["hours"].sort(key=lambda h: fls._num(h.get("idx")))
+        stores = {r["store"] for r in recs.values()}
+        profiles = {p["name"]: p["warehouse"] for p in door.rows("POS Profile", ["name", "warehouse"], [], timeout=t.left())
+                    if p.get("warehouse") in stores}
+        sold = self.who_bought(door, site, [(r["store"], r["at"]) for r in recs.values()], stores, profiles, t)
+        new = {n: visits.figures(r["at"], today, r["hours"], sold.get((r["store"], r["at"]), {}), r["store"] in profiles.values())
+               for n, r in recs.items()}
+        first, last = min(r["at"] for r in recs.values()), max(r["at"] for r in recs.values())
+        near = datetime.timedelta(days=visits.WEEK - 1)
+        others = [r for r in self.named(door, fls.VISITORS, VISIT_FIELDS, stores, t, "store",
+                                        [["day", ">=", (first - near).isoformat()], ["day", "<=", (last + near).isoformat()]])
+                  if r["name"] not in recs]
+        days: dict = {}                     # {store: {day: (visitors, bought)}}: the days that are worked out
+        for r, f in [*((r, new[n]) for n, r in recs.items()), *((r, r) for r in others)]:
+            if f.get("share"):
+                days.setdefault(r["store"], {})[visits.day_of(r["day"])] = (int(fls._num(f["visitors"])), int(fls._num(f["bought"])))
+        moved = {(r["store"], r["at"] + datetime.timedelta(days=i)) for r in recs.values() for i in range(visits.WEEK)}
+        saves = []
+        for n, r in recs.items():
+            f = {**new[n], "week_share": visits.week_of(r["at"], days.get(r["store"], {}))}
+            if visits.changed(r, f) or r.get("modified_by") != me:
+                saves.append((n, {**f, "counted_at": self.site_now(door, site, t).strftime("%Y-%m-%d %H:%M:%S"), "modified": r["modified"]}))
+        for r in others:                    # a day whose last seven now read otherwise; one not worked out yet waits its turn
+            at = visits.day_of(r["day"])
+            week = visits.week_of(at, days.get(r["store"], {}))
+            if (r["store"], at) in moved and r.get("modified_by") == me and week != (r.get("week_share") or ""):
+                saves.append((r["name"], {"week_share": week, "modified": r["modified"]}))
+        return sum(self.together([lambda n=n, b=b: self.saved(door, n, b, t) for n, b in saves])) if saves else 0
+
+    @staticmethod
+    def saved(door, name: str, body: dict, t: Clock) -> int:
+        try:
+            door.update(fls.VISITORS, name, body, timeout=t.left())
+            return 1
+        except TenantError as e:
+            if e.kind != STALE and e.code != 404:       # saved or deleted meanwhile: the next pass looks again
+                raise
+            return 0
+
+    def named(self, door, doctype: str, fields: list, names, t: Clock, field: str = "name", more: list | None = None) -> list:
+        """The rows whose ``field`` is one of ``names``, read in lists a request line can carry."""
+        calls = [lambda c=c: door.rows(doctype, fields, [[field, "in", c], *(more or [])], timeout=t.left()) for c in chunks(names)]
+        return [r for part in self.together(calls) for r in part] if calls else []
+
+    def who_bought(self, door, site: str, asked: list, stores: set, profiles: dict, t: Clock) -> dict:
+        """``{(store, day): {hour: sales}}`` of the days ``asked``, on each store's own clock (``visits.by_hour``)."""
+        if not profiles:
+            return {}
+        held, zone = self.named(door, "Warehouse", ["*"], stores, t), self.zone(door, site, t)
+        days = sorted({x for s, d in asked for x in visits.site_days(d, fls.store_offsets(held, zone, d).get(s, 0))})
+        got = [r for d in days for r in self.named(
+            door, "POS Invoice", BOUGHT_FIELDS, profiles, t, "pos_profile",
+            [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", "=", d.isoformat()], ["base_net_total", "!=", 0],
+             ["transaction_mode", "not in", list(visits.NOT_BOUGHT)]])]
+        before = {r["before"] for r in got if r.get("mode") == visits.ORDER and r.get("before")}
+        orders = {r["name"] for r in self.named(door, "POS Invoice", ["name"], before, t, more=[["transaction_mode", "=", visits.ORDER]])}
+        return visits.by_hour(visits.bought_rows(got, orders), profiles, {d: fls.store_offsets(held, zone, d) for d in days})
+
+    # ---- a month's and a season's sales against their targets (0.4) ------------------------------------------------
+
+    def pass_periods(self, door, site: str, today: datetime.date, t: Clock) -> dict:
+        """The month of yesterday made for each company with a flash and a target in it, and every period worked out that ended
+        no more than ``PERIOD_DAYS`` days ago, or that someone made or changed since."""
+        yesterday, out = today - datetime.timedelta(days=1), {"made": 0, "written": 0}
+        me = door.me(t.left())
+        have = door.rows(fls.PERIOD, ["name", "company", "from_date", "to_date"], [
+            ["to_date", ">=", (yesterday - datetime.timedelta(days=PERIOD_DAYS)).isoformat()]], timeout=t.left())
+        have += door.rows(fls.PERIOD, ["name", "company", "from_date", "to_date"], [
+            ["to_date", "<", (yesterday - datetime.timedelta(days=PERIOD_DAYS)).isoformat()], ["modified_by", "!=", me]], timeout=t.left())
+        name, first, last = periods.month_of(yesterday)
+        within = [first.isoformat(), last.isoformat()]
+        sold = {r.get("company") for r in door.rows(fls.REPORT, ["company"], [["flash_date", "between", within]], timeout=t.left())}
+        there = {r["company"] for r in have if (str(r["from_date"])[:10], str(r["to_date"])[:10]) == tuple(within)}
+        for company in sorted(sold - there - {None}):
+            if self.targets_of(door, company, first, last, t):
+                try:
+                    have.append(door.insert(fls.PERIOD, {"period_name": name, "company": company, "from_date": within[0], "to_date": within[1]},
+                                            timeout=t.left()))
+                    out["made"] += 1
+                except TenantError as e:
+                    if e.code != 409:       # someone's own period has the month's name, with other dates: theirs stands
+                        raise
+        for r in have:
+            out["written"] += self.add_up(door, r["name"], yesterday, me, t)
+        return out
+
+    def targets_of(self, door, company: str, first: datetime.date, last: datetime.date, t: Clock) -> list:
+        """Every target of the company's stores from ``first`` to ``last``, added up by store."""
+        stores = {r["name"] for r in door.rows("Warehouse", ["name"], [["company", "=", company], ["is_group", "=", 0]], timeout=t.left())}
+        return [r for r in door.rows(fls.TARGET, ["store", "sum(amount) as amount"], [
+            ["target_date", "between", [first.isoformat(), last.isoformat()]]], timeout=t.left(), group_by="store") if r.get("store") in stores]
+
+    def add_up(self, door, name: str, yesterday: datetime.date, me: str, t: Clock) -> int:
+        """One period's figures, from its flashes' store lines; written when they changed or someone else saved it last."""
+        doc = door.doc(fls.PERIOD, name, timeout=t.left())
+        first, last, company = visits.day_of(doc.get("from_date")), visits.day_of(doc.get("to_date")), doc.get("company")
+        if not (first and last and company):
+            return 0
+        line = lambda f: f"`tab{fls.STORE_LINE}`.{f}"          # noqa: E731
+        so_far = [["company", "=", company], ["flash_date", "between", [first.isoformat(), min(last, yesterday).isoformat()]]]
+        held, sold, on_target = ([], [], []) if min(last, yesterday) < first else self.together([
+            lambda: door.rows(fls.REPORT, ["name"], so_far, timeout=t.left()),
+            lambda: door.rows(fls.REPORT, [f"{line('store')} as store", f"sum({line('sales')}) as sales", f"sum({line('target')}) as target"],
+                              [*so_far, [fls.STORE_LINE, "store", "is", "set"]], timeout=t.left(), group_by=line("store")),
+            lambda: door.rows(fls.REPORT, [f"{line('store')} as store", f"sum({line('sales')}) as sales"],
+                              [*so_far, [fls.STORE_LINE, "target", ">", 0]], timeout=t.left(), group_by=line("store"))])
+        whole = self.targets_of(door, company, first, last, t) if last >= first else []
+        new = periods.figures(doc.get("period_name") or name, first, last, yesterday,
+                              (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held))
+        if not periods.changed(doc, new) and doc.get("modified_by") == me:
+            return 0
+        try:
+            door.update(fls.PERIOD, name, {**new, "modified": doc.get("modified")}, timeout=t.left())
+        except TenantError as e:
+            if e.kind != STALE:
+                raise
+            return 0
+        return 1
 
     def pass_all(self, seconds: float = 900) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
