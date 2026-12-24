@@ -12,7 +12,7 @@ first territory with a Serving store, and on to the first that says *Ship from* 
 ``need_of``, ``by_distance`` and ``choose`` pick the nearest store that holds every line, when *Ship from* asks for it;
 ``plan`` decides what changes on the order (the header's warehouse and every
 line's, as Desk's own Set Source Warehouse does, and the new store's tax rows, version 1.3.0); ``fee_of``, ``with_fee`` and
-``fee_words`` put the district's delivery fee on it (version 1.5.0); ``sent`` and ``already`` build the reply in the extension point's closed vocabulary
+``fee_words`` put the district's delivery fee on it (version 1.5.0), and ``dressed`` its sales tax (version 1.6.0); ``sent`` and ``already`` build the reply in the extension point's closed vocabulary
 (a ``message``, and ``refresh`` once the order changed). ⛔ The answer never writes anything: the service writes the
 order itself, with its own API key and its own rights, BEFORE it answers.
 """
@@ -28,17 +28,20 @@ import time
 FIELD = "pp_cco_store"   # the Serving store on Territory: the manifest's own field
 FROM = "pp_cco_from"     # Ship from on Territory (1.2.0): blank takes the territory above; none above is OWN
 FEE = "pp_cco_fee"       # Delivery fee rule on Territory (1.5.0): blank takes the territory above
+TAX = "pp_cco_fee_tax"   # Tax on the delivery fee on Territory (1.6.0): blank takes the territory above; none above, the app adds none
 OWN = "Its own store"                         # 1.0's routing: the territory's Serving store, stock or not
 NEAREST = "The nearest store with the stock"  # the territory's store if it holds every line, else the nearest that does
 SKEW_S = 300             # a request stamped further than this from our clock is refused (a replay window, not a clock)
+GOODS = "The same as the goods"               # each tax row of the goods gets a row of its own on the fee
+UNTAXED = "No tax"                            # no tax on the fee, whatever the retailer's own tax template says
 DEPTH = 12               # territories walked up at most: a tree deeper than this is not a district tree
 
 
 def use_prefix(prefix: str):
-    """The fields under another prefix: ``ivendnext_cco_store`` and its two neighbours for the App library's app."""
-    global FIELD, FROM, FEE
+    """The fields under another prefix: ``ivendnext_cco_store`` and its three neighbours for the App library's app."""
+    global FIELD, FROM, FEE, TAX
     base = prefix.lower().replace(" ", "_")
-    FIELD, FROM, FEE = base + "_store", base + "_from", base + "_fee"
+    FIELD, FROM, FEE, TAX = base + "_store", base + "_from", base + "_fee", base + "_fee_tax"
 
 
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
@@ -70,20 +73,21 @@ def order_of(body: dict) -> str:
 
 
 def walk(territory: str, read) -> tuple:
-    """(the store, the territory that names it, Ship from, Delivery fee rule) for ``territory``: its own Serving store, else the
-    nearest one above it; the walk goes on above the store until a territory says Ship from and one names a Delivery fee rule.
+    """(the store, the territory that names it, Ship from, Delivery fee rule, Tax on the delivery fee) for ``territory``: its own Serving
+    store, else the nearest one above it; the walk goes on above the store until each of the others is named too.
     (None, None, …) when no territory up the tree names a store, or the tree loops or runs deeper than ``DEPTH``. ``read(name)`` gives one territory as a dict, or ``{}`` when it is gone (the
-    walk ends there). A retailer not yet updated has neither field: every territory reads blank, and the answer is OWN and no rule."""
-    seen, name, store, named_by, how, fee = set(), territory, None, None, "", None
-    while name and name not in seen and len(seen) < DEPTH and not (store and how and fee):
+    walk ends there). A retailer not yet updated lacks the newer fields: every territory reads blank, and the answer is OWN, no rule and no tax."""
+    seen, name, store, named_by, how, fee, tax = set(), territory, None, None, "", None, ""
+    while name and name not in seen and len(seen) < DEPTH and not (store and how and fee and tax):
         seen.add(name)
         row = read(name) or {}
         if not store and row.get(FIELD):
             store, named_by = row[FIELD], name
         how = how or (row.get(FROM) if row.get(FROM) in (OWN, NEAREST) else "")
         fee = fee or row.get(FEE) or None
+        tax = tax or (row.get(TAX) if row.get(TAX) in (GOODS, UNTAXED) else "")
         name = row.get("parent_territory")
-    return store, named_by, how or OWN, fee
+    return store, named_by, how or OWN, fee, tax
 
 
 def _n(v) -> float:
@@ -192,9 +196,21 @@ def rates(line: dict) -> dict:
     return {a: float(v) for a, v in got.items() if isinstance(v, (int, float))} if isinstance(got, dict) else {}
 
 
+def on_row(rows: list, i: int) -> list:
+    """The tax rows worked out on row ``i`` alone (its place in ``rows``, from 0)."""
+    return [t for t in rows if t.get("charge_type") == "On Previous Row Amount" and _n(t.get("row_id")) == i + 1]
+
+
+def goods_rows(order: dict) -> list:
+    """The order's rows without those that tax a fixed charge: a tax on the delivery fee is no tax on the goods."""
+    rows = order.get("taxes") or []
+    fees = [t for i, c in enumerate(rows) if c.get("charge_type") == "Actual" for t in on_row(rows, i)]
+    return [t for t in rows if not any(t is f for f in fees)]
+
+
 def unpaid(order: dict) -> list:
     """The tax accounts that the order's lines are taxed on and that have no row on the order: tax nobody is charged."""
-    rows = {t.get("account_head") for t in order.get("taxes") or []}
+    rows = {t.get("account_head") for t in goods_rows(order)}
     out: list = []
     for ln in order.get("items") or []:
         out += [a for a, v in rates(ln).items() if v and a not in rows and a not in out]
@@ -219,16 +235,17 @@ def tax_rows(order: dict, lines: list) -> list | None:
     tax is copied from the rows of the accounts the lines are taxed on now, else from another percentage row; with none, the
     site's own default fills it.
     A rate typed on the old store's row would charge that store's tax for good: it goes to 0, the lines having their own
-    (a row of the chain's own tax table, ``taxes_and_charges``, is a tax of every store and stays). None: nothing to change,
+    (a goods' row of the chain's own tax table, ``taxes_and_charges``, is a tax of every store and stays; on the fee the old store's goes). None: nothing to change,
     or the order was already short of a row that nobody's form added: it is not for this app to charge tax on it."""
-    rows = order.get("taxes") or []
+    rows, goods = order.get("taxes") or [], goods_rows(order)
     was, now = {a for ln in order.get("items") or [] for a in rates(ln)}, {a for ln in lines for a in rates(ln)}
-    mine = [t for t in rows if by_the_form(t) or t.get("account_head") in was] or [
-        t for t in rows if t.get("charge_type") == "On Net Total"]
+    mine = [t for t in goods if by_the_form(t) or t.get("account_head") in was] or [
+        t for t in goods if t.get("charge_type") == "On Net Total"]
     if unpaid(order) and not lost(order):
         return None
-    old = [t for t in rows if _n(t.get("rate")) and t.get("account_head") in was - now and not order.get("taxes_and_charges")]
-    have, new = {t.get("account_head") for t in rows}, []
+    old = [t for t in rows if _n(t.get("rate")) and t.get("account_head") in was - now and (
+        not order.get("taxes_and_charges") or not any(t is g for g in goods))]
+    have, new = {t.get("account_head") for t in goods}, []
     for ln in lines:
         for account in rates(ln):
             if account not in have:
@@ -241,7 +258,7 @@ def tax_rows(order: dict, lines: list) -> list | None:
 
 def taxed(order: dict, line: dict) -> bool:
     """The line is charged tax today: its template has a rate on an account the order has a row for."""
-    rows = {t.get("account_head") for t in order.get("taxes") or []}
+    rows = {t.get("account_head") for t in goods_rows(order)}
     return any(v and a in rows for a, v in rates(line).items())
 
 
@@ -278,6 +295,11 @@ def plan(order: dict, store: str, tax: dict | None = None) -> dict:
 # corrects it. A rule left on the order is copied to each delivery note and invoice and charged there again in full, so an order
 # delivered in two parts would be billed twice; the row alone is shared between them. So the press leaves the rule on for one save,
 # then takes it off: the row stays. The app works no amount out.
+#
+# Its sales tax (1.6.0). A fixed row is not a line, so no tax row *On Net Total* reaches it; Desk's one place to tax it is a tax template that
+# Desk itself hides. Where the district says *The same as the goods*, the app gives each tax row of the goods a second one, on the same account,
+# worked out on the fee's row. iVendNext shares a fixed charge between the lines by their value and takes each line's own rate on its share, so
+# the fee is taxed as the goods beside it are: on the order, on each part's invoice and on a return. No tax template is made or read.
 RULE = ["name", "label", "disabled", "shipping_rule_type", "company", "account", "cost_center", "calculate_based_on", "shipping_amount"]
 
 
@@ -315,7 +337,7 @@ def fee_of(order: dict, named: str | None, rules: dict) -> dict:
 
 def refused(fee: dict) -> dict:
     """``fee`` when the site would not save the order with its rule: the order goes without it."""
-    return {"why": "refused", "rule": fee["rule"]}
+    return {"why": "refused", "rule": fee["rule"], "tax": fee.get("tax")}
 
 
 def charges(order: dict, account: str | None = None) -> list:
@@ -323,20 +345,75 @@ def charges(order: dict, account: str | None = None) -> list:
     return [t for t in order.get("taxes") or [] if t.get("charge_type") == "Actual" and account in (None, t.get("account_head"))]
 
 
+def rate_of(row: dict, lines: list) -> float:
+    """The rate for a goods' tax row's twin on the fee: the one rate of every line; else the row's own. iVendNext takes a line's own
+    rate wherever it has one, so this moves no tax: a percentage off the order's grand total is spread by it, to the cent."""
+    got = {rates(ln).get(row.get("account_head")) for ln in lines}
+    return got.pop() if len(got) == 1 and None not in got else _n(row.get("rate"))
+
+
+def dressed(rows: list, lines: list, fee: dict) -> list:
+    """``rows`` with the fee's row named after its rule and taxed as its district says (``fee["tax"]``); the same list when nothing changes.
+    The app's own tax rows on the fee are known by their name, the fee's and the goods' row's together: each press writes them anew. A row
+    that the retailer's own tax template put on the fee stays, and with a rate of its own it is the fee's tax: none is added. *No tax* takes
+    every row worked out on the fee alone off it; blank takes the app's own off (the district was corrected) and adds none."""
+    rule, says, fixed = fee["row"], fee.get("tax"), [t for t in rows if t.get("charge_type") == "Actual" and t.get("account_head") == fee["row"].get("account")]
+    ours = [t for t in fixed if rule.get("cost_center") in (None, "", t.get("cost_center"))]
+    one = not fixed or len(fixed) == len(ours) == 1         # with two charges on the account nobody can say which is the fee: neither is named nor taxed
+    if ours:                    # the site fills the last of them
+        row = ours[-1]
+        at, was = next(i for i, t in enumerate(rows) if t is row), row.get("description")
+        called = rule.get("label") if len(fixed) == 1 else was
+    else:                       # the site would add the row itself: its tax needs it in the same write
+        row, at, was, called = {"charge_type": "Actual", "account_head": rule.get("account"), "cost_center": rule.get("cost_center"), "description": rule.get("label"),
+                                "rate": 0, "tax_amount": 0, "included_in_print_rate": 0}, len(rows), None, rule.get("label")
+    goods = [g for g in goods_rows({"taxes": rows}) if g.get("charge_type") == "On Net Total"]
+
+    def name(of, g):
+        return f"{of}: {g.get('description') or g.get('account_head')}"
+    mine = [t for i, c in enumerate(rows) if any(c is f for f in fixed) for t in on_row(rows, i)
+            if (t.get("account_head"), t.get("description")) in [(g.get("account_head"), name(c.get("description"), g)) for g in goods]
+            or not goods and str(t.get("description") or "").startswith(f"{c.get('description')}: ")]       # every goods' row gone: a customer who pays no tax
+    theirs = [t for t in on_row(rows, at) if not any(t is m for m in mine)]
+    own = any(_n(t.get("rate")) for t in theirs) or any(t.get("charge_type") == "On Previous Row Total" and _n(t.get("row_id")) > at for t in rows)
+    new, spare = [], list(mine)
+    for g in goods if says == GOODS and one and not own else []:
+        account = g.get("account_head")
+        if account not in [t.get("account_head") for t in theirs] and (_n(g.get("rate")) or any(rates(ln).get(account) for ln in lines)):
+            old = next((t for t in spare if t.get("account_head") == account), {})
+            spare = [t for t in spare if t is not old]
+            new.append({**old, "charge_type": "On Previous Row Amount", "account_head": account, "description": name(called, g), "rate": rate_of(g, lines),
+                        "cost_center": g.get("cost_center") or row.get("cost_center"), "included_in_print_rate": 0})
+    out = mine + (theirs if says == UNTAXED else [])
+    if not new and not out:
+        return [{**t, "description": called} if t is row else t for t in rows] if ours and called != was else rows
+    kept = [t for t in rows if t is not row and not any(t is o for o in out)]
+    spot = sum(any(t is k for k in kept) for t in rows[:at])
+    if new:                     # before any other fixed charge: Desk refuses a save when a deleted row moves the number that a tax row names
+        spot = min([spot, *(i for i, t in enumerate(kept) if t.get("charge_type") == "Actual")])
+    kept.insert(spot, row)
+    place = {i: next((j for j, k in enumerate(kept, 1) if k is t), i) for i, t in enumerate(rows, 1)}      # a row that names another by its number follows it
+    done = [{**t, "description": called} if t is row else {**t, "row_id": str(place.get(int(_n(t["row_id"])), t["row_id"]))} if t.get("row_id") else t for t in kept]
+    return [{**t, "idx": i} for i, t in enumerate(done + [{**t, "row_id": str(spot + 1)} for t in new], 1)]
+
+
+def taxes_on(order: dict, fees: list) -> float:
+    """The sales tax on these rows of the order, as the site worked it out."""
+    rows = order.get("taxes") or []
+    return round(sum(_n(t.get("tax_amount")) for i, c in enumerate(rows) if any(c is f for f in fees) for t in on_row(rows, i)), 3)
+
+
 def with_fee(body: dict, order: dict, fee: dict | None) -> dict:
     """``body`` (what the press writes, or nothing) with the fee's rule put on, or taken off when it may not be used. The one charge
     row that the rule will fill takes the rule's name when it has another (the district changed): the site changes its amount alone.
-    A rule with no cost center fills the row on the company's own."""
+    Its sales tax goes in the same write (``dressed``)."""
     if not fee or fee["why"] in ("none", "uncovered"):
         return body
     if fee["why"] in ("unused", "refused"):
         return {**body, "shipping_rule": ""} if order.get("shipping_rule") else body
-    row, out = fee["row"], {**body, "shipping_rule": fee["rule"]}
-    was = charges(order, row.get("account"))
-    if len(was) == 1 and row.get("cost_center") in (None, "", was[0].get("cost_center")) and was[0].get("description") != row.get("label"):
-        out["taxes"] = [{**t, "description": row.get("label")} if t.get("name") == was[0].get("name") and t.get("name") else t
-                        for t in body.get("taxes") or order["taxes"]]
-    return out
+    had = body.get("taxes") or order.get("taxes") or []
+    rows = dressed(had, body.get("items") or order.get("items") or [], fee)
+    return {**body, "shipping_rule": fee["rule"], **({"taxes": rows} if rows is not had else {})}
 
 
 def money(v) -> str:
@@ -351,6 +428,10 @@ def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> d
         return {}
     why, rule = fee["why"], fee.get("rule")
 
+    def it(rows):               # Desk refuses to save a tax row whose charge is gone
+        n = sum(len(on_row(saved["taxes"], i)) for i, c in enumerate(saved.get("taxes") or []) if any(c is t for t in rows))
+        return "it" if not n else "it and its tax row" + "s" * (n > 1)
+
     def named(rows):
         return " and ".join(f"{t.get('description') or t.get('account_head')} {money(t.get('tax_amount'))}" for t in rows)
     if why in ("set", "kept"):
@@ -359,28 +440,35 @@ def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> d
         if now:
             amount, before = sum(_n(t.get("tax_amount")) for t in now), sum(_n(t.get("tax_amount")) for t in was)
             other = [t for t in charges(saved) if t not in now and _n(t.get("tax_amount"))]
+            tax, tax_was = taxes_on(saved, now), taxes_on(order, was)
+            plus = f" plus {money(tax)} tax" if tax else ""
+            change = _n(saved.get("grand_total")) - _n(order.get("grand_total"))
             do = "" if off else "The delivery fee is on the order. Press Send to store once more before you submit it. "
             if len(now) > 1:
-                do += f"This order has two charges on the delivery fee's account: {named(now)}. Delete the one that is not the delivery fee. "
+                do += f"This order has two charges on the delivery fee's account: {named(now)}. Delete the one that is not the delivery fee{', then press Send to store again' if fee.get('tax') == GOODS else ''}. "
             if len(now) > 1:        # which of them is the fee, the agent must say: no amount is read out
                 said = ""
             elif why == "kept":
-                said = f"The fee of {rule}, which you chose, was kept: {money(amount)}. " + ("The next press sets the district's fee. " if fee["next"] and off else "")
+                said = f"The fee of {rule}, which you chose, was kept: {money(amount)}{plus}. " + ("The next press sets the district's fee. " if fee["next"] and off else "")
             elif before and amount != before:
-                said = f"Delivery fee is now {money(amount)} (was {money(before)}). "
+                said = f"Delivery fee is now {money(amount)}{plus} (was {money(before)}). "
             else:
-                said = f"Delivery fee {money(amount)} ({rule}). "
-            more = f"It also carries {named(other)}: delete it if it is a delivery fee too. " if other else ""
+                said = f"Delivery fee {money(amount)}{plus} ({rule}). "
+            more = f"It also carries {named(other)}: delete {it(other)} if it is a delivery fee too. " if other else ""
             if not was:             # the fee is new beside another charge: two fees, if the agent does not look
                 do, more = do + more, ""
             return {"do": do, "said": said + more,
-                    "moved": amount != before}
+                    "moved": amount != before or (tax != tax_was and abs(tax - tax_was - change) < 0.005)}       # else the store moved it too
         why = "refused"         # the site took the save and charged nothing: never said as a fee
     left = [t for t in charges(saved) if _n(t.get("tax_amount"))]
     if why == "none":
         return {"do": "", "said": f"This order has your rule {rule}: no delivery fee. " + (
-            f"It carries {named(left)}: delete it if it is an old delivery fee. " if left else ""), "moved": False}
-    add = f"It carries {named(left)}: check that it is the right delivery fee" if left else "Add the fee yourself"
+            f"It carries {named(left)}: delete {it(left)} if it is an old delivery fee. " if left else ""), "moved": False}
+    bare = fee.get("tax") == GOODS and any(_n(t.get("tax_amount")) for t in goods_rows(saved) if t.get("charge_type") != "Actual") and not taxes_on(saved, left)
+    if bare:                    # a fee typed by hand gets no tax: a rule that the agent chooses does
+        add = (f"It carries {named(left)} with no sales tax: delete {it(left)} if it is a delivery fee. " if left else "") + "Choose a Shipping Rule on the order and press Send to store again"
+    else:
+        add = f"It carries {named(left)}: check that it is the right delivery fee" if left else "Add the fee yourself"
     if why == "uncovered":
         do = f"No delivery fee rule covers {order.get('territory')}. {add}, and ask your manager to set Delivery fee rule on the district. "
     else:

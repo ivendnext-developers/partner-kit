@@ -175,12 +175,19 @@ class FakeTenant:
 
 def charge(o):
     """The save's own sums, for lines priced without their tax: a line is charged a tax row's account at its own template's
-    rate, else at the row's; an account with no row is not charged."""
-    net = sum(ln["amount"] for ln in o["items"])
-    for t in o.get("taxes") or []:
-        t["tax_amount"] = round(sum(ln["amount"] * json.loads(ln.get("item_tax_rate") or "{}").get(t["account_head"], t.get("rate") or 0)
-                                    for ln in o["items"]) / 100, 2) if t["charge_type"] != "Actual" else t["tax_amount"]
-    o["grand_total"] = o["rounded_total"] = round(net + sum(t["tax_amount"] for t in o.get("taxes") or []), 2)
+    rate, else at the row's; an account with no row is not charged. A fixed row is shared between the lines by their amounts, and a row
+    *On Previous Row Amount* on it takes each line's rate on that line's share."""
+    lines, rows = o["items"], o.get("taxes") or []
+    net = sum(ln["amount"] for ln in lines)
+
+    def part(t, ln):
+        if t["charge_type"] == "Actual":
+            return t["tax_amount"] * ln["amount"] / net if net else 0.0
+        on = part(rows[int(t["row_id"]) - 1], ln) if t["charge_type"] == "On Previous Row Amount" else ln["amount"]
+        return on * json.loads(ln.get("item_tax_rate") or "{}").get(t["account_head"], t.get("rate") or 0) / 100
+    for t in rows:
+        t["tax_amount"] = t["tax_amount"] if t["charge_type"] == "Actual" else round(sum(part(t, ln) for ln in lines) + 1e-9, 2)
+    o["grand_total"] = o["rounded_total"] = round(net + sum(t["tax_amount"] for t in rows), 2)
 
 
 def body(name="SO-0001", records=None, **extra):
@@ -413,7 +420,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_a_looping_tree_ends(self):
         tree = {"A": {"parent_territory": "B"}, "B": {"parent_territory": "A"}}
-        self.assertEqual(route.walk("A", lambda n: tree.get(n)), (None, None, route.OWN, None))
+        self.assertEqual(route.walk("A", lambda n: tree.get(n)), (None, None, route.OWN, None, ""))
 
 
 class TestCall(unittest.TestCase):
